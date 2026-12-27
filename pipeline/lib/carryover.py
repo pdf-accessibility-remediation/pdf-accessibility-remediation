@@ -16,7 +16,8 @@ decides it on the review page. Page-based keys (contents pages, running-head rul
 (#195): carried when the page map is sure, carried as a card to check (`how` `page_place`, and `sections`/`links` in `unsure_keys`,
 so decide.py does not apply them quietly) when a page is paired only by its place, listed when the edit removed the page;
 style-based keys (`rolemap`, `merges`, …) and the document's title and language as they are. Never carried: the OCR
-word readings, page readings and language parts (tied to the earlier OCR), deferrals and the reviewer's notes.
+word readings, page readings and language parts (tied to the earlier OCR), deferrals and the reviewer's notes. A table on a scan or a
+text page a person approved (#227) is listed, never carried: the approval holds for the PDF it was given on and no other.
 `carry` returns the part of a work order that goes through lib/workorder_check.check() like any other, and a dict
 {'items': {item id: {'how', 'page_before', 'page'}}, 'keys': [...], 'unsure_keys': [...], 'pages': pagemap.summary,
 'not_carried': [{'key', 'obj', 'page', 'label', 'why'}]}.
@@ -24,13 +25,14 @@ Nothing is sent anywhere and no file is written.
 """
 import os, json, re, copy, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, tagdiff, pagemap
+from lib import handedit, headgroups, tagdiff, pagemap, keeplines, morenumbers
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
               'remove_empty_containers')
 WORDS = {'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
-         'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules'}
+         'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules',
+         'keep_lines': 'hidden lines a person decided on', 'page_numbers': 'additional page numbers a person decided on'}
 
 def _key(t): return re.sub(r'\s+', '', unicodedata.normalize('NFC', t or ''))
 def _load(p):
@@ -163,9 +165,9 @@ def carry(parent_wo, base, child, pm=None):
     B, C = Side(base), Side(child)
     pm = pm or pagemap.align(base['fps'], child['fps'])
     wo, items, not_carried, keys, unsure = {}, {}, [], [], set()
-    def skip(key, obj, why, page=None, label=None):
+    def skip(key, obj, why, page=None, label=None, by=None):      # by: who chose it, for review.md only: the review page names no person
         not_carried.append({'key': key, 'obj': obj, 'page': page if page is not None else (B.page(obj) if obj else None),
-                            'label': label or (B.label(obj) if obj else WORDS.get(key, key)), 'why': why})
+                            'label': label or (B.label(obj) if obj else WORDS.get(key, key)), 'why': why, **({'by': by} if by else {})})
     def move(key, obj):
         if not isinstance(obj, str): skip(key, None, 'it names no tag'); return None
         r = target(obj, key, B, C, pm)
@@ -177,7 +179,7 @@ def carry(parent_wo, base, child, pm=None):
             r = move(key, it.get('obj') if isinstance(it, dict) else None)
             if not r: continue
             if r[0] in used: skip(key, it['obj'], 'two earlier decisions match the same tag'); continue
-            used.add(r[0]); out.append({**it, 'obj': r[0]})
+            used.add(r[0]); out.append({**{k: v for k, v in it.items() if k != 'quote_decision'}, 'obj': r[0]})     # #227: decided for the other PDF's page
             items[f'{key}:{r[0]}'] = {'how': r[1], 'page_before': B.page(it['obj']), 'page': C.page(r[0])}
         if out: wo[key] = out
     a = copy.deepcopy(parent_wo.get('artifacts') or {})
@@ -202,12 +204,12 @@ def carry(parent_wo, base, child, pm=None):
     def pages_of(it):
         return it.get('pages') if isinstance(it, dict) else None
     def rules(sub):
-        """Running-head and untagged-text rules: each rule's `pages` range moved; a rule the edit took the pages of is listed."""
+        """Running-head and untagged-text rules: each rule's `pages` moved; a rule the edit took the pages of is listed."""
         out = []
         for it in a.get(sub) or []:
             pr = pages_of(it)
             if pr is None: out.append(it); continue
-            r, how, why = pagemap.shift_range(pm, pr)
+            r, how, why = (pagemap.shift_rule if sub == 'text_rules' else pagemap.shift_range)(pm, pr)
             if r is None: skip('artifacts', None, why, page=pr[0] if pr and isinstance(pr[0], int) else None, label=it.get('label') or WORDS['artifacts']); continue
             out.append({**it, 'pages': r}); note(f'artifacts.{sub}:{len(out) - 1}', pr[0], r[0], how)
         return out
@@ -276,6 +278,29 @@ def carry(parent_wo, base, child, pm=None):
                 if sstate == 'place' or (sstate is None and (pm['added'] or pm['removed'])): unsure.add(k)   # no map of the contents pages to lean on
     for k in STYLE_KEYS:
         if k in parent_wo and parent_wo[k] not in (None, {}, []): wo[k] = copy.deepcopy(parent_wo[k]); keys.append(k)
+    for k, what in (('tables_from_scans', 'a table approved on a scanned page'), ('text_pages', 'a scanned page treated as text')):
+        for it in parent_wo.get(k) or []:
+            skip(k, None, 'a person approved it for the earlier version of this PDF only: check whether the edited PDF still has it, and approve it again if it is offered', page=it.get('page') if isinstance(it, dict) else None, label=what)
+    for it in parent_wo.get('rule_headings') or []:    # the rules look at the edited PDF anew
+        it = it if isinstance(it, dict) else {}; v = str(it.get('type') or '')
+        skip('rule_headings', None, f'a person chose {"not a heading" if v == "P" else f"level {v[1:]} ({v})" if v else "its level"} for it in the earlier version of this PDF: check it in the edited PDF, and choose again if "Headings Set by a Rule" lists it',
+             page=it.get('page'), label=f'heading “{it["text"]}”' if it.get('text') else 'a choice for a heading set by a rule', by=it.get('by'))
+    n = len(headgroups.retypes(parent_wo))
+    if n:                                              # the edited PDF's own lines are grouped anew
+        skip('heading_groups', None, 'a person chose them in the earlier version of this PDF: check these headings in the edited PDF, and choose again if "Lines That Look Like Headings" lists them', label=f'{n} {"line" if n == 1 else "lines"} made a heading')
+    for it in parent_wo.get('figures_stay') or []:     # the trial run on the edited PDF finds the moves anew
+        it = it if isinstance(it, dict) else {}
+        skip('figures_stay', None, 'a person chose it for the earlier version of this PDF only: untick the figure again under "Figures and Tables Moved" if it is listed there', page=it.get('page'), label='a figure or table left where it is read', by=it.get('by'))
+    out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
+    for it in parent_wo.get(keeplines.KEY) or []:
+        n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])
+        if n is None: skip(keeplines.KEY, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'a line that a person chose to {"let screen readers read" if it.get("choice", "keep") == "keep" else "hide"}: "{it.get("text")}"' if isinstance(it, dict) else None); continue
+        out.append({**it, 'page': n, **({'id': keeplines.name_of({**it, 'page': n})} if it.get('edge') and isinstance(it.get('at'), (int, float)) else {})})
+    if out: wo[keeplines.KEY] = out; keys.append(keeplines.KEY)
+    out, lost = morenumbers.carry(parent_wo.get(morenumbers.KEY), lambda p: pagemap.shift(pm, p))      # #227 (288): the same for the page numbers they saw
+    for why, ps, choice in lost:
+        skip(morenumbers.KEY, None, why, page=ps[0] if ps else None, label=f'{len(ps)} additional page number{"" if len(ps) == 1 else "s"} that a person chose to {"hide" if choice == "hide" else "let screen readers read"}, on PDF {", ".join(map(str, ps[:12]))}{", …" if len(ps) > 12 else ""}' if ps else None)
+    if out: wo[morenumbers.KEY] = out; keys.append(morenumbers.KEY)
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 

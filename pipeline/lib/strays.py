@@ -31,7 +31,7 @@ from lib import tagfix
 NEAR = 2                    # pages each side where a stray page-level kid's run may really be (bringing: the page before)
 FORM_DEPTH = 4              # forms nested deeper are not followed (as apply.py's _page_forms)
 LISTED = 30                 # kept kids listed by name in the record (all are counted)
-BLOCK_KEYS = ('/Alt', '/ActualText', '/E', '/ID')   # fix_empty_tags' blockers on an element's own keys
+BLOCK_KEYS = ('/Alt', '/ActualText', '/E', '/ID')   # what keeps an emptied element here; fix_empty_tags removes one whose ID nothing names, after
 
 
 def tree_set(n, key, value):
@@ -42,13 +42,16 @@ def tree_set(n, key, value):
 
 def _kids(n):
     k = n.get('/K')
-    return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+    return [] if k is None else ([k[i] for i in range(len(k))] if isinstance(k, pikepdf.Array) else [k])      # by index: faster than list(k) (#220)
 
 
-def _is_mcr(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR'
+def _type(k): return str(k.get('/Type')) if isinstance(k, pikepdf.Dictionary) else None      # None: no dictionary
 
 
-def _is_elem(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) not in ('/MCR', '/OBJR')
+def _is_mcr(k): return _type(k) == '/MCR'
+
+
+def _is_elem(k): return _type(k) not in (None, '/MCR', '/OBJR')
 
 
 def _res(page):
@@ -142,18 +145,19 @@ def find(pdf, reader=None):
     out = {'strays': [], 'claims': collections.defaultdict(list), 'skipped': collections.Counter(), 'claim_page': {}}
     if st is None: return out
     seen = set()
-    stack = [(k, None) for k in reversed(_kids(st))]
+    stack = [(k, None) for k in reversed(_kids(st)) if _is_elem(k)]
     pending = []
     while stack:
         n, pg = stack.pop()
-        if not _is_elem(n): continue
         if n.is_indirect:
             if n.objgen in seen: continue
             seen.add(n.objgen)
         if '/Pg' in n: pg = R.pidx.get(n.Pg.objgen, pg)
-        ks = _kids(n)
-        for k in ks:
-            if isinstance(k, int) or (_is_mcr(k) and '/Stm' not in k and '/StmOwn' not in k):
+        under = []                                    # its kids that are tags: each kid's /Type is read once
+        for k in _kids(n):
+            kind = None if isinstance(k, int) else _type(k); mark = kind == '/MCR'
+            if not mark and kind not in (None, '/OBJR'): under.append((k, pg)); continue
+            if isinstance(k, int) or (mark and '/Stm' not in k and '/StmOwn' not in k):
                 p = pg if isinstance(k, int) else (R.pidx.get(k.Pg.objgen) if '/Pg' in k else pg)
                 m = int(k) if isinstance(k, int) else int(k.get('/MCID', -1))
                 if p is None or m < 0: out['skipped']['a kid with no page'] += 1; continue
@@ -161,8 +165,8 @@ def find(pdf, reader=None):
                 if d is None: out['skipped']["its page's content could not be read"] += 1
                 elif d: out['claims'][(('p', p), m)].append(n.objgen)
                 else: pending.append({'el': n, 'kid': k, 'kind': 'page', 'page': p, 'mcid': m})
-            elif _is_mcr(k) and '/StmOwn' in k: out['skipped']['an /MCR with /StmOwn'] += 1
-            elif _is_mcr(k) and isinstance(k.get('/Stm'), pikepdf.Stream):
+            elif mark and '/StmOwn' in k: out['skipped']['an /MCR with /StmOwn'] += 1
+            elif mark and isinstance(k.get('/Stm'), pikepdf.Stream):
                 f, m = k.Stm, int(k.get('/MCID', -1))
                 p = R.pidx.get(k.Pg.objgen) if '/Pg' in k else pg
                 d = R.draws(f, m) if m >= 0 else None
@@ -171,8 +175,7 @@ def find(pdf, reader=None):
                     out['claims'][(('f', f.objgen), m)].append(n.objgen)
                     if p: out['claim_page'].setdefault((('f', f.objgen), m), p)
                 else: pending.append({'el': n, 'kid': k, 'kind': 'stm', 'page': p, 'mcid': m, 'form': f})
-        for k in reversed(ks):
-            if _is_elem(k): stack.append((k, pg))
+        stack += reversed(under)
     npages = len(R.pages)
     for s in pending:
         if s['kind'] == 'stm':
@@ -315,11 +318,19 @@ def _same_kid(a, b):
 
 def counts(pdf):
     """verify.py's two counts on a file: kids that point at no number their stream draws (kept on purpose by the repair,
-    or left by a later step), and drawn runs that two or more kids name. Pages listed for each (first 20)."""
-    F = find(pdf)
+    or left by a later step), and drawn runs that two or more kids name. Pages listed for each: the first 20 for the kids;
+    for the runs every one, and for a run inside a form every page that draws the form (172r item 9: the same map on four
+    pages), not only the page its first tag names."""
+    R = Reader(pdf)
+    F = find(pdf, R)
     nd = F['strays']
     twice = [(c, m) for (c, m), v in F['claims'].items() if len(v) > 1]
-    tw_pages = sorted({p for p in ((c[1] if c[0] == 'p' else F['claim_page'].get((c, m))) for c, m in twice) if p})
+    shared = {c[1] for c, m in twice if c[0] == 'f'}
+    drawn_on = collections.defaultdict(set)
+    for n in range(1, len(R.pages) + 1) if shared else ():
+        for og in shared.intersection(f.objgen for f in R.forms_on(n) or []): drawn_on[og].add(n)
+    tw_pages = {c[1] for c, m in twice if c[0] == 'p'}.union(*drawn_on.values())
+    tw_pages |= {F['claim_page'].get((c, m)) for c, m in twice if c[0] == 'f' and c[1] not in drawn_on} - {None}
     return {'kids_not_drawn': len(nd), 'kids_not_drawn_pages': sorted({s['page'] for s in nd if s['page']})[:20],
-            'runs_named_twice': len(twice), 'runs_named_twice_pages': tw_pages[:20],
+            'runs_named_twice': len(twice), 'runs_named_twice_pages': sorted(tw_pages),
             'kids_not_judged': sum(F['skipped'].values())}       # review 04: kids no one could judge (a page that can't be read)

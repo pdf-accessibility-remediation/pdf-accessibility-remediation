@@ -6,23 +6,63 @@ Keeps the characters (only KEEP_KEYS), image boxes (with each image's stored pix
 page is released after reading, so a long book does not hold its full layout in memory. Import plumb_fix first, so
 each character carries the nearest enclosing MCID.
 """
+import contextlib, hashlib
+from lib import plumb_fix, pagework  # plumb_fix first: a helper process has nobody else to import it
 import pdfplumber
 
 KEEP_KEYS = ('text', 'x0', 'x1', 'top', 'bottom', 'size', 'fontname', 'mcid', 'tag', 'upright', 'mcs')   # mcs: the run's stream (#166)
+def _print_of(i, small=18.0):
+    """A fingerprint of a tiny picture's own data (#227: the same symbol drawn in many places), None for a larger one: page scans are never read for it."""
+    if i['x1'] - i['x0'] > small or i['bottom'] - i['top'] > small: return None
+    try: return hashlib.sha1(i['stream'].get_data()).hexdigest()[:10]
+    except Exception: return None                      # a picture that can't be read: it stands alone
+def visible(p):
+    """The visible area (CropBox within the MediaBox) of a pdfplumber page: left, top, right, bottom in the coordinates of its
+    characters and images, y down. pdfplumber gives both boxes from the top left, but swaps only the sides of a turned page's crop
+    box, without turning it: its left and right (/Rotate 180, 270) and its top and bottom (90, 180) are measured from the other side."""
+    mb, (l, t, r, b) = p.mediabox, p.cropbox
+    if p.rotation in (180, 270): l, r = mb[0] + mb[2] - r, mb[0] + mb[2] - l
+    if p.rotation in (90, 180): t, b = mb[1] + mb[3] - b, mb[1] + mb[3] - t
+    return max(l, mb[0]), max(t, mb[1]), min(r, mb[2]), min(b, mb[3])
+def in_pdf(p, x0, top, x1, bottom):
+    """A box in the coordinates of a page's characters (p: a pdfplumber page or a Page below), in the PDF's own: x0, y0, x1, y1,
+    y up, before /Rotate. For what is written into the file (a /BBox, a bookmark's place) or compared with its boxes."""
+    l, t, r, b = p.mediabox; w, h, u0, v0, u1, v1 = r - l, b - t, x0 - l, top - t, x1 - l, bottom - t      # from the sheet's top left, as seen
+    if p.rotation == 90: return v0 - t, u0 + l, v1 - t, u1 + l
+    if p.rotation == 180: return w - u1 + l, v0 - t, w - u0 + l, v1 - t
+    if p.rotation == 270: return h - v1 - t, w - u1 + l, h - v0 - t, w - u0 + l
+    return u0 + l, h - v1 - t, u1 + l, h - v0 - t
+def as_seen(rect, sheet, rotation):
+    """The other way: a rectangle in the PDF's own coordinates (x0, y0, x1, y1), from the top left of `sheet` (a box in the same
+    coordinates: the MediaBox or the visible area) as a person sees it: x0, top, x1, bottom, y down."""
+    (a, b, c, d), (l, bt, r, t) = rect, sheet
+    if rotation == 90: return b - bt, a - l, d - bt, c - l
+    if rotation == 180: return r - c, b - bt, r - a, d - bt
+    if rotation == 270: return t - d, r - c, t - b, r - a
+    return a - l, t - d, c - l, t - b
 class Page:
     def __init__(self, p):
         self.width, self.height = float(p.width), float(p.height)
-        mb, cb = p.mediabox, p.cropbox                 # the visible area (CropBox), in the reader's top-left coordinates
-        self.vis = (max(cb[0], mb[0]) - mb[0], mb[3] - min(cb[3], mb[3]), min(cb[2], mb[2]) - mb[0], mb[3] - max(cb[1], mb[1]))
+        self.mediabox, self.rotation = tuple(map(float, p.mediabox)), p.rotation
+        self.vis = visible(p)
         self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
-        self.images = [{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')} for i in p.images]
+        self.images = [{**{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')}, 'print': _print_of(i)} for i in p.images]
+    def __getstate__(self): return {**self.__dict__, 'chars': [tuple([c[k] for k in SENT_KEYS]) for c in self.chars]}      # from a helper process (lib/pagework.py):
+    def __setstate__(self, s): self.__dict__.update(s, chars=[dict(zip(SENT_KEYS, c)) for c in s['chars']])               # the values, without the names every time
+SENT_KEYS = (*KEEP_KEYS, 'pg')
+@contextlib.contextmanager
+def reading(path):
+    """For lib/pagework.py: a page number's Page."""
+    with pdfplumber.open(path) as pl:
+        def one(n):
+            p = pl.pages[n - 1]; page = Page(p); p.close()
+            for c in page.chars: c['pg'] = n                        # gaptext: a gap filled by another glyph is no space
+            return page
+        yield one
 class Pages:
     def __init__(self, path):
-        self.pages = []
-        with pdfplumber.open(path) as pl:
-            for n, p in enumerate(pl.pages, 1):
-                self.pages.append(Page(p)); p.close()
-                for c in self.pages[-1].chars: c['pg'] = n          # gaptext: a gap filled by another glyph is no space
+        with pdfplumber.open(path) as pl: count = len(pl.pages)
+        self.pages = list(pagework.each(reading, (path,), range(1, count + 1)))
 
 class _OnePage:
     """A page of Lazy, read when one of its attributes (chars, images, width, height, vis) is first used."""

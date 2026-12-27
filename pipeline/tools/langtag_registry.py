@@ -1,6 +1,6 @@
 """Convert the IANA Language Subtag Registry (the text file at
 https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry) into lib/langtag_registry.json,
-the subtags lib/langtag.py's custom() checks a person's "Custom Tag" against (#176 round 08, review 07 M3 and item 5).
+the subtags lib/langtag.py's custom() checks a person's "Custom tag" against (#176 round 08, review 07 M3 and item 5).
 
     python3 tools/langtag_registry.py <downloaded registry.txt> [lib/langtag_registry.json] [--changes-since 2024-05-16]
 

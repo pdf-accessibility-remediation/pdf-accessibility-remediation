@@ -23,7 +23,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Batch.** Several PDFs run together with one command or from the app's home page, with one summary. See [Batch runs](batch-runs.md).
 
-**Batch page.** The app's page for one batch (`/batch/<label>/`): its state, its costs, Start Remediation for every PDF, and the batch dashboard. See [Batches](home-batches.md#the-batch-page).
+**Batch page.** The app's page for one batch (`/batch/<label>/`): its state, its costs, Start remediation for every PDF, and the batch dashboard. See [Batches](home-batches.md#the-batch-page).
 
 **Carried decision.** An earlier run's decision that is brought onto a PDF edited by hand. From the remediated result the decisions are already in the file. From an edited original they are matched to the PDF by what they are about (the same picture, text or place), shown as cards in Check First, and the ones that match nothing are listed. See [Starting from the original](hand-edits.md#starting-from-the-original).
 
@@ -35,7 +35,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Expected Cost and Max Estimated Cost.** Before an AI request, the pipeline shows what it usually costs (Expected Cost, from past requests of the same kind) and the most it could cost (Max Estimated Cost, which the dollar limits are checked against). See [What a run may cost](options.md#what-a-run-may-cost).
 
-**Figure request.** A follow-up AI request for a PDF with more than 100 images: the first request sees 100 of them, and the rest go in further requests of their own. See [Figure requests](work-order.md#figure-requests).
+**Figure request.** A follow-up AI request for a PDF with more than 100 images: the first request sees 100 of them, and the rest go in additional requests of their own. See [Figure requests](work-order.md#figure-requests).
 
 **Hand edit.** A change made to the PDF itself in Acrobat, then brought back into the pipeline as a new run. See [Editing the PDF by hand](hand-edits.md).
 
@@ -51,7 +51,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Page alignment.** Working out which page of the earlier PDF each page of an edited PDF is, by comparing the text and pictures of each page. Decisions tied to a page are moved with it, and a page found only by its place comes back as a card to check. See [Editing the PDF by hand](hand-edits.md#when-pages-were-added-or-removed).
 
-**Page reading.** The AI's reading of a whole scanned page that is mostly Hawaiian or holds CJK text (`read_pages.py`, paid). It is attached as spoken text over the OCR words, never in place of them, and a reader of the language checks it. See [Page readings](options.md#page-readings) and [CJK OCR](cjk-ocr.md).
+**Page reading.** The AI's reading of a whole scanned page that is mostly Hawaiian or holds CJK text (`read_pages.py`, paid). Its words are written into the page's hidden OCR text where they match it; the page image never changes, and a reader of the language checks it. An approved CJK reading that doesn't match the OCR text is attached as spoken text over it. See [Page readings](options.md#page-readings) and [CJK OCR](cjk-ocr.md).
 
 **Ready to Ship?** The line at the top of the report's Overview that says whether the PDF can be released, or what is still open. See [Accessibility evaluation and release](release.md).
 
@@ -71,7 +71,7 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Run label.** The name of one run of a PDF, such as `api-run1`. A label that already holds a finished run can't be used again; rerunning an unfinished one resumes it. It defaults to a timestamp.
 
-**Run page.** The app's page for one run (`/run/<run>/`): its progress, its report, and the buttons for the next step, such as Start Remediation, Open the Review Page or Complete Evaluation. See [The app](app.md).
+**Run page.** The app's page for one run (`/run/<run>/`): its progress, its report, and the buttons for the next step, such as Start remediation, Open the review page or Complete evaluation. See [The app](app.md).
 
 **Saved reply.** The AI's answer from an earlier run, used again so the work order can be applied with no new cost (`REPLY=` for one run, `FROM=` for a batch). See [Options](options.md).
 

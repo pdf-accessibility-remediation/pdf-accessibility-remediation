@@ -1,12 +1,18 @@
 """Verify work/remediated.pdf against the original. Read-only."""
-import sys, json, re, collections, difflib
+import sys, json, re, collections, time
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
+from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
+from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
+from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
+from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
+from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
-from PIL import ImageChops
+from PIL import ImageDraw
 from lib import inputrole
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
@@ -17,9 +23,8 @@ out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)                        # veraPDF on the result runs alongside these checks; collected in 7
 CON = contrast.start(B)                     # and so does the contrast of its text (1.4.3), measured on the pages as they look
 # 1 pixels, every page
-da, db = pdfium.PdfDocument(A), pdfium.PdfDocument(B)
-out['pixel_pages_differing'] = [i + 1 for i in range(len(da)) if ImageChops.difference(
-    da[i].render(scale=1.2).to_pil().convert('RGB'), db[i].render(scale=1.2).to_pil().convert('RGB')).getbbox()]
+_da = pdfium.PdfDocument(A); _np = len(_da); _da.close()
+out['pixel_pages_differing'] = [n for n, same in enumerate(pagework.each(VP.same_look, (A, B), range(_np)), 1) if not same]
 # 2 text + marking
 tdiff, untag, art, offp = [], 0, 0, {}
 _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else {}   # apply.py's log: font-map corrections
@@ -29,112 +34,21 @@ REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items(
 REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
 ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;
                                                    # each is in that word's REWRITES pair (its marked content reads both), checked as one
-def _rewritten(pno, ca, cb):
-    """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
-    check is _rewritten_in_order."""
-    return _rewritten_in_order(pno, ca, cb)
-def _rewritten_word_edge(s, start, end, run_ids=None):
-    """True when s[start:end] does not split a non-CJK alphabetic word inside one run (review 12 §0b: 'the' -> 'thé'
-    must not match inside 'therapist', while touching runs ('MEE' then 'XY') and CJK characters stay allowed)."""
-    def _aw(ch):
-        return ch.isalpha() and not ('\u3000' <= ch <= '\u9fff' or '\uac00' <= ch <= '\ud7af' or '\uf900' <= ch <= '\ufaff'
-                                     or '\U00020000' <= ch <= '\U0003134f')
-    if start > 0 and (run_ids is None or run_ids[start] == run_ids[start - 1]) and _aw(s[start - 1]) and _aw(s[start]):
-        return False
-    if end < len(s) and (run_ids is None or run_ids[end] == run_ids[end - 1]) and _aw(s[end - 1]) and _aw(s[end]):
-        return False
-    return True
-def _rewritten_find(txt, pos, o, start, subs):
-    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges, not overlapping `subs`."""
-    k = start
-    while True:
-        k = txt.find(o, k)
-        if k < 0: return -1
-        first, last = pos[k], pos[k + len(o) - 1]
-        char_ok = not ((k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last))
-        if char_ok and _rewritten_word_edge(txt, k, k + len(o)) and not any(i in subs for i in range(first, last + 1)):
-            return k
-        k += 1
-def _rewritten_fits(a, b, left, run_ids=None, max_steps=200000):
-    """b is a with some of the pairs in left ({(old, new): count}) made, each at most its count, at places that don't
-    overlap and respect non-CJK word edges inside a run, in any order; every other character, spaces too, the same."""
-    steps = [0]
-    def go(i, j):
-        while True:
-            if i == len(a): return j == len(b)
-            for (o, n), v in list(left.items()):
-                if v and o and a.startswith(o, i) and b.startswith(n, j) and _rewritten_word_edge(a, i, i + len(o), run_ids):
-                    steps[0] += 1
-                    if steps[0] > max_steps: return False
-                    left[(o, n)] -= 1
-                    if go(i + len(o), j + len(n)): return True
-                    left[(o, n)] += 1
-            if j < len(b) and a[i] == b[j]: i += 1; j += 1; continue
-            return False
-    return go(0, 0)
-def _rewritten_unplaced(pairs, ca, cb):
-    """A log with no places (written before ocr_text_rewritten_at). On a page whose runs are unchanged (the same runs, the
-    same text outside them) each run that changed must be its own text with some of the page's pairs made in it; else
-    the whole page's text must be the original's with some of them made. Each pair once, every space kept, in any order
-    (two steps on one page logged their pairs out of drawing order: Sample T38's old outputs)."""
-    def split(cs, fix):
-        w, rest = collections.defaultdict(str), ''
-        for c in cs:
-            if c.get('mcid') is None: rest += fix(c)
-            else: w[(c.get('mcs'), c['mcid'])] += fix(c)
-        return w, rest
-    left = collections.Counter((o, n) for o, n in pairs)
-    (wa, ra), (wb, rb) = split(ca, _as_fixed), split(cb, lambda c: c['text'])
-    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _rewritten_fits(wa[k], wb[k], left) for k in wa): return True
-    left = collections.Counter((o, n) for o, n in pairs)      # run by run takes pairs greedily ("鎮" before "鎮西"): the page backtracks
-    a_txt, rids = '', []
-    for c in ca:
-        t = _as_fixed(c); a_txt += t; rids += [(c.get('mcs'), c.get('mcid'))] * len(t)
-    return _rewritten_fits(a_txt, ''.join(c['text'] for c in cb), left, run_ids=rids)
-def _rewritten_in_order(pno, ca, cb):
-    """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
-    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, at non-CJK word edges
-    (review 10 F3, F10; review 12 §0b). Within a run, pairs are searched from the last match first and wrap to the run's
-    start when two steps rewrite two operators of the same run out of drawing order. The whole page is compared, marked
-    or not, as on a page with no rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number
-    made an artifact (Sample T27) changes no text, so it passes; a space added or taken out anywhere does not. A log
-    with no places: _rewritten_unplaced."""
-    pairs = REWRITES.get(pno) or []
-    at = REWRITE_AT.get(pno) or []
-    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _rewritten_unplaced(pairs, ca, cb)
-    ta = [_as_fixed(c) for c in ca]
-    def seq(idx):
-        """(text, position -> character index) of the characters idx, in order."""
-        txt, pos = '', []
-        for i in idx: txt += ta[i]; pos += [i] * len(ta[i])
-        return txt, pos
-    runs = collections.defaultdict(list)
-    for i, c in enumerate(ca):
-        if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
-    runs = {k: seq(v) for k, v in runs.items()}
-    subs, after = {}, collections.Counter()
-    for (o, n), place in zip(pairs, at):
-        key = (place[0], place[1])
-        if key not in runs or not o: return False
-        txt, pos = runs[key]
-        k = _rewritten_find(txt, pos, o, after[key], subs)
-        if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
-        if k < 0: return False
-        first, last = pos[k], pos[k + len(o) - 1]
-        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})
-        if k >= after[key]: after[key] = k + len(o)
-    return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
 def _skey(stm):
     """A form's stream key as lib/plumb_fix writes it on each character (`mcs`): its object number, DIRECT for a form with
     none (review 10 F11); None for anything that is not a stream (the page's own content)."""
     if not isinstance(stm, pikepdf.Stream): return None
     return plumb_fix.DIRECT if stm.objgen == (0, 0) else stm.objgen[0]
 rewritten_ok = []
+# #224: the words each rewrite stands for, as the log gives them: a word form on every page, a page's reading and a person's correction on theirs
+_SAID = [[x['text'], x['reads']] for x in (_alog.get('ocr_words') or {}).get('by_form') or [] if x.get('text') and x.get('reads')]
+_SAID_AT = collections.defaultdict(list)
+for x in [*(_alog.get('page_readings') or []), *((_alog.get('ocr_corrections') or {}).get('pages') or [])]: _SAID_AT[x.get('page')] += x.get('changes') or []
+gaps_changed = []                                  # [{page, words: [[before, after], …]}]: words joined or split by a rewrite, which the text check can't see
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
-def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
 _CM = set()
-_TXT, _POS = collections.defaultdict(list), {}     # per (page, MCID) in the result: its text, and where its first character sits
-_ORD = {}                                          # per (page, MCID): its first character's index in the page's content order (#150)
+_TXT = collections.defaultdict(list)               # per (page, MCID) in the result: its text
+_ORD = {}                                         # per (page, MCID): its first character's index in the page's content order (#150)
 _HYW = (_alog.get('hyphens') or {}).get('written') or []   # #176: the pairs apply.py joined, and the runs whose characters their check reads
 _SPL = _alog.get('spoken_text') or {}                       # #180: the work order's spoken text, narrowed to the words that differ
 _SPW = _SPL.get('written') or []
@@ -146,63 +60,43 @@ _SPC = collections.defaultdict(list)                        # #180: the characte
 _HYC = collections.defaultdict(list)
 _BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
 _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
+_NL = _alog.get('note_lines') or {}                         # #227: the endnotes apply built from their printed lines, and the pages it read them with
+_NLC = [s_ for s_ in _NL.get('sections') or [] if s_.get('notes')]      # the notes each chapter ends with: one section each, with its own pages
+_NLP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)} if _NL.get('chapters') else \
+    set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') else set()
+_BMP |= _NLP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
-def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
-with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
-    for i in range(len(pa.pages)):
-        PA, PB = pa.pages[i], pb.pages[i]
-        ca, cb = PA.chars, PB.chars
-        ta, tb = ''.join(_as_fixed(c) for c in ca), ''.join(c['text'] for c in cb)
-        if ta != tb:
-            if (i + 1) in REWRITES and _rewritten(i + 1, ca, cb): rewritten_ok.append(i + 1)
-            else: tdiff.append(i + 1)
-        ub = [j for j, c in enumerate(cb) if c.get('mcid') is None and c.get('tag') != 'Artifact']
-        untag += len(ub)
-        art += sum(1 for c in cb if c.get('tag') == 'Artifact')
-        _CMA.update((i + 1, c['mcid']) for c in ca if c.get('mcid') is not None)
-        n_in = sum(1 for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
-        if n_in: _UIN[i + 1] = n_in
-        if ub:                                        # #223: what the run left untagged that its input had tagged or marked
-            if ta == tb and len(ca) == len(cb):       #   the same characters in the same order: each one by its index
-                add = [j for j in ub if ca[j].get('mcid') is not None or ca[j].get('tag') == 'Artifact']
-            else:                                     #   a changed page: by text and place (that page fails "text" anyway)
-                was = collections.Counter(_cpos(c) for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
-                add = []
-                for j in ub:
-                    k_ = _cpos(cb[j])
-                    if was[k_]: was[k_] -= 1
-                    else: add.append(j)
-            if add: _UADD[i + 1] = (len(add), ''.join(cb[j]['text'] for j in add[:60]))
-        mb, crop = PB.mediabox, PB.cropbox            # text outside the visible page area that is not an artifact
-        vx0, vx1, vt, vb = max(crop[0], mb[0]) - mb[0], min(crop[2], mb[2]) - mb[0], mb[3] - min(crop[3], mb[3]), mb[3] - max(crop[1], mb[1])
-        n_off = sum(1 for c in cb if c['text'].strip() and c.get('tag') != 'Artifact'
-                    and (c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb))
-        if n_off: offp[i + 1] = n_off
-        for c in cb:
-            if c.get('tag') == 'Artifact': continue
-            t = c['text']
-            if _no_unicode(t): nouni[i + 1] += 1
-            elif len(t) == 1 and 0xE000 <= ord(t) <= 0xF8FF: pua[ord(t)] += 1; pua_pages[i + 1] += 1
-        content_mcids_page = {(i + 1, c['mcid']) for c in cb if c.get('mcid') is not None}
-        if (i + 1) in _BMP:
-            _BMPG[i + 1] = [dict(c, pg=i + 1) for c in cb]
-            for c in _BMPG[i + 1]:
-                if c.get('mcid') is not None: _BMC[(i + 1, c.get('mcs'), c['mcid'])].append(c)   # form content too (OCR layers)
-        for n_c, c in enumerate(cb):
-            if c.get('mcid') is None: continue
-            k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
-            if k in _HYK: _HYC[k].append({'text': c['text'], 'top': c['top'], 'size': c.get('size')})
-            if (i + 1, c.get('mcs'), c['mcid']) in _SPK: _SPC[(i + 1, c.get('mcs'), c['mcid'])].append(c)
-            if k not in _POS: _POS[k] = (c['top'], c['x0'], c['size']); _ORD[k] = n_c
-            ks_ = (i + 1, c.get('mcs'), c['mcid']); _TXS[ks_].append(c['text'])
-            if ks_ not in _POSS: _POSS[ks_] = (c['top'], c['x0'], c['size'])
-        _CM.update(content_mcids_page); PA.close(); PB.close()
+_NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
+_EQS = []                                          # #227 (181c): (page, numbered equation) on every page (lib/equations.py)
+_MATHF = {}                                        # #227: {page: the MCIDs whose characters are printed with a math font}, decoration left out
+_SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
+with pdfplumber.open(A) as pa: _np = len(pa.pages)
+# every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK)
+for pno, r in enumerate(pagework.each(VP.characters, (A, B, _LOG), range(_np)), 1):
+    if not r.same: (rewritten_ok if r.rewritten else tdiff).append(pno)
+    if r.gaps: gaps_changed.append({'page': pno, 'words': r.gaps})
+    untag += r.untagged; art += r.artifacts
+    _CMA.update((pno, m) for m in r.marked_in)
+    if r.untagged_in: _UIN[pno] = r.untagged_in
+    if r.added: _UADD[pno] = r.added
+    if r.off: offp[pno] = r.off
+    _NUMLINES.extend(r.numlines); _SRPAGES.append(r.entry); _EQS.extend((pno, x) for x in r.equations)
+    if r.math: _MATHF[pno] = r.math
+    if r.nouni: nouni[pno] += r.nouni
+    if r.pua: pua.update(r.pua); pua_pages[pno] += sum(r.pua.values())
+    if r.chars is not None: _BMPG[pno] = r.chars; _BMC.update({(pno, *k): v for k, v in r.by_run.items()})
+    _TXT.update({(pno, m): v for m, v in r.text.items()}); _ORD.update({(pno, m): v for m, v in r.first.items()})
+    _HYC.update({(pno, m): v for m, v in r.joined.items()}); _SPC.update({(pno, *k): v for k, v in r.spoken.items()})
+    _TXS.update({(pno, *k): v for k, v in r.runs_text.items()}); _POSS.update({(pno, *k): v for k, v in r.runs.items()})
+    _CM.update({(pno, m) for m in r.marked})
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed
 if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
                                    'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
                                                           if not any(o in x_ and w in n for x_, n in REWRITES.get(p_, [])))}
@@ -238,22 +132,23 @@ def mapped(s):
     return s
 owner, objr_owner, stale, types, nested_links, seq = {}, {}, 0, collections.Counter(), 0, []
 owner_stm = {}                                     # (form objgen, MCID) → tag, for MCRs that point into a form XObject
-run_seq = []                                       # #166: every run the tree names, (page, stream, MCID), in tree order
+run_seq = {}                                       # #166: every run the tree names, (page, stream, MCID), in tree order →
+                                                   #   its block (readorder.block) and whether it stands in a table (#227)
 stm_page = {}                                      # (form objgen, MCID) → the page its /MCR … /Stm names (its /Pg, else its tag's page)
 root_kids = [str(k.get('/S')) for k in (st.K if isinstance(st.K, pikepdf.Array) else [st.K])]
-stack = [(k, st, None, False) for k in reversed(list(st.K) if isinstance(st.K, pikepdf.Array) else [st.K])]
+stack = [(k, st, None, False, (None, False)) for k in reversed(list(st.K) if isinstance(st.K, pikepdf.Array) else [st.K])]
 while stack:
-    n, par, pg, in_link = stack.pop()
-    if isinstance(n, int): owner[(pg, n)] = par.objgen; run_seq.append((pg, None, n)); continue
+    n, par, pg, in_link, blk = stack.pop()
+    if isinstance(n, int): owner[(pg, n)] = par.objgen; run_seq.setdefault((pg, None, n), blk); continue
     if not isinstance(n, pikepdf.Dictionary): continue
     t = str(n.get('/Type'))
     if t == '/MCR':
         if '/Stm' not in n:
             owner[(pidx[n.Pg.objgen] if '/Pg' in n else pg, int(n.MCID))] = par.objgen   # /Stm: numbered inside a form XObject
-            run_seq.append((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)))
+            run_seq.setdefault((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)), blk)
         else:
             owner_stm[(n.Stm.objgen, int(n.MCID))] = par.objgen; stm_page[(n.Stm.objgen, int(n.MCID))] = pidx.get(n.Pg.objgen) if '/Pg' in n else pg
-            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)))   # #166: form runs too
+            run_seq.setdefault((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)), blk)   # #166: form runs too
         continue
     if t == '/OBJR':
         if n.Obj.objgen in live: objr_owner[n.Obj.objgen] = par.objgen
@@ -263,9 +158,9 @@ while stack:
     if re.fullmatch(r'H[1-6]', s): seq.append((int(s[1]), pidx.get(n.Pg.objgen) if '/Pg' in n else pg))
     if s == 'Link' and in_link: nested_links += 1
     pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
-    k = n.get('/K')
+    k = n.get('/K'); blk = (readorder.block(blk[0], s, n.objgen), blk[1] or s == 'Table')
     for kid in reversed(list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])):
-        stack.append((kid, n, pg, in_link or s == 'Link'))
+        stack.append((kid, n, pg, in_link or s == 'Link', blk))
 mism = missing = 0
 for (pg, m), og in owner.items():
     arr = PT.get(int(pages[pg - 1].obj.get('/StructParents', -1)))
@@ -326,7 +221,8 @@ out['tree'].update(strays.counts(pdf))            # #168: kids pointing at no dr
 lv = [l for l, _ in seq]
 out['headings'] = {'first': seq[0] if seq else None, 'counts': dict(collections.Counter(f'H{l}' for l in lv)),
                    'skipped_levels': [(a, b) for a, b in zip(lv, lv[1:]) if b > a + 1][:5],
-                   'skipped_level_pages': [p for (a, _), (b, p) in zip(seq, seq[1:]) if b > a + 1][:5]}
+                   'skipped_level_pages': [p for (a, _), (b, p) in zip(seq, seq[1:]) if b > a + 1][:5],
+                   'h1_pages': [p for l, p in seq if l == 1]}
 figs = []
 st2 = [st.K]
 while st2:
@@ -752,13 +648,15 @@ def _unicode_from_encoding(f):
     else: return False                                  # missing: the font program's own (possibly custom) encoding
     d = f.get('/FontDescriptor')
     return std and d is not None and not (int(d.get('/Flags', 0)) & 4)     # bit 3: symbolic
+font_pages = {k: collections.defaultdict(set) for k in ('no_ToUnicode', 'not_embedded')}      # of these font objects only: another of the same name may be sound
 fonts_out = {'no_ToUnicode': [], 'not_embedded': [], 'only_notdef': [], 'no_ToUnicode_not_needed': [], 'unreadable': []}
 for og, f in font_obj.items():
     name = fontname.short(f); u = font_use[og]
     d = f.DescendantFonts[0].get('/FontDescriptor') if str(f.get('/Subtype')) == '/Type0' else f.get('/FontDescriptor')
     embedded = d is not None and any(k in d for k in ('/FontFile', '/FontFile2', '/FontFile3'))
     if '/ToUnicode' not in f: fonts_out['no_ToUnicode_not_needed' if _unicode_from_encoding(f) else 'no_ToUnicode'].append(name)
-    if not embedded: fonts_out['not_embedded'].append(name)
+    if '/ToUnicode' not in f: font_pages['no_ToUnicode'][name] |= u['pages']
+    if not embedded: fonts_out['not_embedded'].append(name); font_pages['not_embedded'][name] |= u['pages']
     elif (gc := _glyph_count(f)) == 'unreadable':
         fonts_out['unreadable'].append({'font': name, 'render_modes': sorted(u['modes']), 'pages': len(u['pages'])})
     elif gc == 1:                           # the program holds nothing but .notdef: every glyph it is asked for is undefined
@@ -772,6 +670,7 @@ pages_by_font = collections.defaultdict(set)
 for og, f in font_obj.items(): pages_by_font[fontname.short(f)] |= font_use[og]['pages']
 out['fonts'] = {'no_ToUnicode': sorted(set(fonts_out['no_ToUnicode'])), 'not_embedded': sorted(set(fonts_out['not_embedded'])),
                 'no_ToUnicode_not_needed': sorted(set(fonts_out['no_ToUnicode_not_needed'])),
+                **{f'{k}_pages': ps for k in ('no_ToUnicode', 'not_embedded') if (ps := sorted({p for n in fonts_out[k] for p in font_pages[k][n]}))},      # #227: for the row a person reads
                 'unreadable': fonts_out['unreadable'],
                 'only_notdef': [{**{k: v for k, v in a.items() if k not in ('pages', 'render_modes')}, 'pages': len(pages_by_font[a['font']]),
                                  'first_pages': sorted(pages_by_font[a['font']])[:8], 'render_modes': dict(a['render_modes'])} for a in agg.values()]}
@@ -949,7 +848,8 @@ def _bm_rebuilt_check(doc):
     before those lists: by count only); no more than backmatter.REBUILD_REFUSED_MAX (10%) of the entries read here may be
     loose; and an entry tag whose runs give no characters, or a section whose entry tags give no printed entry, is a
     problem (a reading blind spot, as form XObjects were before cad87f0, passes nothing). A section apply rebuilt and
-    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why."""
+    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why.
+    #227: a paragraph apply left out as prose or a list of names (`left_out`) is not read as an entry when it reads so here too."""
     if doc is None or not _BMR: return []
     blocks = []                                  # (leaf paragraph, its entry tag or None, page) in document order
     def first_pg(n, inh):
@@ -982,6 +882,14 @@ def _bm_rebuilt_check(doc):
         if r['kind'] == 'bib':
             idx_ = [i for i, b in enumerate(on) if b[1] is not None]
             sec = on[idx_[0]:idx_[-1] + 1] if idx_ else []
+            lo_ = {(x.get('page'), x.get('starts') or '') for x in r.get('left_out') or []}
+            def no_entry(b):                     # #227: a paragraph apply left out of the section (prose, a list of names): only one
+                if b[1] is not None: return False   #   it recorded, and that reads so here too; any other is read as entries are
+                cs = [c for k in runs(b[0], b[2], []) for c in _BMC.get(k, [])]
+                t_ = backmatter.norm(gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))); k_ = re.sub(r'\s+', '', t_)[:20]
+                return bool(k_) and any(p_ == b[2] and re.sub(r'\s+', '', s_)[:20] == k_ for p_, s_ in lo_) and \
+                    bool(backmatter.names_only(t_) or backmatter.prose_paragraph(t_))
+            if lo_: sec = [b for b in sec if not no_entry(b)]
             ent_of = [b[1] if b[1] is not None else None for b in sec]
         else:
             sec = [b for b in on if b[3] is not None]
@@ -1036,6 +944,110 @@ def _bm_rebuilt_check(doc):
                      'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
     return out_
 out['backmatter'] = _backmatter_section()
+_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code', 'Em', 'Strong', 'Sub', 'Annot', 'Ruby', 'Warichu'}
+def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
+    """#227: the notes apply.py built from their printed lines, read again here from the result's own characters and tag tree
+    (apply's record gives only the pages, and the notes it left). Every printed note must sit wholly in one Note, no Note may
+    hold two or none, no run may be held twice, and a printed note in no Note must be one apply recorded, by its page and
+    opening text. The pages after the last one are read as apply read them: only the last note may run on there.
+    chapter: _NL is one chapter's section, _NLP its pages; its heading and its end are found again here."""
+    if not _NLP: return None
+    p0, p1 = _NL['pages']; units, heads, tag, owns, probs = [], {}, [], [], []
+    stack = [(k, None, '', None, None) for k in reversed(_kids(st))]
+    seen, ids = collections.Counter(), {}
+    def problem(pg, why): probs.append({'tag': 'Note', 'page': pg, 'why': why})
+    def put(pg, m, k, note, head, own):
+        if pg not in _NLP: return
+        seen[pg, m, k] += 1
+        if head: heads[len(units)] = head
+        units.append(_BMC.get((pg, m, k), [])); tag.append(note); owns.append(own)
+    while stack:
+        n, pg, head, note, own = stack.pop()
+        if isinstance(n, int): put(pg, None, n, note, head, own); continue
+        if not isinstance(n, pikepdf.Dictionary): continue
+        if '/Pg' in n and n.Pg.objgen in pidx: pg = pidx[n.Pg.objgen]
+        if not _is_el(n):
+            if '/MCID' in n: put(pg, _skey(n.get('/Stm')), int(n.MCID), note, head, own)
+            continue
+        t = mapped(str(n.get('/S', '')).lstrip('/'))
+        if t in notelines.NOT_READ: continue
+        if t == 'Note':
+            if note is not None: problem(_first_pg(n), 'it sits in another Note')
+            note = n.objgen; ids[note] = _first_pg(n)
+        if t not in _INLINE: own = n.objgen
+        head = head or (t if re.fullmatch(r'H[1-6]?' if chapter else r'H[1-6]?|Title', t) else '')
+        for k in reversed(_kids(n)): stack.append((k, pg, head, note, own))
+    twice = [k for k, v in seen.items() if v > 1]
+    if twice: problem(twice[0][0], f'{len(twice)} runs held twice')
+    def said(cs): return gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
+    if chapter:
+        size = collections.Counter()
+        for cs, o in zip(units, owns): size[o] += sum(1 for c in cs if str(c.get('text') or '').strip())
+        def whole(l): return len({owns[u] for u, _ in l['chars']}) == 1 and len(l['chars']) == size[owns[l['chars'][0][0]]]
+        r = notelines.read_chapter(units, heads, said, p0, whole)
+        if r is None:
+            problem(p0, 'its "Notes" heading was not found again')
+            return {'pages': [p0, p1], 'printed_notes': 0, 'problems': probs}
+    else: r = notelines.read_notes(units, heads, said, last=p1)
+    if r['why']:
+        problem(p0, f"the notes were not read again ({r['why']})")
+        return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}
+    in_ = collections.defaultdict(set)                   # each printed group's Note tags, and each Note's printed groups
+    for (u, _), (g, _) in r['of'].items(): in_[g].add(tag[u])
+    held, loose = collections.defaultdict(set), []
+    for g, ts_ in in_.items():
+        x = r['groups'][g]
+        for t in ts_ - {None}: held[t].add(g)
+        if x['kind'] == 'beyond': continue               # looked at below: in a Note that starts before, or none of this check's
+        if x['kind'] == 'note' and ts_ == {None}: loose.append((x['page'], r['line_text'][x['paras'][0][0]]))
+        elif len(ts_) > 1: problem(x['page'], 'a printed note split over two tags')
+        elif x['kind'] != 'note' and ts_ != {None}: problem(x['page'], 'text that is not one printed note is in a Note')
+    held = {t: gs for t, gs in held.items() if any(r['groups'][g]['kind'] != 'beyond' for g in gs)}
+    for t, gs in held.items():
+        if any(r['groups'][g]['kind'] == 'beyond' for g in gs): problem(ids[t], 'it also holds text after the last note')
+        elif len(gs) > 1: problem(ids[t], 'it holds two printed notes')
+    for t, pg in ids.items():
+        if p0 <= (pg or 0) <= p1 and pg in _NLP and t not in held: problem(pg, 'its text was not read')
+    rec = collections.Counter((x['page'], re.sub(r'\s+', '', x['starts'])[:20]) for x in _NL.get('unsure') or [])
+    for pg, t in loose:
+        k = (pg, re.sub(r'\s+', '', t)[:20])
+        if rec[k]: rec[k] -= 1
+        else: problem(pg, 'a printed note in no Note that the build did not record')
+    # a second count that doesn't use the reader's run of numbers: the printed lines in the notes that open with a number,
+    # against the notes that start on the page
+    line_g = {i: g for g, x in enumerate(r['groups']) for p in x['paras'] for i in p}
+    more = collections.Counter()
+    for i, t in enumerate(r['line_text']):
+        g = line_g.get(i)
+        if g is not None and r['groups'][g]['kind'] == 'note' and re.match(r'\d{1,3}\s?[a-d]?\s?[.)]\s', t): more[r['read'][i]['pg']] += 1
+    more.subtract(collections.Counter(x['page'] for x in r['groups'] if x['kind'] == 'note'))
+    for pg, n in sorted(more.items()):
+        if n >= 3: problem(pg, f'{n} more lines open with a number than notes start on the page')
+    if len(held) != _NL['notes']: problem(p0, f"{len(held)} Note tags where the build recorded {_NL['notes']}")
+    if chapter and held:                             # no next number closes a chapter's last note
+        for pg, t in _last_note(units, tag, said): problem(pg, f'the last note may hold another one, whose number was misread: "{t}"')
+    return {'pages': [p0, p1], 'printed_notes': r['notes'], 'note_tags': len(held), 'not_tagged': len(loose),
+            'tag_pages': sorted({ids[t] for t in held if ids[t]}), 'problems': probs}
+def _last_note(units, tag, said):
+    """The lines in a section's last Note tag that open with a short mark where the notes' numbers stand, after a line that ends
+    a sentence: told from the finished tags alone, not from the numbers the build read."""
+    lines = backmatter.read_lines(units, visual={c['pg'] for cs in units for c in cs})
+    text, by, first = [said(backmatter.line_chars(l, units)).strip() for l in lines], collections.defaultdict(list), collections.defaultdict(list)
+    for i, l in enumerate(lines):
+        t = collections.Counter(tag[u] for u, _ in l['chars']).most_common(1)[0][0]
+        if t is not None: by[t].append(i)
+    if not by: return []
+    for ii in by.values(): first[lines[ii[0]]['pg'], lines[ii[0]]['col']].append(lines[ii[0]]['x'])
+    out_, ii = [], by[max(by, key=lambda t: by[t][0])]
+    for a, b in zip(ii, ii[1:]):
+        m = re.match(r'\W{0,2}([^\s.,;:()]{1,4}|\S \S)\s?[.)\]]\s*(\S)', text[b]); xs = first.get((lines[b]['pg'], lines[b]['col']))
+        if not m or m.group(1).lower() in notelines.NOT_NUMBERS or not re.search(r'[.!?]["”’\')\]]*$', text[a]): continue
+        if re.fullmatch(r'[^\W\d_]{4}|[A-Z]', m.group(1)) or m.group(1).isalpha() and m.group(2).isdigit(): continue      # a word, a person's initial, "c. 1920"
+        if xs is None or min(abs(lines[b]['x'] - x) for x in xs) <= notelines.X_TOL: out_.append((lines[b]['pg'], text[b][:40]))
+    return out_
+_nl = _note_lines_check() if not _NL.get('chapters') else \
+    {'chapters': [_note_lines_check(s_, set(range(s_['pages'][0], s_['pages'][1] + 1)), True) for s_ in _NLC]} if _NLC else None
+if _nl: out['note_lines'] = _nl
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
 def _raw(p):
@@ -1278,13 +1290,25 @@ def _has_th(n, d=0): return any(_is_el(k) and (mapped(str(k.S).lstrip('/')) == '
 wc['tables_without_header'] = [{'page': _first_pg(n)} for n in W['Table'] if _has_content(n) and not _has_th(n)]
 # 1.3.2 reading order: on each page, follow the tagged text in tag-tree order and count jumps back UP the same column.
 #   Notes, figures and captions are skipped: they are placed where they are referred to, not where they are drawn.
+#   Endnotes built from their printed lines (#227) stand where they are printed: their pages stay checked.
 placed = set()
-for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t]): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
+for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note' and _NLP and _first_pg(x) in _NLP)): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
 seq = collections.defaultdict(list)
-for r in dict.fromkeys(run_seq):               # tag-tree order (3), page and form runs (#166), each run once
-    if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): seq[r[0]].append(_POSS[r])
-ro = readorder.page_jumps(seq)
-wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro)}
+for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
+    if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
+item_of = {r: n.objgen for n in W['TOCI'] for r in _runs_s(n)}      # the innermost contents entry of each run (parents come first in W)
+item_runs = collections.defaultdict(list)
+for r in run_seq:
+    if r in item_of and r in _POSS: item_runs[item_of[r]].append(r)
+for rs in item_runs.values():                  # #227: a page number read after the author's name under its title is no jump
+    k = readorder.entry_number([''.join(_TXS[r]) for r in rs])
+    if k is not None: _POSS[rs[k]].number = True
+ro = readorder.page_jumps(seq); ra = readorder.read_across(seq)   # read_across (#227): pages in columns read straight across them
+apart_ = collections.Counter()                 # the text the order check leaves out, by page: in_order (#227) judges no page that holds much of it
+for r in placed:
+    if r in _POSS: apart_[r[0]] += _POSS[r].n
+in_order_, in_doubt_ = readorder.in_order(seq, apart_)
+wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro), 'read_across': ra, 'in_order': in_order_, 'in_doubt': in_doubt_}
 # 1.3.2 across the book: a section (or Div) read away from its printed place among its siblings (lib/readorder.py),
 #   in the result and in the original, so a person can tell what this run caused from what the book already had:
 #   state new (not out of place in the original), moved (out of place there too, but now read somewhere else) or original
@@ -1315,7 +1339,7 @@ def _order(p):
         if readorder.is_container(s_, mp(s_)):
             ps = span(n, g, set()) - {None}
             es.append({'id': len(es), 'parent': above, 'style': s_, 'first': min(ps) if ps else None, 'last': max(ps) if ps else None,
-                       'depth': d, 'skip': readorder.skip(mp(s_), [mp(str(k.S).lstrip('/')) for k in _kids(n) if _is_el(k)])})
+                       'ranges': readorder.ranges(ps), 'depth': d, 'skip': readorder.skip(mp(s_), [mp(str(k.S).lstrip('/')) for k in _kids(n) if _is_el(k)])})
             nodes.append(n); above = len(es) - 1
         for k in reversed(_kids(n)): stk.append((k, above, g, d + 1))
     return es, nodes
@@ -1337,7 +1361,7 @@ so = []
 for x in readorder.out_of_order(_res):
     e = _res[x['i']]; k = _key(e)
     state = 'new' if k not in _was else 'original' if _place(_res, x['i']) in _was[k] else 'moved'
-    so.append({'page': x['first'], 'last': x['last'], 'prev': x['prev'], 'next': x['next'], 'style': e['style'],
+    so.append({'page': x['first'], 'last': x['last'], **{n: x[n] for n in ('prev', 'next', 'after') if n in x}, 'style': e['style'],
                'text': _first_text(_res_nodes[x['i']])[:80], 'state': state, 'new': state != 'original'})
 _late = [{'page': x['first'], 'last': x['last'], 'after': x['after'], 'style': _res[x['i']]['style'],
           'figure': _first_figure(_res_nodes[x['i']]) is not None, 'text': _first_text(_res_nodes[x['i']])[:80]}
@@ -1367,6 +1391,123 @@ def _spans(doc_pages):
                 seen.add(x.objgen); n += x.read_bytes().count(b'/ActualText')
     return n
 out['actual_text_spans'] = {'original': _spans(src.pages), 'result': _spans(pages)}
+# 70c B-report: lines that hold only a number where page numbers stand and are still read as text, on the final tag tree, by
+# group (lib/pagenums.py). A report only: nothing is hidden because of it. The printed labels are the input's own /PageLabels
+_CHAIN = {}
+def _chain_of(og):
+    if og not in _CHAIN:
+        n, out_c = pdf.get_object(og), []
+        for _ in range(60):
+            if not isinstance(n, pikepdf.Dictionary) or '/S' not in n: break
+            out_c.append(mapped(str(n.S).lstrip('/'))); n = n.get('/P')
+        _CHAIN[og] = out_c
+    return _CHAIN[og]
+_labels = {n_ + 1: str(p.label) for n_, p in enumerate(src.pages)} if '/PageLabels' in src.Root else None
+_pn = pagenums.find(_NUMLINES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _labels)
+out['page_numbers'] = {'labels': _labels is not None, 'lines': _pn}
+# 124b: the pipeline's own checks of problems the AI reports only sometimes (lib/structrows.py), on the final tag tree, from
+# the lines already read above and the same owner lookup. A report only: report.py turns it into counted items. Pages verify
+# already lists as untagged are left to those lists; only pages with nothing read are rendered (pypdfium2), to tell blank from ink
+_t_sr = time.time()
+_stm_on = collections.defaultdict(set)              # page -> the tags owning a run inside a form XObject drawn there (#165)
+for (fo_, m_), og_ in owner_stm.items():
+    if stm_page.get((fo_, m_)): _stm_on[stm_page[(fo_, m_)]].add(og_)
+def _types_on(p_): return {(_chain_of(og) or [None])[0] for og in owners_on.get(p_, set()) | _stm_on.get(p_, set())}
+_ink_doc, _levels = [], {}                          # how much of each page drawn is how dark, so that a page is drawn once
+def _ink(p_, dark=128, boxes=()):
+    """The share of the page darker than `dark`, inside its outer 5%; boxes (x0, top, x1, bottom on the visible page, pt) are painted white first."""
+    hist = None if boxes else _levels.get(p_)
+    if hist is None:
+        if not _ink_doc: _ink_doc.append(pdfium.PdfDocument(B))
+        im = _ink_doc[0][p_ - 1].render(scale=0.5, grayscale=True).to_pil(); w_, h_ = im.size
+        if boxes:
+            dr = ImageDraw.Draw(im)
+            for a, b, c, d in boxes: dr.rectangle((int(a / 2) - 1, int(b / 2) - 1, int(c / 2) + 1, int(d / 2) + 1), fill=255)
+        im = im.crop((int(w_ * .05), int(h_ * .05), int(w_ * .95), int(h_ * .95))); hist = im.histogram()
+        if not boxes: _levels[p_] = hist
+    return sum(hist[:dark]) / max(1, sum(hist))
+_sr_own = lambda pg, sk, m: own_of((pg, m))
+out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on, skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+# #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
+# Light grey counts here (200 of 255), since a faint picture must not be called blank
+out['structure_rules']['page_state'] = structrows.page_states(
+    _SRPAGES, _sr_own, lambda p_: {t for og in owners_on.get(p_, set()) | _stm_on.get(p_, set()) for t in _chain_of(og)}, lambda p_, boxes: _ink(p_, 200, boxes))
+if _ink_doc: _ink_doc[0].close()
+# the pages in columns found in order, and every page where the order is in doubt: report.py says it beside an AI deferral about the reading order
+out['structure_rules']['column_order'] = {'in_order': in_order_, 'in_doubt': sorted(set(in_doubt_) | {x['page'] for x in ro + ra})}
+# #227 (181c): contents items that appear to hold several entries. Only the pages that hold a contents item are read again
+_ITEM = {}
+def _item_of(og):
+    """The nearest contents item (TOCI) over a tag, itself included, or None."""
+    if og not in _ITEM:
+        n = pdf.get_object(og) if 'TOCI' in _chain_of(og) else None
+        while n is not None and mapped(str(n.S).lstrip('/')) != 'TOCI': n = n.get('/P')
+        _ITEM[og] = None if n is None else n.objgen
+    return _ITEM[og]
+_tocp = sorted(p_ for p_ in set(owners_on) | set(_stm_on) if any(_item_of(og) for og in owners_on.get(p_, set()) | _stm_on.get(p_, set())))
+_tocc = []
+if _tocp:
+    with pdfplumber.open(B) as pb:
+        for p_ in _tocp:
+            for c in pb.pages[p_ - 1].chars:
+                og = own_of((p_, c['mcid'])) if c.get('mcid') is not None and c.get('tag') != 'Artifact' else None
+                if og is not None and _item_of(og): _tocc.append((_item_of(og), p_, c))
+            pb.pages[p_ - 1].close()
+out['structure_rules']['items'] = structrows.crowded(_tocc, len(pages))
+# #227 (181c): the pages with numbered equations, less the equations a person has already described on a Formula tag
+def _described(og):
+    n = pdf.get_object(og) if og is not None and 'Formula' in _chain_of(og) else None
+    while n is not None:
+        if mapped(str(n.S).lstrip('/')) == 'Formula' and any(str(n.get(k) or '').strip() for k in ('/Alt', '/ActualText')): return True
+        n = n.get('/P')
+        if not isinstance(n, pikepdf.Dictionary) or '/S' not in n: break
+    return False
+_eqn = collections.Counter(p_ for p_, x in _EQS if not all(m_ is not None and _described(own_of((p_, m_))) for _, m_ in x['runs']))
+out['structure_rules']['equations'] = [{'page': p_, 'equations': n_} for p_, n_ in sorted(_eqn.items())]
+out['structure_rules']['math_fonts'] = [p_ for p_, ms_ in sorted(_MATHF.items()) if not all(m_ is not None and _described(own_of((p_, m_))) for m_ in ms_)]
+# #227: the contents pages apply.py built from their printed lines, read again from the finished file: each entry must stand in one
+# item and each item must hold one entry. lib/contents.py reads both times, so this proves the writing, not the reading; the check
+# of crowded items above is the independent one. A page apply.py left as it was joins the pages with no contents tags
+_ctl = _alog.get('contents') or {}; _ctb = {x['page']: x for x in _ctl.get('built') or []}; _ctp = collections.defaultdict(list)
+for it_, p_, c in _tocc:
+    if p_ in _ctb: _ctp[p_].append((it_, c))
+if _ctb:
+    out['structure_rules']['built'] = []
+    for p_, x in sorted(_ctb.items()):
+        tocs_ = {}                                         # contents list -> {(item, run): its characters}
+        for it_, c in _ctp[p_]: tocs_.setdefault(pdf.get_object(it_).P.objgen, {}).setdefault((it_, c.get('mcs'), c['mcid']), []).append({**c, 'pg': p_})
+        keys_ = [list(us) for us in tocs_.values()]
+        r_ = contents.read_page([list(us.values()) for us in tocs_.values()], len(pages), gaptext.gap_text, bool(x.get('after')), under=x.get('under') or ())
+        held_, bad_ = collections.Counter(), []
+        for si_, s_ in enumerate(r_.get('segments') or []):
+            for e_ in s_:
+                its_ = {keys_[si_][u][0] for u in e_['parts']}; held_.update(its_)
+                if len(its_) > 1: bad_.append(f'an entry in {len(its_)} items: {e_["text"][:40]}')
+        bad_ += [f'an item with {n_} entries' for n_ in held_.values() if n_ > 1] + ([f'not read again: {r_["why"]}'] if 'why' in r_ else [])
+        out['structure_rules']['built'].append({'page': p_, 'items': len({it_ for it_, _ in _ctp[p_]}), 'entries': x['entries'], 'no_page': len(x['no_number']) + len(x['unread']), 'problems': len(bad_), 'examples': bad_[:5]})
+_ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_many_pages', 'no_lines', 'own_heading', 'index_start', 'notes_pages')
+        and (not x.get('between') or x.get('entries', 0) >= contents.ENTRIES_MIN)} - set(_tocp)
+if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))
+# #227: the endnotes apply.py built from their printed lines: how many, and what about them is left for a person
+#   the notes at chapters' ends: `on` is every page they stand on, never the chapters between them
+if _nl:
+    _nls, _nlr = (_NLC, _nl['chapters']) if _NL.get('chapters') else ([_NL], [_nl])
+    _nlu, _nlb = [x for s_ in _nls for x in s_.get('unsure') or []], [x for r_ in _nlr for x in r_['problems']]
+    out['structure_rules']['notes_built'] = {'pages': [_nlr[0]['pages'][0], _nlr[-1]['pages'][1]], **({'on': sorted(_NLP), 'chapters': len(_NLC)} if _NL.get('chapters') else {}),
+        'notes': _NL['notes'], 'tag_pages': sorted({p_ for r_ in _nlr for p_ in r_.get('tag_pages') or []}), 'headed': all(s_.get('headed') for s_ in _nls),
+        'left': sorted(x['page'] for x in _nlu if not x.get('maybe')), 'problems': len(_nlb), 'problem_pages': sorted({x['page'] for x in _nlb if x.get('page')}),
+        **{k: v for k, v in (('after', _NL.get('after')), ('tagged_early', sorted({p_ for s_ in _nls for p_ in s_.get('tagged_early') or []})), ('maybe', sorted(x['page'] for x in _nlu if x.get('maybe'))),
+                             ('goes_on', sorted({p_ for s_ in _nls for p_ in s_.get('goes_on') or []})), ('last_note', sorted(s_['last_note']['also_page'] for s_ in _nls if s_.get('last_note')))) if v}}
+# 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
+# the page-number report as one more group, so a line is listed once and the book keeps one page-number item
+_have = {(x['page'], x['zone']) for x in _pn}
+for x in out['structure_rules'].pop('numbers'):
+    if (x['page'], x['zone']) in _have: continue
+    _pn.append({'page': x['page'], 'text': x['text'], 'label': None if _labels is None else _labels.get(x['page']), 'zone': x['zone'], 'band': False,
+                'edges': pagenums.edges_words({'top': x['top'], 'bottom': x['bottom'], 'vh': x['vh']}),
+                'group': 'structure' if set(x['chain']) & pagenums.STRUCTURE else 'sequence'})
+_pn.sort(key=lambda c: (c['page'], c['zone']))
+out['structure_rules']['seconds'] = round(time.time() - _t_sr, 2)
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
 out['contrast'] = contrast.finish(CON, len(pages))

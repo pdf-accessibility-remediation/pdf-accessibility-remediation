@@ -91,6 +91,20 @@ def test_partial_first_and_last_segments_are_split_and_joined_under_one_span(tmp
     assert all('/Lang' not in m[k] for k in sp[0][1])
 
 
+def test_a_word_in_two_runs_before_a_raised_note_number_is_tagged_without_the_number(tmp_path):
+    """#227 (163r): the word gets one Span over its two runs; the raised number stays outside it, in its own run."""
+    line = [{'text': 'The '}, {'text': 'velunkat'}, {'text': 'a'}, {'text': '43', 'size': 8, 'rise': 3}, {'text': ' is '}, {'text': 'here.'}]
+    line = [dict(x, lang='en-US') for x in line]
+    src = langpdf.build_lines(str(tmp_path / 'f.pdf'), [line])
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', pdf=pdf)
+    p = next(p for p in c['places'] if p['form'] == 'velunkata')
+    src, out, log, v = apply_verify(tmp_path, [line], wo_of([('velunkata', 'haw', [[1, p['segments']]])]))
+    assert spans(out) == [('haw', [1, 2], 'P')] and not log['language_parts']['refused']
+    m = marks(out)
+    assert all('/Lang' not in m[k] for k in (1, 2)) and str(m[3]['/Lang']) == 'en-US'
+    assert v['language']['all_match'] and v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['index']['dangling'] == 0
+
+
 def test_a_phrase_under_two_elements_is_refused_whole_and_listed_once(tmp_path):
     line = [dict(x) for x in OCR]; line[2]['parent'] = 'P1'
     src, out, log, v = apply_verify(tmp_path, [line], wo_of(PHRASE))

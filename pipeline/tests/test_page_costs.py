@@ -6,7 +6,7 @@ expected cost): paid money counted at every stage and once, the per-PDF limit on
 
 Synthetic files only. read_pages.py runs in this process against a fake OpenRouter (urlopen replaced, the key a dummy).
 """
-import base64, io, json, os, runpy, sys, urllib.request
+import base64, http.client, io, json, os, runpy, sys, urllib.request
 import pytest
 from PIL import Image
 
@@ -168,6 +168,20 @@ def test_a_failed_page_is_retried_once_after_a_pause(tmp_path, monkeypatch):
     e = load(R / 'page_reads_run.json')['pages'][0]
     assert waits == [60] and len(calls) == 2 and e['finish'] == 'stop' and e['calls'][0]['why'] == 'rate limited; sent once more after 60 s'
 
+@pytest.mark.parametrize('times', [1, 2])
+def test_a_page_whose_answer_breaks_off_is_asked_for_once_more_and_the_others_go_on(tmp_path, monkeypatch, times):
+    """#227: an answer that ended halfway ended the whole step, and the pages already paid for were not used."""
+    A, R = audit_with_pages(tmp_path), tmp_path / 'r'; R.mkdir(); w(R / 'workorder.json', {}); left = [1] * times
+    monkeypatch.setattr('time.sleep', lambda s: None)
+    def finish(p):
+        if p == 1 and left: left.pop(); raise http.client.IncompleteRead(b'{"choices": [')
+        return 'stop'
+    calls = read(A, R, monkeypatch, finish=finish); e, other = load(R / 'page_reads_run.json')['pages']
+    assert LAST['exit'] is None and len(calls) == 3 and other['finish'] == 'stop'
+    assert e['worst_usd'] == pytest.approx(times * e['calls'][0]['worst_usd'], abs=0.001) and e['cost_usd'] == (0.01 if times == 1 else 0)
+    assert 'the reply broke off or could not be read (IncompleteRead)' in e['calls'][0]['why']
+    assert [x['page'] for x in load(R / 'workorder.json')['page_readings']] == ([1, 2] if times == 1 else [2])
+
 def test_an_interruption_keeps_the_pages_in_flight_at_their_worst_case(tmp_path, monkeypatch):
     """review 02 H3, with the page readings: Ctrl+C while a page is out. Nothing more is sent, the page is kept in
     stopped_in_flight at its worst case, and pages_paid counts it toward the PDF's limit."""
@@ -201,13 +215,18 @@ def test_a_page_and_a_work_order_started_in_the_same_second_both_count(tmp_path)
     rows = H.rows(str(L), seed=str(tmp_path / 'no-seed.json'))
     assert sorted(r['kind'] for r in rows) == ['page', 'workorder']
 
-def test_no_history_means_not_available_yet(tmp_path, monkeypatch):
+@pytest.fixture
+def no_seed(monkeypatch):
+    """A model the committed seed has no calls of (it has some of the default's, #227)."""
+    monkeypatch.setattr(H, 'seed_rows', lambda *a: [])
+
+def test_no_history_means_not_available_yet(tmp_path, monkeypatch, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'
     assert read(A, R, monkeypatch, '--dry-run', ledger=L) == []
     e = load(R / 'page_reads_estimate.json')['expected']
     assert e == {'none': 'too_few', 'kind': 'page', 'calls': 0, 'books': 0}
 
-def test_enough_history_gives_a_figure(tmp_path, monkeypatch):
+def test_enough_history_gives_a_figure(tmp_path, monkeypatch, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'; page_history(L)
     read(A, R, monkeypatch, '--dry-run', ledger=L)
     e = load(R / 'page_reads_estimate.json'); assert e['expected']['usd'] > 0 and e['expected']['usd'] <= e['worst_case_usd'] and e['expected']['basis'] == {'calls': 12, 'books': 6}
@@ -218,7 +237,7 @@ def test_a_cut_off_page_in_the_folder_means_no_figure(tmp_path, monkeypatch):
     read(A, R, monkeypatch, '--dry-run', ledger=L)
     assert load(R / 'page_reads_estimate.json')['expected'] == {'none': 'cut_off'}
 
-def test_the_terminal_says_ai_request_and_limit(tmp_path, monkeypatch, capsys):
+def test_the_terminal_says_ai_request_and_limit(tmp_path, monkeypatch, capsys, no_seed):
     A, R, L = audit_with_pages(tmp_path), tmp_path / 'r', tmp_path / 'ledger.jsonl'
     read(A, R, monkeypatch, '--dry-run', ledger=L); out = capsys.readouterr().out
     assert 'Expected Cost: Not Available Yet (0 past page readings, from 0 PDFs; needs 12 from 6)' in out and 'Max Estimated Cost: $' in out
@@ -296,4 +315,4 @@ def test_run_api_prices_the_pages_before_the_cost_lines():
 
 def test_the_batch_gate_counts_the_pages():
     sh = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read()
-    assert "costs.page_estimate(R)" in sh and "costs.pages_paid(R)" in sh and "with_pages" in sh
+    assert "costs.page_estimate(R)" in sh and "costs.actual(R, rec)" in sh and "costs.pages_paid" not in sh and "with_pages" in sh

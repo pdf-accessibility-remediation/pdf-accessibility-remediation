@@ -1,4 +1,4 @@
-"""#176 round 08 (review 07, M3; item 5): "Custom Tag"'s check against the IANA registry (lib/langtag_registry.json,
+"""#176 round 08 (review 07, M3; item 5): "Custom tag"'s check against the IANA registry (lib/langtag_registry.json,
 File-Date 2026-11-18): tags with no voice, private use, deprecated regions, and variants against their Prefix."""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

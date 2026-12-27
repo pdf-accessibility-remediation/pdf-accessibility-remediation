@@ -13,7 +13,7 @@ import sys, os, json, time, collections, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pikepdf, pypdfium2 as pdfium
 import intake as I
-from lib import support
+from lib import pdfium_fix, support  # noqa: F401  #227: pdfium_fix: PDFium's pages close in the thread that used them
 
 def scan(path):
     r = {'file': os.path.basename(path), 'folder': os.path.dirname(path)}
@@ -21,6 +21,8 @@ def scan(path):
     try: pdf = pikepdf.open(path)
     except pikepdf.PasswordError: r['error'] = 'needs a password'; return r
     except Exception as e: r['error'] = f'could not be opened ({str(e)[:100]})'; return r
+    if support.protected(pdf): pdf.close(); r['error'] = 'protected: its settings restrict how it may be used'; return r
+    if support.draft(pdf): pdf.close(); r['error'] = 'a draft from a review, not an original'; return r
     with pdf:
         ts, ti = I.tag_status(pdf)                   # a placeholder tree (no text structure) counts as untagged, as in intake
         r['pages'] = len(pdf.pages); r['tagged'] = ts == 'tagged'; r['tag_tree'] = ts; r['markinfo'] = ti['markinfo']

@@ -3,10 +3,10 @@
     python -m pytest tests/test_handedit_trial.py -q
 
 The whole loop at no cost (run_api.sh, handedit.py import, report.py; DECIDE=none, veraPDF off), on test_handedit.py's
-two-figure book. A hand-edited run either keeps its apply and the first "Review Again" reuses it, giving exactly what a
+two-figure book. A hand-edited run either keeps its apply and the first "Review again" reuses it, giving exactly what a
 fresh trial run gives, or keeps nothing and says why. A kept result is never used for another PDF: the edited file as
 the person saved it is not the pipeline's input (_handedit/input.pdf, its copy with the stale alt text removed), so a
-trial run on it is made anew. "Review Again" runs through the venv's python3, as the app and the terminal start it (the
+trial run on it is made anew. "Review again" runs through the venv's python3, as the app and the terminal start it (the
 key holds the interpreter's path: test_review_dryrun.py).
 """
 import os, sys, json, shutil, hashlib, subprocess
@@ -32,7 +32,7 @@ def sh(args, **kw):
 PY3 = lambda: shutil.which('python3', path=pipeline_env()['PATH'])
 
 def review_again(R, **kw):
-    """The first "Review Again" from the AI's decisions (sessions.open_session, as review_workorder.py --reopen does), in
+    """The first "Review again" from the AI's decisions (sessions.open_session, as review_workorder.py --reopen does), in
     its own python3 process: (its output, the trial-run result the page shows)."""
     code = ('import sys, json; from review import core, sessions as S; R = sys.argv[1]; '
             'S.open_session(R, core.load(R + "/record.json"), src="ai", discard_open=True); '
@@ -53,7 +53,7 @@ def parent_and_edit(tmp_path):
 
 def test_an_unreviewed_hand_edit_keeps_its_apply_and_reuses_it_only_for_its_own_input(tmp_path):
     """--to pipeline's shape (an apply with no review stop; DECIDE=none in place of the paid call): the apply on
-    _handedit/input.pdf is kept, the first Review Again reuses it and shows what a fresh trial run shows, and the same
+    _handedit/input.pdf is kept, the first Review again reuses it and shows what a fresh trial run shows, and the same
     kept result is not reused for the edited file as saved, nor for the parent's result."""
     P, edited = parent_and_edit(tmp_path)
     sh([sys.executable, 'handedit.py', 'import', str(P), edited, '--by', 'Pat', '--note', 'a better scan', '--label', 'he1',
@@ -84,7 +84,7 @@ def test_an_unreviewed_hand_edit_keeps_its_apply_and_reuses_it_only_for_its_own_
 
 def test_a_reviewed_hand_edit_keeps_nothing_and_says_why(tmp_path):
     """--to review (the app's way): no AI call, a review, then the apply. The applied order is the review's, so nothing is
-    kept, and the line says why; the first Review Again shows what a fresh trial run shows."""
+    kept, and the line says why; the first Review again shows what a fresh trial run shows."""
     P, edited = parent_and_edit(tmp_path)
     sh([sys.executable, 'handedit.py', 'import', str(P), edited, '--by', 'Pat', '--note', 'a better scan', '--label', 'he2'])
     C = P.parent / 'he2'

@@ -116,7 +116,7 @@ NON_LATIN_PREFIX = ('cjk:', 'script:')
 # use their plain tag (mh, haw, pau, pon, tl) or -Latn when their main script is non-Latin (ryu -> ryu-Latn).
 LATIN_ROMANIZE = {'ryu': 'ryu-Latn', 'ja': 'ja-Latn', 'zh': 'zh-Latn', 'ko': 'ko-Latn',
                   'sa': 'sa-Latn', 'pi': 'pi-Latn', 'bo': 'bo-Latn', 'hi': 'hi-Latn',
-                  'ar': 'ar-Latn', 'el': 'el-Latn', 'grc': 'grc-Latn', 'yue': 'yue-Latn'}
+                  'ar': 'ar-Latn', 'el': 'el-Latn', 'grc': 'grc-Latn', 'yue': 'yue-Latn', 'bn': 'bn-Latn', 'he': 'he-Latn'}
 SKIP_FRONT_LANGS = {'en', 'la', 'qaa'}
 
 
@@ -860,6 +860,46 @@ KIND = {'a': 'scientific', 'web': 'web', 'respell': 'respellings', 'c1': 'fragme
         'c3-triple': 'fragments', 'c3-novowel': 'fragments', 'c3-run': 'fragments', 'c4-oneletter': 'fragments',
         'c4-edgehyphen': 'fragments', 'c4-rawhy': 'fragments'}
 
+
+def without_reading(fs, flt, asked, read, words=None, refused=None):
+    """The word forms the filter dropped as OCR damage that hold a word the AI was asked to read and gave no usable reading
+    for (#227): {'asked', 'no_reading', 'count', 'forms': [{form, words, pages, places, context}]}, every form and every page,
+    or None. With a reading, such a word would have had its printed spelling and gone to the language step.
+    asked: the OCR spellings sent for a reading; read: those that came back with one; flt: filter_forms' answer for fs.
+    refused: {OCR spelling: why} for readings given but not used (ocrwords.refused), or None when that isn't known. When it is,
+    a form with such a word has 'refused', and 'left_out' and 'refused' count the two kinds of form."""
+    from lib import ocrwords
+    asked = {str(a) for a in asked or [] if a}; unread = asked - {str(r) for r in read or []}
+    if not unread or not fs: return None
+    stay = {f['id'] for k in ('kept', 'dict_forms') for f in flt.get(k) or []}
+    other = {x['form'] for k, v in ((flt.get('excluded') or {}).get('forms') or {}).items() if k != 'fragments' for x in v}
+    out = []
+    for f in fs:
+        if f['id'] in stay or f['form'] in other: continue
+        toks = [f['form'], *f['form'].split()]
+        hit = list(dict.fromkeys(w for t in toks for w in (t, ocrwords.core(t)) if w in unread))
+        if not hit: continue
+        ps = f.get('places') or []
+        why = next((refused[w] for w in hit if w in refused), None) if refused else None
+        out.append({'form': f['form'], 'words': hit, 'pages': sorted({p['page'] for p in ps}), 'places': len(ps),
+                    'context': _place_context(ps[0], words) if ps else '', **({'refused': why} if why else {})})
+    if not out: return None
+    out.sort(key=lambda x: ((x['pages'] or [0])[0], x['form']))
+    n = sum('refused' in x for x in out)
+    return {'asked': len(asked), 'no_reading': len(unread), 'count': len(out), **({} if refused is None else {'left_out': len(out) - n, 'refused': n}), 'forms': out}
+
+def no_reading_said(nr):
+    """without_reading's answer in words, for review.md and the review page: whether no different reading was given, or one was
+    given and not used. A record from before the two were kept apart says only that no usable reading came back."""
+    from lib import ocrwords
+    said = 'The AI was asked to read these words from the scan. '; of = f'{nr["no_reading"]:,} of the {nr["asked"]:,} words sent'
+    if nr.get('left_out') is None: return said + f'No usable reading came back for {of}.'
+    a, b = nr['left_out'], nr['refused']; whys = {x['refused'] for x in nr['forms'] if x.get('refused')}
+    forms = lambda n: f'{n:,} word form{"" if n == 1 else "s"}'
+    left = f'o different reading was given: {ocrwords.LEFT_OUT}.'
+    used = 'reading was given but not used: ' + (whys.pop() if len(whys) == 1 else 'the list says why') + '.'
+    said += f'For {forms(a)}, n{left} For {forms(b)}, a {used}' if a and b else 'N' + left if a else 'A ' + used
+    return said + f' In all, {of} {"has" if nr["no_reading"] == 1 else "have"} no reading.'
 
 def rule(f, words, st):
     """The rule that keeps one Latin-script form from the AI request, or None (sent). st: the book-level values

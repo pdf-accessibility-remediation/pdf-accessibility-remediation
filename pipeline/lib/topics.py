@@ -78,6 +78,7 @@ CHECK_ROWS = {
     'Published text unchanged': 'OCR and Text',
     'Invisible OCR text: every glyph defined': 'OCR and Text',
     'OCR words: every printed spelling attached': 'OCR and Text',
+    'OCR words: none joined or split by a rewrite': 'OCR and Text',
     'Page readings: a person who reads Hawaiian checked each page read by the AI': 'OCR and Text',
     'CJK page readings: a person who reads the language checked each page read by the AI': 'OCR and Text',
     'OCR text corrected by a person': 'OCR and Text',
@@ -92,8 +93,18 @@ CHECK_ROWS = {
     'OCR text reviewed by a person': 'OCR and Text',
     'Characters with no Unicode value (checklist 3.6)': 'OCR and Text',
     'Private-use characters (checklist 3.6)': 'OCR and Text',
+    'OCR text: every page read in the direction it is printed': 'OCR and Text',       # #227: lib/intakerows.py
+    'OCR text: no page in single letters and digits': 'OCR and Text',
+    'OCR text read again: note numbers kept': 'OCR and Text',
+    'OCR text read again: missing characters found': 'OCR and Text',
+    'OCR text: Hawaiian marks checked beside the English': 'OCR and Text',
+    'OCR text: the checks covered every page': 'OCR and Text',
+    'OCR text: the language chosen fits the characters on the page': 'OCR and Text',
+    'OCR text: marks on the sample pages are in the text': 'OCR and Text',
     # Languages
     'Language tags hold their words': 'Languages',
+    'OCR words sent for a reading were read': 'OCR and Text',
+    'Language codes agree with the AI\'s explanations': 'Languages',
     "Language chosen at intake's CJK stop (checklist 3.7)": 'Languages',
     # Headings and Contents
     'Headings: no skipped levels': 'Headings and Contents',
@@ -102,12 +113,23 @@ CHECK_ROWS = {
     'Bookmarks present (documents over 9 pages)': 'Headings and Contents',
     # Tables and Lists
     'No empty tables': 'Tables and Lists',
+    'Printed tables have table tags': 'Tables and Lists',                      # #227: lib/auditrows.py
+    'Tables: column names settled': 'Tables and Lists',
+    'Tables that look alike have the same headers': 'Tables and Lists',
+    'Long lists shown to the AI in full': 'Tags and Structure',
+    'Additional requests: what did not fit into the first one': 'Tags and Structure',
+    'Headings: none that looks like a running head': 'Headings and Contents',
+    'Notes: no empty Note tags': 'Tags and Structure',
+    'Figures: one picture in each page scan': 'Figures and Alt Text',
+    'Figures: no page of plain text kept as a picture': 'Figures and Alt Text',
+    'Symbols inside words have text': 'OCR and Text',
     'Every Note has a unique ID': 'Tables and Lists',
     'Tables: every table has header cells (1.3.1)': 'Tables and Lists',
     # Reading Order
     'One printed page per PDF page (checklist 4.1, 6.1–6.4)': 'Reading Order',
     'Tab order follows the tag structure on pages with links or other annotations': 'Reading Order',
     'Reading order: no page jumps back up a column (1.3.2)': 'Reading Order',
+    'Reading order: no page in columns is read across them (1.3.2)': 'Reading Order',
     'Reading order: no section moved away from its printed place by this run (1.3.2)': 'Reading Order',
     # Figures and Alt Text
     'Figure requests: every figure seen by the AI': 'Figures and Alt Text',
@@ -115,6 +137,7 @@ CHECK_ROWS = {
     'No paragraph holding only figures': 'Figures and Alt Text',
     'Every caption grouped with its figure': 'Figures and Alt Text',
     'Figures: none with empty or placeholder alt': 'Figures and Alt Text',
+    'Figures: no AI alt text on a page scan quotes the printed page': 'Figures and Alt Text',   # 102c
     'Alt text: none like a file name or repeated on many figures (1.1.1)': 'Figures and Alt Text',
     # Links
     'No link whose only text is a URL': 'Links',
@@ -123,6 +146,7 @@ CHECK_ROWS = {
     'Link text: none like "click here" (2.4.4)': 'Links',
     # Page Furniture
     'Text outside the visible page area marked as decoration': 'Page Furniture',
+    'Running heads: no other printed line hidden like one': 'Page Furniture',   # #227: lib/auditrows.py
     # Tags and Structure
     'All content tagged or marked as decoration': 'Tags and Structure',
     'Untagged paths: none left': 'Tags and Structure',
@@ -137,8 +161,11 @@ CHECK_ROWS = {
     'Auto-tagging kept every page as it was': 'Checks',
     'Work order reviewed by a person before it was applied': 'Checks',
     'Model reply held one work order': 'Checks',
-    'Executor applied every decision': 'Checks',
-    'Nothing deferred by the executor': 'Checks',
+    'The pipeline applied every decision': 'Checks',
+    'Executor applied every decision': 'Checks',             # records before #227's wording
+    'Nothing deferred by the pipeline': 'Checks',
+    'Nothing left for a person by the pipeline': 'Checks',   # the same row in records before 2026-12-24
+    'Nothing deferred by the executor': 'Checks',            # and before #224's wording
     'Title and language set': 'Checks',
     'Title is not a file name or placeholder (2.4.2)': 'Checks',
     'veraPDF WCAG 2.2 (machine): no WCAG failures': 'Checks',
@@ -276,13 +303,34 @@ EXEC_EXACT = {
 }
 
 EXEC_PATTERNS = (
+    # 70c A-report: a band rule's own result, anchored on its 1-based rule number (never an AI deferral's wording)
+    (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) (?:left visible|hid nothing) on '), 'Page Furniture'),
+    # #227 (169d Gap 6): the lines a band rule names on pages outside its range, one item per book
+    (re.compile(r'^(?:Running heads still read aloud|Lines (?:to check|that may be running heads)) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
+    # 70c B-report: the grouped page-number item
+    (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
+    # #227 (287): hidden lines that look like neither a running head nor a page number (lib/oddlines.py), and a line a person kept that is gone
+    (re.compile(r"^(?:Lines hidden by the AI's rules that may be part of the text|Hidden lines that may be part of the text|Chapter and part labels (?:that screen readers read|kept readable)): |^.{1,40}: line (?:chosen to be read by screen readers|to keep readable) not found$"), 'Page Furniture'),      # the second of each: results saved before 2026-12-25
+    # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
+    (re.compile(r"^Pages with text a screen reader can't reach: "), 'Tags and Structure'),
+    (re.compile(r'^(?:Running heads still read aloud near the top or bottom of the page|Possible running heads still read aloud|Text that may be a running head, still read aloud): '), 'Page Furniture'),
+    (re.compile(r'^Running heads still read aloud although a hiding rule names them: '), 'Page Furniture'),   # 140r L1
+    (re.compile(r'^Structure to check: contents (?:page|entries)[^;]*(?:; contents entries[^;]*)?$'), 'Headings and Contents'),  # #227: only contents pages; with other findings beside them, the next line
+    (re.compile(r'^Structure to check: '), 'Tags and Structure'),
+    (re.compile(r'^Numbered equations on at least '), 'OCR and Text'),   # #227 (181c)
+    (re.compile(r'^Pages that use a math font: '), 'OCR and Text'),   # #227
+    (re.compile(r'^Paragraphs that open with a large first letter: '), 'OCR and Text'),   # #227
+    (re.compile(r'^(?:Endnotes built from their printed lines: |Notes marked \* on )'), 'Tags and Structure'),   # #227
+    (re.compile(r'^[Rr]unning (?:head|foot) ".*"(?: \(rule \d+\))? still read near the (?:top|bottom) of the page'), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
-    (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),
+    (re.compile(r'^[Rr]unning (?:head|foot) ".+" was not hidden on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" could not be hidden on '), 'Page Furniture'),
+    (re.compile(r'^(?:[Rr]unning (?:head|foot) )?".+" (?:not found|left visible) on '), 'Page Furniture'),   # #227: the page's words (glance._plain_exec)
+    (re.compile(r'^[Rr]unning heads (?:not found|left visible) on '), 'Page Furniture'),
     (re.compile(r'^".+" was not hidden on '), 'Page Furniture'),
     (re.compile(r'^".+" could not be hidden on '), 'Page Furniture'),
-    (re.compile(r'^running heads were not hidden on '), 'Page Furniture'),
+    (re.compile(r'^[Rr]unning heads were not hidden on '), 'Page Furniture'),
     (re.compile(r'^running heads could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
@@ -295,12 +343,17 @@ EXEC_PATTERNS = (
     (re.compile(r'^\d+ more (?:/Lang values|language tags) that are not (?:valid )?language tags'), 'Languages'),
     (re.compile(r'^\d+ more invalid language tags'), 'Languages'),
     (re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear'), 'Tables and Lists'),
+    (re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption'), 'Tables and Lists'),   # #227
     (re.compile(r'^the role map looped \('), 'Tags and Structure'),
     (re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'), 'OCR and Text'),
+    (re.compile(r'^OCR word forms not corrected in every place'), 'OCR and Text'),
     (re.compile(r'^\d+ corrections? of the OCR text by a person not attached'), 'OCR and Text'),
     (re.compile(r'^\d+ (?:Hawaiian )?pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^\d+ CJK pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^CJK OCR: needs a person \(\d+ pages\)'), 'OCR and Text'),
+    (re.compile(r'^Characters of AI readings not placed \(\d+ pages?\)'), 'OCR and Text'),
+    (re.compile(r'^Changed AI readings waiting for approval \(\d+ pages?\)'), 'OCR and Text'),
+    (re.compile(r'^Approved AI readings that could not be attached \(\d+ pages?\)'), 'OCR and Text'),
 )
 
 def for_exec(what, strict=False):
@@ -319,16 +372,18 @@ GLANCE_KEYS = {
     'check:language': 'Languages',
     'wcag:1.3.2-sections': 'Reading Order',
     'wcag:1.3.2': 'Reading Order',
+    'wcag:1.3.2-across': 'Reading Order',
     'fonts:no_tounicode': 'OCR and Text',
     'fonts:not_embedded': 'OCR and Text',
     'exec:han': 'Languages',
 }
 
 GLANCE_SENTENCES = (
-    (re.compile(r'^OCR text (?:not yet reviewed|not approved|waiting for a language reader)'), 'OCR and Text'),
+    (re.compile(r'^OCR text (?:not (?:yet )?reviewed|not approved|approved, but a chosen AI reading|waiting for a language reader)'), 'OCR and Text'),
     (re.compile(r'^Text named by two tags \('), 'Tags and Structure'),
-    (re.compile(r'^Sections read away from their printed place by this run \('), 'Reading Order'),
+    (re.compile(r'^Sections read away from their printed place by (?:the pipeline|this run) \('), 'Reading Order'),
     (re.compile(r'^Reading order jumps back up a column \('), 'Reading Order'),
+    (re.compile(r'^Text read across the columns(?: \(|:)'), 'Reading Order'),
     (re.compile(r'^(?:\d+|Some) figures without alt text, or with placeholder alt'), 'Figures and Alt Text'),
     (re.compile(r'^veraPDF: '), 'Checks'),
 )
@@ -387,39 +442,41 @@ def has_rh_words(label):
     """True when `label` already contains 'running head(s)' so we do not prepend 'running head ' again."""
     return bool(_RH_WORD.search(str(label or '')))
 
-def rh_deferred_what(label, verb, where):
-    """Plain-language executor deferral wording for a running-head rule that hid nothing (verb: 'was not hidden' or 'could not be hidden')."""
+def rh_deferred_what(label, verb, where, foot=False):
+    """Plain-language executor deferral wording for a running-head rule that hid nothing (verb: 'was not hidden' or 'could not be hidden' in the
+    log, 'not found' or 'left visible' on the page)."""
     clean = clean_rh_label(label)
     if not clean:
-        plural = 'were not hidden' if verb == 'was not hidden' else 'could not be hidden'
+        plural = 'were not hidden' if verb == 'was not hidden' else verb
         return f'running heads {plural} on {where}'
     if has_rh_words(clean):
         return f'"{clean}" {verb} on {where}'
-    return f'running head "{clean}" {verb} on {where}'
+    return f'running {"foot" if foot else "head"} "{clean}" {verb} on {where}'
 
 _MORE_LANG_MISFIT = re.compile(r'^(\d+) more language (?:names|tags) whose words look like another language(?: \(\d+\))?$')
 _MORE_LANG_BAD = re.compile(r'^(\d+) more (?:/Lang values|language tags) that are not (?:valid )?language tags(?: \(\d+\))?$')
-_TEXT_RULE_NONE = re.compile(r'^(?:(?:text rule|running head) )?"(.+)" (?:matched no text|was not hidden) on (.+)$')
-_TEXT_RULE_NONE_EMPTY = re.compile(r'^running heads were not hidden on (.+)$')
-_TEXT_RULE_HID = re.compile(r'^(?:(?:text rule|running head) )?"(.+)" (?:hid nothing|could not be hidden) on (.+)$')
-_TEXT_RULE_HID_EMPTY = re.compile(r'^running heads could not be hidden on (.+)$')
+_TEXT_RULE_NONE = re.compile(r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:matched no text|was not hidden|not found) on (.+)$')
+_TEXT_RULE_NONE_EMPTY = re.compile(r'^[Rr]unning heads (?:were not hidden|not found) on (.+)$')
+_TEXT_RULE_HID = re.compile(r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:hid nothing|could not be hidden|left visible) on (.+)$')
+_TEXT_RULE_HID_EMPTY = re.compile(r'^[Rr]unning heads (?:could not be hidden|left visible) on (.+)$')
 _ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
-    ('text_rule_none', re.compile(r'^(?:(?:(?:text rule|running head) )?".+" (?:matched no text|was not hidden)|running heads were not hidden) on ')),
-    ('text_rule_hid', re.compile(r'^(?:(?:(?:text rule|running head) )?".+" (?:hid nothing|could not be hidden)|running heads could not be hidden) on ')),
+    ('text_rule_none', re.compile(r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:matched no text|was not hidden|not found)|[Rr]unning heads (?:were not hidden|not found)) on ')),
+    ('text_rule_hid', re.compile(r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:hid nothing|could not be hidden|left visible)|[Rr]unning heads (?:could not be hidden|left visible)) on ')),
     ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
-    ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ names .+, but ')),
+    ('table_kids', re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption')),
+    ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? names .+, but ')),
     ('lang_misfit', _MORE_LANG_MISFIT),
-    ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ is not a (?:valid )?language tag')),
+    ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? is not a (?:valid )?language tag')),
     ('lang_bad', _MORE_LANG_BAD),
 )
 
 def fold_key(issue):
     """Template id for a repeating executor finding, else None. AI deferrals and check rows never fold."""
-    if not isinstance(issue, dict) or issue.get('kind') != 'executor': return None
+    if not isinstance(issue, dict) or issue.get('kind') != 'executor' or issue.get('sources'): return None   # a finding from two sources keeps a row of its own
     text = str(issue.get('text') or '')
     for tid, pat in FOLD_TEMPLATES:
         if pat.match(text): return tid
@@ -464,12 +521,15 @@ def short_item(tid, text):
 def fold_sentence(tid, items, pages):
     """The plain-language heading for a grouped row of repeating executor findings."""
     n = len(items)
-    if tid == 'text_rule_none': return f'{n} running heads were not hidden'
-    if tid == 'text_rule_hid': return f'{n} running heads could not be hidden'
+    if tid == 'text_rule_none': return f'{n} running heads or feet not found'
+    if tid == 'text_rule_hid': return f'{n} running heads or feet left visible'
     if tid == 'orphan_unmatched': return f'{n} running-head rules missed unmarked text'
     if tid == 'th_unclear':
         np = len(pages) if pages else n
         return f'{np} page{"" if np == 1 else "s"} with table header cells whose direction is unclear'
+    if tid == 'table_kids':
+        np = len(pages) if pages else n
+        return f'{np} page{"" if np == 1 else "s"} with tags directly inside a table that are not a row or a caption'
     if tid == 'lang_misfit':
         more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_MISFIT.match(str(it.get('text') or ''))))
         named = sum(1 for it in items if not _MORE_LANG_MISFIT.match(str(it.get('text') or '')))
@@ -499,10 +559,10 @@ def fold_issues(issues):
             items = groups[gk]
             pages = sorted({p for it in items for p in (it.get('pages') or _pages_in_text(it.get('text'))) if isinstance(p, int)})
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': fold_sentence(k, items, pages),
-                        'pages': pages, 'count': len(items), 'originals': [short_item(k, it['text']) for it in items],
+                        'pages': pages, 'count': sum(it.get('n', 1) for it in items), 'originals': [short_item(k, it['text']) for it in items], 'notes': [it.get('note') or '' for it in items],
                         'where': x.get('where'), 'first': items[0], 'folded': True})
         else:
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': x['text'],
-                        'pages': list(x.get('pages') or _pages_in_text(x.get('text'))), 'count': 1, 'originals': None,
+                        'pages': list(x.get('pages') or _pages_in_text(x.get('text'))), 'count': x.get('n', 1), 'originals': None,
                         'where': x.get('where'), 'first': x, 'folded': False})
     return out

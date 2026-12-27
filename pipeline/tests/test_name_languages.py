@@ -39,12 +39,13 @@ def folders(tmp_path, runs=None):
     return src, A, R
 
 LAST = {}
-def run(src, A, R, monkeypatch, *args, reply=None, ledger=None):
-    calls = []
-    monkeypatch.setattr(urllib.request, 'urlopen', fake(calls, reply or answer_all()))
+MORE = ('other/model',)                                     # listed beside MODEL, the default
+def run(src, A, R, monkeypatch, *args, reply=None, ledger=None, model=MODEL):
+    calls = []                                         # model=None: none is named
+    monkeypatch.setattr(urllib.request, 'urlopen', fake(calls, reply or answer_all(), more=MORE))
     monkeypatch.setenv('OPENROUTER_API_KEY', 'test-not-a-key')
     monkeypatch.setenv('COST_HISTORY', str(ledger or (R.parent / 'ledger.jsonl')))
-    monkeypatch.setattr(sys, 'argv', ['name_languages.py', str(A), str(R), '--pdf', str(src), '--model', MODEL, *map(str, args)]); monkeypatch.chdir(HERE)
+    monkeypatch.setattr(sys, 'argv', ['name_languages.py', str(A), str(R), '--pdf', str(src), *(['--model', model] if model else []), *map(str, args)]); monkeypatch.chdir(HERE)
     LAST['exit'] = None
     try: runpy.run_path(os.path.join(HERE, 'name_languages.py'), run_name='__main__')
     except SystemExit as e: LAST['exit'] = e.code
@@ -91,7 +92,10 @@ def test_a_saved_reply_without_decisions_runs_nothing(tmp_path, monkeypatch):
     src, A, R = folders(tmp_path)
     (tmp_path / 'empty.json').write_text('{}')
     assert run(src, A, R, monkeypatch, '--response-file', tmp_path / 'empty.json') == []
-    assert 'not run' in load(R / 'language_run.json')['note'] and tagged(R) == []
+    assert 'invalid language decisions' in LAST['exit'] and not (R / 'language_run.json').exists()
+    (tmp_path / 'empty.json').write_text('{"decisions": {}}')
+    assert run(src, A, R, monkeypatch, '--response-file', tmp_path / 'empty.json') == []
+    assert load(R / 'language_run.json')['not_decided'] == 3 and tagged(R) == []
 
 def test_a_cut_off_reply_keeps_what_it_finished(tmp_path, monkeypatch):
     """A reply cut off at max_tokens (finish 'length') keeps every decision object it finished; the rest are counted as
@@ -258,9 +262,9 @@ def test_a_resend_with_no_room_under_the_step_limit_is_not_sent(tmp_path, monkey
     lr = load(R / 'language_run.json')
     assert est == [] and len(calls) == 1 and 'the language step limit has no room' in lr['requests'][0]['resend']
 
-def test_a_stopped_step_counts_what_was_in_flight_and_a_new_model_keeps_it(tmp_path, monkeypatch):
+def test_a_stopped_step_counts_what_was_in_flight_and_a_new_prompt_keeps_it(tmp_path, monkeypatch):
     """review 02 M2: between steps an entry in flight means the step stopped; it counts at its worst case toward the PDF, and
-    a rerun with another model keeps it (stopped_in_flight) and what the earlier attempt paid (earlier_cost_usd)."""
+    a rerun with another prompt keeps it (stopped_in_flight) and what the earlier attempt paid (earlier_cost_usd)."""
     from lib import costs
     src, A, R = folders(tmp_path)
     (R / 'language_run.json').write_text(json.dumps({'schema': 'language-run/1', 'model': 'other/model', 'prompt_sha256': 'x', 'cost_usd': 0.2,
@@ -473,7 +477,7 @@ def test_a_replay_reads_a_refused_tag_again_against_todays_table(tmp_path, monke
 
 
 def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp_path, monkeypatch):
-    """Round 20 (Patrick: "Get the Estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
+    """Round 20 (Patrick: "Get the estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
     the work order, the expected figure prices each request's book field with the PDF's own title and language, so it
     matches the figure at sending when the AI's title is the PDF's; the maximum keeps the reserve."""
     from lib import costhistory
@@ -492,7 +496,7 @@ def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp
 
 def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_word_fix(tmp_path, monkeypatch):
     """#220 (Decision 2): a passage that holds a word joined across a line end writes it once now ("kalémània", was
-    "kalémània kalémània"). A saved decision, and a person's "Found in Corrections" decision (#215), keyed by the old form
+    "kalémània kalémània"). A saved decision, and a person's "Found in OCR Corrections" decision (#215), keyed by the old form
     still apply on a replay; the form is counted as found, not as vanished."""
     from langpdf import show
     runs = [{'text': 'This short paragraph is written in English.'},
@@ -508,11 +512,122 @@ def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_wo
     rp = load(R / 'language_run.json')['replay']
     assert rp['used'] == 1 and rp['vanished_count'] == 0 and rp['not_decided'] == 0
     assert {p['lang'] for p in tagged(R)} == {'fr'}
-    # a person's decision on a form found in corrections (#215), carried from the saved run's reviewed work order
+    # A neighbor's human decision cannot enter the AI replay. Own-run recovery can use it.
     (tmp_path / 'b').mkdir(); src2, A2, R2 = folders(tmp_path / 'b', runs=runs)
     sv = tmp_path / 'sv'; sv.mkdir()
     (sv / 'workorder.json').write_text(json.dumps({'language_parts': {'forms': [{'key': old, 'found_in': 'correction', 'decided': 'tag', 'tag': True, 'lang': 'fr'}]}}))
     (sv / 'language_run.json').write_text(json.dumps({'schema': 'language-run/1', 'model': MODEL, 'requests': [{'n': 1, 'sha256': 'x', 'ids': [], 'id_keys': {}}],
                                                        'decisions': {'unknown|other': {'lang': 'de', 'confidence': 'high', 'why': 'language'}}, 'cost_usd': 0}))
     assert run(src2, A2, R2, monkeypatch, '--response-file', sv / 'language_run.json') == []
-    assert {p['lang'] for p in tagged(R2)} == {'fr'} and load(R2 / 'language_run.json')['replay']['not_decided'] == 0
+    assert not tagged(R2) and load(R2 / 'language_run.json')['replay']['not_decided'] == 1
+    wo = load(R2 / 'workorder.json')
+    wo.update(load(sv / 'workorder.json'))
+    (R2 / 'workorder.json').write_text(json.dumps(wo))
+    assert run(src2, A2, R2, monkeypatch, '--reuse') == []
+    assert {p['lang'] for p in tagged(R2)} == {'fr'}
+    assert old not in load(R2 / 'language_run.json')['decisions']
+
+def test_a_passage_kept_from_an_earlier_try_under_its_old_key_is_known_to_the_review_page(tmp_path, monkeypatch):
+    """F13: a first try made before the joined-word fix, then retries that bring no answer. The passage keeps its suggestion under
+    the key the review page looks up, so its row says it is from an earlier try; a new answer ends that."""
+    from langpdf import show
+    from review import core
+    src, A, R = folders(tmp_path, runs=[{'text': 'This short paragraph is written in English.'},
+                                        {'body': [show('F1', 'élève théâtre préféré écoutée kalé-'), 'T*', show('F1', 'mània déjà répété bientôt')]}])
+    run(src, A, R, monkeypatch, reply=answer_all('fr'))
+    p, = [x for x in load(A / 'lang_candidates.json')['places'] if 'passage' in x['class']]; new, old = f"passage|{p['form']}", f"passage|{p['form_was']}"
+    d = load(R / 'language_run.json'); assert new in d['decisions']
+    d['decisions'] = {old if k == new else k: v for k, v in d['decisions'].items()}
+    for x in d['requests']: x['id_keys'] = {i: old if k == new else k for i, k in x['id_keys'].items()}
+    (R / 'language_run.json').write_text(json.dumps(d))
+    def changed_prompt(): (R / 'language_run.json').write_text(json.dumps({**load(R / 'language_run.json'), 'prompt_sha256': 'older'}))      # so the form is sent again
+    none = lambda b, n: answer(items_of(b), text=json.dumps({'decisions': []}))
+    def kept(): return {f['lang'] for f in load(R / 'workorder.json')['language_parts']['forms'] if f['group'] == 'passage'} == {'fr'} and new in core.language_older(str(R))
+    for _ in range(2): changed_prompt(); assert run(src, A, R, monkeypatch, reply=none) and kept()
+    assert old not in load(R / 'language_run.json')['older_answers']
+    assert run(src, A, R, monkeypatch, '--response-file', R / 'language_run.json') == [] and kept()       # a replay keeps it
+    changed_prompt(); assert run(src, A, R, monkeypatch, reply=answer_all('de')) and core.language_older(str(R)) == set()
+
+def test_an_older_answer_is_never_taken_from_another_form():
+    """F13: a passage whose old key is another form's own key reads that answer, as stand_in does, and the other form keeps it."""
+    import name_languages as NL
+    older = lambda keys, *fs: {k: e['answer']['lang'] for k, e in NL.older_answers(
+        {'older_answers': {k: {'answer': {'lang': k[-1]}} for k in keys}, 'requests': []}, '', [{'group': 'passage', **f} for f in fs], 'x').items()}
+    a, b = {'form': 'a', 'form_was': 'b'}, {'form': 'b'}
+    assert older(['passage|b'], a) == {'passage|a': 'b'} and older(['passage|b'], a, b) == {'passage|a': 'b', 'passage|b': 'b'}
+    assert older(['passage|a', 'passage|b', 'passage|c'], a) == {'passage|a': 'a', 'passage|b': 'b', 'passage|c': 'c'}      # its own answer first; nothing else moves
+
+# ------------------------------------------------------------------ #227: a finished answer is kept, whichever model made it
+def begun_with_another(R, model='other/model', **entry):
+    """The record as another model would have left it: its requests name no model (a record made before they did)."""
+    lr = load(R / 'language_run.json'); lr['model'] = model
+    for x in lr['requests']: x.pop('model'); x.update(entry)
+    (R / 'language_run.json').write_text(json.dumps(lr))
+
+def test_a_finished_answer_is_kept_whichever_model_made_it(tmp_path, monkeypatch):
+    """Another model is named and nothing is missing: nothing is sent, and the record goes on naming the model that answered."""
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)
+    x, = load(R / 'language_run.json')['requests']; assert x['model'] == MODEL           # each request names its own
+    begun_with_another(R)
+    assert run(src, A, R, monkeypatch) == [] and LAST['exit'] is None                    # --model MODEL
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == 'other/model' and 'earlier_models' not in lr and [x['model'] for x in lr['requests']] == ['other/model']
+    assert len(lr['decisions']) == 3 and lr['cost_usd'] == 0.004
+
+def test_the_older_answers_name_the_model_that_made_each_and_are_this_pdfs_only(tmp_path, monkeypatch):
+    import name_languages as nl
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); lr = load(R / 'language_run.json')
+    x, = lr['requests']; x['model'] = 'other/model'; still = {'answer': {'lang': 'fr'}, 'model': 'first/model', 'prompt_file': 'p1', 'prompt_sha256': '1'}
+    lr['older_answers'] = {'other|gone|p9': {**still, 'used': True}, next(iter(lr['decisions'])): still}
+    lr['input_sha256'] = 'this PDF'; older = nl.older_answers(lr, str(R), [], 'this PDF')
+    assert older.pop('other|gone|p9') == still                                             # the still older one, with its own model, and not yet used
+    assert older == {k: {'answer': d, 'model': 'other/model', 'prompt_file': lr['prompt_file'], 'prompt_sha256': lr['prompt_sha256']} for k, d in lr['decisions'].items()}
+    assert nl.older_answers(lr, str(R), [], 'another PDF') == {} == nl.older_answers({}, str(R), [], 'this PDF')
+
+def test_a_call_not_answered_in_time_still_counts_when_its_answer_is_no_longer_asked_for(tmp_path, monkeypatch):
+    """The finished request's first call timed out. The title changes, so the request is a new one and is sent; the earlier one leaves
+    the record, and its timed-out call goes on counting at its worst case, once, however often the step runs again."""
+    from lib import costs
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); begun_with_another(R, worst_usd=0.3)
+    assert costs.language_paid(str(R)) == 0.304
+    (R / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'Another title'}}))
+    assert len(run(src, A, R, monkeypatch)) == 1
+    assert costs.language_paid(str(R)) == pytest.approx(0.308) and costs.actual(str(R))['usd'] == pytest.approx(0.008)
+    assert run(src, A, R, monkeypatch) == [] and costs.language_paid(str(R)) == pytest.approx(0.308)
+    assert load(R / 'language_run.json')['model'] == MODEL and 'earlier_models' not in load(R / 'language_run.json')
+
+def test_what_the_step_paid_still_counts_when_nothing_is_left_to_ask(tmp_path, monkeypatch):
+    """Every word form is handled locally on a later run (here: left out by the local filters): what was paid before stays."""
+    from lib import costs, langfilter
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch); begun_with_another(R, worst_usd=0.3)
+    real = langfilter.filter_forms
+    monkeypatch.setattr(langfilter, 'filter_forms', lambda *a, **k: {**real(*a, **k), 'kept': []})
+    for _ in (1, 2):
+        assert run(src, A, R, monkeypatch) == [] and LAST['exit'] is None
+        lr = load(R / 'language_run.json')
+        assert lr['cost_usd'] == 0 and lr['earlier_cost_usd'] == 0.004 and costs.language_paid(str(R)) == 0.304 and costs.actual(str(R))['usd'] == 0.004
+
+def test_only_the_missing_requests_go_to_the_model_named_and_at_its_price(tmp_path, monkeypatch):
+    """Three requests, the second without a reply: the estimate and the request are for that one only, the record names both models,
+    and the money of both counts once."""
+    from lib import costs
+    monkeypatch.setattr(langreq.requests, '__defaults__', (1, None)); monkeypatch.setattr('time.sleep', lambda s: None)     # one form per request
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch, '--dry-run'); each = load(R / 'language_estimate.json')['worst_case_usd'] / 3
+    def broken(b, n): return {'error': {'code': 500, 'message': 'x'}} if items_of(b)[0]['form'] == 'mappō' else answer(items_of(b))
+    run(src, A, R, monkeypatch, reply=broken)
+    begun_with_another(R)
+    before = load(R / 'language_run.json'); assert before['not_decided'] == 1 and before['cost_usd'] == 0.008
+    assert run(src, A, R, monkeypatch, '--dry-run') == []
+    e = load(R / 'language_estimate.json')
+    assert (e['to_send'], e['reused'], e['model']) == (1, 2, MODEL) and 0 < e['worst_case_usd'] < each * 1.5
+    calls = run(src, A, R, monkeypatch)
+    assert [[it['form'] for it in items_of(json.loads(c))] for c in calls] == [['mappō']]
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == MODEL and lr['earlier_models'] == ['other/model'] and sorted(x['model'] for x in lr['requests']) == [MODEL] + ['other/model'] * 2
+    assert len(lr['decisions']) == 3 and lr['not_decided'] == 0 and len(tagged(R)) == 3
+    assert lr['cost_usd'] == 0.012 and costs.actual(str(R))['usd'] == 0.012 == costs.language_paid(str(R))

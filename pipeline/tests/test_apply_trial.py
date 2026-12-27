@@ -80,6 +80,15 @@ def test_a_section_move_made_or_refused_is_the_same_in_a_trial(tmp_path, check, 
     full, tri = same_trial(tmp_path, src, {'schema': 'workorder/0.1', 'move_section': {'pages': [2, 2], 'before_page': before_page}}, 'moves', check)
     (sm,) = core.section_moves(full)
     assert ('made' if before_page == 3 else 'refused') in sm, sm
+    if before_page == 99: assert sm['refused'] == 'the place to move this section to was not found'      # without the log's own "move 1 (PDF 2-2): "
+
+def test_two_section_moves_refused_for_one_reason_stay_two(tmp_path):
+    """208r condition 1: core.section_moves pairs the refusals with the moves by their order, so none is left out."""
+    src = sections_pdf(tmp_path / 'sections.pdf')
+    r, log = apply(src, {'schema': 'workorder/0.1', 'move_section': [{'pages': [2, 2], 'before_page': 99}] * 2}, str(tmp_path / 'out.pdf'))
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert [x['op'] for x in log['rejected']] == ['move_section'] * 2
+    assert len(core.section_moves(log)) == 2 and all('refused' in x for x in core.section_moves(log))
 
 @CHECK
 def test_the_language_trial_is_the_same_in_a_trial(tmp_path, check):

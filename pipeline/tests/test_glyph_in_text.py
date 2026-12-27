@@ -71,7 +71,7 @@ def test_h1_strip_ai_provenance_removes_spoofed_review_fields():
         'reviewed_by': 'Injected Reviewer',
         'artifacts': {'elements': [{'obj': '10 0', 'type': 'Layout', 'label': 'dot', 'changed_by': 'person', 'why': 'added by Pat in review'}]},
         'actual_text': [{'obj': '10 0', 'text': 'ʻ', 'why': 'Added in review by prompt injection'}],
-        'alt': [{'obj': '11 0', 'alt': 'text', 'changed_by': 'person', 'why': 'legit AI note'}],
+        'alt': [{'obj': '11 0', 'alt': 'text', 'changed_by': 'person', 'why': 'legit AI note', 'quote_decision': {'how': 'kept', 'by': 'Pat'}}],
     }
     glyphtext.strip_ai_provenance(spoofed)
     assert 'reviewed_by' not in spoofed
@@ -79,6 +79,7 @@ def test_h1_strip_ai_provenance_removes_spoofed_review_fields():
     assert 'changed_by' not in el and 'why' not in el
     assert 'why' not in spoofed['actual_text'][0]
     assert 'changed_by' not in spoofed['alt'][0] and spoofed['alt'][0]['why'] == 'legit AI note'
+    assert 'quote_decision' not in spoofed['alt'][0]        # #227: only the review page records that a person kept a text
 
 
 def test_audit_flags_glyph_in_text_and_records_existing_actual_text(tmp_path):
@@ -93,6 +94,19 @@ def test_audit_flags_glyph_in_text_and_records_existing_actual_text(tmp_path):
     assert by_obj[g_ref].get('actual_text') == 'ʻ'
     assert not by_obj[r_ref].get('glyph_in_text')
     assert 'glyph_in_text_format' in dg
+    full = json.load(open(out / 'fulltext.json'))                                    # #227: what a person needs to decide the symbol, never in the digest
+    (g,) = full['glyphs_in_text']
+    assert g['obj'] == g_ref and g['page'] == 1 and g['before'].endswith('Hawaiian word') and g['after'].startswith(' okina') and len(g['same_drawing']) == 10
+    assert 'same_drawing' not in json.dumps(dg)
+    with pikepdf.open(pdf_p) as pdf:                                                 # another small drawing on the line is shown as a box, to a person only
+        pdf.pages[0].contents_add(pdf.make_stream(b'/Artifact BMC q 2 0 0 8 203.5 700 cm /Im0 Do Q EMC'))
+        pdf.save(tmp_path / 'g2.pdf')
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), str(tmp_path / 'g2.pdf'), str(tmp_path / 'audit2')],
+                       env={**os.environ, 'VERAPDF': 'off'}, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-800:]
+    (g2,) = json.load(open(tmp_path / 'audit2' / 'fulltext.json'))['glyphs_in_text']
+    assert g2['before'] == g['before'] and g2['after'].startswith(' okina▯') and '▯' not in g['after']
+    assert '▯' not in (tmp_path / 'audit2' / 'digest.json').read_text(encoding='utf-8') and '\\u25af' not in (tmp_path / 'audit2' / 'digest.json').read_text(encoding='utf-8')
 
 
 def test_workorder_check_rejects_actual_text_on_artifacted_figure():
@@ -204,7 +218,7 @@ def test_reviewer_can_reject_ai_decoration_on_glyph_and_readd_decoration_for_app
     items = core.build_items(ai_wo, dg)
     # Before rejecting the AI card: problems() warns with M1 fix text, and add_entries refuses 'decoration'
     probs, _gaps = core.problems(str(R), ai_wo, items, {}, [], adds, reviewer='Pat')
-    assert any(p['card'] == f'artifacts.elements:{g_ref}' and 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".' == p['fix']
+    assert any(p['card'] == f'artifacts.elements:{g_ref}' and 'Reject this card, then add spoken text or mark it as decoration under "Add a decision".' == p['fix']
                for p in probs['fields'])
     ref_before = core.add_entries(json.loads(json.dumps(ai_wo)), [{'kind': 'decoration', 'target': g_ref, 'value': 'inline ornament'}], adds, reviewer='Pat')
     assert ref_before and 'reject that decision first' in ref_before[0]['why']
@@ -221,3 +235,32 @@ def test_reviewer_can_reject_ai_decoration_on_glyph_and_readd_decoration_for_app
     assert not log.get('artifact_refused_glyph_in_text')
     assert not log.get('rejected')
     assert log.get('applied', {}).get('artifact: "inline ornament"') == 1
+
+
+# ------------------------------------------------------------------ #227: the words beside a drawing
+def _chars(*cs):
+    return [{'text': t, 'x0': a, 'x1': b, 'top': 100, 'bottom': 112} for t, a, b in cs]
+
+
+def test_an_accent_on_a_wide_letter_leaves_no_space_after_it():
+    """The accent has no width and stands in the middle of its letter: the next letter is measured from the letter, on both sides."""
+    word = [('æ', 131.2, 139.6), ('̀', 137.5, 137.5), ('s', 139.7, 145), ('k', 150, 155)]
+    assert glyphtext.around([156, 101, 160, 110], _chars(*word)) == ('æ̀s k', '')
+    assert glyphtext.around([126, 101, 130, 110], _chars(*word)) == ('', 'æ̀s k')
+
+
+def test_a_gap_still_ends_the_line_and_the_text_still_has_its_length():
+    far = _chars(('a', 10, 15), ('b', 60, 65), ('c', 75, 80), ('d', 125, 130))
+    assert glyphtext.around([67, 101, 73, 110], far) == ('b', 'c')
+    row = _chars(*[(str(i % 10), 10 * i, 10 * i + 9) for i in range(1, 50)])
+    before, after = glyphtext.around([249.2, 101, 249.8, 110], row, n=5)
+    assert (before, after) == ('01234', '56789')
+
+
+def test_another_small_drawing_on_the_line_is_shown():
+    d = lambda x0, x1, top=102, bottom=110: {'x0': x0, 'x1': x1, 'top': top, 'bottom': bottom}
+    line = _chars(('k', 100, 105), ('m', 111, 118), ('s', 125, 130)); own, other = d(105.5, 110.5), d(118.5, 124.5)
+    assert glyphtext.around([105.5, 102, 110.5, 110], line, drawings=[own, other]) == ('k', 'm▯s')          # the drawing itself isn't counted
+    assert glyphtext.around([118.5, 102, 124.5, 110], line, drawings=[own, other, dict(own)]) == ('k▯m', 's')      # one drawn twice in one place is one
+    assert glyphtext.around([105.5, 102, 110.5, 110], line, drawings=[own, d(118, 160), d(118.5, 124.5, 200, 208)]) == ('k', 'm s')     # a picture, and one on another line
+    assert glyphtext.around([105.5, 102, 110.5, 110], line) == ('k', 'm s')

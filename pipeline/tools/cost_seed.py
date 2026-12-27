@@ -1,7 +1,7 @@
 """cost_seed.py: build lib/cost_seed.json, the committed starting history of the expected cost, from past records. Free, read-only
 on every run folder; no book content leaves a record.
 
-    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json] [--only language|page] [--skip REGEX]
+    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json] [--only language|page] [--model ID] [--skip REGEX]
 
 Each row is one finished paid AI call (kind, model, prompt file, input estimate, billed input, output tokens, images, OCR word
 forms, date, book label): numbers, two names, a date and a plain label such as b07. Cut-off calls and replays are left out. A
@@ -20,6 +20,9 @@ whose path under runs/ matches (the stress runs of the form limits, s200 to s310
 Page readings (#119's CJK pages and #49's, read_pages.py): each finished reading is one row of kind `page`, taken from the
 local ledger itself, where read_pages.py writes it (the ledger is the proof, so no run folder is read). Their book is already the ledger's sha-based id, so it is the labels
 file's key as it is (never hashed again). --only page keeps every other row of the seed and replaces the page rows.
+
+One model (#227, when the default model changed): --model ID keeps every other model's rows and replaces this one's with its
+calls in the local ledger, of every kind, so a new default has an expected cost on a new computer. No run folder is read.
 """
 import os, sys, json, re, hashlib, argparse
 
@@ -53,10 +56,10 @@ def calls_of(run, sha):
         for p in run['passes']:
             k = str(p['pass'])
             if k == 'probe' or (p.get('usage') or {}).get('cost_usd') is None: continue
-            kind = 'workorder' if k == '1' else 'figure'
-            prompt = run.get('prompt_file') if k == '1' else (run.get('figure_passes') or {}).get('prompt_file')
+            kind = 'workorder' if k == '1' else 'additional' if p.get('kind') else 'figure'
+            prompt = run.get('prompt_file') if kind != 'figure' else (run.get('figure_passes') or {}).get('prompt_file')
             ee = ep.get(k) or {}
-            images, forms = ee.get('images') if ee else p.get('images'), (ow.get('sent') or 0) if k == '1' else 0
+            images, forms = ee.get('images') if ee else p.get('images'), (ow.get('sent') or 0) if k == '1' else len(p.get('objs') or []) if p.get('kind') == 'ocr_words' else 0
             calls = [c for c in p.get('calls') or [] if c.get('usage')]
             if calls:                                  # one row per call that finished, as the ledger keeps them: a cut-off teaches nothing
                 for c in calls:
@@ -82,14 +85,14 @@ def language_calls(d, sha):
         try:
             req = json.loads(body['messages'][-1]['content']); est = langreq.size(req, body['messages'][0]['content'])
         except (TypeError, KeyError, IndexError, ValueError): continue
-        out.append({'kind': 'language', 'model': L.get('model'), 'prompt': L['prompt_file'], 'input_est': est, 'input_billed': r['input_tokens'],
+        out.append({'kind': 'language', 'model': r.get('model') or L.get('model'), 'prompt': L['prompt_file'], 'input_est': est, 'input_billed': r['input_tokens'],
                     'output': r['output_tokens'], 'images': 0, 'forms': len(r.get('ids') or []), 'date': L.get('started'), 'sha': sha,
                     '_sent': r.get('sent_at'), '_proved': True})
     return out
 
-def page_calls(ledger):
-    """The page readings in the local ledger (read_pages.py writes one line per finished reading), as rows whose book id is
-    the ledger's own (_bid: already sha-based, never hashed again)."""
+def ledger_calls(ledger, kind=None, model=None):
+    """The finished calls in the local ledger of one kind or one model (every paid step writes one line per finished call), as
+    rows whose book id is the ledger's own (_bid: already sha-based, never hashed again)."""
     out = []
     try:
         with open(ledger, encoding='utf-8', errors='replace') as f: lines = f.readlines()
@@ -97,17 +100,19 @@ def page_calls(ledger):
     for line in lines:
         try: r = json.loads(line)
         except ValueError: continue
-        if not H._good(r) or r.get('kind') != 'page': continue
+        if not H._good(r) or (kind and r['kind'] != kind) or (model and r['model'] != model): continue
+        m = LANG_PROMPTS.match(str(r.get('prompt') or ''))
+        if m and int(m.group(1)) < 3: continue            # as language_calls: the older prompts' replies were shorter
         out.append({**{k: r.get(k) for k in H.SEED_KEYS if k != 'book'}, 'images': r.get('images') or 0, 'forms': r.get('forms') or 0,
                     'sha': None, '_bid': r['book'], '_proved': True})
     return out
 
-def collect(runs, skip=None, only=None):
+def collect(runs, skip=None, only=None, model=None):
     rows, seen, dropped, unproved = [], set(), 0, 0
     # A row must be a call this project really paid for: in the committed seed or the real ledger, not only in a folder (a test against a fake service leaves folders too).
     ledger = os.environ.get('COST_HISTORY') or os.path.join(runs, H.LEDGER_NAME)
     known = {H._call_key(r) for r in H.rows(ledger)}
-    for d, subs, fs in os.walk(runs):
+    for d, subs, fs in os.walk(runs) if model is None else ():        # one model's calls come from the ledger alone
         subs[:] = [s for s in subs if s not in ('_audit', '_intake', 'release', 'reviews', '.app')]
         if skip and re.search(skip, os.path.relpath(d, runs).replace(os.sep, '/')): subs[:] = []; continue
         rec = _load(os.path.join(d, 'record.json')) if 'record.json' in fs else None
@@ -125,8 +130,8 @@ def collect(runs, skip=None, only=None):
             if not c['sha']: dropped += 1; continue
             if not c.pop('_proved', False) and H._call_key(c) not in known: unproved += 1; continue
             rows.append(c)
-    if only in (None, 'page'):
-        for c in page_calls(ledger):
+    if model or only in (None, 'page'):
+        for c in ledger_calls(ledger, only if model else 'page', model):
             k = (c['date'], c['kind'], c['input_est'], c['input_billed'], c['output'], c['model'])
             if k in seen: continue
             seen.add(k); c.pop('_proved'); rows.append(c)
@@ -137,9 +142,11 @@ def main():
     ap.add_argument('--runs', default=os.path.join(os.path.dirname(HERE), 'runs'))
     ap.add_argument('--out', default=H.SEED)
     ap.add_argument('--only', choices=['language', 'page'], default=None, help='keep the seed\'s rows and add only this kind\'s rows')
+    ap.add_argument('--model', default=None, help='keep the seed\'s rows and add only this model\'s calls, from the local ledger (with --only: one kind of them)')
     ap.add_argument('--skip', default=None, help='leave out run folders whose path under runs/ matches this pattern')
     a = ap.parse_args()
-    rows, dropped, unproved = collect(a.runs, a.skip, a.only)
+    rows, dropped, unproved = collect(a.runs, a.skip, a.only, a.model)
+    if a.model and not rows: sys.exit(f'no finished call of {a.model} in the local ledger: the seed is as it was')
     map_path = os.path.join(a.runs, H.LABELS_NAME)
     labels = _load(map_path) or {}
     n = max([int(v[1:]) for v in labels.values()] or [0])
@@ -147,8 +154,8 @@ def main():
         i = c.pop('_bid', None) or hashlib.sha256(c['sha'].encode()).hexdigest()[:16]   # a ledger row's book is already this id
         if i not in labels: n += 1; labels[i] = f'b{n:02d}'
         c['book'] = labels[i]; del c['sha']
-    if a.only:                                   # the seed's own rows stay as they are; this kind's rows are replaced
-        rows = sorted([r for r in H.seed_rows(a.out) if r['kind'] != a.only] + rows, key=lambda c: c['date'])
+    if a.only or a.model:                        # the seed's own rows stay as they are; this kind's (or model's) rows are replaced
+        rows = sorted([r for r in H.seed_rows(a.out) if (a.only and r['kind'] != a.only) or (a.model and r['model'] != a.model)] + rows, key=lambda c: c['date'])
     with open(a.out, 'w', encoding='utf-8') as f:
         f.write('{"format": "cost-seed/1", "rows": [\n' + ',\n'.join(json.dumps({k: c[k] for k in H.SEED_KEYS}, ensure_ascii=False, separators=(',', ':')) for c in rows) + '\n]}\n')
     with open(map_path, 'w', encoding='utf-8') as f: json.dump(labels, f, indent=1)

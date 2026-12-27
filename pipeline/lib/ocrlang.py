@@ -1,4 +1,4 @@
-"""lib/ocrlang.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
+"""lib/ocrlang.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
 detection cannot tell Chinese from Japanese)). The pure parts of suggest_ocr_lang.py, shared with the app: which scanned
 pages are sent, the prompt, the reply's reading, and the files the step leaves in the run's _intake/. No network here.
 
@@ -22,7 +22,9 @@ Files (all in <run>/_intake/, kept with the intake):
     ai_lang_suggestion.json      the answer: {lang, reason, note, pages, model, prompt, cost_usd, …}; its cost counts toward
                                  the PDF's limit (lib/costs.py book_spent) and in the record's total (report.py)
 
-The model is anthropic/claude-sonnet-5.5 by default (OCR_LANG_AI_MODEL). Calibration b (handoff/209-index-bib-and-211-ai-lang/05,
+The model is anthropic/claude-sonnet-5.6 by default (OCR_LANG_AI_MODEL; #227). On calibration c's 72 books and pages it had two
+complete runs with every answer right or rightly none, and 16 more right before the credit ran out in the third (56 not given).
+The calibrations below are Sonnet 5.5's, the default before it. Calibration b (handoff/209-index-bib-and-211-ai-lang/05,
 runs/209-index-bib-and-211-ai-lang/calibration_211b.json), each set run twice on the production page selection: with every
 language offered, 5 of 28 CJK books got English or another wrong answer in a run; with the CJK packs only, none got English,
 and 1-2 got the wrong CJK pack (a mixed Chinese and Japanese book, and one with a handful of mixed character forms); on 15
@@ -41,7 +43,7 @@ CJK_CODES = ('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'jpn_vert+jpn+eng', 'kor+e
 PAGES_DIR, ESTIMATE, SAVED = 'ai_lang_pages', 'ai_lang_estimate.json', 'ai_lang_suggestion.json'
 N_PAGES, DPI, LONG_SIDE, JPEG_QUALITY = 4, 150, 1500, 85
 MAX_TOKENS = 2048
-DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'
+DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'
 DEFAULT_MAX_USD = 0.10                     # OCR_LANG_MAX_USD: the most one check may cost
 INPUT_MARGIN = 1.25                        # the worst case's room over the input estimate (as the other steps)
 KINDS = ('first', 'cjk', 'reocr')
@@ -196,6 +198,7 @@ def text_less_pages(pdf):
     """The pages with no text at all (pypdfium2): what a 'first' question's scanned pages are (intake's image-only pages,
     whose list languages.json doesn't keep)."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf); out = []
     try:
         for i in range(len(doc)):
@@ -227,6 +230,7 @@ def render(pdf, pages, out_dir):
     """Each page at DPI, its long side at most LONG_SIDE px, as JPEG: [{page, file, sha256, width, height}]. Same input, same bytes."""
     import pypdfium2 as pdfium
     from PIL import Image
+    from lib import pdfium_fix  # noqa: F401
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):                       # only this check's pages stay
         if re.fullmatch(r'p\d+\.jpg', f): os.remove(os.path.join(out_dir, f))

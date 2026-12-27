@@ -17,16 +17,23 @@ tables: the audit's table layout (fulltext.json's table_layout, #82): each `tabl
 with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's sentence, and its `code` and `row` (from 0)
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
-import re, unicodedata
-from lib import readorder, langtag, langreq, tablegrid
+import json, re, unicodedata
+from lib import readorder, langtag, langreq, ocrwords, tablegrid, latefig
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
+# Standard structure types (PDF 1.7 / PDF 2.0), for apply.py too: a style with one of these names is used through the whole
+# book, so it never picks out the contents entries by itself
+STANDARD_TYPES = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 'Aside', 'BlockQuote', 'Caption', 'TOC', 'TOCI',
+                  'Index', 'NonStruct', 'Private', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'L', 'LI', 'Lbl', 'LBody', 'Table',
+                  'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot', 'Span', 'Quote', 'Note', 'Reference', 'BibEntry', 'Code', 'Link',
+                  'Annot', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP', 'Figure', 'Formula', 'Form', 'Title', 'FENote', 'Sub', 'Em', 'Strong'}
 KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',
          'move_to_document_start', 'captions', 'lists', 'toc', 'notes', 'language', 'links', 'move_section',
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
          'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
+PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups', 'figures_stay', 'figure_review'}        # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures). In the AI's order they are unknown keys
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")           # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 def skeleton(t): return ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))
@@ -40,11 +47,27 @@ def distance(ocr, reading):
         row = new
     return row[-1]
 
-def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False):
+def pages_named(ps):
+    """The pages a hiding rule works on. Two numbers are a first and a last page, as the prompt asks; three or more are the
+    pages themselves. Every step that reads a rule's `pages` reads them here, so none can take a list for its whole stretch."""
+    return range(ps[0], ps[1] + 1) if len(ps) == 2 else ps
+
+WRONG_KIND = 'a value of the wrong kind'
+FORM = {**dict.fromkeys(('artifacts', 'rolemap', 'document', 'captions', 'notes', 'sections', 'links', 'language'), dict),
+        **dict.fromkeys(('actual_text', 'retype', 'alt', 'deferrals', 'page_figures', 'flatten', 'tables', 'keep_lists', 'merges', 'move_to_document_start', 'adopt_orphans', 'lists'), list)}
+LISTS_IN = (('artifacts', 'elements'), ('artifacts', 'text_rules'), ('artifacts', 'untagged'), ('notes', 'styles'), ('sections', 'toc_pages'), ('links', 'toc_text_fixes'),
+            ('language', 'runs'))
+
+def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None):
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
-    flat_objs = {x['obj'] for x in digest.get('lists', [])} | {x['obj'] for x in digest.get('tables', [])}
+    # #227: what the audit found but the digest doesn't show (past a limit, or settled by the one-item rule): an answer saved from an
+    # earlier digest, or a person, may still name it
+    hid = digest.get('not_shown_objects') or {}
+    objs |= {*hid.get('headings', ()), *hid.get('heading_candidates', ())}
+    all_tables = [*digest.get('tables', []), *digest.get('tables_not_shown', [])]      # the second: decided in additional requests (lib/morepasses.py)
+    flat_objs = {x['obj'] for x in digest.get('lists', [])} | {x['obj'] for x in all_tables} | {*hid.get('lists', ()), *hid.get('settled_lists', ())}
     single = {f['obj'] for f in digest['figures'] if f.get('single_run')}
     styles = {s['style'] for s in digest['styles']}
     words = {w['id']: w for w in digest.get('ocr_words') or []}
@@ -55,24 +78,47 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     def range_why(ps, bad='bad page range'):
         if not (isinstance(ps, list) and len(ps) == 2 and all(page_ok(p) for p in ps)): return bad
         return BACKWARDS if ps[0] > ps[1] else None
+    def rule_pages_why(ps):
+        """The pages of a hiding rule: a range, or three or more pages in rising order (those the AI saw the line on)."""
+        if isinstance(ps, list) and len(ps) > 2 and all(page_ok(p) for p in ps) and all(a < b for a, b in zip(ps, ps[1:])): return None
+        return range_why(ps)
     for k in list(wo):
-        if k not in KNOWN and k not in META: drop(k, wo.pop(k), 'unknown key')
+        if k not in KNOWN and k not in META and not (person and k in PERSON): drop(k, wo.pop(k), 'unknown key')
+    if person: person(wo, drop)                         # #227: the review page checks what a person approved; decide.py passes nothing here
+    if isinstance(wo.get('deferrals'), (dict, str)): wo['deferrals'] = [wo['deferrals']]      # one deferral outside a list still reaches a person
+    note = wo.get('notes_for_reviewer')
+    if isinstance(note, list) and all(isinstance(x, str) for x in note): wo['notes_for_reviewer'] = " ".join(note)
+    elif 'notes_for_reviewer' in wo and not isinstance(note, str):
+        wo.pop('notes_for_reviewer')
+        if note is not None: drop('notes_for_reviewer', note, WRONG_KIND)
+    for k, form in FORM.items():                        # #227: one odd value costs its own entry, never the whole answer
+        if k in wo and not isinstance(wo[k], form):
+            v = wo.pop(k)
+            if v is not None: drop(k, v, WRONG_KIND)
+    for k, part in LISTS_IN:
+        d = wo.get(k) or {}
+        if part in d and not isinstance(d[part], list):
+            v = d.pop(part)
+            if v is not None: drop(f'{k}.{part}', v, WRONG_KIND)
     def keep(key, items, test):
         out = []
         for it in items or []:
-            why = test(it)
+            try: why = test(it)
+            except (TypeError, ValueError, AttributeError, KeyError): why = WRONG_KIND
             if why: drop(key, it, why)
             else: out.append(it)
         return out
     if 'artifacts' in wo:
         a = wo['artifacts']
+        for k in ('keep_lines', 'page_numbers'):          # #227: the AI keeps no hidden line and approves no page numbers; a person's stand at the top
+            if k in a: drop(f'artifacts.{k}', a.pop(k), 'unknown key')
         a['elements'] = keep('artifacts.elements', a.get('elements'), lambda it: None if it.get('obj') in single else
                              ('not a single-run figure listed in the digest' if it.get('obj') in objs else 'unknown obj'))
         def rule_ok(r):
             try: re.compile(r.get('regex', '.*'))
             except Exception: return 'bad regex'
             if r.get('band', 'any') not in ('top', 'bottom', 'any'): return 'band must be top, bottom or any'
-            return range_why(r.get('pages', []))
+            return rule_pages_why(r.get('pages', []))
         a['text_rules'] = keep('artifacts.text_rules', a.get('text_rules'), rule_ok)
         def untagged_ok(r):
             if range_why(r.get('pages', [])): return range_why(r.get('pages', []))
@@ -85,7 +131,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'rolemap' in wo:
         for s_, t in list(wo['rolemap'].items()):
             if s_ not in styles: drop('rolemap', {s_: t}, 'unknown style'); del wo['rolemap'][s_]
-            elif t not in ALLOWED - {'Figure'}: drop('rolemap', {s_: t}, 'target not allowed'); del wo['rolemap'][s_]
+            elif not isinstance(t, str) or t not in ALLOWED - {'Figure'}: drop('rolemap', {s_: t}, 'target not allowed'); del wo['rolemap'][s_]
     for key in ('actual_text', 'retype', 'alt'):
         if key in wo:
             wo[key] = keep(key, wo[key], lambda it: None if it.get('obj') in objs else 'unknown obj')
@@ -96,13 +142,15 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'retype' in wo: wo['retype'] = keep('retype', wo['retype'], lambda it: None if it.get('type') in ALLOWED else 'type not allowed')
     if 'alt' in wo:
         figs = {f['obj'] for f in digest['figures']}
-        wo['alt'] = keep('alt', wo['alt'], lambda it: None if it.get('obj') in figs and str(it.get('alt', '')).strip() else 'not a figure or empty alt')
+        wo['alt'] = keep('alt', wo['alt'], lambda it: WRONG_KIND if not isinstance(it.get('alt', ''), str) else None if it.get('obj') in figs and it.get('alt', '').strip() else 'not a figure or empty alt')
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'its image was not sent (over --max-images), so the alt was written unseen' if it.get('obj') in not_sent else None)
         deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #59
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco else None)
     if 'deferrals' in wo:                       # optional "pages" (PDF page ints), "page_range" ([first, last], v17+), "topic" (v14+); deferral always kept
-        for d_ in wo['deferrals'] if isinstance(wo['deferrals'], list) else []:
-            if not isinstance(d_, dict): continue
+        wo['deferrals'] = keep('deferrals', [{'what': d_} if isinstance(d_, str) else d_ for d_ in wo['deferrals']], lambda d_: None if isinstance(d_, dict) else WRONG_KIND)
+        for d_ in wo['deferrals']:
+            for k in ('what', 'why'):               # the words a person reads: whatever stands there is shown as text
+                if k in d_ and not isinstance(d_[k], str): d_[k] = json.dumps(d_[k], ensure_ascii=False) if d_[k] is not None else ''
             if 'pages' in d_:
                 ps_ = d_['pages'] if isinstance(d_['pages'], list) else [d_['pages']]
                 good = [p for p in ps_ if page_ok(p)]
@@ -124,7 +172,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'page_figures' in wo:
         pfs = {pf['page']: pf for pf in digest.get('page_figures') or []}
         wo['page_figures'] = keep('page_figures', wo['page_figures'], lambda it: 'not a page listed in page_figures' if not isinstance(it, dict) or it.get('page') not in pfs
-                                  else 'empty alt' if not str(it.get('alt', '')).strip()
+                                  else WRONG_KIND if not isinstance(it.get('alt', ''), str) else 'empty alt' if not it.get('alt', '').strip()
                                   else 'its page image was not sent (over --max-images), so the alt was written unseen' if f'page {it["page"]}' in not_sent else None)
     if 'ocr_words' in wo:                       # {"id": "reading"} → [{id, text, reads, count}] for the executor
         raw_ow = wo.pop('ocr_words')
@@ -132,14 +180,15 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         out = []
         for it in items:
             try: i = int(it.get('id')) if isinstance(it, dict) else None
-            except (TypeError, ValueError): i = None
+            except (TypeError, ValueError, OverflowError): i = None
             reads = unicodedata.normalize('NFC', str(it.get('reads', '')).strip()) if isinstance(it, dict) else ''
             why = ('unknown id' if i not in words else 'its word sheet was not sent' if i not in words_sent
-                   else 'empty' if not reads else 'not one word' if re.search(r'\s', reads) or len(reads) > 80
+                   else 'empty' if not reads else ocrwords.NOT_ONE_WORD if re.search(r'\s', reads) or len(reads) > 80
                    else 'same as the OCR text' if reads == words[i]['text']
-                   else 'too different from the OCR text to be a misreading of it'
+                   else ocrwords.ADDS_MARK if ocrwords.added_marks(words[i]['text'], reads)      # #224
+                   else ocrwords.TOO_DIFFERENT
                    if distance(words[i]['text'], reads) > max(2, 0.34 * len(skeleton(reads))) else None)
-            if why: drop('ocr_words', it, why); continue
+            if why: drop('ocr_words', it, why, **({'text': words[i]['text'], 'pages': words[i].get('pages') or []} if i in words else {})); continue
             out.append({'id': i, 'text': words[i]['text'], 'reads': reads, 'count': words[i]['count']})
         if out: wo['ocr_words'] = out
     if 'page_readings' in wo:                   # whole-page readings of scanned pages (read_pages.py): [{page, text, kind?}], kind cjk for #119
@@ -149,6 +198,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             if not isinstance(it.get('text'), str) or not it['text'].strip(): return 'empty'
             if it['page'] in seen_p: return 'the same page twice'
             if it.get('kind', 'haw') not in ('haw', 'cjk'): return 'kind is haw (Hawaiian) or cjk (Chinese, Japanese, Korean: #119)'
+            if 'passages' in it and not (isinstance(it['passages'], list) and it['passages'] and all(isinstance(p, dict) and isinstance(p.get('text'), str) and p['text'].strip()
+                                         and all(isinstance(p.get(k, ''), str) for k in ('before', 'after')) for p in it['passages'])): return 'passages must be a list, each with its text'
             seen_p.add(it['page']); it['text'] = unicodedata.normalize('NFC', it['text'])
         wo['page_readings'] = keep('page_readings', wo['page_readings'] if isinstance(wo['page_readings'], list) else [], page_reading)
         if not wo['page_readings']: del wo['page_readings']
@@ -156,8 +207,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         wo['flatten'] = keep('flatten', wo['flatten'], lambda it: None if isinstance(it, dict) and it.get('obj') in flat_objs else 'not a list or table listed in the digest')
     if 'tables' in wo:                          # header rows / columns of a real table: [{obj, header_rows, header_cols}]
         flattened = {it.get('obj') for it in wo.get('flatten') or [] if isinstance(it, dict)}
-        table_objs = {x['obj'] for x in digest.get('tables', [])}
-        table_rows = {x['obj']: x.get('rows') for x in digest.get('tables', [])}
+        table_objs = {x['obj'] for x in all_tables}
+        table_rows = {x['obj']: x.get('rows') for x in all_tables}
         def count_ok(v): return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 3
         def rows_ok(it, key):
             v = it.get(key, [])
@@ -168,7 +219,9 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
                             else 'header_rows and header_cols must be whole numbers 0-3' if not (count_ok(it.get('header_rows', 0)) and count_ok(it.get('header_cols', 0)))
                             else 'title_rows and note_rows must be whole numbers 0-3' if not (count_ok(it.get('title_rows', 0)) and count_ok(it.get('note_rows', 0)))
                             else 'group_rows and repeat_rows must list row numbers in the table' if not (rows_ok(it, 'group_rows') and rows_ok(it, 'repeat_rows'))
-                            else 'no header rows or columns' if not (it.get('header_rows', 0) or it.get('header_cols', 0)) else None)
+                            # #227 (Virtual): a table that prints no column names (it carries on the one before) is said so outright,
+                            # so its first data row stops being read as headers; a reading that only forgets them is still refused
+                            else 'no header rows or columns' if not (it.get('header_rows', 0) or it.get('header_cols', 0) or it.get('no_headers') is True) else None)
         seen_t = set()
         wo['tables'] = keep('tables', wo['tables'], lambda it: 'the same table twice' if it['obj'] in seen_t else seen_t.add(it['obj']))
         fitting = []
@@ -185,14 +238,16 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         wo['tables'] = fitting
     if isinstance(wo.get('document'), dict) and 'lang' in wo['document']:     # a BCP 47 tag; spelling tidied (en_US -> en-US), never guessed
         from . import langtag
-        tag = langtag.norm(wo['document']['lang'])
+        tag = langtag.norm(wo['document']['lang']) if isinstance(wo['document']['lang'], str) else None
         if tag: wo['document']['lang'] = tag
         else: drop('document.lang', wo['document'].pop('lang'), 'not a BCP 47 language tag')
     if isinstance(wo.get('document'), dict) and 'title' in wo['document']:    # #59: an empty /Title fails WCAG 2.4.2 and PDF/UA
         t = wo['document']['title']
         if not isinstance(t, str) or not t.strip(): drop('document.title', wo['document'].pop('title'), 'empty title')
+    if 'runs' in (wo.get('language') or {}):
+        wo['language']['runs'] = keep('language.runs', wo['language']['runs'], lambda r: None if page_ok(r['page']) and isinstance(r['mcid'], int) and isinstance(r['lang'], str) else WRONG_KIND)
     if 'keep_lists' in wo:
-        rule_objs = {l['obj'] for l in digest.get('lists') or [] if l.get('flattened_by_rule')}
+        rule_objs = {l['obj'] for l in digest.get('lists') or [] if l.get('flattened_by_rule')} | {*hid.get('settled_lists', ())}
         wo['keep_lists'] = keep('keep_lists', wo['keep_lists'], lambda it: None if isinstance(it, dict) and it.get('obj') in rule_objs
                                 else 'not a list the one-item rule would flatten')
     if 'merges' in wo:
@@ -200,19 +255,25 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
                             and all(w in styles for w in r.get('with', [])) else 'unknown style or direction')
     if 'move_to_document_start' in wo:
         wo['move_to_document_start'] = keep('move_to_document_start', wo['move_to_document_start'], lambda o: None if o in objs else 'unknown obj')
-    if 'captions' in wo and not any(s_.startswith(wo['captions'].get('style', '\0')) for s_ in styles): drop('captions', wo.pop('captions'), 'no such style')
-    if 'toc' in wo:
-        t_ = wo['toc']; bad_ = [x for x in t_.get('item_styles') or [] if x not in styles]
-        if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if x in styles]
-        if t_.get('pages') and range_why(t_['pages']): drop('toc', {'pages': t_['pages']}, range_why(t_.pop('pages')))
-        if not t_.get('item_styles') and not (t_.get('item_prefix') and any(s_.startswith(t_['item_prefix']) for s_ in styles)):
-            drop('toc', wo.pop('toc'), 'no such style')
+    if 'captions' in wo and not any(s_.startswith(str(wo['captions'].get('style', '\0'))) for s_ in styles): drop('captions', wo.pop('captions'), 'no such style')
+    if 'toc' in wo:                                     # #227: a bad `pages` drops the whole entry. Taken out alone, it left the styles
+        t_ = wo['toc']                                  # with no page limit: every paragraph of a book became a contents entry
+        if not isinstance(t_, dict) or not isinstance(t_.get('item_styles') or [], list) or not isinstance(t_.get('item_prefix') or '', str):
+            drop('toc', wo.pop('toc'), 'not a contents entry')
+        elif 'pages' in t_ and range_why(t_['pages']): drop('toc', wo.pop('toc'), range_why(t_['pages']))
+        else:
+            known = lambda x: isinstance(x, str) and x in styles          # a list or an object in item_styles is no style name
+            bad_ = [x for x in t_.get('item_styles') or [] if not known(x)]
+            if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if known(x)]
+            named = {*(t_.get('item_styles') or []), *(s_ for s_ in styles if t_.get('item_prefix') and s_.startswith(t_['item_prefix']))}
+            if not named: drop('toc', wo.pop('toc'), 'no such style')
+            elif 'pages' not in t_ and named & STANDARD_TYPES: drop('toc', wo.pop('toc'), 'standard tag style in toc requires a pages range')
     if 'adopt_orphans' in wo:
         wo['adopt_orphans'] = keep('adopt_orphans', wo['adopt_orphans'], lambda r: range_why(r.get('pages', [])))
     if 'lists' in wo: wo['lists'] = keep('lists', wo['lists'], lambda r: None if r.get('first_style') in styles else 'unknown style')
     if 'notes' in wo:
-        bad = [s_ for s_ in wo['notes'].get('styles', []) if s_ not in styles]
-        if bad: drop('notes', bad, 'unknown styles'); wo['notes']['styles'] = [s_ for s_ in wo['notes']['styles'] if s_ in styles]
+        bad = [s_ for s_ in wo['notes'].get('styles', []) if not isinstance(s_, str) or s_ not in styles]
+        if bad: drop('notes', bad, 'unknown styles'); wo['notes']['styles'] = [s_ for s_ in wo['notes']['styles'] if isinstance(s_, str) and s_ in styles]
     if 'sections' in wo:
         sec = wo['sections']
         for k in ('notes_pages',):
@@ -223,11 +284,13 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         ms, kept = wo['move_section'], []
         es = order if order else readorder.parse_lines(digest.get('reading_order'))
         away = [(es[x['i']]['first'], es[x['i']]['last']) for x in readorder.out_of_order(es)] if es else None   # None: no order to judge by
+        late = [(es[x['i']]['first'], es[x['i']]['last']) for x in readorder.read_late(es)] if es else []      # #227: the small sections the pipeline lists as read late
         for m in [ms] if isinstance(ms, dict) else ms if isinstance(ms, list) else [ms]:
-            if not (isinstance(m, dict) and len(m.get('pages') or []) == 2 and all(page_ok(p) for p in m['pages']) and page_ok(m.get('before_page'))):
+            if not (isinstance(m, dict) and isinstance(m.get('pages'), list) and len(m['pages']) == 2 and all(page_ok(p) for p in m['pages']) and page_ok(m.get('before_page'))):
                 drop('move_section', m, 'bad pages')
             elif m['pages'][0] > m['pages'][1]: drop('move_section', m, BACKWARDS)
             elif m['pages'][0] <= m['before_page'] <= m['pages'][1]: drop('move_section', m, 'it lands inside its own pages')
+            elif latefig.asked(late, m['pages'], m['before_page']) and len(kept) < readorder.MAX_MOVES and m['pages'] not in [k['pages'] for k in kept]: kept.append(m)    # each goes by its own pages: two on facing pages don't clash
             elif away is not None and not any(m['pages'][0] <= f <= m['pages'][1] or f == m['before_page'] for f, _ in away):
                 drop('move_section', m, 'the audit finds no section read out of place in these pages or where it lands')
             elif len(kept) == readorder.MAX_MOVES: drop('move_section', m, f'more than {readorder.MAX_MOVES} section moves')
@@ -239,9 +302,11 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         if not kept: wo.pop('move_section')
         else: wo['move_section'] = kept[0] if isinstance(ms, dict) else kept
     if 'links' in wo:
-        for f_, r_ in wo['links'].get('toc_text_fixes', []):
-            try: re.compile(f_)
-            except Exception: drop('links', [f_, r_], 'bad regex'); wo['links']['toc_text_fixes'].remove([f_, r_])
+        def fix_ok(x):
+            if not (isinstance(x, list) and len(x) == 2 and all(isinstance(s_, str) for s_ in x)): return WRONG_KIND
+            try: re.compile(x[0])
+            except re.error: return 'bad regex'
+        if 'toc_text_fixes' in wo['links']: wo['links']['toc_text_fixes'] = keep('links', wo['links']['toc_text_fixes'], fix_ok)
     dropped += check_language_parts(wo, N)
     return dropped
 
@@ -289,6 +354,8 @@ FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evid
              'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
              'added',                           # #176 round 08 item 13: a word form a person added ({by, on})
              'picked',                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
+             'suggested',                       # #227 (291): a word the AI left untagged, decided on the optional Pidgin fold ({lang, from, by})
+             'trimmed',                         # #227: the longer forms this one was before an English "the" or "and" was cut (langreq.trim_english)
              'dict_override'}                   # #162 (M4): a reviewer's per-form override of the book-level dictionary rule
 RULES = {'reading', 'dictionary'}               # lib/hanreading.RULE (#123), lib/langfilter.RULE (#162)
 DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_ai', 'forms', 'places',
@@ -296,7 +363,7 @@ DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_
 DICT_SCOPES = {'entries', 'headwords'}
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}
-GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading'}   # the review page's group-approval buttons (#124; #132 the third)
+GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading', 'code_conflict', 'pidgin'}   # the review page's group-approval buttons (#124; #132 the third; #227 the rest)
 
 def _check_rows(lp, pages, dropped):
     """language_parts versions 2 and 3 (lib/langreq.to_rows): forms, and rows [page, mcid, first, last, form index] or
@@ -359,6 +426,9 @@ def _check_rows(lp, pages, dropped):
         g = f.get('group_approval')
         if g is not None and not (isinstance(g, dict) and g.get('button') in GROUP_APPROVALS):
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'group_approval not one of the group-approval buttons'}); f.pop('group_approval')
+        s = f.get('suggested')
+        if s is not None and not (isinstance(s, dict) and set(s) <= {'lang', 'from', 'by'} and langtag.valid_part(s.get('lang')) and s.get('from') == 'explanation'):
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'suggested not a suggestion record'}); f.pop('suggested')
     keep, seen = [], {}
     for r in lp.get('parts') if isinstance(lp.get('parts'), list) else []:
         why = None

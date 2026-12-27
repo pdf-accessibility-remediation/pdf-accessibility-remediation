@@ -343,6 +343,7 @@ def answers(run_dir):
 
 def page_texts(pdf):
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf); out = []
     try:
         for i in range(len(doc)):

@@ -6,7 +6,7 @@ On test_synthetic.py's three-page figure PDF, with the real apply.py (counted th
 second time reuse the saved result and give the same review items; a changed work order, PDF, code, or variable apply.py
 reads runs it again, while the AI turning the figure step off does not (the trial run has it on either way); a failed
 trial run, an older dryrun.json without a key, and REVIEW_DRYRUN=fresh are never reused; the copy report.py keeps in
-reviews/_audit is reused by Review Again; and every variable apply.py or lib/ reads is part of the key. No model; veraPDF is off.
+reviews/_audit is reused by Review again; and every variable apply.py or lib/ reads is part of the key. No model; veraPDF is off.
 """
 import os, re, sys, json, shutil, hashlib
 import pytest
@@ -48,7 +48,7 @@ def test_same_inputs_reuse_the_trial_run_and_the_page_is_the_same(book):
     second = prepare(R, src)
     assert len(calls) == 1                                                             # not run again
     assert second == first                                                             # the page gets exactly the same
-    assert 'key' not in second['reading_order']['dryrun'] and 'made' not in second['reading_order']['dryrun']
+    assert 'key' not in second['reading_order']['dryrun'] and 'made' not in second['reading_order']['dryrun'] and 'page_readings' not in second['reading_order']['dryrun']
 
 @pytest.mark.parametrize('change', ['workorder', 'pdf', 'code', 'env'])
 def test_a_changed_input_runs_it_again(book, change, monkeypatch, tmp_path):
@@ -106,18 +106,25 @@ def test_review_again_reuses_the_copy_report_keeps(book):
 def test_every_variable_apply_reads_is_in_the_key():
     """A variable apply.py or lib/ reads changes what the trial run does, so it must be in DRYRUN_ENV."""
     names = set()
+    used = set(subprocess.run([sys.executable, '-c', "import sys, ast; import lib; t = ast.parse(open('apply.py', encoding='utf-8').read())\n"
+                               "import importlib\nfor n in ast.walk(t):\n"
+                               "    if isinstance(n, ast.ImportFrom) and n.module == 'lib': [importlib.import_module('lib.' + a.name) for a in n.names]\n"
+                               "print(' '.join(m for m in sys.modules if m.startswith('lib.')))"], cwd=core.HERE, capture_output=True, text=True, check=True).stdout.split())
+    assert 'lib.langreq' in used and 'lib.replay' not in used      # #227: the saved AI steps are checked before apply.py, never by it
     for f in core.dryrun_code():
+        if os.path.basename(f) == 'replay.py': continue
         names |= set(re.findall(r'''(?:environ\.get|environ\[|getenv)\(?\s*['"]([A-Z0-9_]+)['"]''', open(f, encoding='utf-8').read()))
     names -= NOT_OUTPUT
     assert names and names <= set(core.DRYRUN_ENV), sorted(names - set(core.DRYRUN_ENV))
 
 NOT_OUTPUT = {'PEAK_FILE',      # #167: lib/peak.py writes the step's peak memory to it at exit; nothing the trial run makes changes
-              'CONTRAST', 'CONTRAST_TIMEOUT'}    # #226: lib/contrast.py's check, which only verify.py starts, after the apply
+              'CONTRAST', 'CONTRAST_TIMEOUT',    # #226: lib/contrast.py's check, which only verify.py starts, after the apply
+              'PAGE_HELPERS', 'PAGE_PLACES', 'XDG_CACHE_HOME'}    # #227: lib/pagework.py and lib/places.py: how many processes read the pages, and the folder of their places
 
-# ------------------------------------------------------------------ #93 Part 2: the run's own apply, kept for the first Review Again
+# ------------------------------------------------------------------ #93 Part 2: the run's own apply, kept for the first Review again
 # A run that applied the AI's own order with the figure step on has, in its apply log, exactly what the trial run would
 # find (the same apply.py on the same PDF and order): report.py keeps it, under the key run_api.sh worked out before the
-# apply, and the first "Review Again" reuses it through the check above, unchanged.
+# apply, and the first "Review again" reuses it through the check above, unchanged.
 import subprocess  # noqa: E402
 
 OUT = 'book_remediated.pdf'
@@ -136,7 +143,7 @@ def applied(R, src, **change):
     return wo
 
 def reopen(R, src):
-    """What Review Again does before the page opens: the AI's order from the record into reviews/, then prepare (the trial
+    """What Review again does before the page opens: the AI's order from the record into reviews/, then prepare (the trial
     run, or its reuse)."""
     shutil.copyfile(R / 'workorder.json', R / 'reviews' / 'workorder.ai.json')
     return core.prepare(str(R / 'reviews'), str(src))
@@ -150,7 +157,7 @@ def test_a_runs_own_apply_is_kept_and_the_first_review_again_reuses_it(book, mon
     line = core.keep_trial(str(R), str(R / '_audit'), OUT, str(src))
     assert line.startswith('figure moves and section moves kept for a later review (1 figure move, 0 section moves)'), line
     kept = core.load(str(R / '_audit' / 'dryrun.json'))
-    assert list(kept) == ['figure_moves', 'seconds', 'section_moves', 'section_move', 'key', 'made'] and kept['seconds'] == 2.5
+    assert list(kept) == ['figure_moves', 'figures_named', 'seconds', 'section_moves', 'section_move', 'page_readings', 'hidden_odd', 'hidden_lines', 'page_numbers', 'key', 'made'] and kept['seconds'] == 2.5
     assert kept['key'] == core.dryrun_key(str(src), core.trial_order(wo))
     S.keep_audit(str(R), str(R / '_audit'), wo, inp=str(src))
     first = reopen(R, src)
@@ -166,7 +173,7 @@ def test_a_runs_own_apply_is_kept_and_the_first_review_again_reuses_it(book, mon
 def test_a_trial_run_is_never_kept_when_it_could_differ(book, case, monkeypatch, tmp_path):
     """§3.3: the AI turning the figure step off (the key leaves that out on purpose, so only this refusal catches it), a
     reviewed run or a re-apply (their apply used another order, and a kept file is never overwritten), anything the key
-    covers changed during the run, no key or no apply log, a record whose order Review Again would rebuild differently,
+    covers changed during the run, no key or no apply log, a record whose order Review again would rebuild differently,
     and an audit folder other than the run's own (review 02 M3)."""
     R, src, calls = book
     applied(R, src, **({'fix_figure_order': False} if case == 'figure_step_off' else {}))
@@ -212,7 +219,7 @@ def pipeline_env(**kw):
 
 def test_a_whole_run_keeps_its_apply_and_a_re_apply_never_touches_it(tmp_path, monkeypatch):
     """run_api.sh end to end on a saved reply (no model): the key before the apply, the result kept in reviews/_audit; the
-    first Review Again opens without a trial run; then a re-apply of that review (report.py with reviews/_audit as its
+    first Review again opens without a trial run; then a re-apply of that review (report.py with reviews/_audit as its
     audit folder, review 02 M3) leaves the kept file byte for byte as it was."""
     monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.delenv('REVIEW_DRYRUN', raising=False)
     for k in set(core.DRYRUN_ENV) - set(core.TREE_CHECK_ENV): monkeypatch.delenv(k, raising=False)   # the check mode stays on
@@ -225,7 +232,7 @@ def test_a_whole_run_keeps_its_apply_and_a_re_apply_never_touches_it(tmp_path, m
     kept = R / 'reviews' / '_audit' / 'dryrun.json'
     assert kept.is_file() and not (R / '_audit').exists() and 'Traceback' not in r.stdout + r.stderr
     before = kept.read_bytes()
-    # Review Again in its own process, with the interpreter run_api.sh used (python3 on the same PATH, as the app and the
+    # Review again in its own process, with the interpreter run_api.sh used (python3 on the same PATH, as the app and the
     # terminal run both): the key holds its path, so `python -m pytest`'s own `python` would make one trial run (safe, slower)
     py = shutil.which('python3', path=pipeline_env()['PATH'])
     r = subprocess.run([py, '-c', 'import sys; from review import core, sessions as S; S.open_session(sys.argv[1], core.load(sys.argv[1] + "/record.json"))', str(R)],

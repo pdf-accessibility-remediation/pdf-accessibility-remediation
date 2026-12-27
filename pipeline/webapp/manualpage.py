@@ -5,7 +5,7 @@ the app adds no rule of its own: lib/release.py's checklist and validate() are t
 
     state(R, run)        the page's data (what it shows; the disk hash once, as data, for Record's shown_sha256)
     parent_results(R, rec)  a run made from a hand-edited PDF (#99): the results recorded in the run it came from, read
-                         only, for Previous Results and Start from These Notes; never in `rel`, so they never count here
+                         only, for Previous Results and Start from these notes; never in `rel`, so they never count here
     page(R, run, msg)    the page's HTML: escaped throughout, its data in a JSON block (<, > and & escaped), /app/manual.js.
                          In order: the header with the book's facts, the status, the scorecard (report_html.py scorecard(), once
                          anything is recorded), the switcher, then PAC 2026 and the Screen-Reader Test, one shown at a time: each
@@ -56,7 +56,7 @@ def app_sha(R, rec):
     """The current version's hash as the app sees it: the record's output_sha256, else (a run made before 2026-11, F1) the
     file on disk's (cached). The record comes first because base_ok is that version's (its work order, OCR text and
     safety checks): a file on disk that differs from it is a changed file, never the version the status is about (review
-    18 K1). Mark as Shipped (stage 4) is gated on status['current']['name'] == 'Ready' and disk_state()['same'] is not False."""
+    18 K1). Mark as shipped (stage 4) is gated on status['current']['name'] == 'Ready' and disk_state()['same'] is not False."""
     return (rec.get('document') or {}).get('output_sha256') or disk_state(R, rec)['sha']
 
 CHANGED_STATUS = 'Not Ready (the book\'s PDF has changed since this report was made)'
@@ -64,8 +64,9 @@ CHANGED_STATUS = 'Not Ready (the book\'s PDF has changed since this report was m
 def app_glance(R, rec, g, rel=None):
     """with_release() as the app reads it: against app_sha(); and when the file on disk is not the one the record describes
     (disk_state same is False), the status says so in CHANGED_BY_HAND's words and is never Ready (K1)."""
+    from review import ocrcover
     rel = rel if rel is not None else REL.load(R, rec)
-    out = G.with_release(g, rec, rel, cur=app_sha(R, rec))
+    out = G.with_release(g, ocrcover.current(R, rec), rel, cur=app_sha(R, rec))      # #227: an older approval of the OCR text, read for what it was given for
     if disk_state(R, rec)['same'] is False:
         st = dict(out.get('status') or {})
         if st.get('name') == REL.SHIPPED:                # a shipped book keeps "Shipped", with the warning beside it (Patrick, 21 §D)
@@ -78,7 +79,7 @@ def app_glance(R, rec, g, rel=None):
 SHIPPED_WARNING = 'The current PDF has changed since this report was made.'
 
 def ship_gate(R, rec, g=None, rel=None):
-    """Whether "Mark as Shipped" is offered (CLAUDE.md note (d)), worked out as the app reads the book: status['current']
+    """Whether "Mark as shipped" is offered (CLAUDE.md note (d)), worked out as the app reads the book: status['current']
     is Ready (app_glance), the file on disk is unchanged (disk_state same is not False), no refusal stands (being_made and
     the disk checks, in Ship's own words: N1), and no shipment that is not withdrawn has this file's hash (03 §3.3, M1).
     {ok, why (plain words or None), shipped (that live shipment, or None)}. Never read from runs.ready()."""
@@ -106,18 +107,22 @@ def refusal(R, rec, disk):
     if disk['same'] is False: return CHANGED_BY_HAND
     if disk['same'] is None and not why:                 # no recorded hash yet: the first Record's adopt_hash check, shown now (G6)
         sid = (rec.get('review') or {}).get('session')
-        want = (((S.session(R, sid) if sid else None) or {}).get('version') or {}).get('pdf_sha256')
+        try: want = (((S.session(R, sid) if sid else None) or {}).get('version') or {}).get('pdf_sha256')
+        except S.Damaged as e: return str(e)                  # the PDF can't be checked against it
         if want and disk['sha'] and want != disk['sha']: return M.NOT_LAST_REVIEW
     return None
 
 def strip_words(why):
-    """A standing refusal in the strip's words: one line for recording results and for "Mark as Shipped" (review 29 R2;
+    """A standing refusal in the strip's words: one line for recording results and for "Mark as shipped" (review 29 R2;
     the evaluation page keeps Record's words, a POST to Ship gets ship_words())."""
     import re
     if not why: return why
     m = re.match(r'Session (\d+) is finished and not yet applied', why)
     if m: return (f'Session {int(m.group(1))} is finished and not yet applied: its result will replace this version, so nothing can be '
                   'recorded or marked as shipped now. Check the new version once it is applied.')
+    m = re.match(r'The record of Session (\d+) of this book can\'t be read, so it isn\'t known', why)
+    if m: return (f'The record of Session {int(m.group(1))} of this book can\'t be read, so it isn\'t known whether a newer version is waiting: nothing '
+                  'can be recorded or marked as shipped. Whoever looks after the app can check it.')
     return {CHANGED_BY_HAND: 'The book\'s PDF has changed since this report was made, so no results can be recorded for it and it can\'t be '
                              'marked as shipped. Whoever looks after the app can check it.',
             MISSING: 'The book\'s remediated PDF is missing, so no results can be recorded for it and it can\'t be marked as shipped. '
@@ -133,7 +138,8 @@ def version(R, rec):
     """The current version in words: ("the version from Session 6", "applied on October 30, 2026 at 2:02 PM")."""
     sid = S.current_id(rec)
     if str(sid).isdigit():
-        s = S.session(R, sid) or {}
+        try: s = S.session(R, sid) or {}
+        except S.Damaged: s = {}                              # its record can't be read: the record's own time
         when = s.get('applied') or rec.get('written') or ''
         return {'session': sid, 'label': f'the version from Session {int(sid)}', 'when': _when(when, 'applied')}
     return {'session': None, 'label': 'the version applied without a review', 'when': _when(rec.get('written') or '', 'made')}
@@ -168,10 +174,13 @@ def lang_words(b):
 
 NOUN = {'figures': 'figures', 'tables': 'tables', 'links': 'links', 'lists': 'lists', 'formulas': 'formulas', 'ocr_pages': 'OCR text'}
 # the hint when the pipeline found none (Patrick, 2026-11-01): what was not found, then that the check may be Not Applicable
-NONE_FOUND = {'ocr_pages': 'No pages in this book have text from character recognition (OCR)', 'formulas': 'No formulas were found in this book',
+NONE_FOUND = {'ocr_pages': 'No pages in this book have text from character recognition (OCR)', 'formulas': 'No formulas were detected in this book',
               'figures': 'No figures were found in this book', 'tables': 'No tables were found in this book',
               'links': 'No links were found in this book', 'lists': 'No lists were found in this book'}
-def none_found(kind): return f'{NONE_FOUND[kind]}, so this check may be marked "Not Applicable."'
+def none_found(kind):
+    # formulas (#227, 181c): most equations carry no formula tag and only those with a number at the right are found, so none found is no proof
+    if kind == 'formulas': return f'{NONE_FOUND[kind]}, but some may have been missed. If the book has none, this check may be marked "Not Applicable."'
+    return f'{NONE_FOUND[kind]}, so this check may be marked "Not Applicable."'
 PARENT_GONE = 'The run this edit came from is no longer in its folder, so its results can\'t be shown here.'
 PARENT_UNREADABLE = 'The results recorded in the run this edit came from can\'t be read.'
 PARENT_NONE = 'No results were recorded in the run this edit came from.'
@@ -234,7 +243,7 @@ def parent_line(par, done=()):
     return f'The run this edit came from noted {n} issue{"" if n == 1 else "s"}: {"; ".join(bits)}. Check these first.'
 
 SECTION_ID = {'pac': 'pac', 'screen_reader': 'screen-reader'}
-RECORD_LABEL = {'pac': 'Record the PAC 2026 Results', 'screen_reader': 'Record the Screen-Reader Test Results'}
+RECORD_LABEL = {'pac': 'Record the PAC 2026 results', 'screen_reader': 'Record the screen-reader test results'}
 
 PREV_NOTES = 2                                               # notes from other results shown beside a check: the newest, each text once
 
@@ -311,7 +320,7 @@ def _state(R, run):
 # ------------------------------------------------------------------ the strip (run page), from /api/run/<run>
 def strip(R, rec):
     """The strip's data: the live status (with the card's, to say when they differ), the disk check, any refusal, Mark as
-    Shipped and the downloads. The card right above it says each requirement, so the strip has no line per part (Patrick,
+    shipped and the downloads. The card right above it says each requirement, so the strip has no line per part (Patrick,
     2026-11-01). Cheap: the cached disk hash and the stored glance with release/ worked out now.
     making: the refusal is one an apply explains while it runs (a reviewed version not in place yet); the panel then says
     so in a plain note instead, and only while the apply really runs (webapp/runs.py apply_running)."""
@@ -340,7 +349,7 @@ def results_data(R, rec):
                       for x in v['ships']]}
 
 def ship_data(R, rec, g, rel):
-    """The strip's "Mark as Shipped": the gate (ship_gate), the hash the page shows (sent back with the POST, never shown),
+    """The strip's "Mark as shipped": the gate (ship_gate), the hash the page shows (sent back with the POST, never shown),
     the version in words and the issues noted that ship with it. "This version is not ready to ship: …" is not repeated on
     the strip: the card above it says what is unsatisfied (Patrick, 2026-11-01); nor is a refusal that stands: the strip's
     own refusal line covers both actions (strip_words, review 29 R2). A POST still gets either as its refusal."""
@@ -371,8 +380,8 @@ def downloads_form(base, dd, p='mc', hx='h2'):
             f'<{hx} id="{p}-dl-h"><label for="{p}-dlv">Available Downloads</label></{hx}>'
             f'<select id="{p}-dlv" name="v"' + (f' aria-describedby="{p}-dl-marked"' if m else '') + f'>{opts}</select>'
             f'<p id="{p}-dl-marked" class="pp-note"' + ('' if m else ' hidden') + f'>{E(m)}</p>'
-            '<div class="pp-row"><button type="submit" name="what" value="pdf">Download the Remediated PDF</button>'
-            '<button type="submit" name="what" value="record">Download the Record (ZIP)</button></div></form>')
+            '<div class="pp-row"><button type="submit" name="what" value="pdf">Download the remediated PDF</button>'
+            '<button type="submit" name="what" value="record">Download the record (ZIP)</button></div></form>')
 
 # ------------------------------------------------------------------ the page's HTML
 def _json_block(obj):
@@ -447,7 +456,9 @@ EV_CLASS = {V.PASSED: 'pass', V.PERSON: 'person', V.NOT_CHECKED: 'none'}   # a c
 STATUS_CLASS = {REL.READY: 'ok', REL.SHIPPED: 'ok', REL.PENDING: 'wait'}    # any other (Not Ready): bad
 MARK = {'pass': '✓', 'fail': '✕', 'na': '–'}
 
-def _bulk(it, failed_last): return it['none'] and it['key'] not in failed_last and any(r['value'] == 'na' for r in it['results'])
+def _bulk(it, failed_last):
+    """Whether "Mark as Not Applicable" sets this check. Never Formulas (#227): some equations are missed, so a person marks it."""
+    return it['key'] != 'formulas' and it['none'] and it['key'] not in failed_last and any(r['value'] == 'na' for r in it['results'])
 
 def _row(st, p, it, v, fv, failed):
     """One check: what it asks, what the automated checks found, its result (a radio group, described by both) and its
@@ -476,18 +487,18 @@ def _row(st, p, it, v, fv, failed):
         h.append(f'<div class="mc-field"><label for="{pid}">Pages Checked {opt}</label><p class="mc-help" id="{pid}-help">PDF page numbers and ranges, for example 5, 9-12.</p>'
                  f'<input type="text" id="{pid}" data-field="fields.pages_checked" value="{E(fv.get("pages_checked") or "")}" autocomplete="off" aria-describedby="{pid}-err {pid}-help">'
                  f'<p class="mc-err" id="{pid}-err" hidden></p></div>')
-    h.append(f'<button type="button" class="pp-link mc-nt" aria-expanded="true" aria-controls="{base}-nb" hidden><span>Add a Note</span><span class="vh">: {lab}</span></button>'
+    h.append(f'<button type="button" class="pp-link mc-nt" aria-expanded="true" aria-controls="{base}-nb" hidden><span>Add a note</span><span class="vh">: {lab}</span></button>'
              f'<div class="mc-field" id="{base}-nb"><label for="{nid}">Notes<span class="vh"> for {lab}</span> {opt}</label>'
              f'<textarea id="{nid}" data-note="{E(k)}" rows="2" aria-describedby="{nid}-err">{E(v.get("note") or "")}</textarea>'
              f'<p class="mc-err" id="{nid}-err" hidden></p></div>')
     for i, x in enumerate(it['prev']):
         h.append(f'<div class="mc-prev"><p id="{base}-pv{i}">{E(x["from"])}: <span class="mc-pt">{E(x["text"])}</span></p>'
-                 f'<button type="button" class="pp-link" data-use="{E(k)}" aria-describedby="{base}-pv{i}">Use This Note<span class="vh"> for {lab}</span></button></div>')
+                 f'<button type="button" class="pp-link" data-use="{E(k)}" aria-describedby="{base}-pv{i}">Use this note<span class="vh"> for {lab}</span></button></div>')
     return ''.join(h) + '</td></tr>'
 
 def message(st, recorded):
     """After Record: what was recorded and what it changed (the page reloads with ?recorded=<section>), with the issues noted
-    in the page's own words. No "Review Again" here: it stays on the run page (Patrick, 2026-11-01)."""
+    in the page's own words. No "Review again" here: it stays on the run page (Patrick, 2026-11-01)."""
     s = (st['sections'] or {}).get(recorded)
     if not s or not s.get('current'): return None
     other = 'screen_reader' if recorded == 'pac' else 'pac'
@@ -497,7 +508,7 @@ def message(st, recorded):
     t = (f'{REL.SECTION_NAMES[recorded]} results recorded for this version. '
          + ('"Accessibility Evaluation" is now satisfied.' if done and s['current'].get('state') == 'completed' else
             f'"Accessibility Evaluation" is satisfied once {"PAC 2026" if other == "pac" else "the Screen-Reader Test"} is recorded for this version too.')
-         + (f' {REL.noted(n).capitalize()}: {"it is" if n == 1 else "they are"} kept in the report for future reference and further review.' if n else ''))
+         + (f' {REL.noted(n).capitalize()}: {"it is" if n == 1 else "they are"} kept in the report for future reference and additional review.' if n else ''))
     return t, bool(n)
 
 def page(R, run, recorded=None):
@@ -506,11 +517,9 @@ def page(R, run, recorded=None):
     b = st['book']; lang = f' lang="{E(b["lang"])}"' if b['lang'] else ''
     ready = st['ready']; why = [x for x in ready['lines'] if not x['ok']]
     name = st.get('status_name') or ''; name = name if name and st['status'].startswith(name) else st['status']   # the word that takes the colour; the rest follows it
-    B = ['<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">'
-         + HM.appbar(extra=HM.run_btn(st['base']))                 # the house, and right below it the way back to the run (Patrick, 2026-12-22)
-         + '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1></div><dl class="hd-facts">'
-         f'<div class="hd-f"><dt>PDF Title</dt><dd{lang}>{E(b["title"])}</dd></div>'
-         + ''.join(f'<div class="hd-f"><dt>{E(k)}</dt><dd>{E(x)}</dd></div>' for k, x in st['facts']) + '</dl></div></header>',
+    facts = f'<div class="hd-f"><dt>PDF Title</dt><dd{lang}>{E(b["title"])}</dd></div>' + ''.join(f'<div class="hd-f"><dt>{E(k)}</dt><dd>{E(x)}</dd></div>' for k, x in st['facts'])
+    B = [HM.page_top('Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)', facts,
+                     extra=HM.run_btn(st['base'])),                # the house, and right below it the way back to the run (Patrick, 2026-12-22)
          '<main id="main" tabindex="-1"><div class="pp mc"><section class="mc-card" aria-labelledby="mc-st"><div class="mc-bar"><h2 id="mc-st">Overall Status</h2>'
          f'<p class="mc-status"><strong class="st-{STATUS_CLASS.get(name, "bad")}">{E(name)}</strong>{E(st["status"][len(name):])}'
          + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p></div>']
@@ -519,7 +528,7 @@ def page(R, run, recorded=None):
                  '<button type="button" class="pp-x" data-dismiss aria-label="Dismiss" title="Dismiss"><span aria-hidden="true">×</span></button></div>')   # green: recorded
     if st.get('status_name') == REL.NOT_READY and why: B.append(f'<p>Unsatisfied Requirements: {E(", ".join(x["name"] for x in why))}</p>')
     B.append('<p class="mc-help">Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report '
-             'for future reference and further review.</p>')
+             'for future reference and additional review.</p>')
     if st.get('parent_line'): B.append(f'<p class="mc-hint mc-parent-fails">{E(st["parent_line"])}</p>')   # checked first (#99)
     if (st.get('parent') or {}).get('why'): B.append(f'<p class="mc-hint mc-parent-why">{E(st["parent"]["why"])}</p>')   # a page-wide fact: said once
     if st['refusal']: B.append(f'<p id="mc-refusal" class="mc-refusal">{E(st["refusal"])} Your answers are still saved as you type.</p>')
@@ -530,16 +539,18 @@ def page(R, run, recorded=None):
     # counts when the script runs, so it is never drawn and then taken away; without the script both parts are shown
     done = {k: (v['current'] or {}).get('state') == 'completed' for k, v in st['sections'].items()}
     first = recorded if msg else next((k for k in REL.SECTIONS if not done[k]), REL.SECTIONS[0])
-    # right above the parts it switches: the foot of the first card, or on its own below the recorded results
-    B.append('<nav class="mc-switch" aria-label="Parts of the Evaluation">' + ''.join(
+    # one card for both parts: the switcher is its title row (Patrick, 2026-12-26). Each part keeps its own heading, which only
+    # the script hides from the eye (evaluation.css), since the title row then says which part is shown
+    B.append(('' if card else '</section>') + '<div class="mc-card mc-parts"><nav class="mc-switch" aria-label="Parts of the Evaluation">'
+             + '<span class="mc-vdiv" aria-hidden="true"></span>'.join(
         f'<a href="#{v["id"]}" data-part="{E(k)}"{" aria-current=" + chr(34) + "true" + chr(34) if k == first else ""}>{E(v["name"])}</a>'
-        for k, v in st['sections'].items()) + '</nav>' + ('' if card else '</section>'))
+        for k, v in st['sections'].items()) + '</nav>')
     first_sec = len(B)                                                  # 15: the page's data goes here, before the forms
     for key in REL.SECTIONS:
         s = st['sections'][key]; p = p_of[key]
-        B.append(f'<section id="{s["id"]}" class="mc-card mc-sec{"" if key == first else " mc-off"}" aria-labelledby="{p}-h"><h2 id="{p}-h" tabindex="-1">{E(s["name"])}</h2>')
+        B.append(f'<section id="{s["id"]}" class="mc-part mc-sec{"" if key == first else " mc-off"}" aria-labelledby="{p}-h"><h2 id="{p}-h" tabindex="-1">{E(s["name"])}</h2>')
         c = s['current']
-        if c:                                                # the results themselves are in the scorecard, and its "View Full Results"
+        if c:                                                # the results themselves are in the scorecard, and its "View full results"
             n = len(c['failed'] or [])
             words = {'completed': 'Completed for this version' + (f', with {REL.noted(n)}' if n else ''),
                      'could not be read': 'Could not be read in full: record it again'}.get(c['state'], c['state'])
@@ -550,24 +561,24 @@ def page(R, run, recorded=None):
             B.append(f'<h3>Previous Results ({ne})</h3><details class="mc-earlier"><summary>Show the {ne} Previous Result{"" if ne == 1 else "s"}</summary>')
             for i, e in enumerate(s['earlier']):
                 B.append(f'<h4>{E(e.get("by"))}, {E(D.day(e.get("recorded")))}: on {E(e["version"])}</h4>' + _result_table(key, e)
-                         + (f'<p><button type="button" data-start="{E(key)}:{i}">Start from These Notes</button></p>' if e['version'] != 'this version' else ''))
+                         + (f'<p><button type="button" data-start="{E(key)}:{i}">Start from these notes</button></p>' if e['version'] != 'this version' else ''))
             if s['parent']:                              # read only: made on another file, they never count here
                 B.append(f'<h4>{E(TC("From the Run This Edit Came From"))} ({E(par["label"])})</h4>'
                          + (f'<p>{E(par["note"])}</p>' if par.get('note') else '')
                          + '<p class="mc-help">These results were recorded on that run\'s PDF, so they don\'t count for this one.</p>')
                 for i, e in enumerate(s['parent']):
                     B.append(f'<h5>{E(e.get("by"))}, {E(D.day(e.get("recorded")))}: on {E(e["version"])}</h5>' + _result_table(key, e)
-                             + f'<p><button type="button" data-start="{E(key)}:p{i}">Start from These Notes</button></p>')
+                             + f'<p><button type="button" data-start="{E(key)}:p{i}">Start from these notes</button></p>')
             B.append('</details>')
         if s['draft_earlier']:
             B.append(f'<p class="mc-hint">Your unfinished results were started on {E(s["draft_earlier"]["from"])}. Their answers are not used for this version. '
-                     f'<button type="button" data-start="{E(key)}:draft">Start from These Notes</button></p>')
+                     f'<button type="button" data-start="{E(key)}:draft">Start from these notes</button></p>')
         again = done[key]                                    # completed: the form waits in a fold, opened by a draft (manual.js: the browser's own copy too)
         B.append(f'<h3>{"Record New Results" if c else "Record the Results"}</h3>'
                  + (f'<details class="mc-again" id="{p}-again"{" open" if s["draft"] else ""}><summary>Record Again: {E(s["name"])}</summary>' if again else '')
                  + ('<p class="mc-help">New results for this version replace the current ones as the ones that count; the previous ones stay in the record.</p>' if c else '')
                  + _form(st, s, p) + ('</details>' if again else '') + '</section>' + HM.call('checks'))    # 15: this form filled right here
-    B.append('</div></main><div id="mc-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
+    B.append('</div></div></main><div id="mc-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              '<div id="mc-alert" class="pp-sr" role="alert"></div>')
     data = dict({k: st[k] for k in ('run', 'base', 'sha')}, note_max=REL.NOTE_MAX,
                 limits={'by': REL.NAME_MAX, 'notes': REL.NOTES_MAX, 'field': REL.FIELD_MAX})

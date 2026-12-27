@@ -1,4 +1,4 @@
-"""suggest_ocr_lang.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
+"""suggest_ocr_lang.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when local
 detection cannot tell Chinese from Japanese)). PAID, one small request, and only when you say yes.
 
     python suggest_ocr_lang.py RUN_DIR --pdf PDF --kind first|cjk|reocr --choices CODE,CODE,… [--dry-run] [--reply FILE]
@@ -22,13 +22,14 @@ and selects "Continue"; nothing goes on by itself.
 --plan SHA (the app's Spend): refused unless what would be sent is exactly what the estimate shown covered. The step refuses
 before any request when its worst case passes --max-usd (default OCR_LANG_MAX_USD, else $0.10), when the PDF's spending so
 far plus it passes --book-max-usd (BOOK_MAX_USD, else the per-PDF limit of lib/costs.py), or when the credit is lower. It
-asks y/N unless AUTO=1 or --yes. The model is anthropic/claude-sonnet-5.5 unless --model or OCR_LANG_AI_MODEL names another.
+asks y/N unless AUTO=1 or --yes. The model is anthropic/claude-sonnet-5.6 unless --model or OCR_LANG_AI_MODEL names another.
 --reply FILE uses a saved answer instead of a request (no cost, no network: the tests and the app's test mode).
 Exit 1: refused or failed, with the reason.
 """
 import sys, os, json, argparse, datetime, base64, hashlib, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from lib import ocrlang as OL, costs, aisend
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 def load_env():
     d = HERE
@@ -78,7 +79,8 @@ def cjk_prober(pdf):
             import pypdfium2 as pdfium
             st['doc'] = pdfium.PdfDocument(pdf); st['tmp'] = tempfile.mkdtemp(prefix='ai_lang_search_')
         img = os.path.join(st['tmp'], f'p{pg}.png'); intake.render(st['doc'], pg - 1, intake.OCR_DPI, img)
-        try: r = intake.cjk_probe(img, '+'.join(have), detail=True)
+        try:
+            with intake.places.place(): r = intake.cjk_probe(img, '+'.join(have), detail=True)   # one of the computer's places for page work (#227)
         finally: os.remove(img)
         return {'strong': intake.cjk_page_strong(r), **{k: r[k] for k in ('cn', 'cd', 'med60', 'ln2')}}
     def close():

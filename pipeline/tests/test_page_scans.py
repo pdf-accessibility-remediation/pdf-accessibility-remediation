@@ -73,6 +73,34 @@ def test_unwrapped_page_works_too(tmp_path):
     assert intake.artifact_page_scans(p, [1], picture_test=[1])['pages'] == [1] and figures(p) == 0
 
 
+def test_many_figures_under_one_tag_leave_the_others_in_their_order(tmp_path):
+    """The list of a tag is written once, after the pages (#227): what stays, and its order, are the same."""
+    p = scan_pdf(str(tmp_path / 'a.pdf'), ink=255, pages=6)
+    with pikepdf.open(p) as pdf: before = [(str(k.S), k.Pg.objgen) for k in pdf.Root.StructTreeRoot.K[0].K]
+    assert intake.artifact_page_scans(p, [1, 2, 4, 6], picture_test=[1, 2, 4, 6])['pages'] == [1, 2, 4, 6]
+    with pikepdf.open(p) as pdf:
+        pages = [pg.obj.objgen for pg in pdf.pages]; left = [(str(k.S), pages.index(k.Pg.objgen) + 1) for k in pdf.Root.StructTreeRoot.K[0].K]
+        nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+        assert [nums[i][0] is None for i in range(1, 12, 2)] == [True, True, False, True, False, True]
+    assert len(before) == 12 and left == [('/P', 1), ('/P', 2), ('/Figure', 3), ('/P', 3), ('/P', 4), ('/Figure', 5), ('/P', 5), ('/P', 6)]
+
+
+def test_tags_without_a_number_of_their_own_and_a_tag_with_one_child(tmp_path):
+    """A parent written inside its Figure (no number to find it by later), and a parent whose /K is the Figure itself, no list."""
+    p = scan_pdf(str(tmp_path / 'a.pdf'), ink=255, pages=2)
+    with pikepdf.open(p, allow_overwriting_input=True) as pdf:
+        doc = pdf.Root.StructTreeRoot.K[0]; one, para, two = doc.K[0], doc.K[1], doc.K[2]
+        one.P = pikepdf.Dictionary(S=pikepdf.Name.Sect, K=pikepdf.Array([one, para]))
+        two.P = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Sect, P=doc, K=two)); doc.K[2] = two.P
+        assert not one.P.is_indirect
+        pdf.save(p)
+    assert intake.artifact_page_scans(p, [1, 2], picture_test=[1, 2])['pages'] == [1, 2]
+    with pikepdf.open(p) as pdf:
+        kids = pdf.Root.StructTreeRoot.K[0].K
+        assert [str(k.S) for k in kids] == ['/Figure', '/P', '/Sect', '/P'] and '/K' not in kids[2]      # the first Figure's own parent is the one it names
+        assert [k.objgen for k in kids[0].P.K] == [kids[1].objgen]
+
+
 def test_a_picture_page_keeps_its_figure(tmp_path):
     p = scan_pdf(str(tmp_path / 'a.pdf'), ink=0)                    # a black page: all its ink lies outside the text
     out = intake.artifact_page_scans(p, [1], picture_test=[1])

@@ -77,7 +77,7 @@ def test_the_result_is_asked_about_before_the_redraw_and_loads_in_place():
 def test_a_finished_job_is_in_previous_jobs_and_a_running_one_has_one_line(tmp_path):
     p = src('webapp', 'panel.js')
     code = 'let WAITING = false; const fmtClock = x => x, tc = x => x, details = () => "";\n' + part(p, 'const esc = s', 'const sn = id') + part(p, 'const cap = t', '\n') + '\n' \
-        + part(p, 'const lost = j', 'function details(j)').replace('const ordinal', 'var ordinal') + part(p, 'function jobsBlock(s, noLast) {', 'function setupBlock')
+        + part(p, 'const lost = j', 'function details(j)').replace('const ordinal', 'var ordinal') + part(p, 'function jobsBlock(s, noLast, above) {', 'function setupBlock')
     step = {'words': 'auditing the PDF', 'n': 2, 'total': 6}
     done, run = {'id': 'a', 'kind': 'apply', 'status': 'done', 'title': 'apply session 1', 'heading': 'Apply', 'result': 'done'}, \
         {'id': 'b', 'kind': 'spend', 'status': 'running', 'title': 't', 'heading': 'Processing', 'step': step,
@@ -93,7 +93,7 @@ def test_a_message_that_something_went_well_goes_at_the_next_action_only():
         assert "document.addEventListener('click', nextAction, true)" in p and "document.addEventListener('change', nextAction, true)" in p
         assert "classList.contains('pp-okmsg')" in part(p, 'nextAction', "document.addEventListener('click', nextAction, true)"), f   # never an error
 
-# ------------------------------------------------------------------ after "Finish Review"
+# ------------------------------------------------------------------ after "Finish review"
 def test_decisions_the_check_did_not_accept_are_said_on_the_run_page(tmp_path):
     rv = {'dropped_on_check': [{'where': 'Table 3', 'why': 'no such row'}, 'x', {'where': 'Page 9'}]}
     assert runs.dropped(rv) == [{'where': 'Table 3', 'why': 'no such row'}, {'where': 'Page 9', 'why': ''}]
@@ -119,12 +119,12 @@ def test_the_review_page_finishes_once():
     assert "else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }" in p                   # said from the start: nothing moves at the first change
 
 # ------------------------------------------------------------------ the batch page
-def test_a_pdf_whose_turn_has_not_come_reads_waiting(two):
+def test_a_pdf_whose_turn_has_not_come_reads_queued(two):
     s = settings(two, test_batch_from='v8-p7a'); ready_batch(two, s)
     j = BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})
     jobs.update(s['jobs'], j['id'], status='running')
     st = BT.state(s, 'bb'); first = st['books'][0]['name']
-    assert st['phase'] == 'running' and [b['status'] for b in st['books']] == ['Waiting', 'Waiting']
+    assert st['phase'] == 'running' and [b['status'] for b in st['books']] == ['Queued', 'Queued']
     open(os.path.join(BT.folder(s, 'bb'), f'{first}.log'), 'w').close()                      # batch_api.sh began it
     assert {b['name']: b['status'] for b in BT.state(s, 'bb')['books']}[first].startswith('Running')
 
@@ -194,7 +194,7 @@ const sec = {p: 'pac', edited: true, saved_at: 't', collect: () => ({})};
 
 def test_reset_says_its_result_beside_the_button(app):
     page = get(app['port'], '/settings')[1].decode()
-    assert '<button type="button" id="st-reset">Reset to Defaults</button> <span id="st-reset-msg"></span>' in page
+    assert '<button type="button" id="st-reset">Reset to defaults</button> <span id="st-reset-msg"></span>' in page
     s = src('webapp', 'settings.js')
     assert 'resetSays(d.error || DOWN, true)' in s and 'clearTimeout(ok.timer);' in s and 'checked just now' not in s
 
@@ -202,8 +202,11 @@ def test_reset_says_its_result_beside_the_button(app):
 def test_run_actions_distance_and_the_palettes_own_names():
     c = src('webapp', 'run-page.css')
     assert '--rp-' not in c and '--rp-' not in src('webapp', 'panel.css')
-    box = 'body > #pdfrem-panel > section.pp.pp:first-of-type'
-    phone = [x for x in c.splitlines() if x.startswith('@media (max-width: 650px)')]
-    assert any(f'{box} {{ margin-top: 8px; }}' in x for x in phone) and re.search(r'(?m)^' + re.escape(box) + r' \{[^}]*margin-top: 14px', c)
+    # Patrick, 2026-12-22: one distance between the cards of every page, 20 px (12 px on a phone); no page sets its own
+    p = src('webapp', 'panel.css'); gap = ':root { --gap: 20px; } @media (max-width: 640px) { :root { --gap: 12px; } }'
+    assert gap in p and re.search(r'(?m)^\.pp \{ margin: var\(--gap\) 0;', p)
+    assert not re.search(r'section\.pp\.pp:first-of-type \{[^}]*margin', c)
+    r = src('review', 'report-page.css')
+    assert ':root {--gap:20px}\n@media(max-width:640px){:root {--gap:12px}}' in r                        # the report's own sections too
     names = set(re.findall(r'(?<![\w-])(--[\w-]+)\s*:', src('review', 'palette.css') + src('webapp', 'panel.css') + c))
     assert set(re.findall(r'var\((--[\w-]+)', c)) <= names                                   # every color it uses is defined

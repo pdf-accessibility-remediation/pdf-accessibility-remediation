@@ -1,4 +1,4 @@
-"""test_credit.py: "Check Credit Again" and the credit's reasons (U8, #45, Patrick 2026-11-07). No network: webapp/credit.py's
+"""test_credit.py: "Check credit again" and the credit's reasons (U8, #45, Patrick 2026-11-07). No network: webapp/credit.py's
 HTTP calls are replaced; no key is read or printed.
 
     python -m pytest tests/test_credit.py -q
@@ -33,14 +33,40 @@ def test_the_credit_is_the_smaller_of_the_two(monkeypatch):
     monkeypatch.setattr(CR.urllib.request, 'urlopen', lambda *a, **k: Resp(json.dumps(next(answers)).encode()))
     assert CR.check() == (7.5, None)
 
+def test_the_keys_limit_alone_is_said_to_be_that(setup, monkeypatch):
+    """OpenRouter gives the account's balance to some keys only (HTTP 403 to the others). The key's limit is then all that is
+    known: the figure still counts in every check, and each page says what it is. A balance that was read adds no words."""
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'sk-test'); s = settings(setup)
+    def answer(req, timeout=None):
+        if req.full_url.endswith('/key'): return Resp(json.dumps({'data': {'limit_remaining': 30.35}}).encode())
+        raise urllib.error.HTTPError('u', 403, 'Forbidden', {}, None)
+    monkeypatch.setattr(CR.urllib.request, 'urlopen', answer)
+    assert CR.check() == (30.35, None) and isinstance(CR.check()[0], costs.KeyLimit)
+    SP.check_credit(s)
+    said = 'Up to $30.35 (the limit of the app\'s key; the account\'s balance couldn\'t be read)'
+    from webapp import prefs as PF
+    import html
+    assert f'Credit: {said}, checked ' in html.unescape(PF.page(s))
+    R = run_folder(setup, credit=None); est = costs.estimate(str(R), credit_read=SP.credit_read(s))      # the app's own read
+    assert est['credit_usd'] == 30.35 and est['blocked'] is None and est['credit_note'] == costs.KEY_LIMIT_NOTE
+    whole = costs.estimate(str(run_folder(setup, label='l2', credit=30.35))); assert 'credit_note' not in whole
+    marked = costs.estimate(str(run_folder(setup, label='l3', credit=30.35, credit_is_key_limit=True)))    # the estimate's own read
+    assert marked['credit_note'] == costs.KEY_LIMIT_NOTE and marked['fingerprint'] == whole['fingerprint']
+    assert json.loads(json.dumps(marked))['credit_usd'] == 30.35
+    both = costs.batch([str(setup / 'runs' / 'bk' / 'l3')]); assert both['credit_usd'] == 30.35 and both['credit_note'] == costs.KEY_LIMIT_NOTE
+    assert 'credit_note' not in costs.batch([str(setup / 'runs' / 'bk' / 'l2')])
+    for f, calls in (('panel.js', ('credit(e.credit_usd, e)', 'credit(d.usd, d)')), ('batch.js', ('credit(T.credit_usd, T)', 'credit(d.usd, d)'))):
+        js = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
+        assert all(c in js for c in calls) and "d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x)" in js
+
 def test_no_key(monkeypatch):
     monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
     monkeypatch.setattr(CR, 'HERE', '/')                                         # no .env above /
     assert CR.check() == (None, 'no_key')
 
 def test_check_credit_again_lets_a_batch_start(setup, monkeypatch):
-    """A batch whose estimates couldn't read the credit: the page says why and offers "Check Credit Again"; a read that
-    works (and fits) brings "Start Remediation" back, through the same checks; the fingerprint doesn't change."""
+    """A batch whose estimates couldn't read the credit: the page says why and offers "Check credit again"; a read that
+    works (and fits) brings "Start remediation" back, through the same checks; the fingerprint doesn't change."""
     s = settings(setup)
     for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(b'%PDF-1.4 ' + n.encode())
     js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'B2')
@@ -63,9 +89,9 @@ def test_check_credit_again_lets_a_batch_start(setup, monkeypatch):
 
 def test_the_advice_fits_the_reason():
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "s.spend.code === 'no_credit'" in js and 'Check Credit Again' in js and 'raise the limit or add credit' not in js
+    assert "s.spend.code === 'no_credit'" in js and 'Check credit again' in js and 'raise the limit or add credit' not in js
     pj = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert "s.spend.code === 'no_credit'" in pj and 'id="pp-credit" data-act="credit">Check Credit Again' in pj and "batch: 'Batch'" in pj
+    assert "s.spend.code === 'no_credit'" in pj and 'id="pp-credit" data-act="credit">Check credit again' in pj and "batch: 'Batch'" in pj
 
 # ------------------------------------------------------------------ U4: designed stops, and codes only under "Details"
 def test_designed_stops_are_never_failed(setup):
@@ -89,7 +115,7 @@ def test_designed_stops_are_never_failed(setup):
 
 def test_test_mode_keeps_a_failed_read_as_no_credit(setup, monkeypatch):
     """21-L1: in test mode a refused read is stored as it is (no credit, with its reason), never $0.00, so a run whose
-    estimate has no credit stays no_credit and "Start Remediation" is allowed (test mode lets no_credit through)."""
+    estimate has no credit stays no_credit and "Start remediation" is allowed (test mode lets no_credit through)."""
     from webapp import runs as RN
     s = settings(setup, test_reply_dir=str(setup / 'replies'))
     R = run_folder(setup, name='bk', label='l1', credit=None)
@@ -116,7 +142,8 @@ def test_the_ai_step_names_its_model_in_plain_words(label, want):
 
 def test_the_batch_running_line():
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "'<p>You can leave this page; the batch keeps running.</p>'" in js
+    line = "'<p>You can leave this page while processing continues in the background.</p>'"      # a run's page and a batch's say the same
+    assert js.count(line) == 2 and open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read().count(line) == 1
     assert 'being sent to the AI' not in js and 'is in the list of PDFs' not in js        # each PDF's own status says where it is
 
 def test_step_words_are_capitalized_after_running():

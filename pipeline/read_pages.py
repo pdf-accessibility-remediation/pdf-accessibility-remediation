@@ -9,14 +9,17 @@ model in its own request, with prompts/page_reading_v1.md: it transcribes the pa
 added to RUN_DIR/workorder.json as `page_readings` [{page, text}]; apply.py gives each OCR word its reading at its own
 place (ActualText), and the report asks a person who reads Hawaiian to check every page.
 
-CJK pages (#119; the audit's kind cjk: scanned pages whose OCR text holds CJK) are read with their own prompt
-(prompts/page_reading_cjk_v1.md) and their own model, PAGE_READS_CJK_MODEL or --cjk-model (default Gemini 3.8 Flash:
-measured on 27 CJK test pages, 98.5% of the characters read and 0.6% invented, the same on three runs, about $0.004 a
-page; docs/cjk-ocr.md). A reply that refuses instead of reading (Sonnet 5.5 refused one test page as copyrighted, on
-every run) is recorded as finish "refused" and never used. Their readings go into page_readings with kind "cjk";
-apply.py matches them to the OCR's lines (lib/cjkocr.py).
+A page chosen only for a passage of running Hawaiian (#227; the listing's `passages`) is sent and read whole, as any other, and its
+reading carries the `passages`: apply.py may then change the words of those passages and no others (lib/pagereads.align_passages).
 
-    RUN_DIR/page_reads_run.json   model, prompt, the estimate, and each page's reply, usage and cost
+CJK pages (#119; the audit's kind cjk: scanned pages whose OCR text holds CJK) are read with their own prompt
+(prompts/page_reading_cjk_v1.md) and their own model, PAGE_READS_CJK_MODEL or --cjk-model (default Claude Sonnet 5.6,
+CJK_MODEL below: on 111 fresh test pages it made fewer errors than Gemini 3.8 Flash, the default before it, on 33 pages
+and more on one, at about $0.019 a page; docs/cjk-ocr.md). A reply that refuses instead of reading (Sonnet 5.5
+refused one test page as copyrighted, on every run; 5.6 none) is recorded as finish "refused" and never used. Their
+readings go into page_readings with kind "cjk"; apply.py matches them to the OCR's lines (lib/cjkocr.py).
+
+    RUN_DIR/page_reads_run.json   model, prompt, the estimate, and each page's reply, model, usage and cost
 
 Pages are read AI_PARALLEL at a time (lib/aisend.py, #135 (parallel requests)). A failure is sent once more after a pause
 (60 s after a 429, 20 s otherwise), and a page reading cut off is sent once more with twice the room (up to the model's
@@ -24,8 +27,11 @@ output limit), each only when its worst case fits this step's limit and the PDF'
 page. page_reads_run.json keeps one finished entry per page, with both calls' costs in its cost_usd; the pages being read
 are listed in `in_flight` with their worst case, and an interruption (Ctrl+C) keeps them in `stopped_in_flight`, counted
 toward the PDF's limit (lib/costs.pages_paid), never as money spent.
-A page already read with the same model, prompt and image is reused, never paid for again. --dry-run prints the
-estimate, writes it to RUN_DIR/page_reads_estimate.json (what the app's cost estimate adds to the book's, lib/costs.py)
+A page already read from the same image, for the same kind of text, is kept, whichever model read it and with whichever version
+of the prompt, and never paid for again; only the rest is sent (#227). It goes to the model named (--model, --cjk-model), else
+to the one that read the last finished page of its kind, else to the default. When kept pages were read by another model,
+`earlier_models` names it beside `model`; with another version of the prompt, `earlier_prompts` its hash beside `prompt_sha256`
+(today's). --dry-run prints the estimate, writes it to RUN_DIR/page_reads_estimate.json (what the app's cost estimate adds to the book's, lib/costs.py)
 and stops; it writes the file before the cap check, so the app sees an estimate over the default cap and judges it by its
 own limits. The step refuses before any call when the worst case passes --max-usd (PAGE_READS_MAX_USD, default 25, lib/costs.py) or the credit.
 The API key comes from OPENROUTER_API_KEY or the nearest .env, as for decide.py.
@@ -34,17 +40,18 @@ import sys, os, re, json, time, base64, hashlib, argparse, urllib.request, urlli
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from lib import pagereads, costhistory, costs, aisend, cjkocr
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+CJK_MODEL = 'anthropic/claude-sonnet-5.6'          # CJK pages' own default, set apart from decide.py's DEFAULT_MODEL
 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir'); ap.add_argument('run_dir')
 ap.add_argument('--dry-run', action='store_true')
-ap.add_argument('--model', default=None, help="OpenRouter model id (default: the run's work-order model, else decide.py's DEFAULT_MODEL)")
+ap.add_argument('--model', default=None, help="OpenRouter model id (default: the one that made this run's last finished reading, else the run's work-order model, else decide.py's DEFAULT_MODEL)")
 ap.add_argument('--max-usd', type=float, default=float(os.environ.get('PAGE_READS_MAX_USD') or costs.DEFAULT_LIMITS['page_reads_usd']), help='the limit on what this step could cost, in dollars')
 ap.add_argument('--book-max-usd', type=float, default=float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
                 help="the PDF's limit, shared with the work order and the language step (review 06, M2)")
 ap.add_argument('--max-tokens', type=int, default=8000, help='output limit per page (a dense Hawaiian page took 2,300–3,400)')
-ap.add_argument('--cjk-model', default=os.environ.get('PAGE_READS_CJK_MODEL') or 'google/gemini-3.8-flash',
-                help="the model for CJK pages (#119; PAGE_READS_CJK_MODEL), set apart from the work order's")
+ap.add_argument('--cjk-model', default=os.environ.get('PAGE_READS_CJK_MODEL') or None,
+                help=f"the model for CJK pages (#119; PAGE_READS_CJK_MODEL), set apart from the work order's (default: the one that made this run's last finished CJK reading, else {CJK_MODEL})")
 ap.add_argument('--outcome', action='store_true', help="record how the step ended in ai_outcome.json (#151; run_api.sh's own calls)")
 ap.add_argument('--estimate-to', help="a dry run's estimate written here instead of page_reads_estimate.json (#151: the retry's estimate)")
 args = ap.parse_args()
@@ -99,17 +106,22 @@ def get(url, key=None):
     h = {'User-Agent': 'pdfremproto1', **({'Authorization': f'Bearer {key}'} if key else {})}
     with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r: return json.load(r)
 
+try:
+    _list = get('https://openrouter.ai/api/v1/models')['data']
+except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e: refuse('lookup', f'could not reach OpenRouter to look up the model: {e}')
 run_json = os.path.join(args.run_dir, 'run.json')
-model = args.model or ((json.load(open(run_json, encoding='utf-8')).get('model') if os.path.exists(run_json) else None)) \
+out_path = os.path.join(args.run_dir, 'page_reads_run.json')
+done = json.load(open(out_path, encoding='utf-8')) if os.path.exists(out_path) else {}
+def had(cjk):                                      # #227: the model of the last finished reading of this kind, while OpenRouter lists it
+    x = aistatus.page_model(done, cjk)
+    return x if any(y['id'] == x for y in _list) else None
+model = args.model or had(False) or ((json.load(open(run_json, encoding='utf-8')).get('model') if os.path.exists(run_json) else None)) \
     or re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)
 KINDS = {'haw': {'model': model, 'prompt': prompt, 'prompt_sha': prompt_sha, 'file': PROMPT_FILE}}
 if any(p.get('kind') == 'cjk' for p in pages):
     _cp = open(CJK_PROMPT_FILE, encoding='utf-8').read()
-    KINDS['cjk'] = {'model': args.cjk_model, 'prompt': _cp, 'prompt_sha': hashlib.sha256(_cp.encode()).hexdigest()[:16], 'file': CJK_PROMPT_FILE}
+    KINDS['cjk'] = {'model': args.cjk_model or had(True) or CJK_MODEL, 'prompt': _cp, 'prompt_sha': hashlib.sha256(_cp.encode()).hexdigest()[:16], 'file': CJK_PROMPT_FILE}
 def kind_of(p): return p.get('kind') if p.get('kind') in KINDS else 'haw'
-try:
-    _list = get('https://openrouter.ai/api/v1/models')['data']
-except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e: refuse('lookup', f'could not reach OpenRouter to look up the model: {e}')
 for _k in sorted({kind_of(p) for p in pages}):
     K = KINDS[_k]; m = next((x for x in _list if x['id'] == K['model']), None)
     if m is None: refuse('lookup', f'refusing: model "{K["model"]}" is not on OpenRouter')
@@ -118,19 +130,22 @@ for _k in sorted({kind_of(p) for p in pages}):
 _first = KINDS['haw'] if 'm' in KINDS['haw'] else KINDS['cjk']
 model, m, pin, pout = _first['model'], _first['m'], _first['pin'], _first['pout']     # the step's main model (Hawaiian pages', else CJK pages')
 
-out_path = os.path.join(args.run_dir, 'page_reads_run.json')
-done = json.load(open(out_path, encoding='utf-8')) if os.path.exists(out_path) else {}
 from PIL import Image
 todo, reused = [], []
 for p in pages:
     K = KINDS[kind_of(p)]
     img = os.path.join(args.audit_dir, p['image']); raw = open(img, 'rb').read(); sha = hashlib.sha256(raw).hexdigest()[:16]
     prev = next((x for x in done.get('pages') or [] if x.get('page') == p['page']), None)
-    if prev and prev.get('text') and prev.get('finish') == 'stop' and (prev.get('model'), prev.get('prompt_sha256'), prev.get('image_sha256')) == (K['model'], K['prompt_sha'], sha):
-        reused.append(prev); continue
+    if prev and prev.get('text') and prev.get('finish') == 'stop' and prev.get('image_sha256') == sha and (prev.get('kind') == 'cjk') == (kind_of(p) == 'cjk'):   # whichever model read it, with whichever prompt of its kind
+        reused.append({**{k: v for k, v in prev.items() if k != 'passages'}, **({'passages': p['passages']} if p.get('passages') else {})}); continue   # #227: today's passages, never an earlier audit's
     w, h = Image.open(img).size
     t_in = (len(K['prompt']) / CHARS_PER_TOKEN + w * h / 750) * INPUT_MARGIN
     todo.append({**p, 'kind': kind_of(p), 'raw': raw, 'image_sha256': sha, 'input_est': round(t_in / INPUT_MARGIN), 'worst': t_in * K['pin'] + args.max_tokens * K['pout']})
+for _k, K in KINDS.items():                        # who made this kind's readings: the model that is sent its missing pages (when none is left, the
+    _rows = [x for x in reused if kind_of(x) == _k]                                  # one of the last finished reading), and any other whose readings are kept
+    K['by'] = K['model'] if any(t['kind'] == _k for t in todo) else aistatus.page_model({**done, 'pages': _rows}, _k == 'cjk') or K['model']
+    K['earlier'] = sorted({x['model'] for x in _rows if x.get('model')} - {K['by']})
+    K['earlier_prompts'] = sorted({x['prompt_sha256'] for x in _rows if x.get('prompt_sha256')} - {K['prompt_sha']})
 worst = sum(t['worst'] for t in todo)
 est = {'pages': len(pages), 'to_read': len(todo), 'reused': len(reused), 'worst_case_usd': round(worst, 4),
        'per_page_worst_usd': round(max((t['worst'] for t in todo), default=0), 4),
@@ -138,23 +153,25 @@ est = {'pages': len(pages), 'to_read': len(todo), 'reused': len(reused), 'worst_
        **({'models': {k: K['model'] for k, K in KINDS.items() if 'm' in K}, 'cjk_pages': sum(1 for p in pages if kind_of(p) == 'cjk'),
            'cjk_to_read': sum(1 for t in todo if t['kind'] == 'cjk')} if 'cjk' in KINDS else {})}
 if todo:                                           # the expected cost (#65): learned from past page readings, kind "page"; shown only
-    try: est['expected'] = costhistory.expected([{'kind': 'page', 'input_est': t['input_est'], 'max_tokens': args.max_tokens} for t in todo], model, pin, pout, worst,  # the main model's history
+    try: est['expected'] = costhistory.expected([{'kind': 'page', 'input_est': t['input_est'], 'max_tokens': args.max_tokens, 'prompt': os.path.basename(KINDS[t['kind']]['file']),
+                                                       'model': KINDS[t['kind']]['model'], 'prices': (KINDS[t['kind']]['pin'], KINDS[t['kind']]['pout'])} for t in todo], model, pin, pout, worst,  # each page's own model: its history and its price
                                                 cut_off=any(x.get('finish') == 'length' for x in done.get('pages') or []))
     except Exception as ex: est['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
 _kept = {}
 if args.dry_run:                                   # one over its own cap is marked refused: never counted toward the PDF (review 08, H1)
     _new = {'schema': 'page-reads-estimate/1', 'model': model, 'prompt_sha256': _first['prompt_sha'], **est, 'images': {str(t['page']): t['image_sha256'] for t in todo}}
     _kept = {} if worst > args.max_usd else costs.kept_refusal(args.run_dir, 'page_reads', _new)   # decide.py's "left out" survives this dry run
-    json.dump({**_new, **({'refused': {'why': 'cap', 'words': f'The page readings could cost up to ${worst:.2f}, more than their limit of ${args.max_usd:.2f}.'}} if worst > args.max_usd else _kept)},
+    json.dump({**_new, **({'refused': {'why': 'cap', 'worst_usd': worst, 'words': f'The page readings could cost up to ${worst:.2f}, more than their limit of ${args.max_usd:.2f}.'}} if worst > args.max_usd else _kept)},
               open(EST_PATH, 'w', encoding='utf-8'), indent=1)
 _nc = sum(1 for p in pages if kind_of(p) == 'cjk'); _nh = len(pages) - _nc
-print('page readings: ' + ' and '.join(x for x in (f'{_nh} Hawaiian page{"s" if _nh != 1 else ""} · {KINDS["haw"]["model"]}' if _nh else '',
-                                                    f'{_nc} CJK page{"s" if _nc != 1 else ""} · {KINDS["cjk"]["model"]}' if _nc else '') if x)
+def _by(k): return KINDS[k]['by'] + (f' (earlier pages: {", ".join(KINDS[k]["earlier"])})' if KINDS[k]['earlier'] else '')
+print('page readings: ' + ' and '.join(x for x in (f'{_nh} Hawaiian page{"s" if _nh != 1 else ""} · {_by("haw")}' if _nh else '',
+                                                    f'{_nc} CJK page{"s" if _nc != 1 else ""} · {_by("cjk")}' if _nc else '') if x)
       + f' ({len(reused)} already read)')
 if todo: print('page readings: ' + costhistory.terminal_line(est['expected']))
 print(f'page readings: Max Estimated Cost: ${worst:.2f} · Limit: ${args.max_usd:.2f}')
 if worst > args.max_usd:
-    refuse('cap', f'refusing before any AI request: the page readings could cost up to ${worst:.2f}, more than the limit of ${args.max_usd:.2f}. To run it, raise the limit for this run: PAGE_READS_MAX_USD={int(worst) + 1}',
+    refuse('cap', f'refusing before any AI request: the page readings could cost up to ${worst:.2f}, more than the limit of ${args.max_usd:.2f}. To run it, raise the limit for this run: PAGE_READS_MAX_USD={costs.raise_to(worst)}',
            aistatus.WORDS['cap']['pages'])
 if _kept and os.path.exists(os.path.join(args.run_dir, 'response.json')):   # the work order has run: the readings stay left out
     refuse('book', f'refusing before any AI request: {_kept["refused"].get("words")}', _kept['refused'].get('words') or '')
@@ -172,10 +189,15 @@ _kept_ids = {id(x) for x in reused}
 _stopped = list(done.get('stopped_in_flight') or []) + aisend.stopped(done.get('in_flight') or [], 'in flight when the step stopped; any charge is not known') \
     + [{'page': x.get('page'), 'worst_usd': x['worst_usd'], 'stopped': False, 'note': 'no reply in time in an earlier attempt; any charge is not known'}
        for x in done.get('pages') or [] if isinstance(x, dict) and x.get('worst_usd') and id(x) not in _kept_ids]
-rec = {'schema': 'page-reads/1', 'model': model, 'prompt_file': os.path.basename(_first['file']), 'prompt_sha256': _first['prompt_sha'], 'estimate': est,
-       **({'models': {k: {'model': K['model'], 'prompt_file': os.path.basename(K['file']), 'prompt_sha256': K['prompt_sha']} for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
+def made(K): return {'model': K['by'], **({'earlier_models': K['earlier']} if K['earlier'] else {}), 'prompt_file': os.path.basename(K['file']), 'prompt_sha256': K['prompt_sha'],
+                       **({'earlier_prompts': K['earlier_prompts']} if K['earlier_prompts'] else {})}
+rec = {'schema': 'page-reads/1', **made(_first), 'estimate': est,
+       **({'models': {k: made(K) for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
        'pages': sorted(reused, key=lambda x: x['page']), 'cost_usd': round(max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or [])), 6),
        **({'stopped_in_flight': _stopped} if _stopped else {})}
+digest_file = os.path.join(args.audit_dir, 'digest.json')
+if os.path.exists(digest_file):
+    rec['input_sha256'] = json.load(open(digest_file))['source']['sha256']
 if args.dry_run: print('dry run: nothing sent'); sys.exit(0)
 out('started'); STATE['started'] = True              # #151: from here a crash, a kill or Ctrl-C leaves the step unfinished
 # the doubled room after a cut-off (L5 of review 02): twice --max-tokens, up to the model's output limit; none when that
@@ -235,6 +257,7 @@ else:
              'model': K['model'], 'prompt_sha256': K['prompt_sha'], 'image_sha256': t['image_sha256'], 'input_tokens': f_.get('input_tokens'),
              'output_tokens': f_.get('output_tokens'), 'cost_usd': known, 'seconds': round(sum(c.get('seconds') or 0 for c in calls), 1),
              'sent_at': calls[0].get('sent_at'), 'finished_at': calls[-1].get('finished_at')}
+        if t.get('passages'): x['passages'] = t['passages']       # #227: the only words this reading may change
         if unknown: x['worst_usd'] = unknown                       # a call with no reply in time: its charge is not known
         if len(calls) > 1 or calls[0].get('why') or f_.get('why'):
             x['calls'] = [{k: c.get(k) for k in ('attempt', 'seconds', 'sent_at', 'finished_at', 'cost', 'finish', 'error', 'why', 'worst_usd', 'doubled') if c.get(k) is not None} for c in calls]
@@ -269,7 +292,8 @@ json.dump(rec, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent
 wo_path = os.path.join(args.run_dir, 'workorder.json')
 if os.path.exists(wo_path):
     wo = json.load(open(wo_path, encoding='utf-8'))
-    wo['page_readings'] = [{'page': x['page'], 'text': x['text'], **({'kind': 'cjk'} if x.get('kind') == 'cjk' else {})}
+    wo['page_readings'] = [{'page': x['page'], 'text': x['text'], **({'kind': 'cjk'} if x.get('kind') == 'cjk' else {}),
+                            **({'passages': x['passages']} if x.get('passages') else {})}
                            for x in rec['pages'] if x.get('finish') == 'stop' and (x.get('text') or '').strip()]
     if not wo['page_readings']: del wo['page_readings']
     json.dump(wo, open(wo_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

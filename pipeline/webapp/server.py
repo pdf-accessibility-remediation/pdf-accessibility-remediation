@@ -11,7 +11,7 @@ Routes (GET; requests must name this server as their host, as review/server.py c
     /run/<run>/<file>          the run's own files from a fixed list: review.md, the remediated PDF named
                                in record.json; the same under reviews/versions/<id>/. Every page has a way back:
                                /run/<run>/review.html goes to the run page; a previous result's review.html gets a bar
-                               (previous result, Back to the Current Result, Review Again from This Session); review.md is
+                               (previous result, Back to the current result, Review again from this session); review.md is
                                shown inside a page with links back (?raw=1: the plain file). A PDF opens in the browser's
                                own viewer.
     /batch/<label>/            a batch's summary.html (and summary.md); its <name>/review.html links go to /run/batches/<label>/<name>/
@@ -20,14 +20,14 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/review      {from: null | "ai" | "003", discard_open}: Review again (a pin job first on an unpinned run)
     /api/run/<run>/apply       Apply the finished session that was not applied
     /api/run/<run>/stop        Stop reviewing: Ctrl+C to the open review page, only before Finish
-    /api/run/<run>/stop-other  Stop the Other Review: Ctrl+C to a review page the app did not start (the lock's holder)
+    /api/run/<run>/stop-other  Stop the other review: Ctrl+C to a review page the app did not start (the lock's holder)
     /api/run/<run>/discard     Discard the open session: review_workorder.py --discard-open (marked abandoned, kept);
                                refused while its review page is open or past Finish
-    /api/run/<run>/ocr         Review OCR Text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
-    /api/run/<run>/ocr-lang-estimate  "Suggest Language with AI" (#211): suggest_ocr_lang.py --dry-run, free (a run waiting on
+    /api/run/<run>/ocr         Review OCR text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
+    /api/run/<run>/ocr-lang-estimate  "Suggest language with AI" (#211): suggest_ocr_lang.py --dry-run, free (a run waiting on
                                "Language of the Scanned Pages" with nothing preselected, from the home page, not a batch's)
     /api/run/<run>/ocr-lang    {fingerprint}: its own Spend (webapp/spend.py authorize_ocr_lang): one paid request
-    /api/run/<run>/bring-back  {file, by, note, base}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
+    /api/run/<run>/bring-back  {file, by, note, base}: Bring back an edited PDF: handedit.py import of a PDF in uploads/.edited/
                                (sent by /upload; base "output" or "original", the original found by the app), as a new run that
                                stops for its review (no AI call); {resume: label} starts
                                an edited copy brought back but never run; refused before anything runs
@@ -38,16 +38,17 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
                                'batch', label, names}, {what: 'pdf', key} or {what: 'pdfs', keys}; /api/trash/put-back
                                {id}: "Recover" and the message's Undo (#96), 200 {put_back, what, id, names} or 409 {error}
     /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
-                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
+                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to defaults;
+                               POST /api/settings/theme {theme: "light", "dark" or null (as the computer is set)}: 200 {theme}, or 400
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
     POST /api/run/<run>/checks/draft and /checks/record: through review/manual.py in this process (no job), 200, 400 with
                                each problem tied to its field, or 409 with the refusal in its own words
-Every POST's Content-Length must be digits and at most MAX_BODY (65,536), checked before reading. /run/<run>/ocr stays reserved (404):
+Every POST's Content-Length must be digits and at most MAX_BODY (65,536), checked before reading. /run/<run>/ocr goes to the run page (#224):
 OCR text is approved on the review page, or on the OCR-only page, both on the review server.
 
 Every response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another site cannot show a run
 page in a frame and trick a click. HTML pages also get script-src 'self' plus, by their sha256, the app's own calls the
-page makes (home.py CALLS: ten fixed one-line texts, 15) and the page's one other inline script (a report's), computed
+page makes (home.py CALLS: eleven fixed one-line texts, 15) and the page's one other inline script (a report's), computed
 when it is served, so a javascript: link or any other script in a report's text never runs.
 
 A run is named by its path under the runs folder (teika/rv1, batches/d1/fishers): the shortest prefix of the request
@@ -66,13 +67,13 @@ from lib.titles import title_case as TC
 from . import config, jobs, runs, manualpage as MP, downloads as DL, home as HM, books as BK, newrun as NR, batches as BT, names as NMS, lang as LG
 from . import pages as PG
 RUNS_MOD = runs                                       # find_run's own `runs` is the runs folder
-from review import manual as M
+from review import manual as M, theme as TH
 from lib import release as REL, runlock
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',
          '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg'}
-RESERVED = ('ocr',)                                          # /run/<run>/checks is the Manual Checks page (#38)
 UPLOAD_IDLE = 60                                               # seconds an upload may send nothing before it is dropped
 MAX_BODY = 65536                                              # a POST body: digits only in Content-Length, at most this
 
@@ -143,7 +144,7 @@ STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.pat
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
           'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css'),
           'evaluation.css': os.path.join(config.HERE, 'evaluation.css'), 'scorecard.css': os.path.join(config.PIPELINE, 'review', 'scorecard.css'), 'scorecard.js': os.path.join(config.PIPELINE, 'review', 'scorecard.js'),
-          'run-page.css': os.path.join(config.HERE, 'run-page.css')}
+          'run-page.css': os.path.join(config.HERE, 'run-page.css'), 'theme.js': os.path.join(config.HERE, 'theme.js')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 # #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
 # first skip link goes to the Run Actions heading (panel.js draws #pp-h, tabindex="-1"); the second still goes to <main>
@@ -173,7 +174,7 @@ CALL_TEXTS = {f'Pdfrem.{n}()' for n in HM.CALLS}           # the app's own calls
 
 def csp(page):
     """An HTML page's policy: no framing, and scripts only from the app itself, the app's own calls (home.py call():
-    ten fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
+    eleven fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
     summary.html have exactly one; a JSON data block is not a script). A page with any other count of other inline
     scripts gets none of those allowed. A javascript: link in the report's text never runs."""
     p = Scripts(); p.feed(page); p.close()
@@ -226,7 +227,7 @@ SCORECARD = '<p class="sc-sum">'
 def without_results(page):
     """(page, scorecard?): the report's "Accessibility Evaluation" section on a run page that has the evaluation box. A
     scorecard stays, and the box then says nothing of the results. A section of a stored report made before the
-    scorecard is dropped, as in 11: the box shows its lines, "View Full Results" and the shipments (panel.js resultsBlock,
+    scorecard is dropped, as in 11: the box shows its lines, "View full results" and the shipments (panel.js resultsBlock,
     manualpage.results_data), so a page never shows the results twice. review.html on disk, and in the record ZIP, keeps it.
     str.find: the section holds no nested section, and a person's notes are escaped."""
     i = page.find(RESULTS)
@@ -265,7 +266,7 @@ SUMMARY_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n' + COLOURS   # a
 
 def with_version(page, run, sid, first=None):
     """A previous result's review.html (reviews/versions/<id>/) as served: a bar after its header saying it is a previous
-    result, with "Back to the Current Result", "Review Again from This Session" and "Home Page" (webapp/panel.js draws it,
+    result, with "Back to the current result", "Review again from this session" and "Home page" (webapp/panel.js draws it,
     right there, from `first`: panel_first()'s {run, setup}, 15). The file's own "replaced by" note is hidden
     there (panel.css), and stays in the file."""
     box = f'\n<div id="pdfrem-version" data-run="{html.escape(run)}" data-session="{html.escape(sid)}" {HOME_IN_BAR}></div>\n' + \
@@ -275,11 +276,11 @@ def with_version(page, run, sid, first=None):
     return after_body(page, box)
 
 def md_page(text, run, sid, base):
-    """review.md inside a page: "Home Page" and right below it the way back to the run (as on the evaluation page), beside
+    """review.md inside a page: "Home page" and right below it the way back to the run (as on the evaluation page), beside
     the title and its links: for a previous result, that result's dashboard, and the plain file. The text is shown as
-    written, escaped."""
+    written, escaped (an older run's Overview counted as today: pages.py overview)."""
     which = TC(f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result')   # TC leaves parentheses as written
-    links = ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + ['<a href="review.md?raw=1">The Plain File</a>']
+    links = ([f'<a href="review.html">This previous result\'s dashboard</a>'] if sid else []) + ['<a href="review.md?raw=1">The plain file</a>']
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>review.md: {html.escape(run)}</title><link rel="stylesheet" href="/app/palette.css">{PANEL_HEAD}'
             f'</head><body class="pp-page">\n{SKIP}<header class="md-hd">{HM.appbar(extra=HM.run_btn(base))}<h1>review.md of {html.escape(run)}: {which}</h1>'
@@ -295,19 +296,25 @@ def versioned(page, ver):
     for n, v in ver.items(): page = page.replace(f'="/app/{n}"', f'="/app/{n}?v={v}"')
     return page
 
-SCHEME = '<meta name="color-scheme" content="light dark">'
+SCHEME = TH.SCHEME
 def with_scheme(page):
     """Every HTML page the app serves names its colour schemes in its head (15, Patrick 2026-11-11: no frame is ever white),
     so a browser that draws the page's canvas before its stylesheets uses the dark canvas in dark mode; the stylesheets then
     give html and body the app's own background. review.html and summary.html get it as served (the files are unchanged)."""
     return page if SCHEME in page[:4000] else in_head(page, SCHEME)
 
+THEME_JS = '<script src="/app/theme.js"></script>'
+def with_theme(page, theme):
+    """Every HTML page the app serves in the look chosen with "Dark mode" on the Settings page (review/theme.py), already
+    in the page as it is sent, and the script that lets it change while it is open (theme.js)."""
+    return in_head(TH.dress(page, theme), THEME_JS)
+
 APPBAR_MARK = 'aria-label="App"'
 HOME_IN_BAR = HM.HOME_IN_BAR
 HOME_IN_BAR_TAG = re.compile(r'<(?:nav|div) [^<>]*' + HOME_IN_BAR)   # inside a tag: escaped text never holds "<"
 def with_appbar(page):
     """Every HTML page the app serves carries the app bar (the way home), right after its skip link, else right after
-    <body>; a page that has one already is left as it is. A page whose own bar holds "Home Page" (HOME_IN_BAR: a
+    <body>; a page that has one already is left as it is. A page whose own bar holds "Home page" (HOME_IN_BAR: a
     previous result's dashboard, Patrick 2026-11-11) gets none, and no gap in its place: its title starts at the top
     (Patrick's decision on round 17, review 18 R1)."""
     if APPBAR_MARK in page or 'data-home="1"' in page[:2000]: return page          # the home page has none (P1)
@@ -337,7 +344,9 @@ def make(s, setup, code=None):
             self.send_header('X-Frame-Options', FRAME['X-Frame-Options'])
             self.send_header('Content-Security-Policy', policy or FRAME['Content-Security-Policy'])
         def send(self, code, body, ctype='application/json; charset=utf-8', extra=None, cache='no-store'):
-            if ctype.startswith('text/html') and isinstance(body, str): body = versioned(with_scheme(with_appbar(body)), ver)
+            if code == 404 and isinstance(body, dict) and self.command == 'GET' and not self.path.startswith('/api/') and 'text/html' in (self.headers.get('Accept') or ''):
+                body, ctype = NOT_FOUND, 'text/html; charset=utf-8'      # #224: an address a person opened; a script's request and an image ask for */*
+            if ctype.startswith('text/html') and isinstance(body, str): body = versioned(with_theme(with_scheme(with_appbar(body)), TH.read(config.theme_path(s))), ver)
             b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode('utf-8')
             self.send_response(code); self.headers_(ctype, len(b), csp(b.decode('utf-8', 'replace')) if ctype.startswith('text/html') else None, cache)
             for k, v in (extra or {}).items(): self.send_header(k, v)
@@ -385,28 +394,32 @@ def make(s, setup, code=None):
                 try: n = NMS.set_book_name(s, b['key'], body.get('name'))
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 return self.send(202, {'name': n, 'location': '/?renamed=' + b['key']})
-            if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to Defaults
+            if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to defaults
                 from . import prefs as PF
                 if p == '/api/settings/reset':
-                    done = PF.reset(s); jobs.tick(J, s)          # a raised count can start a waiting job now
+                    done = PF.reset(s); jobs.tick(J, s)      # a raised count can start a waiting job now
                     return self.send(200, {'values': PF.values(s), 'changed': len(done), 'log': PF.log_html(s)})
                 key = str(body.get('key') or '')
                 v, why = PF.change(s, key, body.get('value'))
                 if why: return self.send(400, {'key': key, 'error': why})
                 jobs.tick(J, s)
                 return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
-            if p == '/api/credit':                                # U8: "Check Credit Again": a credit read (free, nothing of a book is sent)
+            if p == '/api/settings/theme':                        # the Settings page's "Dark mode"
+                from . import prefs as PF
+                v, why = PF.set_theme(s, body.get('theme'))
+                return self.send(400, {'error': why}) if why else self.send(200, {'theme': v})
+            if p == '/api/credit':                                # U8: "Check credit again": a credit read (free, nothing of a book is sent)
                 from . import spend as SPD
                 d = SPD.check_credit(s)
-                return self.send(200, {'usd': d['usd'], 'why': d['why'], 'words': None if d['usd'] is not None else SPD.credit_words(s)})
-            if p == '/api/rename/batch-pdf':                      # T2: a batch PDF's "Edit Name": its display name, by sha256 (never a file or folder)
+                return self.send(200, {'usd': d['usd'], 'why': d['why'], 'words': None if d['usd'] is not None else SPD.credit_words(s), **SPD.costs.credit_note(SPD.credit_read(s))})
+            if p == '/api/rename/batch-pdf':                      # T2: a batch PDF's "Edit name": its display name, by sha256 (never a file or folder)
                 B = batch_dir(s['runs'], str(body.get('label') or ''))
                 bk = next((b for b in (BT.books_of(s, os.path.basename(B)) if B else []) if b.get('name') == str(body.get('book') or '')), None)
                 if not bk or not bk.get('key'): return self.send(409, {'error': 'This PDF is no longer in the batch. Reload the page.'})
                 try: n = NMS.set_book_name(s, bk['key'], body.get('name'))
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 return self.send(200, {'name': n})
-            if p in ('/api/rename/run', '/api/rename/batch'):    # My Workspace's "Edit Name" (Q4): the plain name only, never the folder
+            if p in ('/api/rename/run', '/api/rename/batch'):    # My Workspace's "Edit name" (Q4): the plain name only, never the folder
                 if p == '/api/rename/run':
                     run = str(body.get('run') or '')
                     if run.startswith('batches/') or run not in dict(HM.run_folders(s['runs'])):
@@ -423,7 +436,7 @@ def make(s, setup, code=None):
                 except (ValueError, FileExistsError) as e: return self.send(409, {'error': str(e) if isinstance(e, ValueError) else 'A batch with this name already exists.'})
                 jobs.tick(J, s)
                 return self.send(202, {'jobs': len(js), 'location': f'/batch/{urllib.parse.quote(js[0]["run"].split("/")[1], safe="")}/'})
-            if p == '/api/batch/new-later':                       # S7: "Save Batch for Later": the PDFs move in, no estimates
+            if p == '/api/batch/new-later':                       # S7: "Save batch for later": the PDFs move in, no estimates
                 try: BT.start(s, setup, body.get('books') if isinstance(body.get('books'), list) else [], body.get('label'), estimate=False)
                 except (ValueError, FileExistsError) as e: return self.send(409, {'error': str(e) if isinstance(e, ValueError) else 'A batch with this name already exists.'})
                 return self.send(202, {'location': '/?view=batches'})
@@ -437,18 +450,18 @@ def make(s, setup, code=None):
                     if bs[1] == 'save': BT.save_name(s, label, body.get('label')); return self.send(202, {'location': '/?view=batches'})   # S7
                     if bs[1] == 'remove':                         # S7: back to the upload list while the batch hasn't started
                         BT.remove_saved(s, label, str(body.get('book') or '')); return self.send(200, {'removed': True})
-                    if bs[1] == 'start':                          # S7: "Get the Estimates" on a saved batch
+                    if bs[1] == 'start':                          # S7: "Get the estimates" on a saved batch
                         js = BT.start_saved(s, setup, label, body.get('label')); jobs.tick(J, s)
                         return self.send(202, {'jobs': len(js), 'location': f'/batch/{urllib.parse.quote(label, safe="")}/'})
-                    if bs[1] == 'language' and body.get('all') is True:   # R10: "Use for All Waiting PDFs"
+                    if bs[1] == 'language' and body.get('all') is True:   # R10: "Use for all waiting PDFs"
                         r = BT.answer_all(s, label, str(body.get('lang') or ''))
                         jobs.tick(J, s)
-                        return self.send(202, {'answered': len(r['jobs']), 'left': r['left']})
+                        return self.send(202, {'answered': len(r['jobs']), 'left': r['left'], 'unsure': r.get('unsure') or []})
                     if bs[1] == 'language':                       # D4: a PDF's "Language of the Scanned Pages", on its row
                         book = str(body.get('book') or '')
                         if any(jobs.related(x['run'], f'batches/{label}/{book}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(J)):
                             return self.send(409, {'error': 'This PDF is being worked on: try again when it stops.'})
-                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # review 08 C6, review 10 F6
+                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True, body)   # review 08 C6, review 10 F6
                     elif bs[1] == 'spend': j = BT.spend(s, label, body)
                     else: j = BT.again(s, label)[0]
                 except ValueError as e: return self.send(409, {'error': str(e)})
@@ -478,7 +491,7 @@ def make(s, setup, code=None):
                 except TR.Refused as e: return self.send(409, {'error': str(e)})
                 applog(f'put back from the Trash: {r["what"]} {r["id"]} → {r["put_back"]}')
                 return self.send(200, r)
-            if p == '/api/new/estimate':                          # New Run: the free estimate job, then its run page
+            if p == '/api/new/estimate':                          # New run: the free estimate job, then its run page
                 try: j = NR.start_estimate(s, setup, str(body.get('book') or ''), body.get('run_name'), from_run=str(body.get('run') or '') or None)
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 jobs.tick(J, s)
@@ -502,16 +515,16 @@ def make(s, setup, code=None):
                         NR.dict_estimate(s, run, R, body); return self.send(200, {'updated': True})
                     if segs[-1] == 'spend': j = NR.start_spend(s, run, R, body)
                     elif segs[-1] == 'estimate': j = NR.again_estimate(s, run, R)
-                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # D4; review 10 F6
+                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True, body)   # D4; review 10 F6
                     elif segs[-1] in ('ocr-lang-estimate', 'ocr-lang'):    # #211: a free estimate, then its own Spend
                         from . import lang as LG_
                         j = LG_.start_ai(s, run, R, 'estimate' if segs[-1] == 'ocr-lang-estimate' else 'spend', body)
                     else: j = NR.start_rerun(s, run, R) if NR.retry_kind(R) == 'rerun' else NR.again_estimate(s, run, R)
                 except ValueError as e: return self.send(409, {'error': str(e)})
-                if j is None: return self.send(200, {'kept': True})   # #121: "Keep the Existing OCR Text" starts no job
+                if j is None: return self.send(200, {'kept': True})   # #121: "Keep the existing OCR text" starts no job
                 jobs.tick(J, s)
                 return self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id']))})
-            if segs[-1] == 'replay':                            # New Run from the Saved Reply (free)
+            if segs[-1] == 'replay':                            # New run from the saved reply (free)
                 try: j = NR.start_replay(s, run, R, body.get('label'))
                 except (ValueError, S.Refused) as e: return self.send(409, {'error': str(e)})
                 jobs.tick(J, s)
@@ -525,9 +538,9 @@ def make(s, setup, code=None):
                 try:
                     if segs[-1] == 'review': j = runs.start_first_review(s, run, R, self.server.server_address[1], app_pid=os.getpid())
                     elif segs[-1] == 'apply': j = runs.start_first_apply(s, run, R)
-                    elif segs[-1] == 'ai-retry': j = runs.start_ai_retry(s, run, R, body)            # #151: "Ask the AI Again" (paid)
-                    elif segs[-1] == 'ai-retry-estimate': j = runs.start_ai_retry_estimate(s, run, R)   # its "Get a New Estimate" (free)
-                    elif segs[-1] == 'review-without':                                            # "Review Without the Missing Suggestions"
+                    elif segs[-1] == 'ai-retry': j = runs.start_ai_retry(s, run, R, body)            # #151: "Ask the AI again" (paid)
+                    elif segs[-1] == 'ai-retry-estimate': j = runs.start_ai_retry_estimate(s, run, R)   # its "Get a new estimate" (free)
+                    elif segs[-1] == 'review-without':                                            # "Review without the missing suggestions"
                         d = runs.review_without(s, run, R, body.get('by'))
                         applog(f'{run}: reviewed without the missing AI suggestions, by {d["by"]}')
                         return self.send(200, {'override': {'by': d['by'], 'date': d['date']}})
@@ -536,7 +549,7 @@ def make(s, setup, code=None):
                 jobs.tick(J, s)
                 return self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id']))})
             if segs[-1] in HELD: return self.send(409, {'error': 'This run isn\'t waiting for its review, so there is nothing to ask the AI again.'})
-            if segs[-1] == 'ship':                              # Mark as Shipped, in this process, through review/manual.py ship()
+            if segs[-1] == 'ship':                              # Mark as shipped, in this process, through review/manual.py ship()
                 try: e = M.ship(R, str(body.get('by') or ''), str(body.get('note') or ''), shown_sha=body.get('shown_sha256') or None,
                                 via='page', wait=runlock.REQUEST_WAIT, say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)), batch=False)
                 except S.Refused as x: return self.send(409, {'error': str(x)})
@@ -545,7 +558,7 @@ def make(s, setup, code=None):
                 return
             if segs[-1] not in ('clear', 'stop', 'stop-other') and REL.cleared(R):   # a cleared book is read only (#45): its own words first
                 return self.send(409, {'error': S.CLEARED})
-            if segs[-1] == 'clear':                             # "Clear This PDF's Files" (#45): review/clear.py, its locks and its gate
+            if segs[-1] == 'clear':                             # "Clear this PDF's files" (#45): review/clear.py, its locks and its gate
                 from review import clear as CL
                 def busy():                                     # read under the dispatch lock while reviews/.lock is held (03 §10)
                     with jobs.locked(J): return jobs.busy(J, run, R)
@@ -553,7 +566,7 @@ def make(s, setup, code=None):
                 except S.Refused as e: return self.send(409, {'error': str(e)})
                 applog(f'{run}: cleared by {c.get("by")}: {len(c.get("files") or [])} files, {c.get("freed_bytes")} bytes')
                 return self.send(200, {'cleared': {'files': len(c.get('files') or []), 'bytes': c.get('freed_bytes'), 'shipment': c.get('shipment')}, 'location': '/'})
-            if segs[-1] == 'remove-older-pdfs':                 # "Clean Up Space", in this process, through review/prune.py (its locks, its refusals)
+            if segs[-1] == 'remove-older-pdfs':                 # "Clean up space", in this process, through review/prune.py (its locks, its refusals)
                 from review import prune
                 chosen = body.get('chosen') if isinstance(body.get('chosen'), list) else []
                 try: done = prune.remove(R, chosen, str(body.get('by') or ''), wait=runlock.REQUEST_WAIT,
@@ -578,7 +591,7 @@ def make(s, setup, code=None):
             self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id']))})
 
         def upload_edited(self, segs):
-            """Bring Back an Edited PDF's file: the PDF's own bytes (application/pdf, the app's X-Pdfrem-Upload header, its
+            """Bring back an edited PDF's file: the PDF's own bytes (application/pdf, the app's X-Pdfrem-Upload header, its
             name in X-File-Name), streamed into the uploads folder's .edited/ (never listed as a book: webapp/books.py skips
             dot-folders) under a cleaned name (books.clean_upload_name), at most upload_max_mb. A new name for a different
             file, the same name for the same one."""
@@ -692,6 +705,7 @@ def make(s, setup, code=None):
                 hit = find_run(s['runs'], segs, waiting=True, pending=lambda d: runs.pending(s, d, nm))
                 if not hit: return self.send(404, {'error': 'no such run'})
                 run, R, rest = hit
+                if rest == ['ocr']: return self.redirect('/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/')   # #224: the review of the OCR text starts on the run page
                 if runs.waiting(R) or runs.pending(s, R, nm):                              # before its first result: its page only
                     if len(rest) == 1 and re.fullmatch(r'cjk-page-[1-9][0-9]{0,5}\.png', rest[0]):  # review 06 H1: a CJK stop's page image
                         pg = int(rest[0][len('cjk-page-'):-len('.png')])
@@ -727,7 +741,6 @@ def make(s, setup, code=None):
                 if not rest:
                     if not p.endswith('/'): return self.redirect(p + '/')
                     return self.run_page(run, R, nm)
-                if len(rest) == 1 and rest[0] in RESERVED: return self.send(404, {'error': 'this page is not built yet'})
                 if rest == ['download']:                                                   # a version's PDF or record ZIP (stage 3)
                     return self.download(run, R, q)
                 if rest == ['checks']:                                                     # the Manual Checks page
@@ -751,7 +764,7 @@ def make(s, setup, code=None):
                     if name == 'review.html':                                              # a previous result: its bar
                         t = PG.page(d, J, applog) or t                                     # the current code's page (#223 07)
                         return self.send(200, with_version(REL.no_statement(t), run, sid, first=self.panel_first(run, R)), 'text/html; charset=utf-8')
-                    return self.send(200, md_page(t, run, sid, base), 'text/html; charset=utf-8')   # review.md with a way back
+                    return self.send(200, md_page(PG.overview(d, t, applog), run, sid, base), 'text/html; charset=utf-8')   # review.md with a way back
                 return self.file(f)
             if p in ('/new', '/new-batch'): return self.redirect('/')   # T4: New Run and New Batch are pop-ups on the home page
             if p == '/api/form':                                  # T4: a pop-up's contents (webapp/shared.js puts them in a dialog)
@@ -764,7 +777,7 @@ def make(s, setup, code=None):
                     h = BT.form_part(s, q.get('book') or [], saved=os.path.basename(batch_dir(s['runs'], sv)) if sv else None)
                 else: return self.send(404, {'error': 'no such form'})
                 return self.send(200, {'html': h})
-            if p == '/book': return self.redirect('/')            # the name page went away (Q1, Q3): Edit Name is on the home page
+            if p == '/book': return self.redirect('/')            # the name page went away (Q1, Q3): Edit name is on the home page
             if p.startswith('/api/batch/'):
                 bs = segments(p[len('/api/batch/'):])
                 B = batch_dir(s['runs'], bs[0]) if bs and len(bs) == 1 else None
@@ -830,7 +843,7 @@ def make(s, setup, code=None):
                 self.close_connection = True
                 return self.send(400, {'error': 'The upload stopped before the whole file arrived. Try again.'})
             applog(f'book added: {b["file"]} ({b["key"][:16]})')
-            self.send(201, {'book': {k: b[k] for k in ('key', 'name', 'file', 'pages', 'size', 'group', 'locked', 'unreadable')}})
+            self.send(201, {'book': {k: b[k] for k in ('key', 'name', 'file', 'pages', 'size', 'group', 'locked', 'protected', 'draft', 'unreadable')}})
 
         def checks_post(self, rsegs, act, body):
             """POST …/checks/draft and …/checks/record: through review/manual.py, the one writer (the record lock, 5 s at most)."""
@@ -933,9 +946,9 @@ def card_border(page, R):
 
 def app_header(s, run, R, pages=None, nm=None):
     """The run page's header as the app shows it (P7, Patrick 2026-11-06; Patrick's test 2026-11-07, Q6, Q8): at the top of
-    the screen, the house ("Home Page", the app bar's own nav, so with_appbar adds none) and the PDF's display name on one
+    the screen, the house ("Home page", the app bar's own nav, so with_appbar adds none) and the PDF's display name on one
     row, then the run's facts with their labels (runs.facts: Source PDF, Run Name, pages, when it ran, the AI and its cost);
-    for a PDF in a batch, "Assigned to the batch "<name>"" under the facts, where batches.with_nav adds "Show the PDF List
+    for a PDF in a batch, "Assigned to the batch "<name>"" under the facts, where batches.with_nav adds "Show the PDF list
     (N)". No codes or file names beyond "Source PDF". review.html on disk keeps its own header. nm: the page's names
     snapshot (#93)."""
     nm = nm or NMS.snapshot(s)
@@ -947,15 +960,12 @@ def app_header(s, run, R, pages=None, nm=None):
     # long-book note and the batch line under the facts. Patrick (09): a batch PDF's house is on the title row too, as for
     # a single run, so the facts' indent lines up under the name (this replaces S3's house on the batch line)
     E_ = html.escape
-    fs = ([('Source PDF', file, '')] if file else []) + runs.facts(s, run, R, pages, nm)
+    fs = runs.header_facts(s, run, R, pages, nm, file=file or '')
     # Patrick (07): "AI Cost" shows the cost only; its estimate goes to "Record" → "Run Record" (with_app_header), so no
-    # word of the run's facts is lost
+    # word of the run's facts is lost. panel.js headFacts() draws the same markup as the run goes on: keep the two in step
     dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
-                 + (f'<span class="hd-n">{E_(n)}</span>' if n and k != 'AI Cost' else '') + '</dd></div>' for k, v, n in fs)
-    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{HM.appbar()}<h1>{E_(name)}</h1></div>'
-            + f'<dl class="hd-facts">{dl}</dl>'
-            + (f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
-            + f'{batch}</div></header>')
+                 + (f'<span class="hd-n">{E_(n)}</span>' if n else '') + '</dd></div>' for k, v, n in fs)
+    return HM.page_top(E_(name), dl, rest=(f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '') + batch)
 
 def with_cost_in_record(page, s, run, R, pages=None, nm=None):
     """Patrick (07): the header's "AI Cost" shows the cost only; the cost with its estimate ("$0.27 (expected $0.31, max
@@ -982,14 +992,14 @@ def no_dashboard(run, R, current=None, s=None, nm=None, first=None):
     """A run with no review.html (older runs): the panel, the review.md link and a line saying there is no dashboard.
     No rebuild: report_html.py would write into the run."""
     rm = os.path.realpath(os.path.join(R, 'review.md'))           # checked inside the run folder before isfile
-    md = '<p><a class="pp-btn" href="review.md">Open the Report</a> <span class="pp-note">what a person should check</span></p>' if rm.startswith(os.path.realpath(R) + os.sep) and os.path.isfile(rm) else ''
+    md = '<p><a class="pp-btn" href="review.md">Open the report</a> <span class="pp-note">what a person should check</span></p>' if rm.startswith(os.path.realpath(R) + os.sep) and os.path.isfile(rm) else ''
     return with_panel(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                       f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0] if s else run)}</title></head><body class="pp-page">\n{SKIP}'
                       + (app_header(s, run, R, nm=nm) if s else f'<header><h1>{html.escape(run)}</h1></header>') + '<main id="main" tabindex="-1">'
                       f'<p>This run has no dashboard: it was made before the dashboards, or without one.</p>{md}</main></body></html>', run, current, first=first)
 
 def waiting_page(run, R, s=None, nm=None, first=None):
-    """A run before its first result: stopped for its first review (REVIEW=1: the panel's "Open the Review Page," then
+    """A run before its first result: stopped for its first review (REVIEW=1: the panel's "Open the review page," then
     "Apply"), or started from the home page and estimating, ready to Spend, running, stopped or failed (the panel follows
     it). The book is named by its display name with "Source PDF:" under it, and the Run Name."""
     name, file = runs.book_of(s, run, R, nm=nm) if s else (runs.waiting_title(run, R), '')
@@ -999,9 +1009,16 @@ def waiting_page(run, R, s=None, nm=None, first=None):
                       f'{head}<main id="main" tabindex="-1"></main></body></html>',
                       run, waiting=True, first=first)
 
+# an address with nothing behind it (#224): a run or batch moved to the Trash, an old bookmark, a mistyped address
+NOT_FOUND = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+             '<title>Page Not Found</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
+             f'</head><body class="pp-page">\n{SKIP}<header><h1>Page Not Found</h1></header><main id="main" tabindex="-1"><div class="pp">'
+             '<p>There is no page at this address. The run or batch may have been moved to the Trash, or the address may be incomplete.</p>'
+             '<p><a class="pp-btn" href="/">Back to the home page</a></p></div></main></body></html>')
+
 def refused_page(message, base):
     """A download that cannot be given now: its reason in plain words, and a way back (the person followed a link)."""
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             '<title>Download Not Available</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
             f'</head><body class="pp-page">\n{SKIP}<header><h1>Download Not Available</h1></header><main id="main" tabindex="-1"><div class="pp">'
-            f'<p>{html.escape(message)}</p><p><a class="pp-btn" href="{html.escape(base)}">Back to the Run Page</a></p></div></main></body></html>')
+            f'<p>{html.escape(message)}</p><p><a class="pp-btn" href="{html.escape(base)}">Back to the run page</a></p></div></main></body></html>')

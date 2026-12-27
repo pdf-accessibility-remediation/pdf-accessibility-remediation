@@ -213,7 +213,10 @@ def test_part2_run_with_one_uncuttable_place_tags_others(tmp_path):
 
 
 def test_part2_cross_text_object_place_drops_only_itself(tmp_path):
-    """Part 2: a run with one place crossing two text objects still tags another place in the same run."""
+    """A place whose language is in question (#227) is the one kind still not cut across two text objects: it is refused
+    alone, and the other place in the same run is tagged. A code is in question only when two or more of its word forms'
+    explanations name another language (langtag.CONFLICT_MIN_FORMS, 50a7b43), so the code aly has a second form, with no
+    place on this page."""
     runs = [{'lang': 'en-US', 'outside': True, 'body': [
         '(First dharma and Ka ) Tj',
         'ET',
@@ -223,13 +226,15 @@ def test_part2_cross_text_object_place_drops_only_itself(tmp_path):
     src = langpdf.build(str(tmp_path / 's.pdf'), runs, 'en')
     f1, l1 = _locate(src, 0, 'dharma')
     f2, l2 = _locate(src, 0, 'Ka pono')
-    _, _, log, v = _apply_verify(tmp_path, runs, [
-        _part(1, 0, f1, l1, 'sa-Latn'),
-        _part(1, 0, f2, l2, 'haw'),
-    ], name='retry_bt')
-    lp = log['language_parts']
+    forms = [{'form': 'dharma', 'key': 'k0', 'group': 'unknown', 'class': ['unknown'], 'lang': 'sa-Latn', 'confidence': 'high', 'evidence': 'a Sanskrit word', 'tag': True},
+             {'form': 'Ka pono', 'key': 'k1', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high', 'evidence': 'Anindilyakwa words', 'tag': True},
+             {'form': 'ka mena', 'key': 'k2', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high', 'evidence': 'an Anindilyakwa phrase', 'tag': True}]
+    out = str(tmp_path / 'out.pdf'); wo = tmp_path / 'wo.json'
+    wo.write_text(json.dumps({'language_parts': {'version': 2, 'forms': forms, 'parts': [[1, 0, f1, l1, 0], [1, 0, f2, l2, 1]]}}), encoding='utf-8')
+    _run('apply.py', src, wo, out); _run('verify.py', src, out)
+    lp, v = _read_json(out + '.log.json')['language_parts'], _read_json(out + '.verify.json')
     assert lp['split'] == 1 and lp['spans'][0]['text'] == 'dharma'
-    assert lp['refused'] == {'the place crosses two text objects': 1}, lp
+    assert lp['refused'] == {'the language code is in question': 1}, lp
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
     assert v['index']['dangling'] == 0 and v['language']['all_match'], v['language']
 

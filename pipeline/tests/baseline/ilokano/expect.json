@@ -1,6 +1,7 @@
 {
  "apply": {
   "applied": {
+   "contents: entries built from the printed lines": 12,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,
    "document: marked as tagged": 1,
@@ -16,7 +17,7 @@
    "retype → P": 1,
    "tab order: /Tabs /S set on pages with annotations": 3
   },
-  "deferred": 0,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0
@@ -81,13 +82,16 @@
    "Figure": 4,
    "H1": 1,
    "H2": 13,
-   "L": 47,
-   "LBody": 135,
-   "LI": 135,
-   "Lbl": 135,
+   "L": 46,
+   "LBody": 124,
+   "LI": 124,
+   "Lbl": 124,
    "Link": 17,
-   "P": 411,
-   "Span": 181
+   "P": 410,
+   "Reference": 12,
+   "Span": 181,
+   "TOC": 1,
+   "TOCI": 12
   },
   "untagged_chars": 0
  }

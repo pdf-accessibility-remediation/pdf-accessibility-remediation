@@ -30,7 +30,8 @@ def test_a_text_element_is_found_again_after_its_object_numbers_changed(tmp_path
 def test_a_figure_is_found_by_its_image_and_a_changed_image_is_left_to_a_person(tmp_path):
     b, e = sides(tmp_path, edited_kw={'colors': (b'\x00\xff\x00', b'\xff\x00\x00')}, builder=figures_pdf)
     blue, red = b['figs'][0], b['figs'][1]
-    wo, c = carryover.carry({'alt': [{'obj': blue['obj'], 'alt': 'blue'}, {'obj': red['obj'], 'alt': 'red'}]}, b, e)
+    # #227: a text a person kept or approved for its quote was decided for the other PDF's page, so the mark stays behind
+    wo, c = carryover.carry({'alt': [{'obj': blue['obj'], 'alt': 'blue'}, {'obj': red['obj'], 'alt': 'red', 'quote_decision': {'how': 'kept', 'by': 'Kim'}}]}, b, e)
     new_red = next(f['obj'] for f in e['figs'] if f['shas'] == red['shas'])
     assert wo['alt'] == [{'obj': new_red, 'alt': 'red'}] and c['items'][f'alt:{new_red}']['how'] == 'image'
     assert [n['obj'] for n in c['not_carried']] == [blue['obj']] and 'image' in c['not_carried'][0]['why']
@@ -103,6 +104,20 @@ def test_page_based_keys_do_not_move_when_every_page_is_where_it_was(tmp_path):
     assert wo['sections'] == PAGE_WO['sections'] and wo['artifacts'] == PAGE_WO['artifacts'] and wo['page_figures'] == PAGE_WO['page_figures']
     assert {'sections', 'links', 'toc', 'page_figures', 'adopt_orphans', 'move_section', 'artifacts'} <= set(c['keys'])
     assert c['unsure_keys'] == [] and c['not_carried'] == [] and c['items'] == {} and c['pages']['added'] == []
+
+def test_a_choice_for_a_rule_s_heading_is_listed_with_its_title_level_and_name(tmp_path):
+    b, e = book_sides(tmp_path, BOOK)
+    wo, c = carryover.carry({'rule_headings': [{'page': 4, 'text': 'Notes', 'type': 'P', 'by': 'Pat'}, {'page': 6, 'text': 'Boats', 'type': 'H3', 'by': 'Kim'}, {'page': 7}]}, b, e)
+    said = [(x['page'], x['label'], x['why'].split(' in the earlier')[0]) for x in c['not_carried']]
+    assert 'rule_headings' not in wo and said == [(4, 'heading “Notes”', 'a person chose not a heading for it'), (6, 'heading “Boats”', 'a person chose level 3 (H3) for it'),
+                                                  (7, 'a choice for a heading set by a rule', 'a person chose its level for it')]
+    assert [x.get('by') for x in c['not_carried']] == ['Pat', 'Kim', None]         # for review.md: the review page names no person
+
+def test_a_figure_a_person_left_is_listed_with_its_page_and_name(tmp_path):
+    b, e = book_sides(tmp_path, BOOK)
+    wo, c = carryover.carry({'figures_stay': [{'obj': '9 0', 'page': 4, 'by': 'Kim'}, 'x'], 'figure_review': {'shown': []}}, b, e)
+    assert not {'figures_stay', 'figure_review'} & set(wo) and[(x['page'], x['label'], x.get('by')) for x in c['not_carried']] == [(4, 'a figure or table left where it is read', 'Kim'), (None, 'a figure or table left where it is read', None)]
+    assert 'Kim' not in c['not_carried'][0]['why']
 
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):
     b, e = book_sides(tmp_path, ['A new cover'] + BOOK)
@@ -271,3 +286,11 @@ def test_of_two_pages_the_edit_swapped_one_is_followed_and_the_other_is_listed(t
     wo, c = carryover.carry({'toc': {'item_styles': ['P'], 'pages': [2, 2]}, 'page_figures': [{'page': 3, 'alt': 'chapter one plate'}]}, b, e)
     assert wo['toc']['pages'] == [3, 3] and 'page_figures' not in wo
     assert [(n['key'], n['why']) for n in c['not_carried']] == [('page_figures', 'the edit removed its page')]
+
+def test_an_approval_on_a_scan_is_listed_and_never_carried(tmp_path):
+    """#227: it was given for one PDF, so on an edited one a person is told, page by page, and decides again."""
+    b, e = sides(tmp_path)
+    wo, c = carryover.carry({'tables_from_scans': [{'id': 't-3-1', 'page': 3, 'approved': {'by': 'Ana Reyes'}}], 'text_pages': [{'obj': '9 0', 'page': 5}]}, b, e)
+    assert wo == {} and [(x['key'], x['page'], x['label']) for x in c['not_carried']] == [
+        ('tables_from_scans', 3, 'a table approved on a scanned page'), ('text_pages', 5, 'a scanned page treated as text')]
+    assert all('earlier version of this PDF only' in x['why'] for x in c['not_carried'])

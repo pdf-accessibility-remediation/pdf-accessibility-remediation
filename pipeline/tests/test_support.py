@@ -1,4 +1,5 @@
-"""test_support.py: the files the pipeline must refuse (#69): PDF 2.0, namespaced tags, a PDF locked with a password, a damaged file.
+"""test_support.py: the files the pipeline must refuse (#69): PDF 2.0, namespaced tags, a PDF locked with a password, a
+protected one (it opens, but is encrypted), a damaged file.
 
     python -m pytest tests/test_support.py -q
 
@@ -25,7 +26,7 @@ def pdf_file(path, version=None, catalog_version=None, namespaces=False, passwor
                                                                               NS=pikepdf.String('http://iso.org/pdf2/ssn')))])
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True)
     if catalog_version: pdf.Root.Version = pikepdf.Name('/' + catalog_version)
-    kw = {'encryption': pikepdf.Encryption(owner='o', user=password)} if password else {'deterministic_id': True}
+    kw = {'encryption': pikepdf.Encryption(owner='o', user=password)} if password is not None else {'deterministic_id': True}
     pdf.save(str(path), min_version=version or '1.7', **kw)
     return str(path)
 
@@ -67,6 +68,10 @@ def test_allow_pdf20_lets_both_through(tmp_path, monkeypatch):
     assert reason(pdf_file(tmp_path / 'a.pdf', version='2.0')) is None
     assert reason(pdf_file(tmp_path / 'b.pdf', namespaces=True)) is None
 
+def test_an_encrypted_pdf_that_opens_is_protected(tmp_path):
+    with pikepdf.open(pdf_file(tmp_path / 'a.pdf', password='')) as pdf: assert support.protected(pdf) == support.PROTECTED
+    with pikepdf.open(pdf_file(tmp_path / 'b.pdf')) as pdf: assert support.protected(pdf) is None
+
 # ---- intake.py
 def intake_json(d): return json.load(open(os.path.join(d, 'intake.json'), encoding='utf-8'))
 
@@ -76,6 +81,21 @@ def test_intake_stops_a_locked_pdf(tmp_path):
     j = intake_json(tmp_path / 'in')
     assert j['status'] == 'stopped' and j['summary'] == support.LOCKED
     assert not os.path.exists(tmp_path / 'in' / 'intake.pdf')
+
+def test_intake_stops_a_protected_pdf(tmp_path):
+    src = pdf_file(tmp_path / 'a.pdf', password=''); before = open(src, 'rb').read()
+    r = run('intake.py', src, tmp_path / 'in')
+    assert r.returncode == 3, r.stdout + r.stderr
+    j = intake_json(tmp_path / 'in')
+    assert j['status'] == 'stopped' and j['summary'] == support.PROTECTED
+    assert not os.path.exists(tmp_path / 'in' / 'intake.pdf') and open(src, 'rb').read() == before
+
+def test_a_protected_pdf_20_is_told_about_the_format(tmp_path):
+    """An unprotected copy would not help: the reason a person can act on comes first."""
+    p = pdf_file(tmp_path / 'a.pdf', version='2.0', password='')
+    run('intake.py', p, tmp_path / 'in')
+    assert intake_json(tmp_path / 'in')['summary'].startswith('PDF 2.0: ')
+    audit_stops(tmp_path, p, 3, 'audit: stopped: PDF 2.0: ')
 
 def test_intake_fails_on_a_damaged_pdf(tmp_path):
     r = run('intake.py', damaged_file(tmp_path / 'a.pdf'), tmp_path / 'in')
@@ -106,6 +126,17 @@ def test_audit_stops_namespaced_tags(tmp_path):
 def test_audit_stops_a_locked_pdf(tmp_path):
     audit_stops(tmp_path, pdf_file(tmp_path / 'a.pdf', password='u'), 3, 'audit: stopped: ' + support.LOCKED)
 
+def test_audit_stops_a_protected_pdf(tmp_path):
+    audit_stops(tmp_path, pdf_file(tmp_path / 'a.pdf', password=''), 3, 'audit: stopped: ' + support.PROTECTED)
+
+def test_review_again_audits_a_protected_original(tmp_path, monkeypatch):
+    """A run made before the check: its original is audited again for "Review again", with the same digest as without the mark
+    on an unprotected PDF of the same content."""
+    from review import sessions as S
+    monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.delenv('AUDIT_AGAIN', raising=False)
+    S.reaudit(pdf_file(tmp_path / 'a.pdf', password=''), str(tmp_path / 'again'))
+    assert os.path.exists(tmp_path / 'again' / 'digest.json') and 'AUDIT_AGAIN' not in os.environ
+
 def test_audit_fails_on_a_damaged_pdf(tmp_path):
     audit_stops(tmp_path, damaged_file(tmp_path / 'a.pdf'), 1, 'audit: failed: the PDF could not be opened (')
 
@@ -118,6 +149,11 @@ def apply_stops(tmp_path, src, code, words):
 
 def test_apply_stops_a_locked_pdf(tmp_path):
     apply_stops(tmp_path, pdf_file(tmp_path / 'a.pdf', password='u'), 3, 'apply: stopped: ' + support.LOCKED)
+
+def test_apply_takes_a_protected_pdf_of_an_older_run(tmp_path):
+    wo = tmp_path / 'workorder.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1'}))
+    r = run('apply.py', pdf_file(tmp_path / 'a.pdf', password=''), wo, tmp_path / 'out.pdf')
+    assert 'stopped' not in r.stderr and os.path.exists(tmp_path / 'out.pdf'), r.stdout + r.stderr
 
 def test_apply_fails_on_a_damaged_pdf(tmp_path):
     apply_stops(tmp_path, damaged_file(tmp_path / 'a.pdf'), 1, 'apply: failed: the PDF could not be opened (')
@@ -138,6 +174,46 @@ def test_run_api_stops_a_locked_pdf_at_intake(tmp_path):
     assert r.returncode == 3, r.stdout + r.stderr
     assert 'intake: stopped: ' + support.LOCKED in r.stdout and 'cost estimate' not in r.stdout
     assert not any(os.path.exists(R / f) for f in ('request.json', 'run.json', '_audit'))
+
+def test_run_api_stops_a_protected_pdf_before_the_estimate(tmp_path):
+    for env, words in (({}, 'intake: stopped: '), ({'INTAKE': 'off'}, 'audit: stopped: ')):
+        R = tmp_path / words.split(':')[0]
+        r = run_api(pdf_file(tmp_path / 'a.pdf', password=''), R, **env)
+        assert r.returncode == 3 and words + support.PROTECTED in r.stdout + r.stderr, r.stdout + r.stderr
+        assert 'cost estimate' not in r.stdout and not any(os.path.exists(R / f) for f in ('request.json', 'run.json', '_audit'))
+
+def test_scan_lists_a_protected_pdf_with_its_reason(tmp_path):
+    (tmp_path / 'in').mkdir(); pdf_file(tmp_path / 'in' / 'a.pdf', password='')
+    r = run('scan.py', tmp_path / 'in', tmp_path / 'out')
+    assert r.returncode == 0 and 'protected: its settings restrict' in open(tmp_path / 'out' / 'summary.md', encoding='utf-8').read(), r.stdout + r.stderr
+
+# ---- #227: a draft PDF from the review page is not an original
+def draft_file(path):
+    p = pdf_file(path)
+    with pikepdf.open(p, allow_overwriting_input=True) as pdf: pdf.docinfo['/RemediationDraft'] = pikepdf.String('Not final'); pdf.save(p)
+    return p
+
+def test_intake_the_audit_and_the_scan_stop_a_draft(tmp_path):
+    src = draft_file(tmp_path / 'a.pdf'); before = open(src, 'rb').read()
+    with pikepdf.open(src) as pdf: assert support.draft(pdf) == support.DRAFT
+    with pikepdf.open(pdf_file(tmp_path / 'b.pdf')) as pdf: assert support.draft(pdf) is None
+    r = run('intake.py', src, tmp_path / 'in'); assert r.returncode == 3, r.stdout + r.stderr
+    j = intake_json(tmp_path / 'in'); assert j['status'] == 'stopped' and j['summary'] == support.DRAFT
+    assert not os.path.exists(tmp_path / 'in' / 'intake.pdf') and open(src, 'rb').read() == before
+    audit_stops(tmp_path, src, 3, 'audit: stopped: ' + support.DRAFT)
+    (tmp_path / 'folder').mkdir(); draft_file(tmp_path / 'folder' / 'a.pdf'); r = run('scan.py', tmp_path / 'folder', tmp_path / 'out')
+    assert r.returncode == 0 and 'a draft from a review, not an original' in open(tmp_path / 'out' / 'summary.md', encoding='utf-8').read(), r.stdout + r.stderr
+
+def test_a_damaged_info_entry_is_no_draft_and_stops_nothing(tmp_path):
+    with pikepdf.open(pdf_file(tmp_path / 'a.pdf')) as pdf:
+        for bad in (pikepdf.Array([1]), pikepdf.String('x'), pikepdf.Name('/RemediationDraft')): pdf.trailer['/Info'] = bad; assert support.draft(pdf) is None
+
+def test_a_run_made_from_a_draft_before_the_check_goes_on(tmp_path, monkeypatch):
+    from review import sessions as S
+    monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.delenv('AUDIT_AGAIN', raising=False)
+    src = draft_file(tmp_path / 'a.pdf'); S.reaudit(src, str(tmp_path / 'again')); assert os.path.exists(tmp_path / 'again' / 'digest.json')
+    wo = tmp_path / 'workorder.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1'}))
+    r = run('apply.py', src, wo, tmp_path / 'out.pdf'); assert 'stopped' not in r.stderr and os.path.exists(tmp_path / 'out.pdf'), r.stdout + r.stderr
 
 def test_run_api_stops_a_locked_pdf_at_audit_without_intake(tmp_path):
     R = tmp_path / 'run'

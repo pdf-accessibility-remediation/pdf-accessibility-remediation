@@ -8,7 +8,7 @@ nav_order: 6
 
 This page explains how the pipeline checks a PDF against WCAG: which veraPDF rules count, who fixes each kind of failure, the checks veraPDF can't make, and where PAC 2026 comes in.
 
-The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and 39 rules about how the page looks or reads as a whole. One of these, 1.4.3-1, is about contrast, but the installed veraPDF makes 0 checks for it and still reports it as passed. Contrast is therefore measured separately (see [Text contrast](#text-contrast)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
+The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). It holds 107 rules, of which 96 run (see [Rules that can't run](#rules-that-cant-run)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
 
 Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts every rule in the profile:
 
@@ -17,17 +17,28 @@ Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts ever
 
 A rule veraPDF reports that is not in `rules.json` counts as WCAG and is named as unclassified in review.md, so someone adds it. After updating the profile, re-check that every rule is listed.
 
+## Rules that can't run
+
+A rule names the kind of object it checks. veraPDF makes no check for a name it doesn't know, and still counts the rule as passed. The published WCAG 2.2 machine profile has 39 rules that name such objects:
+
+- **28 rules** about tables, lists, contents and headings built from the wrong tags (7.2-3 to 14, 16 to 20, 26 to 28 and 36 to 40, and 7.4.4-1 to 3). In the pinned file they have the object names and tests of veraPDF's own PDF/UA-1 profile, so they run. Until 2026-12-24 they didn't.
+- **11 rules** have no counterpart that veraPDF 1.30 can check: 1.3.1-1, 1.3.1-2, 1.4.3-1 (contrast), 1.4.4-1 (small text), 1.4.10-1, 2.4.9-1, 4.1.2-16 to 19 and 4.1.2-29. A pass says nothing about them. Contrast has its own check (see [Text contrast](#text-contrast)).
+
+Every result lists the rules that didn't run (`rules_not_run`), and the reports say how many there are beside the veraPDF result: 11, or 39 in a report made with the earlier rules. The rule numbers are under "Rules Not Checked" there. A batch says it once, under its table (summary.md, summary.html and the app's batch page). When the numbers differ from book to book, each book's own row says its number too ("39 rules not checked"). `lib/verarules.py` holds both lists. `tests/test_vera_rules.py` fails when a pinned rule names an object the installed veraPDF doesn't know and isn't on the list of 11, so run it after updating the profile or veraPDF.
+
 ## Who fixes each rule
 
-`vera.py` keeps one entry per failed rule, not one per failure (a scanned PDF can fail 70,000 checks): the rule, what it checks, how many checks failed, its pages, five examples with their object and PDF page, and who can fix it:
+`vera.py` keeps one entry per failed rule, not one per failure (a scanned PDF can fail 70,000 checks): the rule, what it checks, how many checks failed, the pages of the first 500 of them, five examples with their object and PDF page, and who can fix it:
 
 | Who fixes | Rules | How it is used |
 |---|---|---|
 | the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed |
-| the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), broken table, list and contents structure | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
-| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim | not sent; listed in `review.md` as known gaps |
+| the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), tables whose cells overlap or whose rows don't match (7.2-15, 7.2-41 to 43) | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
+| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags | not sent; listed in `review.md` as known gaps |
 
 Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (the work-order prompt's step 9, since v8).
+
+The 28 rules are left out of the digest entirely, its totals included, so the AI is sent the same request as before they ran. The one repair its work order has for them, `flatten`, takes a table or list apart, which loses a structure that is mostly right.
 
 **Targeting from the original's results.** The audit uses veraPDF's findings to make the flagged tags reachable: a Figure with no alt and no image of its own (a vector logo or drawing) gets a crop of its whole page (`image_is_whole_page`), so the AI can see it; a table whose cells veraPDF flags is marked with `pdfua_rules` (and kept even past the 100-table cap).
 
@@ -38,9 +49,16 @@ Which rules belong to whom, and which work-order key fixes each AI rule, is set 
 | Rule | Fix |
 |---|---|
 | 7.1-6 | A RoleMap chain that loops is cut where it closes (that style → P) and listed for a reviewer |
-| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed |
+| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
 | 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
+| 7.20-2 | A graphic reused in several places that holds nothing tagged loses its unused claim on the tag-tree index (see [Tag-tree index cleanup](work-order.md#tag-tree-index-cleanup) for every condition). This one runs just after the index cleanup |
+
+**A table that a retype would break (7.2-3)** is kept right by the executor: a caption the AI makes a heading leaves its table (see [Tags that leave a table](work-order.md#tags-that-leave-a-table)). Only what the pipeline itself changed is moved. A tag that was already wrong in the original stays where it is, and is listed for a reviewer.
+
+**A list whose items become contents entries (7.2-17 to 7.2-20, 7.2-26 to 7.2-28)** is kept right the same way: the contents list takes the list's place, whole or between its parts (see [Contents entries that stand in a list](work-order.md#contents-entries-that-stand-in-a-list)).
+
+**A pass on 7.20-2 doesn't prove that no text is tagged twice.** The rule fails a form XObject that is drawn more than once and claims a place in the index (`/StructParents`), whatever it holds. Text inside a reused form that two tags name passes the rule when the form makes no such claim. `verify.py` finds that text itself and reports it on the "Tag tree consistent" row as "named by two tags", with every page that draws it.
 
 **A language name written as a tag** (`Hawaiian`, `Chinese`) is replaced by its code (`haw`, `zh`) and listed in review.md's "Language Tags" section. It is left as written, and listed for a reviewer, when its words look like another language: `Hungarian` on a Hawaiian name, `Japanese` on Latin script, `Hawaii` on mostly English words. A Polynesian language's name, such as `Tongan` or `Māori`, is never ruled out for Hawaiian-shaped words.
 
@@ -52,6 +70,15 @@ veraPDF runs once per step, in the background while the step's own checks run. T
 
 review.md gets two rows (no WCAG failures after; no rule newly failing or failing more often) and a "veraPDF" section with each failed rule's before and after counts, who fixes it, its status (newly failing, failing more often, still failing, fixed) and pages. `record.json` keeps both summaries under `verapdf`; `summary.md` shows each PDF's failing rules before → after.
 
+Each failing rule is one item under "Deferred", with the number of places where it fails, their pages, and how many of those places the pipeline found: "(7 places, already in the original)", "(9 places, 4 already in the original)" or "(22 places, made by the pipeline)". A rule that looks at the whole PDF or at a font says "checks" instead. Such a fault counts once in the totals, and the veraPDF card on the report page says so when there is one. For a book that intake tagged, the tags of before are the pipeline's own, so it reads "already there before the AI's decisions", and for an edited PDF "already in the edited PDF". Eleven rules (7.2-2, 7.2-21 to 7.2-25 and 7.2-30 to 7.2-34) fail only when the PDF names no main language. They read "(41 places, the PDF names no main language)" and say to set it under "Document" in "Review again". The comparison is by number, and a page that fails now and passed before is named too: "(7 places, already in the original, but not on PDF 9)". The pages are those of each rule's first 500 faults (20 in results made before 2026-12-24). No page is named as new when a rule failed more often than that. A book with numbered and unnumbered headings fails two rules (7.4.4-2 and 7.4.4-3) for one fault. "Deferred" lists it once, with the pages of the unnumbered headings; the "veraPDF" section keeps both.
+
+**Two results are compared only when they were made with the same rules.** Each result keeps the profile's hash (`profile_sha256`). When a saved "before" has another hash than today's profile, veraPDF runs again on the same input, and the new result is saved, so this happens once per book:
+
+- `run_api.sh` does it when it reuses an audit (`vera.py --renew`).
+- "Review again" does it before the report is written (`review/sessions.py`).
+
+When the input can't be checked again, for example because the file is gone, the report says so and compares nothing. The rules failing now are still listed, without "newly failing".
+
 ## WCAG checks veraPDF does not make
 
 These checks are in `verify.py` (`verify.wcag` in `record.json`), each a row in review.md and listed under "WCAG checks veraPDF does not make". Contrast is in `verify.contrast` and has its own section, "Text Contrast". They find things to look at, not proven failures:
@@ -60,7 +87,8 @@ These checks are in `verify.py` (`verify.wcag` in `record.json`), each a row in 
 |---|---|
 | 1.1.1 | Alt text that looks like a file name, has no letters or digits, or is the same on 3+ figures |
 | 1.3.1 | A table with content and no header cell (TH) |
-| 1.3.2 | Pages where the tagged text, in tag-tree order, jumps back up the same column 2+ times (notes, figures and captions skipped) |
+| 1.3.2 | Pages where the tagged text, in tag-tree order, jumps back up the same column 2+ times (notes, figures and captions skipped). Going from the foot of one column to the top of the next is no jump |
+| 1.3.2 | Pages printed in columns whose text is read across the columns: text of one column comes after text of the column to its right (tables, and text printed sideways or in vertical lines, are left out) |
 | 1.3.2 | Sections (and Divs) read away from their printed place among their sibling sections (see [Sections read out of place](#sections-read-out-of-place)) |
 | 1.4.3 | Text below the contrast limit (see [Text contrast](#text-contrast)) |
 | 2.4.2 | A title that looks like a file name or placeholder |
@@ -72,6 +100,8 @@ The executor sets `/Tabs /S` on every page with annotations (WCAG 2.4.3), so tab
 ### Sections read out of place
 
 The 1.3.2 section check flags sections outside the longest run of sibling sections that reads in page order, by pages covered. A Div around a figure or note is skipped. A tag tree with no sections has nothing to compare. The rule is in `lib/readorder.py`, shared with the review page.
+
+It also flags a section read after another one that skips its pages (#227): the pages before and after it are in one section, read first, and the section printed between them comes later. In one reference book the index was read before the notes printed in front of it, and nothing had flagged that. The section must have at least 3 pages, and the one read first must hold at least 3 more pages after the ones it skips, so a picture page or a table set between two pages of a chapter is not flagged. The row says "read after PDF 323, not between PDF 252 and PDF 283 where it is printed".
 
 The same check runs on the original, and each flag is marked:
 - **new:** this run caused it

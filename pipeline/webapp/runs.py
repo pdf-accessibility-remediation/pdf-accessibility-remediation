@@ -31,7 +31,7 @@ def ready(R, rec):
         try:                                   # never a stored `ready`: the PAC and screen-reader lines, ready and the status are
             from lib import glance as G                       # worked out now from release/ (cheap: no PDF is opened)
             from . import manualpage                               # as the evaluation page reads it: a changed file is never Ready (K1)
-            g = manualpage.app_glance(R, rec, g) if R and os.path.isdir(R) else G.with_release(g, rec, REL.load(R, rec))
+            g = manualpage.app_glance(R, rec, g) if R and os.path.isdir(R) else G.with_release(g, rec, REL.load(R, rec))      # (no run folder: nothing to look in)
         except (ValueError, KeyError, TypeError, OSError):      # release/ unreadable: never Ready, and never says so (J2)
             g = dict(g, ready=False, status={'name': 'Not Ready', 'text': 'Not Ready (the evaluation records could not be read)',
                                              'current': {'name': 'Not Ready', 'issues': 0}})   # the Ship gate reads it too (L3)
@@ -111,7 +111,7 @@ def not_found_words(name):
             'Put a copy of it in one of them, then try again.')
 
 BACK_WAY = 'recover it from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs"'   # #96
-MOVED = ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, ' + BACK_WAY + ', then try again.')
+MOVED = ('The original PDF was moved to the Trash. "Review again" requires it: to continue, ' + BACK_WAY + ', then try again.')
                                                                     # #93: an upload is found again by its content; #96: Recover
 def moved_words(s, sha):
     """The plain sentence for an original PDF a person moved to the Trash (#45 D8), when the app's move log says so."""
@@ -135,8 +135,7 @@ def view_context(s, nm=None):
     the ones the answer shows), the running batch and the running counted jobs (what a queued job waits for)."""
     from . import names as NM
     nm = nm or NM.snapshot(s); al = nm.jobs()
-    q = [j['id'] for j in al if j['status'] == 'queued']
-    return {'nm': nm, 'pos': {jid: i + 1 for i, jid in enumerate(q)},
+    return {'nm': nm, 'pos': jobs.places(al),
             'batch': next((x for x in al if x['status'] == 'running' and x['kind'] == 'batch'), None),
             'running': [x for x in al if x['status'] == 'running' and x.get('counted', True)]}
 
@@ -160,7 +159,7 @@ def job_view(s, j, with_text=False, offset=0, ctx=None):
                                'book_name', 'run_name')}
     if j['kind'] in ('estimate', 'batch-estimate') and j['status'] == 'failed' and j.get('exit') == 4:
         v['status'] = 'done'                                       # D4: stopped to ask the language (run_api.sh exit 4), not a failure
-    if j.get('child'):                                  # Bring Back an Edited PDF: the new run it made, once there is one
+    if j.get('child'):                                  # Bring back an edited PDF: the new run it made, once there is one
         C = os.path.join(s['runs'], *str(j['child']).split('/'))
         v['child_url'] = run_url(s, C) if os.path.isdir(C) else None
     steps = logs.steps(text)
@@ -229,8 +228,8 @@ SESSION_IN = re.compile(r'session (\d+)')
 
 def action(j):
     """The job's action, as it was asked for: "Review again from session 2"."""
-    return shown(j.get('what') or {'apply': 'Apply', 'review': 'Review', 'pin': 'Pin', 'ocr': 'Review OCR Text', 'estimate': 'Get the estimate',
-                                    'spend': 'Start remediation: the AI request', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
+    return shown(j.get('what') or {'apply': 'Apply', 'review': 'Review', 'pin': 'Pin', 'ocr': 'Review OCR text', 'estimate': 'Get the estimate',
+                                    'spend': 'AI Remediation', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
                                     'ai-retry': 'Ask the AI again', 'ai-retry-estimate': 'Get a new estimate',
                                     'ocr-lang-estimate': 'Get an estimate for the AI language check', 'ocr-lang': 'The AI language check of the scanned pages'}.get(j['kind'], j['kind']))
 
@@ -265,15 +264,18 @@ def heading(j):
 
 def shown(t):
     """A job line as the panel shows it, formatted when shown (so jobs recorded before the rule read the same): a session
-    is "Session N", and the OCR button is "Review OCR Text" (it names the button; "OCR text" for the text itself stays)."""
+    is "Session N", the OCR button is "Review OCR text" (a job recorded before 2026-12-24 has "Review OCR Text"), and the AI
+    request of "Start remediation" is "AI Remediation" (before 2026-12-26: "Start remediation: the AI request")."""
     t = re.sub(r'\bsession (\d+)', r'Session \1', str(t)).replace('the AI call', 'the AI request')   # a job recorded before the wording changed
-    return t.replace('Review OCR text', 'Review OCR Text')
+    t = t.replace('Start remediation: the AI request', 'AI Remediation')
+    return t.replace('Review OCR Text', 'Review OCR text').replace('Bring Back an Edited PDF', 'Bring back an edited PDF')
 
 def ocr_recorded(R, since=''):
     """The OCR verdict recorded since a time (a job's start), for its outcome line: "approved (Kim, 19:30)"; None."""
     v = (((load(os.path.join(R, '_intake', 'intake.json')) or {}).get('review') or {}).get('ocr_text_approved')) if R else None
     if not isinstance(v, dict) or (v.get('recorded') or '') < (since or ''): return None
-    return f'{v.get("verdict")} ({v.get("reviewer")}, {D.clock(v.get("recorded"))})'
+    from lib import ocrpages
+    return f'{v.get("verdict")}{" for " + ocrpages.named(v["pages"]) if v.get("pages") else ""} ({v.get("reviewer")}, {D.clock(v.get("recorded"))})'
 
 def result(R, j, v):
     """What came of a job that has ended, in sentence case: "session 3 applied (Kim, 18:19)"; None while it is active."""
@@ -287,12 +289,12 @@ def result(R, j, v):
         return 'stopped to ask the language of the scanned pages' + when
     if designed_stop(j) == 'stopped': return 'stopped for a person (see why on this page)' + when
     if st == 'failed': return 'failed' + when
-    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate', 'ocr-lang-estimate') and st == 'done': return 'estimate ready' + when
+    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate', 'ocr-lang-estimate') and st == 'done': return 'Ready' + when
     if j['kind'] == 'ocr-lang' and st == 'done':                       # #211: what the AI answered, never "finished" alone
         from lib import ocrlang
         sv = ocrlang.saved(R) if R else None
         return ('language suggested' if sv and sv.get('lang') else 'no single language suggested' if sv else 'finished, but no answer was recorded') + when
-    if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "stopped for review"
+    if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "Ready for review"
         from lib import hecheck
         sv = hecheck.saved(R) if R else None
         if j.get('ask'):                                                  # #179: a request's own outcome; the check's answers stay either way
@@ -300,7 +302,7 @@ def result(R, j, v):
             return ('answers ready' if r.get('outcome') == 'done' else 'finished, but the AI gave no answer, so the earlier answers stay') + when
         return ('drafts ready' if sv and sv.get('outcome') == 'done' else 'finished, but it gave no draft: ' + (hecheck.words(sv) or 'no answer was recorded')) + when
     if j['kind'] in ('spend', 'rerun', 'replay', 'ai-retry') and st == 'done':
-        return ('stopped for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
+        return ('Ready for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
                 else 'finished') + when
     if st == 'interrupted' and not lost: return 'stopped without finishing' + when
     if j['kind'] == 'pin': return 'pinned' + when
@@ -317,12 +319,15 @@ def result(R, j, v):
         after = '; its apply started' if re.fullmatch(r'\d{8}-\d{6}-\d+-apply', tj) else '; its apply couldn\'t start' if tj == 'refused' else \
                 ', applied next' if j.get('auto_apply') and tj in ('', 'starting') else ', not applied yet'          # D3
         return f'review finished ({(rv or {}).get("reviewer") or "reviewer not recorded"}{", " + at if at else ""}){after}' \
-            if rv else 'closed without "Finish Review"' + when
+            if rv else 'closed without "Finish review"' + when
+    if out.startswith('saved: '):                       # 85a N2: the job finished an interrupted save; nothing else was applied
+        return shown('interrupted save finished: ' + out[len('saved: '):]) + when
     m = SESSION_IN.search(out if out else (v.get('interrupted') or {}).get('text', ''))
     if not m and j.get('first') and j['kind'] == 'apply' and R and os.path.isfile(os.path.join(R, 'record.json')): m = SESSION_IN.search('session 1')
     if not m: return 'done' + when
     sid = f'{int(m.group(1)):03d}'
-    who = ((S.session(R, sid) or {}).get('reviewer') if R else None) or 'reviewer not recorded'
+    try: who = ((S.session(R, sid) or {}).get('reviewer') if R else None) or 'reviewer not recorded'
+    except S.Damaged: who = 'reviewer not recorded'
     done = 'left open' if out.endswith('stays open') else 'applied'
     return shown(f'{S.label(sid)} {done} (' + (f'{who}, {at}' if done == 'applied' else at or 'time not recorded') + ')')
 
@@ -355,17 +360,20 @@ def after_interrupt(R, j):
     can leave its command to finish alone). {state: apply | done | continue | none, text}."""
     if j['kind'] == 'ocr':                             # nothing to finish: a verdict is written whole or not at all
         got = ocr_recorded(R, j.get('started'))
-        return {'state': 'none', 'text': 'The OCR Text Review page was closed without "Close Without a Verdict"' + (f'; the verdict recorded is kept: {got}.' if got else '; no verdict was recorded.')}
-    ss = S.sessions(R) if R else []
+        return {'state': 'none', 'text': 'The OCR Text Review page was closed without "Close without a verdict"' + (f'; the verdict recorded is kept: {got}.' if got else '; no verdict was recorded.')}
+    ss = S.read_all(R)[0] if R else []
     since = j.get('started') or ''
     applied = [x for x in ss if x.get('status') == 'applied' and (x.get('applied') or '') >= since]
+    why = S.history_blocked(R, load(os.path.join(R, 'record.json')) or {}) if R else None   # 81a: no "Try again" or "Continue" the server refuses
+    if why and os.path.exists(os.path.join(R, 'reviews', 'promoting.json')): return {'state': 'none', 'text': S.SAVE_WAITING}
+    if why: return {'state': 'none', 'text': damaged_words(S.read_all(R)[1]) if S.read_all(R)[1] else LOST_PAGE}
     if os.path.exists(os.path.join(R, 'reviews', 'promoting.json')):
-        return {'state': 'apply', 'text': 'The apply stopped partway. "Try Again" finishes it; it may apply the '
+        return {'state': 'apply', 'text': 'The apply stopped partway. "Try again" finishes it; it may apply the '
                                           'session again. Previous results stay in reviews/versions/.'}
     if applied:
         return {'state': 'done', 'text': f'done (the app lost track of the job): {S.label(applied[-1]["id"])} is the current result'}
     u = unapplied(R)
-    if u: return {'state': 'apply', 'text': f'{u["label"].capitalize()} is finished and not applied: "Try Again" applies it.'}
+    if u: return {'state': 'apply', 'text': f'{u["label"].capitalize()} is finished and not applied: "Try again" applies it.'}
     op = [x for x in ss if x.get('status') == 'open']
     if j['kind'] == 'review' and op: return {'state': 'continue', 'text': f'{S.label(op[-1]["id"]).capitalize()} stays open: Continue review carries on with it.'}
     return {'state': 'none', 'text': 'The run shows no change from this job: start it again.'}
@@ -373,7 +381,7 @@ def after_interrupt(R, j):
 def run_path(run): return os.path.join(*run.split('/'))
 
 def original_for_edit(s, R, rec):
-    """(path, None) or (None, words): the run's original PDF for Bring Back an Edited PDF made from the original (#194), found by
+    """(path, None) or (None, words): the run's original PDF for Bring back an edited PDF made from the original (#194), found by
     the app and never named by the request. Tried in order: the run's own copy (source/), the copy a hand-edit child keeps
     (_handedit/), the review basis's input, then samples/ and uploads/ by sha256. A file counts only when its sha256 is the
     record's document.sha256; handedit.py checks it again."""
@@ -400,7 +408,7 @@ def original_for_edit(s, R, rec):
 
 # ------------------------------------------------------------------ a PDF edited by hand (handedit.py, docs/hand-edits.md)
 def edited_dir(s):
-    """Where Bring Back an Edited PDF keeps its uploads: the uploads folder's .edited/, a dot-folder, so an edited copy is
+    """Where Bring back an edited PDF keeps its uploads: the uploads folder's .edited/, a dot-folder, so an edited copy is
     never listed as a book to remediate, searched as an original or offered by the Trash (webapp/books.py pdfs_in)."""
     return os.path.join(s['uploads'], '.edited')
 
@@ -451,11 +459,11 @@ def resume_bring_back(s, run, R, label):
         op, why = original_for_edit(s, R, rec)
         if not op: raise ValueError(why)
         argv += ['--base', 'original', '--base-pdf', op]
-    return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
+    return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring back an edited PDF',
                        child=os.path.relpath(P, s['runs']).replace(os.sep, '/'))
 
 def start_bring_back(s, run, R, name, by, note, base='output'):
-    """Bring Back an Edited PDF: handedit.py import of a PDF in the uploads folder, as a new run beside this one that stops for
+    """Bring back an edited PDF: handedit.py import of a PDF in the uploads folder, as a new run beside this one that stops for
     its review (no AI call, $0; a paid run stays a terminal command). base: 'output' (the edit was made from the run's result) or
     'original' (#194: from its original, which the app finds by sha256 and passes as --base-pdf). Refused, with words for the
     dialog, before anything runs."""
@@ -474,6 +482,10 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     if not isinstance(name, str) or not name.lower().endswith('.pdf'): raise ValueError('Choose the edited PDF from the uploads folder.')
     p = config.entry(edited_dir(s), name) if s.get('uploads') else None   # a name from the folder's listing only, never a path
     if not p or not os.path.isfile(p): raise ValueError(f'"{name}" is not in the uploads folder: save it there, then try again.')
+    m = BK.read_meta(p)
+    if m['locked']: raise ValueError(f'"{name}" is locked with a password. Save an unlocked copy of the edited PDF, then try again.')
+    if m['protected']: raise ValueError(f'"{name}" is protected: its settings restrict how it may be used. Save an unprotected copy of the edited PDF, then try again.')
+    if m.get('draft'): raise ValueError(f'"{name}" is a draft from a review. Edit the finished PDF or the original instead, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
@@ -491,7 +503,7 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     C = HE.child_dir(R, rec, label)[0]
     argv = [sys.executable, 'handedit.py', 'import', R, p, '--by', by.strip(), '--note', note.strip(), '--label', label]
     if orig: argv += ['--base', 'original', '--base-pdf', orig]
-    return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
+    return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring back an edited PDF',
                        child=os.path.relpath(C, s['runs']).replace(os.sep, '/'))
 
 def cleared_view(R):
@@ -502,7 +514,7 @@ def cleared_view(R):
             'mb': round((c.get('freed_bytes') or 0) / 1e6, 1)}
 
 def clear_offer(s, run, R, rec, al=None):
-    """"Clear This PDF's Files" (#45, review/clear.py): offered only when its gate is open (never prompted elsewhere), with
+    """"Clear this PDF's files" (#45, review/clear.py): offered only when its gate is open (never prompted elsewhere), with
     what goes and what stays in words and sizes. Hashes come from the app's display cache; the clear itself hashes afresh
     (and reads the jobs afresh). al: the jobs as the page already read them (#93)."""
     from review import clear as CL
@@ -517,7 +529,7 @@ def clear_offer(s, run, R, rec, al=None):
             'size': f'{sum(x["bytes"] for x in items) / 1e6:.1f} MB'}
 
 def replay_offer(s, run, R, al=None):
-    """"New Run from the Saved Reply" (decided 2026-10-28) is offered once a review of this run was refused because the
+    """"New run from the saved reply" (decided 2026-10-28) is offered once a review of this run was refused because the
     run can no longer be reviewed (review/sessions.py FALLBACK), and the run has a saved reply and is not cleared. al: the
     jobs as the page already read them (#93)."""
     rj = [j for j in (al if al is not None else jobs.all_jobs(s['jobs'])) if j['run'] == run and j['kind'] in ('pin', 'review')]
@@ -528,7 +540,7 @@ def replay_offer(s, run, R, al=None):
     return {'label': f'replay-{datetime.datetime.now():%Y-%m-%d-%H%M}'}
 
 def prune_plan(R):
-    """"Clean Up Space": the previous versions whose PDF may be removed (review/prune.py plan, hashed through the app's
+    """"Clean up space": the previous versions whose PDF may be removed (review/prune.py plan, hashed through the app's
     display cache), or None when there are none. Sizes in words; each chosen version's hash goes back with the POST, so a
     changed one is refused."""
     from review import prune
@@ -547,6 +559,13 @@ def manual_strip(R, rec):
     try: return manualpage.strip(R, rec)
     except (OSError, ValueError, KeyError, TypeError): return None
 
+def damaged_words(ids):
+    """The run page's line for review sessions whose record can't be read (review/sessions.py Damaged)."""
+    n = [f'Session {int(i)}' for i in ids]; one = len(n) == 1
+    return (f'The record of {n[0] if one else ", ".join(n[:-1]) + " and " + n[-1]} of this book can\'t be read, so {"it is" if one else "they are"} not in the '
+            'list of sessions below. Until ' + ('it is' if one else 'they are') + ' restored, "Continue review", "Review again", "Discard" and "Apply" aren\'t '
+            'offered, and a shipment that depends on ' + ('it' if one else 'them') + ' is refused. Whoever looks after the app can check it.')
+
 def unapplied(R, rec=None):
     """The session Apply is offered for (review/sessions.py newer(), the rule the manual checks' refusal shares): the
     newest finished session newer than the current result, when no applied one is newer. A finished session that a later
@@ -560,9 +579,9 @@ def state(s, run, R, nm=None):
     from . import names as NMS
     snap = nm or NMS.snapshot(s); ctx = view_context(s, snap); al = snap.jobs()
     rec = load(os.path.join(R, 'record.json')) or {}
-    ss = S.sessions(R); cur = S.current_id(rec)
+    ss, bad = S.read_all(R); cur = S.current_id(rec)                  # a record that can't be read is said above the table, never left out silently
     vers = S.P(R)['versions']
-    gone = {str(x.get('version')) for x in REL.removed(R)}              # "Clean Up Space" took their PDF: the row stays, marked
+    gone = {str(x.get('version')) for x in REL.removed(R)}              # "Clean up space" took their PDF: the row stays, marked
     rows, no_ai = [], S.no_model(R)                    # no AI call (a PDF edited by hand): "the beginning", never "the AI's"
     for x in ss:
         r = S.summary_row(x)
@@ -586,12 +605,13 @@ def state(s, run, R, nm=None):
         'review_md': os.path.isfile(os.path.join(R, 'review.md')), 'ready': ready(R, rec),
         'current': {'id': cur, 'label': S.label(cur)}, 'pending': (rec.get('review') or {}).get('pending'),
         'pinned': bool(S.basis(R)) and os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')),
-        'legacy_review': bool((rec.get('review') or {}).get('workorder')) and not ss,
+        'legacy_review': bool((rec.get('review') or {}).get('workorder')) and not ss and not bad and S.never_had_sessions(R, rec),
+        'sessions_lost': LOST_PAGE if not ss and not bad and not S.never_had_sessions(R, rec) else None,
         'sessions': rows, 'ai_result': 'reviews/versions/ai/' + ('review.html' if os.path.isfile(os.path.join(ai_v, 'review.html')) else 'review.md') if os.path.isdir(ai_v) and cur != 'ai' else None,
         'open': {'id': op[-1]['id'], 'label': S.label(op[-1]['id']), 'started': op[-1].get('started')} if op else None,
         'latest': {'id': done[-1]['id'], 'label': S.label(done[-1]['id'])} if done else None,
         'unapplied': unapplied(R, rec), 'applying': apply_running(rj, live_v, h), 'dropped': dropped_now(R, rec, ss),
-        'ocr': ocr_state(R),
+        'ocr': ocr_state(R, rec),
         'manual': manual_strip(R, rec),
         'prune': prune_plan(R),
         'hand_edits': hand_edits(s, R, rec, al), 'no_model': no_ai,
@@ -605,10 +625,13 @@ def state(s, run, R, nm=None):
     sha = (rec.get('document') or {}).get('sha256')                  # D8: its original PDF moved to the Trash
     if sha and moved_words(s, sha) and not find_original(s, sha, (rec.get('document') or {}).get('file')):
         need = pdf_needed(s, R, rec)[1]
-        out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review Again" requires it: to continue, ' + BACK_WAY + '.'
-                                     if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.'),
-                           'needed': bool(need)}                # #203: the panel then hides "Review Again" (the review would be refused)
+        out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review again" requires it: to continue, ' + BACK_WAY + '.'
+                                     if need else ' "Review again" still works: it uses the copy the app made when it prepared the PDF.'),
+                           'needed': bool(need)}                # #203: the panel then hides "Review again" (the review would be refused)
+    if bad: out['damaged'] = {'ids': bad, 'text': damaged_words(bad)}
+    if os.path.exists(S.P(R)['promoting']) and S.history_blocked(R, rec): out['save_waiting'] = S.SAVE_WAITING   # 81a L2: a save that waits for the records
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
+    out['facts'] = header_facts(s, run, R, nm=snap)
     return out
 
 # ------------------------------------------------------------------ a run started from the home page, before any result (#45)
@@ -709,6 +732,14 @@ def facts(s, run, R, pages=None, nm=None):
         else: out.append(('', p, ''))
     return out
 
+def header_facts(s, run, R, pages=None, nm=None, file=None):
+    """The run page header's facts as the page shows them, [label, value, note]: "Source PDF", then facts(). "AI Cost" is the
+    cost alone: its estimate is under "Record" → "Run Record" (server.py with_cost_in_record). Drawn by server.py app_header()
+    and sent with /api/run/…, so panel.js keeps the header's facts current while a job runs (#227). file: the source PDF's
+    name, when the caller has already read it."""
+    if file is None: file = book_of(s, run, R, nm=nm)[1]
+    return ([['Source PDF', file, '']] if file else []) + [[k, v, '' if k == 'AI Cost' else n] for k, v, n in facts(s, run, R, pages, nm)]
+
 def sent_words(est):
     """What leaves the computer with the AI call, in words (02 M9): the parts counted from the estimate, a zero part left out."""
     figs = max(0, (est.get('images') or 0) - (est.get('sheets') or 0)); sh = est.get('sheets') or 0
@@ -719,7 +750,7 @@ def sent_words(est):
 
 def pending_state(s, run, R, nm=None):
     """The run page's view of a run started from the home page before its result: the estimate, Spend, the jobs, and what
-    "Try Again" does (decided from disk). nm: the request's names snapshot (#93, as state())."""
+    "Try again" does (decided from disk). nm: the request's names snapshot (#93, as state())."""
     from lib import costs
     from . import newrun, failures, names as NM
     snap = nm or NM.snapshot(s); ctx = view_context(s, snap)
@@ -736,7 +767,7 @@ def pending_state(s, run, R, nm=None):
     from . import lang as LG
     lq = None if active else LG.question(s, R, js)                 # D4: "Language of the Scanned Pages"
     batch_ = run.startswith('batches/') and len(run.split('/')) == 3
-    if lq and not batch_: lq = LG.ai_view(s, R, lq, js)          # #211: "Suggest Language with AI", a single run's page only
+    if lq and not batch_: lq = LG.ai_view(s, R, lq, js)          # #211: "Suggest language with AI", a single run's page only
     phase = 'active' if active else 'needs-spend' if needs else 'language' if lq else 'stopped' if fail else 'saved-reply' if retry == 'rerun' else 'estimate' if est else 'new'
     from_app = any(j['kind'] == 'estimate' for j in js)
     batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
@@ -749,6 +780,8 @@ def pending_state(s, run, R, nm=None):
         spend = {'ok': ok, 'why': None if ok else (SP.credit_words(s) if b['code'] == 'no_credit' else b['words']), 'code': None if ok else b['code']}
     if lq: fail = None
     if est: est = {**est, **held_back_view(R)}               # #159: word forms the limits hold back, said beside the cost
+    note = LG.reread_note(R) if phase == 'estimate' and est else None      # #227: before anything is spent on text read in the wrong language
+    if note: est['reread_note'] = note
     dict_langs = None
     if est and est.get('dictionary_hint'):
         from lib import langtag
@@ -760,7 +793,7 @@ def pending_state(s, run, R, nm=None):
         dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {'run': run, 'mode': 'pending', 'title': name, 'file': file, 'run_name': snap.shown_run(run), 'phase': phase, 'language': lq,
             'estimate': est, 'sent': sent_words(est) if est else None, 'spend': spend, 'retry': retry, 'failure': fail, 'test': test,
-            **({'dict_languages': dict_langs} if dict_langs else {}),
+            **({'dict_languages': dict_langs} if dict_langs else {}), 'facts': header_facts(s, run, R, nm=snap, file=file or ''),
             'from_app': from_app, 'batch': batch, 'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
             'jobs': [job_view(s, j, ctx=ctx) for j in js]}
 
@@ -785,7 +818,7 @@ def first_original(s, R):
     if own_sha(s, R) == sha: return own_pdf(R), None       # R17: the run's own copy
     p = find_original(s, sha, name)
     if p: return p, None
-    if moved_words(s, sha): return None, moved_words(s, sha).replace('"Review Again" requires', 'Applying the reviewed decisions requires')
+    if moved_words(s, sha): return None, moved_words(s, sha).replace('"Review again" requires', 'Applying the reviewed decisions requires')
     return None, not_found_words(name)
 
 def waiting_title(run, R):
@@ -805,10 +838,10 @@ def waiting_state(s, run, R, nm=None):
     name, file = book_of(s, run, R, nm=snap)
     rj = [j for j in al if j['run'] == run and j['kind'] == 'review' and j.get('first')]
     last = rj[-1] if rj else {}
-    auto = None                                          # D3: what became of the apply "Finish Review" starts
+    auto = None                                          # D3: what became of the apply "Finish review" starts
     if rv and last.get('auto_apply'):
         tj = last.get('then_job')
-        # The newest first apply made after this review (review 12 L3): "Try Again" makes a new one, and the page follows
+        # The newest first apply made after this review (review 12 L3): "Try again" makes a new one, and the page follows
         # it (the spinner while it is queued or running, the card with its own reason if it fails), never the first one's.
         aj = next((j for j in reversed(al) if j['run'] == run and j['kind'] == 'apply' and j.get('first') and j['id'] > last['id']), None)
         if aj and aj['status'] in ('failed', 'interrupted'):           # review 10 M1: the apply ended without a result
@@ -816,7 +849,7 @@ def waiting_state(s, run, R, nm=None):
             auto = {'state': 'failed', 'why': v.get('reason') or 'The apply stopped before it finished.', 'job': aj['id']}
         elif not aj and tj == 'refused': auto = {'state': 'refused', 'why': last.get('then_why')}
         else: auto = {'state': 'starting'}
-    return {'run': run, 'mode': 'waiting', 'title': waiting_title(run, R), 'book': name, 'file': file,
+    return {'run': run, 'mode': 'waiting', 'title': waiting_title(run, R), 'book': name, 'file': file, 'facts': header_facts(s, run, R, nm=snap, file=file or ''),
             'waiting': {'reviewed': bool(rv), 'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'auto': auto, 'dropped': dropped(rv),
                         'prepared': os.path.isfile(os.path.join(R, 'review_items.json'))},
             'ai_check': ai_check_view(s, R),
@@ -895,7 +928,7 @@ def start_ai_check(s, run, R, step, body=None):
     return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True, what=what, check=True, **extra)   # check: not the work order's request
 
 def start_first_review(s, run, R, port, app_pid=None):
-    """Open the Review Page for a waiting run: review_workorder.py <run> --serve, as the terminal's step 1. Refused while
+    """Open the review page for a waiting run: review_workorder.py <run> --serve, as the terminal's step 1. Refused while
     the run is held (#151): some AI suggestions are missing and no one chose to review without them."""
     if os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('The review is finished: its decisions are being applied.')
     why = held_refusal(s, R)
@@ -912,11 +945,11 @@ def reviewer_arg(s):
     return [f'--reviewer-default={s["reviewer_default"]}'] if s.get('reviewer_default') else []   # one argument: a name may start with -
 
 def auto_apply(s):
-    """"Finish Review" applies at once (D3, Patrick 2026-11-06): after each dispatcher pass, a first review that has ended
+    """"Finish review" applies at once (D3, Patrick 2026-11-06): after each dispatcher pass, a first review that has ended
     with a review.json written since it started gets its apply (start_first_apply: the original is looked up now, never a
     path kept from when the review opened). Only review jobs made with auto_apply (from this change on): an older review
     finished before it is never applied by itself. The claim is made under the jobs lock, so two app servers never
-    both apply; the job records the apply's id, or why it could not start (then_why, shown with "Try Again")."""
+    both apply; the job records the apply's id, or why it could not start (then_why, shown with "Try again")."""
     J = s['jobs']
     for j in jobs.all_jobs(J):
         if j['kind'] != 'review' or not j.get('auto_apply') or j['status'] in jobs.ACTIVE or j.get('then_job'): continue
@@ -937,9 +970,9 @@ def auto_apply(s):
         jobs.update(J, j['id'], then_job=a['id'])
 
 def start_first_apply(s, run, R):
-    """Apply for a waiting run, after Finish Review: run_api.sh's second call (the same command the terminal is told to
+    """Apply for a waiting run, after Finish review: run_api.sh's second call (the same command the terminal is told to
     run), in this run's folder (RUN_DIR) with the settings it stopped with (review_stop.json)."""
-    if not os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('Finish the review first: "Open the Review Page", then "Finish Review".')
+    if not os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('Finish the review first: "Open the review page", then "Finish review".')
     src, why = first_original(s, R)
     if why: raise ValueError(why)
     stop = load(os.path.join(R, 'review_stop.json')) or {}
@@ -955,16 +988,16 @@ def start_first_apply(s, run, R):
     return jobs.create(s['jobs'], 'apply', run, argv, config.child_env(s, env), env_set=env, R=R, what='Apply session 1', first=True, then=then)
 
 # ------------------------------------------------------------------ a run held at its review stop (#151)
-# lib/aistatus.py says which AI steps did not finish; while it holds the run, "Open the Review Page" is refused and the run
-# page shows each missing part, "Ask the AI Again" (through spend.py authorize_retry, bound to the estimate shown), "Get
-# a New Estimate" (free) and "Review Without the Missing Suggestions" (a name, then aistatus.set_override).
+# lib/aistatus.py says which AI steps did not finish; while it holds the run, "Open the review page" is refused and the run
+# page shows each missing part, "Ask the AI again" (through spend.py authorize_retry, bound to the estimate shown), "Get
+# a new estimate" (free) and "Review without the missing suggestions" (a name, then aistatus.set_override).
 RETRY_JOBS = ('ai-retry', 'ai-retry-estimate')
 HELD_INTRO = 'Some AI suggestions are missing, so the review can\'t start yet.'
-HELD_WITHOUT = '"Review Without the Missing Suggestions" lets the review start without them. Your name is recorded with this choice.'
-HELD_TEST = '"Ask the AI Again" isn\'t available in test mode.'
-HELD_RESTARTED = ('The app restarted before the AI request started, so nothing was sent. Select "Get a New Estimate", then '
-                  '"Ask the AI Again".')
-PAGES_FIRST = ('"Ask the AI Again" requests the page readings first. The language suggestions are estimated again afterward, '
+HELD_WITHOUT = '"Review without the missing suggestions" lets the review start without them. Your name is recorded with this choice.'
+HELD_TEST = '"Ask the AI again" isn\'t available in test mode.'
+HELD_RESTARTED = ('The app restarted before the AI request started, so nothing was sent. Select "Get a new estimate", then '
+                  '"Ask the AI again".')
+PAGES_FIRST = ('"Ask the AI again" requests the page readings first. The language suggestions are estimated again afterward, '
                'because the readings change some of the words.')
 HELD_STEP = {'Language Suggestions': 'language', 'Page Readings': 'pages'}
 
@@ -972,8 +1005,8 @@ def _held_text(t):
     """aistatus.lines()'s sentence after the colon (its counts already in plain words: "… (2 requests not finished).")."""
     return t.strip()
 
-HELD_BACK_RAISE = 'To send more of them, raise the limit for language suggestions on the Settings page; then select "Get a New Estimate".'
-HELD_BACK_RAISE_BOOK = 'To send more of them, raise the limit per PDF on the Settings page; then select "Get a New Estimate".'
+HELD_BACK_RAISE = 'To send more of them, raise the limit for language suggestions on the Settings page; then select "Get a new estimate".'
+HELD_BACK_RAISE_BOOK = 'To send more of them, raise the limit per PDF on the Settings page; then select "Get a new estimate".'
 
 def held_back_view(R, name='language_estimate.json'):
     """#159 (Patrick's decision: a warning before money is spent, never a refusal): the estimate's held-back word forms
@@ -989,15 +1022,18 @@ def held_back_view(R, name='language_estimate.json'):
     return {'held_back_words': w, **({'held_back_raise': raise_} if raise_ else {}), 'held_back_count': int(e.get('held_back') or 0), 'held_back_which': which}
 
 def all_again(R, part, est):
-    """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests (the
-    instructions for language suggestions changed since the run): the card says every request is sent again."""
+    """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests: the card says every request is
+    sent again, and what changed since the run (237c F1): the instructions, or else the words asked about (another model sends nothing again,
+    #227)."""
     if part != 'language' or int(est.get('reused') or 0) or not int(est.get('to_send') or 0): return None
     try: run_ = json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
     from lib import aistatus as AS
     if not any(AS.finished(o, r_) for o, r_ in AS.pairs(run_)): return None
     n = int(est['to_send'])
-    return (f'All {n:,} requests are' if n != 1 else 'The request is') + ' sent again because the instructions for language suggestions have changed.'
+    why = ('the instructions for language suggestions have changed' if run_.get('prompt_sha256') != est.get('prompt_sha256')
+           else 'the words to ask about, or the text around them, have changed')
+    return (f'All {n:,} requests are' if n != 1 else 'The request is') + f' sent again because {why}.'
 
 def held_parts(R, st):
     """[{heading, text, detail}] for each held part, from aistatus.lines(); the step's own `detail` (a tool's words) only
@@ -1055,10 +1091,10 @@ def held_refusal(s, R):
     parts = ' '.join(f'{p["heading"]}: {p["text"]}' for p in held_parts(R, st))
     can = AS.retry_parts(st) and not (s.get('test_reply_dir') or s.get('test_batch_from'))
     return ('The review can\'t start yet because some AI suggestions are missing. ' + parts + ' Select '
-            + ('"Ask the AI Again" or ' if can else '') + '"Review Without the Missing Suggestions".')
+            + ('"Ask the AI again" or ' if can else '') + '"Review without the missing suggestions".')
 
 def start_ai_retry(s, run, R, body):
-    """"Ask the AI Again" (#151): paid, through spend.py's one gate."""
+    """"Ask the AI again" (#151): paid, through spend.py's one gate."""
     from . import spend as SP
     try: a = SP.authorize(s, 'retry', run, R, str((body or {}).get('fingerprint') or ''))
     except SP.Refused as e: raise ValueError(str(e))
@@ -1066,7 +1102,7 @@ def start_ai_retry(s, run, R, body):
                        what='Ask the AI again', **a['extra'])
 
 def start_ai_retry_estimate(s, run, R):
-    """"Get a New Estimate" for "Ask the AI Again" (#151, free): the dry run run_api.sh's stop makes, into the part's
+    """"Get a new estimate" for "Ask the AI again" (#151, free): the dry run run_api.sh's stop makes, into the part's
     retry estimate file only. It ends a retry left waiting by a restart (needs-spend), as a run's new estimate does."""
     from lib import aistatus as AS
     from . import spend as SP
@@ -1074,12 +1110,17 @@ def start_ai_retry_estimate(s, run, R):
     if why: raise ValueError(why)
     st = AS.status(R); part = AS.retry_parts(st)
     if not st['held'] or not part: raise ValueError(SP.NOTHING_TO_RETRY)
+    AS.keep_models(R)                                        # 237c F8: a terminal retry interrupted before its stop, as run_api.sh reads it
     stop = load(os.path.join(R, 'review_stop.json')) or {}
     se = stop.get('env') if isinstance(stop.get('env'), dict) else {}
     A, out = os.path.join(R, '_audit'), os.path.join(R, SP.RETRY_FILES[part])
     if part == 'pages':
         argv = [sys.executable, 'read_pages.py', A, R, '--dry-run', '--estimate-to', out]
         model, cap = se.get('MODEL'), 'PAGE_READS_MAX_USD'
+        done = load(os.path.join(R, 'page_reads_run.json')) or {}                          # as for the language step below, for each kind of page
+        ran = model or AS.page_model(done) or (load(os.path.join(R, 'run.json')) or {}).get('model')
+        if ran and not str(ran).startswith('anthropic/'): model = SP.current_model_and_prompt()[0]
+        if not str(AS.page_model(done, cjk=True) or 'anthropic/').startswith('anthropic/'): argv += ['--cjk-model', SP.current_cjk_model()]
     else:
         psrc = os.path.join(R, '_intake', 'intake.pdf')
         if not os.path.isfile(psrc):
@@ -1087,17 +1128,21 @@ def start_ai_retry_estimate(s, run, R):
             if why: raise ValueError(why.replace('Applying the reviewed decisions requires', 'A new estimate requires'))
         argv = [sys.executable, 'name_languages.py', A, R, '--pdf', psrc, '--dry-run', '--estimate-to', out]
         model, cap = se.get('LANGUAGE_MODEL'), 'LANGUAGE_MAX_USD'
+        ran = model or AS.language_model(load(os.path.join(R, 'language_run.json')))     # 237c F7: the app sends only to a Claude model, so
+        if ran and not str(ran).startswith('anthropic/'): model = SP.current_language_model()     # what is left goes to the default
     if str(model or '').startswith('anthropic/'): argv += ['--model', model]
     env = {}                                                 # review 29 M2: the step's current limit (Settings, else the code's default),
     L = costs.limits_of(s)                                   #   never the bound review_stop.json keeps
     lim = L.get('page_reads_usd' if cap == 'PAGE_READS_MAX_USD' else 'language_usd')
     if lim: env[cap] = f'{float(lim):.2f}'
     env['BOOK_MAX_USD'] = f'{L["per_book_usd"]:.2f}'        # review 31 M1: the language step fills to the room left in the PDF's limit
+    if part == 'language':                                   # 237c F5: the dictionary settings decide which words are sent, and the retry runs with them
+        env.update({k: str(se[k]) for k in ('DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI') if se.get(k)})
     return jobs.create(s['jobs'], 'ai-retry-estimate', run, argv, config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
                        what='Get a new estimate', part=part)
 
 def review_without(s, run, R, by):
-    """"Review Without the Missing Suggestions" (#151): a person's name, then aistatus.set_override (ai_override.json): the
+    """"Review without the missing suggestions" (#151): a person's name, then aistatus.set_override (ai_override.json): the
     hold is cleared and the review can start. A retry left waiting by a restart ends (superseded)."""
     from lib import aistatus as AS
     if os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('The review is finished: its decisions are being applied.')
@@ -1115,13 +1160,19 @@ def review_without(s, run, R, by):
         return AS.set_override(R, by, datetime.date.today().isoformat())
 
 # ------------------------------------------------------------------ starting jobs
+LOST_PAGE = ('The records of this book\'s earlier review sessions are missing, so "Review again" can\'t start a review: it would have no history to '
+             'rest on. Whoever looks after the app can restore them from a backup.')      # the run page's line; the refusal itself is sessions.LOST
+
 def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
-    """Queue Review again (with a pin first when the run has no basis yet). Returns the first job; raises ValueError."""
+    """Queue Review again (with a pin first when the run has no basis yet). Returns the first job; raises ValueError. Refused before any pin or
+    job when the review itself would be (sessions.may_reopen, 75b section 4a): nothing is queued or written then."""
     rec = load(os.path.join(R, 'record.json')) or {}
+    if src not in (None, 'ai') and not re.fullmatch(r'\d{1,3}', str(src)): raise ValueError(f'no such session: {src}')
+    try: S.not_cleared(R); S.may_reopen(R, rec, src, discard_open)
+    except S.Refused as e: raise ValueError(str(e))
     pdf, why = pdf_needed(s, R, rec)
     if why: raise ValueError(why)
-    if src not in (None, 'ai') and not re.fullmatch(r'\d{1,3}', str(src)): raise ValueError(f'no such session: {src}')
-    back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
+    back =f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
     py = [sys.executable, 'review_workorder.py', R]
     argv = py + ['--reopen'] + (['--from', str(src)] if src else []) + (['--discard-open'] if discard_open else []) + \
            (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back] + reviewer_arg(s)
@@ -1137,34 +1188,47 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     return jobs.create(s['jobs'], 'pin', run, py + ['--pin'] + (['--pdf', pdf] if pdf else []), config.child_env(s), R=R, then=review, reuse_same=True,
                        what='Get the run ready (a free check), then ' + what[0].lower() + what[1:])
 
-def ocr_state(R):
-    """{needed, verdict, recorded} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
-    page that its report is older than the verdict. None when the run has no intake."""
-    intake = load(os.path.join(R, '_intake', 'intake.json'))
+def ocr_state(R, rec=None):
+    """{needed, verdict, recorded, replaced, missing, changed, left} for the panel: Review OCR text is offered when needed; `recorded` changing tells the run
+    page that its report is older than the verdict. None when the run has no intake. replaced (#227): the OCR words replaced after
+    the approval was given, {n, pages}, or None. The report says it in the approval's own line, so the panel only links to the list.
+    missing (#227): an AI reading a person chose is not in the PDF, so the verdict alone is not the whole answer; the pages are in "To-Do".
+    changed (#227): the PDF holds text that the approval in force doesn't cover, so the panel says Not Reviewed, as every other place does; `verdict` stays
+    the one on record. left (#227): "PDF 6-10 still require approval", only there when a verdict names some of the pages or a later change ended an approval;
+    name: what OCR Text Approval reads then. pages (#227): the pages the verdict on record names, only there when it names some."""
+    from lib import glance, ocrpages as OP; from review import editedocr, ocr as O, ocrcover
+    intake = editedocr.intake_of(R, rec)
     if not intake: return None
-    from review import ocr as O
-    v = (intake.get('review') or {}).get('ocr_text_approved')
+    v = (intake.get('review') or {}).get('ocr_text_approved'); late = glance.ocr_replaced_notice(intake)
+    now = ocrcover.current(R, rec, intake)['intake'] if rec else None; past = bool(rec and glance.ocr_not_covered(now, rec)); miss = bool(rec and not past and glance.readings_missing(now, rec))
+    it = now or intake; need = OP.left(it); v_now = OP.verdict_of(it)
+    left = '; '.join(glance.pages_left(it)) if isinstance(v, dict) else OP.still(OP.waiting(intake)) if glance.ended_approval(intake.get('review') or {}) else ''
     return {'needed': O.needed(intake), 'verdict': v.get('verdict') if isinstance(v, dict) else None,
-            'recorded': v.get('recorded') if isinstance(v, dict) else None}
+            'recorded': v.get('recorded') if isinstance(v, dict) else None, 'replaced': late and {'n': late['n'], 'pages': late['pages']},
+            'missing': miss, 'changed': past, **({'left': left, 'name': glance.left_name(v_now, need) if v_now and need else 'Not Reviewed'} if left else {}),
+            **({'pages': v['pages']} if isinstance(v, dict) and v.get('pages') else {})}
 
 def start_ocr(s, run, R, port, app_pid=None):
-    """Queue Review OCR Text: the OCR-only page (review_ocr.py --serve), which waits on a person, so it is not counted in
+    """Queue Review OCR text: the OCR-only page (review_ocr.py --serve), which waits on a person, so it is not counted in
     max_jobs. Refused when the book needs no OCR approval, or when the run has no intake.pdf and no original is found."""
     st = ocr_state(R)
     if not st or not st['needed']: raise ValueError('This book has no OCR text that needs approval.')
     rec = load(os.path.join(R, 'record.json')) or {}
     argv = [sys.executable, 'review_ocr.py', R, '--serve', '--no-browser', '--return-to',
             f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/']
-    if not os.path.isfile(os.path.join(R, '_intake', 'intake.pdf')):
+    from review import ocrcover
+    if not os.path.isfile(ocrcover.source_of(R)):
         doc = rec.get('document') or {}
         pdf = find_original(s, doc.get('sha256'), doc.get('file'))
         if not pdf: raise ValueError(f'The book\'s original PDF ({doc.get("file") or "its file"}) wasn\'t found in the folder of original PDFs, '
                                      'so its pages can\'t be shown.')
         argv += ['--pdf', pdf]
-    return jobs.create(s['jobs'], 'ocr', run, argv, config.child_env(s), counted=False, R=R, what='Review OCR Text', reuse_same=True, app_pid=app_pid)
+    return jobs.create(s['jobs'], 'ocr', run, argv, config.child_env(s), counted=False, R=R, what='Review OCR text', reuse_same=True, app_pid=app_pid)
 
 def start_apply(s, run, R):
     rec = load(os.path.join(R, 'record.json')) or {}
+    why = os.path.exists(S.P(R)['promoting']) and S.history_blocked(R, rec)   # 81a L2: a save that waits for the records, said before any job
+    if why: raise ValueError(why + ' ' + S.SAVE_WAITING)
     ss = S.sessions(R); u = unapplied(R, rec)
     if not u:
         fin = [x for x in ss if x.get('status') == 'finished']
@@ -1183,9 +1247,9 @@ def start_discard(s, run, R):
     j = live_review(s, run)
     if j:
         if jobs.review_past_finish(jobs.run_dir(j, s['runs']), j.get('started')):
-            raise ValueError('This review is past "Finish Review" and is being applied: it can\'t be discarded now.')
+            raise ValueError('This review is past "Finish review" and is being applied: it can\'t be discarded now.')
         op = [x for x in S.sessions(R) if x.get('status') == 'open']
-        raise ValueError('The review page is open: select "Stop Reviewing" first, then "' + (f'Discard {S.label(op[-1]["id"]).capitalize()}' if op else 'Discard') + '."')
+        raise ValueError('The review page is open: select "Stop reviewing" first, then "' + (f'Discard {S.label(op[-1]["id"]).capitalize()}' if op else 'Discard') + '."')
     op = [x for x in S.sessions(R) if x.get('status') == 'open']
     if not op: raise ValueError('no session is open')
     argv = [sys.executable, 'review_workorder.py', R, '--discard-open']
@@ -1202,15 +1266,18 @@ def stop_review(s, run, R):
 STOPPABLE = ('reopen', 'ocr review')                   # lock holders that serve a review page (Ctrl+C closes it, nothing lost)
 
 def stop_other(s, run, R):
-    """Stop the Other Review: Ctrl+C to the review process holding reviews/.lock that the app did not start (a terminal's
+    """Stop the other review: Ctrl+C to the review process holding reviews/.lock that the app did not start (a terminal's
     review_workorder.py --reopen or review_ocr.py --serve), as Stop does for the app's own; refused past Finish, for an
     apply or a discard, and when the app's own job holds it (its card has Stop)."""
-    if live_review(s, run): raise ValueError('This review was started here: use "Stop Reviewing" on its card.')
-    h = jobs.lock_holder(R)                            # alive and a review process (review/sessions.py review_process)
+    if live_review(s, run): raise ValueError('This review was started here: use "Stop reviewing" on its card.')
+    h = jobs.lock_holder(R)
     if not h: raise ValueError('No other review of this run is open now.')
     pid, what, since = h
     if what not in STOPPABLE: raise ValueError(jobs.lock_words(what, since))
-    if jobs.review_past_finish(R, since): raise ValueError('This review is past "Finish Review" and is being applied: it can\'t be stopped now.')
-    try: os.kill(int(pid), signal.SIGINT)
-    except OSError: raise ValueError('The other review could not be reached; it may have just ended.')
+    if jobs.review_past_finish(R, since): raise ValueError('This review is past "Finish review" and is being applied: it can\'t be stopped now.')
+    from review import sessions as S
+    try:
+        if not S.review_process(pid): raise OSError        # it ended and a step it started still runs, or its number is another program's now
+        os.kill(int(pid), signal.SIGINT)
+    except (OSError, TypeError, ValueError): raise ValueError('The other review could not be reached; it may have just ended.')
     return {'pid': pid, 'what': what}

@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 23, 2026, at 3:25 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.040 ($0.020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 26, 2026, at 5:22 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.040 ($0.020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.2s · reuse saved reply 1.3s · apply 0.4s · verify 1.2s · total 4.2s
+Time: intake 0.6s · audit 2.9s · reuse saved reply 1.4s · apply 1.3s · verify 2.7s · total 8.9s
 
 ## Overview
 
@@ -24,23 +24,23 @@ Time: intake 0.1s · audit 1.2s · reuse saved reply 1.3s · apply 0.4s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 6 (2 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 6 (2 deferred by the AI · 2 deferred by the pipeline · 3 CHECK rows) · 1 finding has more than one source and is counted under each · 2 more say the same as one counted here  
 **AI decisions:** 4 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** title shown in the window 2 · marked as tagged 1 · bookmarks built 1  
-**veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 checks) → 0 after (0 checks) · 0 newly failing
+**veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| OCR text not yet reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
-| CJK page readings: not yet checked by a person who reads the language (2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan) | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
-| OCR text added to scanned pages needs checking: 2 pages (machine OCR); CJK OCR: needs a person; OCR text looks like junk (see "Intake") | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
-| 2 CJK pages read by the AI | PDF 1, PDF 2 | [§7](#7-deferred-by-the-executor) |
+| OCR text not reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet (2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan) | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
+| Document title to confirm: "ko-hanja-scan" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) | see Automated Checks | [Automated Checks](#automated-checks) |
+| Characters of AI readings not placed (2 pages) | PDF 1, PDF 2 | [§7](#7-deferred-by-the-pipeline) |
 | The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
 | … and 1 more | | §6 |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -51,7 +51,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | All content tagged or marked as decoration | OK | 0 untagged characters · 0 untagged objects |
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
-| CJK page readings: a person who reads the language checked each page read by the AI | **CHECK** | 2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan |
+| CJK page readings: a person who reads the language checked each page read by the AI | **CHECK** | 2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan · part of the AI's reading could not be placed in the OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
 | Empty tags removed when proven empty | OK | 0 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
@@ -71,25 +71,26 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 1 bookmarks (built from 1 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Text layer agrees with OCR of the page (checklist 1.2) | OK | no page had a text layer: every page was OCR'd |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
-| OCR text added where pages had none (checklist 3.1) | **CHECK** | 2 pages (skip mode, Tesseract 5.5.3, kor); CJK OCR: needs a person; OCR text looks like junk (see "Intake") |
-| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not yet reviewed (checklist rule 2; record a verdict on the review page's OCR Text section) |
+| OCR text added where pages had none (checklist 3.1) | **CHECK** | 2 pages (skip mode, Tesseract 5.5.3, kor); CJK OCR: needs a person; OCR text looks like junk (see "Intake: OCR and Auto-tagging") |
+| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not reviewed (checklist rule 2; record a verdict on the review page's OCR Text section) |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 2 pages (OCR'd pages: text added) |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
-| Title and language set | OK | "ko-hanja-scan" · ko |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 2 WCAG rules failed (2 checks) → after: 0 WCAG rules failed (0 checks) (listed under "veraPDF") |
+| Title and language set | **CHECK** | "ko-hanja-scan" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) · ko |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 2 WCAG rules failed (2 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
 | veraPDF: no rule newly failing or failing more often | OK | 2 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 0 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 2 pages flagged |
+| Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 2 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | no sections to compare: the tag tree has none |
 | Title is not a file name or placeholder (2.4.2) | OK | "ko-hanja-scan" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
@@ -123,14 +124,20 @@ Check each one is (or is not) a heading as decided.
 
 Tesseract misreads and drops Chinese, Japanese and Korean characters, most of all in vertical text, Hanja and small print. The AI transcribed each page image exactly as printed; its lines were matched to the OCR's lines in order, and each matched line's reading was written into the line's OCR words at their own place. The page image is unchanged; screen readers, copying and search now give the printed text. Lines the reading did not match keep the OCR's text. A page whose lines mostly did not match (a map, a newspaper, lines the OCR missed) is left as it was: its reading is a draft for a person. **AI text is a draft: a person who reads the language checks each page against the scan.**
 
-| Page | Lines matched | OCR words changed | Examples (OCR → reading) |
-|---|---:|---:|---|
-| PDF 1 | 10 of 10 | 28 | 성 → 傷, 졸 → , 빠 → 書冊, 뿌 → 傳, 탄 → , 무리 → 단단 |
-| PDF 2 | 12 of 16 | 23 | 촛 → , 모 → 美術品, 슈 → 保存, 빼 → 理, 싸 → , 삐 → 外國 |
+"Characters not in the page's text" counts the Chinese, Japanese and Korean characters of the AI's reading that the finished page doesn't hold: a line the OCR has no line for, or characters that would have replaced something other than Chinese, Japanese or Korean. They are not attached.
+
+| Page | Lines matched | OCR words changed | Characters not in the page's text | Examples (OCR → reading) |
+|---|---:|---:|---|---|
+| PDF 1 | 10 of 10 | 28 | 17 of 184: 韓紙, 韓紙, 三國時代技術, 朝代, 造紙署, 文書 | 성 → 傷, 졸 → , 빠 → 書冊, 뿌 → 傳, 탄 → , 무리 → 단단, and 22 more |
+| PDF 2 | 12 of 16 | 23 | 25 of 251: 製造過程, 纖維, 過程, 方法, 韓紙, 韓紙 … | 촛 → , 모 → 美術品, 슈 → 保存, 빼 → 理, 싸 → , 삐 → 外國, and 17 more |
+
+**OCR words no longer read: 51.** The AI's readings stand in their place. None of them looks like a printed name, number or sign. Every word is listed page by page in the "OCR Words No Longer Read" part of the review page's "OCR Text" section.
 
 ### 5. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 2 rules failing (the AI can act on 0, the pipeline on 2, only a person on 0). After: 0.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 2 rules failing (the AI can act on 0, the pipeline on 2, only a person on 0). After: 0.
+
+11 of the 107 rules were not checked, because veraPDF could not run them. Low contrast is one of them and has its own check. Rules: 1.3.1-1, 1.3.1-2, 1.4.3-1, 1.4.4-1, 1.4.10-1, 2.4.9-1, 4.1.2-16, 4.1.2-17, 4.1.2-18, 4.1.2-19, 4.1.2-29.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
@@ -144,9 +151,10 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 Reviewer note from the AI: A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko.
 
-### 7. Deferred by the Executor
+### 7. Deferred by the Pipeline
 
 - 2 CJK pages read by the AI: AI text is a draft: a person who reads the language checks each page against the scan before the book ships
+- Characters of AI readings not placed (2 pages): part of the AI's reading could not be placed in these pages' OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters
 
 ## What Was Changed
 

@@ -27,3 +27,9 @@ def test_larger_counts_keep_the_plural():
     assert '1 is left as printed (3 were refused by a check)' in line
     line = _hyphen_line()({}, {'line_end_words': 20, 'joined': 4, 'left_by_reason': {'keep': 10, 'unsure': 6}})[1]
     assert '16 are left as printed (10 keep their hyphen; 6 can\'t be told by the word list or the book)' in line
+
+
+def test_words_over_a_page_picture_are_named():
+    for n, words in ((1, '1 is printed over a page picture'), (3, '3 are printed over a page picture')):
+        line = _hyphen_line()({}, {'line_end_words': 5, 'joined': 5 - n, 'left_by_reason': {'over_picture': n}})[1]
+        assert words in line

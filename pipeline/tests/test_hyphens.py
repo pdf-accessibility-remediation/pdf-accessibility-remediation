@@ -7,7 +7,7 @@ import pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import hyphens as H, langjoin  # noqa: E402
-import hyphenpdf  # noqa: E402
+import hyphenpdf, test_band_rules  # noqa: E402
 
 WHOLE = ['NL', {'text': 'The words inaugurated, anthology, Kokinshu and wakashu stand whole here.'}]
 SOFT = {'ActualText': '­'}                       # a publisher's hyphen Span
@@ -287,3 +287,43 @@ def test_l1_only_the_line_end_hyphen_leaves_the_spoken_text(tmp_path):
                                                     {'text': 'Self-defense is old.'}])
     out, log, ver = apply_verify(tmp_path, src)
     assert [s_[0] for s_ in spans(out)] == ['self-defense'] and ver['hyphens']['all_match']
+
+
+def scanned_pair(tmp_path, monkeypatch, name, image=None, invisible=False, split=False):
+    """One broken word on two lines, with a picture drawn first (image: its cm operands), its text invisible (OCR), or its
+    first half in two runs: the hyphen part of apply's log."""
+    N = pikepdf.Name
+    src = test_band_rules.book(str(tmp_path / f'{name}.pdf'), [[(0, 'The government and its adminis-', 72, 600, None),
+                               (1, 'tration of the islands went on.', 72, 587, None)]], [('P', 1, [0, 1])])
+    with pikepdf.open(src, allow_overwriting_input=True) as p:
+        pg = p.pages[0].obj; b = pg.Contents.read_bytes()
+        if split:
+            b = b.replace(b'its adminis-) Tj', b'its ad) Tj EMC /Span <</MCID 2>> BDC (minis-) Tj')
+            st = p.Root.StructTreeRoot; e = st.K[0].K[0]; e.K = pikepdf.Array([0, 2, 1]); st.ParentTree.Nums[1].append(e)
+        if invisible: b = b.replace(b'BT ', b'BT 3 Tr ')
+        if image:
+            pg.Resources.XObject = pikepdf.Dictionary(I=p.make_stream(b'\x80', Type=N.XObject, Subtype=N.Image, Width=1, Height=1,
+                                                                     ColorSpace=N.DeviceGray, BitsPerComponent=8))
+            b = f'/Artifact BMC q {image} cm /I Do Q EMC\n'.encode() + b
+        pg.Contents = p.make_stream(b); p.save(src)
+    log, _out = test_band_rules.apply(tmp_path, src, [], monkeypatch, f'{name}_out')
+    return log['hyphens']
+
+
+PAGE = '612 0 0 792 0 0'
+
+
+@pytest.mark.parametrize('name, kw, joined, left', [
+    ('plain', {}, 1, {}),
+    ('plain_split', {'split': True}, 0, {'halves_runs': 1}),
+    ('scan_ocr', {'image': PAGE, 'invisible': True}, 0, {'ocr_invisible': 1}),
+    ('scan_ocr_split', {'image': PAGE, 'invisible': True, 'split': True}, 0, {'ocr_invisible': 1}),
+    ('scan_visible', {'image': PAGE}, 0, {'over_picture': 1}),
+    ('scan_visible_split', {'image': PAGE, 'split': True}, 0, {'over_picture': 1}),
+    ('panel_behind', {'image': '612 0 0 100 0 540'}, 0, {'over_picture': 1}),
+    ('small_between', {'image': '100 0 0 8 72 592'}, 0, {'between': 1})])
+def test_a_picture_behind_both_halves_is_not_between_them(tmp_path, monkeypatch, name, kw, joined, left):
+    """#227 (172r item 1): a page's scan lies behind both lines, so it isn't something between the halves; OCR text is named
+    first, and visible text over a picture stays as printed."""
+    h = scanned_pair(tmp_path, monkeypatch, name, **kw)
+    assert (h['joined'], h['left']) == (joined, left)

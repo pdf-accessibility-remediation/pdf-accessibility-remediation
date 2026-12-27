@@ -20,7 +20,7 @@ compared by lib/tagdiff.py (#101), from the same characters. The edited file its
 """
 import re, hashlib
 from lib import plumb_fix  # noqa: F401  patches pdfplumber first, so each image carries the nearest enclosing MCID
-from lib import gaptext, plpages, tagdiff, pagemap
+from lib import gaptext, plpages, tagdiff, pagemap, pikeloops  # noqa: F401
 import pdfplumber, pikepdf
 
 def _sha(img):

@@ -1,5 +1,5 @@
 """test_webapp_settings.py: the Settings page (#87, webapp/prefs.py, config.py's EDITABLE): each setting saved, logged and
-used at once without a restart; out-of-range values refused with their reason; Reset to Defaults; a job made earlier keeps
+used at once without a restart; out-of-range values refused with their reason; Reset to defaults; a job made earlier keeps
 its limits; the batch estimates' own pool; the per-batch limit raised on the page; the OpenRouter key never shown. No
 book, no model, no paid call.
 
@@ -150,7 +150,7 @@ def test_the_page_markup(setup):
     for k in config.EDITABLE:
         fid = 'st-' + k.replace('.', '-')
         assert f'<label for="{fid}">' in page and f'id="{fid}-err"' in page and f'{fid}-err"' in page.split(f'id="{fid}"')[1].split('>')[0]
-    assert PF.CEILING_LINE.replace("'", '&#x27;') in page and 'Reset to Defaults' in page and 'Check Credit Again' in page and 'Default Settings</h2>' in page
+    assert PF.CEILING_LINE.replace("'", '&#x27;') in page and 'Reset to defaults' in page and 'Check credit again' in page and 'Default Settings</h2>' in page
     assert 'None' not in page and 'unknown' not in page and 'settings.json' not in page
     assert 'No setting has been changed on this page yet.' in page
     PF.change(s, 'max_jobs', 6)

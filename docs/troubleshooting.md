@@ -27,8 +27,12 @@ OpenRouter sometimes sends an error inside a normal-looking reply (for example a
 | `refusing before any request: this PDF's N requests could cost up to $X, more than the limit of $50.00 per PDF` | A PDF's requests together, with what previous attempts in the folder spent, pass `BOOK_MAX_USD` (one-request PDFs too) | Run it with the value it names, e.g. `BOOK_MAX_USD=60`; nothing was sent |
 | `figure request K: OpenRouter 429; trying once more in 60 s` | A figure request failed without being charged | Nothing: it is sent once more. If it fails again its figures go to a reviewer ("Alt text for N figures") and the run goes on |
 | `figure request K: cut off at 32,000 output tokens; sending it once more with room for 64,000` | A figure request's answer ran out of room | Nothing: it is sent once more with twice the room, if your limits allow. If that can't be sent or is cut off again, its figures go to a reviewer ("Alt text for N figures") and the run goes on |
-| `the previous attempt was stopped while its figure requests were being sent` | A run was interrupted (Ctrl-C, a crash, the machine asleep) while its figure requests were being sent | Nothing: every cost it had is logged (`earlier_attempts`, and review.md's cost line), and the run starts over after the y/N. Each request that was in flight is logged at its worst case, its charge unknown |
+| `additional request K: …` | The same for an additional request, which asks about what a long book's first request had no room for | Nothing: it is sent once more in the same way. If it fails again, its items are listed for a reviewer and the run goes on |
+| `the previous attempt was stopped while its figure requests were being sent` (or `its additional requests`) | A run was interrupted (Ctrl-C, a crash, the machine asleep) while its figure requests were being sent | Nothing: every cost it had is logged (`earlier_attempts`, and review.md's cost line), and the run starts over after the y/N. Each request that was in flight is logged at its worst case, its charge unknown. To use the answers that had arrived instead of paying again, answer N and run with `REPLY=` and the file it names (`stopped-1.txt`), under a new run name |
 | `refusing: this reply was made with N figure requests, and their answers (reply.txt.passes.json) are not beside it` | A replay (`REPLY=`, `FROM=`) of a run with figure requests, without its answers file | Copy `reply.txt.passes.json` from where the reply came (`FROM=` and `--replay-to` write it); a replay never makes a new request |
+| `refusing verify: saved replies: what the AI was shown has changed (…)` | A replay (`REPLY=`, `FROM=`) of a PDF whose audit now differs from the one the AI answered, in the parts named | If the code was meant to change them, run it with `REPLAY_MODE=compare` to use the answers that still fit. If not, find out why the audit changed. No request was sent |
+| `saved replies: wrong original PDF`, `wrong pipeline input`, `wrong work order`, `missing, extra or switched reply`, `damaged metadata` | A saved reply, or a file beside it, belongs to another PDF or another intake result, or was changed or lost. `REPLAY_MODE=compare` refuses these too | Write the reply again from its run (`FROM=`, `--replay-to`) and use the PDF that run used |
+| `saved replies: use a fresh destination, found …` | The run folder already holds another run's results | Use a new run label |
 | `OpenRouter error <other code>: <message>` | Any other error from OpenRouter or the provider | Read the message; usually run again later |
 
 A failed request that OpenRouter did charge for is logged with its cost and counted in the record and the summary; a rerun with the same label makes a new request.
@@ -41,7 +45,7 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 | Step | Cases (the card's headline) | The tool's own words (in Details) |
 |---|---|---|
 | Starting | the PDF's file can't be found; the app's tools are not set up; the run has already finished; it is waiting for a review; not the same file; a cost limit the run couldn't read | run_api.sh's first lines |
-| Intake | locked with a password; a newer format (PDF 2.0, namespaced tags); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
+| Intake | locked with a password; protected (it opens, but its settings restrict how it may be used); a draft from a review; a newer format (PDF 2.0, namespaced tags); tags that point to a page removed from the PDF (found by the audit); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
 | Estimate | the request couldn't be built; the model can't take this PDF; an error | decide.py's line |
 | AI request | the connection failed before anything was sent; the cost went over the limit after the estimate (nothing sent); not enough credit; no key; the service refused; busy (429); the connection was lost during the call (charge unknown); the answer was cut off (its cost kept); the answer couldn't be read; a new AI request is needed (a free rerun that would have called) | decide.py's line, `run.json` `error` |
 | Review, apply | the review page couldn't be prepared; decisions made for another file; an error while applying, checking or writing the report | the step's log line |
@@ -50,11 +54,20 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 "The text doesn't match the pages" offers no button. A reviewer compares the pages, or whoever looks after the app runs
 the PDF from the terminal with every page recognized again (`FORCE_OCR=1 OCR_LANG=… bash run_api.sh …`, shown in Details).
 
-An encrypted PDF with only an owner password is not caught yet.
+**Protected PDFs.** A PDF can open without a password and still be encrypted, with settings that restrict how it
+may be used, such as copying, changing or printing (an owner password). Encrypted PDFs are not decrypted, so a new run of one stops before anything is sent, and
+the card asks for an unprotected copy from the publisher or the library. The home page lists such a PDF as protected, with
+no **New run**. A run that was already made from one goes on: its review, "Review again" and applying the decisions work
+as before. A free rerun (`FROM=`) of such a book under a new label is a new run, so it stops too: for a tagged
+PDF, `INTAKE=off AUDIT_AGAIN=1` lets it through. An untagged one requires an unprotected copy.
+
+**Draft PDFs.** A draft built with **Build a draft PDF** on the review page is an unchecked result that already holds the
+AI's text. Added as a new PDF, it is listed as a draft from a review, with no **New run**, and the row asks for the original
+PDF. A run of one stops before anything is sent.
 
 A run from the terminal with `INTAKE=off` skips intake, so `audit.py` is the first step to open the PDF. It stops the
 same PDFs with the same words as intake:
-- a PDF locked with a password: exit 3, flagged for a reviewer, printed as `audit: stopped: …`
+- a PDF locked with a password, a protected one, or a draft from a review: exit 3, flagged for a reviewer, printed as `audit: stopped: …`
 - a PDF that can't be opened at all, such as a damaged or cut-short file: exit 1, printed as `audit: failed: …`
 
 Nothing is written for the PDF, and the app shows the same card as at intake. `apply.py` does the same when it is run on

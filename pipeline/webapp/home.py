@@ -3,26 +3,27 @@ with its status, date and AI cost, and a button that opens it. Listing a run nev
 
     index(s)            {'runs': [row …], 'batches': [row …]}, newest first; rows are cached in runs/.app/home-index.json by
                         the run's path and the mtimes of its records (record.json, run.json, workorder.ai.json, review.json,
-                        _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3)
-    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit Name, New Batch's selection and the live "Running or Open")
+                        _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3).
+                        One pass over the runs at a time (#227): a page waits for the one under way, then makes its own
+    start_ahead(s)      at the app's start: the rows several processes work out beside the setup checks (webapp/ahead.py)
+    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit name, New Batch's selection and the live "Active Work")
 
 What is listed: runs/<name>/<label>/ and runs/batches/<label>/<name>/ holding record.json, workorder.ai.json, run.json,
 _intake/intake.json or _intake/languages.json; runs/.app and dot-folders are skipped. A row's status uses one vocabulary (03 §12 L5): Not Ready,
-Pending Evaluation, Ready, Shipped (each with "· N issues noted"), Waiting for Review, Estimating, Estimate Ready,
+Pending Evaluation, Ready, Shipped (each with "· N issues noted"), Ready to Review, Queued, Estimating, Estimate Ready,
 Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is worked out from its glance and release/
 (lib/glance.py with_release), without hashing any PDF: the run page does the full check.
 """
 import os, json, html, hashlib, threading, datetime, urllib.parse
 from lib import dates as D, costs, release as REL
-from . import books as BK, jobs, config, lang as LG
+from . import books as BK, jobs, lang as LG
 
 E = html.escape
 MARKS = ('record.json', 'run.json', 'workorder.ai.json', 'review.json', os.path.join('_intake', 'intake.json'), os.path.join('_intake', 'languages.json'))
 RELEASE = ('checks.json', 'shipped.json', 'cleared.json')
 HELD_MARKS = ('ai_outcome.json', 'ai_override.json', 'language_run.json', 'page_reads_run.json')   # #151: what the hold is read from
-ACT_LINE = 'Jobs the app is running, and review pages still open: select Open to go back to one.'   # #203: under "Running or Open"
+ACT_LINE = 'View ongoing processes and open reviews. Select "Open" to return to an item.'   # #203: under "Active Work"
 HELD_WORDS = 'AI Suggestions Missing'                    # a waiting run held because AI suggestions are missing (#151)
-_lock = threading.Lock()
 
 def _load(p):
     try: return json.load(open(p, encoding='utf-8'))
@@ -33,7 +34,7 @@ def _load(p):
 # page calls it right after the elements it fills, so the drawing happens while the page is read, before the browser can
 # show a frame of it, in every browser. These calls are the only inline scripts the app adds (server.py csp() allows
 # exactly these, by their hashes).
-CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks', 'settings')
+CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks', 'settings', 'theme')
 def call(name):
     """The page's call to one of its scripts' drawing functions (window.Pdfrem.<name>), as an inline script."""
     assert name in CALLS, name
@@ -41,14 +42,14 @@ def call(name):
 
 def first_answer(eid, obj):
     """A panel's first answer, in its page (#93, Patrick's test of the app): the JSON its first request would get, so the
-    panel draws filled on first load, with no "Loading…" (Running or Open, Run Actions and the evaluation strip, This
+    panel draws filled on first load, with no "Loading…" (Active Work, Run Actions and the evaluation strip, This
     Batch). The page's script reads it once; every later update is a request, as before. A JSON data block is never run
     (server.py csp() counts only real scripts); <, > and & are written as \\u escapes, so no text in it can end the block."""
     j = json.dumps(obj, ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     return f'<script type="application/json" id="{E(eid)}">{j}</script>'
 
 def active_jobs(s, nm):
-    """"Running or Open"'s first answer: what GET /api/jobs?active=1 gives a page that has seen no job yet, or None when it
+    """"Active Work"'s first answer: what GET /api/jobs?active=1 gives a page that has seen no job yet, or None when it
     can't be worked out (the page then asks for it)."""
     try:
         from . import runs
@@ -85,12 +86,44 @@ def run_folders(runs):
             elif is_run(R): out.append((f'{a}/{b}', R))
     return out
 
+def _kept(R):
+    """The kept versions' records and PDFs by name, size and time: an older approval of the OCR text is read against them (#227). One string: the key is
+    saved in the list's file, and the batch page looks rows up by it."""
+    V, out = os.path.join(R, 'reviews', 'versions'), []
+    try: ds = sorted(e.path for e in os.scandir(V) if e.is_dir())
+    except OSError: return ''
+    for d in ds:
+        try: out += sorted([os.path.relpath(e.path, V), e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(d) if e.name == 'record.json' or e.name.lower().endswith('.pdf'))
+        except OSError: continue
+    return json.dumps(out) if out else ''
+
+def _sessions(R):
+    """The sessions' records by name, size and time (#227): one that is cut off, put back or taken away changes what an older approval of the OCR text
+    rests on, also when the folder itself doesn't change. One string, as _kept()."""
+    try: return json.dumps(sorted([e.name, e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(os.path.join(R, 'reviews', 'sessions')) if e.name.endswith('.json')))
+    except OSError: return ''
+
 def key_of(R):
-    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE] + \
-           [_mt(os.path.join(R, 'reviews', 'sessions'))]   # #203: a session opened or closed (each save replaces its file, so the folder changes)
+    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE + ('removed.json',)] + \
+           [_mt(os.path.join(R, 'reviews', 'sessions'))] + [_kept(R), _sessions(R)] + \
+           [_mt(os.path.join(R, 'reviews', f)) for f in ('workorder.ai.json', 'basis.json')]   # #203: a session opened or closed; #227: what ocrcover.later() reads
+
+_CODE = None
+def code():
+    """The version of the code that decides a row: the report's (pages.code_version) and the app's own files, by their contents, read once per start. A row saved
+    by another version is worked out again (#227): its files say nothing about what that version made of them."""
+    global _CODE
+    if _CODE is None:
+        from . import pages
+        h, d = hashlib.sha256(pages.code_version().encode()), os.path.dirname(os.path.abspath(__file__))
+        for n in sorted(os.listdir(d)):
+            if n.endswith('.py'):
+                with open(os.path.join(d, n), 'rb') as f: h.update(n.encode() + b'\0' + f.read() + b'\0')
+        _CODE = h.hexdigest()[:16]
+    return _CODE
 
 def session_open(R):
-    """A finished run with a Review Again session left open (#203: Waiting for Review); never raises."""
+    """A finished run with a Review again session left open (#203: Ready to Review); never raises."""
     try:
         from review import sessions as S
         return any(x.get('status') == 'open' for x in S.sessions(R))
@@ -105,8 +138,8 @@ def _status_of_record(R, rec):
     g = rec.get('glance')
     if isinstance(g, dict) and isinstance(g.get('ship'), list):
         try:
-            from lib import glance as G
-            st = G.with_release(g, rec, REL.load(R, rec)).get('status') or {}
+            from lib import glance as G; from review import ocrcover
+            st = G.with_release(g, ocrcover.current(R, rec), REL.load(R, rec)).get('status') or {}      # #227: an older approval opens its own run's results, no other does
             return st.get('name') or REL.NOT_READY, REL.with_issues(st.get('name') or REL.NOT_READY, st.get('issues') or 0)
         except Exception: pass
     return REL.NOT_READY, REL.NOT_READY
@@ -125,6 +158,7 @@ def row_of(s, run, R, rd=None, nm=None):
     rec = rd(os.path.join(R, 'record.json'))
     intake = rd(os.path.join(R, '_intake', 'intake.json')) or {}
     runj = rd(os.path.join(R, 'run.json')) or {}
+    ask = None if rec else LG.asks(R, rd)
     if rec:
         doc = rec.get('document') or {}
         file, sha = doc.get('file') or '', doc.get('sha256')
@@ -139,8 +173,8 @@ def row_of(s, run, R, rd=None, nm=None):
             p = RN.own_pdf(R); sha = RN.own_sha(s, R); file = file or os.path.basename(p)
         when = runj.get('started') or intake.get('written') or ''
         if os.path.isfile(os.path.join(R, 'workorder.ai.json')):
-            name = words = 'Waiting to Start' if os.path.isfile(os.path.join(R, 'review.json')) else HELD_WORDS if held(R) else 'Waiting for Review'   # reviewed: its apply comes next (D3)
-        elif LG.asks(R): name = words = 'Waiting for a Language'                 # D4 (a 'first' one is checked against the jobs in over())
+            name = words = 'Queued' if os.path.isfile(os.path.join(R, 'review.json')) else HELD_WORDS if held(R) else 'Ready to Review'  # reviewed: its apply comes next (D3)
+        elif ask: name = words = 'Waiting for a Language'                        # D4 (a 'first' one is checked against the jobs in over())
         elif intake.get('status') == 'stopped': name, words = 'Stopped', 'Stopped: Needs a Person'
         elif intake.get('status') == 'failed' or runj.get('error') or runj.get('parse_error'): name = words = 'Failed'
         elif isinstance(runj.get('estimate'), dict) and not runj.get('usage'): name = words = 'Estimate Ready'
@@ -149,11 +183,11 @@ def row_of(s, run, R, rd=None, nm=None):
     if not when:
         try: when = datetime.datetime.fromtimestamp(os.path.getmtime(R)).isoformat(timespec='seconds')
         except OSError: when = ''
-    a = costs.actual(R, rec)                                # the record read above: once (#93)
+    a = costs.actual(R, rec, rd=rd, call=False)             # the record read above: once (#93); a reused reply's own call isn't shown here (#227)
     parts = run.split('/')
     pages = ((rec or {}).get('document') or {}).get('pages') or (intake.get('original') or {}).get('pages')
     if not pages and sha: pages = (nm.cache() if nm else (_load(os.path.join(s['jobs'], 'books-cache.json')) or {})).get(sha, {}).get('pages')
-    return {'run': run, 'lang_kind': None if rec else LG.asks(R), 'sha': sha, 'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
+    return {'run': run, 'lang_kind': ask, 'sha': sha, 'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
             'file': BK.shown_file(file) if file else '', 'status': name, 'words': words, 'when': when,
             'cost': a['usd'], 'reused': a['reused'], 'batch': parts[1] if parts[0] == 'batches' else None, 'finished': bool(rec),
             'session_open': bool(rec) and session_open(R),
@@ -168,24 +202,41 @@ def reader():
         return memo[p]
     return rd
 
+def key(R): return [code()] + key_of(R)
+
+_pass = threading.Lock()                                    # one pass over the runs at a time: the next one starts from the list it saved (#227)
+_ahead = None                                               # the rows being worked out since before the start was accepted (webapp/ahead.py)
+def start_ahead(s):
+    """At app.py's start, beside the setup checks: the rows this version hasn't worked out yet, by several processes. Nothing is saved before the first pass."""
+    global _ahead
+    from . import ahead
+    _ahead = ahead.Ahead(s)
+
+def settled():
+    """Waits for a pass that is under way (#227). A page then reads its names and jobs, and its own pass finds what changed meanwhile."""
+    with _pass:
+        if _ahead: _ahead.wait()
+
 def index(s, nm=None):
-    """Every run's row (cached by its records' mtimes), newest first, with the app's jobs laid over them, and the batches.
+    """Every run's row (cached by its records' mtimes and the version of the code that worked it out), newest first, with the app's jobs laid over them, and the batches.
     nm: the request's names snapshot (webapp/names.py), which reads each names file and the job files once."""
+    global _ahead
     from . import names as NM
-    nm = nm or NM.snapshot(s)
     cp = os.path.join(s['jobs'], 'home-index.json')
-    with _lock: cache = _load(cp) or {}
-    rows, fresh, dirty = [], {}, False
-    for run, R in run_folders(s['runs']):
-        k = key_of(R); c = cache.get(run)
-        if c and c.get('key') == k and 'pages' in c['row']: row = c['row']   # a row cached before Q5 has no pages: drawn again
-        else:
-            try: row = row_of(s, run, R, nm=nm)
-            except Exception: continue                      # an unreadable folder is left out, never fails the page
-            dirty = True
-        fresh[run] = {'key': k, 'row': row}; rows.append(dict(row))
-    if dirty or set(fresh) != set(cache):
-        with _lock:
+    with _pass:
+        a, _ahead = _ahead, None
+        more = a.rows() if a else {}
+        nm = nm or NM.snapshot(s)
+        cache = _load(cp) or {}; have = {**cache, **more}
+        rows, fresh = [], {}
+        for run, R in run_folders(s['runs']):
+            k = key(R); c = have.get(run)
+            if c and c.get('key') == k and 'pages' in c['row']: row = c['row']   # a row cached before Q5 has no pages: drawn again
+            else:
+                try: row = row_of(s, run, R, rd=reader(), nm=nm)   # the row's own reader: what it read goes with it
+                except Exception: continue                  # an unreadable folder is left out, never fails the page
+            fresh[run] = {'key': k, 'row': row}; rows.append(dict(row))
+        if fresh != cache:
             tmp = cp + f'.{os.getpid()}.tmp'
             os.makedirs(os.path.dirname(cp), exist_ok=True); json.dump(fresh, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False); os.replace(tmp, cp)
     over(s, rows, nm)
@@ -198,7 +249,7 @@ def index(s, nm=None):
 _warming = threading.Lock()
 def warm(s, wait=False):
     """Bring the home list's cache up to date in the background (U3, Patrick 2026-11-07): after a job ends or a move, so
-    the next click on "Home Page" is served from a ready list. Only rows whose records changed are read again."""
+    the next click on "Home page" is served from a ready list. Only rows whose records changed are read again."""
     def go():
         if not _warming.acquire(blocking=False): return     # one at a time; a later pass catches up
         try: index(s)
@@ -208,47 +259,49 @@ def warm(s, wait=False):
     else: threading.Thread(target=go, daemon=True).start()
 
 ACTIVE_WORDS = {'estimate': 'Estimating', 'spend': 'Running', 'rerun': 'Running', 'replay': 'Running', 'apply': 'Running',
-                'review': 'Waiting for Review', 'pin': 'Running', 'ocr': 'Waiting for Review', 'discard': 'Running', 'batch': 'Running',
+                'review': 'Ready to Review', 'pin': 'Running', 'ocr': 'Ready to Review', 'discard': 'Running', 'batch': 'Running',
                 'ai-retry': 'Running', 'ai-retry-estimate': 'Estimating',                       # #151
                 'ocr-lang': 'Running', 'ocr-lang-estimate': 'Estimating'}                       # #211
 
 def over(s, rows, nm=None):
     """The app's jobs laid over the rows: a run with a job queued or running says so; a job's failure the record cannot
-    show (an estimate that stopped) says Failed. nm: the request's names snapshot (its job list)."""
+    show (an estimate that stopped) says Failed. A queued job's row keeps its place in line too (`place`), when it has one.
+    nm: the request's names snapshot (its job list)."""
     from . import names as NM
-    last = {}
-    for j in (nm or NM.snapshot(s)).jobs(): last[j['run']] = j
+    last = {}; js = (nm or NM.snapshot(s)).jobs(); pos = jobs.places(js)
+    for j in js: last[j['run']] = j
     for r in rows:
         j = last.get(r['run'])
-        if r['status'] == 'Waiting to Start' and not r['finished'] and not (j and j['status'] in jobs.ACTIVE):   # reviewed, not applied
+        if r['status'] == 'Queued' and not r['finished'] and not (j and j['status'] in jobs.ACTIVE):   # reviewed, not applied
             if not (j and j['kind'] == 'review' and j.get('auto_apply') and j.get('then_job') in (None, 'starting')):
                 r['status'], r['words'] = 'Reviewed', ('Reviewed: The Apply Couldn\'t Start' if j and j.get('then_job') == 'refused' else 'Reviewed, Not Applied')
         if not j: continue
         if j['status'] in jobs.ACTIVE:
             past = j['kind'] == 'review' and j['status'] == 'running' and jobs.review_past_finish(jobs.run_dir(j, s['runs']), j.get('started'))   # review 02 M2
             if j['kind'] in jobs.PERSON and not past:
-                r['status'] = r['words'] = ACTIVE_WORDS.get(j['kind'], 'Waiting for Review')
+                r['status'] = r['words'] = ACTIVE_WORDS.get(j['kind'], 'Ready to Review')
             else:
-                r['status'] = r['words'] = 'Running' if past else (ACTIVE_WORDS.get(j['kind'], 'Running') if j['status'] == 'running' else 'Waiting to Start')
+                r['status'] = r['words'] = 'Running' if past else (ACTIVE_WORDS.get(j['kind'], 'Running') if j['status'] == 'running' else 'Queued')
+                if r['status'] == 'Queued': r['place'] = pos.get(j['id']); r['words'] = jobs.queued_words(r['place'])
                 r['active'] = True
-        elif j['status'] == 'needs-spend' and j['kind'] != 'ai-retry': r['status'], r['words'] = 'Estimate Ready', 'Waiting: open it and select "Get a New Estimate"'   # 05 M2
-        elif j['status'] in ('failed', 'interrupted') and not r['finished'] and r['status'] not in ('Stopped', 'Waiting for Review', HELD_WORDS) \
+        elif j['status'] == 'needs-spend' and j['kind'] != 'ai-retry': r['status'], r['words'] = 'Estimate Ready', 'Waiting: open it and select "Get a new estimate"'   # 05 M2
+        elif j['status'] in ('failed', 'interrupted') and not r['finished'] and r['status'] not in ('Stopped', 'Ready to Review', HELD_WORDS) \
                 and not (r['status'] == 'Waiting for a Language' and (r.get('lang_kind') in ('cjk', 'reocr') or LG.stopped_to_ask(j))):   # a later failure shows
             r['status'] = r['words'] = 'Failed' if j['status'] == 'failed' else 'Stopped Before It Finished'
 
-GROUPS = (('not-started', 'Not Started'), ('processing', 'Processing'), ('waiting-review', 'Waiting for Review'), ('in-progress', 'In Progress'), ('done', 'Done'), ('failed', 'Failed'))
+GROUPS = (('not-started', 'Not Started'), ('processing', 'Processing'), ('waiting-review', 'Ready to Review'), ('in-progress', 'In Progress'), ('done', 'Done'), ('failed', 'Failed'))
 GROUP_NAMES = dict(GROUPS)
 
 def group_of(r):
     """A run's status group on the home page (D6, Patrick 2026-11-06): Not Started (an estimate, nothing paid), Processing
-    (a job running or waiting to start), Waiting for Review (#203: its review or OCR review page waits, it is held for missing
-    AI suggestions, or a Review Again session is open), In Progress (waiting for a language, reviewed and not applied,
+    (a job running or queued), Ready to Review (#203: its review or OCR review page waits, it is held for missing
+    AI suggestions, or a Review again session is open), In Progress (waiting for a language, reviewed and not applied,
     stopped, interrupted, Not Ready, Pending Evaluation), Done (Ready or Shipped only), Failed (the last job ended with an
     error). The exact status is shown beside it."""
     st = r.get('status') or ''
-    if r.get('active') or st == 'Waiting to Start': return 'processing'
+    if r.get('active') or st == 'Queued': return 'processing'
     if st == 'Failed': return 'failed'
-    if st in ('Waiting for Review', HELD_WORDS) or (r.get('session_open') and st != 'Cleared'): return 'waiting-review'
+    if st in ('Ready to Review', HELD_WORDS) or (r.get('session_open') and st != 'Cleared'): return 'waiting-review'
     if st in ('Ready', 'Shipped', 'Cleared'): return 'done'
     if st in ('Estimate Ready', 'Not Started'): return 'not-started'
     return 'in-progress'
@@ -259,14 +312,16 @@ def pages_words(n, missing=0):
     return f'{n:,}' + (f' ({missing} PDF{"" if missing == 1 else "s"} not counted)' if missing else '')
 
 def pill(g, words=None):
-    """The group's pill (its name in words: color is never the only signal), and the exact status beside it."""
+    """The group's pill (its name in words: color is never the only signal), and the exact status beside it. A queued run
+    or batch has its own pill with its place in line; the filter still counts it under "Processing"."""
+    if words and words.startswith('Queued'): return f'<span class="hm-pill hm-g-queued">{E(words)}</span>'
     name = GROUP_NAMES[g]
     return f'<span class="hm-pill hm-g-{g}">{E(name)}</span>' + (f' <span class="hm-st">{E(words)}</span>' if words and words != name else '')
 
 def batches(s, rows, nm=None):
     """Every batch folder: its books, state, group, date and cost. nm: the request's names snapshot (its job list too)."""
     from . import names as NM
-    nm = nm or NM.snapshot(s); js = nm.jobs()
+    nm = nm or NM.snapshot(s); js = nm.jobs(); pos = jobs.places(js)
     BB = os.path.join(s['runs'], 'batches')
     try: labels = sorted(e.name for e in os.scandir(BB) if e.is_dir() and not e.name.startswith('.'))
     except OSError: labels = []
@@ -291,7 +346,11 @@ def batches(s, rows, nm=None):
             'done' if gs and all(x == 'done' for x in gs) else \
             'not-started' if not lj and all(x == 'not-started' for x in gs) else 'in-progress'
         n_done = sum(1 for x in gs if x == 'done')
-        state = {'processing': 'Running', 'failed': 'Stopped with a Problem', 'waiting-review': f'{gs.count("waiting-review")} of {len(bs)} Waiting for Review', 'done': f'All {len(bs)} Ready or Shipped',
+        going = [r for r, x in zip(bs, gs) if x == 'processing']            # queued: its own job, or every PDF of it that has one
+        places = [pos.get(lj['id'])] if lj and lj['status'] == 'queued' else \
+            [r.get('place') for r in going] if going and not (lj and lj['status'] in jobs.ACTIVE) and all(r['status'] == 'Queued' for r in going) else None
+        state = {'processing': 'Running' if places is None else jobs.queued_words(min((p for p in places if p), default=None)),
+                 'failed': 'Stopped with a Problem', 'waiting-review': f'{gs.count("waiting-review")} of {len(bs)} Ready to Review','done': f'All {len(bs)} Ready or Shipped',
                  'not-started': 'Estimate Ready' if bs and all(r['status'] == 'Estimate Ready' for r in bs) else 'Not Started',
                  'in-progress': 'Stopped' if bs and all(r['status'] == 'Stopped' for r in bs) else f'{n_done} of {len(bs)} Ready or Shipped'}[g]
         when = meta.get('created') or min((r['when'] for r in bs if r['when']), default='') or ''
@@ -306,7 +365,7 @@ def batches(s, rows, nm=None):
 
 # ------------------------------------------------------------------ the page
 def can_new_run(s, r, trashed):
-    """#203: offer "New Run of This PDF" only when the pop-up can find the PDF: the run's own copy (R17: <run>/source/),
+    """#203: offer "New run of this PDF" only when the pop-up can find the PDF: the run's own copy (R17: <run>/source/),
     or, for a run made before it, its sha256 with that PDF not in the Trash (trashed: TR.pdfs_in_trash). A cheap check
     when the menu is drawn (one folder listing); the pop-up still finds the original by sha256 (newrun.book_of_run)."""
     from review import sessions as S
@@ -317,12 +376,12 @@ def run_href(run): return '/run/' + '/'.join(urllib.parse.quote(x, safe='') for 
 
 def menu(mid, name, items):
     """A row's "⋯" menu (Patrick's test, 2026-11-07, Q4): a real menu button (aria-haspopup, aria-expanded, named "More
-    Actions for <name>"); home.js gives it arrow keys, Esc (focus back on the button), Tab and a click outside to close.
+    actions for <name>"); home.js gives it arrow keys, Esc (focus back on the button), Tab and a click outside to close.
     Each item is a button with its data- attributes (trash.js and home.js act on them)."""
     def attrs(d): return ''.join(f' {k}="{E(str(v))}"' for k, v in d.items())
     return (f'<span class="hm-menu"><button type="button" class="hm-more" aria-haspopup="menu" aria-expanded="false" aria-controls="{mid}" '
-            f'aria-label="More Actions for {E(name)}"><span aria-hidden="true">⋯</span></button>'
-            f'<span class="hm-mlist" role="menu" id="{mid}" aria-label="More Actions for {E(name)}" hidden>' +
+            f'aria-label="More actions for {E(name)}"><span aria-hidden="true">⋯</span></button>'
+            f'<span class="hm-mlist" role="menu" id="{mid}" aria-label="More actions for {E(name)}" hidden>' +
             ''.join(f'<button type="button" role="menuitem" tabindex="-1"{attrs(d)}>{E(w)}</button>' for w, d in items) + '</span></span>')
 
 def book_cell(name, file):
@@ -350,6 +409,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     group = group if group in GROUP_NAMES or group == 'trash' else ''
     in_trash = group == 'trash'
     from . import names as NM
+    settled()                                               # first: what is read below is then as new as the rows
     nm = NM.snapshot(s)                                     # #93: each names file and the job files read once for the page
     bk = BK.listing(s, nm)                                  # first: it reads each PDF's Title, which the rows' names use
     idx = index(s, nm)
@@ -358,12 +418,13 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<title>PDF Accessibility Remediation</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/shared.js"></script><script src="/app/home.js"></script></head>',   # 15: in the head; the calls below draw
          '<body class="pp-page hm-page" data-home="1"><a class="skip" href="#main">Skip to the content</a>',
-         '<header class="top hm-top"><div class="hd-in"><div class="hd-row"><h1>PDF Accessibility Remediation</h1><nav aria-label="Settings">'
-         f'<a class="pp-btn hd-home" href="/settings" title="Settings">{GEAR}<span class="vh">Settings</span></a></nav></div></div></header>'   # #87: Settings
+         '<header class="top hm-top"><div class="hm-top-t"><h1>PDF Accessibility Remediation</h1>'
+         '<p>Preparing PDFs for WCAG 2.1 AA and ADA Title II</p></div><nav aria-label="Settings">'
+         f'<a class="pp-btn hd-home" href="/settings" title="Settings">{GEAR}<span class="vh">Settings</span></a></nav></header>'   # #87: Settings
          '<main id="main" tabindex="-1">']
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     # the PDFs added through the drop zone (samples/ is never listed: P3). Patrick's test, 2026-11-07 (Q1, Q3, Q4): one
-    # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit Name in place.
+    # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit name in place.
     new = [k for k in (added or '').split(',') if k] if added else []
     bk = sorted(bk, key=lambda b: b['key'] not in new)      # the PDFs just added first, in the list's own order otherwise
     B.append('<section class="pp hm-card" aria-labelledby="hm-books-h"><h2 id="hm-books-h">Upload a PDF</h2>'
@@ -392,17 +453,18 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                  '<th scope="col" class="hm-sel">Select</th><th scope="col">PDF</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead><tbody>')
         for i, b in enumerate(bk):
             cid = f'hm-sel-{i}'
-            note = ' <span class="pp-note">Locked with a password: add an unlocked copy.</span>' if b['locked'] else \
+            cant = BK.cant_start(b)
+            note = f' <span class="pp-note">{cant[0]}</span>' if cant else \
                    ' <span class="pp-note">This PDF couldn\'t be read.</span>' if b['unreadable'] else ''
-            act = ('' if b['locked'] else f'<button type="button" data-dialog="/api/form?what=run&amp;book={E(b["key"])}" aria-describedby="{cid}-n">New Run</button> ') + \
-                  menu(f'{cid}-m', b['name'], [('Edit Name', {'data-edit': 'pdf', 'data-key': b['key']}),
+            act = ('' if cant else f'<button type="button" data-dialog="/api/form?what=run&amp;book={E(b["key"])}" aria-describedby="{cid}-n">New run</button> ') + \
+                  menu(f'{cid}-m', b['name'], [('Edit name', {'data-edit': 'pdf', 'data-key': b['key']}),
                                                ('Move to Trash', {'data-trash': 'pdf', 'data-key': b['key']})])
-            sel = '' if b['locked'] else f'<input type="checkbox" name="book" value="{E(b["key"])}" id="{cid}" aria-labelledby="{cid}-n">'
+            sel = '' if cant else f'<input type="checkbox" name="book" value="{E(b["key"])}" id="{cid}" aria-labelledby="{cid}-n">'
             B.append(f'<tr' + (' class="hm-new" data-new="1"' if b['key'] in new else '') + f'><td class="hm-sel">{sel}</td><th scope="row" id="{cid}-n">'
                      f'{book_cell(b["name"], b["file"])}{note}</th>'
                      f'<td>{b["pages"] if b["pages"] is not None else "not counted"}</td><td class="pp-nw">{E(BK.size_words(b["size"]))}</td><td class="hm-acts">{act}</td></tr>')
         B.append('</tbody></table></div>')
-        B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New Batch</button>'
+        B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New batch</button>'
                  '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span>'
                  # shown while a PDF is ticked (home.js), at the row's right end; trash.js moves the ticked ones
                  '<button type="button" id="hm-bulk" class="pp-btn hd-home" data-trash="pdfs" aria-label="Move selected PDFs to Trash" '
@@ -410,7 +472,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     B.append('</form></section>' + call('homeAdded'))
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
     B.append('<section class="pp hm-card" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
-             '><h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
+             '><h2 id="hm-act-h">Active Work</h2><p class="pp-note">' + E(ACT_LINE) + '</p><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
              '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
              + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
     # My Workspace: single runs or batches, searched and filtered by status group
@@ -459,11 +521,11 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
         for r in shown:                                     # Q5 (Patrick's test, 2026-11-07): the pill alone; Pages; no AI Cost (it is on the run page)
             label = r.get('name') or r['run'].split('/')[-1]
             rid = 'hm-r-' + hashlib.sha1(r['run'].encode()).hexdigest()[:10]
-            B.append(f'<tr><th scope="row" id="{rid}"><span class="hm-run">{E(label)}</span>{book_cell(r["book"], r["file"])}</th><td>{pill(r["group"])}</td>'
+            B.append(f'<tr><th scope="row" id="{rid}"><span class="hm-run">{E(label)}</span>{book_cell(r["book"], r["file"])}</th><td>{pill(r["group"], r["words"] if r["status"] == "Queued" else None)}</td>'
                      f'<td>{E(pages_words(r.get("pages")))}</td><td class="pp-nw">{E(D.day(r["when"]) if r["when"] else "date not recorded")}</td>'
                      f'<td class="hm-acts"><a class="pp-btn" href="{E(run_href(r["run"]))}" aria-describedby="{rid}">Open</a> ' +
-                     menu(f'{rid}-m', label, ([('New Run of This PDF', {'data-dialog': '/api/form?what=run&run=' + urllib.parse.quote(r['run'])})] if can_new_run(s, r, trashed) else []) +
-                                             [('Edit Name', {'data-edit': 'run', 'data-run': r['run']}),
+                     menu(f'{rid}-m', label, ([('New run of this PDF', {'data-dialog': '/api/form?what=run&run=' + urllib.parse.quote(r['run'])})] if can_new_run(s, r, trashed) else []) +
+                                             [('Edit name', {'data-edit': 'run', 'data-run': r['run']}),
                                               ('Move to Trash', {'data-trash': 'run', 'data-run': r['run']})]) +
                      '</td></tr>')
         B.append('</tbody></table></div>')
@@ -477,12 +539,12 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                      f'<td class="hm-acts">' + (f'<button type="button" data-dialog="/api/form?what=batch&amp;saved={E(urllib.parse.quote(b["label"], safe=""))}" '   # T4: a saved
                        f'aria-describedby="{bid}">Open</button> ' if b.get('saved') else   #   batch opens its pop-up
                        f'<a class="pp-btn" href="/batch/{E(urllib.parse.quote(b["label"], safe=""))}/" aria-describedby="{bid}">Open</a> ') +
-                     menu(f'{bid}-m', b['name'], [('Edit Name', {'data-edit': 'batch', 'data-label': b['label']}), ('Move to Trash', {'data-trash': 'batch', 'data-label': b['label']})]) +
+                     menu(f'{bid}-m', b['name'], [('Edit name', {'data-edit': 'batch', 'data-label': b['label']}), ('Move to Trash', {'data-trash': 'batch', 'data-label': b['label']})]) +
                      '</td></tr>')
         B.append('</tbody></table></div>')
     if len(items) > lim:
         more = qs(view=view if view != 'runs' else None, q=q, group=group, n=n + 25 if view != 'batches' else n, bn=bn + 25 if view == 'batches' else bn)
-        B.append(f'<p><a class="pp-btn" href="{E(more)}#hm-more" id="hm-more">Show More {"from the Trash" if in_trash else "Runs" if view == "runs" else "Batches"}</a></p>')
+        B.append(f'<p><a class="pp-btn" href="{E(more)}#hm-more" id="hm-more">Show more {"from the Trash" if in_trash else "runs" if view == "runs" else "batches"}</a></p>')
     B.append('</section></main>' + (first_answer('hm-open', opened) if opened else '') + call('home') +
              '<script src="/app/trash.js" defer></script></body></html>')   # trash.js draws nothing until it is used
     return '\n'.join(B)
@@ -504,32 +566,35 @@ def trash_table(items):
     B.append('</tbody></table></div>')
     return ''.join(B)
 
-def title_row(h1, extra='', first='', bar=True):
-    """A page's name with "Home Page" right beside it, on the same line (R4, Patrick's test 2026-11-07); `first`: the PDF
-    list's button, before "Home Page" (S3, S4); bar=False: no buttons on this line (a batch PDF's page has them on its
-    batch line, S3). The bar is the app bar's own nav, so with_appbar adds none. h1: the heading's escaped text."""
-    return f'<div class="pp-hd-top"><h1>{h1}</h1>' + (appbar(extra=extra, first=first) if bar else '') + '</div>'
+def page_top(h1, facts=None, extra='', rest='', facts_id='', end=''):
+    """The top of every page but the home page and the Review Page (Patrick, 2026-12-22: no bar across the page): "Home
+    page" and right below it the page's other button (`extra`: the way back to the run, the PDF list's button), the page's
+    name beside them, and its facts under the name. The buttons are the app bar's own nav, so with_appbar adds none.
+    h1, facts (a <dl>'s contents, or None: no facts), rest (lines under the facts) and end (a button at the right end of the
+    name's row, over the cards' right edge: the Settings page's "Dark mode"): escaped HTML."""
+    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{appbar(extra=extra)}<h1>{h1}</h1>{end}</div>'
+            + (f'<dl class="hd-facts"{f" id={chr(34)}{facts_id}{chr(34)}" if facts_id else ""}>{facts}</dl>' if facts is not None else '') + rest + '</div></header>')
 
-HOME_IN_BAR = 'data-appbar="bar"'      # on the bar of a page whose own bar holds "Home Page" (server.py with_appbar)
+HOME_IN_BAR = 'data-appbar="bar"'      # on the bar of a page whose own bar holds "Home page" (server.py with_appbar)
 
 HOUSE = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
          '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
          '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>')
 def home_btn(id_=''):
-    """#223 B3: "Home Page" as an outlined house button (34 px square), its name spoken and shown on hover; the same in
+    """#223 B3: "Home page" as an outlined house button (34 px square), its name spoken and shown on hover; the same in
     every place the app draws it (panel.js and review/page.html draw the same markup)."""
-    return (f'<a class="pp-btn hd-home" href="/" title="Home Page"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>'
-            f'{HOUSE}<span class="vh">Home Page</span></a>')
+    return (f'<a class="pp-btn hd-home" href="/" title="Home page"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>'
+            f'{HOUSE}<span class="vh">Home page</span></a>')
 
 RUNPAGE = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
            '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
            '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
            '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')
 def run_btn(base):
-    """"Back to the Run Page" as an outlined page button, the house's size, its name spoken and shown on hover: beside the
+    """"Back to the run page" as an outlined page button, the house's size, its name spoken and shown on hover: beside the
     house on the evaluation page and review.md's page. `base`: the run's address."""
-    return (f'<a class="pp-btn hd-home hd-run" href="{E(base)}" title="Back to the Run Page">'
-            f'{RUNPAGE}<span class="vh">Back to the Run Page</span></a>')
+    return (f'<a class="pp-btn hd-home hd-run" href="{E(base)}" title="Back to the run page">'
+            f'{RUNPAGE}<span class="vh">Back to the run page</span></a>')
 
 GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
         'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 '
@@ -537,13 +602,25 @@ GEAR = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="cur
         '1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 '
         '1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 '
         '1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>')   # the home page's "Settings"
+SUN = ('<svg class="st-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+       'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>')
+MOON = ('<svg class="st-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        'aria-hidden="true" focusable="false"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.8 6.8 0 0 0 9.7 9.7z"/></svg>')
+def theme_btn(theme):
+    """The Settings page's "Dark mode" switch, at the right end of its title's row (Patrick, 2026-12-24: moved from the home
+    page; the only one, and it sets every page). `theme`: the saved choice, or None (the computer's own setting, which only
+    the browser knows: settings.js theme(), called right after the button, sets the switch from it before the first frame)."""
+    on = theme == 'dark'
+    return (f'<button type="button" class="pp-btn hd-home st-theme" id="st-theme" role="switch" aria-checked="{"true" if on else "false"}" '
+            f'title="Switch to {"light" if on else "dark"} mode">{SUN}{MOON}<span class="vh">Dark mode</span></button>' + call('theme'))
+
 TRASH = ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
          'aria-hidden="true" focusable="false"><path d="M4 6.5h16"/><path d="M9 6.5V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'
          '<path d="M6 6.5l.8 13a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1l.8-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>')   # the PDF list's "Move selected PDFs to Trash"
 LIST = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
-        '<path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')   # "Show/Hide the PDF List" (batches.py)
+        '<path d="M4 6.5h16M4 12h16M4 17.5h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')   # "Show/Hide the PDF list" (batches.py)
 
-def appbar(current=False, extra='', first=''):
-    """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home Page"
-    as a button (P5; a house from #223), and on run and batch pages the book list's own button beside it (`extra`)."""
-    return ('<nav class="pp-appbar" aria-label="App">' + first + home_btn() + extra + '</nav>')
+def appbar(extra=''):
+    """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home page"
+    as a button (P5; a house from #223), and after it the page's other button (`extra`), as the batch page's PDF list."""
+    return ('<nav class="pp-appbar" aria-label="App">' + home_btn() + extra + '</nav>')

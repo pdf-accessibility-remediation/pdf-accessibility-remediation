@@ -32,7 +32,11 @@ reviewer gives one; for a hand edit the --note is the reason.
 import sys, os, json, argparse, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from review import core, sessions, server  # noqa: E402
+
+RECORD_UNREADABLE = ("This book's run record can't be read now: it is missing or damaged. Nothing was changed. Whoever looks after the app "
+                     'can restore it; then run the same step again.')
 
 def finished(R, a):
     """A finished run: --pin, --sessions, --reopen, --apply."""
@@ -43,14 +47,17 @@ def finished(R, a):
         sys.exit(f'{R} is a finished run: to review it again, python3 review_workorder.py {os.path.relpath(R)} --reopen')
     try:
         if a.pin:
-            print(f'{R}: {S.pin(R, a.pdf)}'); return
+            with S.Lock(R, 'pin'):                               # here, not in S.pin(): --reopen and --apply pin while they hold it
+                print(f'{R}: {S.pin(R, a.pdf)}')
+            return
         if a.replay_to:
             reply, cmd = S.replay_to(R, a.replay_to)
             print(f'written: {os.path.abspath(a.replay_to)}/_intake/ (if this run had one), {reply} and its .meta.json\n'
                   f'a new run of the book on today\'s code (not a review of {R}): from pipeline/, run\n  {cmd}'); return
         if a.sessions:
             ss = S.sessions(R); cur = S.current_id(rec)
-            if not ss: print('no review sessions' + (f' kept (reviewed before sessions were kept: --reopen records it as session 1)' if (rec.get('review') or {}).get('workorder') else ' (never reviewed)'))
+            if not ss and not S.never_had_sessions(R, rec): print('no review sessions: the records of the earlier sessions are missing, so --reopen is refused (restore them from a backup)')
+            elif not ss: print('no review sessions' + (f' kept (reviewed before sessions were kept: --reopen records it as session 1)' if (rec.get('review') or {}).get('workorder') else ' (never reviewed)'))
             for x in ss:
                 r = S.summary_row(x)
                 if x.get('status') == 'open': r.update(S.name_notes(core.load(S.P(R)['draft']), x['id']))   # as last saved
@@ -68,14 +75,32 @@ def finished(R, a):
             print(f'discarded: {", ".join(S.label(i) for i in ids)} (kept in reviews/sessions/ as abandoned); the current result '
                   f'({S.label(S.current_id(rec))}) is unchanged'); return
         if not (a.reopen or a.apply): sys.exit('a finished run: give --reopen, --apply, --sessions, --pin, --replay-to or --discard-open')
+        why = S.history_blocked(R, rec)                     # 81a L2: before any promotion is completed, any pin or any lock: nothing written
+        if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
         with S.Lock(R, 'reopen' if a.reopen else 'apply'):
-            if os.path.exists(S.P(R)['promoting']): print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json'))
+            try: rec_ = core.load(os.path.join(R, 'record.json'))      # 85a N1: asked again under the lock, so a record cut between the
+            except (OSError, ValueError): rec_ = None                   #   first check and the lock still refuses before anything is written;
+            if not isinstance(rec_, dict):                              #   133r L1: the run's own record gone or unreadable is refused too
+                raise S.Refused(RECORD_UNREADABLE + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
+            rec = rec_
+            why = S.history_blocked(R, rec)
+            if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
+            saved = False
+            if os.path.exists(S.P(R)['promoting']):
+                print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json')); saved = True
+            if a.reopen: S.not_cleared(R); S.may_reopen(R, rec, a.src, a.discard_open)       # 75b section 4a: refused before the pin writes anything
             if S.basis(R) is None or not os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')):
                 print('this run has no reviews/basis.json yet: pinning it first (free re-audit)'); print(S.pin(R, a.pdf))
             if a.apply:
-                fin = [x for x in S.sessions(R) if x.get('status') == 'finished']
+                done = [x for x in S.sessions(R) if x.get('status') == 'finished']
+                fin = S.newer(R, rec)['finished']               # #227: the app's rule: an older review never replaces a newer result
+                if not fin and saved:                           # 85a N2: the interrupted save was the work, and it is done
+                    print(f'saved: {S.label(S.current_id(rec))} is the current result in {R}; nothing else waits to be applied'); return
+                if not fin and done:
+                    print(f'nothing to apply: a newer result is already in place ({S.label(S.current_id(rec))}). To use '
+                          f'{S.label(done[-1]["id"])} again, open a review from it: --reopen --from {done[-1]["id"]}'); return
                 if not fin: sys.exit('no finished session waiting to be applied (see --sessions)')
-                return apply_now(R, fin[-1], a)
+                return apply_now(R, fin, a)
             s = S.open_session(R, rec, a.src, a.pdf, a.discard_open)
             if s.get('not_carried'):
                 print(f'  {len(s["not_carried"])} earlier choices not carried (the decision is not the same): ' + ', '.join(x['id'] for x in s['not_carried'][:8]))
@@ -114,19 +139,19 @@ def main():
                     'when no name was saved (the app\'s Settings page, #87)')
     ap.add_argument('--reviewer', help='without --serve: record a review of a hand-edited workorder.json')
     ap.add_argument('--override', metavar='NAME', help='a run held because AI suggestions are missing (#151): review it without them, '
-                    'recorded under this name ("Review Without the Missing Suggestions")')
+                    'recorded under this name ("Review without the missing suggestions")')
     ap.add_argument('--note'); ap.add_argument('--date', default=datetime.date.today().isoformat())
     ap.add_argument('--reopen', action='store_true', help='a finished run: review it again, with the earlier choices preloaded')
     ap.add_argument('--from', dest='src', help='with --reopen: the session to start from (001, 002, …), or ai for the AI\'s decisions')
     ap.add_argument('--no-apply', action='store_true', help='with --reopen: stop after Finish (re-apply later with --apply)')
     ap.add_argument('--discard-open', action='store_true', help='with --reopen --from: mark an open session abandoned (it is kept); '
                     'on its own: only that, no new session')
-    ap.add_argument('--apply', action='store_true', help='re-apply the latest finished session')
+    ap.add_argument('--apply', action='store_true', help='apply the latest finished session, when no newer result is in place')
     ap.add_argument('--sessions', action='store_true', help='list the review sessions of a run')
     ap.add_argument('--pin', action='store_true', help='keep a finished run\'s digest after checking its fingerprint (free re-audit)')
     ap.add_argument('--replay-to', metavar='DIR', help='a run that can no longer be reviewed: prepare a new run of the book in DIR '
                     'from its intake and saved reply (no AI request), and print the command')
-    ap.add_argument('--remove-older-pdfs', nargs='*', metavar='SESSION', help='"Clean Up Space" for a finished run: alone, list the '
+    ap.add_argument('--remove-older-pdfs', nargs='*', metavar='SESSION', help='"Clean up space" for a finished run: alone, list the '
                     'previous versions whose PDF may be removed (never the current, the AI\'s own, an evaluated or a shipped one); with '
                     'session numbers (e.g. 3 5) and --yes --by NAME, delete those PDFs only (review/prune.py)')
     ap.add_argument('--yes', action='store_true', help='with --remove-older-pdfs SESSION…: delete, not only list')
@@ -142,7 +167,7 @@ def main():
         except ValueError as e: sys.exit(f'--return-to: {e}')
     R = os.path.abspath(a.run_dir)
     ai_path = os.path.join(R, 'workorder.ai.json')
-    if a.remove_older_pdfs is not None:                  # "Clean Up Space": a list, or the chosen sessions (deleted with --yes)
+    if a.remove_older_pdfs is not None:                  # "Clean up space": a list, or the chosen sessions (deleted with --yes)
         if not os.path.exists(os.path.join(R, 'record.json')): sys.exit(f'{R} is not a finished run (no record.json)')
         from review import prune
         items = prune.plan(R)
@@ -167,7 +192,7 @@ def main():
     if a.reopen or a.apply or a.sessions or a.pin or a.replay_to: sys.exit(f'{R} is not a finished run (no record.json)')
     if not os.path.exists(ai_path): sys.exit(f'{R} is not waiting for a review: run run_api.sh with REVIEW=1 first (no workorder.ai.json)')
     ai = core.load(ai_path)
-    rerun = (f'from the app, "Finish Review" applies it by itself (the run page: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")} "{R}")\n'
+    rerun = (f'from the app, "Finish review" applies it by itself (the run page: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")} "{R}")\n'
              f'  or in the terminal: bash run_api.sh <original.pdf> <name> {os.path.basename(R)}   (the same command as before, without REVIEW=1)')
 
     if a.prepare:

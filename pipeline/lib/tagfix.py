@@ -25,6 +25,7 @@ same_drawing(a, b, n)  page n draws exactly the same in both files: the operator
 Pure pikepdf: no Java, no OCR."""
 import re, hashlib, collections
 import pikepdf
+from lib import pikeloops  # noqa: F401  (apply.py, audit.py, verify.py and intake.py get it through this file)
 
 RESTORE_KEYS = ('/ActualText',)            # #127: ActualText only (/Alt, /E, /Lang: not measured, off this branch)
 SHOW = {'Tj', 'TJ'}
@@ -142,6 +143,129 @@ def form_has_mcids(x, res=None, data=None):
         try: data = x.read_bytes()
         except Exception: return False
     return b'/MCID' in data or (names_props(data) and bool(form_mcids(x, res, data)))
+
+
+# The forms a file draws, and why a tag's run inside one can't move to another tag (#166; shared with audit.py from #227).
+DO_RX = re.compile(rb'/([^\s/\[\]<>(){}%]+)\s+Do\b')
+WHY_SHARED = 'the text is drawn inside a form used in more than one place'
+WHY_NO_ENTRY = 'the form has no tag entry'
+
+
+def inherited(page, key):
+    """A page's own value for key, or the one it takes from the page tree."""
+    n = page.obj
+    for _ in range(50):
+        if n is None: return None
+        if key in n: return n[key]
+        n = n.get('/Parent')
+    return None
+
+
+def xforms(res):
+    return {str(k): v for k, v in ((res or {}).get('/XObject') or {}).items() if isinstance(v, pikepdf.Stream) and str(v.get('/Subtype')) == '/Form'}
+
+
+def form_draws(pages, read):
+    """How many times each form XObject is drawn in the whole document, from a page or from another form (any depth), by
+    object number. read(form): its bytes."""
+    n = collections.Counter()
+    def walk(raw, res, depth):
+        xs = xforms(res)
+        for nm in DO_RX.findall(raw):
+            x = xs.get('/' + nm.decode('latin-1'))
+            if x is None: continue
+            n[x.objgen] += 1
+            if depth < 4: walk(read(x), x.get('/Resources') or res, depth + 1)
+    for pg in pages:
+        c = pg.obj.get('/Contents')
+        try: raw = b'' if c is None else b'\n'.join(x.read_bytes() for x in (c if isinstance(c, pikepdf.Array) else [c]))
+        except Exception: raw = b''
+        walk(raw, inherited(pg, '/Resources') or {}, 0)
+    return n
+
+
+def form_run_why(form, entry, draws):
+    """Why the form's index entry can't follow a run that moves, or None. entry(form): its ParentTree array, or None; draws(): form_draws."""
+    if '/StructParents' not in form or entry(form) is None: return WHY_NO_ENTRY
+    return WHY_SHARED if draws().get(form.objgen, 0) > 1 else None
+
+
+# A form drawn in several places that claims a place in the tag-tree index and holds nothing tagged (172r item 10): a cover
+# motif or an ornament. veraPDF's 7.20-2 fails it for the claim alone, so the claim can go; whatever isn't proven keeps it.
+def _untagged(x, depth=0):
+    """True only when neither the form nor any form it draws gives an MCID: a stream or a name that can't be read, or a form
+    that takes its resources from whatever draws it, proves nothing."""
+    try: data = x.read_bytes(); ops = list(pikepdf.parse_content_stream(x, 'BDC Do'))
+    except Exception: return False
+    if b'/MCID' in data or depth > FORM_DEPTH: return False
+    res = x.get('/Resources')
+    for i in ops:
+        a = i.operands
+        if str(i.operator) == 'BDC':
+            p = bdc_props(a, res)
+            if p is None or '/MCID' in p: return False
+        else:
+            o = ((res or {}).get('/XObject') or {}).get(a[0]) if len(a) else None
+            if not isinstance(o, pikepdf.Stream): return False
+            if str(o.get('/Subtype')) == '/Form' and not _untagged(o, depth + 1): return False
+    return True
+
+
+def _drawn_where(pages):
+    """{form objgen: [the page of each time it is drawn]}, from the parsed content of every page and of the forms inside forms
+    (form_draws searches the bytes, which can find a name inside a text string)."""
+    out = collections.defaultdict(list)
+    def walk(owner, res, n, depth):
+        try: names = [str(i.operands[0]) for i in pikepdf.parse_content_stream(owner, 'Do') if len(i.operands)]
+        except Exception: return
+        xs = xforms(res) if names else {}
+        for nm in names:
+            x = xs.get(nm)
+            if x is None: continue
+            out[x.objgen].append(n)
+            if depth < 4: walk(x, x.get('/Resources') or res, n, depth + 1)
+    for n, pg in enumerate(pages, 1): walk(pg, inherited(pg, '/Resources') or {}, n, 0)
+    return out
+
+
+def idle_form_keys(pdf, pages):
+    """[(form, [the page of each time it is drawn])]: the forms whose /StructParents can go, each proven to be drawn more than
+    once, to hold nothing tagged (_untagged), to have an index entry that is empty or missing, to share its key with no other
+    object, and to be named by no tag."""
+    st = pdf.Root.get('/StructTreeRoot')
+    if st is None: return []
+    forms, uses, entries = [], collections.Counter(), collections.defaultdict(list)
+    def use(o):
+        for k in ('/StructParents', '/StructParent'):
+            if isinstance(o.get(k), int): uses[int(o[k])] += 1
+    for o in pdf.objects:
+        if not isinstance(o, (pikepdf.Stream, pikepdf.Dictionary)): continue
+        use(o)
+        if isinstance(o, pikepdf.Stream) and str(o.get('/Subtype')) == '/Form' and isinstance(o.get('/StructParents'), int): forms.append(o)
+    if not forms: return []
+    for pg in pages:                                           # an annotation written inside its page is no object of its own
+        for a in pg.obj.get('/Annots') or []:
+            if isinstance(a, pikepdf.Dictionary) and not a.is_indirect: use(a)
+    nodes = [st.ParentTree] if '/ParentTree' in st else []
+    while nodes:
+        n = nodes.pop(); a = n.get('/Nums') or []
+        for j in range(0, len(a) - 1, 2): entries[int(a[j])].append(a[j + 1])
+        nodes += list(n.get('/Kids') or [])
+    empty = lambda v: v is None or (isinstance(v, pikepdf.Array) and all(x is None for x in v))
+    forms = [f for f in forms if uses[int(f.StructParents)] == 1 and all(map(empty, entries.get(int(f.StructParents), []))) and _untagged(f)]
+    if not forms: return []
+    named, seen, stack = set(), set(), [st]
+    while stack:
+        n = stack.pop()
+        if n.is_indirect:
+            if n.objgen in seen: continue
+            seen.add(n.objgen)
+        for k, v in n.items():                                 # one read of the keys: a get() per key took 25 s on a scanned book's 350,000 kids
+            if k == '/K': stack += [x for x in (v if isinstance(v, pikepdf.Array) else [v]) if isinstance(x, pikepdf.Dictionary)]
+            elif k in ('/Stm', '/StmOwn', '/Obj') and isinstance(v, (pikepdf.Stream, pikepdf.Dictionary)): named.add(v.objgen)
+    forms = [f for f in forms if f.objgen not in named]
+    drawn = _drawn_where(pages) if forms else {}
+    return [(f, drawn[f.objgen]) for f in forms if len(drawn.get(f.objgen, ())) > 1]
 
 
 def _spans(ops, res, empty=None):

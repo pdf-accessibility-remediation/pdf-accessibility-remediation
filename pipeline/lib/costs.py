@@ -7,10 +7,10 @@ page, the run page, the batch page) and, later, for run_api.sh and batch_api.sh.
     batch_spent(B)                              → every book folder of a batch plus its PDFs moved to the Trash: the one definition of "spent"
     bound(x, limit)                             → a dollar cap for the step: the worst case rounded up to the cent, never above
                                                   the limit (02 M2)
-    allowance(kind, forms)                      → a request's normal max tokens (decide.py; every kind has one line here)
+    allowance(kind, forms, rows)                → a request's normal max tokens (decide.py; every kind has one line here)
     cost_words(a), after_line(R)                → "AI Cost: …" after a run, one wording for the pages and the terminal
     estimate(R, 'handedit_check')               → the AI's check of a hand edit (#100): handedit_check.py's estimate file, in the same shape
-    estimate(R, 'ocr_lang')                     → "Suggest Language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
+    estimate(R, 'ocr_lang')                     → "Suggest language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
 
 The estimate reads the run.json decide.py --dry-run wrote. Two shapes are read: main's (one request: worst_case_total_usd)
 and #63's (alt text past 100 images: estimate.passes, book_cap_usd, spent_before_usd, input_margin). `kind` names the paid
@@ -43,15 +43,17 @@ LIMIT_CEILINGS = {k: v * 10 for k, v in DEFAULT_LIMITS.items()}
 DEFAULT_LANGUAGE_USD = DEFAULT_LIMITS['language_usd']   # an alias for older readers; DEFAULT_LIMITS['language_usd'] is the one to read
 OFFLINE = 'ASSUMED'                                      # decide.py's price_source when OpenRouter could not be reached
 
-def allowance(kind, forms=0):
+def allowance(kind, forms=0, rows=0):
     """A request's normal max tokens. The cap only checks it: it is never lowered to fit (the run stops before spending).
-    The work order has room for the reasoning and a reading per OCR word form (Buddhist used ~37 each)."""
-    if kind == 'workorder': return max(48000, 16000 + 45 * forms)
+    The work order has room for the reasoning and a reading per OCR word form (Buddhist used ~37 each), and for each row past the numbers one
+    request showed before (#227, lib/digestfit.py): a decision took about 59 tokens for a heading and 55 for a list, reasoning included (155 paid answers)."""
+    if kind == 'workorder': return max(48000, 16000 + 45 * forms) + 60 * rows
     if kind == 'figure': return 32000
+    if kind == 'additional': return max(32000, 16000 + forms * rows)      # forms items of rows tokens each (lib/morepasses.py)
     if kind == 'language':                                # name_languages.py (#118; raised in round 17, Patrick's decision)
         # 58 of 1,040 replies in round 15's experiment hit 300 + 100 x forms. Finished replies: a fixed overhead up to
         # 489 tokens on 1-2 forms, at most 140 a form from 7 forms; the whole-book v1 test, 84 a form at 150 forms. So:
-        # 800, plus 200 a form for the first 20 forms and 130 for each further one; every finished reply of the
+        # 800, plus 200 a form for the first 20 forms and 130 for each additional one; every finished reply of the
         # experiment sits under 56% of it. Output is billed as used: this only raises the worst-case estimate.
         return 800 + 200 * min(forms, 20) + 130 * max(0, forms - 20)
     raise ValueError(f'unknown kind: {kind}')
@@ -139,10 +141,97 @@ def fit_optional(spent, wo_total, steps, per_book):
             continue
         could = spent + wo_total + sum(float(x['worst_case_usd']) for x in kept.values()) + w
         out.append({'kind': kind, 'worst_case_usd': round(w, 4), 'could_usd': round(could, 4), 'limit_usd': per_book,
-                    'words': f'{OPTIONAL_WORDS[kind][0]} left out of this run: with them, this PDF could cost up to ${up(could):.2f}, more '
+                    'words': f'{OPTIONAL_WORDS[kind][0]} left out of this run: with {OPTIONAL_WORDS[kind][2]}, this PDF could cost up to ${up(could):.2f}, more '
                              f'than the limit of ${per_book:.2f} per PDF. The PDF is processed without {OPTIONAL_WORDS[kind][1]}. '
                              f'To include {OPTIONAL_WORDS[kind][2]}, raise the limit per PDF on the Settings page.'})
     return kept, out
+
+# each optional step's own limit: its key in DEFAULT_LIMITS, its name on the Settings page (webapp/prefs.py), its name in the terminal
+STEP_LIMIT = {'page_reads': ('page_reads_usd', 'AI Reading of Scanned Pages', 'PAGE_READS_MAX_USD'),
+              'language': ('language_usd', 'Language Suggestions', 'LANGUAGE_MAX_USD')}
+
+def raise_to(x):
+    """The amount to raise a limit to so that x fits: whole dollars, never under x ($36.00 → 36, $36.20 → 37)."""
+    return math.ceil(x)
+
+def _worst(R, steps=None):
+    """({kind: estimate}, {kind: its worst case}) of the optional steps with something to send, refused ones too. steps: only these."""
+    es = {}
+    for kind, name, n in OPTIONAL:
+        e = _load(os.path.join(R, name))
+        if (steps is None or kind in steps) and isinstance(e, dict) and isinstance(e.get('worst_case_usd'), (int, float)) and e.get(n): es[kind] = e
+    listed = _load(os.path.join(R, '_audit', 'page_reads.json'))
+    if isinstance(listed, dict) and not listed.get('pages') and ((es.get('page_reads') or {}).get('refused') or {}).get('why') == 'cap':
+        es.pop('page_reads')                               # run_api.sh keeps a refused estimate though no page is listed any more
+    # the refusal keeps the exact worst case: the estimate's own is rounded, and could name an amount a hair too low
+    return es, {k: float((e.get('refused') or {}).get('worst_usd') or e['worst_case_usd']) for k, e in es.items()}
+
+def _whole(kind, base, worst, limits=None):
+    """What the whole PDF could cost with this step: base (spent and the work order), the step and the other one, so a limit raised
+    to it leaves neither out. limits (the app, where Settings has a highest limit): the other step counts only when it can be
+    included itself, and when both together pass the highest limit, the amount is this step's alone (240r F1)."""
+    alone, others = base + worst[kind], {k: w for k, w in worst.items() if k != kind}
+    if limits:
+        top = LIMIT_CEILINGS['per_book_usd']
+        others = {k: w for k, w in others.items() if raise_to(w) <= LIMIT_CEILINGS[STEP_LIMIT[k][0]]}
+        # the page readings are fitted first: within their own limit already, they would take the room the language step's own amount
+        # makes, or the limit set now when that is higher (240r F9)
+        room = max(raise_to(round(alone, 6)), limits['per_book_usd'])
+        first = kind == 'language' and 'page_reads' in others and worst['page_reads'] <= limits['page_reads_usd'] and base + worst['page_reads'] <= room
+        if raise_to(round(alone + sum(others.values()), 6)) > top and not first: others = {}
+    return round(alone + sum(others.values()), 6)
+
+def over_own_limit(R, spent, wo_total, per_book, limits=None, steps=None):
+    """The optional steps left out because they cost more than their own limit, said before payment (240): [{kind, why: 'cap',
+    worst_case_usd, limit_usd, could_usd, words, terminal}]. Words only: nothing here is counted, bound or in the fingerprint,
+    and it is never part of fit_optional's return, which decide.py marks as left out for the PDF's limit. limits: today's
+    (the app's Settings), so the words fit a limit changed since the estimate; None: the limit the estimate was made with
+    (the terminal). per_book None: no limit per PDF. could_usd: _whole's. steps: the kinds this run has (None: both)."""
+    (es, worst), out = _worst(R, steps), []
+    for kind, e in es.items():
+        if (e.get('refused') or {}).get('why') != 'cap': continue
+        key, setting, var = STEP_LIMIT[kind]
+        was, could = e.get('cap_usd'), _whole(kind, spent + wo_total, worst, limits)
+        lim = limits[key] if limits else was if was is not None else DEFAULT_LIMITS[key]
+        w, them = worst[kind], kind == 'language'
+        it, its = ('they', 'their') if them else ('it', 'its')
+        over, over_pdf = w > lim, per_book is not None and could > per_book
+        why = (f'{it} could cost up to ${up(w):.2f}, more than {its} limit of ${lim:.2f}.' if over else
+               f'with {"them" if them else it}, this PDF could cost up to ${up(could):.2f}, more than the limit of ${per_book:.2f} per PDF.' if over_pdf else
+               f'{it} could cost up to ${up(w):.2f}, more than {its} limit when the estimate was made' + (f' (${was:.2f}).' if was is not None else '.'))
+        said = f'{OPTIONAL_WORDS[kind][0]} left out of this run: {why} The PDF is processed without {"them" if them else it}'
+        own = (setting, raise_to(w), LIMIT_CEILINGS[key], var)
+        need = [own] * over + [('Per PDF', raise_to(could), LIMIT_CEILINGS['per_book_usd'], 'BOOK_MAX_USD')] * over_pdf
+        to = f'To include {"them" if them else it}, '
+        top = next((x for x in need if x[1] > x[2]), None)     # the Settings page accepts no more
+        advice = (f'The most the Settings page accepts for "{top[0]}" is ${top[2]:.0f}, so {it} can\'t be included.' if top else
+                  to + 'raise ' + ' and '.join(f'"{x[0]}" to at least ${x[1]}' for x in need) + ' on the Settings page, then get a new estimate.' if need else
+                  to + 'get a new estimate.')
+        out.append({'kind': kind, 'why': 'cap', 'worst_case_usd': round(w, 4), 'limit_usd': lim, 'could_usd': round(could, 4),
+                    'words': f'{said}, and {it} can\'t be added to this run later. {advice}',
+                    'terminal': f'{said}. {to}raise the limit{"s" if len(need) > 1 else ""} for this run: ' + ' '.join(f'{x[3]}={x[1]}' for x in need or [own])})
+    return out
+
+def step_on(kind, env=None):
+    """Whether an optional step can still send something in this run: run_api.sh and batch_api.sh export PAGE_READS and LANG_TAGS
+    (LANG_REPLY: saved language decisions, no request). An estimate that was refused stays in the folder when its step is
+    turned off, and says nothing then."""
+    env = os.environ if env is None else env
+    if kind == 'language' and env.get('LANG_REPLY'): return False
+    return (env.get({'page_reads': 'PAGE_READS', 'language': 'LANG_TAGS'}[kind]) or '') not in ('off', '0', 'no')
+
+def left_out_lines(R, spent, wo_total, per_book, env=None):
+    """The terminal's lines before payment for the optional steps left out of the run, by the PDF's limit and by their own. Both name
+    the same BOOK_MAX_USD: the whole PDF with every optional step of this run (240r F2)."""
+    kept, book = fit_optional(spent, wo_total, [(k, _optional(R, k, book=False)) for k, _, _ in OPTIONAL], per_book)
+    steps = [k for k, _, _ in OPTIONAL if step_on(k, env) or k in kept]      # one kept is counted in this run's total, on or off
+    worst = _worst(R, steps)[1]; out = []
+    for x in book:
+        if not step_on(x['kind'], env): continue
+        could, it = _whole(x['kind'], spent + wo_total, worst), OPTIONAL_WORDS[x['kind']][2]
+        out.append(f'  ⚠ {OPTIONAL_WORDS[x["kind"]][0]} left out of this run: with {it}, this PDF could cost up to ${up(could):.2f}, more than the limit of '
+                   f'${per_book:.2f} per PDF. The PDF is processed without {it}. To include {it}, raise the limit for this run: BOOK_MAX_USD={raise_to(could)}')
+    return out + [f'  ⚠ {x["terminal"]}' for x in over_own_limit(R, spent, wo_total, per_book, steps=steps) if step_on(x['kind'], env)]
 
 def mark_refused(R, kind, why, words):
     """Record in the step's own estimate file that it will not run (why: 'cap' or 'book'), so it is never counted and the step
@@ -216,7 +305,7 @@ def check_paid(R):
     return hecheck.paid(R)
 
 def ocr_lang_paid(R):
-    """What "Suggest Language with AI" (#211) has cost this run folder (_intake/ai_lang_suggestion.json): every check, a charge
+    """What "Suggest language with AI" (#211) has cost this run folder (_intake/ai_lang_suggestion.json): every check, a charge
     not known at its worst case; report.py keeps it in the record (ocr_lang_ai)."""
     from lib import ocrlang
     return ocrlang.paid(R)
@@ -255,7 +344,7 @@ def _workorder(R):
     att = _load(os.path.join(R, 'attempts.json')) or []
     spent = e.get('spent_before_usd')
     if spent is None: spent = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict)) + pages_paid(R) + language_paid(R) + ocr_lang_paid(R), 6)   # decide.py's sum: a charge not known counts at its worst case
-    covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'expected')},
+    covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'credit_is_key_limit', 'expected')},
                'request': _sha(os.path.join(R, 'request.json')), 'digest': _sha(os.path.join(R, '_audit', 'digest.json')),
                'model': run.get('model'), 'prompt': run.get('prompt_sha256')}
     sheets = (run.get('ocr_words') or {}).get('sheets') if isinstance(run.get('ocr_words'), dict) else None
@@ -306,9 +395,23 @@ def over_limit_words(kind, worst, limit, spent=0):
             + f', more than the limit of ${limit:.2f} {name}. {to}, the limit {name} must be at least ${math.ceil(could)}. '
             'It can be raised on the Settings page.')
 
+def _later(passes):
+    """The requests of one kind after the first, with what they could cost; None without any."""
+    return {'requests': len(passes), 'ceiling_usd': round(sum(float(p.get('worst_case_usd') or 0) for p in passes), 4)} if passes else None
+
+class KeyLimit(float):
+    """A credit figure that is only what the key's own limit leaves: OpenRouter gives the account's balance to some keys only, and
+    the account may hold less. The checks use it as any other figure; the pages say what it is (credit_note)."""
+
+KEY_LIMIT_NOTE = 'the limit of the app\'s key; the account\'s balance couldn\'t be read'
+
+def credit_note(usd):
+    """{'credit_note': words} for a figure shown as "Up to $X (words)", or {} for a credit that was read whole."""
+    return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
-    credit_read: a fresher credit read ("Check Credit Again", U8) used when the estimate's own couldn't be read; the same checks
+    credit_read: a fresher credit read ("Check credit again", U8) used when the estimate's own couldn't be read; the same checks
     apply to it, and the fingerprint never covers the credit."""
     if kind == 'handedit_check': return handedit_estimate(R, limits, credit_read)
     if kind == 'handedit_ask': return handedit_estimate(R, limits, credit_read, ask=True)
@@ -323,6 +426,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     prices = bool(run.get('price_source')) and not str(run.get('price_source')).startswith(OFFLINE)
     wo_total = float(e['worst_case_total_usd'])                 # the work order's own: decide.py's caps bind it
     credit = e.get('credit_available_usd')
+    if credit is not None and e.get('credit_is_key_limit'): credit = KeyLimit(credit)
     if credit is None and credit_read is not None: credit = credit_read
     book_cap = e.get('book_cap_usd')                     # present on #63's shape; the app's own limit is the one that binds (Spend passes it as BOOK_MAX_USD)
     per_book = L['per_book_usd']
@@ -351,8 +455,9 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'sheets': x['sheets'], 'input_tokens': e.get('input_tokens'),
             'ceiling_usd': round(total, 4), 'per_call_ceiling_usd': x['per_call'], 'spent_before_usd': x['spent_before'],
             # the figure requests after the first one (#63): the extra alt-text requests, named on the run page (round 24)
-            'figures': {'requests': len(x['passes']) - 1, 'ceiling_usd': round(sum(float(p.get('worst_case_usd') or 0) for p in x['passes'][1:]), 4)}
-                       if x['passes'] and len(x['passes']) > 1 else None,
+            'figures': _later([p for p in (x['passes'] or [])[1:] if not p.get('kind')]),
+            # and the additional ones, for what the first request has no room for (#227, lib/morepasses.py)
+            **({'additional': more} if (more := _later([p for p in (x['passes'] or [])[1:] if p.get('kind')])) else {}),
             'page_reads': {'pages': int(pr['to_read']), 'ceiling_usd': pr_total, **({'cjk': int(pr['cjk_to_read'])} if pr.get('cjk_to_read') else {})} if pr else None,
             'language': {'forms': int(le.get('sent') or 0), 'requests': int(le['to_send']), 'ceiling_usd': le_total, 'model': le.get('model'),
                          'prompt_sha256': le.get('prompt_sha256'), 'local': int(le.get('local') or 0)} if le else None,
@@ -365,8 +470,9 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             **({'language_misreads': {'count': int(x['language_misreads'].get('count') or 0)}}
                if x.get('language_misreads') and x['language_misreads'].get('count') else {}),
             'limits': {'per_call_usd': L['per_call_usd'], 'per_book_usd': per_book if book_cap is not None else None},
-            'credit_usd': credit, 'fits': fits, 'blocked': blocked, 'expected': _expected({**x, 'page_reads': pr, 'language': le}), 'fingerprint': fp,
-            'left_out': left_out,
+            'credit_usd': credit, **credit_note(credit), 'fits': fits, 'blocked': blocked, 'expected': _expected({**x, 'page_reads': pr, 'language': le}), 'fingerprint': fp,
+            # a step over its own limit is said here too, as words only (240)
+            'left_out': left_out + over_own_limit(R, x['spent_before'], wo_total, per_book if claude and book_cap is not None else None, L),
             'bounds': {'MAX_USD': bound(x['per_call'], L['per_call_usd']),
                        # the steps kept count here too: decide.py, read_pages.py and name_languages.py check the PDF's total against it
                        'BOOK_MAX_USD': bound(total + x['spent_before'], per_book) if book_cap is not None else None,
@@ -408,7 +514,7 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
             'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])}}
 
 def ocr_lang_estimate(R, limits=None, credit_read=None):
-    """"Suggest Language with AI" (#211) in cost-estimate/1's shape, from the estimate suggest_ocr_lang.py --dry-run wrote
+    """"Suggest language with AI" (#211) in cost-estimate/1's shape, from the estimate suggest_ocr_lang.py --dry-run wrote
     (_intake/ai_lang_estimate.json), or None when there is none. One request: its worst case is held to the check's own cap
     (OCR_LANG_MAX_USD, kept in the file as cap_usd), the per-request limit, the PDF's limit with what it spent so far, and the
     credit. Only an Anthropic model's cost is checked here (the work order's guard). The fingerprint covers what would be
@@ -457,7 +563,7 @@ def _lang_est(lr):
 
 def shown_from_env(env):
     """Round 20 (Patrick: cost figures must be accurate): the Expected Cost and Max Estimated Cost the run page showed and the
-    person agreed to with "Start Remediation" (the app passes them: SHOWN_EXPECTED_USD, SHOWN_CEILING_USD). decide.py
+    person agreed to with "Start remediation" (the app passes them: SHOWN_EXPECTED_USD, SHOWN_CEILING_USD). decide.py
     records them into run.json as `shown`, so the cost line after the run compares with those, never with figures worked
     out again while sending. None without them (the terminal, a batch, a replay)."""
     def num(k):
@@ -467,7 +573,7 @@ def shown_from_env(env):
     return {'ceiling_usd': c, 'expected_usd': e} if c is not None else None
 
 def _shown(run, k):
-    """Round 20: the figure the person saw and agreed to at "Start Remediation" (run.json `shown`, decide.py), when recorded."""
+    """Round 20: the figure the person saw and agreed to at "Start remediation" (run.json `shown`, decide.py), when recorded."""
     v = (run.get('shown') or {}).get(k) if isinstance(run.get('shown'), dict) else None
     return v if isinstance(v, (int, float)) else None
 
@@ -492,7 +598,7 @@ def _language_money(lr):
     """(paid, requests paid for) of the language step: the record's language_run or language_run.json. A saved reply from
     elsewhere costs nothing here."""
     if not isinstance(lr, dict): return 0.0, 0
-    earlier = lr.get('earlier_cost_usd') or 0                   # what an earlier attempt here paid (a model or prompt change since)
+    earlier = lr.get('earlier_cost_usd') or 0                   # what an earlier attempt here paid (the prompt has changed since)
     if lr.get('response_from') and not lr.get('own_reply'): return round(earlier, 6), 0
     return round((lr.get('cost_usd') or 0) + earlier, 6), sum(1 for r in lr.get('requests') or [] if isinstance(r, dict) and r.get('cost_usd'))
 
@@ -504,7 +610,7 @@ def _page_money(pr):
 
 _READ = object()                                   # actual()'s rec when the caller didn't read it
 
-def actual(R, rec=_READ):
+def actual(R, rec=_READ, rd=None, call=True):
     """What the run's AI calls cost: the record's (with earlier cut-off attempts), else run.json's and attempts.json's for
     a run that has not finished. A reply reused from elsewhere costs nothing new: its original call's cost is reported apart. A
     reply this folder paid for and read again is different (run.own_reply, decided by decide.py when it reads it): that money was
@@ -512,8 +618,10 @@ def actual(R, rec=_READ):
     page_reads_run.json until report.py moves them into the record, then from the record, once. retry_usd: the
     part that retried a figure request cut off; expected_usd and estimate_usd: what was shown before it was sent. no_model:
     run.no_model, set for a run with no AI request at all (decide.py --no-model: a PDF edited by hand), whose calls are 0.
-    rec: record.json as the caller already read it (None: there is none), so a page reads it once (#93); never changed here."""
-    if rec is _READ: rec = _load(os.path.join(R, 'record.json'))
+    rec: record.json as the caller already read it (None: there is none), so a page reads it once (#93); never changed here.
+    rd: the caller's JSON reader, for the same reason. call=False: original_call is left out (None), which reads other runs' records."""
+    rd = rd or _load
+    if rec is _READ: rec = rd(os.path.join(R, 'record.json'))
     if rec:
         run = rec.get('run') or {}
         nm = run.get('no_model') or None
@@ -530,20 +638,22 @@ def actual(R, rec=_READ):
         earlier = sum((a.get('cost_usd') or 0) for a in rec.get('earlier_attempts') or [] if isinstance(a, dict))
         this = pages + (0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0))
         if not saved and not own and isinstance(rec.get('cost_total_usd'), (int, float)): this = max(rec['cost_total_usd'] - earlier, this)   # report.py's sum; a re-apply's record from before the page readings were kept in it has less
+        call = call and reused
         try:
             from lib import origin
-            ai = origin.summary(rec)
+            ai = origin.summary(rec) if call else {}
         except Exception: ai = {}
         doc_pages = (rec.get('document') or {}).get('pages')
         return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (0 if saved or nm else len(run.get('passes') or []) or 1) + len(rec.get('earlier_attempts') or []) + page_calls,
                 'per_page_usd': round((this + earlier) / doc_pages, 6) if doc_pages and (this + earlier) else None, 'reused': reused,
-                'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if reused else None, 'finished': True,
+                'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if call else None, 'finished': True,
                 'estimate_usd': _estimate_usd(run, pr, _lang_est(rec.get('language_run'))),
                 'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(rec.get('language_run'))), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk, 'ocr_lang_usd': ol}
-    run = _load(os.path.join(R, 'run.json')) or {}
+    run = rd(os.path.join(R, 'run.json')) or {}
+    att = rd(os.path.join(R, 'attempts.json')) or []
     saved = bool(run.get('response_from')) and not run.get('own_reply')
-    pages, page_calls, pr = _page_money(_load(os.path.join(R, 'page_reads_run.json')))
-    lr = _load(os.path.join(R, 'language_run.json'))
+    pages, page_calls, pr = _page_money(rd(os.path.join(R, 'page_reads_run.json')))
+    lr = rd(os.path.join(R, 'language_run.json'))
     lang, lang_calls = _language_money(lr)
     pages, page_calls = round(pages + lang, 6), page_calls + lang_calls
     chk, chk_calls = _check_money(R)
@@ -553,8 +663,8 @@ def actual(R, rec=_READ):
     reused = saved and not pages
     decided = 0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0)
     this = decided + pages
-    earlier = sum((a.get('cost_usd') or 0) for a in _load(os.path.join(R, 'attempts.json')) or [] if isinstance(a, dict))
-    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(_load(os.path.join(R, 'attempts.json')) or []) + page_calls,
+    earlier = sum((a.get('cost_usd') or 0) for a in att if isinstance(a, dict))
+    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(att) + page_calls,
             'per_page_usd': None, 'reused': reused, 'original_call': None, 'finished': False,
             'estimate_usd': _estimate_usd(run, pr, _lang_est(lr)),
             'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(lr)), 'retry_usd': 0.0 if saved else _retry_usd(run),
@@ -651,7 +761,11 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             books.append({'R': R, 'estimate': None, 'adds_usd': 0.0}); continue
         e = estimate(R, limits=L, credit_read=credit_read)
         if e:
-            ceiling += e['ceiling_usd']; per_call = max(per_call, e['per_call_ceiling_usd']); requests += e['requests']; adds.append(e['ceiling_usd'])
+            # 115c: each book's language step is held to its worst case rounded up (own_language_bound), so the batch counts that
+            # bound, as batch_api.sh's own check does; otherwise a batch this page agreed to could be refused there by cents
+            lg = e.get('language') or {}
+            up_ = round(round_up(lg['ceiling_usd']) - lg['ceiling_usd'], 4) if lg.get('ceiling_usd') else 0.0
+            ceiling += e['ceiling_usd'] + up_; per_call = max(per_call, e['per_call_ceiling_usd']); requests += e['requests']; adds.append(e['ceiling_usd'] + up_)
             if e['bounds']['BOOK_MAX_USD'] is not None: per_book = max(per_book or 0, e['bounds']['BOOK_MAX_USD'])
             if e['bounds'].get('PAGE_READS_MAX_USD') is not None: pr_book = max(pr_book or 0, e['bounds']['PAGE_READS_MAX_USD'])
             if e['bounds'].get('LANGUAGE_MAX_USD') is not None: le_book = max(le_book or 0, e['bounds']['LANGUAGE_MAX_USD'])
@@ -662,7 +776,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             if x is not None: exp_seen = True
             if isinstance(x, dict) and x.get('none'): exp_none.add(x['none'])
             if x is not None and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1
-        books.append({'R': R, 'estimate': e, 'adds_usd': e['ceiling_usd'] if e else None})
+        books.append({'R': R, 'estimate': e, 'adds_usd': round(e['ceiling_usd'] + up_, 4) if e else None})
     sp = batch_spent(folder, rd) if folder else {'usd': round(sum(actual(R)['usd'] for R in Rs), 6), 'retry_usd': round(sum(actual(R)['retry_usd'] for R in Rs), 6)}
     spent = sp['usd']; could = spent + ceiling
     room, fit_n = lim - spent, 0
@@ -673,7 +787,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             'expected': {'usd': round(exp_usd, 4) if exp_n else None, 'books': exp_n, 'of': exp_of,
                          **({'none': next(r for r in ('cut_off', 'too_few') if r in exp_none)} if not exp_n and exp_none & {'cut_off', 'too_few'} else {})}
                         if exp_seen else None, 'requests': requests,
-            'spent_usd': round(spent, 6), 'retry_usd': sp['retry_usd'], 'could_cost_usd': round(could, 6), 'fit_n': fit_n, 'credit_usd': credit, 'limit_usd': lim,
+            'spent_usd': round(spent, 6), 'retry_usd': sp['retry_usd'], 'could_cost_usd': round(could, 6), 'fit_n': fit_n, 'credit_usd': credit, **credit_note(credit), 'limit_usd': lim,
             'language_local': local,
             'fits': {'batch': could <= lim, 'credit': None if credit is None else ceiling <= credit},
             'blocked': blocked,

@@ -95,6 +95,16 @@ def test_left_out_holds_with_no_retry_and_credit_offers_one(tmp_path):
     s = aistatus.status(str(R))
     assert s['steps']['language']['retry'] and aistatus.retry_parts(s) == 'language'
 
+def test_an_earlier_trys_answers_are_counted_and_finish_nothing(tmp_path):
+    """#227: the hold and its count are the same with them; the line says how many word forms hold one (`used`), nothing when none does."""
+    R = tmp_path; (R / '_audit').mkdir(); aistatus.create(str(R)); aistatus.record(str(R), 'language', 'done')
+    said = []
+    for used in (0, 1, 2):
+        write(R, 'language_run.json', {**fixture(), 'older_answers': {f'k|{i}': {'answer': {'lang': 'ja-Latn'}, **({'used': True} if i < used else {})} for i in range(3)}})
+        s = aistatus.status(str(R)); said.append(aistatus.lines(s)[0]); assert s['held'] and s['steps']['language'].get('older', 0) == used
+        assert s['steps']['language']['count'] == len(aistatus.language_unfinished(fixture()))
+    assert said[1] == said[0] + ' 1 word form keeps the suggestion from an earlier try.' and said[2] == said[0] + ' 2 word forms keep the suggestion from an earlier try.'
+
 def test_pages_come_first_and_an_override_clears_the_hold(tmp_path):
     R = tmp_path; A = R / '_audit'; A.mkdir(); aistatus.create(str(R))
     write(A, 'page_reads.json', {'pages': [{'page': 3}, {'page': 5}]})
@@ -145,7 +155,7 @@ def test_on_exit_for_both_steps(tmp_path):
     assert aistatus.outcome(R, 'language')['words'] == 'The step was stopped before it finished.'
 
 def test_every_review_session_keeps_the_override(tmp_path, monkeypatch):
-    """review 29 §3: "Review Without the Missing Suggestions" is kept by every session, a "Review Again" included."""
+    """review 29 §3: "Review without the missing suggestions" is kept by every session, a "Review again" included."""
     from review import core
     monkeypatch.setattr(core, 'check', lambda R_, wo: [])                      # the work order's own checks: not this test's
     R = tmp_path; (R / '_audit').mkdir(); (R / '_audit' / 'digest.json').write_text('{}')
@@ -153,6 +163,6 @@ def test_every_review_session_keeps_the_override(tmp_path, monkeypatch):
     aistatus.set_override(str(R), 'Kim', '2026-11-18')
     wo = {'document': {'lang': 'en', 'title': 'T'}}
     core.finish(str(R), wo, dict(wo), 'Kim', '2026-11-18', 'hand-edit', gap_default='a test')
-    core.finish(str(R), wo, dict(wo), 'Lee', '2026-11-19', 'hand-edit', gap_default='a test')   # a second session (a "Review Again")
+    core.finish(str(R), wo, dict(wo), 'Lee', '2026-11-19', 'hand-edit', gap_default='a test')   # a second session (a "Review again")
     v = json.load(open(R / 'review.json'))
     assert v['reviewer'] == 'Lee' and v['ai_override']['by'] == 'Kim' and v['history'][0]['ai_override']['by'] == 'Kim'

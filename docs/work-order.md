@@ -37,7 +37,7 @@ These steps are mechanical, so they never wait for the AI.
 - Makes sure there is exactly one Document root. Auto-Tag output often has none; some exports have two.
 - Sets the "tagged" flag, and shows the title in the window.
 - Rebuilds the tag-tree index (ParentTree) from the tree, where entries are missing or wrong.
-- Gives every Note tag a unique ID, and lists it in the ID tree. A Note tag is removed only when it is proven empty: nothing under it holds content or an annotation, it carries no alt, ActualText or ID, and nothing in the file but its parent refers to it. Turning note paragraphs into Notes stays the AI's decision.
+- Gives every Note tag a unique ID, and lists it in the ID tree. A Note tag is removed only when it is proven empty, by the rules for every empty tag (below). Turning note paragraphs into Notes stays the AI's decision.
 - Reports any PDF/UA claim the source already makes. It never adds one.
 
 ### Links and tab order
@@ -59,7 +59,7 @@ So a `language` decision of only `kana_runs: ja` gives the same PDF approved or 
 
 A run in the document's own language needs no tag: Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
 
-Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Deferred by the executor"; Han-only runs are decided on the review page's "Languages" section.
+Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Deferred by the Pipeline"; Han-only runs are decided on the review page's "Languages" section.
 
 ### Text outside the visible page
 
@@ -141,7 +141,8 @@ reviewer's approval is needed.
 
 - **Which hyphens:** a real line end (nothing to the hyphen's right on its line within one em, nothing to the left of the
   next word on its line within one em), and the second half is the first word of the next line in the hyphen's column:
-  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between.
+  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between. A
+  picture that lies behind both lines, reaching past them on every side (a page's scan, a tinted panel), isn't between them.
 - **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
   ("Anglo-Saxon"). Then the PDF's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
   inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
@@ -161,9 +162,10 @@ reviewer's approval is needed.
   whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
   word is never left without a language tag it would have had: a Span that can't be written gives its tag back.
 - **Left as printed, and counted:** page and column breaks, something drawn between the halves, a half inside a link,
-  halves under different tags, OCR text, a half cut short by a space inside the word ("per-" "for mance"), a half
-  whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
-  words the word list and the PDF can't tell.
+  halves under different tags, invisible OCR text (asked before the text's runs, so that a scan's words are counted under
+  their real reason), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
+  "for mance"), a half whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside
+  the line, and the words the word list and the PDF can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
 
@@ -232,7 +234,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   a repeat-author dash or a publisher, and entries 800 characters long at most (median); a shorter one counts only under a
   heading that reads exactly "Works Cited", "References" or "Bibliography", with every entry a citation that lines up (a
   chapter's two or three works cited); an index needs at least 8 entries,
-  30% of them with page numbers or "See", 160 characters long at most (mean).
+  30% of them with page numbers or "See", 160 characters long at most (mean). A number after a text's code in brackets
+  ("(C1) 345, (H2) 12.3") counts as a page number (#227); the code must hold a letter, so "12 (10) 345" doesn't.
 - **Refused, nothing tagged in that section:** an index heading in the first 15% of pages, or any heading on the work
   order's contents pages (a contents line such as "Index: Tools to Use xv"; a chapter-end "Works Cited" early in the book
   still counts), too few entries, too little of the shape, prose-length paragraphs
@@ -257,7 +260,16 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
   bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
-  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`). An entry reads as
+  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`), unless the list goes
+  on after them: at least half of the next 12 paragraphs read as its entries (with fewer than 6 left to look at, it
+  ends) (#227: a long list with a few unusual entries was cut short there). Two things always end it, whatever follows: the title of the next part
+  of the book ("Chapter 3 …", "Part II", "Appendix", "Glossary": `closes_list`; with a closing period only when it is the label and its number alone,
+  "CHAPTER III.", and the paragraph before it ends its sentence), so the next chapter's own references
+  are never taken into this list, and three full paragraphs of prose in a row. One or two full paragraphs of prose
+  inside the list (an introduction to one of its parts), and paragraphs that only list people (three names or
+  more, with nothing else up to the next subheading), stay paragraphs: they are left out of the `BibEntry` tags and of the rebuild below, and recorded (`left_out`, with the
+  page, the opening text and `prose` or `names`). A paragraph that sets a year as a citation does is no such prose: between marks, in a range, or after its place and a
+  colon ("Honolulu, 1902.", "1933-1968", "(Hilo: 1933)", #227). An entry reads as
   one when it opens as an entry does: its author, a name in Unicode letters (with an optional ʻokina or particle such as
   "de", "von", "al-") then an initial or a given name ("Smith, J.", "ʻĪʻī, John Papa.", "Ōta, Kenji.", "de Certeau,
   Michel.", "Hawaii State Archives, Honolulu."; never "However, the …" or "Thus, Hawaii was …"), two names ("Smith and
@@ -302,7 +314,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the column's left margin starts one, an indented line continues it (with two indent steps, as in an author-date list,
   both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
   paragraph is checked against that: it must
-  begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such
+  begin at the margin, hold no additional line at the margin, and the next paragraph must begin at the margin too. Only such
   paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
   section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
@@ -316,7 +328,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   above it counts as complete.
 - **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
   `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
-  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts): a
+  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts; a part of a page set in two columns under a part over the full width is read one column at a time too, #227): a
   bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
   main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
   step, an indented line after one that ends on a page reference is a subentry, else a turnover). A scanned page column
@@ -326,8 +338,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the paragraph it starts in, with the marked content moved, never changed (a run, annotation or tag with no page of its
   own, moved under a paragraph set on another page, is given its page); a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it. An author-date list (the author on the margin, each work one step in and led by its year, its
-  turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it, and an index entry's next subentry below it starts its own paragraph (#227). A note under a column of a hanging-indent bibliography ("* An asterisk marks …") is one paragraph of its own too, all its lines together: its first line opens with a mark (*, †, ‡, or • as OCR reads some) and is indented, its other lines stand on the margin, and it is set below more space than its own lines have. An entry led by the same mark starts on the margin and stays an entry, and lines that name a publisher or a journal are never such a note (#227). An author-date list (the author on the margin, each work one step in and led by its year, its
+  turnovers a step further) is read as one entry per author, each work staying with its author as printed (an author's name printed over two or more lines on the margin is one author, #227); there the
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
   "1969d.", "trans. (1967)") starts an entry and counts as lined up; so does an indented line that opens with the lost
@@ -336,11 +348,12 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
   an entry. A page whose content order goes back up the page (an OCR layer written column by column), or goes back to a column after a later one (a layer that alternates between the columns a few lines at a time), is read top to
-  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry, and the entries that start on such a page stand in its printed order, the left column's before the right one's (#227). A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
-  then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
+  then taken in, and must be in the section planned again; an item set apart as prose or names is read with the others, since it may be a piece of an entry, and
+  what still reads so once its lines are together stays a plain paragraph, recorded in `left_out`; a note whose lines stand on the entries' margin is put together again, never cut at them, #227), the items hold only labels and bodies, nothing in it carries
   spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
@@ -349,7 +362,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   step, an entry read longer than 12 lines (45 in an index, where a run-in entry may fill a column; its lines misread) keeps its old paragraphs and counts against the 10% below,
   and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,
-  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`). Two exceptions: a
+  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`; a work named by its title alone just above the first citation, "Atlas of the Islands.", is one too when it was read from the lines, closes with a period and holds no prose, #227). Two exceptions: a
   paragraph after the section's last entry that reads as a contributor's note stays a plain paragraph, and a few entries
   the re-plan leaves untagged (a year alone, a subheading read as an entry) stay plain paragraphs too, counted with the
   entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
@@ -370,20 +383,541 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the
   original held no `BibEntry` or `Index` tags of its own. `APPLY_BACKMATTER=off` turns the step off.
 
+### Contents pages built from their printed lines
+
+The work order's `toc` turns whole tags into contents entries. An auto-tagger often puts many printed entries into one list item or
+paragraph, so those tags can't become one entry each. The executor therefore reads each contents page from its printed lines and
+builds the tags again (`lib/contents.py`, `fix_contents()`, #227). It runs just before the bibliography step.
+
+- **Which pages:** those the work order names (`toc_pages`, `toc.pages`). A page left out between two of them is built too, when its
+  page numbers carry on from the page before to the page after.
+- **How an entry is read:** a printed line ends (on some pages, starts) with its page number. A title over several lines, and an
+  author's name under it, go with the entry. A line without a page number is an item of its own, such as a part title. When a page has
+  at least 5 of those and at least 80% of them each stand above exactly one entry (a country above its author), each joins the entry
+  below it. When titles there have a number of their own ("12. …"), such a line joins the entry below only when it clearly stands nearer
+  to it than to the entry above. Otherwise it stays an item of its own, listed for a person.
+  - A name in small type goes with the title above it when at least half of the page's entries have such a line and it clearly stands nearer to that
+    title than to the next one. On a page where that can't be told, two names of the same size and place before it settle it,
+    unless it stands as near to the next title (it may be a group's title). A single small line between two entries, such as a group's
+    title, stays an item of its own.
+  - A line joined to the entry above by a narrow margin (the white space above it is more than 85% of the space below) is marked, and
+    review.md lists it with its entry: a group's title could stand there. This holds for small type and for lines of the entry's size.
+  - A page number printed a few points higher or lower than its title belongs to that title.
+  - Two printed lines can stand so close that their heights overlap in the scan's text. They are read as two lines when letters of one stand
+    over letters of the other and their heights differ by at least a quarter of a line. Below that, it is one line drawn twice for bold.
+  - "CHAPTER 3 …" (also appendix, lesson or unit) without a page number goes on in the next line when that line has one and stands clearly
+    nearer than the line above. This applies only on a page with at least 3 such labels, most of them with one page number each.
+  - A second line that opens with one initial ("… by Ann" and "B. Hill 12") goes on from a title with a number of its own when that
+    title fills its line. With other lettered lines before the next numbered title, or "II." after "I.", the letters are parts and stay apart.
+  - A part's title in mixed case ("Part Two: …") never goes on into a line in capitals.
+  - On a page where the numbers come first, many of them may rise by one (one-page poems): it is read as contents when no line ends in a
+    number and at least 3 steps, and a fifth of them, aren't one. A numbered list isn't.
+  - A name that opens with two or three initials ("A. B. Marsh") goes with the title above it when at least 2 names higher on the page
+    start at the same place. With one initial it can't be told from a lettered group title ("B. History"), so it stays an item of its own
+    unless its title has a label or number of its own.
+  - A line above two entries in lower case, each with its page number and both set in from it, is a group's title. When it ends in an
+    open word or a comma ("Letters from the islands of"), it goes on in the next line.
+  - A part's or chapter's title in capitals is recognized also when OCR misread its number ("PART n" for "PART II").
+- **What is written:** `TOC > TOCI > Reference`. The marked content is moved into the new tags and never changed, so the text and the
+  page look the same. A language on the old tags is kept, and a `Link` moves whole. No link is added. Contents that go on from one page to
+  the next share one `TOC` when nothing stands between them. An entry printed over a page break gives two items.
+- **Reading order in an entry:** printed order, with the page number after the whole title when the title goes on in the next line. A
+  number moves whole or not at all: when its first digit shares a piece of text with the title, it is read where its line ends. An
+  author's name under the title is read before the number too, and `verify.py` doesn't count that step back up as a reading-order jump.
+- **Left alone:** a publisher's own `TOC`, and a `TOC` the `toc` operation made when each of its items holds one entry.
+- **Refused, and left as it was,** when any of these holds:
+  - the page is in the index or the notes, or its own heading names an index, a bibliography or notes
+  - its entries stand side by side, or read as an index, a bibliography, notes or running text
+  - two of its printed lines overlap, and a line would still hold words of both
+  - fewer than 3 entries have a page number (2 on a page that goes on from a built one), or fewer than half of the items do
+  - too many page numbers can't be read, or they go back too often
+  - a tag there, or one around it, has its own spoken text (`/ActualText`, `/Alt` or `/E`)
+  - an entry is in two languages, or would move under a tag with another language
+  - a tag also holds a table, a figure, or text of a page that isn't built, or one piece of text holds parts of two entries
+  - a bookmark, a destination or another tag points at a tag that would go
+  - the text is drawn inside a form and can't move
+  - the work order names more than 25 pages, or in a book of 20 pages or more, over 10 pages and more than a quarter of the book
+
+A list of names with rising amounts has the same shape as a contents page and can't be told apart. That is why only the pages above are
+read.
+
+review.md lists every page under "Contents Pages Read from Their Printed Lines": the entries built, each item without a page number,
+each page number that couldn't be read, each line joined to the entry above by a narrow margin, and the reason for each page left as it was. A person can find a wrongly read entry there. The
+list isn't counted. A refused page that should have contents tags is counted once, under "Structure to check" or in the AI's own item.
+
+`verify.py` reads each built page again from the finished PDF: each entry must stand in one item, and each item must hold one entry
+(`structure_rules.built`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. The
+check for items that hold several entries (below) reads the built pages in its own way.
+
+`APPLY_CONTENTS=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+
+### Headings named by the contents page
+
+A typewritten book sets its headings in the size and weight of its text. The auto-tagger makes them paragraphs, and the AI is given no
+line to choose. The contents page still names each heading and its page. In a book tagged at intake, the executor uses the entries it
+just built to find them (`lib/contentsheads.py`, `fix_contents_heads()`, #227). A publisher's own tags are never changed by this step.
+
+- **Which line:** a paragraph of at most 200 characters that is the entry's title, on the page that the entry's number points to. A number
+  or label may stand before the title ("III. The Tides"), but no other words. An OCR slip in a title of 8 letters or more is allowed;
+  its digits must agree.
+- **Never the title of a table, figure or map:** every entry under a title such as "List of Tables", "Figures" or "Maps and Illustrations" is
+  left out, on that page and the pages after it, until a page opens with "Contents" again, or "Contents" stands further down a page and the
+  page numbers start again below it. On a contents page that also names chapters, such a line counts as a list's title only when the page
+  numbers start again below it. A "Contents" at the top of a page, also under the page's own number, is a running head when the page before
+  had one too, and doesn't end the list.
+  **Known gaps:** chapters that follow a list on the same page with no title such as "Contents" between them get no heading, because nothing
+  on the page tells them from the list's entries. Chapters below a page's first line such as "Maps 245" get none either, because such a line
+  is always read as a list's title. An entry that opens with a word such as "Table",
+  "Figure" or "Map" is left out anywhere, and so is a line numbered like a caption ("Table 4", "Figure C-3", "Table II"). A chapter with a
+  title such as "Table Manners" therefore gets no heading from this step. One that is a heading already stays one.
+- **Which page:** at least 3 titles must agree on how far the printed page numbers stand from the PDF's, and no other distance may have as
+  many. Otherwise nothing is changed. Only entries with an Arabic page number are looked for.
+- **A title without a page number** (a part's title) counts only when it stands directly above the title of the entry after it, with nothing
+  between them. Anywhere else it could be a table's title.
+- **Never a running head:** a line that opens its page is left when a page up to 4 away opens with the same words, or when at least 8 hidden
+  running heads stand at its height.
+- **The level:** that of the entries beside it that are headings already. Otherwise an entry at the left edge gets the level most such
+  entries have (H2 when none has one), and an entry set in from the left edge gets one level below the entry it belongs to. Numbered parts under a title
+  without a page number belong to that title. Edges are compared within one contents page.
+- **Numbered entries:** entries of one series (I, II, III …) start at one place, that of the one furthest left. When the numerals are lined up on
+  the right, "I." is printed further in than "VIII.", but it is a chapter like the others.
+- **When the place doesn't tell the level**, the title stays a paragraph and is listed: every entry of a contents page with centered titles, a
+  misread numeral that starts among the others, and an entry without a number (such as "Bibliography") that comes after the last chapter and
+  starts in line with the chapters' titles, unless earlier chapters have entries there too.
+- **Never a new H1, and never a skipped level.** When the level can't be told, the title stays a paragraph and is listed.
+- **What the AI or a person decided stands:** a tag whose type the work order sets, by itself or by its style; a change a person turned down;
+  and a paragraph inside a list, a table, a quotation or a note, or with spoken text of its own. A list the work order took apart
+  (`flatten`) was judged to be no list, so its line can still become a heading.
+
+Bookmarks the executor made from the headings are made again with the new ones. A file's own bookmarks stay as they are.
+
+review.md names every added heading, with its page and level, under "Headings Added from the Contents Page", for a person to check. The titles left as paragraphs because of their level are listed there too. (`contents_heads` in the log and
+the record: `made`, `level`, `already` for the entries that have a heading, and `offset`.) `APPLY_CONTENTS_HEADS=off` turns the step off.
+
+The step runs after the work order, so the first review doesn't show these headings. "Deferred" gives them one row per book, and
+"Review again" shows each with its page, under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule). A person's choice there goes into the
+work order's `rule_headings` (`id`, `step`, `obj` when the tag comes from the file, `page`, `text`, `at`, `type` P or H1 to H6, `by`,
+`on`). The executor carries it out after this step and after the one for
+[second top-level headings](#second-top-level-headings), so the levels the rules give to other headings don't change. The heading then leaves
+`made` or `level` and stands in the log's `rule_headings` (`done`). A choice about a heading that the rule didn't add this time changes nothing and is
+listed with its reason (`left`). When the tag's number has changed, a choice goes to a heading only when its page and its words are the same,
+and, where the same words stand more than once, its place on the page. The log's `headings` lists every heading of the result in reading
+order (`page`, `text`, `level`, and for a rule's own `row` and `rule`). The AI can't give `rule_headings`: they are dropped from its answer.
+
+### Lines a person makes headings
+
+"Lines That Look Like Headings" on the review page (#227) lets a person make a whole group of lines headings in one step. The choice goes
+into the work order's `heading_groups`, one entry per group: `id`, `level` (H1 to H6), `lines` and `left`, the lines of the group that
+the person did not choose. Every line has `obj`, `page`, `text`, `y` (its height on the page), `of` (how often its words stand on that page), and the name and the day of the
+person who decided it (`by`, `on`).
+
+The executor changes the type of each line's tag after `retype` and before the headings added by rule, so those rules see the new
+headings. It changes nothing else: no text, no page and no order. A line whose tag is gone by then, whose words, height or
+number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason. The log and the record have `heading_groups` (`done`, with what each line was before when it was a
+heading, and `left`). review.md names the number of lines, the level, the first and the last line, and who decided.
+
+A level that the AI gave to such a line gives way to the person's. A level that a person gave on a card, or under "Headings Set by a Rule",
+does not: the page asks for one of the two to be taken back. The AI can't give `heading_groups`: they are dropped from its answer.
+
+### Endnotes built from their printed lines
+
+An auto-tagger has no tag for a note. It gives a scanned book's endnotes as lists whose items cut across the printed notes, or as
+paragraphs, so the work order's `notes` finds no note style to retype. The executor therefore reads the notes from their printed lines
+and gives each one a `Note` tag (`lib/notelines.py`, `fix_note_lines()`, #227). It runs after the contents pages and before the
+bibliography step.
+
+- **Which pages:** the range the work order names (`sections.notes_pages`), only in a PDF that intake tagged. A publisher's own tags
+  are left to `notes`. A page already built as contents is left out. When the work order names no range, the executor looks for
+  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) instead.
+- **How a note is read:** a printed line opens with the note's number, one more than the last or 1 again for a new chapter, where the
+  page's other note numbers stand. "9a." after note 9 is a note of its own. A number OCR misread ("I." for 1) is recognized as the one
+  expected; the text stays as it is.
+- **The last note** is read past the end of the range, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
+  are counted for a person and not tagged.
+- **What is written:** one `Note` for each printed note, with a `P` inside for each paragraph when it has several. Each gets a unique
+  ID. The marked content is moved whole and never changed, so the text and the page look the same. A language on the old tags is
+  kept. Subheadings and other lines stay outside the notes, as paragraphs. The note number in the book's text isn't linked to its note.
+- **What isn't touched:** a list or paragraph that holds no line of a built note keeps its tags. The range can be too wide, so tables,
+  lists and entries before the first note or after the last one also keep their order. Only what is printed among the notes, such as a
+  subheading, is put in printed order with them.
+- **Left as ordinary text:** a note whose beginning or end can't be read clearly. Examples are a number missing after it, a later line
+  that opens with its own number, or a piece of text it shares with the note beside it. So is a note whose parts are in different
+  languages, whether its own tags say so or the ones around them (a container for each page).
+- **Refused, and left as it was,** when any of these holds:
+  - there are fewer than 5 numbered notes, or more than 10% of the notes can't be told apart
+  - other text stands before the first note (up to 12 lines under a "Notes" heading are taken as an introduction), or makes up more
+    than a quarter of the lines from there on
+  - the pages already have `Note` tags
+  - a paragraph or list there has its own spoken text (`/ActualText`, `/Alt` or `/E`); spoken text on words inside a note moves with it
+  - a list there is in two languages, also holds text of a page after the range, or can't be taken apart
+  - the tags stand in different parts of the document
+  - a bookmark, a destination or another tag points at a tag that would go. A list after the notes that says it goes on from one of
+    their lists (`/ContinuedFrom`) doesn't count: that attribute is taken off it
+  - the text is drawn in a way that can't be moved safely
+
+review.md lists the section under "Endnotes Read from Their Printed Lines": how many notes were built, each one left as ordinary text
+with its first words, the numbered notes after the range, each place `verify.py` could not confirm, or the reason nothing was built.
+It also lists a page in the range that is printed after the first note but has text tagged before it (`tagged_early`). The step reads
+pages in tag order, so it takes that page as standing before the notes: any notes on it stay as they were, and nothing is moved.
+The pages it gives are those the built notes start on, since the work order's range can begin pages before them. The list isn't
+counted. What is left for a person is counted once, in the row
+["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks). One reason for that row is that no "Notes" heading was
+found. "Notes and References", "References and Notes", "Notes and Sources" and "Chapter Notes" count as one.
+
+`verify.py` reads the notes again from the finished PDF: each printed note must stand in one `Note`, and each `Note` must hold one
+printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A
+second count doesn't depend on the run of the numbers: a page where at least 3 more lines open with a number than notes start is listed.
+
+`APPLY_NOTE_LINES=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+
+### Endnotes at the ends of chapters
+
+Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. When
+`sections.notes_pages` is missing, the executor looks for these sections itself, in a PDF that intake tagged (`_nl_chapters()` in
+`apply.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
+a section are those of the step above, with these differences.
+
+- **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to
+  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
+- **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
+  chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
+  opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
+  (from the "Notes" heading to at least two pages past the end): it is then a running head. A chapter title that got no heading tag also
+  counts when the chapter's number stands alone at the top of the page over a title in capitals, unless the text under it opens with a
+  small letter: the last note then goes on there, under a running head. Any other smaller heading means the notes may stand in the middle
+  of a chapter, and the section is left as it was.
+- **What doesn't end it:** "Notes" repeated at the top of a later page, and a subheading with the count going on right below it.
+- **The count** must begin at 1. The "Notes" heading and a count from 1 tell the notes from an ordinary list, so one note is enough.
+- **Text around the notes:** text between the heading and note 1 stays a paragraph, whatever its length. More than 200 characters after the
+  last note, or a table before the next heading, refuses the section.
+- **Notes that can't be told apart:** 10% of a section's notes, as above, but one is always allowed in 5 notes or more, and two in 12 or
+  more. A number missing from the text counts as two: its own note, and the note above that holds its lines.
+- **"(2)" at the start of a line,** away from where the numbers stand, is a point inside a note. When most of the section's notes are
+  numbered in parentheses or brackets, it may be the next note: the note above can't then be told apart, and when that is the section's
+  last note, the section is left as it was and listed.
+- **The last note:** no next number shows where it ends, so three things are listed for a person: a short mark that may be the next note's
+  number, misread ("II." for 11), which then stays ordinary text; text the last note took in that had a tag of its own; and the pages
+  where the count goes on after the heading that ended the section. "n." where note 11 comes is read as 11, but not in "n. d.", "n. p."
+  or "n. s.". `verify.py` looks for such a mark in the finished tags by itself, without the numbers the build read.
+
+review.md lists each section under "Endnotes At the Ends of Chapters Read from Their Printed Lines", with its pages. A refused section is
+listed there only when numbered notes from 1 were read in it: a textbook's "Notes" line over ordinary text is in `record.json` alone
+(`apply.note_lines.sections`), and so is a section left because it may not stand at a chapter's end. The row for a person and the
+sentence beside an AI deferral name only the pages the notes stand on, never the chapters between them. An AI deferral gets that
+sentence when a page it names is one of them. It still counts.
+
+What this doesn't do:
+
+- When the work order names a range, only that range is built. Notes at the ends of chapters elsewhere in the book then stay as they
+  were, and nothing is said about them.
+- A subsection in mid-chapter that was wrongly tagged as a level 2 heading looks like the next chapter, so a short numbered list under
+  "Notes" just before it is built as notes. So is a list under "Notes" at the very end of a book.
+- A running head such as "Chapter 1" above a smaller heading can't be told from a chapter's own label when it stands on only one of the
+  pages read. Nor can a smaller heading in mid-chapter that names the chapter ("Chapter 2 Exercises"). A list under "Notes" just before
+  either is then built as notes.
+- A numbered section in mid-chapter ("3" over "RESULTS AND DISCUSSION" at the top of a page) with no heading tag looks like a chapter title
+  with no heading tag. A list under "Notes" just before it is then built as notes too.
+- A short closing line after the last note, such as an acknowledgment or an address, with nothing printed to set it apart, goes into the
+  last note. It is listed when it had a tag of its own; when it shared one with the note, nothing shows it.
+- A section whose first number isn't read as 1 is left as it was and isn't listed in review.md.
+- A running head stays in a chapter's last note when it shares one tag with the end of the note or with the page number.
+- The end of a chapter's last note, on the next page under a running head, is still cut off when it opens with a capital letter, or when
+  the running head is split over two tags.
+- Three kinds of section are left as they were, which is the safe side:
+  - the next chapter's title has no heading tag, and its first line opens with a small letter because its large first capital was lost
+  - a real "Appendix C" above a level 3 heading also repeats as a running head. Only `record.json` says so
+  - notes numbered "(1)", when the last number may be the next note's. review.md mentions a section of eight such notes, but not one of six
+
+`APPLY_CHAPTER_NOTES=off` turns off only this part.
+
 ### Text rules
 
-- **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.
-- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such runs.
+- **The pages of a rule** (#227): two numbers are a first and a last page. Three or more, in rising order, are the pages themselves, and the rule works on those only. Before, the check dropped a rule with such a list, and its running heads or page numbers were read aloud. The AI writes a list when it names the pages it saw the line on.
+  - Every guard below holds on each listed page as it does in a range.
+  - A list for the top of the page can still lead to lines hidden on other pages, as a range can: the step for pages no rule covers (below) looks for the same running head there. The report names each such line.
+  - A number that stands alone in the rule's band can be hidden even in large type, such as a chapter number, when the rule's pattern takes it. This is the same for a range. The review page shows the rule before it is applied, and review.md lists what it hid.
+- **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match. In an exclusion ("(?!PART ONE)"), the spaces between its words are optional too, so a title the rule leaves out isn't hidden when the PDF draws it without spaces ("PARTONE"), and when it draws it in pieces that would each fit the pattern ("PAR", "T", "ONE"). A space at the exclusion's start or end stays as written: "(?!A )" is about the word "A", never about "Asia" (#227).
+- **A decision on a tag the rules hid** (#227, 137b): hiding a line whose tag holds nothing else takes the tag out of the tag tree. A later retype or flatten of that tag in the work order (an auto-tagged heading that was a running head, made a paragraph) is then moot: it is counted as done ("retype: not needed, its text is hidden as page furniture"), never as a rejected decision. A retype is counted as applied only when it was written.
+- **The band a rule reaches** (`lib/bands.py`, #227, 137b): a top-band rule reaches a line that starts within 70 pt of the top of the visible page (CropBox), or the page's first printed line when it starts within the top 15% of the visible height; a bottom-band rule, a line that starts within 60 pt of the bottom, or the page's last printed line within the bottom 12%. Scanned books set their running heads lower than 70 pt (71–83 pt on the books measured), so the first-line part is what reaches them. A run counts as part of the first (last) line when it starts within 4 pt of it: on a skewed scan, one end of a running head can sit 2 to almost 4 pt lower than the other. The first and last lines count every glyph, decoration included: a page number already hidden above a chapter title keeps the title out of reach. The same area, with the same 4 pt, is used by the orphan-run check, the "other text in the band" of a rule that hid nothing, verify.py's list of matched lines still read aloud and the structure checks below. The page-number report uses the area too, but keeps a narrower 2 pt for a lone number, so that a letter of a sideways caption beside the first line isn't listed as a page number. The leftover-text step (below) keeps its own fixed 70 pt and 60 pt zones.
+- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such lines, one row per line. Such a line is usually part of the text, but it can be a running head that shares its line with a page number. They are listed and not counted.
+- **A matched run whose tag also holds text outside the band** (#227, 172r): such a tag can't be hidden whole, so it says nothing about the other words on the line. The line is a running head or a page number, and stays counted when it can't be hidden, when either holds:
+  - it stands apart from the text (over 1.1 times the page's usual line step), unless the matched run is a raised number near a letter (within 3 em), or is a number while band rules matched numbers on at least 2 of the 16 pages around it and none on this line goes on them (a table's "TABLE 8", a row of totals);
+  - a number on it that isn't raised goes on the page numbers around it: on at least 2 of the 8 pages before and the 8 after, a band rule matched a number the same distance from its page's place in the file.
+
+  Any other such line is a body line with a note number or another number on it, listed and not counted. A running head whose page number OCR misread can be among them: when no rule takes its words, the structure checks below still find it if it comes back on enough pages. OCR can draw each digit in a run of its own; the digits side by side are read as one number.
+- **What each band rule did** (#227, 70c): each top or bottom band rule gets one result, keyed by its 1-based number in the order's text rules (`band_rules` in the apply log and the record), judged page by page from the evidence once every rule is planned and before any page changes:
+  - **hidden:** every run of a line the rule's pattern matches is hidden (by this rule, or by another band rule whose line this one matches too);
+  - **already hidden:** a line the pattern matches was decoration in this run's input already: noted, not counted;
+  - **its part:** the rule hid its own runs of a line (a page number) whose other runs another band rule matched and could not hide (the head's words in a tag that holds the number too): noted under this rule, and the line is counted once, under the other rule;
+  - **left visible:** the pattern matches a whole line, or a run of a line, that isn't hidden, with the reason (no element owns the run, the run is claimed by several elements, its tag holds other text and the line can't be taken out of it (the reason follows, see below), the line is split across tags, the text is drawn inside a form that can't be changed, its spacing differs from the pattern). Counted: one executor item per rule, "running head "…" (rule N) left visible on PDF …" ("running foot" for the bottom band);
+  - **matched nothing:** a page where the rule met no line. A rule that matched nothing anywhere is counted ("… (rule N) hid nothing on PDF …") only while other text stands visible in its band there; an empty band, or lines that were all hidden already, make it a note;
+  - **outside its pages** (#227, 169d): lines the rule's pattern matches on pages its range leaves out, still read aloud (`outside` in the result, only when there are any). They are the lines that the step for pages no rule covers (below) didn't hide; listing one hides nothing and changes no range. A line is listed when every run on it is read, no other rule takes it on its own page, it stands within 4 pt of the usual height of the lines the rule hid, and it has the words of one of them. The letters may differ by at most 10%, for an OCR slip, in a head of 10 letters or more; a number that isn't the page's own must be the same. A rule that hid nothing is compared by height with the lines the other rules hid in its band. A line two rules match is listed once, with the rule whose pages are nearest. A pattern that matches any words, or a line that is only a number, is left out. A line that stays visible because a page-number rule matched only its number (above) is listed too, unless that number is a raised note number: the running-head rule stopped too early there.
+
+    A section's own title often has the running head's words in the same place, so each line is checked for four signs of a title (`lib/bandlines.py`): it lacks the page number the hidden lines carry, its type is larger (over 1.18 times), its capitals differ, or, where the hidden lines carry no page number, the head isn't on the 16 pages before it. With a missing page number and one more sign it is probably the title: listed under the rule, not counted. With any other sign it may be the title, and says so. A line that stays visible although a page-number rule matched its number may be the title too when no number on it fits the running heads' page numbers ("3 The Old Town", a chapter's number). One counted item per book names the rules and pages: "Running heads still read aloud on pages their hiding rule leaves out: rule N ("…", PDF …) on PDF …", or "Lines to check on pages a hiding rule leaves out" when every line may be a title.
+
+  review.md's "Hidden from Screen Readers" section lists every rule with its result. A rule that hid lines on most pages still names its left-visible pages. Lines a rule hid only as the page's first (last) line, outside the fixed 70 pt (60 pt), are listed under the rule with their pages and text, for a person to check (`zone` in the result; not counted). An older run's record has no such result: its rules read "Asked; the result isn't recorded in this older run". The AI's own deferrals are unchanged by any of this. `any`-band rules keep their earlier reporting.
+- **A section's title in larger type isn't hidden** (#227, 187c): a title often has the running head's own words and place, so the rule's pattern takes it too. A line is kept visible, whole, when the letters the rule matched on it are over 1.3 times the usual size of the rule's other lines and over 1.2 times the usual size of the text left on its page (a page that holds nothing else is compared with the book's usual text size). In the books measured, an ordinary running head reaches 1.23 times and the smallest title 1.4 times. A rule that matches only one line, a line with fewer than 3 matched letters (a page number), a rule for runs no tag owns, and a line that is an ordinary one for another rule are not judged. Lines with the same words and about the same large size on three or more pages, each at most four pages after the last, are the larger running heads of one part of the book, not titles, and are hidden like the rest. Their numbers must be the same too, apart from one that moves with the pages as a page number does: "Lesson 1" and "Lesson 2" a few pages apart are two titles, and so are "Appendix A" and "Appendix B". The kept title is listed once, under its rule ("kept visible: set in much larger type …", `titles` in the result), and isn't counted.
+- **A line that the work order makes a heading isn't hidden** (#227, 320): when a hiding rule matches a line whose tag another entry of the order retypes to a heading, the heading keeps its text, also when its words stand in a tag inside it (`P > Span`). This doesn't hold for a line that is a running head or a page number by the test of `lib/topheads.py` ([Lines at the top or bottom of a page](digest.md#lines-at-the-top-or-bottom-of-a-page)): it is hidden, and so is a running head that shares the heading's tag and stands apart from it. A tag that was a heading before counts when the order gives it a heading level of its own; a heading the order doesn't name is hidden by the rule. The line is listed under its rule ("not hidden, because the work order makes it a heading", `titles` with `made` in the result) and isn't counted.
+- **Lines hidden by the AI's rules that may be part of the text** (#227, 287): `lib/oddlines.py` compares the lines the band rules (and the next step) hide with each other and names a line that fits neither as a page number nor as a running head:
+  - **a number** that isn't the page's own (its page label, or the count that numbers on nearby pages show at the same height), allowing for digits that OCR misread;
+  - **words** that don't come back at that place on a page nearby. A label such as "Chapter 11" counts as repeated only where its own number comes back;
+  - **a heading** in a PDF that its publisher tagged, unless the same words are hidden as a heading on two other pages. In a PDF that intake tagged this sign isn't used, since the auto-tagger makes headings of many running heads.
+
+  A chapter's or part's label with its own number ("Chapter 10", "PART II") that stands alone on its line, and whose number doesn't come back there, isn't hidden unless a person chooses that. Every other named line stays hidden until a person decides. Both kinds are one row each in review.md and on the "Deferred" list, and "Review again" shows them under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check). In the log and the record, `hidden_odd` holds them: `page`, `text`, `edge`, `at` (the height on the page), `why` (`number`, `words` or `heading`), `rule`, `as` (how the line is read when it is kept: `text` or `heading`), `kept` for a label, and `part` when only a part of the line was hidden.
+- **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Matches"](review-page.md#all-lines-a-rule-matches)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
+- **Additional page numbers** (#227, 288): a page-number rule of the AI often leaves out some pages. `lib/pagenums.py` (`proof()`) then finds the page numbers that the book itself confirms, and `apply.py` hides them with the rule. The comparison reads the PDF as it comes in, before any rule has hidden a line, so the AI's own hiding never confirms a number. A number counts only when it stands alone on the first or last line of its page, in no list, table, note or other structure, and is the only number of its page there. The same place has to hold a page number on pages nearby. Then one of these has to confirm it:
+  - **hidden numbers:** at least 3 page numbers that were already hidden in the PDF, within 12 pages, count the same (the printed number less the PDF page). A number beside a word such as "Art.", "Psalm" or "Chapter" confirms nothing;
+  - **the page label:** the PDF's own label of the page is this number, and at least 3 hidden page numbers agree with the labels;
+  - **the place:** the number follows its neighbors, stands at the height and in the type size of at least 3 numbers confirmed by the first two, and its run of numbers reaches 2 such pages.
+
+  At least 3 other page numbers have to stand at the number's height: hidden ones or, for a number that the first two ways confirm, others confirmed by them. So the "1" over the title of the first chapter isn't hidden. A number that still stands in a heading tag, or whose tag can't be closed, isn't hidden either. When no page-number rule is in the work order, nothing is hidden this way: the numbers are only offered.
+- **Page numbers no rule names** (#227, 288): when the AI wrote no rule for page numbers, or a person rejected it, the same comparison still runs. What it finds is one row of `offered` for each number, with a `group`, and screen readers still read it until a person hides it under ["Page Numbers Still Read Aloud"](review-page.md#page-numbers-still-read-aloud). `sure`: the book confirms the number, in the ways above. The roman numbers before the first hidden arabic ones, at their height, belong to it too. `unsure`: nothing in the book confirms the number, but it follows its neighbors, with at least 3 others at its height and no second number that fits the page. Such numbers may be those of hymns, entries or plates.
+- **`page_numbers`:** a person's choice about these numbers, in the work order: `id`, `rule` (the number of the rule in the AI's order), `choice` (`hide` or `leave`), `numbers` (each `page`, `text`, `edge`, `at`), `by`, `on`. For a group no rule names, `rule` is 0, and `left` holds the numbers of it that the person took out, so that screen readers still read them. With a reviewed work order only the numbers that were shown and approved are hidden, and each has to stand at its place with its text still. A work order nobody reviewed hides every confirmed number, and the report says that no person approved them. The AI can't give `page_numbers`: they are dropped from its answer. A PDF edited by hand brings them along, with their pages. On the [review page](review-page.md) the choice stands on the rule's card. In the log and the record, `page_numbers` holds `added`, `offered` (confirmed and not hidden), `left` (approved and not hidden, with the reason), `by_rule` (hidden by the rule itself) and `rules` (what confirmed each rule's numbers; `r2` and `r2u`: the confirmed and the other numbers of rule 2, offered when it is rejected). A row with `rejected` belongs to such a rule. A hidden number that nothing in the book confirms is counted as "page number approved by a person". `APPLY_MORE_NUMBERS=off` leaves the step out.
+- **Running heads on pages no rule covers** (#227, 224b): when the AI can't tell where a running head changes, it can leave pages between two rules. `apply.py` hides a line at the top of such a page in three cases (`more_heads()` in `lib/bandlines.py`):
+  - **the page's own number:** the words of a running head that a rule hides, within 4 pt of its usual height, with the page's own printed number at either end. A line set as a title is (over 1.3 times the hidden heads' size and over 1.2 times the page's text) stays;
+  - **a head shortly before:** the same words without a number, when that head is hidden on one of the 4 pages before. The line must have the same capitals, be no larger (1.18 times), and stand over at least 4 lines of text;
+  - **no rule names the words:** a line at the height and size of at least 8 hidden running heads, which also comes back within 8 pages with the same words. Either it has the page's own number, or one of the lines it repeats has its own number and one of them is on an earlier page. In the second case the lines must have the same capitals, and the line must stand over at least 4 lines of text, since it could be a title.
+
+  The page's own number is read from the distance between printed and PDF page numbers that most hidden heads show (at least 3), and an OCR misreading of its digits is allowed for. It is never enough alone, and a number after "Chapter", "Part", "Lesson", "Table" or "Appendix" isn't read as the page's. A line isn't hidden when the work order (the AI's or a person's version) makes its tag a heading or a caption, when a rule's exclusion leaves it out, or when it fits a rule the person took away in the review. A running head that the file hid already counts only when a rule hides the same words elsewhere. When a person reviewed the work order and the AI's own version (`workorder.ai.json`) isn't beside it, no line is added. Each line is then hidden with all the checks of a rule of its own.
+
+  These lines aren't in the work order, so the review page can't show them. review.md names every one, with its page, text and case, under "Hidden from Screen Readers" (`heads_added` in the log and the record: page, text, `why`, `read` when it couldn't be hidden, `heading` when it was taken out of a heading). They aren't counted.
+
+  Limits: a chapter that opens with a plain title in the running heads' own words, size, capitals and height ("NOTES", within 4 pages of a hidden "NOTES") is hidden too, unless the work order makes it a heading. A line whose number OCR read as another number, with no other sign, isn't hidden. `APPLY_MORE_HEADS=off` leaves the step out.
+- **A band line is hidden whole or not at all** (#227, 70c): once every band rule is planned, and before any page changes, each line a rule targets in part, or matched whole but couldn't take because the line is split across tags or its tag also holds other text, is closed to one element when every check holds:
+  - the element is the lowest one whose runs are exactly the line's runs, counting whitespace runs whose glyphs stand on the line (translation's running heads hold a single space run between the words and the number);
+  - every run is owned by that one element in the tag tree and in its index (the page's entry in the ParentTree, or the form's own), and a run drawn inside a form is in a form that can be changed ("Text drawn inside a form", below);
+  - the element and everything inside it are plain text (`P`, `Span`, `NonStruct`, `Private` after the role map), with no contents, list, table, note, link or similar above it;
+  - no `/Alt`, `/ActualText` or `/E` on it, above it, inside it, or in any run's marks; no object reference inside it; nothing else in the PDF points to it or into it (a bookmark, a `/Ref`, an annotation), and no table's `/Headers` names its `/ID`. An `/ID` by itself is no reference (InDesign gives every tag one): its IDTree entry is removed with the tag by the index cleanup at the end of the run.
+
+  The element and everything inside it then leave the tag tree and the ParentTree, and the whole line becomes decoration (`band_lines_closed` in the log and the record). Each run is hidden under the rule that matched it (a page number under the page-number rule, the words under the head's rule); review.md says under each rule how many of its lines were hidden whole. Removing a tag that held only a running head can lower the counts in the reading-order rows (fewer pages and sections to check), since that tag no longer takes part. When no tag holds the line alone, the next step may take the line out of its tag. Otherwise every target on the line is withdrawn: nothing of the line is hidden, and it is counted under its rule with the reason, once (a rule whose own target was withdrawn only notes it, when another rule matched the rest of the line and could not hide it). A line whose every run is a target, but part of whose text no band rule matched (a tag holding a page number and the body words beside it), is a body line: it isn't hidden, and it is listed with the line guard's runs. Nothing outside the lines the rules already matched is reached.
+- **A band line in a tag that also holds other text** (#227, 147b): on scanned books the auto-tagger often puts a running head in the same tag as the paragraph or heading under it. The line's runs are then taken out of that tag and become decoration, and the tag keeps its other text. This happens only when every check holds:
+  - band rules matched every run of the line, and one rule reads the whole line, or two read its left and right parts (a head and its page number); a row of several numbers is refused;
+  - the line stands apart from the text: the gap to the next line is over 1.1 times the page's usual line step;
+  - in each tag it leaves, the line is the first text on the page (top band) or the last (bottom band), and no run on it goes on past it;
+  - each of those tags is plain text or a heading (`P`, `Span`, `NonStruct`, `Private`, `H`, `H1`–`H6` after the role map), with no contents, list, table, note, link or similar above it, and no `/Alt`, `/ActualText` or `/E` on it or above it;
+  - the tag tree and its index agree on the one owner of each run, and a form that draws the line can be changed;
+  - **a line in a heading** looks like the running heads of other pages: on at least 3 other pages, a line that band rules matched whole has the same type size (within 25%) and stands at the same height (within 12 pt). Matched lines that are in a heading tag themselves don't count. A chapter title that repeats the running head's words, or a chapter number, so stays in its heading;
+  - **a lone number** fits the page numbers around it: on at least 2 of the 8 pages before and the 8 after, a matched line in either band starts or ends with a number the same distance from its page's place in the file. Dashes around it ("- 46 -") don't count. So a year that ends a paragraph at the top of a page isn't hidden.
+
+  A tag left with no text by this is removed whole, under the same conditions as a line hidden whole (nothing points to it, and so on); when it can't be removed, the line isn't hidden. A refused line is listed under its rule with the reason and counted once. The reason says "its tag holds other text too" when one tag owns the whole line, and "the line is split across tags" when several do. A line that is hidden in the end is never listed under "Decisions Not Applied". Each line taken out is in `band_lines_released` in the log and the record (page, rules, text, band, the tags it left, its number of runs, `heading` when one of those tags is a heading or inside one, and `heading_removed` when every such heading held only running heads or page numbers and went with them); a line is in this list or in `band_lines_closed`, never in both. review.md says under each rule how many lines were taken out of a shared tag and on which pages, and names every one that was part of a heading, with its page and text, for a person to check. The headings that were removed are named apart, since no words are left in them to check. None of these are counted.
+
+### Possible page numbers still read as text
+
+After the run, verify.py reads the finished PDF for lines that hold only a number (arabic, or roman) where page numbers stand and are still read as text (`lib/pagenums.py`, #227, 70c). A line counts inside the area band rules reach (above: the top 70 pt or bottom 60 pt by the glyph top, or the page's first line in the top 15% or last line in the bottom 12%, here within 2 pt of that line), and just outside it only when number lines stand at the same height, within 1 pt, on 3 or more other pages. Each is put in the first group that applies, judged on the final tag tree:
+- inside the contents, the index or another structure (a list, a table, a note, a link);
+- an unclear numeral (a roman numeral in mixed letter case, "Xl");
+- just outside the area hiding rules reach, with both glyph edges;
+- in the book's page sequence near the top or bottom of the page (the top or bottom line inside the area band rules reach), where the height test doesn't reach: a number whose value minus its PDF page number equals the book's most common such offset, agreed by at least 3 numbers (arabic and roman apart). OCR'd pages, whose numbers drift in height, give most of these (#227, 124b);
+- in a book with no printed page labels (`/PageLabels`) to compare it with;
+- different from the page's printed label;
+- equal to the page's printed label: probably a page number.
+
+A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and isn't listed. Nothing is hidden because of this report: a chapter number, a catalogue number or a table value can look the same. review.md lists every page by group under "Possible Page Numbers Still Read as Text", and the book gets one counted executor item, "Possible page numbers still read as text: N lines on M pages", whatever the count. A line a band rule already counts as left visible stays that rule's item (named in the list, not counted twice), and a band rule that matched nothing on a listed page is named beside it.
+
+Chapter numbers printed where page numbers stand are listed apart, under "Probably Chapter Numbers", and aren't counted. Only the numbers that differ from the page's printed label are looked at, and only a clear sequence counts as chapters: numbers of one kind (arabic or roman) that start at 3 or lower, rise by 1 or 2 from each to the next, stand at least 3 PDF pages apart for each step, and are at least 4. Page numbers rise on every page, so they can't form one. An "I" or "II" is also tried as 1 or 11, since OCR reads them that way.
+
+### The pipeline's own structure checks
+
+After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
+mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
+and it is no decoration. Nothing is changed because of these checks; report.py turns them, with the large first letters below, into at most nine counted items a book
+under "Deferred by the Pipeline":
+
+- **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
+  no figure, formula or table stands. Blank pages are left out: only pages with nothing read are rendered (pypdfium2) to tell
+  blank from ink. Pages verify already lists as untagged are left to that list.
+- **"Running heads still read aloud near the top or bottom of the page"** (topic "Page Furniture"): the top line or the bottom
+  line inside the area band rules reach (above) that is read, isn't a heading or a link, and repeats as the top or bottom line of
+  at least 4 pages, when no band text rule names it. A repeated bottom line counts only when it is clearly a running foot: on at
+  least 4 pages it stands apart from the text (farther below the line above it than 1.1 times the page's usual line step), or on
+  at least 4 pages it has its left edge, centre or right edge in one place (within 3 pt). A page where the line stands apart
+  counts on its own too. Other repeated last lines, such as the name that closes a writer's letters, are listed under "Repeated
+  Last Lines That Are Probably Text" and aren't counted. A real running foot can land in that list: one printed as close to the
+  text as its other lines, with fewer than 4 repeats in one place. A line a hiding rule names is never moved there. A line listed as outside a hiding rule's pages (above) is counted with that item, or is probably a section's title, so it isn't counted here. Repeats are compared without the page number at either end and without
+  spaces, so "46 BOMBS FALL", "BOMBS FALL 47" and a letter-spaced "B O M B S FALL" are one head. A line a band rule names goes to
+  that rule's own result instead (above), as "still read near the top of the page …, although the rule names it", with why it
+  stayed (the line guard kept it, since body text shares its tag; or the rule's pattern didn't match it on that page), in the same
+  counted row as the rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the
+  executor matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was
+  not hidden on PDF …"); a line it names is counted there, not again in this row (135c). One that hid some of its lines but not
+  these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
+  numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
+- **"Possible running heads still read aloud"** (topic "Page Furniture"), one row a book (#227): lines the row above can't count as
+  running heads, but that may be ones. Nothing is hidden because of it. Listed are:
+
+  - a top or bottom line with at least 4 letters and, at either end, the page's own number in the book's page sequence. Its words can
+    stand on that one page only (a chapter of two pages), or be tagged as a heading;
+  - on a scan, a page whose line the digest calls `unclear` ([The digest](digest.md)), and the first and last page of each range the
+    digest gives a running head, while the page's first or last line is still read.
+
+  - **Left out:** a line another item or a hiding rule's result already names, a line the digest gives as the section's title, a chapter
+    label ("Chapter 5"), a contents entry, a last line as close to the text as the lines above it, and a 1 on page 1.
+  - **Misses:** a head on fewer than 4 pages whose page number was lost or misread by OCR, unless the digest calls it `unclear`.
+- **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); contents
+  entries that appear to hold several entries (below); the pages of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
+  (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
+  heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
+  ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
+
+  A bibliography ends at a heading of a higher level than its own, wherever it stands on the page (#227). At a heading of its own
+  level it ends only when the lines under it don't read as references, so "Primary Sources" and "Secondary Sources" stay inside. A
+  line reads as a reference when it opens with a name turned round ("Doe, Jane") or a dash for the same author. A line with a year
+  counts half, because running text has years too, and not at all when the year is part of a phrase ("in 1950") or of a citation in
+  running text ("(Doe 1950)"). A share of 15% is enough. A page of contributors or credits also ends it.
+
+  Some parts of a bibliography list sources without a year. A heading of the list's own level stays inside when it has a usual name for
+  such a part ("Archives", "Newspapers Consulted", "A. Manuscripts"), or when a later heading of the same level, within five pages, has
+  references under it. That search stops at a heading of a higher level and at the heading of a section of its own, such as another
+  chapter's "References", "Further Reading" or "Literature".
+
+  A contents page that the AI also left to a person isn't counted a second time. It is left out of this row when a deferral under
+  "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The
+  pipeline's check found the same: no contents tags on …". Pages are compared one by one, so a page the AI missed stays here.
+  Only the deferrals in the work order as it was applied count: when a person took the deferral out, the page is back in this row.
+
+  **Contents entries that appear to hold several entries** (#227). An auto-tagger often puts many printed entries into one contents
+  item (TOCI), so a screen reader reads them as one. The check reads each item's printed lines from top to bottom. A line is an
+  entry when it has words and ends with a page number, arabic or roman. A chapter label alone ("Chapter 3"), the "Contents"
+  heading and a number more than 50 past the PDF's page count (a year) are no entries. A number after "Volume", "Vol." or "No."
+  never counts as a page number. After an everyday word such as "Part", "Book" or "Map" it counts unless it breaks the rising
+  order of the page numbers around it. An l, I or O beside a digit is read as 1 or 0 ("l2"). **Two entries with page numbers in rising
+  order, or equal, are enough to list an item,** also when another of its lines breaks the order. The row gives how many items
+  there are and the pages they start on.
+
+  - **A false alarm:** a title over two lines whose first line ends in another small number ("Apollo 13 / and the Letters 45") is
+    listed.
+  - **A miss:** an item whose page numbers were recognized as letters only.
+  - **Counted once:** the same comparison with the AI's deferrals applies, page by page. A deferral about the contents pages keeps
+    its own row, which then says "The pipeline's check also found … contents entries that appear to hold several entries, on …". A
+    deferral about something else on the page, such as its recognized text, changes nothing.
+
+  **An AI deferral about contents pages that were built since** (#227, [the step](#contents-pages-built-from-their-printed-lines)). Its
+  row then says "The pipeline has since tagged PDF 6–7 as a table of contents, with 24 entries built from the printed lines." The number
+  counts entries with a page number, as "Contents Pages Read from Their Printed Lines" does, so a part title isn't one. The row stops
+  counting only when all of these hold:
+
+  - every page it names was built
+  - every item on those pages has a page number that could be read
+  - no item appears to hold several entries, and verify.py found no problem
+  - its words raise nothing else, such as misread text, links, headings, page labels or page numbers that don't match
+
+  Any doubt keeps it counting. One that stops counting stays in the report in the AI's own words, with the note, and the Overview says
+  how many there are ("1 more deferred by the AI and since answered by the pipeline, not counted").
+
+- **"Numbered equations on at least N pages"** (topic "OCR and Text"), one row a book (#227, `lib/equations.py`). Math goes to a
+  person: each equation requires a description written by a person, and nothing is described or transcribed here. A page is listed
+  when a printed line holds a relation sign (=, <, ≥, ∈ and the like) and a number in parentheses, "(3)", "(2.4)" or "(A7)", that
+  stands apart at the right edge of the page or of its column. A sign inside a count in brackets, "(N = 120)" or "[n = 12; p < .05]",
+  isn't one, and neither is a sign that opens a row's name before a figure, so the table rows "Total (N = 120) 45.0 (46)" and
+  "≥ 65 years 120 (12.3)" aren't listed. A row such as "r = .45 45.0 (46)" can't be told from an equation and is listed. An equation
+  on a Formula tag that already has alt text or spoken text is left out.
+
+  - **An empty result is no proof that a book has no equations.** Five of six open math samples give 0 pages. The check misses
+    equations with no number or with the number at the left, a relation sign or number that the text layer lost, and a number
+    printed on another line than its equation. "At least" in the row says so.
+  - **Counted once:** when an AI deferral mentions equations, formulas or math and names the page, the page stays with that
+    deferral, which then says "The pipeline's check also found numbered equations on …".
+  - **"Pages that use a math font: N"**, a second row a book, lists the other pages that print with a font made for math, by the
+    font's name: TeX's (CMMI, CMSY, MSBM), MathType's (MT Extra, Euclid Symbol) or one with "Math" in it (Cambria Math). Fonts in reused drawings count,
+    and decoration doesn't. A page can use one for a single sign or a bullet. Plain Symbol isn't counted, because books print bullets
+    and Greek letters with it. A page whose math characters all stand in Formula tags with alt text is left out. It
+    finds the pages of the four open math samples that have such fonts (361 of 387), and none of the scanned ones: a scan has no fonts.
+    Recorded as `verify.structure_rules.math_fonts`.
+  - The accessibility evaluation's "Formulas" item gives the number of pages, and "Not Applicable" then requires a note
+    ([the rules](evaluation.md#the-rules-for-each-item)).
+
+  Every check but this one reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
+  most PDFs draw no space glyphs (#227, 137b).
+- **"Paragraphs that open with a large first letter"** (topic "Tags and Structure"), one row a book (#227): the pages where the
+  executor moved such a letter to the front of its paragraph, for a person to listen to, and those where it left the letter in a
+  tag of its own, with the reason ([the rule](#large-first-letters)). This row comes from the executor's log, not from verify.py.
+- **"Endnotes built from their printed lines"** (topic "Tags and Structure"), one row a book (#227,
+  [the step](#endnotes-built-from-their-printed-lines)), only when something is left for a person: no "Notes" heading was found where
+  the notes begin, a note was left as ordinary text, verify.py could not confirm a place, text on a later page is tagged before the
+  first note, or more numbered notes follow the pages the AI named. An AI deferral about how those pages' notes are tagged then says
+  "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
+  than the tags. In a book with [notes at the ends of chapters](#endnotes-at-the-ends-of-chapters), the row also counts what is listed
+  about a chapter's last note, and the sentence reads "The pipeline has since tagged 90 notes at the ends of 2 chapters, built from the
+  printed lines. Of the pages this item names, they stand on PDF 60."
+- **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
+  have one, or on fewer pages when it is sure (below). A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
+  the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages
+  are left out.
+
+  - **Listed on any number of pages:** a page where the note is a footnote for sure, however close it stands to the line above and also
+    when it is one line long. A word above it carries a star, no larger type stands under it, and the page's text ends at its foot. A
+    table's note isn't one: a star in a tagged table, or in a line set in columns, doesn't count.
+  - **Misses:** a page with fewer than 10 lines, a note whose star OCR lost or misread, and, on fewer than 5 pages, a note whose word
+    lost its star.
+  - **Numbered footnotes have no row:** they can't be told reliably from numbered lists. A book without the row can still have
+    footnotes that aren't tagged.
+
+**Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
+with no tagged text" or "no text is tagged on these pages" ("not tagged as a heading" and "not tagged with its language" are another matter). verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
+holds, a figure, formula or table, print held by another tag or by none, only text hidden from screen readers, or nothing. The
+report adds what it found after the AI's own words, for example "The pipeline's check found almost no ink on these pages, so they
+are probably blank" or "PDF 23 holds a picture and no tagged text". When the AI gave a page's printed number for its place in the
+PDF, the note says so, if exactly one other page carries that number and has no tagged text.
+
+- **The deferral still counts,** also when every page looks blank. The check compares pixels: print fainter than light grey (200 of
+  255) covering under 0.1% of the page, or standing in the outer 5% of the page, reads as blank to it.
+- A page with a figure, formula or table is never called blank, however faint it is printed.
+- A run verified before this check has no page states and gets no note.
+
+**AI deferrals about something the pipeline has since done, or lists itself** (#227). The AI answers before the pipeline's own steps
+run, so the same problem could be listed twice. The report adds a sentence after the AI's own words. The first two kinds stop counting
+only when nothing else is left in them, as the contents pages above do. Any doubt keeps them counting.
+
+- **Large first letters read apart from their word:** "The pipeline has since joined the large first letter to its paragraph on
+  PDF …." It stops counting when that was done on every page it names, no letter was left apart there, and its words raise nothing
+  else, such as titles, captions or misread text. The pages stay listed for a person to listen to in the pipeline's own row.
+- **Running heads left visible:** "The pipeline's own check lists these pages too and asks for the same decision, so this item is
+  listed here and not counted." It stops counting when the pipeline's rows for running heads list every page it names. When it
+  mentions page numbers too, the line listed on each page must carry one, or the page must be in the row for page numbers.
+- **A bibliography or an index:** "The pipeline has since tagged 365 bibliography entries on PDF …, built from the printed lines."
+  It still counts, since it can ask for more than the tags.
+- A run reported before this comparison keeps its count and its sentences.
+
+Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
+(`structure_rule` on each).
 
 ### Lists
 
 A one-item list whose label is not a list marker becomes one paragraph: auto-taggers sometimes take a paragraph's first word ("as", "at", a year) for a list label. A marker is a bullet on its own, or a number, letter or roman numeral followed by "." or ")", or in parentheses (`lib/listrule.py`).
 
-The digest marks such lists `flattened_by_rule`. The AI can keep one as a list with `keep_lists`, and a `flatten` of the same list from the AI is logged as already done. review.md lists every list changed.
+When the item also holds tags of its own after that text (a list of chapters under "Part I", more paragraphs, a table), the label and the text before them become a paragraph and the tags follow it, in the same order and unchanged (#227). A `/Lang` on a tag that goes is written on the pieces.
+
+The rule leaves the list as it is, for the AI and a person, when:
+
+- the label holds a block, or a link or another inline tag holds one (a list, a paragraph)
+- text follows a block
+- a tag that would go has its own spoken text (`/ActualText`, `/Alt` or `/E`)
+- the label and the text are in different languages
+- blocks follow the text, and the label comes after the text or the parent tag can't hold a group (a list right inside a list or a paragraph)
+- the label is a number whose period stands in the text ("3", then ". Smith …"), so it is likely a real numbered note or entry. A number on a page with a tagged picture is a caption's number, and the caption becomes a paragraph. When blocks follow the text, a letter counts as well as a number
+- the text is drawn inside a form and can't move (see "Moving" under "Text drawn inside a form")
+
+The audit and the executor ask the same function (`listrule.plan`). The digest marks the lists the rule handles `flattened_by_rule` and shows the others. The AI can keep one as a list with `keep_lists`, and a `flatten` of a list that is already a paragraph is logged as already done. A `flatten` of a list that holds blocks, or of a list around it, comes first: everything inside is flattened, as before. An inner list is not flattened by itself when the list around it would have no item left, or when it stands between that list's items instead of inside one: it stays a list, and the refusal says to flatten the outer list instead. review.md lists every list changed, and each one left alone with its reason.
+
+### Large first letters
+
+A chapter often opens with a large first letter (a drop capital). Auto-taggers sometimes put it in a paragraph of its own, next to the rest of its word or earlier in the reading order, so a screen reader says "T" and later "his …". On every book, the executor moves the letter to the front of its paragraph and removes the emptied tag (`lib/dropcaps.py`, #227). The text, the fonts and the page stay the same. It needs no AI and no work-order key.
+
+A letter is moved only when all of these hold:
+
+- it is the only text of a `P`, at least 2.2 times the size of the page's text
+- exactly one tag starts beside its top right corner, in ordinary type, and it is a `P`
+- the letter and that paragraph's first word make a known word: an English word, or one the book itself uses more than once
+- that first word is all small letters or all capitals: "T" before "his" or "HIS", never before "He". Capitals must go on in small letters further down, so a heading in capitals isn't taken for a paragraph
+- neither tag stands in a table, a list, a note or a figure
+
+The letter stays where it is, and is listed with the reason, when either tag, or a tag around or inside it, has its own spoken text (`/ActualText`, `/Alt` or `/E`), when the marks in the page content give the letter or the first word spoken text, when either tag has its own language or stands in text of another language, when the letter and the first word are marked in different languages (`en-US` and `en` count as the same), when the letter's tag has an `/ID`, or when the text is drawn inside a form and can't move.
+
+After the move a screen reader can still say the letter apart from the rest of its word, since the PDF draws them apart. The pages are therefore listed for a person to listen to, under "Paragraphs that open with a large first letter" ([the item](#the-pipelines-own-structure-checks)). A letter that doesn't meet the conditions above stays in its own tag and isn't listed.
 
 ### Bookmarks
 
-When the file has headings and no bookmarks at all, the executor builds bookmarks from the heading tags: nested by level, with the title from the heading's ActualText or its text, and the heading's page as the target. An existing bookmark tree is never touched.
+When the file has headings and no bookmarks at all, the executor builds bookmarks from the heading tags: nested by level, with the title from the heading's ActualText or its text, and the heading's page as the target. An existing bookmark tree is never touched. A bookmark opens the page just above its heading, also on a turned page (`/Rotate`) and on a sheet whose corner isn't at 0, 0.
 
 ### Decorative paths
 
@@ -405,7 +939,7 @@ A page is wrapped whole in one Figure when:
 
 Text in render mode 7 (a clipping shape, such as textured map labels) counts as drawn. Nothing on the page is changed or removed.
 
-The Figure gets a bounding box, and goes in reading order after the block holding the last tagged content before the page (a paragraph that runs across the page comes first), or first in the Document when nothing comes before it (a cover).
+The Figure gets a bounding box (in the PDF's own coordinates, on a turned page too), and goes in reading order after the block holding the last tagged content before the page (a paragraph that runs across the page comes first), or first in the Document when nothing comes before it (a cover).
 
 Its alt text comes only from the work order (`page_figures`). Without one, the Figure has none, and `review.md` says "Page N is a figure wrap. Write the alt text." A page that fails the guard is left as it is, and listed with the reason.
 
@@ -453,11 +987,37 @@ Some publishers' PDFs leave whole pages of text untagged (a preface page, a page
 
 In a scanned PDF, intake keeps a whole-page scan as a Figure when its image holds more than text (a plate, a map, a photo page; see [Intake](intake.md)), and the digest marks it `kept_by_picture_test`.
 
-Alt text for such a Figure must describe the picture: the executor refuses alt text that repeats 20 or more characters of the page's OCR text (white space removed, letter case ignored), or holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks. A refused Figure is left without alt text (the executor never writes alt text of its own), the refusal is in the log (`alt_refused_copied_text`) and review.md lists it under "Alt text refused on page scans kept as pictures".
+Alt text for such a Figure must describe the picture: the executor refuses alt text that copies the page's OCR text (half of it or more, or one run of 80 characters or more, counting runs of 20 or more characters with white space removed, and letter case and the form of quotation marks and accents ignored; a run is one contiguous piece of the page's text, so two short quotes side by side in the alt are two runs), or holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks. A refused Figure is left without alt text (the executor never writes alt text of its own), the refusal is in the log (`alt_refused_copied_text`) and review.md lists it under "Alt Text Refused on Page Scans Kept as Pictures". A shorter copy (a quoted caption, name or title) is written, logged (`alt_quotes_page_text`) and listed under "AI Alt Text That Quotes the Page's Printed Text" for a person to check, with the longest quote and, when there are more, how many characters are copied in all.
 
 - **Only the page scan itself is checked:** a Figure whose images cover 80% or more of the visible page, measured as the audit measures it (images only, rounded to 0.1%: the audit's test for the figure it marks), not another figure on the same page, and not a Figure whose text spreads over the page around a small image.
-- **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is not checked.
-- **The review page runs the same check first** and shows it on the figure's card before "Finish Review".
+- **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is always written. When it still copies half or more, or a run of 80 characters or more, it is noted in review.md, whatever its share (#227): "the AI's text, changed by" and the name, or "written by" when half or more of the AI's words are gone.
+- **The AI's text, kept or approved by a person** (#227): the review page adds `quote_decision` to the entry, with `how` (`kept` for "Keep this text as my choice", `approved` for a quoting text approved on its own card; `changed` or `written` for a person's text), `by` (who made the choice), `session` when it was made in an earlier one, and the sha256 of the text. The executor takes it only from a reviewed work order and only for that same text. A kept text with more than 80% copied, or with characters the page lacks, is refused all the same. A kept or approved entry never gets `changed_by`, since the words are the AI's. `alt_quotes_page_text` in the log then carries `decision`, `by`, `session` and `repeats` (what it copies, in words), and review.md lists the text as a note instead of a **Check**. `copied` is the number of copied characters: the texts with the most come first. When no text is left to check, the notes move to the end of review.md, without a section number. `decide.py` strips the field from AI replies, and it is not carried over to a PDF edited by hand.
+- **The review page runs the same check first** and shows it on the figure's card before "Finish review".
+
+### Page scans whose text may not be usable
+
+On some scanned pages the picture is the only usable copy of the page: a table printed sideways or upside down that was read as if upright, or a page whose text was read in pieces (`lib/sideways.py`, recorded by intake; see [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages)). Hiding that picture as decoration leaves a screen reader with letters in no order. The executor doesn't do that on the AI's decision alone (#227):
+
+- **Refused:** a decoration decision about a page scan (a Figure whose images cover 80% or more of the visible page, as above) on such a page. The figure stays a figure without alt text, for a person. It is logged (`artifact_refused_unreadable_page`) and listed in review.md under "Page Scans Not Hidden, Because the Page's Text May Not Be Usable", with the reason.
+- **Not refused:** any other figure on the page, and a page whose text is mostly numbers, such as a table. Such a page also counts as "in pieces" for intake, since it holds few words, but its numbers read well: it holds at least 150 pieces of text, and at least 70% of them are numbers (`sideways.number_table`). A chart, with numbers along its axes, holds fewer.
+- **A person can still hide it.** Approving the AI's decision as it stands is not enough, as with the tiny glyph images below. The reviewer rejects it, then marks the figure as decoration under "Add a Decision" (`reviewed_by` set, with an "added by … in review" reason).
+- **Intake keeps these scans too.** It leaves them as figures from the start, so the AI is shown the page and told why (see [Intake](intake.md#5-auto-tag)). Before #227 intake marked most of them as decoration itself, and neither the AI nor a reviewer was asked.
+- **Only intake's record of this very file counts** (`intake.json` beside `intake.pdf`, with the same sha256). A tagged PDF, which has no intake record, is not affected.
+- **Limit:** the check for copied text above compares alt text with the page's own text, so on these pages it can't find a copy. The figure's review card asks the reviewer to look for one.
+
+### What review.md lists about alt text
+
+Each figure is listed by what the finished PDF holds, not by what the AI proposed:
+- **"Alt Text Written or Changed by the AI":** only the texts that were written. A line under the table counts the ones a person wrote or changed, with their pages. A text the executor refused, or did not
+  reach because its step stopped with an error, is listed under **"Alt Text Not Applied"**, beside the alt text the
+  figure has now.
+- **"Figures Without Alt Text":** figures that have none and were not hidden as decoration. Each line says whether the AI
+  deferred the figure to a person (a deferral about figures names its page), its mark as decoration was refused, or no
+  decision was made. The tiny images inside lines of text are deferred together, so one deferral about them stands for
+  all of them. A tag that is no longer a figure, or that has spoken text (ActualText), is not listed.
+- **"Figures That Kept Their Existing Alt Text":** only figures that have one.
+
+A publisher's tool often writes the same words as alt text and as spoken text (ActualText), and a screen reader says the spoken text first. So when a figure gets a new alt text, an old spoken text that was the same as the old alt text is taken away (#227). A line under the table counts these figures and names their pages. Any other spoken text stays, and so does one of one or two characters: that is usually a drawn first letter, and the word would lose it.
 
 ### Tiny glyph images inside running text
 
@@ -471,10 +1031,35 @@ The executor (`apply.py`):
 
 `verify.py` accepts a non-empty `/ActualText` on a Figure as addressing it and checks both `/Alt` and `/ActualText` for NUL bytes.
 
+### Links that say "link object"
+
+Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". A link without such text keeps it, so that it has a name. That covers a picture, spaces, invisible characters, a lone dot or dash, text that is hidden as a page number, and text with a blank spoken text over it. Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+
 ### Captions and figure order
 
 - **A caption is grouped with the element just before it** when that element holds nothing but figures, on the caption's page and above it. The element becomes a Div, whether or not the work order names a wrapper style. A paragraph left behind when a figure moves out to join its caption is removed only when proven empty (the same proof as Note shells).
-- **Every figure group goes back on its own page in reading order** (`fix_figure_order`), unless the work order turns it off for the PDF with `"fix_figure_order": false` (for a plates section the text refers to by number, say). Each move is listed in `review.md`, and so is a PDF where the step was turned off, by the AI or by the reviewer rejecting the Figures Moved card.
+- **Every figure or table that is read more than a page away goes back to its own page in reading order** (`fix_figure_order`), unless the work order turns it off for the PDF with `"fix_figure_order": false` (for a plates section the text refers to by number, say). Each move is listed in `review.md`, and so is a PDF where the step was turned off, by the AI or by a person.
+
+The rule for the place (`lib/latefig.py`, #227):
+
+- **The section.** The figure goes into the one section of text that covers its page and runs over three pages or more. When none or more than one does, the figure stays where it is and the log names the reason (`figures_left`).
+- **Between two whole paragraphs.** The last paragraph that begins on or before the figure's page is tried first, then up to two blocks after it, no later than the next page. A paragraph is whole when it ends with a closing mark (`.`, `?`, `。`, `।`, `؟`, `۔` and others) and the next one doesn't begin with a small letter. An abbreviation ("Dr.") or a single initial ("J.") at the end does not count as an ending. In a list, the place must come before a new item.
+- **Not inside a quotation or a poem.** Two paragraphs in a style other than the running text's, or two that begin at the same place to the right of the page's normal left edge, are taken as one quotation. Only the page's text says where that edge is, not a caption beside it or a running head. The next place is tried, then the page's earlier text. A place inside a quotation is used only when there is no other, and never one between two lines of a poem.
+- **What comes along.** The caption beside the figure, and a "Note:" or "Source:" line when it is printed directly above or below the figure. A sentence such as "Table 3 shows …" is not a caption: a small letter follows the number.
+- **Which caption belongs to which figure.** When several figures and captions are read one after another, each caption goes with the figure beside it: figure, caption, figure, caption, or two figures and then their two captions. A figure that stays keeps its caption. A caption directly in the story goes with a figure that stands there alone.
+- **A cover** is read first when no text stands on or before its page.
+- **A section the AI moves** (`move_section`) lands by the same rule when it is a small section read late, whatever page the AI named. The review page's card names the place. When there is no place between two whole paragraphs, the move is refused and `review.md` says so.
+- **A page a person chooses** for such a section is followed: the first place between two whole paragraphs from there on, no later than the next page. When there is none, the section stays and `review.md` says so.
+
+**`figures_stay`** holds the figures a person left where they are, written by the review page: `obj`, `page`, `name`, `by` and, for a choice from an earlier session, `session`. The step skips them (`figures_kept` in the log). The AI can't give this key: it is dropped from its answer.
+
+**`figure_review`** holds what the review showed and decided about figures and tables read late, written when the review is finished or a draft is built. The AI can't give this key either:
+
+- `shown`: the moves listed on the page. The step makes no others. `review.md` names each figure that stays for this reason ("the review page did not list it, because another decision changed it").
+- `refused`: the pages of the AI's section moves that a person rejected. The figure step leaves these figures alone too, and `review.md` names the person.
+- `placed`: the section moves whose page a person chose. They keep that place.
+
+A run without a review has no such key, and every figure the rule finds a place for is moved. A review prepared before the rows existed has no `shown`.
 
 ## How it carries out the AI's decisions
 
@@ -482,7 +1067,39 @@ The executor (`apply.py`):
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
-- **Tables** (below).
+- **Figures that become text**, **Tags that leave a table**, **Contents entries that stand in a list** and **Tables** (below).
+
+### Figures that become text
+
+Some files tag printed text as a figure with a description such as "Illustrations". When a decision gives such a tag a text type (one tag, or all tags of a style), a screen reader would still say the description and never the printed words (#227). So the description goes with the type:
+
+- **The alt text is taken away.** A spoken text (ActualText) is taken away too, unless it is what is printed there: only spacing, letter case and line-end hyphens may differ. A spoken text that this run wrote stays.
+- **Where the page can't replace the words, both stay as they are:** no character is printed there, such as an initial that is drawn; at least half of the characters can't be read; or the words are what is printed plus a drawn first letter ("Hello", with the "H" as a picture).
+- **A figure that a later step makes text,** such as a caption, is treated the same way.
+- **review.md says what was taken away,** with the pages, under "Elements Retyped by the AI" (after "Headings" when the whole style was changed). If such a tag also held a picture, its old description can be read there.
+
+### Tags that leave a table
+
+A table may hold only rows, row groups and one caption at its start or end. When a decision turns a table's caption (or a tag of the publisher's own style) into another type, such as a heading, a paragraph or a note, the tag moves out of the table, with its text, its links and its place in the index.
+
+- **The page decides the side.** Text above the table's rows goes just before the table, text below them just after it. That counts only when the text stands in the table's own column, and no row of the table stands on a page before it (for before) or after it (for after): a line in the next column, or a "continued" line on the second page, would otherwise be read in the wrong place. When the page can't tell, the tag's place among the table's rows does: first goes before, last goes after.
+- **What can't be placed stays a caption.** That is a tag between two rows whose place on the page doesn't tell the side either, a tag in a table with a spoken text of its own, and a row or row group given another type. The tag keeps the type it had, and the decision is listed for a reviewer with the reason.
+- **Every moved tag is listed** in review.md's "Tags Moved Out of a Table", with its page, its text, its new type and where it is read now.
+- **Faults of the original are not moved.** A tag that was already wrong in the table is listed for a reviewer, one item per page.
+
+### Contents entries that stand in a list
+
+An auto-tagger often makes a contents page a list, and the AI then names the list's items (`LI`) as the contents entries. A list can't hold contents entries, so the contents list takes the list's place (#227):
+
+- **Every item is an entry:** the list itself becomes the contents list. Its ID, language, spoken text and whatever points at it stay with it. Its list numbering goes, and the printed numbers stay in the text.
+- **Only some items are entries:** the list is divided, and the contents list stands between its two parts, in the same reading order. The second part keeps the list's numbering style and language. The ID stays on the first part that remains.
+- **A caption** right before the entries goes with them.
+- **Lists inside lists:** a list of entries inside an entry becomes a contents list inside that entry.
+- **An item's label and body:** the label stays, and the body's text goes straight into the entry. A body with a language, an ID or a spoken text of its own stays as a plain tag (`Span` or `Div`).
+- **Refused:** dividing a list that has one spoken text for all of it. The list stays as it was, and the decision is listed for a reviewer.
+- **The pages are named** in review.md's "Contents Entries That Were List Items". No word moves, so nothing has to be done there.
+
+A contents page whose printed lines can be read is then [built again from them](#contents-pages-built-from-their-printed-lines), as before.
 
 ### Tables
 
@@ -495,6 +1112,8 @@ The work order (`tables`, worked out in `lib/tablegrid.py`) reads a table's rows
 
 **Header cells:**
 - Header cells become TH with a Scope. A TH the reading doesn't name goes back to TD, and an empty cell never heads anything.
+- **Column names printed again** at the top of a later page stay headers even when the reading doesn't name that row (#227). The same words in the middle of a page stay data, and the report lists the row for a person.
+- **A table that prints no column names** (`no_headers: true`, with no header rows or columns) has every cell read as data, so a first row the tagger took for headers is set back (#227). The report lists it, since it may carry on the table before it. A reading with neither headers nor that mark is still refused.
 - A cell that names a header which leaves the table, or which the reading turns into a data cell, stops naming it.
 - Where a Scope can't say it (section rows, two levels of column header, a row header spanning rows), each data cell lists its headers by ID.
 
@@ -506,7 +1125,7 @@ The work order (`tables`, worked out in `lib/tablegrid.py`) reads a table's rows
 - a table that already has a caption, when the reading names title rows
 - header rows that leave no data rows, or header columns wider than a data row
 
-The review page runs the same test when a table's choice is made or changed, so the reviewer sees the problem on the card before Finish Review, not in the report afterwards. The AI's own readings that don't fit are dropped by the same test and listed as not accepted. The PDF is tested again when the work order is applied, which also catches what the page can't know: text in a form that can't move, or a PDF audited before the page kept each table's cells ([Review Again](review-again.md)).
+The review page runs the same test when a table's choice is made or changed, so the reviewer sees the problem on the card before Finish review, not in the report afterwards. The AI's own readings that don't fit are dropped by the same test and listed as not accepted. The PDF is tested again when the work order is applied, which also catches what the page can't know: text in a form that can't move, or a PDF audited before the page kept each table's cells ([Review again](review-again.md)).
 
 One rejected table never stops the others. Spans are counted when placing cells.
 
@@ -553,11 +1172,15 @@ A page with no tags at all that holds a drawing is wrapped as a Figure (above), 
 
 ### Empty tags
 
-Empty tags are removed when proven empty, whether the source or the run emptied them: nothing under the tag holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent.
+Empty tags are removed when proven empty, whether the source or the run emptied them: nothing under the tag holds content, it carries no Alt, ActualText or E, and nothing in the file uses it.
 
 - The pass repeats until nothing changes: removing a child can empty its parent (a flattened grid unwinds paragraph → row → table).
 - Table cells and rows are never removed one by one; a table goes only when every part of it is empty.
-- A tag kept only because something refers to it (a ParentTree entry, stale or not; an IDTree entry; a /Ref; a bookmark), or because it carries an attribute, is a CHECK naming the reference.
+- A tag kept only because something uses it (a ParentTree entry in use, a named ID, a /Ref, a bookmark), or because it carries spoken text, alt text or an expansion, is a CHECK naming the reason.
+- An ID keeps an empty tag only when something names that ID: an attribute of a tag (a cell's `/Headers`, one ID or several; a list's `/ContinuedFrom`), the class map, or a structure destination. The ID index alone doesn't keep it: when the tag goes, its index entry goes too (below).
+- A ParentTree entry keeps an empty tag only when something uses it. An entry is unused when no object the file still reaches gives its key (`/StructParent` or `/StructParents`; a link that is on no page, and that nothing refers to any more, is dropped when the file is saved), or when every page and form that gives the key was read and none draws that marked content, a form drawn there without a key of its own included. An unused entry is cleared together with its tag, and counted in `review.md`. When that can't be told (the content can't be read or is damaged, or a property list is missing), the entry counts as in use.
+- Spoken text (ActualText) that is empty, or only white space such as a line break, doesn't keep an empty tag. One exception: when the text before and after the tag, in the order of the tags, stands in one paragraph with no space between that is heard, white space stays, so that its removal never joins two words. It also stays when that can't be told.
+- On the cells and rows of an empty table, any ID, any ParentTree entry and any spoken text still counts.
 - Each removed empty heading is tested: if no other heading on its page has text, `review.md` says the title may be lost.
 - Empty captions, figures, links and list items are listed.
 
@@ -582,13 +1205,37 @@ On every PDF, the executor first removes references in the tag tree that point a
 
 ### A reviewer's corrections of the OCR text
 
-When a reviewer corrected a page's OCR text (#210), the executor writes the corrected words into the OCR text (#215), or gives them as spoken text where the font can't take them or the correction is much longer than its word. A page whose OCR text changed since the correction is deferred. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+When a reviewer corrected a page's OCR text (#210), the executor writes the corrected words into the hidden OCR text (#215), whichever program made it (#224), or gives them as spoken text where the letters can't be followed to what draws them. A page whose OCR text changed since the correction is deferred. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### Tag-tree index cleanup
 
 This runs last. A ParentTree entry that points at a tag no longer in the tree is cleared: the entry becomes null, and its key stays. An IDTree entry that points at such a tag, or at nothing, is removed.
 
 These come from the source file, or from tags the run removed (for example running heads that carried IDs). Nothing on a page, no text and no reachable tag changes. `review.md` lists every entry cleared.
+
+Then a graphic reused in several places loses a claim on the index that it doesn't use (`/StructParents` on its form XObject; veraPDF rule 7.20-2). The claim is removed only when all of these are proven, and is left alone otherwise:
+- the form is drawn more than once, counted from the pages' content, forms inside forms and inherited resources included
+- neither it nor any form inside it gives a marked-content ID, inline or through a named property list
+- its index entry is empty or missing, and no other object uses the same key
+- no tag points at the form
+
+`review.md` lists each one with its pages, under "Reused graphics that claimed a place in the tag tree". See [veraPDF](verapdf.md#executor-fixes) for what a pass on the rule doesn't show.
+
+### Second top-level headings
+
+An auto-tagger can tag several headings on a page as titles (H1), and the AI's list of level changes sometimes misses one of them. In a
+PDF that intake tagged, the executor gives such a heading the level the AI gave to the others of its kind (#227). It does so only when
+all of these hold:
+
+- the PDF would otherwise have more than one H1. The first one, in reading order, is never changed
+- the AI gave another heading on the same page a level from H2 to H6. That heading had the same tag, and has the same font and size
+  (within 3%)
+- every such heading on the page got the same level
+- the AI's decisions don't name the heading. When a person changed or turned down the AI's level for it, it stays as the person left it
+
+Each one is listed in review.md under "Second top-level headings given a level by rule", in one row per book under "Deferred", and in
+"Review again" under ["Headings Set by a Rule"](review-page.md#headings-set-by-a-rule), where a person confirms or changes the level. An H1 that is still
+one too many stays, and the check "Headings: exactly one H1 (the title)" names the pages.
 
 ### Structure checks
 
@@ -639,12 +1286,25 @@ The executor's own sentences, rejections and deferral reasons use the same form;
 - **`source.sha256` must match the input file,** or `apply.py` refuses to run.
 - **Each operation checks its target first.** One that doesn't fit is **rejected and logged**, never half-applied.
 - **Targets are whitelisted.** Work-order text is only ever data: never executed, never written into page content.
+- **A value of the wrong kind** (a list where a name belongs, text where a list belongs) costs only its own entry, never the whole answer (#227): it is dropped with the note "a value of the wrong kind" and the other entries go on. A whole field of the wrong kind is dropped the same way. A field that is `null` counts as left out, without a note.
 - **Values worse than doing nothing are dropped** by the check (`lib/workorder_check.py`), from the AI's order and on the review page's card alike (#59):
   - an empty `document.title` ("empty title"): an empty /Title fails WCAG 2.4.2 and PDF/UA;
   - `actual_text` with empty text ("empty spoken text"): the passage would read as silence;
   - a page range whose first page is after its last ("the first page is after the last"), in `move_section`, `artifacts.text_rules`, `artifacts.untagged`, `adopt_orphans`, `toc.pages` and `sections.notes_pages`;
+  - pages that are neither a range nor, in `artifacts.text_rules` alone, a list of three or more pages in rising order, each in the book and named once ("bad page range"). One page is written `[8, 8]`;
+  - a `toc` that would reach past the contents pages (#227), dropped whole:
+    - its `pages` is anything but a first and a last page in the book, in order ("bad page range"): one page is written `[8, 8]`, and `[8]`, `[]` or `null` is refused, not repaired. Before, only `pages` was dropped, and the styles then matched the whole book;
+    - it has no `pages`, and `item_styles` or `item_prefix` names a standard tag such as `P` or `LI` ("standard tag style in toc requires a pages range"). A publisher's own contents styles may still leave `pages` out;
+    - it isn't an object, its `item_styles` isn't a list, or its `item_prefix` isn't text ("not a contents entry"). An entry of `item_styles` that isn't a name is dropped alone ("unknown styles");
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
+- **`apply.py` checks `toc` again** (#227), whatever the order's source, and refuses it whole before it changes a tag. The contents pages then keep the tags they had, and the refusal is listed for a person. It refuses:
+  - a bad `pages` range, or a standard tag with no `pages`, as above;
+  - entries on more than 25 pages;
+  - in a book of 20 pages or more, entries on more than 10 pages and more than a quarter of the book;
+  - with no `pages`, more than 200 entries.
+
+  The longest real contents measured covers 9 pages and 85 entries. These limits stop a contents that takes in the whole book, not a page range that is a few pages too wide.
 
 ### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
 
@@ -662,7 +1322,7 @@ Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topi
 - **Checks:** veraPDF as a whole, document metadata, a digest cut short (a deferral about one veraPDF rule takes that rule's area, matching `lib/topics.py`'s `VERA_RULES`).
 
 - `lib/workorder_check.py` normalizes case and extra whitespace to the list's spelling.
-- A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions not applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
+- A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions Not Applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
 - Figure requests (`figures_v5.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
 - From `workorder_v17.md` and `figures_v5.md`, a deferral names its pages either in `"pages"` (every individual PDF page) or, for a continuous stretch, in `"page_range": [first, last]` (checked by `lib/workorder_check.py` and rendered as `PDF first–last`, with printed labels where present). Older work orders with `"pages"` only are read as they are.
 - Automated checks, veraPDF rules and executor deferrals are mapped in `lib/topics.py` by identifier (row name, rule ID, or deferral key), never by keyword guessing.
@@ -672,6 +1332,8 @@ Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topi
 A figure request's answer (a PDF with more than 100 images, see [Files](files.md)) may hold only `alt`, `page_figures`, `artifacts.elements` and `deferrals`, each for the figures that request was sent. Anything else is dropped: "a figure request may only decide alt text, decoration and deferrals for its figures", or "not one of the figures sent in figure request K".
 
 The first request's `alt`, `artifacts.elements`, `retype` and `actual_text` for a figure a figure request was sent are dropped ("decided in figure request K, which saw the image"). Its structural decisions (`captions`, `move_to_document_start`, `fix_figure_order`, `artifacts.untagged`) stay. The answers are merged into one work order before the other checks.
+
+An [additional request](digest.md#additional-requests) (#227) is held to its own items in the same way: one for tables may hold only `tables`, `flatten` and `deferrals`, for the tables it was sent. Its deferrals name their items in one more field, `objs`, which is removed after the check.
 
 Figure requests go out up to `AI_PARALLEL` at a time (default 16). An interruption (Ctrl+C in a terminal run) sends nothing more and waits for nothing already sent; the requests already sent count at their worst case. When the per-PDF limit has room for only some retries, which request is sent again depends on which asks first; with `AI_PARALLEL=1` it is the order of the requests. See [Sending](files.md#sending).
 
@@ -685,13 +1347,15 @@ The reviewer can also add entries the AI left out: a retype, alt text, table hea
 
 `move_section` is one move `{"pages": [a, b], "before_page": c}` (prompt v8), or a list of up to 3 (v9). They are made in the order listed, each matched on the tag tree the earlier ones left, so a later move sees an earlier one's result. Each one the executor refuses is logged on its own (`move 2 (PDF a–b): …`). `review.md` gives one line per move made (`Move 1: Section on …`).
 
+The section goes inside one that holds pages both before the moved ones and from `before_page` on. When several do, one with a part that starts exactly on `before_page` comes first (#227), so a section put back in pages another one skips goes inside that one.
+
 The check drops, each with its reason:
 - **a move where the audit finds no section read out of place** inside its pages or at the page it lands before. Of two swapped sections, either may be the one flagged. The reason reads "the audit finds no section read out of place in these pages or where it lands". Under v9 the AI asked for such moves in two earlier samples, and they only re-nested a section or left it where it was.
 - a move past the third
 - a move whose pages overlap another's
 - a move that lands inside another's pages
 
-It judges by the audit's full reading order (`fulltext.json`), or by the digest's lines for an audit made before that was kept. With neither, moves are not judged this way.
+It judges by the audit's full reading order (`fulltext.json`), or by the digest's lines for an audit made before that was kept. With neither, moves are not judged this way. The digest's lines give a section's first and last page only, so a section whose pages another one skips (#227) is known from the full order alone, in an audit made since that was added.
 
 ### One work order per reply
 

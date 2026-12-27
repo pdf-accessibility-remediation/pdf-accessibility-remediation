@@ -335,7 +335,7 @@ def test_the_newer_version_line_comes_from_the_session_files(tmp_path):
     R = finished_run(tmp_path); disk = REL.sha_file(os.path.join(R, 'b_remediated.pdf'))
     os.makedirs(os.path.join(R, 'release'))
     core.save(os.path.join(R, 'release', 'shipped.json'), [ship(disk)])
-    sessions_at(R, '005', [('005', 'applied'), ('006', 'open')])             # Review Again after shipping: 6 is open
+    sessions_at(R, '005', [('005', 'applied'), ('006', 'open')])             # Review again after shipping: 6 is open
     rec = core.load(os.path.join(R, 'record.json')); rec['document']['output_sha256'] = disk
     st = REL.status(REL.load(R, rec), disk, False, REL.load(R, rec).get('newer'), '005')
     assert st['name'] == 'Shipped' and st['newer'] == 'Newer version: Session 6 being reviewed'
@@ -361,7 +361,7 @@ def test_a_check_is_rolled_back_when_the_refresh_fails(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ the current version's own status (review 16 J1)
 def test_status_current_is_the_current_versions_own_status_before_and_after_shipping():
-    """Mark as Shipped (stage 4) is gated on status['current']['name'] == 'Ready': after a shipment glance.ready is False
+    """Mark as shipped (stage 4) is gated on status['current']['name'] == 'Ready': after a shipment glance.ready is False
     even when a newer version is Ready."""
     g = {'schema': G.SCHEMA, 'ship': [{'what': w, 'ok': True, 'text': 'x'} for w in G.SHIP_BASE], 'safety': FIVE, 'needs_person': {'total': 0}}
     rec = {'document': {'output_sha256': B}}

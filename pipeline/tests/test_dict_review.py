@@ -1,9 +1,10 @@
 """Integration tests for #162: fail-closed dictionary_rule schema (H3, M4), langtrial skip (H5),
 report.py Han-reading gate & no per-form dictionary bullets (H2, L1), glance.py 0-AI-form gate (H3),
-review/core.py + sessions.py Review Again round-trip (H3, M4), Decline Rule copy (H4), and spend/costs (M1, L1)."""
+review/core.py + sessions.py Review again round-trip (H3, M4), Decline rule copy (H4), and spend/costs (M1, L1)."""
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -166,7 +167,7 @@ def test_langtrial_skips_non_overridden_dictionary_forms():
     assert all(f['tag'] is False for f in tw['language_parts']['forms'] if f.get('rule') == 'dictionary')
 
 
-# ------------------------------------------------------------------ M4: workorder_check + Review Again (--reopen)
+# ------------------------------------------------------------------ M4: workorder_check + Review again (--reopen)
 
 def test_workorder_check_validates_dictionary_rule_and_override():
     """M4: workorder_check rejects bad dictionary_rule fields and clamps tag:True on unconfirmed dictionary forms."""
@@ -234,7 +235,7 @@ def test_review_again_reopen_preserves_dictionary_rule(tmp_path):
 def test_report_dictionary_summary_omits_bullets_and_does_not_mislabel_han_reading(tmp_path):
     """H2 + L1 + M4: report.py does not count rule=='dictionary' as Han printed-reading decisions,
     omits non-overridden dictionary forms from Tagged bullets, uses sentence-case bold lead-ins,
-    and persists language_filter.json for Review Again."""
+    and persists language_filter.json for Review again."""
     R = tmp_path / 'run'
     A = R / '_audit'
     A.mkdir(parents=True)
@@ -393,11 +394,11 @@ def test_ui_wording_h4_and_l1():
         panel = f.read()
     with open(os.path.join(HERE, 'webapp', 'runs.py'), encoding='utf-8') as f:
         runs_py = f.read()
-    assert 'Send All Word Forms to the AI' in page
-    assert 'Add a Word Form' in page
+    assert 'Send all word forms to the AI' in page
+    assert 'Add a word form' in page
     idx = page.index('Declining leaves dictionary-rule word forms untagged')
-    assert 'Ask the AI Again' not in page[idx:idx + 350]
-    assert '(not sent to the AI)' not in page and 'id="langAddExcl">Not sent to the AI' in page   # #220: the excluded fold's summary is gone; "Add a Word Form"'s note
+    assert 'Ask the AI again' not in page[idx:idx + 350]
+    assert '(not sent to the AI)' not in page and 'id="langAddExcl">Not sent to the AI' in page   # #220: the excluded fold's summary is gone; "Add a word form"'s note
     assert '(for review)' in page
     # M1: deleting an inherited override must not re-merge base.overrides
     assert '(dr && dr.overrides) ? dr.overrides : (base.overrides || {})' in page
@@ -408,7 +409,7 @@ def test_ui_wording_h4_and_l1():
     assert '((LANGS.ocr_misreads || {}).page)' not in page
     assert 'No target language was preselected. Choose one above before confirming the rule.' in page
     # H3 + L1 + Patrick wording tweaks in panel.js
-    assert 'Send Bracketed Notes to the AI' in panel
+    assert 'Send bracketed notes to the AI' in panel
     assert '([...])' not in panel
     assert 'Preview Sample (' in panel
     assert 'e.language_misreads.count' in panel
@@ -610,18 +611,23 @@ def test_part_a_ui_markup_and_filter_notes_guard():
         page = f.read()
     with open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8') as f:
         panel = f.read()
-    assert 'id="dict-rule-pop"' in page and 'aria-label="About the Dictionary Language Rule"' in page
+    assert "infoPop('dict-rule-pop', 'About the Dictionary Language Rule', " in page     # #224: one pop-up for every "i"
     assert '<ul class="unplaced-list">' in page
     assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
     assert 'data-excl-kind=' not in page and 'data-excl-page=' not in page and 'EXCL_LOADING' not in page   # #220: no "Excluded Word Forms" fold
     assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page
-    # Visual pass item 1: pagination & Show Another Sample keep window.scrollY and never scrollIntoView
+    # Visual pass item 1: pagination & Show another sample keep window.scrollY and never scrollIntoView
     ex_blk = page[page.index("const mp = e.target.closest('button[data-misread-page]')"):page.index("const mt = e.target.closest('button[data-misread-tag]')")]
     assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk   # #220: the misreads' pages (the excluded fold is gone)
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
     assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
     # Sidebar stability & badge spacing
-    assert 'html { background: var(--bg); }' in page and 'html { scrollbar-gutter: stable; }' in page
+    # #227 (347): no room is kept for the scroll bar, so the header's line reaches the window's edge. A pop-up that opens over the page keeps the bar's room instead
+    assert 'html { background: var(--bg); }' in page and not re.search(r'\bhtml \{[^}]*scrollbar-gutter', page)
+    assert 'html:has(dialog:modal) body { padding-right: var(--sb, 0px); }' in page and page.count('.showModal()') == 1
+    opens = page[page.index('function openModal(dlg) {'):page.index('function dec(id)')]; assert "setProperty('--sb'" in opens and '.showModal()' in opens and page.count('openModal(dlg)') == 5
+    assert re.search(r'\.top > \.hdr-toggle \{[^}]*right: 8px;', page)
+    assert "position === 'sticky' ? header : document.querySelector('.navbar')).getBoundingClientRect().height" in page and '<div class="navbar"><button id="navToggle"' in page      # a jump in a narrow window lands below the "Sections" bar
     assert 'main { display: flex; gap: 16px; padding: 16px 16px 0 12px; }' in page
     assert '.col { flex: 1; min-width: 0; padding-bottom: 16px; }' in page
     assert '.dict-badge { display: inline-block; margin-left: -2px;' in page

@@ -21,7 +21,7 @@ listed by its pages even when each page reads as before. Lost figures are lib/ha
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
 """
 import re, difflib, collections
-from lib import gaptext, readorder
+from lib import gaptext, readorder, pikeloops, plpages  # noqa: F401
 import pikepdf
 
 CAP = 200                  # entries kept per list; the full count goes in '<key>_total'
@@ -59,8 +59,11 @@ def _box(n, pg, pdf):
     for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []):
         if isinstance(d, pikepdf.Dictionary) and str(d.get('/O')) == '/Layout' and '/BBox' in d and pg and 0 < pg <= len(pdf.pages):
             try:
-                x0, _, _, y1 = (float(v) for v in d['/BBox']); top = float(pdf.pages[pg - 1].mediabox[3]) - y1
-                return (pg, top, x0)
+                page = pdf.pages[pg - 1]; mb = [float(v) for v in page.mediabox]; turn, up = page.obj, 0
+                while '/Rotate' not in turn and '/Parent' in turn and up < 30: turn, up = turn.Parent, up + 1      # /Rotate is inherited
+                turn = int(turn.get('/Rotate', 0)) % 360; x0, top, _, _ = plpages.as_seen([float(v) for v in d['/BBox']], mb, turn)
+                left, above = (mb[1], -mb[0]) if turn in (90, 270) else (mb[0], -mb[1])      # pdfplumber counts from the sheet's own corner
+                return (pg, top + above, x0 + left)
             except (TypeError, ValueError, IndexError, pikepdf.PdfError): return None
     return None
 
@@ -216,7 +219,8 @@ def page_order(ed, mv, page, n=60):
 
 def containers(els):
     """The elements as lib/readorder.py's entries: one per section or Div, with its parent container, its first and last
-    PDF pages (from the marked content below it) and skip for a container of figures or notes."""
+    PDF pages (from the marked content below it), the pages between them that hold some of it, and skip for a container of
+    figures or notes."""
     n = len(els); cont = [readorder.is_container(e['style'], e['role']) for e in els]; up = [None] * n
     for i, e in enumerate(els):
         for k in e['kids']: up[k] = i
@@ -225,11 +229,11 @@ def containers(els):
         j = up[i]
         while j is not None and not cont[j]: j = up[j]
         par.append(j)
-    lo, hi = [None] * n, [None] * n
+    on = [None] * n
     for i in range(n - 1, -1, -1):                 # children come after their parent
-        ps = [r[0] for r in els[i]['runs'] if r[0]] + [x for k in els[i]['kids'] for x in (lo[k], hi[k]) if x]
-        if ps: lo[i], hi[i] = min(ps), max(ps)
-    return [{'id': i, 'parent': par[i], 'style': e['style'], 'first': lo[i], 'last': hi[i], 'depth': e['depth'], 'text': _clip(e['own']),
+        on[i] = {r[0] for r in els[i]['runs'] if r[0]}.union(*(on[k] for k in els[i]['kids']))
+    return [{'id': i, 'parent': par[i], 'style': e['style'], 'first': min(on[i], default=None), 'last': max(on[i], default=None),
+             'ranges': readorder.ranges(on[i]), 'depth': e['depth'], 'text': _clip(e['own']),
              'skip': readorder.skip(e['role'], [els[k]['role'] for k in e['kids']])} for i, e in enumerate(els) if cont[i]]
 
 def read_away(ed, pages):
@@ -244,7 +248,7 @@ def read_away(ed, pages):
         for p in pages:
             if e['first'] is not None and e['first'] <= p <= e['last']:
                 out[p].append({'tag': e['style'], 'pages': [e['first'], e['last']], 'text': e['text'], **extra})
-    for x in flagged: put(x, {'read_between': [x['prev'], x['next']]})
+    for x in flagged: put(x, {'read_after_page': x['after']} if 'after' in x else {'read_between': [x['prev'], x['next']]})
     for x in late: put(x, {'read_after_page': x['after']})
     return out
 

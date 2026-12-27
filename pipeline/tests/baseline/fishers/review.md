@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 23, 2026, at 3:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 26, 2026, at 5:19 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.6s · audit 41.2s · reuse saved reply 1.7s · apply 54.9s · verify 41.6s · total 141.0s
+Time: intake 0.6s · audit 40.3s · reuse saved reply 1.5s · apply 38.7s · verify 30.1s · total 111.2s
 
 ## Overview
 
@@ -24,23 +24,23 @@ Time: intake 1.6s · audit 41.2s · reuse saved reply 1.7s · apply 54.9s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 18 (9 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
+**Needs a person:** 20 (9 deferred by the AI · 3 deferred by the pipeline · 8 CHECK rows)  
 **AI decisions:** 110 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
-**veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
+**veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 2 after (8 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Empty tags kept in the tag tree: 163 removed · 3 kept: something refers to them or they carry an attribute (listed) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
-| Empty tags left in the tag tree: 3 empty tags (page: not on this tag) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| Links missing text or description: 1 unresolved · 0 without description · 0 pointing to no annotation | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| Nested links (a link inside another link): 11 | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| … and 13 more | | §7, §14, §16, §17 |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| Links missing text or description: 1 unresolved | see §11 | [§11](#11-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| Nested links (a link inside another link): 11 | see §11 | [§11](#11-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| Fonts not embedded or missing character maps: 1 not embedded | PDF 4 (printed iii), PDF 126 (printed 101), PDF 213 (printed 188), PDF 244 (printed 219) | [§8](#8-fonts) |
+| Private-use characters in the text layer: 7 read-aloud characters with private-use codes (U+F068: 7) on 7 pages | 7 pages, PDF 76 (printed 51) to PDF 236 (printed 211) | [§8](#8-fonts) |
+| … and 15 more | | §15, §16, §18, §19 |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -52,10 +52,10 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
-| Empty tags removed when proven empty | **CHECK** | 163 removed · 3 kept: something refers to them or they carry an attribute (listed) |
-| Tag-tree index points only into the tree | OK | 0 dangling entries · 3 stale entries (marked content no longer drawn) |
+| Empty tags removed when proven empty | OK | 166 removed |
+| Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
-| No empty tags | **CHECK** | 3 empty tags (page: not on this tag) |
+| No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
 | No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
@@ -70,8 +70,8 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 60 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Nothing deferred by the pipeline | **CHECK** | 3 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 1 not embedded · 0 without a character-to-text map |
@@ -79,11 +79,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | **CHECK** | 7 read-aloud characters with private-use codes (U+F068: 7) on 7 pages |
 | Title and language set | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" · en-GB |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 3 WCAG rules failed (104 checks) → after: 0 WCAG rules failed (0 checks) · 1 PDF/UA-only rules not counted (listed under "veraPDF") |
-| veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 1 still failing · 0 newly failing |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 5 WCAG rules failed (114 places) → after: 2 WCAG rules failed (8 places) · 11 of the 107 rules not checked · 1 PDF/UA-only rules not counted (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
+| veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 3 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 25 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 1 of 279 pages flagged |
+| Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 279 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 7 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
@@ -112,37 +113,33 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | PDF 185 (printed 160) | Photo of women on the way to Thiên Y A Na temple in Sa Huỳnh.\x00 | Black-and-white photograph of four women walking across a sandy beach, one carrying flowers and another a bag, with fishing boats moored behind them. They are on the way to the Thiên Y A Na temple in Sa Huỳnh. |
 | PDF 221 (printed 196) | Photo of monks, cadres and fishers during the ‘Celebration for the Peace of the Paracels and Spratlys’ in Lý Sơn Island.\x00 | Black-and-white photograph of monks in robes and local officials and fishers gathered around an altar with offerings during the Celebration for the Peace of the Paracels and Spratlys on Lý Sơn Island. One man hands a paper to a monk while others look on. |
 
-### 2. Figures That Kept Their Existing Alt Text (23)
+4 of these figures also had the old alt text as their spoken text, and a screen reader would still have said it. It was taken away: PDF 1 (printed COVER), PDF 5 (printed iv), PDF 20 (printed xix), PDF 25 (printed xxiv).
+
+### 2. Figures Without Alt Text (7)
+
+Each of these figures requires alt text, or a mark as decoration.
+
+| Page | Decision |
+|---|---|
+| PDF 10 (printed ix) | No decision was made |
+| PDF 16 (printed xv) | No decision was made |
+| PDF 80 (printed 55) | No decision was made |
+| PDF 106 (printed 81) | No decision was made |
+| PDF 132 (printed 107) | No decision was made |
+| PDF 152 (printed 127) | No decision was made |
+| PDF 186 (printed 161) | No decision was made |
+
+### 3. Figures That Kept Their Existing Alt Text (3)
 
 Not changed by the AI. Check they are adequate.
 
 | Page | Alt text |
 |---|---|
-| PDF 4 (printed iii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 8 (printed vii) | Illustrations |
-| PDF 10 (printed ix) | — |
-| PDF 16 (printed xv) | — |
 | PDF 26 (printed 1) | I |
 | PDF 54 (printed 29) | S |
-| PDF 54 (printed 29) | Illustrations |
-| PDF 54 (printed 29) | Illustrations |
-| PDF 80 (printed 55) | — |
-| PDF 86 (printed 61) | Illustrations |
-| PDF 86 (printed 61) | Illustrations |
-| PDF 106 (printed 81) | — |
-| PDF 132 (printed 107) | — |
-| PDF 152 (printed 127) | — |
-| PDF 186 (printed 161) | — |
 | PDF 222 (printed 197) | T |
 
-### 3. Headings
+### 4. Headings
 
 Heading levels by style (as applied):
 
@@ -150,7 +147,7 @@ Heading levels by style (as applied):
 |---|---|---|---:|
 | Artifact | Div | RoleMap (added: the style had no mapping) | 1 |
 
-### 4. Elements Retyped by the AI (77)
+### 5. Elements Retyped by the AI (77)
 
 Check each one is (or is not) a heading as decided.
 
@@ -234,25 +231,27 @@ Check each one is (or is not) a heading as decided.
 | page: not on this tag | (no text) | (no style) | Span |
 | page: not on this tag | (no text) | (no style) | Span |
 
-### 5. Text a Screen Reader Could Not Reach (before this run)
+13 tags that are text now were figures with a text of their own, which a screen reader would have said instead of the printed words. It was taken away: "Illustrations" (PDF 4 (printed iii), PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61)).
+
+### 6. Text a Screen Reader Could Not Reach (before this run)
 
 10 pages had text outside the tag tree: 55 orphan runs (marked, but no tag owns them) and 0 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain.
 
 Pages: PDF 8 (printed vii), PDF 18–19 (printed xvii–xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)
 
-### 6. Reading Order Changes
+### 7. Reading Order Changes
 
 Listen through these spots with a screen reader.
 
 - Cover figure moved to the start of the document
 
-### 7. Fonts
+### 8. Fonts
 
 The pipeline changes no other font: it never embeds one, replaces a visible one, or rewrites text. These need a person:
 
 - **Not embedded** (1): Times-Roman. PDF/UA requires embedded fonts (7.21.4.1); a person must embed them with a PDF tool (e.g. Acrobat Preflight) and check that no page changes.
 
-### 8. Orphan Content Added to the Tag Tree (28 paragraphs)
+### 9. Orphan Content Added to the Tag Tree (28 paragraphs)
 
 Real content that was marked but in no tag, now read in page order after the last tagged block on its page. Listen through these pages:
 
@@ -267,7 +266,14 @@ Real content that was marked but in no tag, now read in page order after the las
 - PDF 198 (printed 173) ("footnotes"): 2 runs → 1 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
 - PDF 209 (printed 184) ("footnotes"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
-### 9. Links Whose Description Was Only a URL (12, and 4 addresses that look broken)
+### 10. Possible Page Numbers Still Read as Text (1)
+
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Pipeline".
+
+- **1 equal to the page's printed label, probably page numbers**:
+  - PDF 23 (printed xxii): "xxii" (page label "xxii")
+
+### 11. Links Whose Description Was Only a URL (12, and 4 addresses that look broken)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -293,49 +299,50 @@ Link addresses that look broken (listed, not changed):
 - PDF 214 (printed 189): `http:Trˆˆi).13`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 - PDF 244 (printed 219): `http:Vietnam].Hà`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 10. Empty Tags (163 removed, 3 kept)
+### 12. Empty Tags (166 removed, 0 kept)
 
-A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
+A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
-- Removed: 62 Link, 54 TOCI, 18 TOCI_Page, 16 P, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
+- Removed: 62 Link, 54 TOCI, 19 P, 18 TOCI_Page, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
+- 3 unused index entries that named removed tags were cleared (page: not on this tag)
 - Empty Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag) removed (no content under them)
-- **Kept, empty: P (page: not on this tag)**, because ParentTree key 8836 (stale: no annotation uses this key).
-- **Kept, empty: P (page: not on this tag)**, because ParentTree key 8837 (stale: no annotation uses this key).
-- **Kept, empty: P (page: not on this tag)**, because ParentTree key 8838 (stale: no annotation uses this key).
 
-### 11. Tag-tree Index Entries Cleared (7)
+### 13. Tag-tree Index Entries Cleared (7)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
 - ParentTree, PDF 8 (printed vii): MCID 21 (TOCI_Page), MCID 23 (TOCI_Title), MCID 24 (TOCI_Page), MCID 26 (TOCI_Title), MCID 27 (TOCI_Page), MCID 29 (TOCI_Title), MCID 30 (TOCI_Page)
 
-### 12. Structure Left for a Person
+### 14. Structure Left for a Person
 
-- 3 empty tags: P (page: not on this tag), P (page: not on this tag), P (page: not on this tag)
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0)
 
-### 13. veraPDF (WCAG 2.2 machine profile), Before and After
+### 15. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 3 rules failing (the AI can act on 2, the pipeline on 1, only a person on 0). After: 0.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 5 rules failing (the AI can act on 2, the pipeline on 1, only a person on 2). After: 2.
+
+11 of the 107 rules were not checked, because veraPDF could not run them. Low contrast is one of them and has its own check. Rules: 1.3.1-1, 1.3.1-2, 1.4.3-1, 1.4.4-1, 1.4.10-1, 2.4.9-1, 4.1.2-16, 4.1.2-17, 4.1.2-18, 4.1.2-19, 4.1.2-29.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
-| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content | the AI (`artifacts`) | 100 | 0 | fixed | PDF 8 (printed vii), PDF 18 (printed xvii) |
+| ISO 14289-1 7.2-19 | 1.3.1 | L element may contain only L, LI and Caption elements e.g. "L element contains P,P element(s) instead of L, LI or Caption" | a person | 7 | 7 | still failing | PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184) |
+| ISO 14289-1 7.2-27 | 1.3.1 | TOC element may contain only TOC, TOCI and Caption elements e.g. "TOC element contains P,P,P,P,P element(s) instead of TOC, TOCI or Caption" | a person | 3 | 1 | still failing | PDF 8 (printed vii) |
+| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content | the AI (`artifacts`) | 100 | 0 | fixed | PDF 8 (printed vii), PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184) |
 | ISO 14289-1 7.18.5-1 | 2.4.4, 4.1.2 | Links shall be tagged according to ISO 32000-1:2008, 14.8.4.4.2, Link Element | the pipeline | 3 | 0 | fixed | PDF 21 (printed xx), PDF 284 (printed 259) |
 | ISO 14289-1 7.1-5 | 1.3.1, 4.1.2 | All non-standard structure types shall be mapped to the nearest functionally equivalent standard type, as defined in ISO 32000-1:2008, 14.8.4, in the role map dictionary of the structure tree root. This mapping may be indirect; within the role map a non-standard type can map directly to another non-standard type, but eventually the mapping shall terminate at a standard type | the AI (`rolemap`) | 1 | 0 | fixed | PDF 4 (printed iii) |
 
 PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.4.1-1: font program embedding (text stays readable through its Unicode mapping) (1 before → 1 after, PDF 4 (printed iii)), still failing
-- 7.9-1: Note ID (verify.py checks it separately) (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69)), fixed by this run
+- 7.9-1: Note ID (verify.py checks it separately) (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69), PDF 98 (printed 73), PDF 99 (printed 74), PDF 100 (printed 75), PDF 101 (printed 76), PDF 102 (printed 77), PDF 108 (printed 83), PDF 109 (printed 84), PDF 112 (printed 87), PDF 114 (printed 89), PDF 115 (printed 90), PDF 123 (printed 98), PDF 127 (printed 102), PDF 137 (printed 112), PDF 139 (printed 114), PDF 140 (printed 115), PDF 142 (printed 117), PDF 143 (printed 118), PDF 145 (printed 120), PDF 152 (printed 127), PDF 158 (printed 133), PDF 165 (printed 140), PDF 167 (printed 142), PDF 172 (printed 147), PDF 178 (printed 153), PDF 180 (printed 155), PDF 192 (printed 167), PDF 196 (printed 171), PDF 197 (printed 172), PDF 198 (printed 173), PDF 203 (printed 178), PDF 204 (printed 179), PDF 205 (printed 180), PDF 206 (printed 181), PDF 209 (printed 184), PDF 214 (printed 189)), fixed by the pipeline
 
-### 14. WCAG Checks veraPDF Does Not Make
+### 16. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 8 (printed vii) (2 jumps)
 
-### 15. Text Contrast
+### 17. Text Contrast
 
 Low-contrast text is hard to read for people with low vision. Each text style is listed once, with the lowest contrast first. WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors of a published book, so this list is for information and does not affect "Ready to Ship?"
 
@@ -344,25 +351,27 @@ Low-contrast text is hard to read for people with low vision. Each text style is
 - Text inside pictures and in form fields is not measured. PDF 1 (printed COVER) is only a picture. PDF 21 (printed xx) is mostly a picture. PDF 23 (printed xxii) is mostly a picture; only its printed text was measured.
 - 4 letters are covered, cut off or fully transparent and cannot be seen.
 
-### 16. Deferred by the AI
+### 18. Deferred by the AI
 
 - **Glossary entries (terms and their English meanings) were untagged and have been added as plain paragraphs in drawing order.**: Terms and definitions come from several columns and may not pair up correctly; the reading order needs a check. [PDF 18 (printed xvii), PDF 19 (printed xviii)]
 - **Footnote text and one contents number that were outside the tags were added as plain paragraphs after the last block on each page.**: Their position among the notes and entries, and the empty note lists on these pages, need checking. [PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
 - **Items tagged as figures that actually hold text (publisher name, contents entries, note text) were changed to ordinary text tags.**: They carried a placeholder description ('Illustrations'). Confirm they now read as their own printed text. [PDF 4 (printed iii), PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61)]
 - **Chapter 4's title is split over four separate lines, and each chapter's 'CHAPTER n' label is a separate paragraph from its title.**: The split lines should be joined into one heading and each chapter label combined with its title. [PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)]
 - **Some sub-headings may still be ordinary paragraphs, not headings: List of Illustrations, Maps and Figures in it, Terms for Organizations, 'Fishers' retribution during the antisuperstition campaigns', 'Ancestors and ghosts of Lý Sơn', 'A local heroine or ghostly spirit?', Conclusion, 'The centrality of the maritime periphery' and 'Published Sources cited in Western languages'.**: These lines were not flagged as heading candidates and need a person to confirm heading level. [PDF 9 (printed viii), PDF 19 (printed xviii), PDF 125 (printed 100), PDF 170 (printed 145), PDF 179 (printed 154), PDF 182 (printed 157), PDF 223 (printed 198), PDF 245 (printed 220)]
-- **Contents entries with long titles are split into pieces (for example the entries for Chapter 3, the Conclusion and several illustrations) and their numbers are separate pieces.**: A person should check each contents entry reads as one item with its page number. [PDF 8 (printed vii), PDF 9 (printed viii)]
+- **Contents entries with long titles are split into pieces (for example the entries for Chapter 3, the Conclusion and several illustrations) and their numbers are separate pieces.**: A person should check each contents entry reads as one item with its page number. The pipeline's check also found 1 contents entry that appears to hold several entries, on PDF 8. [PDF 8 (printed vii), PDF 9 (printed viii)]
 - **Large initial letters at chapter and section openings are tagged as separate figures from the rest of the first word.**: The first word is read as two pieces, such as 'T' and 'his'. [PDF 10 (printed ix), PDF 16 (printed xv), PDF 26 (printed 1), PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161), PDF 222 (printed 197)]
 - **Vietnamese words have lost diacritics or letters in the text layer (for example 'Th nh', 'Ph m', 'Đ i Nam', 'Lý ˛ Sοn', 'Hương ưóc').**: The text extraction is poor on these pages and cannot be corrected here; a person should review and correct the text layer or fonts. [PDF 18 (printed xvii), PDF 45 (printed 20), PDF 88 (printed 63), PDF 144 (printed 119), PDF 151 (printed 126), PDF 153 (printed 128), PDF 170 (printed 145), PDF 185 (printed 160), PDF 218 (printed 193), PDF 219 (printed 194), PDF 240 (printed 215), PDF 241 (printed 216), PDF 242 (printed 217), PDF 243 (printed 218), PDF 244 (printed 219), PDF 257 (printed 232)]
-- **Index entries from two columns are merged into single text lines, so entries from the left and right columns are interleaved.**: The index reads in the wrong order for a screen reader and needs restructuring by a person. [PDF 267–285 (printed 242–260)]
+- **Index entries from two columns are merged into single text lines, so entries from the left and right columns are interleaved.**: The index reads in the wrong order for a screen reader and needs restructuring by a person. In the finished PDF, the pipeline's check found 18 of these pages printed in columns and read down one column, then the next, and found no columns on the others. [PDF 267–285 (printed 242–260)]
 
 Reviewer note from the AI: The tagger gave almost all headings as plain paragraphs. Headings were set per element from size and weight: book title H1; front matter, chapter, bibliography and index titles H2; bold 14 pt subheads H3; bold 11 pt run-in subheads H4. The title-page subtitle was demoted to a paragraph so only one H1 remains. Document language was changed from fr-FR to en-GB (British spelling in the text), and Vietnamese passages are left to the language step. Placeholder or null-character alt text on figures was replaced from the images. The cover figure is moved to the start of the Document. The empty Artifact tag on the title page is mapped to Div and any empty containers are removed.
 
-### 17. Deferred by the Executor
+### 19. Deferred by the Pipeline
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
+- Possible page numbers still read as text: 1 line on 1 page: 1 equal to the page's printed label, probably page numbers. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
+- Structure to check: index pages not tagged as an index (PDF 270–283 (printed 245–258)); chapter labels read apart from their titles (6: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 18. Language Tags
+### 20. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -386,7 +395,9 @@ Words and passages in another language get a language tag, so a screen reader sw
 | retype → H3 | 40 |
 | retype → H4 | 5 |
 | retype → Span | 13 |
+| figure made text: its old alt or spoken text taken away | 13 |
 | figure: alt text | 15 |
+| figure: old alt text taken out of its spoken text | 4 |
 | links: /Contents set | 4277 |
 | links: joined existing Link | 4273 |
 | links: new Link element created | 3 |
@@ -397,7 +408,8 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: references to off-page annotations removed | 3 |
 | links: URL-only description replaced by the sentence around it | 11 |
 | notes: unique /ID added | 60 |
-| structure: empty tag removed (proven empty) | 163 |
+| structure: empty tag removed (proven empty) | 166 |
+| structure: unused index entries of removed empty tags cleared | 3 |
 | hyphens: word joined across a line end (spoken text) | 699 |
 | back matter: bibliography entry tagged BibEntry | 304 |
 | back matter: index wrapped in Index | 1 |

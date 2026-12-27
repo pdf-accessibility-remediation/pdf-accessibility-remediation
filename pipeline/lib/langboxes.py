@@ -23,6 +23,7 @@ The rules (review 03 M3, L1, §2):
 """
 import os, re, hashlib, collections, datetime
 import pikepdf
+from lib import pikeloops  # noqa: F401
 
 PAD = 1.0                       # points around each line's characters
 TOL = 0.25                      # points: a character found again in another file of the same page
@@ -83,7 +84,8 @@ def line_boxes(chars, fr=None):
             for ln in lines]
 
 
-def _parent_tree(pdf):
+def parent_tree(pdf):
+    """{key: entry} of the file's tag-tree index."""
     out = {}
     def walk(node, d=0):
         if d > 40 or node is None: return

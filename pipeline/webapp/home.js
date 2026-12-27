@@ -1,6 +1,6 @@
 /* webapp/home.js: the home page's own script (#45, home interface): "Upload a PDF" (the drop zone: each chosen or dropped PDF
-   is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit Name in place,
-   New Batch's selection, and the live "Running or Open" list (shown only while something runs or waits to start).
+   is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit name in place,
+   New Batch's selection, and the live "Active Work" list (shown only while something runs or waits to start).
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
    menu button (arrow keys, Home, End, Esc returns focus to it, Tab closes it); messages go to a message box that takes
@@ -31,7 +31,7 @@ const edit = (...a) => window.Pdfrem.edit(...a), closeMenu = (...a) => window.Pd
 const qp = new URLSearchParams(location.search);
 
 // 15 (Patrick, 2026-11-11: page changes in one step): this script is loaded in the head and only defines. The home page
-// calls Pdfrem.homeActive() right after "Running or Open" and its first answer, Pdfrem.homeAdded() right after "Upload a
+// calls Pdfrem.homeActive() right after "Active Work" and its first answer, Pdfrem.homeAdded() right after "Upload a
 // PDF" (the line after an upload with a problem, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
 // the end (everything that waits for the person, and the pop-up a saved batch's address opens). All of it runs while the
 // page is read, so the first frame shown is the whole page.
@@ -59,6 +59,8 @@ async function upload(files) {
       if (r.status === 201) {
         ok.push(d.book.key);
         if (d.book.locked) notes.push('"' + f.name + '" was added, but it is locked with a password: add an unlocked copy.');
+        else if (d.book.protected) notes.push('"' + f.name + '" was added, but it is protected: add an unprotected copy.');
+        else if (d.book.draft) notes.push('"' + f.name + '" was added, but it is a draft from a review: add the original PDF.');
         else if (d.book.unreadable) notes.push('"' + f.name + '" was added, but it couldn\'t be read.');
       } else bad.push('"' + f.name + '": ' + (d.error || 'it was not added.'));
     } catch (err) { bad.push('"' + f.name + '": the app is not running. ' + START); break; }
@@ -71,7 +73,7 @@ async function upload(files) {
     try { sessionStorage.setItem('hm-upload-notes', JSON.stringify(lines)); }
     catch (err) {                                                  // no storage here: say it now, and offer the list
       msg((ok.length === 1 ? '1 PDF was added. ' : ok.length + ' PDFs were added. ') + lines.join(' '), false, true);
-      $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the Added PDFs</a>'); return;
+      $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the added PDFs</a>'); return;
     }
   }
   location.assign(to);
@@ -135,7 +137,7 @@ form.addEventListener('submit', e => {                            // T4: New Bat
 }
 
 // ---------------------------------------------------------------- My Workspace in place (R15, Patrick's test 2026-11-07)
-// The switch, the filter, the search and "Show More" fetch the same page from the app and swap only My Workspace's
+// The switch, the filter, the search and "Show more" fetch the same page from the app and swap only My Workspace's
 // contents: no reload, no jump to the top. The address keeps them (history.replaceState), so refreshing keeps them too.
 // Focus stays on the control the person used (found again in the new contents); the new count is announced.
 const ws = document.querySelector('.hm-c-ws');
@@ -213,26 +215,31 @@ if (ws) {
 
 }
 
-// ---------------------------------------------------------------- Running or Open
-const seen = {}; let primed = false;
+// ---------------------------------------------------------------- Active Work
+const seen = {}, places = {}; let primed = false;                 // each job's status and its place in line, as last answered
 let refreshWs = null, stale = false;                               // My Workspace's redraw (set by startRest()), and whether it is due
 // #93: the app is asked only about jobs whose status can still change, and about the ones last seen in one of these
 // statuses (review 02 H1: a dismissed paid job, an interrupted job that finishes), so an end is announced as before
 const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'];
 function words(j) {
-  if (j.status === 'queued') return 'Waiting to Start' + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : j.position ? ' (' + j.position + ' in line)' : '');
+  if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');
   if (j.status === 'needs-spend') return 'The app restarted before the AI request started: open it to get a new estimate';
-  if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
-  return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
+  if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
+  if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
+  return stepOf(j) || 'Running';                                   // the step alone (Patrick, 2026-12-26): never "Running: …" after the action
 }
+function stepOf(j) { return j.step ? j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : ''; }
 // round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF", not "Get the estimate:
 // Running: …"; the same for every estimate job ("Getting a new estimate: …", "Getting an estimate for the AI check …")
 const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate', 'ocr-lang-estimate'];
 function ing(a) { return a.replace(/^Get (the|a new|an) /, (_m, w) => 'Getting ' + w + ' '); }
+// Patrick, 2026-12-26: the AI request reads "Remediation: <step>", and an apply that runs "Applying reviewed decisions: <step>"
+// (its first step, "applying the decisions", would only repeat that)
 function jobLine(j) {
-  const a = j.action || j.kind;
-  if (j.status === 'running' && ESTIMATING.includes(j.kind) && ing(a) !== a)
-    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) : '');
+  const a = (j.action || j.kind).replace(/^AI Remediation\b/, 'Remediation'), step = stepOf(j);
+  if (j.status === 'running' && ESTIMATING.includes(j.kind) && ing(a) !== a) return ing(a) + (step ? ': ' + step : '');
+  if (j.status === 'running' && (j.kind === 'apply' || (j.kind === 'review' && j.past_finish)))
+    return 'Applying reviewed decisions' + (step && step !== 'Applying the decisions' ? ': ' + step : '');
   return a + ': ' + words(j);
 }
 function href(j) { return j.kind === 'batch' || j.kind === 'batch-estimate' ? '/batch/' + encodeURIComponent(j.run.split('/')[1]) + '/' : '/run/' + enc(j.run) + '/'; }
@@ -250,7 +257,8 @@ async function poll() {
     const act = js.filter(j => j.status === 'queued' || j.status === 'running');
     js.forEach(j => {
       const k = j.status, was = seen[j.id]; seen[j.id] = k;
-      if (primed && was !== k) stale = true;                       // started, moved on or ended: its row says something else now
+      if (primed && (was !== k || places[j.id] !== j.position)) stale = true;   // started, moved on or up, or ended: its row says something else now
+      places[j.id] = j.position;
       if (primed && was && was !== k && !['queued', 'running'].includes(k))
         live((j.book_name || j.run) + ': ' + (j.action || j.kind) + ' ' + (k === 'done' ? 'finished' : k === 'failed' ? 'stopped with a problem' : 'stopped') + '.');
     });

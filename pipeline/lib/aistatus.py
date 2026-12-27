@@ -29,6 +29,7 @@ unreadable; and an entry whose resend was needed (`resend` set: its unreached fo
     python3 -m lib.aistatus refused RUN_DIR STEP ESTIMATE_FILE     a kept refusal in an estimate, recorded (exit 0 if one was)
     python3 -m lib.aistatus held RUN_DIR [AUDIT_DIR]               exit 0 when the review is held; prints why
     python3 -m lib.aistatus retry RUN_DIR [AUDIT_DIR]              prints "pages", "language" or nothing: what a retry sends
+    python3 -m lib.aistatus keep-models RUN_DIR                    the models of the finished parts, for the next retry
     python3 -m lib.aistatus held-count ESTIMATE_FILE              prints how many word forms the estimate holds back (0 if none or unreadable)
 """
 import os, sys, json, time, tempfile
@@ -114,6 +115,11 @@ def language_unfinished(run):
     if not n: n = max(seen | {0})
     return [i for i in range(1, n + 1) if i not in ok]
 
+def older_used(run):
+    """{form key: {answer, model, prompt_file, prompt_sha256}} of the word forms that hold an earlier try's answer, because the last one
+    brought none (#227, name_languages.py). They change nothing in what is unfinished."""
+    return {k: e for k, e in ((run or {}).get('older_answers') or {}).items() if e.get('used')}
+
 def pages_unfinished(run, listed):
     """Pages the audit lists with no reading that finished (text and finish 'stop')."""
     done = {x.get('page') for x in (run or {}).get('pages') or [] if isinstance(x, dict) and x.get('finish') == 'stop' and (x.get('text') or '').strip()}
@@ -138,7 +144,7 @@ def _listed(A):
 
 def status(R, A=None):
     """{held, steps: {step: {state, why, words, count, retry}}, figures, override, marker}. state: 'unfinished' (failed,
-    stopped or partly answered: "Ask the AI Again" can send it), 'left_out' (cap, book: the override only) or 'ok'."""
+    stopped or partly answered: "Ask the AI again" can send it), 'left_out' (cap, book: the override only) or 'ok'."""
     A = A or os.path.join(R, '_audit')
     marker = outcomes(R) is not None
     steps = {}
@@ -159,8 +165,11 @@ def status(R, A=None):
         if left: st = ('unfinished', len(left), True)
     elif why is None and marker and est.get('to_send') and not est.get('refused'):
         st = ('unfinished', int(est['to_send']), True)
+    if (run or {}).get('saved_unfinished'):
+        st = ('unfinished', len(run['saved_unfinished']), False)
     if st: steps['language'] = {'state': st[0], 'why': why or 'done', 'count': st[1], 'retry': st[2],
-                                'words': o.get('words') or (WORDS[why][('language')] if why in ('cap', 'book') else WORDS.get(why, ''))}
+                                'words': o.get('words') or (WORDS[why][('language')] if why in ('cap', 'book') else WORDS.get(why, '')),
+                                **({'older': len(older)} if (older := older_used(run)) else {})}
     # the page readings
     o = outcome(R, 'pages'); why = o.get('why')
     prun = _load(os.path.join(R, 'page_reads_run.json'))
@@ -174,15 +183,22 @@ def status(R, A=None):
         if left: st = ('unfinished', len(left), True)
     elif why is None and marker and pest.get('to_read') and not pest.get('refused'):
         st = ('unfinished', int(pest['to_read']), True)
+    if st and (prun or {}).get('response_from'):
+        st = (st[0], st[1], False)
     if st: steps['pages'] = {'state': st[0], 'why': why or 'done', 'count': st[1], 'retry': st[2],
                              'words': o.get('words') or (WORDS[why]['pages'] if why in ('cap', 'book') else WORDS.get(why, ''))}
     # figure requests: no retry on this branch (#152 (AI call: resend only the figure requests that did not finish))
     rj = _load(os.path.join(R, 'run.json')) or {}
     failed = (rj.get('figure_passes') or {}).get('failed') or []
     figures = {'state': 'unfinished', 'count': len(failed), 'retry': False} if failed else None
+    if (outcomes(R) or {}).get('replayed'):
+        for item in steps.values():
+            item['retry'] = False
     ov = _load(os.path.join(R, OVERRIDE))
-    held = bool(steps or figures) and not (isinstance(ov, dict) and ov.get('by'))
-    return {'held': held, 'steps': steps, 'figures': figures, 'override': ov if isinstance(ov, dict) else None, 'marker': marker}
+    lost = (rj.get('more_passes') or {}).get('failed') or []                   # additional requests (#227, lib/morepasses.py): no retry either
+    more = {'state': 'unfinished', 'count': len(lost), 'retry': False} if lost else None
+    held = bool(steps or figures or more) and not (isinstance(ov, dict) and ov.get('by'))
+    return {'held': held, 'steps': steps, 'figures': figures, **({'more': more} if more else {}), 'override': ov if isinstance(ov, dict) else None, 'marker': marker}
 
 def held_count(est):
     """How many word forms an estimate (or a language record) holds back: 0 for a refused one, which sends nothing."""
@@ -232,7 +248,7 @@ def on_exit(R, step, e):
     return words
 
 def set_override(R, by, date=None):
-    """A person's choice to review without what is missing ("Review Without the Missing Suggestions", or
+    """A person's choice to review without what is missing ("Review without the missing suggestions", or
     review_workorder.py --override NAME): ai_override.json, with what was missing in plain words. It stays through the
     apply (report.py's tidy keeps it) and is copied into every finished review session (review/core.py finish)."""
     by = (by or '').strip()
@@ -243,12 +259,40 @@ def set_override(R, by, date=None):
     return d
 
 def retry_parts(s):
-    """What one "Ask the AI Again" sends (review 25 §2.4, two parts): the page readings first when they are unfinished,
+    """What one "Ask the AI again" sends (review 25 §2.4, two parts): the page readings first when they are unfinished,
     else the language step; None when neither can be sent again."""
     st = s['steps']
     if (st.get('pages') or {}).get('retry'): return 'pages'
     if (st.get('language') or {}).get('retry'): return 'language'
     return None
+
+def page_model(run, cjk=False):
+    """The model that made the last finished page reading (#227: finished readings are kept whichever model made them, so a run can hold two
+    models'), of the CJK pages or of the others; None when none finished."""
+    rows = [x for x in (run or {}).get('pages') or [] if isinstance(x, dict) and (x.get('kind') == 'cjk') == cjk and x.get('model')
+            and x.get('finish') == 'stop' and (x.get('text') or '').strip()]
+    return max(rows, key=lambda x: x.get('finished_at') or 0)['model'] if rows else None
+
+def language_model(run):
+    """The same for the language step: the model of the last finished request (a record made before each request named its model has one for
+    all of them). After a person's correction of the OCR text the answers kept from before have no request in the record (240r F10):
+    `carried_model` names who gave the last of them, or the record's own model, where it is older than that key."""
+    rows = [(max(x.get('finished_at') or 0 for x in (o, r or {})), o.get('model') or run.get('model')) for o, r in pairs(run) if finished(o, r)]
+    return max(rows, key=lambda x: x[0])[1] if rows else (run or {}).get('carried_model') or ((run or {}).get('model') if (run or {}).get('decisions') else None)
+
+def keep_models(R):
+    """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the last finished page reading and
+    of the last finished language request goes into review_stop.json, where the next retry finds it; else that one takes the run's first model
+    again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
+    (read_pages.py goes on with the model of their last finished reading)."""
+    p = os.path.join(R, 'review_stop.json'); stop = _load(p)
+    if not isinstance(stop, dict): return
+    env = dict(stop.get('env') or {})
+    lang = language_model(_load(os.path.join(R, 'language_run.json')))
+    page = page_model(_load(os.path.join(R, 'page_reads_run.json')))
+    now = {**({'LANGUAGE_MODEL': lang} if lang and env.get('LANGUAGE_MODEL', lang) != lang else {}),
+           **({'MODEL': page} if page and (env.get('MODEL') or (_load(os.path.join(R, 'run.json')) or {}).get('model')) != page else {})}
+    if now: _write(p, {**stop, 'env': {**env, **now}})
 
 def lines(s):
     """Plain sentences for the terminal and the review page's refusal: one per held part."""
@@ -262,9 +306,12 @@ def lines(s):
             text = v['words'] or 'Some AI requests did not finish.'
             if v['count']: text = text.rstrip('.') + f' ({n_(v["count"], *unit)}).'
             out.append(f'{title} Not Finished: {text}')
+        if v.get('older'): out[-1] += f' {n_(v["older"], "word form keeps", "word forms keep")} the suggestion from an earlier try.'
     if s['figures']:
         c = s['figures']['count']
         out.append(f'Figure Descriptions Not Finished: {n_(c, "figure request", "figure requests")} did not finish.')
+    if s.get('more'):
+        out.append(f'Decisions for Part of the Book Not Finished: {n_(s["more"]["count"], "additional request", "additional requests")} did not finish. "Deferred" names what is left to a person.')
     return out
 
 def _main(argv):
@@ -284,6 +331,7 @@ def _main(argv):
     if cmd == 'retry':
         s = status(argv[1], argv[2] if len(argv) > 2 else None)
         print(retry_parts(s) or ''); return 0
+    if cmd == 'keep-models': keep_models(argv[1]); return 0
     if cmd == 'held-count':
         print(held_count(_load(argv[1]))); return 0
     print(__doc__); return 2

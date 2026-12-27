@@ -20,7 +20,7 @@ Results of 2026-11-22: docs/cjk-ocr.md.
 import sys, os, json, re, io, csv, random, glob, subprocess, collections, hashlib, base64, time, urllib.request, urllib.error
 from io import BytesIO
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import cjkocr as C  # noqa: E402
+from lib import cjkocr as C, pdfium_fix  # noqa: E402,F401
 import pypdfium2  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps  # noqa: E402
 

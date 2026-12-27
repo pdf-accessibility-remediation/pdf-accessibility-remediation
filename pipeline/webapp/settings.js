@@ -4,8 +4,8 @@
    Each box is saved when it changes (leaving it, or Enter): POST /api/settings {key, value}. A refusal is shown under its
    field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
    corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
-   "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Credit Again"
-   is POST /api/credit, which answers with dollars and a reason only. */
+   "Reset to defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check credit again"
+   is POST /api/credit, which answers with dollars and a reason only. "Dark mode" is Pdfrem.theme(), called right after its switch. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -53,7 +53,7 @@ function fill(values) {                                   // the values as saved
   }
 }
 
-// "Reset to Defaults": its result beside the button. A success goes at the next change; a failure stays until a reset works
+// "Reset to defaults": its result beside the button. A success goes at the next change; a failure stays until a reset works
 function resetSays(text, failed) {
   const m = $('st-reset-msg'); if (m) { m.textContent = text; m.classList.toggle('pp-warn-t', !!failed); }
   live(text);                                             // the line itself is not a live region: read out once
@@ -93,7 +93,7 @@ function settings() {
     credit.disabled = true; $('st-credit').textContent = 'Checking…';
     try {
       const [c, d] = await api('/api/credit', {});
-      const line = c === 200 && d.usd != null ? 'Credit: ' + usd(d.usd) + ', checked at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.' : (d.words || d.error || DOWN);
+      const line = c === 200 && d.usd != null ? 'Credit: ' + (d.credit_note ? 'Up to ' + usd(d.usd) + ' (' + d.credit_note + ')' : usd(d.usd)) + ', checked at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.' : (d.words || d.error || DOWN);
       $('st-credit').textContent = line; live(line);
     } catch (e) { $('st-credit').textContent = DOWN; live(DOWN); }
     credit.disabled = false; credit.focus();
@@ -116,5 +116,27 @@ function settings() {
   });
 }
 
-const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings;
+// "Dark mode": called right after the switch, at the right of the page's title. A click changes the page at once, then saves
+// the look for every page (POST /api/settings/theme); a look that couldn't be saved is taken back, with the reason under the title
+function theme() {
+  const b = $('st-theme'), look = P.look; let want = look.chosen(), saved = want, saving = false;
+  const draw = () => { const d = look.dark(); b.setAttribute('aria-checked', String(d)); b.title = d ? 'Switch to light mode' : 'Switch to dark mode'; };
+  const says = t => { const e = $('st-theme-err'); if (e) { e.textContent = t; e.hidden = !t; } if (t) live(t); };
+  async function keep() {                                 // one request at a time, until the last click is the saved one
+    if (saving) return;
+    saving = true;
+    while (want !== saved) {
+      const v = want; let c, d = {};
+      try { [c, d] = await api('/api/settings/theme', { theme: v }); } catch (e) {}
+      if (c !== 200) { want = saved; look.show(saved); draw(); says('The light or dark choice was not saved. ' + (d.error || DOWN)); break; }
+      saved = v; look.keep(v);
+    }
+    saving = false;
+  }
+  b.addEventListener('click', () => { want = look.dark() ? 'light' : 'dark'; look.show(want); draw(); says(''); keep(); });
+  look.onChange(() => { if (!saving) want = saved = look.chosen(); draw(); });   // the computer's setting, or another tab's switch
+  draw();
+}
+
+const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings; P.theme = theme;
 })();

@@ -33,16 +33,44 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 
 `review.md` is the report as text. It holds:
 
-- the automated checks, including exactly one H1, bookmarks present, every decision applied, and nothing deferred. A green row is evidence, not proof.
+- the automated checks, including exactly one H1 (with the pages when there are several), bookmarks present, every decision applied, and nothing deferred. A green row is evidence, not proof.
+  - "Title and language set" is a CHECK when no title was set and the PDF keeps its own: the AI set none, or a person rejected the AI's. The kept title may be right. A person confirms it by setting it on the review page, the same words included.
 - every alt text the AI wrote (before and after), and the ones it left alone
 - heading levels and spoken heading text
 - what was hidden as decoration
 - reading-order moves
-- what the AI and the executor deferred
-- anything not applied
+- what the AI deferred, and what the pipeline left for a person ("Deferred by the Pipeline"; runs made before 2026-12-24 say "Left for a Person by the Pipeline" or, before 2026-12-21, "Deferred by the executor")
+- in a scanned book, the OCR words respelled, each with who read it ("AI", "AI, changed by a person" or "Added by a person"),
+  and the forms that have no reading, the most frequent first (#224)
+- anything not applied ("Decisions Not Applied"). The same refusal of one tag is listed once, even when two rules asked for it.
+  A spoken text that was refused is named under "Spoken text not applied", apart from the ones that were set. One left
+  out because a person corrected its words has its own line. When the AI's
+  contents entry was refused but the pipeline built those pages' contents from their printed lines, its line says so
 - lines for the words joined at a line-end hyphen and the words split inside a line
 - "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
   why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
+- "Pages the Audit Marked for a Person" (#227), when the audit marked something: likely printed tables with no table tag,
+  headings that look like running heads, empty Note tags, tables whose column names need a look, page scans that hold
+  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, what the AI was not shown of a long list,
+  tables that look alike (the same first row and number of columns) but got different headers, and printed lines outside the page's edges that intake left hidden like a running head (see [Intake](intake.md#5-auto-tag)). Each is one check row and one item in "What Needs a Person", with every page and reason listed. A printed table says whether it can still be built on the review page, or why not. When the AI's answer is a saved one, the counts of a long list are those of today's checks, and the section says so. They are likely
+  findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
+- "OCR Text to Check" (#227), when intake marked something in the PDF's own OCR text or in the new OCR text: pages printed
+  sideways or upside down (with text in no order, or with little or no text), pages whose text is in pieces, note numbers that may be lost, characters that may still be missing
+  (with a note where the language chosen for the reading may not fit the page), kana or Hangul that the language chosen does
+  not cover, on pages that had no text,
+  pages with Hawaiian beside its English, sample pages whose text may lack printed marks such as ā or ō, and what the checks did not cover (a language pack that is not installed, pages with little text whose direction of print was not checked, pages next to a page read again, pages read again but not compared with their image). Each is one
+  check row and one item in "What Needs a Person", with every page and reason listed. Text read again replaces the old text,
+  so an old finding about such a page is left out. Intake's own note on the same finding is then not repeated in
+  `review.md`; it stays in `intake.json`. Runs whose intake came before a check have no row for it (`lib/intakerows.py`)
+- "Reading order: no page in columns is read across them (1.3.2)" (#227): the pages printed in columns where text of one
+  column comes after text of the column to its right. record.json's `verify.wcag_checks.reading_order.read_across` holds
+  them (`page`, and `blocks`: how many blocks come late). A run made before this check says so.
+  Beside it, `in_order` lists the pages in columns whose text is read down one column, then the next, with nothing left to
+  doubt, and `in_doubt` the other pages in columns (they may still be right). Intake's "Column pages to check" leaves out the
+  pages of `in_order`, and "Column pages put right later" names them (see [Intake](intake.md)); `intake.json` keeps its own list.
+  An AI deferral about the reading order gets a sentence beside it ("In the finished PDF, the pipeline's check found …
+  printed in columns and read down one column, then the next") when at least one page it names is in `in_order` and none is in
+  doubt. The deferral still counts: a person decides
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).
@@ -65,21 +93,43 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    its value ("Safety Checks: Not Met"), the reason in gray, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
    intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
-   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). When the shipped PDF itself no longer
+   complete before shipping; 10 findings need a person: 1 linked below, 9 under "Deferred"."). When the shipped PDF itself no longer
    meets a requirement, a warning takes the place of the steps' count (see [After shipping](shipping.md#after-shipping)). A failed safety step reads "Failed check: …" (the checks'
    names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
    when that button isn't there.
 3. **"Accessibility Evaluation"**, once a result is recorded: a scorecard with a summary line per part, the failed checks
-   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View Full
-   Results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
+   and their notes, "Condition by Area" (what the automated checks found beside what a person recorded), and "View full
+   results" in a pop-up (in place, in print). It starts folded (open in print): its heading carries the result
    ("Accessibility Evaluation: 2 Issues Noted") and opens it. The app's run page shows it too
    (see [In the report](evaluation.md#in-the-report)).
 4. **"Deferred (N)"**: every other finding, in full, with its category, its source (below the category) and its pages.
    The rows are grouped by category, in the order of the category buttons; within a category, the automated checks come
    before what the AI deferred. (The code and the work order call a category a "topic".)
-   Repeating executor findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+   A row says what is wrong, where and, unless the finding says it already, what to do, in gray under it. "All Pages" opens
+   the whole list of pages when a row names only the first and the last; "and N more" says that more places follow in the details.
+   Inside the sentence, a list of more than three pages is given as its number ("compare 48 pages against the scan"): "All Pages" names them, on
+   paper too, and "Details" says what was found on each. When a sentence holds more than one list, "All Pages" has a line for
+   each, with its own words ("5 areas tabular in part, unclear: …"). `review.md` has no such fold, so its rows keep every page.
+   Two findings that say the same thing about the same pages are one row (#227, `lib/samerows.py`). It has a link to each
+   ("Details" and, when both would read the same, "More Details").
+   The source of a finding is one of five. An "i" beside "Show" explains the ones the PDF has (on hover, a click, a tap or
+   from the keyboard; it needs JavaScript, so this list says the same):
+   - **Automated Check:** an automated test identified an issue that requires human attention. Tests that could
+     not be completed are also listed here.
+   - **Deferred by the pipeline:** a repair or decision was left unresolved because it could not be safely carried out without
+     human judgment. This includes words or running heads that were not found on their page.
+   - **Deferred by the AI:** the AI could not confidently make a decision and provides its reason for deferring.
+   - **Ship Condition:** a requirement under "Ready to Ship?" remains incomplete, such as the OCR text review.
+   - **Safety:** the remediated PDF contains unintended changes from the source PDF, such as text or a picture that has
+     moved, changed or disappeared on a page, or words lost or altered by mistake in the text read by screen readers.
+
+   While the requirement they belong to is open, findings of the last two stand under "To-Do", so this list seldom shows them.
+   A row can have two sources, for example "Automated Check" and "Deferred by the AI"; it then counts under each of them,
+   so the counts by source can add up to more than the total, and the last line says how many rows do. A PDF whose findings
+   have one source shows its name ("Source: Automated Check") in place of the "Show" list.
+   Repeating pipeline findings (such as running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
    into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
    section heading, the "All (N)" button, the category counts, the by-source line and the screen-reader announcement all
    count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
@@ -100,7 +150,12 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
    (debounced while typing). Its title has a green line beside it once this version's evaluation marks "What Needs a Person" as Pass
    ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
-   under "To-Do" or "Language Tags").
+   under "To-Do"). Below the table, "Deferred by the AI and since answered by the pipeline, not
+   counted (N)" lists the AI's items about contents pages that were built since, large first letters that were joined since
+   and running heads that the pipeline's own rows list too, when nothing else is left in them for a person ([the rule](work-order.md#the-pipelines-own-structure-checks)). record.json keeps them in `glance.answered`,
+   and the pages built or left in `apply.contents`. The endnotes built from their printed lines, or why they were left, are in
+   `apply.note_lines` ([the step](work-order.md#endnotes-built-from-their-printed-lines)); for notes at the ends of chapters, one entry a
+   section in `apply.note_lines.sections`.
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
      anywhere on the page opens this row and pins that page.
@@ -137,16 +192,16 @@ Section badges count real entries only (table rows and list items), not notes su
 - an amber dot on each item, read out as "Needs a person". In a list it takes the bullet's place; in a table it comes before the first cell's text.
 - a key above the sections: "● needs a person"
 
-These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing deferred by the executor"), every deferral by the AI, and the executor's deferrals by kind and page.
+These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing deferred by the pipeline"), every deferral by the AI, and what the pipeline left, by kind and page. Findings that are one row on the "Deferred" list count once, in the section the row's first link opens; the item in the other section keeps its dot.
 
 The veraPDF section says, in one sentence, how many WCAG rules failed before, by who can act on them (the AI, the pipeline, only a person), and how many after. review.md has it too.
 
 ### Colors and layout
 
-- **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
+- **The look:** each section is a card with a thin outline, and rounded corners. In light mode its title has a thin line under it; in dark mode it has a gray title bar. Links and the keyboard's outline are blue. The other colors are kept for meaning. Every color has words beside it.
 - **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
 - **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
-- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) is in muted italics.
+- **Category tags** in "Deferred" are soft gray pills like the item badges, and so is summary.html's "No". The source under each (Automated Check, Deferred by the pipeline, Deferred by the AI, Ship Condition) is in muted italics.
 - **The "Safety" source** (and summary.html's failed safety tag) is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
@@ -173,13 +228,13 @@ review.md keeps them all as the record.
 - **Status:** Not Ready, Pending Evaluation, Ready or Shipped. Each is followed by "· N issues noted" when its version's evaluation has Fails. See [The status](release.md#the-status).
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
 - **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone; "all content tagged or decoration" can also read "NOT MET" (what is untagged is the input's own) or "NOT CHECKED" (a run made before the check compared the result with its input; see [Untagged content](work-order.md#untagged-content)).
-- **Needs a person:** the AI's deferrals, plus the executor's deferrals, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
+- **Needs a person:** the AI's deferrals, plus what the pipeline left, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
 - **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
   - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").
   - The "N changed" figure leaves them out too.
   - The line reads "approved by NAME on DATE" once the review page has approved it. A run reported before this rule keeps its stored count until it is reported again.
 - **Fixed automatically (no AI):** the executor's own fixes, by kind: links tied and described, note IDs, tag-tree index entries, standard tags un-remapped, empty tags, decorative lines, tab order, font maps, and others. There is no total, because several touch the same link.
-- **Top issues:** safety failures first, then the ship conditions (OCR text, the review), CHECK rows, the executor's deferrals and the AI's. review.md shows five and "… and N more"; the dashboard shows all of them. Each points to its review.md section.
+- **Top issues:** safety failures first, then the ship conditions (OCR text, the review), CHECK rows, what the pipeline left and the AI's deferrals. review.md shows five and "… and N more"; the dashboard shows all of them. Each points to its review.md section.
 
 **intake.md's Overview** gives the result, what needs a person, the OCR verdict, and "Is the existing text trustworthy?". That last part says how many sample pages were read by OCR and compared with the PDF's own text, the typical (median) match, the best and worst pages, and the pages over 5% and 15%, with how to read the numbers.
 
@@ -188,22 +243,35 @@ review.md keeps them all as the record.
 Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Value (details)". A PDF is ready only when:
 
 1. **Work Order Approval:** the work order was approved on the review page (`REVIEW=1`; see [Sign-off](review-finish.md#sign-off-when-a-pdf-is-ready-to-ship)).
-2. **OCR Text Approval:** the OCR text was approved, when intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it because no sample page could be scored. An unknown layer is not "not needed" (decided 2026-10-25). A PDF with no OCR text added and no flagged OCR layer shows "Not Applicable"; that includes a publisher's own OCR layer that the test checked and did not flag.
+2. **OCR Text Approval:** the OCR text was approved, when intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it because no sample page could be scored. An unknown layer is not "not needed" (decided 2026-10-25). A PDF with no OCR text added and no flagged OCR layer shows "Not Applicable"; that includes a publisher's own OCR layer that the test checked and did not flag. An approval that names pages is for those pages only: the line reads "Not Completed", with the pages that still require approval, until every page that requires it is approved (#227, [The verdict](review-ocr.md#the-verdict)). Pages refused, or sent to a language reader, are named apart from the pages without a verdict. The run page works out this line, and its step under "To-Do", each time it opens, so an earlier run shows what is open now. After an approval the line stays unmet, with the pages, while something a person chose is not in the PDF: a correction, or an AI reading of a whole page that waits for the next "Finish review" or could not be attached (#227). It then still reads "Approved". It reads "Not Reviewed (approved by … on …, but …)" when the PDF holds text the approval doesn't cover: text changed after an approval from an earlier version, a reading no one confirmed, or a page whose approved reading has to be chosen again. review.md's row says the same ("not reviewed: approved by …, but …").
 3. **Safety Checks:** the five safety checks are OK.
 4. **Accessibility Evaluation:** both parts (PAC 2026 and the screen-reader test) are recorded for this version of the PDF (from 2026-11). A Fail never blocks: it is an issue noted. It reads "Not Completed" when neither part is recorded, and names the part that is missing when one is: "Not Completed (Screen-Reader Test not recorded)".
 
 ### What "needs a person" counts
 
 - the AI's deferrals
-- the executor's deferrals, counted as listed (one per grouped executor finding, and all Han-only runs count 1)
+- what the pipeline left, counted as listed (one per grouped finding, and all Han-only runs count 1)
+  - the places whose language tag the pipeline did not place are one row on the "Deferred" list (#227). It counts each
+    place, and the Overview says how many of the pipeline's findings they are ("1 deferred by the pipeline, including 1 language tag not placed")
+  - a decision of the AI that was left out or not applied, and pages that are read out of their order or far after their place, each have a row (#227)
+  - lines hidden by the AI's rules that may be part of the text are one row (#227): "Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages". When every
+    such line is the label of a chapter or part, which the pipeline doesn't hide, the row reads "Chapter and part labels that screen readers read" instead (in older results "Chapter and part labels kept readable"). `hidden_odd` in
+    the record holds the lines, `lines_kept` what a person chose. `hidden_lines` in the log of `apply.py` holds every line the rules hide, for the lists on the review page, and isn't copied to the record. Lines that intake hid are a row of their own ("Lines hidden by the automatic tagging that may be part of the text")
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
-- CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+- CHECK rows, leaving out "Nothing deferred by the pipeline" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+  - "OCR words: every printed spelling attached" isn't counted when the pipeline's own items list everything it failed for: word forms not found in the page text, or not corrected in every place
+    (#227). It stays a failing row and ends in 'listed and counted under "Deferred by the Pipeline"'. When it also failed for forms the AI never read, or a saved reply's readings weren't used, it counts, since nothing else lists those.
   - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
   - Text contrast adds one item at most, however many text styles its section lists (see [Text contrast](verapdf.md#text-contrast)).
+  - A CHECK row whose work is reading the OCR text against the scan leaves the list once "OCR Text Approval" is approved for every page it names. An approval that names
+    some pages closes only the rows whose pages are all among them, and a row on Hawaiian pages needs a person who reads Hawaiian
+    ([Pages in Hawaiian](review-ocr.md#pages-in-hawaiian)). The row stays in review.md as CHECK.
+- Findings that are one row on the "Deferred" list count once. When some have more than one source, the Overview says so ("2 findings have more than one
+  source and are counted under each"), because the counts by source then add up to more than the total.
 
-This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
+This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total. For a run made before a change in the counting, see [Older runs](#older-runs).
 
 ### When the Overview changes
 
@@ -211,6 +279,7 @@ An OCR text verdict or an evaluation result refreshes all of it, since "Ready to
 
 ### Older runs
 
+- When the way findings are counted changes, as when findings that say the same became one row (#227), the app counts an older run as today: on its report page, on its batch's page and in the "Overview" of its `review.md`. The files on disk keep their numbers until something is recorded for the run, or `manual_checks.py <run> --refresh` is used. "Ready to ship?", the status and the safety checks stay as they were.
 - From 2026-11, review.md's headings are in Title Case ("## Automated Checks", "## For a Person to Check", "### 1. Intake: OCR and Auto-tagging"). Runs made before keep theirs, and every reader accepts both. Section anchors are lower case, so links do not change.
 - The work-order row says "accepted without review" (the stored count is still `accepted_unreviewed`), and the OCR row names the review page's OCR Text section as well as `review_ocr.py`.
 - From 2026-11, "**Ready to ship?**" stands alone, because the status carries the answer. It comes as `**Status:** …` above "**Ready to ship?**", never between it and its lines. Older runs keep "**Ready to ship?** Yes/No".
@@ -247,13 +316,28 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 
 **`ai_call`** holds `cost_usd`, `cost_per_page_usd`, `model`, `prompt_file`, `prompt_sha256`, `date` and `reused`; `no_model` for a run with no work-order request, and `hand_edit_check` for a hand-edited run whose only AI request was its check. For a reused reply it is the original call's, also kept as `run.original_call` so a later re-apply still has it. The cost is `null` when none is kept anywhere; see `lib/origin.py`.
 
+**`run.user_sha256`** (#227, 130b) is the first sixteen hex digits of the hash of the whole first work-order request without its system prompt: the digest text, every figure image and OCR word sheet as sent, and the words around them. It is written by a dry run too. Two runs of the same PDF from the same audit have the same `user_sha256` whatever their prompt (`run.prompt_file` and `run.prompt_sha256` tell the prompts apart), so a paired prompt test can check before paying that only the prompt differs.
+
 **Other keys added since #22** (`report.py`):
-- `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
+- `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters (complete lists, with no limit, since #227); `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
 - `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each text style with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
+- `apply.page_numbers` (#227): the page numbers that a page-number rule missed and the book confirms: which were hidden, who approved them, and which were left and why, and the numbers no rule names, each with its `group` ([the keys](work-order.md#text-rules)). `review.md` lists them by page beside the hiding rules
 - `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
-- `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
+- `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text. When a retry with another model kept finished page readings, `page_reads.model` is the model of the last request and `page_reads.earlier_models` names the others (for each kind of page in `page_reads.models` when CJK pages were read); each entry in `pages` has its own `model`. `prompt_sha256` and `earlier_prompts` do the same for readings kept from an earlier version of the prompt. `language_run` names the models the same way with its finished requests: `model`, `earlier_models`, and each entry in `requests` with its own `model`. `language_run.older_answers` holds the answers of an earlier try for word forms the last one brought no answer for, each with its model and prompt
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)
 - `timing_seconds`, `timing_peak_gb`, `environment`: time, memory and the versions used
+
+**`saved_steps`** is the seal on the AI's answers (`lib/replay.py`, `lib/replayevidence.py`): the sha256 of the original and of the pipeline input, the settings the AI steps ran with, and short hashes of everything the AI was shown: each entry of the digest, each picture (the file and its pixels), the pages chosen for reading and which part of each Hawaiian page its reading is for (`selection.scopes`: `whole`, or one hash for each passage), the language candidates and the full text. It holds hashes only, no text from the PDF. `evidence` is the hash of the answers themselves; a record whose answers were edited afterward is refused as a source. A replay passes on the first run's seal, never one of its own. `legacy: true` means the answers were saved without a record of what the AI was shown.
+
+**`replay`** is there for a run made from a saved reply (`REPLY=`, `FROM=`):
+- `mode`: `exact` or `compare` ([what they mean](batch-runs.md#exact-replays-and-comparisons))
+- `lineage`: `sealed`, `legacy` (saved before seals existed) or `manual` (a reply written by hand)
+- `changes`: the parts of the audit that differ, each with what `changed`, is `gone` or is `new`
+- `images`, `figures`, `pages`, `language.forms`: every item that isn't the same, with its `status` and `why`
+- `workorder`: whether the work order's answer is `same`, `frozen` or `unbound`, with `not_used`: the decisions accepted then and refused now
+- `complete`: `false` when an answer was left out, or something has no answer
+
+A page reading that a comparison left out stays in `page_reads` with `finish: not_used` and its text in `unused_text`, so a later rerun still has it. A reading used for another part of its page than when it was saved (`rescoped`) keeps the first part in `saved_scope`, and its `passages` are the ones used in this run.
 
 **`sections`** holds every line of every section as an item: its id, its kind (paragraph, list item, table row), its pages where known, and the parts that only PDF/UA requires. `review.md` and `review.html` are both drawn from it. The whole texts that review.html's "show full text" opens are kept in `sections`, `full`.
 
@@ -265,11 +349,13 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 
 ### Reviewed runs in record.json
 
-Reviewed runs only. `review.md` adds a checks row and a "Work order reviewed by a person" section, and `record.json` adds:
+Reviewed runs only. `review.md` adds a checks row and a "Work Order Reviewed by a Person" section, and `record.json` adds:
 
 - `review.workorder`: who reviewed the work order, when, and every change from the AI's version
 - `review.session`: the session this result comes from
 - `review.sessions` and `review.decisions`: the sessions, and each decision's review status, including the review page's reading-order checks (`reading_order:*`), marked seen with the reviewer's note
+- `review.workorder.approvals`, when tables or text pages on scans were offered (#227): how many, the pages approved with the name and date, and the pages left alone. `apply.tables_from_scans` and `apply.text_pages` say what was then done or refused
+- `apply.figure_moves`, `apply.figures_kept` and `apply.figures_left` (#227): the figures and tables that went back to their page, the ones a person left where they are (with the name), and the ones the step left, with why (also a move that a person rejected, and one that was not listed on the review page)
 - `review.run_id`: the run's id from `reviews/basis.json`, also the review page's browser-draft key
 - `review.run`: the run folder relative to `pipeline/`, for the reopen command
 - `workorder_ai`: the AI's version, kept on every reviewed run whether or not the reviewer changed anything (before 2026-10-27, only when something changed)
@@ -282,15 +368,17 @@ See [Reviewing the work order](review-step.md).
 Every run keeps `reviews/`, so the run can be reviewed again after code changes:
 
 - `basis.json`: the run id, the input PDF's path and sha256, the digest's fingerprint, and the AI order's sha256
+- `heading_list.json`: the current result's headings in reading order, for the check of the levels while it is reviewed again (#227)
 - `_audit/`, which holds:
-  - `digest.json` (46–355 KB in the 19 test books). Its `low_resolution` list (figures under 150 ppi) is for the report and the review page only; the AI never sees it (see [Editing the PDF by hand](hand-edits.md#for-developers))
+  - `digest.json` (46–355 KB in the 19 test books). When a very long book's request had no room for all of it, this is what was sent, with the headings, lists, likely headings and pages left out named under keys the AI doesn't get (see [Long books](digest.md#long-books-everything-is-shown-when-it-fits)). Its `low_resolution` list (figures under 150 ppi) is for the report and the review page only; the AI never sees it (see [Editing the PDF by hand](hand-edits.md#for-developers))
   - `fulltext.json`: the whole texts review.md quotes, the reading order and each table's cell layout for the review page, local only, 4–186 KB
   - the OCR word sheets of a scanned PDF
+  - for some scanned PDFs, `table_offers.json` and `text_pages.json`: tables and text pages a person can approve, local only (see [The digest](digest.md#tables-offered-for-approval)). Runs audited earlier don't have them, and nothing is offered there
   - for a reviewed run, or a run applied from the AI's own decisions with the figure step on (#93), `dryrun.json` (below)
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
-**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
+**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run; each with the words before and after its place, for the review page's rows), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
 
 Reviewed runs also keep:
 - `workorder.ai.json`
@@ -305,7 +393,7 @@ The top level always holds the current result. See [Reviewing again](review-agai
 
 - `checks.json`: the accessibility evaluation's results
 - `drafts.json`: the evaluation page's unfinished answers, never counted and never mirrored into record.json
-- `removed.json`: the previous versions whose PDF "Clean Up Space" took (version, sha256, size, who, when)
+- `removed.json`: the previous versions whose PDF "Clean up space" took (version, sha256, size, who, when)
 - `shipped.json` and `shipped/NNN/`: each shipment. That is the PDF copy, review.md and review.html as shipped, the evaluation results, a read-me, and record.json for the archive only (never served or zipped).
 
 See [Accessibility evaluation and release](release.md).
@@ -316,8 +404,9 @@ See [Accessibility evaluation and release](release.md).
 
 **`_intake/intake.json`** records what intake measured and did: page triage, text-layer test scores, OCR language, OCR pages, tool versions and every check. It also holds:
 - `tag_tree` for a placeholder tag tree, with the publisher's alt text it held
-- `ocr_layer_test` for an existing OCR layer on scanned pages
+- `ocr_layer_test` for an existing OCR layer on scanned pages; its `layer_pages` lists every page that has that layer (#227), the pages an approval is asked for when the layer is flagged
 - `spreads` for pages holding two printed pages
+- `hidden_lines` for lines of the text that the auto-tagger marked as decoration (see [Intake](intake.md#5-auto-tag))
 
 It is also in `record.json` under `intake`.
 
@@ -350,6 +439,8 @@ Only when the run made figure requests ("Figure requests" in [Files](files.md)).
 | `ai_call.calls`, `ai_call.figure_prompt_file` | How many requests the cost covers, and the figure requests' prompt (`lib/origin.py`) |
 | `earlier_attempts` entries with `pass` and `stopped` | The requests of a run that was stopped while its figure requests were being sent (see [earlier_attempts](#earlier_attempts)) |
 | `run.own_reply` | `true` when the saved reply was this folder's own paid `response.json`, read again (see [run.own_reply](#runown_reply)) |
+| `run.saved_form` | `work order` when the saved reply was a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)); absent otherwise |
+| `run.saved_source` | Only with `run.saved_form`: `this PDF` when that work order named this PDF (`source.sha256`), `not named` when it named none, so nothing could be checked. The record's `workorder.source` then has `named_by_saved_file: false` |
 
 #### run.passes
 
@@ -369,9 +460,21 @@ The first request's entry carries the note it was given (`note`: version and has
 - `cut_off_retries`: each request sent again with twice the room after a cut-off (`pass`, `max_tokens`, `cost_usd`, `outcome`)
 - `failed` (`{request: reason}`), or on a replay `stale`: requests whose saved answers were written for a different figure list
 
+With additional requests alone, `run.figure_passes` is there too, with `requests: 0` and `figures: 0`, because its `state` and `in_flight` cover every later request.
+
+#### run.more_passes
+
+Only when the run made [additional requests](digest.md#additional-requests) (#227). Their entries in `run.passes` carry `kind` (`tables`, `lists`, `headings`, `heading_candidates`, `ocr_words` or `unowned_content`).
+- `requests`, and `items`: how many of each kind they asked about
+- `prompt_file`, `prompt_sha256` and `note`
+- `failed`: each request that didn't finish, or whose answer couldn't be used, with its kind, the reason and the number of items; `stale`: on a replay, the requests with items that have changed since
+- `tables`: how many tables the book has (`total`), and how many the AI `decided`, `deferred`, answered in a way that doesn't fit the table (`refused`) or left without a decision (`undecided`). The four add up to the total, and every table but the decided ones is listed for a reviewer
+
+`run.ocr_words.in_additional_requests` is the number of word forms they asked about, and `list_additional` names those that were read.
+
 #### raw_reply_passes
 
-The saved form (format `figure-passes/1`): the first request's figures and sheets, the note, and each figure request's figures, fingerprint, answer and call. A replay uses it as recorded. `FROM=`, `regression.py --seed` and `--replay-to` write it beside the reply as `reply.txt.passes.json`, with `figure_passes` in the reply's meta.
+The saved form (format `figure-passes/1`): the first request's figures and sheets, the note, and each figure request's figures, fingerprint, answer and call. Additional requests stand under `more`, each with a fingerprint of every item, so an item that changed counts as not answered. A replay uses it as recorded. `FROM=`, `regression.py --seed` and `--replay-to` write it beside the reply as `reply.txt.passes.json`, with `figure_passes` in the reply's meta.
 
 #### earlier_attempts
 

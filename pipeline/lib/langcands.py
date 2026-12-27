@@ -232,17 +232,25 @@ def corrected_words(words, runs, text):
     around them. A word whose share is one word is read as it (w['spoken']); a share of more words is one place, read as a
     phrase (w['parts']): apply.py writes the share into that word's run, and tags a run rewritten from OCR whole only; a
     word with no share is not read. The places stay the OCR characters, as with the AI's page readings. A correction made
-    from other OCR text (lib/ocrfix.stale) is not read: apply.py leaves it out too."""
+    from other OCR text (lib/ocrfix.stale) is not read: apply.py leaves it out too. With a `start` (#224: the finished PDF's
+    text, where the box started) only what differs from it is the person's (lib/ocrfix.from_start): a word set back to the OCR's
+    spelling loses the AI's reading, and the other words keep theirs."""
     from lib import ocrfix
-    text, base = (text.get('text'), text.get('base')) if isinstance(text, dict) else (text, None)
-    if not text or ocrfix.stale([w for cs in runs.values() for w in ''.join(c['text'] for c in cs).split()], ocrfix.words(base)): return
+    text, base, start = (text.get('text'), text.get('base'), text.get('start')) if isinstance(text, dict) else (text, None, None)
+    here = [''.join(c['text'] for c in w) for w in ocrfix.flow_words([c for cs in runs.values() for c in cs])]     # words as apply.py has them (#224)
+    if not text or ocrfix.stale(here, ocrfix.words(base)): return
     ws = [w for w in words if w['text']]
     core = lambda t: [unicodedata.normalize('NFC', c) for c in (_CORE.match(x).group(1) for x in ocrfix.words(t)) if c]
     cores = core(text)
     if not ws: return
-    shares = ocrfix.plan_change([w['text'] for w in ws], core(base), cores)   # what the person changed only, as apply.py
+    mine = ()
+    if start:
+        got, mine = ocrfix.from_start([w['text'] for w in ws], core(start), cores) or (None, ())
+        shares = got and [x for x, _ in got]
+    else: shares = ocrfix.plan_change([w['text'] for w in ws], core(base), cores)   # what the person changed only, as apply.py
     if shares is None: return                                                 # a change apply.py can't place: not attached
-    for w, share in zip(ws, shares):
+    for n, (w, share) in enumerate(zip(ws, shares)):
+        if n in mine: w.pop('spoken', None)                                   # the person's word, not the AI's reading of it
         if share == [w['text']]: continue
         if len(share) == 1: w['spoken'] = unicodedata.normalize('NFC', share[0])
         elif not share: w['spoken'] = ''; w['chars'] = []
@@ -303,7 +311,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     a capital ("d’Extrême-" / "Asie") is joined, its hyphen kept, only when its spelling is one of them (book()'s second
     pass); without it no such word is joined (each half stays a word, as before #220). info['caps'] collects the
     spellings of such breaks on the page.
-    only: "Add a Word Form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
+    only: "Add a word form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
     every occurrence of that phrase, word for word, case ignored and marks kept, a word broken by a line-end hyphen read
     joined (with or without its hyphen), whatever the word list says (see match_phrase)."""
     italic = italic or italic_font
@@ -339,10 +347,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             if w['text'] in forms_: w['spoken'] = unicodedata.normalize('NFC', forms_[w['text']])
         if spoken.get('reading'):
             from lib import pagereads
-            text, _ = pagereads.okina_slip(spoken['reading'])
-            ai = [c for c in (re.match(r'^\W*(.*?)\W*$', t, re.S).group(1) for t in text.split()) if c]
             idx_ = [k for k, w in enumerate(words) if w['text']]
-            changes, _ = pagereads.align([words[k]['text'] for k in idx_], ai)
+            changes, _, _ = pagereads.word_changes([words[k]['text'] for k in idx_], spoken['reading'])      # as apply.py pairs them
             for i_, r in changes.items(): words[idx_[i_]]['spoken'] = r
         if spoken.get('correction'): corrected_words(words, runs, spoken['correction'])
         for w in words:
@@ -767,7 +773,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     return out, [w['all'] for w in words]
 
 def phrase_words(text):
-    """A typed phrase as the words "Add a Word Form" matches: split at spaces, NFC, each word's leading and trailing
+    """A typed phrase as the words "Add a word form" matches: split at spaces, NFC, each word's leading and trailing
     punctuation dropped as the finder drops it from a word's core (quotes, brackets, commas, periods)."""
     out = []
     for t in unicodedata.normalize('NFC', str(text or '')).split():
@@ -898,8 +904,9 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     """Every page's places, the page word lists (for context), and counts. PL: plpages.Pages. doc_lang: the document's
     language (its /Lang, or the work order's): in a Chinese, Japanese or Korean document, Latin-script words are
     candidates ('latin') and CJK text in the document's own language is not. spoken: {'forms': {OCR form: reading},
-    'pages': {page: reading}, 'corrected': {page: a person's correction, {text, base}}} for a scanned book's readings (M5) and a
-    person's corrections of its OCR text (#215: they take the place of the page's AI reading, as in apply.py), else None.
+    'pages': {page: reading}, 'corrected': {page: a person's correction, {text, base, start}}} for a scanned book's readings (M5) and a
+    person's corrections of its OCR text (#215: they take the place of the page's AI reading, as in apply.py; #224: with a `start`,
+    on the words the person changed), else None.
     pdf: the open pikepdf.Pdf, for the tag tree the joins need (#150, #161; lib/langjoin). Without it, or with a ParentTree
     that can't be read, no run is joined to another (today's reading); the in-run join (#161 A) still runs. rules: the
     set of rules on (DEFAULT_RULES; None: the default, as audit.py runs them). `reading` in the result records what was applied.
@@ -909,7 +916,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     pages' words that don't end in a hyphen (whole_spellings: URLs and bibliography entries count); pass 2 reads again
     only the pages with a removed spelling the book prints whole. With pages=…, the whole spellings come from those pages
     only. Places from a joined reading carry `source` (join, inrun, cross) and, when they span runs, `segments`.
-    only (#176 round 08 item 13, "Add a Word Form"): phrase_words of a typed phrase; the places are its occurrences
+    only (#176 round 08 item 13, "Add a word form"): phrase_words of a typed phrase; the places are its occurrences
     (page_places' only), the second pass is skipped, and `unplaced` lists the occurrences the joined reading can't map
     to the PDF's runs (reason "pieces": a word drawn in two pieces)."""
     from lib import langjoin, gaptext, latinlist
@@ -945,7 +952,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                                      can_map=(lambda segs, _R=R: _R.can_map(segs, struct)) if R else (lambda segs, _r=runs_, _p=pno: langjoin.pieces_fill(_r, segs)
                                               and struct.in_order(_p, segs, {m_: ''.join(c['text'] for c in cs_) for m_, cs_ in _r.items()})) if adj else None,
                                      spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)
-                                             if pno not in ((spoken or {}).get('corrected') or {}) else None,   # #215: apply.py doesn't attach it there
+                                             if pno not in ((spoken or {}).get('corrected') or {}) or spoken['corrected'][pno].get('start') else None,   # #215: apply.py doesn't attach it there; #224: with a start it does, on the words the person left
                                              'correction': ((spoken or {}).get('corrected') or {}).get(pno)} if spoken else None)
         if collect and info.get('caps'): capped[pno] = info['caps']
         if R:
@@ -994,6 +1001,7 @@ def existing(pdf, PL, doc_lang, limit=300):
     whole text, with `current` the value as written (fr-FR on an English copyright page, "Hawaiian", JA on Chinese). From
     the marks' /Lang in each page's content and from the /Lang of tag-tree elements over their own runs. pdf: pikepdf."""
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     doc = scripts.primary(doc_lang)
     runs = collections.defaultdict(dict)
     for pno, pg in enumerate(PL.pages, 1):

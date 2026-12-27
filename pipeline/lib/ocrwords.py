@@ -13,7 +13,7 @@ One reading is applied to every occurrence of a form, so a form must stand for o
 dropped (Māui → Maui) leaves a normal-looking word, and in Hawaiian the same letters can be two words (na / nā, ʻaina /
 ʻāina), so such words are not suspects: fixing them needs a reading per occurrence.
 """
-import re, unicodedata
+import difflib, re, unicodedata
 from lib import gaptext
 
 SUSPECT = re.compile(r'(?<=[A-Za-z])ii|ii(?=[a-z])|[A-Za-z][;:¢£·|][A-Za-z¢£]|[¢£]')
@@ -67,6 +67,38 @@ def okina_lookalike(w):
     """A quote mark standing for an ʻokina inside a word of Hawaiian shape (Hawai‘i, Lili‘uokalani)."""
     return hawaiian_shape(w) and any(ch in OKINA_LIKE for ch in w)
 
+KAHAKO = re.compile('[āēīōūĀĒĪŌŪ]')
+def hawaiian_marks(text):
+    """Whether a word of text is spelled with an ʻokina (or a quote mark standing for one) or a kahakō. A word's `hawaiian` class doesn't say
+    this: it is also given for the shape alone ("kine"), and to every word of a Hawaiian sentence."""
+    return any(OKINA in w or KAHAKO.search(w) or okina_lookalike(w) for w in unicodedata.normalize('NFC', str(text or '')).split())
+
+LETTER_MARKS = 'ʻʼʾʿ'                        # romanization's letters that look like an apostrophe: in a reading they are letters, never added marks
+APOSTROPHES = LETTER_MARKS + OKINA_LIKE + '´′'      # what the OCR prints for one
+def added_marks(ocr, reads):
+    """True when an AI reading has more punctuation than the OCR word has marks for (#224): "viida" read as "vada.", "coop" as "co-op",
+    "dont" as "don't". An AI reading may correct letters, never add punctuation (sponsor rule 1). One mark may stand for another (an
+    apostrophe or dash of another kind, a real one for OCR junk such as ; or ¢), and ‘ before a vowel is an ʻokina, a letter. An OCR
+    apostrophe that such a letter took the place of is used up: "Koke'e" read as "Kōkeʻe." adds its period."""
+    mark = lambda ch: unicodedata.category(ch)[0] in 'PS'
+    vowel = lambda ch: unicodedata.normalize('NFD', ch.lower())[:1] in tuple('aeiou')
+    fold = lambda t: ["'" if ch in APOSTROPHES else (unicodedata.normalize('NFD', ch)[:1] or ch).lower() for ch in t]
+    letter = [ch in LETTER_MARKS or ch == '‘' and vowel(reads[i + 1:i + 2]) for i, ch in enumerate(reads)]
+    used = sum(letter[j + k] and ocr[i + k] in APOSTROPHES
+               for i, j, n in difflib.SequenceMatcher(None, fold(ocr), fold(reads), autojunk=False).get_matching_blocks() for k in range(n))
+    return sum(mark(ch) and not x for ch, x in zip(reads, letter)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr) - used
+
+TOO_DIFFERENT, ADDS_MARK, NOT_ONE_WORD = ('too different from the OCR text to be a misreading of it', 'adds a punctuation mark the OCR text does not have', 'not one word')
+REFUSED = {TOO_DIFFERENT: 'it differs too much from the OCR text', ADDS_MARK: 'it adds a punctuation mark the OCR text does not have', NOT_ONE_WORD: 'it is not one word'}
+LEFT_OUT = 'the OCR may be right, or the print may be unreadable'      # #227: the prompt leaves out both, so the answer doesn't say which
+def refused(dropped, words):
+    """The OCR words the AI gave a reading that lib/workorder_check.py refused (#227): {OCR word: why, in words}. dropped: validation.json's
+    list, words: the digest's ocr_words. None when that can't be told: no list, or a saved reply whose readings were dropped together."""
+    if dropped is None: return None
+    mine = [x for x in dropped if x.get('where') == 'ocr_words']; text = {str(w.get('id')): w.get('text') for w in words or []}
+    if any(not isinstance(x.get('item'), dict) for x in mine): return None
+    return {text[str(x['item'].get('id'))]: REFUSED[x['why']] for x in mine if x.get('why') in REFUSED and str(x['item'].get('id')) in text}
+
 URL = re.compile(r'@|://|www\.|\.(?:com|org|net|edu|gov)\b', re.I)
 
 def suspect(w):
@@ -86,6 +118,19 @@ def replay_verdict(saved_fp, now_fp, then_n=None, now_n=None):
         return 'list changed', f'the word list changed since ({then_n} forms then, {now_n} now)'
     if saved_fp: return 'list changed', 'the word list changed since'
     return 'no fingerprint', 'the reply predates the OCR-word fingerprint, so its ids cannot be checked against the current word list'
+
+def placed(x):
+    """An apply log's ocr_words row (by_form) -> (places given the printed spelling, places the form has in text a reader meets).
+    #224: review.md, its checks and the word's card all count from here. A record from before not_placed was kept says nothing is left."""
+    done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
+    return done, done + (x.get('not_placed') or 0)
+
+def placed_words(x):
+    """The same row in words, for the word's card on the review page."""
+    done, n = placed(x); left = x.get('not_placed_pages') or []; hid = x.get('hidden') or 0
+    s = f'Corrected in {done} of {n} places. Not corrected on: {", ".join(f"PDF {p}" for p in left)}.' if n > done else \
+        f'Corrected in {done} place{"" if done == 1 else "s"}.' if done else '' if hid else 'Not found in the page text.'
+    return ' '.join(filter(None, [s, f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '']))
 
 def carried(run):
     """What a saved reply takes with it into a later reuse (FROM=, regression.py --seed): the fingerprint, size and

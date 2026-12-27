@@ -11,7 +11,7 @@ Caveat (review 02 L3): when a page fails pixel verification during `fix_language
 apply.py's `alone()` retries per MCID `('r', m)`. Because the trial enables every AI form at
 once, a place sharing an MCID with another form that a reviewer later leaves untagged could
 rarely behave differently on the real apply; the real apply's own record (`record.json`)
-always replaces `trial_lang.json` after Finish Review.
+always replaces `trial_lang.json` after Finish review.
 """
 import collections, copy, hashlib, json, os
 from lib import plumb_fix, langreq, langresult, langtag, plpages, scripts  # noqa: F401

@@ -92,6 +92,21 @@ def test_tier2_refusals():
     nohead = [(blk('head', 'H1', level=1), 'Dictionary')] + [(blk('entry'), w) for w in words]
     assert plan(nohead) == {'sections': [], 'refused': [], 'rebuild': []}
 
+def test_a_code_before_the_number_is_an_index_reference():
+    """187c item 3, 188r C4: the code holds a letter. A year, an issue number, a list's number or a numbered citation is no code."""
+    for t in ('taro, (C1) 345, (H2) 12: planted', 'taro (L1a) 12; a food', 'taro, (H2) 12.3 * ; also a gift', 'taro, (3l) 40. A root'):
+        assert BM.index_entry(t) and BM.CODE_REF.search(t), t
+    assert not BM.index_signal('taro (L1a) 12. A food')      # a bibliography's checks ask index_signal(), which knows no codes
+    for t in ('The review, 12 (10) 345. Honolulu', 'taro (12) 345. More', '(12) 345, and the rest', 'Smith (1978) 34. A note', '(1a) first item', '(C1) the first text', 'f(C1) 3. A sum',
+              'the fourth (C1) 34567, in all'):
+        assert not BM.CODE_REF.search(t), t
+    codes = ['taro, (C1) 345, (H2) 12: planted', 'breadfruit (C1) 34. Of the high islands', 'banyan, (C2) 7.12; as a sign of rank', 'gourd (H2) 118, a vessel'] * 3
+    rows = lambda head, es: [(blk('head', 'H1', level=1), head)] + [(blk('entry'), e) for e in es]
+    (s,) = plan(rows('Index', codes))['sections']; assert (s['kind'], s['entries']) == ('index', 12)
+    digits = [e.replace('(C', '(1').replace('(H', '(2') for e in codes]
+    assert plan(rows('Index', digits))['refused'][0]['why'] == 'low_signal' and not plan(rows('Bibliography', codes))['sections']
+    styled = [(blk('entry', 'IX', custom=True), e) for e in codes]; assert plan(styled)['sections'][0]['tier'] == 1
+
 def test_an_entry_with_spoken_text_or_too_long_is_never_wrapped():
     rows = [(blk('head', 'H1', level=1), 'Bibliography')] + [(blk('entry'), c) for c in CITES[:4]] + \
            [(blk('entry', spoken=True), CITES[4]), (blk('entry'), CITES[5] + ' ' + PROSE + PROSE), (blk('entry'), '1928.'), (blk('entry'), '335')]
@@ -1838,3 +1853,293 @@ def test_language_span_inside_dissolved_list_wrapped_as_bibentry_has_zero_mismat
     assert ver['language']['all_match'] is True
     assert ver['language']['mismatches'] == 0
     assert ver['language']['mismatch_pages'] == []
+
+# ------------------------------------------------------------------ #227: where a long bibliography ends, and what in it is no entry
+NAMES_ = 'Adams Baker Carter Dunn Ellis Foster Grant Hayes Irwin Jones Keller Lewis Moore Nash Owens Parker Quinn Reed Stone Turner'.split()
+def _bib(n, start=0): return [f'{NAMES_[(i + start) % 20]}, John. {1950 + i}. A History of the Harbor Towns. Honolulu: Island Press.' for i in range(n)]
+PARA = ('The harbor was built by the county in stages, and the people who lived beside it had moved inland before the road was finished; they were '
+        'seldom asked about it, and few of them have left any record of what was said at the time to them.')
+PARA_CITED = ('The harbor was built in stages, as others have shown (Adams 1950: 12), and the people who lived beside it had moved inland (see Baker 1951) '
+              'before the road was finished by the county and its contractors in the years after the war.')
+QUESTION = 'Interview question: how long did you live here?'
+SURVEY = [f'{i}. Island Press survey, Honolulu, {1950 + i}, pp. {i}-{i + 3}' for i in range(1, 13)]
+
+def _long(after, before=20):
+    """plan() on an untagged-title book: a bibliography of `before` entries, then `after`, every paragraph a plain one."""
+    texts = ['Bibliography'] + _bib(before) + after
+    r = plan([(blk('entry' if i else 'head', page=90 + i // 12, level=None if i else 1), t) for i, t in enumerate(texts)], npages=120)
+    (s,) = r['sections']; return s
+
+@pytest.mark.parametrize('after', [
+    ['The Harbor and Its People'] + [PARA] * 14, ['Chapter 3. The Harbor'] + [PARA] * 14, [PARA] * 14,
+    ['The Harbor and Its People'] + [PARA_CITED] * 14, ['Appendix A'] + [QUESTION] * 14, ['Appendix A'] + SURVEY, ['The Harbor and Its People'] + [PARA] * 4,
+    ['Chapter 3. The Harbor'] + [PARA] * 5 + _bib(12, 3), ['The Harbor and Its People'] + [PARA] * 5 + _bib(12, 3),
+    ['Part II'] + _bib(12, 3), ['Glossary'] + _bib(12, 3), ['CHAPTER III.'] + [PARA] * 2 + _bib(12, 3), ['Appendix A.'] + [PARA] * 2 + _bib(12, 3),
+    ['Part II.'] + _bib(12, 3), ['GLOSSARY.'] + _bib(12, 3)],
+    ids=['title, prose', 'chapter, prose', 'prose alone', 'title, prose that cites', 'appendix, short lines', 'appendix that cites', 'title, little prose',
+         'the next chapter has references too', 'an unnumbered next chapter has references too', 'part', 'glossary', 'chapter with a period',
+         'appendix with a period', 'part with a period', 'glossary with a period'])
+def test_a_bibliography_ends_where_the_next_part_of_the_book_begins(after):
+    s = _long(after)
+    assert s['wrap'] == list(range(1, 21)) and max(s['members']) == 20
+
+@pytest.mark.parametrize('after, apart', [
+    (['City Documents'] + [PARA] * 2 + _bib(20, 5), {22: 'prose', 23: 'prose'}),            # a part of the list opens with a note
+    (['184', 'of the many', 'and the rest'] + _bib(20, 5), {}),                             # an entry cut in short pieces
+    (['Adams, John K.', 'Baker, Ruth', 'Carter, Lee'] + _bib(20, 5), {})],                  # authors set apart from their works
+    ids=['subheading and its note', 'pieces', 'authors alone'])
+def test_a_bibliography_goes_on_past_a_note_or_pieces_when_citations_follow(after, apart):
+    s = _long(after); n = 20 + len(after)
+    assert max(s['members']) == n and s.get('apart', {}) == apart and not set(apart) & set(s['wrap'])
+    assert s['wrap'][:20] == list(range(1, 21)) and s['wrap'][-20:] == list(range(n - 19, n + 1))
+
+@pytest.mark.parametrize('t, closes', [('Chapter 3', True), ('CHAPTER THREE: The Harbor', True), ('Part II', True), ('Appendix', True), ('Appendix B. Letters', True),
+    ('Appendix 2 – Survey Questions', True), ('Glossary', True), ('Glossary of Terms', True),
+    ('Appendix to the Journals of the House, 1885, vol. 2.', False), ('Part of the Harbor', False), ('Chapter in the History of the Harbor', False),
+    ('Part 1 of the survey. Honolulu: Island Press, 1950.', False), ('Glossary terms are listed below', False), ('City Documents', False), ('Adams, John K.', False),
+    ('CHAPTER III.', True), ('Chapter Three.', True), ('Part II.', True), ('Appendix A.', True), ('Appendix 2.', True), ('APPENDIX.', True), ('Glossary.', True),
+    ('Part II. Printed Works.', False), ('Glossary of Harbor Terms.', False), ('Appendix A. Letters of the County.', False), ('Part of the Harbor.', False)])
+def test_titles_that_always_end_a_bibliography(t, closes):
+    assert BM.closes_list(t) is closes
+
+def test_the_last_words_of_an_entry_are_no_title():
+    """An entry cut in two paragraphs whose second is "Part 2.": the list goes on."""
+    s = _long(['Adams, John. 1950. A History of the Harbor Towns. Journal of Rivers 12,', 'Part 2.'] + _bib(12, 3))
+    assert max(s['members']) == 34
+    assert BM.closes_list('Part 2.', 'Journal of Rivers 12,') is False and BM.closes_list('Part 2.', 'Island Press.') is True
+
+def test_prose_and_name_lists_are_told_from_citations():
+    assert BM.prose_paragraph(PARA) and BM.prose_paragraph(PARA_CITED)
+    for t in (*_bib(3), 'The files were read in stages.', 'of ' + PARA, PARA + ' Honolulu: Island Press, 1950.',
+              'Adams, John. The Harbor. The author was born in the town, and the book is the fullest account of its people in print, though it has been out of print since. Honolulu, 1950.'):
+        assert not BM.prose_paragraph(t), t
+    assert BM.names_only('Adams, John K. Baker, Ruth Carter, Lee, Jr.') >= 3 and BM.names_only('Dela Cruz, Ana') == 1
+    for t in ('Adams, John. 1950.', 'Adams, John K. The Harbor', 'City Documents', 'Adams, John, was born here'): assert BM.names_only(t) == 0, t
+
+def test_a_list_of_people_at_the_end_of_a_bibliography_is_no_entry():
+    """Under "Interviews" the last page lists the people spoken to: left as paragraphs. The same names over dated works are authors."""
+    people = ['Adams, John K. Baker, Ruth Carter, Lee', 'Dunn, Mary Ellis, Ann']
+    s = _long(['Interviews'] + people)
+    assert s['apart'] == {22: 'names', 23: 'names'} and s['wrap'] == list(range(1, 21))
+    s = _long(['Interviews'] + people + _bib(3, 5))
+    assert 'apart' not in s
+
+def test_two_line_authors_of_an_author_date_list_are_one_entry_each():
+    """An author's line, itself on the margin, that runs on to a second one before its works; a publisher or a year ends it."""
+    rows = [('Adams, John, Ruth Baker, K.', 72), ('Carter, and T. Dunn', 72), ('1950 Harbor Towns. Honolulu: Island', 81), ('Press.', 108),
+            ('Ellis, Ann', 72), ('1951 Old Roads. Hilo: Bay Press.', 81), ('1960 New Roads. Hilo: Bay Press.', 81),
+            ('Foster, Lee, Mary Grant,', 72), ('and P. Hayes', 72), ('1952 Island Rivers. Journal of', 81), ('Rivers 12: 4-19.', 108),
+            ('Irwin, May', 72), ('1953 Sea Walls. London: Grey.', 81), ('Jones, Paul', 72), ('1954 Two Boats. Hilo: Bay Press.', 81)]
+    r = BM.read_entries('bib', _words([(t, x, 100 + 12 * k, 50) for k, (t, x) in enumerate(rows)]), _txt)
+    assert r['layout'] == 'author-date' and r['fit'] == 1.0 and [e['lines'] for e in r['entries']] == [4, 3, 4, 2, 2]
+    for t in ('Harbor Towns, 1950', 'Honolulu: Island Press', 'Journal of Rivers', '12: 4-19', 'See Adams'): assert not BM._author_runs_on(t), t
+
+MARKED = [('*Abe, K. 1998. Tales of the Coast. Honolulu:', 72), ('Coast Press.', 90), ('Baker, L. 2004. Old Roads. Journal of', 72), ('Roads 12: 4-19.', 90),
+          ('*Chang, M. 1987. Field Notes. Tokyo: North', 72), ('Books.', 90)]
+NOTE = [('* An asterisk marks a work that was not', 90), ('seen by the author, and that is listed from', 72), ('the card catalog of the harbor library.', 72)]
+
+def _spaced(cs): return ''.join(' ' * (k > 0 and c['x0'] - cs[k - 1]['x1'] > 1) + c['text'] for k, c in enumerate(cs))
+
+def _over(rows, note, pg=50):
+    """The lines of a column, 12 points apart, and a note 24 points under them."""
+    return [(t, x, 100 + 12 * k, pg) for k, (t, x) in enumerate(rows)] + [(t, x, 112 + 12 * (len(rows) + k), pg) for k, (t, x) in enumerate(note)]
+
+@pytest.mark.parametrize('rows, note, entries', [
+    (MARKED, NOTE, [('entry', 2)] * 3 + [('head', 3)]),
+    (MARKED, NOTE[:2], [('entry', 2)] * 3 + [('head', 2)]),
+    (MARKED[:4], MARKED[4:], [('entry', 2)] * 3),                                                            # an entry led by the mark
+    (MARKED[:5], [('* Books.', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),   # a turnover led by it,
+    (MARKED[:5] + [('* Books, for the', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [], [('entry', 2)] * 3 + [('entry', 1)]),   # close under its line
+    (MARKED[:5], [('* North Books, for the', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),
+    (MARKED[:5], [('* Books, for the', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),   # it cites
+    (MARKED[:5], [('•Books, for the', 90), ('harbor record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),
+    (MARKED[:5], [(NOTE[0][0][2:], 90)] + NOTE[1:2], [('entry', 2)] * 3 + [('entry', 1)])],                  # no mark: no note
+    ids=['three lines', 'two lines', 'an entry with the mark', 'a turnover with the mark', 'a turnover close by', 'an entry below',
+         'a work listed by title below', 'a bullet for the mark', 'no mark'])
+def test_a_note_under_a_column_of_a_bibliography_is_no_entry(rows, note, entries):
+    r = BM.read_entries('bib', _words(_over(rows, note)), _spaced)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == entries and r['fit'] == 1.0 and not r['tangled']
+
+def test_an_entry_goes_on_over_the_page_past_a_note():
+    units = _words(_over(MARKED[:5], NOTE) + _over([('Books.', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay', 72), ('Press.', 90), ('Ellis, Ann. 1954. Walls. Hilo: Bay Press.', 72)], [], 51))
+    r = BM.read_entries('bib', units, _spaced)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 2)] * 3 + [('head', 3), ('entry', 2), ('entry', 1)]
+    assert ''.join(units[u][k]['text'] for u, f, l in r['entries'][2]['parts'] for k in range(f, l + 1)).replace(' ', '').endswith('NorthBooks.')
+
+def test_a_note_under_a_bibliography_is_rebuilt_as_one_paragraph_and_verify_reads_it_so(tmp_path):
+    """The auto-tagger gave the note's first line and its other two a paragraph each; the list goes on over the page."""
+    note = [(18 if x == 90 else 0, t, -20) for t, x in NOTE]; P = lambda ls, pg=4: {'S': 'P', 'lines': ls, 'page': pg}
+    src = book(str(tmp_path / 'a.pdf'), 5, BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [P(ls) for ls in MISALIGNED] + [P(note[:1]), P(note[1:])] +
+               [P([(0, 'Evans, R. 1975. The Sea Wall.')], 5), P([(18, 'London: Grey Books.'), (0, 'Fox, A. 1980. Rivers.')], 5), P([(18, 'Hilo: Bay Press.')], 5)])
+    out, log, ver = go(tmp_path, src); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert bm['bib_entries'] == r['entries'] == 6 and r['subheadings'] == 1 and not bm['refused']
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 4, ('P', []), *[('P', [('BibEntry', [])])] * 2]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def _two_parts(by_row):
+    """A page whose first part is as wide as the page and whose second is set in two columns. by_row: the second part's lines written
+    straight across (a gap inside each line), not one column after the other."""
+    top = [(t, x, y - 60) for k, n in enumerate(['Adams, John', 'Baker, Ruth']) for t, x, y in (
+        (f'{n}. 195{k}. A History of the Harbor Towns and of the Roads between Them, with a long subtitle that', 72, 100 + 60 * k),
+        ('fills the line, and a second subtitle that goes on for as long as the first one did, to its end. Second', 90, 112 + 60 * k),
+        ('edition, revised, with a new introduction by the author and maps of all the towns of the coast in it. In', 90, 124 + 60 * k),
+        ('Collected Writings of the Harbor Society, edited by its members for the hundredth year. Honolulu: Island', 90, 136 + 60 * k),
+        ('Press.', 90, 148 + 60 * k))]
+    left = [('Carter, Lee. 1952. Boats.', 72), ('Hilo: Bay Press.', 90), ('Dunn, May. 1953. Rivers.', 72), ('Hilo: Bay Press.', 90)]
+    right = [('Ellis, Ann. 1954. Walls.', 330), ('London: Grey Books.', 348), ('Foster, Kay. 1955. Songs.', 330), ('Tokyo: North Books.', 348)]
+    a, b = ([(t, x, 170 + 12 * k) for k, (t, x) in enumerate(c)] for c in (left, right))
+    return [(t, x, y, 50) for t, x, y in top + ([q for p in zip(a, b) for q in p] if by_row else a + b)]
+
+def test_a_part_of_a_page_in_two_columns_is_rebuilt_one_column_at_a_time():
+    r = BM.read_entries('bib', _words(_two_parts(False)), _txt); text = ''.join(t for t, *_ in _two_parts(False)).replace(' ', '')
+    units = _words(_two_parts(False))
+    got = [''.join(units[u][k]['text'] for u, f, l in e['parts'] for k in range(f, l + 1)).replace(' ', '') for e in r['entries']]
+    assert [g[:5] for g in got] == ['Adams', 'Baker', 'Carte', 'Dunn,', 'Ellis', 'Foste'] and ''.join(got) == text and got[2].endswith('BayPress.')
+    across = BM.read_lines(_words(_two_parts(True)), sides=True)                       # written across: one line each, whatever the gap
+    assert len(across) == 14 and len(BM.read_lines(units, sides=True)) == 18 and len(BM.read_lines(units)) == 14
+
+def _part_with_note():
+    """A bibliography whose paragraphs cut across its entries; a second part opens with a note of prose, and people end it."""
+    note = [(0, PARA[:100].rsplit(' ', 1)[0]), (0, PARA[len(PARA[:100].rsplit(' ', 1)[0]) + 1:])]
+    second = [[(0, 'Evans, R. 1975. The Sea Wall.')], [(18, 'London: Grey Books.'), (0, 'Fox, A. 1980. Rivers.')], [(18, 'Hilo: Bay Press.'), (0, 'Gray, T. 1981. Boats.')], [(18, 'Hilo: Bay Press.')]]
+    P = lambda ls, pg=4: {'S': 'P', 'lines': ls, 'page': pg}
+    return BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [P(ls) for ls in MISALIGNED] + [{'S': 'H2', 'text': 'City Documents', 'page': 4}, P(note)] + \
+        [P(ls) for ls in second] + [{'S': 'H2', 'text': 'Interviews', 'page': 5}, P([(0, 'Adams, John K. Baker, Ruth')], 5), P([(0, 'Carter, Lee Dunn, Mary')], 5)]
+
+def test_prose_and_people_stay_paragraphs_in_a_rebuilt_bibliography_and_verify_reads_it_so(tmp_path):
+    import shutil
+    src = book(str(tmp_path / 'a.pdf'), 5, _part_with_note()); out, log, ver = go(tmp_path, src); bm = log['backmatter']
+    (r,), (s,) = bm['rebuilt'], bm['sections']
+    assert [(x['page'], x['why'], x['starts'][:10]) for x in s['left_out']] == [(4, 'prose', 'The harbor'), (5, 'names', 'Adams, Joh'), (5, 'names', 'Carter, Le')]
+    assert r['left_out'] == s['left_out'] and bm['bib_entries'] == 7 and not bm['refused']
+    entry, plain = ('P', [('BibEntry', [])]), ('P', [])
+    assert shape(out)[1][4:] == [('H1', []), *[entry] * 4, ('H2', []), plain, *[entry] * 3, ('H2', []), plain, plain]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+    # a record that leaves an entry out, or nothing at all, is not taken on trust
+    bad = str(tmp_path / 'bad.pdf'); shutil.copy(out, bad)
+    for change, n in ((lambda q: q.pop('left_out'), 1), (lambda q: None, 0)):
+        l = json.load(open(out + '.log.json'))
+        for q in l['backmatter']['rebuilt']: change(q)
+        json.dump(l, open(bad + '.log.json', 'w')); run('verify.py', src, bad)
+        assert (json.load(open(bad + '.verify.json'))['backmatter']['problems'] >= 1) is bool(n)
+
+def test_verify_still_finds_an_entry_that_the_record_calls_left_out(tmp_path):
+    import shutil
+    src = book(str(tmp_path / 'a.pdf'), 5, _part_with_note()); out, log, _ = go(tmp_path, src); bad = str(tmp_path / 'bad.pdf')
+    with pikepdf.open(out) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        p = [k for k in doc.K if str(k.get('/S')) == '/P' and len(k.K) and isinstance(k.K[0], pikepdf.Dictionary) and str(k.K[0].get('/S')) == '/BibEntry'][1]
+        p.K = pikepdf.Array(list(p.K[0].K)); pdf.save(bad)
+    for q in log['backmatter']['rebuilt']: q['left_out'].append({'page': 4, 'starts': 'Baker, L. 2004. "Old Roads."', 'why': 'prose'})
+    json.dump(log, open(bad + '.log.json', 'w')); run('verify.py', src, bad)
+    assert json.load(open(bad + '.verify.json'))['backmatter']['problems'] >= 1
+
+TALK = ['Read to the harbor society at its yearly meeting by the author, who had moved', 'there from the coast, and printed with the talks of the other members when the',
+        'meeting was over, with a map of the wall that nobody has found since then']
+
+def _list_part(items, nested=False, last=()):
+    """The bibliography of MISALIGNED, whose second page is one list of the auto-tagger's: each item its body's lines. nested: the
+    second item's body stands in a list of its own, inside the first item's. last: plain paragraphs after the list."""
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED] + [{'S': 'L', 'key': 'L1', 'page': 5}]
+    for k, ls in enumerate(items):
+        inner = nested and k == 1
+        if inner: bl += [{'S': 'L', 'key': 'L2', 'in': 'B0', 'page': 5}]
+        bl += [{'S': 'LI', 'key': f'I{k}', 'in': 'L2' if inner else 'L1', 'page': 5}]
+        if nested and k == 0: bl += [{'S': 'LBody', 'key': 'B0', 'in': 'I0', 'page': 5}, {'S': 'P', 'in': 'B0', 'lines': ls, 'page': 5}]
+        else: bl += [{'S': 'LBody', 'in': f'I{k}', 'lines': ls, 'page': 5}]
+    return bl + [{'S': 'P', 'lines': ls, 'page': 5} for ls in last]
+
+ITEMS = [[(0, 'Evans, R. 1975. The Sea Wall.')], [(18, t) for t in TALK], [(0, 'Fox, A. 1980. Rivers.')], [(18, 'Hilo: Bay Press.'), (0, 'Gray, T. 1981. Boats.')], [(18, 'Hilo: Bay Press.')]]
+
+@pytest.mark.parametrize('nested', [False, True])
+def test_a_list_item_that_reads_as_prose_is_read_with_the_entry_it_is_a_piece_of(tmp_path, nested):
+    """The auto-tagger gave the last lines of an entry a list item of their own. Read alone they are prose, so plan() sets them apart;
+    left out of the list's items they refused the whole rebuild (list_outside_section), and no entry got its tag."""
+    assert BM.prose_paragraph(' '.join(TALK))
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(ITEMS, nested))); bm = log['backmatter']
+    assert not bm['refused'] and bm['bib_entries'] == 7 and bm['rebuilt'][0]['lists_dissolved'] == 1, json.dumps(bm)
+    assert 'left_out' not in bm['rebuilt'][0] and 'left_out' not in bm['sections'][0]
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_note_of_prose_in_such_a_list_or_after_it_stays_a_plain_paragraph(tmp_path):
+    """A note that is a list item, its lines read together, is prose still: no BibEntry, and recorded, so verify takes it as it is. So is
+    one that is a paragraph of its own between the entries, which is never read with them."""
+    cut = PARA[:100].rsplit(' ', 1)[0]; note = [(0, cut), (18, PARA[len(cut) + 1:])]
+    more = [note, [(0, 'Hall, M. 1982. Nets.')], [(18, 'Hilo: Bay Press.'), (0, 'Ives, C. 1983. Sails.')], [(18, 'Hilo: Bay Press.')]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(ITEMS[:1] + [note] + ITEMS[2:], last=more))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 9, json.dumps(bm)
+    assert [(x['page'], x['why'], x['starts'][:10]) for x in r['left_out']] == [(5, 'prose', 'The harbor')] * 2 == [(x['page'], x['why'], x['starts'][:10]) for x in bm['sections'][0]['left_out']]
+    entry, plain = ('P', [('BibEntry', [])]), ('P', [])
+    assert shape(out)[1][4:] == [('H1', []), *[entry] * 5, plain, *[entry] * 2, plain, *[entry] * 2]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+@pytest.mark.parametrize('first, last', [(0, False), (18, False), (0, True)])
+def test_a_note_set_flush_in_such_a_list_is_never_cut_at_its_lines(tmp_path, first, last):
+    """A note's lines set on the margin where the entries start, or with only its first line set in, would each open an entry. In a
+    long bibliography the few that name no author pass the rebuild's allowance, so every other line of the note got a BibEntry tag."""
+    ws = PARA.split(); lines = [' '.join(ws[i:i + 9]) for i in range(0, len(ws), 9)]; note = [(0 if k else first, t) for k, t in enumerate(lines)]
+    more = [[(0, f'{a}ton, {b}. 19{50 + 2 * i}. {w} of the Coast.'), (18, 'Hilo: Bay Press.')] for i, (a, b, w) in
+            enumerate((a, b, w) for a in ('Hal', 'Mil', 'Nor', 'Pres', 'Ral') for b, w in zip('ABCD', ('Boats', 'Nets', 'Reefs', 'Tides')))]
+    one = [[(0, 'Evans, R. 1975. The Sea Wall. Hilo: Bay Press.')]]; items = one + ITEMS[2:] + more + [note] if last else one + [note] + ITEMS[2:] + more
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part(items))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 27, json.dumps(bm)
+    assert [(x['page'], x['why'], x['starts'][:10]) for x in r['left_out']] == [(5, 'prose', 'The harbor')], json.dumps(r['left_out'])
+    entry, plain = ('P', [('BibEntry', [])]), ('P', [])
+    assert shape(out)[1][4:] == [('H1', []), *([entry] * 27 + [plain] if last else [*[entry] * 5, plain, *[entry] * 22])]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_year_after_its_place_and_a_colon_is_a_citations():
+    """An entry with no publisher's name ("Shanghai: 1933") and a remark on the work is no prose; a colon after anything but a place says
+    nothing about a citation."""
+    rest = ' appears as the second part of a longer work on the towns of the coast, which was never finished by its author and has been out of print since the war, though several libraries still have copies of it on their shelves.'
+    for t in ('Lin Ta-wen. The Harbor (Shanghai: 1933)', 'Lin Ta-wen. The Harbor. Shanghai : 1933,', 'Lin Ta-wen. The Harbor. New Haven: 1933a.'):
+        assert len(t + rest) > BM.PIECE_MAX and not BM.prose_paragraph(t + rest), t
+    for t in ('In 1902 the church was moved inland and', 'Chapter 1: 1902 was a cold year, and the book', 'There were floods in three years: 1902, 1905 and 1911, and the record',
+              'Note: 1902, the coldest year on record, when the wall was moved inland, and',
+              'Two dates are certain: 1902, when the wall was built, and the day it fell, which'):
+        assert BM.prose_paragraph(t + rest), t
+
+# ------------------------------------------------------------------ #227: rebuilt from a scanned book's column pages
+def test_a_page_number_between_an_index_entrys_lines_joins_nothing():
+    """An index entry's list of places goes on over the page: the page number at the top, read before or after the first of
+    them, never joins two of them. A turnover still goes with the line above it, across the page number too."""
+    left = [('deaths, 3', 60, 100, 5), ('Chile, 31', 69, 110, 5), ('Malaya, 83', 69, 120, 5)]
+    right = [('Peru, 93', 69, 60, 6), ('Taiwan, 47', 69, 70, 6), ('dengue, 17', 60, 80, 6), ('diet, 37', 60, 90, 6), ('doctors, 9', 60, 100, 6)]
+    num = [('130', 200, 40, 6)]
+    for rows in (left + num + right, left + right[:1] + num + right[1:]):
+        r = BM.read_entries('index', [_line(t, x, y, p) for t, x, y, p in rows], _txt)
+        assert [e['lines'] for e in r['entries']] == [1] * 9 and [e['kind'] for e in r['entries']].count('head') == 1, rows
+    over = [('debts, 14, 15, 27, and in', 60, 130, 5)] + num + [('the towns, 31', 69, 60, 6)] + right[2:]
+    r = BM.read_entries('index', [_line(t, x, y, p) for t, x, y, p in left + over], _txt)
+    assert [e['lines'] for e in r['entries'] if e['kind'] == 'entry'] == [1, 1, 1, 2, 1, 1, 1]
+
+def test_entries_rebuilt_from_paragraphs_that_cut_across_two_columns_stand_in_column_order(tmp_path):
+    P = lambda *ls: {'S': 'P', 'lines': list(ls), 'page': 5}
+    rows = [[('Abe, K. 1998. Tales.', 0, 0), ('Chang, M. 1987. Notes.', 250, 0)], [('Hilo: Bay Press.', 18, 1)],
+            [('Tokyo: North Books.', 268, 1), ('Davis, P. 2011. A Reader.', 250, 2)], [('Baker, L. 2004. Roads.', 0, 2), ('Hilo: Bay Press.', 18, 3)],
+            [('London: Grey Books.', 268, 3)]]
+    n, paras = 0, []
+    for ls in rows:
+        paras.append(P(*[(x, t, 13 * (n + k - row)) for k, (t, x, row) in enumerate(ls)])); n += len(ls)
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, {'S': 'P', 'lines': [(0, 'Zahn, T. 1950. A Map. Hilo: Bay Press.')], 'page': 4}] + paras
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl))
+    bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert bm['bib_entries'] == 5 and r['visual_pages'] == [5] and not bm['refused'], json.dumps(bm)
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+    with pikepdf.open(out) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        on5 = [k for k in doc.K if k.get('/Pg') is not None and k.Pg.objgen == pdf.pages[4].objgen]
+        ids = [[int(m.MCID) if isinstance(m, pikepdf.Dictionary) else int(m) for m in k.K[0].K] for k in on5]
+    assert ids == [[0, 2], [5, 6], [1, 3], [4, 7]]       # Abe, Baker, then the right column: Chang, Davis
+
+def test_works_named_by_title_alone_above_the_first_citation_are_entries_when_rebuilt(tmp_path):
+    P = lambda *ls: {'S': 'P', 'lines': list(ls), 'page': 4}
+    paras = [P((0, 'Annual Report of the Harbor Division.'), (0, 'Atlas of the Islands and of the')), P((18, 'Towns.'), (0, 'Abe, K. 1998. Tales of the Coast. Hilo:')),
+             P((18, 'Bay Press.'), (0, 'Baker, L. 2004. Old Roads. Journal of')), P((18, 'Roads 12: 4-19.'), (0, 'Chang, M. 1987. Field Notes. Tokyo:')), P((18, 'North Books.'))]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + paras))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 5 and not bm['refused'], json.dumps(bm)
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+    assert BM._bare_work('Atlas of the Islands.')
+    for t in ('Archives that were consulted are listed last.', 'Works in English', '1928.'): assert not BM._bare_work(t), t

@@ -3,7 +3,8 @@ sizes and a default reviewer name, seen and changed while the app runs, each cha
 
     page(s)                   the page's HTML (GET /settings; webapp/settings.js saves each field as it changes)
     change(s, key, value)     (value kept, None) or (None, the reason, for under the field): POST /api/settings {key, value}
-    reset(s)                  "Reset to Defaults": the settings files' values back, [log entry …]: POST /api/settings/reset
+    reset(s)                  "Reset to defaults": the settings files' values back, [log entry …]: POST /api/settings/reset
+    set_theme(s, theme)       "Dark mode", the switch at the right of the page's title: POST /api/settings/theme
     machine()                 {'cores': n or None, 'memory_gb': n or None}: this computer, for the "at once" hint
 
 What a change does: the value is checked (webapp/config.py check_value: the one rule, with its range), written to
@@ -11,12 +12,17 @@ What a change does: the value is checked (webapp/config.py check_value: the one 
 settings `s`, which every page and the dispatcher read when they next need it. Nothing restarts. A job made before the
 change keeps the limits it was made with: they are in its own environment (config.child_env) and its Spend.
 
+The light or dark look is not one of those settings: it changes how pages look and nothing a run does, so it has its own
+small file (config.theme_path; review/theme.py reads it) and no line in the log, where each switch would push a changed
+spending limit further down. "Reset to defaults" leaves it as it is (Patrick, 2026-12-22).
+
 The OpenRouter key is never read here: the credit shown is the last "Check Again" (webapp/spend.py credit_now), and
 "Check Again" is the existing POST /api/credit, which answers with dollars and a reason only.
 """
 import os, json, fcntl, datetime, contextlib
 from lib import costs, dates as D
 from lib.titles import title_case as TC
+from review import theme as TH
 from . import config, home as HM, spend as SP
 
 E = HM.E
@@ -129,6 +135,15 @@ def reset(s):
         s['chosen_problem'] = None
     return done
 
+def set_theme(s, theme):
+    """The look for every page: 'light', 'dark', or None (as the computer is set). (kept, None) or (None, the reason)."""
+    if theme is not None and not (isinstance(theme, str) and theme in TH.THEMES): return None, 'Dark mode can only be on or off.'
+    with _lock(s):
+        if theme is not None: _write(config.theme_path(s), {'theme': theme})
+        else:
+            with contextlib.suppress(FileNotFoundError): os.remove(config.theme_path(s))
+    return theme, None
+
 def values(s):
     """What the page's script needs after a change: each key's value and its default."""
     return {k: {'value': config.get(s, k), 'default': s['shipped'][k], 'shown': show(k, config.get(s, k)),
@@ -160,12 +175,13 @@ def _field(s, key, m):
 def _credit(s):
     c = SP.credit_now(s)
     if c.get('usd') is not None:
-        line = f'Credit: ${c["usd"]:,.2f}, checked {D.when(c.get("at"))}.'
+        note = costs.credit_note(SP.credit_read(s)).get('credit_note')
+        line = f'Credit: {"Up to " if note else ""}${c["usd"]:,.2f}{f" ({note})" if note else ""}, checked {D.when(c.get("at"))}.'
     elif c: line = SP.credit_words(s)
     else: line = 'The credit hasn\'t been checked recently.'
     return ('<section class="pp hm-card st-sec" aria-labelledby="st-credit-h"><h2 id="st-credit-h">AI Credit</h2>'
             '<p class="pp-note">The credit left on the app\'s OpenRouter key. Checking it is free and sends nothing from any PDF.</p>'
-            f'<p id="st-credit">{E(line)}</p><div class="pp-row"><button type="button" id="st-credit-b">Check Credit Again</button></div></section>')
+            f'<p id="st-credit">{E(line)}</p><div class="pp-row"><button type="button" id="st-credit-b">Check credit again</button></div></section>')
 
 def _log_table(s):
     """The latest SHOWN changes, newest first. An entry the page can't read (an unknown setting or a missing value, from a
@@ -174,7 +190,7 @@ def _log_table(s):
     if not es: return '<p class="pp-note" id="st-log-none">No setting has been changed on this page yet.</p>'
     rows = ''.join(f'<tr><td>{E(D.when(e.get("date")))}</td><td>{E(TC(WORDS[e["setting"]][0]))}</td>'
                    f'<td>{E(show(e["setting"], e["old"]))}</td><td>{E(show(e["setting"], e["new"]))}'
-                   f'{" (Reset to Defaults)" if e.get("reset") else ""}</td></tr>' for e in es)
+                   f'{" (Reset to defaults)" if e.get("reset") else ""}</td></tr>' for e in es)
     return ('<div class="pp-tw" tabindex="0" role="region" aria-label="Changes Made Here Table"><table class="st-log"><thead><tr><th scope="col">Date</th><th scope="col">Setting</th><th scope="col">From</th>'
             f'<th scope="col">To</th></tr></thead><tbody>{rows}</tbody></table></div>')   # #203: scrolls in its own box when narrow
 
@@ -184,10 +200,11 @@ def page(s):
          '<title>Settings</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/settings.js"></script></head>'
          '<body class="pp-page st-page"><a class="skip" href="#main">Skip to the content</a>',
-         '<header class="top pp-head pp-hd">' + HM.title_row('Settings') + '</header>', '<main id="main" tabindex="-1">']
+         HM.page_top('Settings', end=HM.theme_btn(TH.read(config.theme_path(s)))) +
+         '<main id="main" tabindex="-1"><p class="pp pp-warn-t" id="st-theme-err" hidden></p>']
     if s.get('test_reply_dir'): B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     B.append('<div class="pp st-intro"><p>A change is saved as soon as you leave its box, and counts from the next run, '
-             'estimate or batch. Anything already running keeps the settings it started with. Every change is recorded at the '
+             'estimate or batch. Anything already running keeps the settings it started with. Every change to a box is recorded at the '
              'bottom of this page.</p></div>')
     if s.get('chosen_problem'): B.append(f'<p class="pp pp-warn-t" id="st-problem">{E(s["chosen_problem"])}</p>')
     for title, keys in GROUPS:
@@ -200,12 +217,12 @@ def page(s):
     B.append(_credit(s))
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-reset-h"><h2 id="st-reset-h">Default Settings</h2>'
              '<p class="pp-note">Puts back every value above as the app was set up. The change is recorded.</p>'
-             '<div class="pp-row"><button type="button" id="st-reset">Reset to Defaults</button> <span id="st-reset-msg"></span></div></section>')
+             '<div class="pp-row"><button type="button" id="st-reset">Reset to defaults</button> <span id="st-reset-msg"></span></div></section>')
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-log-h"><h2 id="st-log-h">Changes Made Here</h2>'
              f'<p class="pp-note">The latest {SHOWN} changes, newest first.</p><div id="st-log">{_log_table(s)}</div></section>')
     B.append('<dialog class="pp-dlg" id="st-confirm" aria-labelledby="st-confirm-h"><h2 id="st-confirm-h">Reset Every Setting to Its Default?</h2>'
              '<p>Every setting on this page goes back to the value the app was set up with. Runs already going are not changed.</p>'
-             '<div class="pp-row"><button type="button" class="pp-primary" id="st-confirm-yes">Reset to Defaults</button> '
+             '<div class="pp-row"><button type="button" class="pp-primary" id="st-confirm-yes">Reset to defaults</button> '
              '<button type="button" id="st-confirm-no">Cancel</button></div></dialog>')
     B.append(HM.first_answer('st-data', {'cores': m['cores'], 'counts': list(COUNTS)}))
     B.append('</main><div id="st-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>' + HM.call('settings'))

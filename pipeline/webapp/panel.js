@@ -16,11 +16,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const sn = id => /^\d+$/.test(String(id)) ? 'session ' + Number(id) : id === 'ai' ? 'the result applied without review' : String(id);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 let warnGone = null;                     // #223 B3: the evaluation box's warning dismissed on this visit (its text)
-// #223 B3: "Home Page" as an outlined house (webapp/home.py HOUSE: keep the two in step)
+// #223 B3: "Home page" as an outlined house (webapp/home.py HOUSE: keep the two in step)
 const HOUSE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
   '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
   '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-// Title Case for labels (headings, toggles, column headers, buttons); explanatory text stays in sentence case. The rule of
+// Title Case for labels (headings, toggles, column headers), never for buttons, links or ticks; explanatory text stays in sentence case. The rule of
 // lib/titles.py: a, an, the, and, or, of, to, in, on, for, by, from, with stay lowercase unless first, last, or first after a
 // colon or question mark; a word with a capital inside, a dot, slash, underscore or digit is left as written, and so is
 // everything in parentheses (a qualifier stays lowercase: "Sent to (optional)").
@@ -69,7 +69,7 @@ async function api(path, body) {
 function confirmDlg(title, text, yes, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
-    d.innerHTML = '<h2 id="pp-dlg-h">' + esc(tc(title)) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' + esc(tc(yes)) +
+    d.innerHTML = '<h2 id="pp-dlg-h">' + esc(tc(title)) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' + esc(yes) +
                   '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id;                                       // a re-render while the dialog is open replaces the element
     const done = v => { d.close(); ($(id) || opener).focus(); res(v); };
@@ -85,7 +85,7 @@ function confirmDlg(title, text, yes, opener) {
 // panel may have redrawn it meanwhile). Moving it is never needed to read the notes, which scroll inside it.
 let notesTop = 50;                                              // the z-index of the box in front
 // html: the evaluation's full results (11), escaped by the server (report_html.eval_view): drawn as the page's own table,
-// focus on the box's heading (a read-only table follows it), and modal, as the report's "View Full Results"
+// focus on the box's heading (a read-only table follows it), and modal, as the report's "View full results"
 function notesBox(title, text, opener, key, html) {
   const id = 'pp-notes-box-' + key;
   let d = $(id);
@@ -157,7 +157,7 @@ function readBlock(id) { const el = $(id); if (!el) return null; try { return JS
 
 // ================================================================ a previous result: the bar
 // 15 (Patrick, 2026-11-11: page changes in one step): drawn by the page's own call right after the bar's place (the
-// server's Pdfrem.version()), from the page's first answer (pp-vfirst), so the bar and its "Review Again" come with the
+// server's Pdfrem.version()), from the page's first answer (pp-vfirst), so the bar and its "Review again" come with the
 // page's first frame; without that answer it asks the app, as before
 function startVersion() {
 const vbox = $('pdfrem-version');
@@ -165,14 +165,14 @@ if (vbox) {
   const RUN = vbox.dataset.run, SID = vbox.dataset.session, API = '/api/run/' + encRun(RUN), BASE = '/run/' + encRun(RUN) + '/';
   const what = SID === 'ai' ? 'the result applied without review' : 'a previous result (' + sn(SID) + ')';
   vbox.innerHTML = '<nav class="pp pp-bar" aria-label="Previous result"><p><b>You\'re viewing ' + esc(what) + '.</b> ' +
-    '<a class="pp-btn" id="pp-vback" href="' + BASE + '">Back to the Current Result</a> <span id="pp-vact"></span> ' +
-    '<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home Page">' + HOUSE + '<span class="vh">Home Page</span></a></p>' +   // after them, not above the title (Patrick, 2026-11-11); a house (#223)
+    '<a class="pp-btn" id="pp-vback" href="' + BASE + '">Back to the current result</a> <span id="pp-vact"></span> ' +
+    '<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home page">' + HOUSE + '<span class="vh">Home page</span></a></p>' +   // after them, not above the title (Patrick, 2026-11-11); a house (#223)
     '<div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div></nav><dialog class="pp-dlg" id="pp-dlg" aria-labelledby="pp-dlg-h"></dialog>';
   vbox.addEventListener('click', e => {                          // dismiss: the message goes, focus to the bar's first link
     if (!e.target.closest('button[data-act="dismiss"]')) return;
     showMsg($('pp-msg'), ''); vbox.querySelector('a').focus();
   });
-  const label = SID === 'ai' ? 'Start Over from the AI\'s Decisions' : 'Review Again from This Session';
+  const label = SID === 'ai' ? 'Start over from the AI\'s decisions' : 'Review again from this session';
   const drawAct = st => {
     const busy = st.live_review || st.lock || (st.jobs || []).some(j => j.status === 'queued' || j.status === 'running');
     $('pp-vact').innerHTML = busy ? '<span class="pp-vbusy">· A job for this run is running or waiting: see the current result.</span>' :   // as far from both buttons as the button it replaces (review 20 L1)
@@ -211,10 +211,13 @@ const q = new URLSearchParams(location.search);
 // that loads a result by itself is the waiting page, for the run's very first one (firstResult).
 let quiet = true, wantAt = 0, land = null, firstDone = q.get('landed') === '1';   // landed here for the result: never a second load
 ['keydown', 'pointerdown'].forEach(e => addEventListener(e, () => { quiet = false; if (land) land.moved = true; }, true));
-// what the person's last action is waiting for: after=finish (the review page's Finish), after=ocr (Finish OCR Review: this
+// what the person's last action is waiting for: after=finish (the review page's Finish), after=ocr (Finish OCR review: this
 // page was loaded after the verdict was written, so its report already has it)
 let want = q.get('after') === 'finish' ? 'result' : q.get('after') === 'ocr' ? 'ocr' : q.get('opening') ? 'review' : null;
 if (want === 'review') wantAt = Date.now();                    // Review again from a previous result's bar
+let wantPart = '';                                            // #227: the part of the review page to open at (review/page.html ids)
+const REPLACED = '#ocr-replaced';                             // its list of OCR words that the AI's readings replaced
+const replacedLink = j => st.ocr && st.ocr.replaced ? '<a class="pp-btn" id="pp-open-replaced" href="' + esc(j.url + REPLACED) + '">See the replaced OCR words</a>' : '';
 let st = null, setup = null, primed = false, offline = false, failing = false, timer = null, newResult = false;
 const SHOWN = box.dataset.current || null;                     // the session whose result this page shows (set when served)
 const WAITING = box.dataset.waiting === '1';                   // served before the first review (REVIEW=1): no result yet
@@ -234,45 +237,48 @@ const live = t => { const l = $('pp-live'); l.textContent = ''; setTimeout(() =>
 function msg(text, ok, focus) { showMsg($('pp-msg'), text, ok, focus); }
 
 // ---------------------------------------------------------------- the view
-const ordinal = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const lost = j => j.status === 'interrupted' && j.interrupted && j.interrupted.state === 'done';
 const ended = j => j.status === 'done' || j.status === 'stopped' || lost(j);   // U4: a designed stop ended as planned
 const stepWords = j => j.step ? cap(j.step.words) : '';          // no "(2 of 6)": the total changes as a job goes on
 const running = s => (s.jobs || []).some(j => j.status === 'running');
 // a job's status line, in sentence case: what it is doing, or what came of it ("Done: session 5 applied (Kim, 21:04)")
 function jobWords(j) {
-  if (j.status === 'queued') return j.waiting_for ? 'Waiting: it starts when ' + j.waiting_for + ' ends' + (j.position > 1 ? ' (' + ordinal(j.position) + ' in line)' : '')
-                                                    : 'Waiting' + (j.position ? ': ' + ordinal(j.position) + ' in line' : '');
+  if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');   // as home.js
   if (j.status === 'running') {
-    if (j.kind === 'ocr') return j.url ? 'Waiting for you: the OCR Text Review page is open' : 'Opening the OCR Text Review page';
-    if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
+    if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
+    if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
     return 'Running' + (j.step ? ': ' + stepWords(j) : '');
   }
   if (j.status === 'needs-spend') return 'Waiting for a new estimate (the app restarted before the AI request)';
   const r = j.result || '';
   if (j.status === 'done' && j.kind === 'review' && / left open /.test(r)) return 'Stopped: ' + r;
   if (j.status === 'failed' || j.status === 'stopped' || (j.status === 'interrupted' && !lost(j))) return cap(r || j.status);
-  if (lost(j)) return 'Done (the app lost track of the job): ' + r;
-  return /^(done|pinned|discarded)\b/.test(r) ? cap(r) : 'Done: ' + r;
+  if (lost(j)) return 'Done (the app lost track of the job): ' + r.replace(/^Ready\b/, 'ready');
+  return /^(done|pinned|discarded|Ready)\b/.test(r) ? cap(r) : 'Done: ' + r;
 }
 const person = j => j.kind === 'review' || j.kind === 'ocr';    // a page open for a person: the work-order review, the OCR-only page
 const spins = j => j.status === 'running' && !(person(j) && !j.past_finish && j.url);   // not while a person reviews
-function jobCard(j) {                                           // heading: the action (Title Case); outcome on the status line
+// above: the section heading the card stands under. A card whose heading would only repeat it ("Applying the Reviewed
+// Decisions", then "Processing: Applying the Reviewed Decisions") has none (Patrick, 2026-12-26): the section heading (#pp-cur)
+// names the card, and its status line takes focus in the heading's place.
+function jobCard(j, above) {                                    // heading: the action (Title Case); outcome on the status line
   const cls = j.status === 'failed' || j.status === 'interrupted' ? ' pp-failed' : '';
-  let h = '<article class="pp-job" id="job-' + esc(j.id) + '" aria-labelledby="jh-' + esc(j.id) + '">' +
-    '<h4 id="jh-' + esc(j.id) + '" tabindex="-1">' + esc(tc(j.heading || j.action || j.title)) + '</h4>' +
-    '<p>' + (spins(j) ? '<span class="pp-spin" aria-hidden="true"></span>' : '') + '<span class="pp-state' + cls + '">' + esc(jobWords(j)) + '</span>' +
+  const head = tc(j.heading || j.action || j.title), at = 'id="jh-' + esc(j.id) + '" tabindex="-1"';
+  const said = !!above && head.replace(/^Processing: /, '').toLowerCase() === above.toLowerCase();
+  let h = '<article class="pp-job" id="job-' + esc(j.id) + '" aria-labelledby="' + (said ? 'pp-cur' : 'jh-' + esc(j.id)) + '">' +
+    (said ? '' : '<h4 ' + at + '>' + esc(head) + '</h4>') +
+    '<p' + (said ? ' ' + at : '') + '>' + (spins(j) ? '<span class="pp-spin" aria-hidden="true"></span>' : '') + '<span class="pp-state' + cls + '">' + esc(jobWords(j)) + '</span>' +
     (j.started ? ' <span class="pp-note">· started ' + esc(fmtClock(j.applying_since || j.started)) + '</span>' : '') + '</p>';
   const steps = (j.steps || []).filter(s => s.state === 'done' || j.status !== 'running');   // the step running now is in the status line only
   if (steps.length) h += '<ol class="pp-steps">' + steps.map(s => '<li>' +
     esc(cap(s.words)) + (s.state === 'done' ? ': done' + (s.time ? ', ' + esc(s.time) : '') : ': did not finish') + '</li>').join('') + '</ol>';
   if (j.kind === 'review' && j.status === 'running' && !j.past_finish && j.url)
-    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the Review Page</a>' +
-         '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)') + '</button></div>';
+    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the review page</a>' + replacedLink(j) +
+         '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop reviewing (your choices are saved)' : 'Stop reviewing (the session stays open)') + '</button></div>';
   if (j.kind === 'ocr' && j.status === 'running' && j.url)
-    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the OCR Text Review Page</a>' +
-         '<button type="button" id="pp-stop" data-act="stop">Close Without a Verdict</button></div>';
-  if (j.child_url) h += '<div class="pp-row"><a class="pp-btn pp-primary" href="' + esc(j.child_url) + '">Open the Edited Run</a></div>';
+    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the OCR text review page</a>' + replacedLink(j) +
+         '<button type="button" id="pp-stop" data-act="stop">Close without a verdict</button></div>';
+  if (j.child_url) h += '<div class="pp-row"><a class="pp-btn pp-primary" href="' + esc(j.child_url) + '">Open the edited run</a></div>';
   if (j.reason) h += '<p><b>Why:</b> ' + esc(j.reason) + '</p>' + details(j);   // U4: the exit code and the log only folded
   return h + '</article>';
 }
@@ -282,7 +288,7 @@ function details(j) {                                          // U4: codes and 
   return '<details class="pp-details"><summary>Details</summary><ul class="pp-note">' + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
     (d.log ? '<li>The job\'s full output, for whoever looks after the app: ' + esc(d.log) + '</li>' : '') + '</ul></details>';
 }
-function jobsBlock(s, noLast) {
+function jobsBlock(s, noLast, above) {
   // running, waiting, and failed or interrupted ones not followed by a success: cards; every finished one, the last one
   // too: folded under "Previous Jobs". Nothing drops off. One-line places are sentence case.
   const all = (s.jobs || []).slice().reverse();                 // newest first
@@ -291,7 +297,7 @@ function jobsBlock(s, noLast) {
                                     ((j.status === 'failed' || (j.status === 'interrupted' && !lost(j))) && (lastOk < 0 || i < lastOk)) ||
                                     (j.status === 'stopped' && i === lastOk && !noLast));   // stopped for a person: the pending page's own card says it
   const previous = all.filter((j, i) => !card.includes(j) && !(noLast && i === lastOk));   // noLast (the estimate card, P12): the last job is not shown at all
-  let h = card.filter(j => !(WAITING && j.past_finish && j.status === 'running')).map(jobCard).join('');   // waitingBlock's one line says it
+  let h = card.filter(j => !(WAITING && j.past_finish && j.status === 'running')).map(j => jobCard(j, above)).join('');   // waitingBlock's one line says it
   if (previous.length) h += '<details id="pp-previous"><summary>Previous Jobs (' + previous.length + ')</summary><ul>' +
     previous.map(j => '<li>' + esc(cap(j.title)) + (j.reason ? ' <span class="pp-note">' + esc(j.reason) + '</span>' + details(j) : '') + '</li>').join('') + '</ul></details>';
   return h;
@@ -311,34 +317,36 @@ function actions(s) {
   const lr = s.live_review, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
   if (lr || running(s)) return '';                               // its own card has Open / Stop, or says what is running
   if (s.lock) return '<p>' + esc(s.lock.words) + ' The buttons come back then.</p>' +   // who or what, since when (webapp/jobs.py lock_words)
-    (['reopen', 'ocr review'].includes(s.lock.what) ? '<div class="pp-row"><button type="button" id="pp-stop-other" data-act="stop-other">Stop the Other Review</button></div>' : '');
+    (['reopen', 'ocr review'].includes(s.lock.what) ? '<div class="pp-row"><button type="button" id="pp-stop-other" data-act="stop-other">Stop the other review</button></div>' : '');
   if (active.length) return '<p>A job for this run is waiting: ' + esc(active[0].title) + '. One job at a time per run.</p>';
-  // #203: no Review Again or Start Over that the server would refuse: the original PDF is in the Trash and needed, or this
-  // run can no longer be reviewed (the replay offer above says so); "Continue Review" stays, an open session is the person's
-  const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));
+  // #203: no Review again or Start over that the server would refuse: the original PDF is in the Trash and needed, or this
+  // run can no longer be reviewed (the replay offer above says so); "Continue review" stays, an open session is the person's
+  const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed) || s.sessions_lost || s.damaged);   // 75b 4a: records lost or unreadable, said above
   let h = '<div class="pp-row">';
-  // a session is "Session N" (tc() leaves the words in parentheses as written)
+  // a session is "Session N"
   const from = s.open ? null : s.latest ? cap(sn(s.latest.id)) : s.legacy_review ? 'the review recorded before sessions were kept' : s.no_model ? 'the beginning' : 'the AI\'s decisions';
-  if (s.open) h += '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Continue review (' + cap(s.open.label) + ', open)')) + '</button>';
-  else if (!noReview) h += '<button type="button" id="pp-review" data-act="review">' + esc(tc('Review again from ' + from)) + '</button>';   // #203: the evaluation strip's button is the main one
-  if (s.open) h += '<button type="button" id="pp-discard" data-act="discard">' + esc(tc('Discard ' + s.open.label)) + '</button>';
-  if ((s.latest || s.open) && !noReview) h +='<button type="button" id="pp-ai" data-act="review" data-from="ai">' + (s.no_model ? 'Start Over from the Beginning' : 'Start Over from the AI\'s Decisions') + '</button>';
-  if (s.unapplied && !s.open) h += '<button type="button" id="pp-apply" data-act="apply">' + esc(tc('Apply ' + cap(sn(s.unapplied.id)))) + '</button>' +   // #203: the words review.html uses
+  const held = !!(s.damaged || s.sessions_lost);                 // 81a L1: an open session can't be continued, discarded or applied either: said above
+  if (s.open && !held) h += '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc('Continue review (' + cap(s.open.label) + ', open)') + '</button>';
+  else if (!noReview) h += '<button type="button" id="pp-review" data-act="review">' + esc('Review again from ' + from) + '</button>';   // #203: the evaluation strip's button is the main one
+  if (s.open && !held) h += '<button type="button" id="pp-discard" data-act="discard">' + esc('Discard ' + cap(s.open.label)) + '</button>';
+  if ((s.latest || s.open) && !noReview) h +='<button type="button" id="pp-ai" data-act="review" data-from="ai">' + (s.no_model ? 'Start over from the beginning' : 'Start over from the AI\'s decisions') + '</button>';
+  if (s.unapplied && !s.open && !held) h += '<button type="button" id="pp-apply" data-act="apply">' + esc('Apply ' + cap(sn(s.unapplied.id))) + '</button>' +   // #203: the words review.html uses
     (s.pending ? '' : '<span class="pp-note" id="pp-unapplied">' + esc(cap(s.unapplied.label)) + ' was finished and not applied.</span>');
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
-    h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
-         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span></div>';
-  if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
+    h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR text</button>' +
+         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.left ? s.ocr.name || 'not completed' : s.ocr.verdict || 'not reviewed')) + (s.ocr.left && !s.ocr.changed ? '. ' + esc(s.ocr.left) + '.' : s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : s.ocr.changed ? '. This PDF holds text that the approval does not cover: see "To-Do".' : '') + '</span>' +
+         (s.ocr.replaced ? '<button type="button" id="pp-ocr-replaced" data-act="ocr" data-part="' + REPLACED + '">See the replaced OCR words</button>' : '') + '</div>';      // #227: opens the same page, at the list
+  if (!s.pinned && !noReview) h += '<p class="pp-note">"Review again" first checks this run again (free, a minute or more).</p>';
   return h;
 }
-// #203: Bring Back sits with the copies it makes; offered when the run's own buttons are (no review page open, no lock, no job, not cleared)
+// #203: Bring back sits with the copies it makes; offered when the run's own buttons are (no review page open, no lock, no job, not cleared)
 function bringBlock(s) {
   if (s.cleared || s.live_review || s.lock || (s.jobs || []).some(j => j.status === 'queued' || j.status === 'running')) return '';
   // #203: nor when the run's remediated PDF is missing or was changed after the run made it (runs.start_bring_back refuses
   // both); a run with no recorded hash (disk_same null, made before 2026-11) keeps it
   if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';
-  return '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
+  return '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring back an edited PDF</button>' +
        '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
 }
 
@@ -346,35 +354,35 @@ function bringBlock(s) {
 function handEditBlock(s) {
   const he = s.hand_edits; if (!he) return '';
   let h = '';
-  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">' + esc('Open Run ' + he.parent.label) + '</a>' : ' (its folder is gone)') + '.</p>';
+  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">' + esc('Open run ' + he.parent.label) + '</a>' : ' (its folder is gone)') + '.</p>';
   if ((he.children || []).length)
     h += '<ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
       (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
-      (c.state === 'not started' ? (s.cleared ? ' · this PDF\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start This Copy</button>'
+      (c.state === 'not started' ? (s.cleared ? ' · this PDF\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start this copy</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
   return h;
 }
-// Bring Back an Edited PDF: the edited file (chosen here and uploaded), a name (never prefilled) and what was changed. The
+// Bring back an edited PDF: the edited file (chosen here and uploaded), a name (never prefilled) and what was changed. The
 // upload and the request are sent from the dialog, so a refusal is shown in it, in the app's words; Escape or Cancel closes it
 // (and stops an upload under way).
 function bringDlg(s, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
     d.innerHTML = '<h2 id="pp-dlg-h">Bring Back an Edited PDF</h2>' +
-      '<ol><li>Download this version with "Download the Remediated PDF," or use the original PDF this run was made from.</li>' +
+      '<ol><li>Download this version with "Download the remediated PDF," or use the original PDF this run was made from.</li>' +
       '<li>Edit it in Acrobat. First turn off text recognition: Edit, then Edit settings, and uncheck "Recognize scanned text."</li>' +
       '<li>Choose the edited PDF here.</li></ol>' +
       '<p>It comes back as a new run that stops for review: no AI call, no cost. This run is not changed.</p>' +
       '<fieldset><legend>' + esc(tc('Made From')) + '</legend>' +
-      '<label><input type="radio" name="pp-bring-base" value="output" checked> ' + esc(tc('The remediated PDF')) + '</label><br>' +
-      '<label><input type="radio" name="pp-bring-base" value="original"> ' + esc(tc('The original PDF')) + '</label>' +
+      '<label><input type="radio" name="pp-bring-base" value="output" checked> The remediated PDF</label><br>' +
+      '<label><input type="radio" name="pp-bring-base" value="original"> The original PDF</label>' +
       '<p class="pp-note">An edited original gets the earlier decisions carried onto it by what they are about. Check them in the review.</p></fieldset>' +
       '<p><label for="pp-bring-file">Edited PDF</label><br><input type="file" id="pp-bring-file" accept="application/pdf,.pdf"></p>' +
       '<p><label for="pp-bring-by">Edited By</label><br><input type="text" id="pp-bring-by" autocomplete="name"></p>' +
       '<p><label for="pp-bring-note">What You Changed</label><br><textarea id="pp-bring-note" rows="2" maxlength="200"></textarea></p>' +
       '<p id="pp-bring-err" class="pp-warn-t" role="alert"></p><p id="pp-bring-now" class="pp-note" aria-hidden="true"></p><p id="pp-bring-live" class="pp-sr" role="status"></p>' +
-      '<div><button type="button" class="pp-primary" value="yes">Bring Back</button>' +
+      '<div><button type="button" class="pp-primary" value="yes">Bring back</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     let xhr = null;
     const id = opener.id;
@@ -422,12 +430,12 @@ function bringDlg(s, opener) {
   });
 }
 
-// "Clean Up Space" (stage 3, review/prune.py): the button alone, shown only when a previous version's PDF can be removed;
+// "Clean up space" (stage 3, review/prune.py): the button alone, shown only when a previous version's PDF can be removed;
 // the explanation is in its dialog (Patrick, 2026-11-01)
 const PRUNE_LINE = 'Deletes the PDF files of the previous versions you select to free up space. Their records and decisions stay in "Session History". The original AI-generated version is always kept.';
 function pruneBlock(s) {
   if (!s.prune) return '';
-  return '<div class="pp-row"><button type="button" id="pp-prune" data-act="prune">Clean Up Space</button></div>';
+  return '<div class="pp-row"><button type="button" id="pp-prune" data-act="prune">Clean up space</button></div>';
 }
 function removeLabel(n) { return n ? 'Remove ' + n + ' PDF' + (n === 1 ? '' : 's') : 'Remove PDFs'; }
 function pruneDlg(p, opener) {                                    // a checkbox per version and a name (never prefilled); Escape or Cancel closes it
@@ -459,11 +467,11 @@ function pruneDlg(p, opener) {                                    // a checkbox 
     d.showModal(); $('pp-prune-0').focus();
   });
 }
-// "Clear This PDF's Files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
+// "Clear this PDF's files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
 // never prompted or suggested anywhere else. The dialog says what goes and what stays, and asks for a name and CLEAR.
 function clearBlock(s) {
   if (!s.clear) return '';
-  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear This PDF\'s Files</button></div>';
+  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear this PDF\'s files</button></div>';
 }
 function clearDlg(c, opener) {
   return new Promise(res => {
@@ -474,7 +482,7 @@ function clearDlg(c, opener) {
       'the reports), the shipped copy with its report, and the original PDF. Afterwards this PDF can\'t be reviewed or changed here; a new run of it can.</p>' +
       '<p><label for="pp-clear-by">Your Name</label><br><input type="text" id="pp-clear-by" autocomplete="name"></p>' +
       '<p><label for="pp-clear-ok">Type ' + esc(c.confirm) + ' to Confirm</label><br><input type="text" id="pp-clear-ok" autocomplete="off" spellcheck="false"></p>' +
-      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear This PDF\'s Files</button>' +
+      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear this PDF\'s files</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
@@ -491,19 +499,20 @@ function clearDlg(c, opener) {
 function historyBlock(s) {
   const rows = (s.sessions || []).slice().sort((a, b) => Number(b.id) - Number(a.id));   // newest first
   let h = '<details id="pp-hist"><summary>Session History (' + rows.length + ')</summary>';
-  if (!rows.length) h += '<p>' + (s.legacy_review ? 'Reviewed before sessions were kept: "Review Again" records that review as Session 1.' : 'Never reviewed: the result was applied without review.') + '</p>';
+  if (!rows.length && (s.sessions_lost || s.damaged)) h += '<p class="pp-warn">' + esc(s.sessions_lost || 'No session record of this run can be read (see above).') + '</p>';
+  else if (!rows.length) h += '<p>' + (s.legacy_review ?'Reviewed before sessions were kept: "Review again" records that review as Session 1.' : 'Never reviewed: the result was applied without review.') + '</p>';
   else h += '<div class="pp-tw" tabindex="0" role="region" aria-label="Session History Table"><table><caption>Review Sessions of This Run</caption><thead><tr>' +
     '<th scope="col">Session</th><th scope="col">Status</th><th scope="col">Reviewer</th><th scope="col">Date</th><th scope="col">Started From</th>' +
     '<th scope="col">Changes from the AI</th><th scope="col">Set in This Session</th><th scope="col">Notes</th><th scope="col">Result</th><th scope="col">Action</th></tr></thead><tbody>' +
     // a session's name and notes are a person's own text: escaped, never Title Cased
-    // "Result": "Open", its name for a screen reader "Open the Previous Result (Session N)" (Patrick, 2026-11-11)
+    // "Result": "Open", its name for a screen reader "Open the previous result (Session N)" (Patrick, 2026-11-11)
     rows.map(r => '<tr><th scope="row"><span class="pp-nw">' + esc(cap(r.label)) + (r.current ? ' (current)' : '') + '</span>' + (r.name ? '<span class="pp-name' + ([...r.name].length > 40 ? ' pp-long' : '') + '">' + esc(r.name) + '</span>' : '') + '</th><td>' + esc(r.status) + (r.summary_only ? ' (summary only)' : r.inferred ? ' (inferred)' : '') +
       '</td><td>' + esc(r.reviewer || 'not recorded') + '</td><td class="pp-nw">' + esc(r.date || r.started ? fmtDay(r.date || r.started) : 'not recorded') + '</td><td class="pp-nw">' + esc(/^session \d/.test(r.from_label) ? cap(r.from_label) : r.from_label) +
       '</td><td>' + esc(r.changes) + '</td><td>' + esc(r.since_start) + '</td><td>' +
-      (r.notes ? '<button type="button" class="pp-link" id="pp-notes-' + esc(r.id) + '" data-act="notes" data-id="' + esc(r.id) + '">Notes</button>' : 'none') + '</td><td>' + (r.current ? 'this page' : r.result ? '<a class="pp-btn" href="' + esc(r.result) + '" aria-label="' + esc('Open the Previous Result (' + cap(r.label) + ')') + '">Open</a>' : 'none') + (r.pdf_removed ? '<span class="pp-note"> · PDF removed</span>' : '') +
-      '</td><td>' + ((r.status === 'finished' || r.status === 'applied') && !s.live_review && !s.lock && !s.cleared ? '<button type="button" id="pp-from-' + esc(r.id) + '" data-act="review" data-from="' + esc(r.id) + '">' + esc(tc('Review again from ' + r.label)) + '</button>' : '') +
+      (r.notes ? '<button type="button" class="pp-link" id="pp-notes-' + esc(r.id) + '" data-act="notes" data-id="' + esc(r.id) + '">Notes</button>' : 'none') + '</td><td>' + (r.current ? 'this page' : r.result ? '<a class="pp-btn" href="' + esc(r.result) + '" aria-label="' + esc('Open the previous result (' + cap(r.label) + ')') + '">Open</a>' : 'none') + (r.pdf_removed ? '<span class="pp-note"> · PDF removed</span>' : '') +
+      '</td><td>' + ((r.status === 'finished' || r.status === 'applied') && !s.live_review && !s.lock && !s.cleared ? '<button type="button" id="pp-from-' + esc(r.id) + '" data-act="review" data-from="' + esc(r.id) + '">' + esc('Review again from ' + cap(r.label)) + '</button>' : '') +
       '</td></tr>').join('') + '</tbody></table></div>';
-  if (s.ai_result) h += '<p class="pp-row"><a class="pp-btn" href="' + esc(s.ai_result) + '">Open the Result Applied Without Review</a> <span class="pp-note">(kept with the run)</span></p>';
+  if (s.ai_result) h += '<p class="pp-row"><a class="pp-btn" href="' + esc(s.ai_result) + '">Open the result applied without review</a> <span class="pp-note">(kept with the run)</span></p>';
   return h + '</details>';
 }
 
@@ -525,13 +534,13 @@ function stripBlock(s, inPanel, card) {
   else if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
   h += resultsBlock(m.results, card);
-  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
-  h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as Shipped" under the downloads
+  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
+  h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as shipped" under the downloads
   return h;
 }
 // review 13 M1: "Status now" compares the live status with the status the page itself shows: the "Status:" line of the
 // "Ready to Ship?" card on screen (drawn from release/ as it is now when webapp/pages.py rebuilt the page; the stored one
-// on a stored review.html; the one from before a "Mark as Shipped" until the page is reloaded). The record's stored
+// on a stored review.html; the one from before a "Mark as shipped" until the page is reloaded). The record's stored
 // status (card_status) only when the page has no card.
 function cardShown(m) {
   const el = document.querySelector('section.ship p.st');
@@ -546,12 +555,12 @@ function statusNowLine(m, card) {
 }
 // Nothing with the scorecard on the page, which has the results. Without it (a report made before the scorecard, whose
 // section the server drops; 11, Patrick): one line per part, as the report words it ("Completed by Kim on November 1, 2026",
-// or "Not completed for this version"), "View Full Results" beside each, in the notes box, then the shipments, on one line,
+// or "Not completed for this version"), "View full results" beside each, in the notes box, then the shipments, on one line,
 // or a short list when there are more than two
 function resultsBlock(r, card) {
   if (!r || card) return '';
   let h = '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) +
-    (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results' +
+    (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View full results' +
       (p.for ? '<span class="vh"> ' + esc(p.for) + '</span>' : '') + '</button>' : '') + '</p>').join('');   // review 13 L1: its part, for a list of buttons
   const s = r.ships || [];
   if (s.length && s.length < 3) h += '<p><b>Shipments:</b> ' + s.map(esc).join('; ') + '</p>';
@@ -563,11 +572,11 @@ function boxMsg(text, ok, focus) {
   mcMsg = text ? { text: text, ok: !!ok } : null;
   const m = $('pp-mc-msg'); if (m) showMsg(m, text, ok, focus); else if (text) msg(text, ok, focus);   // no box: Run Actions' line
 }
-// "Mark as Shipped" (stage 4): offered only when the gate is open (webapp/manualpage.py ship_gate: current Ready, the file
+// "Mark as shipped" (stage 4): offered only when the gate is open (webapp/manualpage.py ship_gate: current Ready, the file
 // unchanged, this file not already shipped); otherwise the one line that says why
 function shipBlock(sp) {
   if (!sp) return '';
-  if (sp.ok) return '<div class="pp-row pp-ship-row"><button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' +
+  if (sp.ok) return '<div class="pp-row pp-ship-row"><button type="button" id="pp-ship" data-ship="1">Mark as shipped</button>' +
     '<span class="pp-note">Records that this version was reviewed and shipped.</span></div>';
   return sp.why ? '<p class="pp-note pp-ship-why">' + esc(sp.why) + '</p>' : '';
 }
@@ -578,7 +587,7 @@ function shipDlg(sp, opener) {                                    // a name (nev
       (n ? ' ' + n + ' issue' + (n === 1 ? ' was' : 's were') + ' noted in the evaluation; ' + (n === 1 ? 'it is' : 'they are') + ' kept with the shipped copy.' : '') + '</p>' +
       '<p><label for="pp-ship-by">Shipped By</label><br><input type="text" id="pp-ship-by" autocomplete="name"></p>' +
       '<p><label for="pp-ship-note">Note <span class="pp-note">(optional)</span></label><br><textarea id="pp-ship-note" rows="2"></textarea></p>' +
-      '<p id="pp-ship-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Mark as Shipped</button>' +
+      '<p id="pp-ship-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Mark as shipped</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
@@ -612,8 +621,8 @@ function dlForm(dd, hx) {
     '<select id="pp-dlv" name="v"' + (m ? ' aria-describedby="pp-dl-marked"' : '') + '>' +
     vs.map(x => '<option value="' + esc(x.id) + '" data-marked="' + esc(x.marked) + '">' + esc(x.label) + '</option>').join('') + '</select>' +
     '<p id="pp-dl-marked" class="pp-note"' + (m ? '' : ' hidden') + '>' + esc(m) + '</p>' +
-    '<div class="pp-row"><button type="submit" name="what" value="pdf">Download the Remediated PDF</button>' +
-    '<button type="submit" name="what" value="record">Download the Record (ZIP)</button></div></form>';
+    '<div class="pp-row"><button type="submit" name="what" value="pdf">Download the remediated PDF</button>' +
+    '<button type="submit" name="what" value="record">Download the record (ZIP)</button></div></form>';
 }
 function renderStrip(s) {
   let sb = $('pdfrem-checks');
@@ -638,19 +647,19 @@ function renderStrip(s) {
       const p = ((st.manual && st.manual.results) || { parts: [] }).parts.find(x => x.key === fr.dataset.full);
       if (p && p.full != null) notesBox(p.name + ': Full Results', p.full, fr, 'mc-' + p.key, true);
     }
-    if (e.target.closest('#pp-mc-warn-x')) {                       // #223 B3: hidden for this visit; focus to "Complete Evaluation"
+    if (e.target.closest('#pp-mc-warn-x')) {                       // #223 B3: hidden for this visit; focus to "Complete evaluation"
       const p = $('pp-mc-warn'); warnGone = p.querySelector('.warn-text').textContent; p.hidden = true;
       ($('pp-mc-open') || $('pp-mc-h')).focus();
     }
   }); }
   const dl = $('pp-dlv');
   if (dl && !dl.dataset.wired) { dl.dataset.wired = '1'; dl.addEventListener('change', () => dlMarked(dl)); }
-  appSteps();                                                    // #223 B5: "Complete Evaluation" and the record button live here
+  appSteps();                                                    // #223 B5: "Complete evaluation" and the record button live here
 }
 // The report's cards that a recorded result or a shipment changes ("Ready to Ship?", "To-Do" and the scorecard), kept in
 // step with the box without a reload: when the live results are not the ones the page was drawn with (recorded in another
-// tab, "Mark as Shipped"), the page is read again and only these cards are swapped, so filters, open sections and the
-// place on the page stay. Never for a newer version's report: "Show the New Result" loads that one. A report made before the
+// tab, "Mark as shipped"), the page is read again and only these cards are swapped, so filters, open sections and the
+// place on the page stay. Never for a newer version's report: "Show the new result" loads that one. A report made before the
 // scorecard has no PdfremCard: its box shows the results itself (resultsBlock)
 const CARDS = ['ship-h', 'iss-h', 'mc-h'];
 let drawn, syncing = false, tries = 0;                            // drawn: the results the page's cards show
@@ -703,7 +712,7 @@ function dlMarked(sel) {                                         // the line und
   if (m) sel.setAttribute('aria-describedby', p.id); else sel.removeAttribute('aria-describedby');
 }
 
-// A run stopped for its first review (REVIEW=1): "Open the Review Page"; "Finish Review" then applies at once (D3: run_api.sh's
+// A run stopped for its first review (REVIEW=1): "Open the review page"; "Finish review" then applies at once (D3: run_api.sh's
 // second call); once applied, the page loads its first result (firstResult), or offers it when something here is in use
 // the AI's check of a hand edit (#100, docs/hand-edits.md): drafts of the new figures' alt text and a reading of the changed text, reading order and tables, as
 // suggestions the review page shows; a free estimate first, then its own Spend. Never sent on its own.
@@ -719,8 +728,8 @@ function aiCheckBlock(s) {
     + (e.order_pages ? ', ' + e.order_pages + ' reading-order page' + (e.order_pages === 1 ? '' : 's') : '') + (e.tables ? ', ' + e.tables + ' table' + (e.tables === 1 ? '' : 's') : '')) + ')' +
     (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
   h += '<div class="pp-row">';
-  if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
-  if (e && again && !e.blocked) h += '<button type="button" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + (e ? 'Get a new estimate' : 'Get an estimate') + '</button>';
+  if (e && again && !e.blocked) h += '<button type="button" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')') + '</button>';
   return h + '</div>' + askBlock(c);
 }
 // Ask the AI for More (#179): after a finished check, requests for particular figures and pages. The picks live in askDraft (not the DOM), so the
@@ -779,14 +788,14 @@ function askBlock(c) {
   a.pages.forEach((g, i) => {
     const d = askDraft['p:' + g.page], on = d !== undefined ? d : g.ticked;
     h += '<div class="pp-row pp-askrow"><label><input type="checkbox" class="pp-ask" data-k="page" data-t="' + g.page + '"' + (on ? ' checked' : '') + '> ' +
-      esc(tc('Read Again') + ': PDF ' + g.page + (g.verdict ? ' (the AI said ' + g.verdict + ')' : '')) + '</label></div>';
+      esc('Read again: PDF ' + g.page + (g.verdict ? ' (the AI said ' + g.verdict + ')' : '')) + '</label></div>';
   });
   const e = a.estimate;
   if (e) h += '<p>' + esc(tc('Max Estimated Cost')) + ': $' + Number(e.ceiling_usd).toFixed(2) + ' (' + esc((e.asks || []).length + ' request' + ((e.asks || []).length === 1 ? '' : 's')) + ')' +
     (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
   const l = askList(c), same = e && !e.blocked && l.length && askKey(l) === askKey(e.asks || []);
-  h += '<div class="pp-row"><button type="button" id="pp-ask-est" data-act="ai-ask-estimate"' + (l.length ? '' : ' disabled') + '>' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
-  if (e && !e.blocked) h += '<button type="button" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  h += '<div class="pp-row"><button type="button" id="pp-ask-est" data-act="ai-ask-estimate"' + (l.length ? '' : ' disabled') + '>' + (e ? 'Get a new estimate' : 'Get an estimate') + '</button>';
+  if (e && !e.blocked) h += '<button type="button" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')') + '</button>';
   return h + '</div><p class="pp-note" id="pp-ask-note">' + esc(askNote(c, l)) + '</p>';
 }
 // The review's decisions its last check did not accept, which the apply leaves out: said here because the review page closes
@@ -799,9 +808,9 @@ function waitingBlock(s) {
   if (!w && running(s)) return '';                               // the record is written; its report and checks are still being made
   if (!w) return '<p><b>Result Ready:</b> ' + (s.current && s.current.id === 'ai' ? 'The AI\'s decisions are applied (without a review).' : 'Session 1 is applied.') +
     ' The report and the remediated PDF are ready.</p>' +
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Result</button></div>';
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the result</button></div>';
   const who = 'Review finished (' + esc(w.reviewer || 'reviewer not recorded') + (w.date ? ', ' + esc(fmtDay(w.date)) : '') + '). ', left = droppedLine(s, w.dropped);
-  // D3: "Finish Review" starts the apply; the dispatcher makes it within a second or two, while the review page's job closes
+  // D3: "Finish review" starts the apply; the dispatcher makes it within a second or two, while the review page's job closes
   const starting = '<p><span class="pp-spin" aria-hidden="true"></span>' + who + 'Applying the reviewed decisions.</p>' + left;
   if (s.live_review) return s.live_review.past_finish ? starting : '';   // its own card has Open / Stop
   if (running(s)) return w.reviewed ? left : '';                 // the job's card says it, with the one spinner (U5)
@@ -811,18 +820,18 @@ function waitingBlock(s) {
   if (!w.reviewed && s.held) return heldBlock(s.held);           // #151: some AI suggestions are missing: no review yet
   if (!w.reviewed) return aiCheckBlock(s) + (s.ai_check ? '<h3>Review</h3>' : '') +      // #203: a hand edit's optional AI draft comes before its review
     '<p>' + (s.no_model ? 'The edited PDF is waiting for your review.' : 'The AI\'s decisions are waiting for your review.') + ' Nothing has been applied yet.</p>' +   // #203
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the Review Page</button></div>';
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the review page</button></div>';
   if (w.auto && w.auto.state === 'starting') return starting;
   if (w.auto && (w.auto.state === 'refused' || w.auto.state === 'failed'))   // never the spinner after a failed apply (review 10 M1)
     return '<div class="pp-fail"><h4>' + (w.auto.state === 'failed' ? 'Stopped: The Apply Didn\'t Finish' : 'Stopped: The Apply Couldn\'t Start') + '</h4><p>' +
       who + esc(w.auto.why || '') + '</p>' +
-      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Try Again</button></div></div>' + left;
-  return left + '<p>' + who + 'Nothing has been applied yet: this review was finished before "Finish Review" applied it by itself.</p>' +   // an older review
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Apply the Reviewed Decisions</button></div>';
+      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Try again</button></div></div>' + left;
+  return left + '<p>' + who + 'Nothing has been applied yet: this review was finished before "Finish review" applied it by itself.</p>' +   // an older review
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-apply" data-act="apply">Apply the reviewed decisions</button></div>';
 }
 
 // #151: a run held at its review stop because some AI suggestions are missing. Every sentence comes from webapp/runs.py
-// (held_view); the page only escapes it. "Ask the AI Again" is described by its cost line; a tool's own words only under
+// (held_view); the page only escapes it. "Ask the AI again" is described by its cost line; a tool's own words only under
 // "Details".
 function heldBlock(h) {
   const r = h.retry;
@@ -836,9 +845,9 @@ function heldBlock(h) {
       : h.why ? '<p class="pp-warn-t">' + esc(h.why) + '</p>' : '') +
     (h.test ? '<p class="pp-note">' + esc(h.test) + '</p>' : '') +
     '<div class="pp-row">' +
-    (r ? '<button type="button" class="pp-primary" id="pp-ai-retry" data-act="ai-retry" aria-describedby="pp-retry-cost' + (r.held_back_words ? ' pp-retry-held-back' : '') + '">Ask the AI Again</button>' : '') +
-    (h.estimate ? '<button type="button" id="pp-ai-est" data-act="ai-retry-estimate">Get a New Estimate</button>' : '') +
-    '<button type="button"' + (r ? '' : ' class="pp-primary"') + ' id="pp-without" data-act="review-without">Review Without the Missing Suggestions</button></div>' +   // #203: the way on when the AI can't be asked again
+    (r ? '<button type="button" class="pp-primary" id="pp-ai-retry" data-act="ai-retry" aria-describedby="pp-retry-cost' + (r.held_back_words ? ' pp-retry-held-back' : '') + '">Ask the AI again</button>' : '') +
+    (h.estimate ? '<button type="button" id="pp-ai-est" data-act="ai-retry-estimate">Get a new estimate</button>' : '') +
+    '<button type="button"' + (r ? '' : ' class="pp-primary"') + ' id="pp-without" data-act="review-without">Review without the missing suggestions</button></div>' +   // #203: the way on when the AI can't be asked again
     '<p class="pp-note">' + esc(h.without) + '</p>';
 }
 function withoutDlg(opener) {                                   // a name (never prefilled); Escape or Cancel closes it
@@ -847,7 +856,7 @@ function withoutDlg(opener) {                                   // a name (never
     d.innerHTML = '<h2 id="pp-dlg-h">Review Without the Missing Suggestions</h2>' +
       '<p>The review starts without the missing AI suggestions. Your name is recorded with this choice, and the AI can\'t be asked again for this run.</p>' +
       '<p><label for="pp-without-by">Your Name</label><br><input type="text" id="pp-without-by" autocomplete="name" maxlength="120"></p>' +
-      '<p id="pp-without-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Review Without the Missing Suggestions</button>' +
+      '<p id="pp-without-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Review without the missing suggestions</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
@@ -864,15 +873,17 @@ function withoutDlg(opener) {                                   // a name (never
 // ---------------------------------------------------------------- a run started from the home page, before its result (#45)
 // The estimate (lib/costs.py, one renderer for every page), the button that starts the paid call, the progress of the
 // jobs, and why it stopped with what the person can do (webapp/failures.py: plain words; the tool's own words only under
-// "Details"). The paid call is bound to the "Max Estimated Cost" shown (MAX_USD); the button is "Start Remediation" (Patrick,
+// "Details"). The paid call is bound to the "Max Estimated Cost" shown (MAX_USD); the button is "Start remediation" (Patrick,
 // 2026-11-06), described by both cost lines (aria-describedby).
 const usd = x => '$' + Number(x || 0).toFixed(2);
 // Why there is no expected cost yet, in plain words (Patrick, 2026-11-14), from lib/costhistory.py's {none: reason}; an
 // unknown reason shows nothing more. batch.js has the same words.
 const NONE_WHY = { too_few: 'not enough past runs to calculate it', cut_off: "an earlier answer was cut off, so it can't be calculated" };
 function noneWhy(x) { return x && NONE_WHY[x.none] ? ' (' + NONE_WHY[x.none] + ')' : ''; }
+const credit = (x, d) => d.credit_note ? 'Up to ' + usd(x) + ' (' + d.credit_note + ')' : usd(x);   // the key's limit alone: lib/costs.py credit_note()
 function including(e) {                                         // the parts of the ceiling beyond the first request, in one list (round 24)
   const parts = [e.figures && e.figures.requests ? usd(e.figures.ceiling_usd) + ' for the extra alt-text request' + (e.figures.requests === 1 ? '' : 's') : '',   // #63
+    e.additional ? usd(e.additional.ceiling_usd) + ' for the ' + (e.additional.requests === 1 ? 'additional request' : esc(e.additional.requests) + ' additional requests') + ' about the rest of the book' : '',   // #227
     e.page_reads ? usd(e.page_reads.ceiling_usd) + ' for ' + esc(e.page_reads.pages) + pageKind(e.page_reads) + ' page' + (e.page_reads.pages === 1 ? '' : 's') + ' to be read by the AI' : '',   // #49, #119
     e.language ? usd(e.language.ceiling_usd) + ' for the language tags' : ''].filter(Boolean);   // #118
   return parts.length ? ', including ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]) : '';
@@ -885,12 +896,17 @@ function costLines(e) {                                          // #65 (costs i
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
     'Max Estimated Cost: ' + usd(e.ceiling_usd) + (e.requests > 1 ? ' for ' + esc(e.requests) + ' AI requests' : '') + including(e) +
-    (e.credit_usd != null ? ' · Credit: ' + usd(e.credit_usd) : ' · Credit: Not Checked') +
-    (e.left_out || []).map(x => '<br>' + esc(x.words)).join('') +   // review 08, H1: an optional step that doesn't fit is left out, never the PDF
+    (e.credit_usd != null ? ' · Credit: ' + esc(credit(e.credit_usd, e)) : ' · Credit: Not Checked') +
+    // review 08, H1: an optional step that doesn't fit is left out, never the PDF; 240: one over its own limit too, a warning as below
+    ((e.left_out || []).length ? '</p><p class="pp-warn-t" id="pp-left-out">' + e.left_out.map(x => esc(x.words)).join('<br>') : '') +
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
-      (e.held_back_raise ? ' ' + esc(e.held_back_raise) : '') : '');
+      (e.held_back_raise ? ' ' + esc(e.held_back_raise) : '') : '') +
+    (e.reread_note ? '</p><p class="pp-warn-t" id="pp-reread-note">' + esc(e.reread_note) : '');      // #227: text read again in a language its characters speak against
 }
-const NEXT = { estimate: ['estimate', 'Get a New Estimate'], retry: ['retry', 'Try Again'], dismiss: ['dismiss', 'Dismiss'], home: null };
+function costIds(e) {                                            // what "Start remediation" is described by: the cost and every warning costLines wrote (240r point 1)
+  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note'].filter(Boolean).join(' ');
+}
+const NEXT = { estimate: ['estimate', 'Get a new estimate'], retry: ['retry', 'Try again'], dismiss: ['dismiss', 'Dismiss'], home: null };
 function failureCard(f) {
   if (!f) return '';
   const d = f.details || {};
@@ -914,7 +930,7 @@ function dictEstimateBlock(s) {
   const curLang = ds.lang || dh.suggested_lang || dh.lang || '';
   const brk = ds.brackets_ai != null ? !!ds.brackets_ai : !!dh.brackets_ai_default;
   const langs = s.dict_languages || [];
-  const opts = '<option value="">Choose a Language</option>' +
+  const opts = '<option value="">Choose a language</option>' +
     langs.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === curLang ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('');
   const smp = (dh.sample || []).slice(0, 20);
   const smpHtml = smp.length ? '<details id="pp-dict-sample"><summary>Preview Sample (' + smp.length + ' word form' + (smp.length === 1 ? '' : 's') + ')</summary>' +
@@ -922,16 +938,16 @@ function dictEstimateBlock(s) {
   return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
     '<legend>Dictionary Language Rule</legend>' +
     '<p class="pp-note">This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use Dictionary Rule for Entries and Examples</label></div>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use Dictionary Rule for Headwords Only</label></div>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send All Word Forms to the AI</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use dictionary rule for entries and examples</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use dictionary rule for headwords only</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send all word forms to the AI</label></div>' +
     '<div class="pp-row"><label for="pp-dict-lang">Target Language</label> <select id="pp-dict-lang">' + opts + '</select></div>' +
     (!curLang ? '<p class="pp-note">No target language was preselected because the front matter names more than one language (or none). Choose one here or on the review page before confirming.</p>' : '') +
-    '<div class="pp-row"><label><input type="checkbox" id="pp-dict-brackets"' + (brk ? ' checked' : '') + '> Send Bracketed Notes to the AI' +
+    '<div class="pp-row"><label><input type="checkbox" id="pp-dict-brackets"' + (brk ? ' checked' : '') + '> Send bracketed notes to the AI' +
       (dh.brackets_count ? ' (' + esc(String(dh.brackets_count)) + ' word forms)' : '') + '</label></div>' +
     smpHtml +
-    '<div class="pp-row"><button type="button" id="pp-dict-update" data-act="dict-estimate">Update Estimate</button>' +
-    '<span class="pp-note" id="pp-dict-dirty" hidden>Settings changed: select "Update Estimate" to refresh the cost before starting.</span></div>' +
+    '<div class="pp-row"><button type="button" id="pp-dict-update" data-act="dict-estimate">Update estimate</button>' +
+    '<span class="pp-note" id="pp-dict-dirty" hidden>Settings changed: select "Update estimate" to refresh the cost before starting.</span></div>' +
     '</fieldset>';
 }
 function filterNotesBlock(e) {
@@ -949,30 +965,32 @@ function pendingBlock(s) {
   if (s.phase === 'outside') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This run was started outside the app, so it can\'t be sent or started again from here. To send this book, start a new run of it from the home page.</p>';
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
-    '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start Remediation" and what to do next are on the batch page.</p>' +
-    '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the Batch Page</a></div>';
-  if (s.phase === 'active') return h + '<p>You can leave this page; the run continues.</p>';
-  if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start Remediation" again.</p>' +   // #203: the job card says the app restarted
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a New Estimate</button>' +
+    '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start remediation" and what to do next are on the batch page.</p>' +
+    '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>';
+  if (s.phase === 'active') return h + '<p>You can leave this page while processing continues in the background.</p>';
+  if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start remediation" again.</p>' +   // #203: the job card says the app restarted
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a new estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';
   if (s.phase === 'language') return h + langCard(s.language, 'pp-lang');
   if (s.phase === 'stopped') return h + failureCard(s.failure);
   if (s.phase === 'saved-reply') return h + '<p>No AI request is needed: the AI\'s reply from a previous attempt is saved and will be used again, at no cost.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-retry" data-act="retry">Continue</button></div>';
-  if (!e) return h + '<p>This run has no estimate yet.</p><div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get an Estimate</button></div>';
+  if (!e) return h + '<p>This run has no estimate yet.</p><div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get an estimate</button></div>';
   h += '<p id="pp-cost">' + costLines(e) + '</p>' + filterNotesBlock(e) + dictEstimateBlock(s);   // P12: no "Review First" or "Sent to the AI" lines; #162
   if (s.spend && s.spend.code === 'no_credit') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>' +   // U8: why, and a way on
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check Credit Again</button>' +
-    '<button type="button" id="pp-reest" data-act="estimate">Get a New Estimate</button></div>';
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check credit again</button>' +
+    '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
   if (!s.spend || !s.spend.ok) return h + '<p class="pp-warn-t">' + esc((s.spend && s.spend.why) || 'This run can\'t be sent yet.') + '</p>' +
-    '<p>' + esc(s.spend && s.spend.code === 'credit' ? 'Whoever looks after the app can add credit; then select "Get a New Estimate".' :
-      s.spend && ['per_call', 'per_book'].includes(s.spend.code) ? 'When the limit is raised, select "Get a New Estimate".' :
-      'Select "Get a New Estimate" to try again.') + '</p>' +
-    '<div class="pp-row"><button type="button" id="pp-reest" data-act="estimate">Get a New Estimate</button></div>';
+    '<p>' + esc(s.spend && s.spend.code === 'credit' ? 'Whoever looks after the app can add credit; then select "Get a new estimate".' :
+      s.spend && ['per_call', 'per_book'].includes(s.spend.code) ? 'When the limit is raised, select "Get a new estimate".' :
+      'Select "Get a new estimate" to try again.') + '</p>' +
+    '<div class="pp-row"><button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
   return h +
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="pp-cost">Start Remediation</button></div>' +
-    (s.test ? '<p class="pp-note">Test: "Start Remediation" uses the saved reply; nothing is sent to the AI service.</p>' :
-    '<p class="pp-note">"Start Remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.</p>');
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="' + costIds(e) + '">Start remediation</button>' +
+    // 240: a step over its own limit comes back only with a new estimate
+    ((e.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button>' : '') + '</div>' +
+    (s.test ? '<p class="pp-note">Test: "Start remediation" uses the saved reply; nothing is sent to the AI service.</p>' :
+    '<p class="pp-note">"Start remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.</p>');
 }
 // "Language of the Scanned Pages" (D4): intake's suggestion preselected, its evidence in plain words; nothing preselected
 // when the characters can't tell (Chinese or Japanese is never guessed), and then "Continue" needs a choice
@@ -1001,10 +1019,12 @@ function cjkPreviewList(q) {
       : (aiS && aiS.image) ? 'ai-lang-page-' + pg + '.jpg'
       : (f && f.image) ? 'cjk-page-' + pg + '.png' : '';
     if (!f && !src) continue;
-    const cap = f
+    const cap = f && f.weak ? cite + ': a weak signal' + (f.characters != null ? ', ' + f.characters + ' possible character' + (f.characters === 1 ? '' : 's') : '') +   // #227
+          (f.where ? ' (' + f.where + ')' : '') + '.'
+      : f
       ? cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
           (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
-          (f.picture ? ' (on a page that looks like a picture)' : '') + '.'
+          (f.where ? ' (' + f.where + ')' : '') + '.'
       : cite;
     const imgHtml = src ? '<button type="button" class="pp-thumb" data-zoom="' + esc(src) + '" data-cap="' + esc(cap) + '" aria-label="Zoom ' + esc(cite) + '">' +
       '<img src="' + esc(src) + '" alt="' + esc(cite) + ' of the PDF" loading="lazy"></button>' : '';
@@ -1040,8 +1060,9 @@ function langCard(q, id) {
   if (!q) return '';
   const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
     q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
-  return '<p>' + (q.kind === 'reocr' && q.stopped ? 'This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. ' +
-      'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are. ' +
+  return '<p>' + (q.kind === 'reocr' && q.stopped ? 'This PDF already has OCR text, but the page images ' + (q.weak ? 'may' : 'seem to') + ' show Chinese, Japanese or Korean text that it lacks. ' +
+      'From the pages below, see if they hold such text and choose its language. ' + (q.reread && q.reread.offer === 'pages' ? 'The pages chosen' : 'The scanned pages') +
+      ' are read again by OCR in that language; the page images stay exactly as they are. ' +
       'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' :
       q.kind === 'reocr' ? 'This PDF already has OCR text, but it seems to have lost characters that the page images show. ' +
       'The scanned pages can be read again by OCR in their language; the page images stay exactly as they are. ' +
@@ -1052,31 +1073,94 @@ function langCard(q, id) {
     (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
     cjkPreviewList(q) +
     (q.kind === 'reocr' && q.stopped ? '' :
-     q.kind === 'reocr' ? '<p class="pp-note">"Keep the Existing OCR Text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
+     q.kind === 'reocr' ? '<p class="pp-note">"Keep the existing OCR text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
     aiLangBlock(q.ai) +
-    '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
+    '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '"' + unsureAttr(q, id) + '>' + opts + '</select>' +
+    (q.reread || q.unsure ? '</div>' + unsurePart(q, id) + (q.reread ? rereadPart(q.reread, id) : '') + '<div class="pp-row">' : '') +
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
     (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
+}
+// #227: a note beside the list while a language is chosen that the characters read speak against: Japanese with no kana or with Hangul, Chinese with kana or Hangul (webapp/lang.py unsure). It blocks nothing. webapp/batch.js has the same.
+function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(JSON.stringify(q.unsure)) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
+function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
+function unsureFor(notes, v) { return (notes && notes[v]) || ''; }      // the notes are made for each choice (webapp/lang.py unsure): no rule here
+function unsureShow(sel) {
+  const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
+  const t = unsureFor(JSON.parse(sel.dataset.unsure), sel.value);
+  if (p.textContent !== t) p.textContent = t;
+  p.className = t ? 'pp-warn-t' : '';
+}
+// #227: which pages are read again (webapp/lang.py reread_offer: its pages and its sentences). webapp/batch.js draws the same on a PDF's row.
+const rereadDraft = {};                                        // by the language list's id: what was typed or chosen, kept over a redraw
+function rereadPart(r, id) {
+  if (r.offer === 'book') return '<p class="pp-note">' + esc(r.why) + '</p>';
+  const radio = (v, t) => '<label><input type="radio" name="' + esc(id) + '-scope" value="' + v + '"' + (v === 'pages' ? ' checked' : '') + '> ' + t + '</label>';
+  return '<fieldset class="pp-reread" id="' + esc(id) + '-reread" data-for="' + esc(id) + '"><legend>Pages to Read Again</legend>' +
+    (r.lines.length ? '<ul class="pp-note">' + r.lines.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    '<div class="pp-row">' + radio('pages', 'Only these pages') + '<input type="text" id="' + esc(id) + '-pages" value="' + esc(r.pages) +
+    '" aria-label="Page numbers to read again" aria-describedby="' + esc(id) + '-note" autocomplete="off" spellcheck="false"></div>' +
+    '<div class="pp-row">' + radio('book', 'The whole PDF (' + r.whole + ' scanned page' + (r.whole === 1 ? '' : 's') + ')') + '</div>' +
+    '<p class="pp-note" id="' + esc(id) + '-note">' + esc(r.note) + '</p></fieldset>';
+}
+function rereadChoice(r, id) {                                 // what the request says: the pages, or the whole PDF; never neither
+  if (!r) return {};
+  if (r.offer === 'book') return { scope: 'book' };
+  const on = document.querySelector('input[name="' + id + '-scope"]:checked'), t = $(id + '-pages');
+  return on && on.value === 'book' ? { scope: 'book' } : { scope: 'pages', pages: t ? t.value.trim() : '' };
+}
+function rereadKeep(e) {                                       // an answer being made is never undone by a redraw
+  const f = e.target.closest && e.target.closest('fieldset.pp-reread');
+  if (e.target.tagName === 'SELECT') unsureShow(e.target);
+  if (f) { const id = f.dataset.for; if (e.target.type === 'text') $(id + '-reread').querySelector('input[value="pages"]').checked = true; rereadDraft[id] = rereadChoice({}, id); }
+  else if (e.target.tagName === 'SELECT' && $(e.target.id + '-reread')) $(e.target.id + '-reread').disabled = e.target.value === 'keep';
+}
+function rereadRestore(root) {
+  root.querySelectorAll('select[data-unsure]').forEach(unsureShow);
+  root.querySelectorAll('fieldset.pp-reread').forEach(f => {
+    const id = f.dataset.for, d = rereadDraft[id]; if ($(id)) f.disabled = $(id).value === 'keep';
+    if (!d) return;
+    const on = f.querySelector('input[value="' + d.scope + '"]'); if (on) on.checked = true;
+    if (d.pages !== undefined && $(id + '-pages')) $(id + '-pages').value = d.pages;
+  });
+}
+function pageSet(t) {                                          // "35-37, 41" as numbers; null when it can't be read (the app then says why)
+  const out = new Set();
+  for (const x of String(t || '').replace(/\s*[-\u2010-\u2014]\s*/g, '-').split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(x); if (!m || (m[2] && +m[2] < +m[1])) return null;
+    for (let p = +m[1]; p <= +(m[2] || m[1]); p++) out.add(p);
+  }
+  return out;
+}
+function rereadConfirm(q, c, name) {                           // the dialog's sentence for this choice
+  const r = q.reread || {}, n = q.reread ? r.whole : q.pages;
+  if (c.scope === 'pages') {
+    const s = pageSet(c.pages), out = s ? (q.found || []).map(f => f.page).filter(p => !s.has(p)) : [];
+    return 'Read PDF ' + (c.pages || '(no page)') + ' again in ' + name + '? The existing OCR text on these pages is replaced.' +
+      (out.length ? ' You took PDF ' + out.join(', ') + ' out of the list, where the check found characters: the existing text is kept there.' : '') +
+      ' The other pages are not read again and may still lack characters.';
+  }
+  return 'Replace the existing OCR text on ' + (n ? (n === 1 ? 'the 1 scanned page' : 'all ' + n + ' scanned pages') : 'every page that has it') + ' with a new reading in ' + name + '?' +
+    (r.kept ? ' PDF ' + r.kept + ' keeps its existing text, as chosen earlier.' : '') + ' Small note numbers can be lost on any page read again.';
 }
 // Review 08 C4: what each answer at intake's CJK stop does (webapp/lang.py question; intake.py reocr_pages and
 // keep_old_layer; read_pages.py's CJK pages; the OCR Text Approval gate)
 function pagesN(q) { return q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages'; }
 function stopNotes(q) {
-  return '<p class="pp-note">Choosing a language re-runs OCR on ' + pagesN(q) + ' with OCR text. ' +
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.reread && q.reread.offer === 'pages' ? 'the pages chosen above. ' : pagesN(q) + ' with OCR text. ') +
     'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
-    '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
+    '<p class="pp-note">"Keep the existing OCR text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
 // Review 08 C5: the confirm after "Continue" at intake's CJK stop; resolves true or false
-function stopConfirm(q, v, name, opener) {
+function stopConfirm(q, v, name, opener, choice) {
   const keep = v === 'keep', ps = (q.found || []).map(f => String(f.page));
   const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
   return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?',
     keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-         : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?',
-    keep ? 'Keep the Existing OCR Text' : 'Re-run OCR', opener);
+         : rereadConfirm(q, choice || {}, name) + (unsureFor(q.unsure, v) ? ' ' + unsureFor(q.unsure, v) : ''),
+    keep ? 'Keep the existing OCR text' : 'Re-run OCR', opener);
 }
-// "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
+// "Suggest language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
 // preselected. The button gets a free estimate; its ceiling is shown before any spend ("Check with AI" / "Cancel"); the answer is
 // preselected with the AI's reason (or the list stays unselected, with why), and "Continue" is still a person's.
 let aiLangCancelled = null;                                    // the estimate (fingerprint) a person cancelled: its offer stays hidden
@@ -1098,7 +1182,7 @@ function aiLangBlock(a) {
       '<button type="button" id="pp-ai-lang-cancel" data-act="ocr-lang-cancel" data-fp="' + esc(e.fingerprint) + '">Cancel</button></div>';
     return h;
   }
-  return h + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest Language with AI</button></div>';
+  return h + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest language with AI</button></div>';
 }
 const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
@@ -1113,19 +1197,20 @@ function refocus(keepFocus) {
 
 function render() {
   if (WAITING && st.mode === 'pending') {                        // before the result: the estimate, Spend, the progress
-    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(PHASE[st.phase] || 'This Run') + '</h3>' + pendingBlock(st) + jobsBlock(st, true),
+    const above = PHASE[st.phase] || 'This Run',
+          h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + pendingBlock(st) + jobsBlock(st, true, above),
           body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
-    body.innerHTML = h; body.dataset.h = h;
+    body.innerHTML = h; body.dataset.h = h; rereadRestore(body);
     refocus(keepFocus);
     return;
   }
   if (WAITING) {                                                 // no result, no strip: the review, then the first apply
-    const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Waiting for Review" only once the job has ended
-    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
-      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Waiting for review') :
-      !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
-      waitingBlock(st) + jobsBlock(st), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
+    const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Ready to Review" only once the job has ended
+    const above = tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
+      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :
+      !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions');
+    const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + waitingBlock(st) + jobsBlock(st, false, above), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
     body.innerHTML = h; body.dataset.h = h;
     refocus(keepFocus);
@@ -1135,23 +1220,23 @@ function render() {
   const s = st, keepFocus = document.activeElement && document.activeElement.id, opened = [...box.querySelectorAll('details[open]')].map(d => d.id);
   // "Ready to ship?" is not repeated here: the report's own card, right below, says it
   // the batch line and the AI cost are in the page's header (Patrick's test, 2026-11-07, Q6-Q8)
-  let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') +
+  let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') + (s.damaged ? '<p class="pp-warn">' + esc(s.damaged.text) + '</p>' : '') + (s.save_waiting ? '<p class="pp-warn">' + esc(s.save_waiting) + '</p>' : '') +
     '<h3 id="pp-cur" tabindex="-1">' + esc(tc('Current result: ' + s.current.label)) + '</h3>';
   if (s.pending && !s.applying) h += '<p>' + esc(cap(sn(s.pending.session))) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';   // the job's card says it while it is applied
   if (s.applying || newResult || s.unapplied) h += droppedLine(s, s.dropped);
   if (newResult) h += '<p><b>New Result Ready:</b> the report below is still the previous one.</p>' +
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the New Result</button></div>';
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the new result</button></div>';
   else if (s.ocr && ocrSeen !== undefined && s.ocr.recorded !== ocrSeen)   // a verdict recorded since this page loaded: never reloads by itself
-    h += '<p><b>OCR Verdict Recorded:</b> ' + esc(s.ocr.verdict || 'a new verdict') + '. The report below was made before it.</p>' +
-      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Updated Report</button></div>';
+    h += '<p><b>OCR Verdict Recorded:</b> ' + esc((s.ocr.verdict || 'a new verdict') + (s.ocr.verdict && s.ocr.pages ? ' for PDF ' + s.ocr.pages : '')) + '. The report below was made before it.</p>' +
+      '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the updated report</button></div>';
   if (s.cleared) h += '<div class="pp-msg pp-okmsg pp-cleared"><span class="pp-msg-t">' + (s.cleared.state === 'done' ?
       'This PDF\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +
       ' (' + esc(s.cleared.mb) + ' MB freed). Its records and the shipped copy are kept; to work on it again, start a new run of the book from the home page.'
-      : 'Clearing this PDF\'s files stopped partway. "Clear This PDF\'s Files" finishes it.') + '</span></div>';
+      : 'Clearing this PDF\'s files stopped partway. "Clear this PDF\'s files" finishes it.') + '</span></div>';
   if (s.replay) h += '<p>A new run of this book from its saved AI reply can be made instead (free, no AI request; it runs on today\'s pipeline, so it is not a review of this result).</p>' +
-    '<div class="pp-row"><button type="button" id="pp-replay" data-act="replay">New Run from the Saved Reply</button></div>';
+    '<div class="pp-row"><button type="button" id="pp-replay" data-act="replay">New run from the saved reply</button></div>';
   // #203: grouped by task: the review, the edited copies, the history, the space used. A cleared book (done or partway)
-  // shows no review buttons: the server refuses them all (S.CLEARED) until "Clear This PDF's Files" is finished
+  // shows no review buttons: the server refuses them all (S.CLEARED) until "Clear this PDF's files" is finished
   const acts = s.cleared ? '' : actions(s), copies = bringBlock(s) + handEditBlock(s), space = (s.cleared ? '' : pruneBlock(s)) + clearBlock(s);
   h += jobsBlock(s) + (acts ? '<h3 id="pp-g-review">Review</h3>' + acts : '') + (copies ? '<h3 id="pp-g-copies">Edited Copies</h3>' + copies : '') +
     historyBlock(s) + (space ? '<h3 id="pp-g-space">Space Used</h3>' + space : '');
@@ -1168,18 +1253,18 @@ function render() {
 // ---------------------------------------------------------------- the report's "To-Do" steps, as the app says them
 // #223 B5 (review 02 M6): report_html.py writes each step's standalone sentence with data-step="<key>"; here it becomes the
 // app's sentence, naming the button by reading the label of the button this panel shows (its id), so the name always
-// matches the screen. Each key accepts only its own labels (pp-apply also reads "Try Again"); when the button is not
+// matches the screen. Each key accepts only its own labels (pp-apply also reads "Try again"); when the button is not
 // shown (a job running, a lock, a cleared run), the standalone sentence stays, as written.
 const STEP_LABELS = {
-  apply: /^Apply Session \d+$/, review: /^(Continue Review|Review Again from) /, ocr: /^Review OCR Text$/,
-  bring: /^Bring Back an Edited PDF$/, eval: /^Complete Evaluation$/,
+  apply: /^Apply Session \d+$/, review: /^(Continue review|Review again from) /, ocr: /^Review OCR text$/,
+  bring: /^Bring back an edited PDF$/, eval: /^Complete evaluation$/,
 };
 function shown(id, re) { const b = $(id); const t = b && !b.closest('[hidden]') ? b.textContent.trim() : ''; return re.test(t) ? t : ''; }
 function appSentence(key, orig, all) {
   const review = shown('pp-review', STEP_LABELS.review), q = t => '"' + t + '"';
   switch (key) {
     case 'wo:apply': { const a = shown('pp-apply', STEP_LABELS.apply); return a && 'Select ' + q(a) + ' under "Run Actions".'; }
-    case 'wo:review': return review && 'Select ' + q(review) + ' under "Run Actions", then "Finish Review" on the review page.';
+    case 'wo:review': return review && 'Select ' + q(review) + ' under "Run Actions", then "Finish review" on the review page.';
     case 'ocr:review': case 'ocr:reader': {
       const o = shown('pp-ocr', STEP_LABELS.ocr) || review;
       if (!o) return '';
@@ -1187,22 +1272,35 @@ function appSentence(key, orig, all) {
       return key === 'ocr:review' ? 'Select ' + q(o) + ' under "Run Actions", compare the OCR text with the scan, and record a verdict in ' + where + '.'
         : 'A person who reads the language selects ' + q(o) + ' under "Run Actions" and records the verdict in ' + where + '.';
     }
+    // #227 (38c): the pages and the reason are the standalone sentence's own words, so both always name the same ones
+    case 'ocr:finish': {
+      const m = /^To attach what was approved for (.+), open the review from /.exec(orig);
+      return m && review && 'To attach what was approved for ' + m[1] + ', select ' + q(review) + ' under "Run Actions", then "Finish review" on the review page.';
+    }
+    case 'ocr:apply': {
+      const m = /^To attach what was approved for (.+), open this book's run page /.exec(orig), a = shown('pp-apply', STEP_LABELS.apply);
+      return m && a && 'To attach what was approved for ' + m[1] + ', select ' + q(a) + ' under "Run Actions".';
+    }
+    case 'ocr:leave': {
+      const m = /^(The approved AI reading of .+ can't be attached, because .+\.) In the review page's "OCR Text" section, (choose .+)$/.exec(orig), o = shown('pp-ocr', STEP_LABELS.ocr) || review;
+      return m && o && m[1] + ' Select ' + q(o) + ' under "Run Actions". In ' + (o === review ? 'the review page\'s' : 'its') + ' "OCR Text" section, ' + m[2];
+    }
     case 'lang:review': return review && 'Select ' + q(review) + ' under "Run Actions", then decide the word forms in the review page\'s "Languages" section.';
     case 'safety:untagged': {
       const m = /^Tag the listed (.+?), or mark (it|them) as decoration/.exec(orig);   // review 06 R3: "them" for more than one
       if (!m) return '';                                         // review 04: with the button withheld, a sentence naming none
       return 'Tag the listed ' + m[1] + ', or mark ' + m[2] + ' as decoration, in Acrobat, then ' + (shown('pp-bring', STEP_LABELS.bring)
-        ? 'select "Bring Back an Edited PDF" under "Run Actions".' : 'bring the edited PDF back to this run.');
+        ? 'select "Bring back an edited PDF" under "Run Actions".' : 'bring the edited PDF back to this run.');
     }
     case 'safety:damage': {
       const m = /^Do not ship this result\. (.*) Keep the record \(ZIP\): it holds the evidence for a fix\.$/.exec(orig);
-      const zip = [...document.querySelectorAll('#pdfrem-checks button[name="what"][value="record"]')].some(b => b.textContent.trim() === 'Download the Record (ZIP)');
-      return m && zip && 'Do not ship this result. ' + m[1] + ' Keep the record: select "Download the Record (ZIP)" under "Available Downloads"; it holds the evidence for a fix.';
+      const zip = [...document.querySelectorAll('#pdfrem-checks button[name="what"][value="record"]')].some(b => b.textContent.trim() === 'Download the record (ZIP)');
+      return m && zip && 'Do not ship this result. ' + m[1] + ' Keep the record: select "Download the record (ZIP)" under "Available Downloads"; it holds the evidence for a fix.';
     }
     case 'eval:do': {
       if (!shown('pp-mc-open', STEP_LABELS.eval)) return '';
       const ap = all.find(p => p.dataset.step === 'wo:apply' && p.dataset.n);
-      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "Complete Evaluation" at the top of the page ' +
+      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "Complete evaluation" at the top of the page ' +
         'and record PAC 2026 and the screen-reader test. Their results count only for the exact file that was checked.';
     }
   }
@@ -1243,7 +1341,7 @@ box.addEventListener('click', async e => {
     const r = (st.sessions || []).find(x => String(x.id) === b.dataset.id); if (!r) return;
     return notesBox(tc('Notes: ' + r.label) + (r.name ? ' · ' + r.name : ''), r.notes || '', b, String(r.id));
   }
-  if (act === 'clear') {                                         // "Clear This PDF's Files": then the home page
+  if (act === 'clear') {                                         // "Clear this PDF's files": then the home page
     const c = st.clear; if (!c) return;
     const v = await clearDlg(c, b); if (!v) return;
     try {
@@ -1252,7 +1350,7 @@ box.addEventListener('click', async e => {
       location.assign(r.location || '/'); return;
     } catch (e) { return msg('The app is not running. ' + START, false, true); }
   }
-  if (act === 'prune') {                                         // "Clean Up Space": select in the dialog, then remove exactly those
+  if (act === 'prune') {                                         // "Clean up space": select in the dialog, then remove exactly those
     const p = st.prune; if (!p) return;
     const v = await pruneDlg(p, b); if (!v) return;
     try {
@@ -1301,19 +1399,19 @@ box.addEventListener('click', async e => {
   }
   msg('');                                                       // any other panel button clears the message too
   if (act === 'reload') { location.replace(location.pathname + '?landed=1'); return; }
-  if (act === 'credit') {                                        // U8: "Check Credit Again" (free: no book content is sent)
+  if (act === 'credit') {                                        // U8: "Check credit again" (free: no book content is sent)
     b.disabled = true;
     try {
       const r = await fetch('/api/credit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       await poll(true);
-      live(d.usd != null ? 'Credit checked: ' + usd(d.usd) + '.' : 'The credit still couldn\'t be checked.');
+      live(d.usd != null ? 'Credit checked: ' + credit(d.usd, d) + '.' : 'The credit still couldn\'t be checked.');
       const f = $('pp-spend') || $('pp-credit'); if (f) f.focus();
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
     b.disabled = false;
     return;
   }
-  if (act === 'ai-retry' || act === 'ai-retry-estimate') {       // #151: "Ask the AI Again" (with the estimate shown) or its new estimate
+  if (act === 'ai-retry' || act === 'ai-retry-estimate') {       // #151: "Ask the AI again" (with the estimate shown) or its new estimate
     b.disabled = true;
     try {
       const [s, r] = await api(API + '/' + act, act === 'ai-retry' ? { fingerprint: st.held && st.held.retry ? st.held.retry.fingerprint : '' } : {});
@@ -1331,7 +1429,7 @@ box.addEventListener('click', async e => {
       const [s, r] = await api(API + '/review-without', { by });
       if (s !== 200) return msg(r.error || 'The app refused this', false, true);
       await poll(true);
-      live('The review can start without the missing suggestions: "Open the Review Page".');
+      live('The review can start without the missing suggestions: "Open the review page".');
       const f = $('pp-review') || $('pp-cur'); if (f) f.focus();
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
     return;
@@ -1359,12 +1457,14 @@ box.addEventListener('click', async e => {
         const v = $(b.dataset.sel).value;
         if (!v) { msg('Choose a language first.', false, true); $(b.dataset.sel).focus(); return; }
         const q = st.language, stop = !!(q && q.kind === 'reocr' && q.stopped);
+        const choice = stop && v !== 'keep' ? rereadChoice(q.reread, b.dataset.sel) : {};
         if (stop) {
           const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
-          if (!await stopConfirm(q, v, name, b)) return;
+          if (choice.scope === 'pages' && !choice.pages) { msg('Enter at least one page to read again, or choose "The whole PDF".', false, true); $(b.dataset.sel + '-pages').focus(); return; }
+          if (!await stopConfirm(q, v, name, b, choice)) return;
         }
         b.disabled = true;
-        [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true } : {}) });   // review 10 F6
+        [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true, ...choice } : {}) });   // review 10 F6; #227: the pages
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
         [s, r] = await api(API + '/spend', { kind: 'workorder', fingerprint: st.estimate.fingerprint });
@@ -1392,13 +1492,13 @@ box.addEventListener('click', async e => {
       const open = st.open ? cap(sn(st.open.id)) : 'The session', ocr = st.live_review && st.live_review.kind === 'ocr';
       [s, r] = await api(API + '/stop', {}); if (s !== 200) return msg(r.error || 'Stop failed', false, true);
       msg(ocr ? 'The OCR Text Review page is closed without a verdict.'
-              : st.waiting ? 'The review page is closed. Your choices so far are saved: select "Open the Review Page" to pick up where you left off.'
-              : 'The review page is closed. ' + open + ' stays open. Select "Continue Review" to pick up where you left off.', true, true); return poll();
+              : st.waiting ? 'The review page is closed. Your choices so far are saved: select "Open the review page" to pick up where you left off.'
+              : 'The review page is closed. ' + open + ' stays open. Select "Continue review" to pick up where you left off.', true, true); return poll();
     }
     if (act === 'stop-other') {                                  // a review page the app did not start (a terminal's): asks first
       if (!await confirmDlg('Stop the other review?', 'The other review\'s session stays open; nothing is lost.', 'Stop the other review', b)) return;
       [s, r] = await api(API + '/stop-other', {}); if (s !== 200) return msg(r.error || 'Stop failed', false, true);
-      msg('The other review is stopping. Its session stays open: "Continue Review" carries it on here.', true, true); return poll(true);
+      msg('The other review is stopping. Its session stays open: "Continue review" carries it on here.', true, true); return poll(true);
     }
     if (act === 'discard') {                                     // asks first; nothing is deleted, the current result stays
       const n = sn(st.open.id);
@@ -1418,7 +1518,7 @@ box.addEventListener('click', async e => {
     if (act === 'apply') { [s, r] = await api(API + '/apply', {}); }
     else if (act === 'ocr') {
       [s, r] = await api(API + '/ocr', {});
-      if (s === 202) { want = 'review'; wantAt = Date.now(); }  // goes to the OCR page when it is up, as Review again does
+      if (s === 202) { want = 'review'; wantAt = Date.now(); wantPart = b.dataset.part || ''; }  // goes to the OCR page when it is up, as Review again does
     }
     else {
       const body = { from: b.dataset.from || null };
@@ -1427,7 +1527,7 @@ box.addEventListener('click', async e => {
         body.discard_open = true;
       }
       [s, r] = await api(API + '/review', body);
-      if (s === 202) { want = 'review'; wantAt = Date.now(); }
+      if (s === 202) { want = 'review'; wantAt = Date.now(); wantPart = ''; }
     }
     if (s !== 202) return msg(r.error || 'The app refused this', false, true);
     quiet = true;                                                // set after this click's own keydown/pointerdown
@@ -1436,7 +1536,8 @@ box.addEventListener('click', async e => {
   } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
   finally { if (lockBtn && b.isConnected) b.disabled = false; }
 });
-box.addEventListener('change', e => {                            // #162: require "Update Estimate" when Dictionary Language Rule settings change
+box.addEventListener('change', rereadKeep); box.addEventListener('input', rereadKeep);   // #227
+box.addEventListener('change', e => {                            // #162: require "Update estimate" when Dictionary Language Rule settings change
   const fs = $('pp-dict-est'); if (!fs || !fs.contains(e.target)) return;
   const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');
   const scope = scopeEl ? scopeEl.value : 'entries';
@@ -1456,7 +1557,7 @@ function announce(s) {
     const t = cap(j.action || j.title) + (j.run_name ? ' (' + j.run_name + ')' : '');   // the action and the run's plain name (never its folder label)
     const low = x => x.charAt(0).toLowerCase() + x.slice(1);
     if (ended(j) && !newResult && SHOWN && s.current && s.current.id !== SHOWN) {    // one message, not two in a row
-      newResult = true; live(t + ': ' + low(jobWords(j)) + '. New result ready: ' + s.current.label + '. "Show the New Result" loads it.'); continue;
+      newResult = true; live(t + ': ' + low(jobWords(j)) + '. New result ready: ' + s.current.label + '. "Show the new result" loads it.'); continue;
     }
     if (ended(j) || j.status === 'failed' || j.status === 'interrupted') live(t + ': ' + low(jobWords(j)) + (j.reason ? '. ' + j.reason : ''));
     else if (person(j) && j.url && !j.past_finish && (!was || !was.includes(j.url))) live(t + ': the ' + (j.kind === 'ocr' ? 'OCR Text Review page' : 'review page') + ' is ready');
@@ -1464,6 +1565,18 @@ function announce(s) {
     else if (j.status === 'running' && (!was || was.startsWith('queued'))) live(t + ': started');
   }
   primed = true;
+}
+
+// #227: the page header's facts ("AI Cost" among them) as the run goes on, in server.py app_header()'s markup: only a fact
+// that changed is replaced, so nothing else on the page moves and focus stays where it is
+function headFacts(s) {
+  const dl = document.querySelector('header.pp-run-hd dl.hd-facts'); if (!dl || !s.facts) return;
+  const t = document.createElement('dl');
+  t.innerHTML = s.facts.map(([k, v, n]) => '<div class="hd-f' + (k === 'Source PDF' ? ' hm-file' : '') + '"><dt>' + esc(k) + '</dt><dd>' + esc(v) +
+    (n ? '<span class="hd-n">' + esc(n) + '</span>' : '') + '</dd></div>').join('');
+  const was = [...dl.children], now = [...t.children];
+  if (was.length !== now.length) dl.replaceChildren(...now);
+  else was.forEach((x, i) => { if (x.outerHTML !== now[i].outerHTML) x.replaceWith(now[i]); });
 }
 
 // what the batch's side list says about this PDF is made of these: its release status and its jobs
@@ -1486,6 +1599,7 @@ async function poll(force) {
     else {
       if (failing) { failing = false; banner('pp-error', null); }
       const before = st; st = b;
+      headFacts(b);
       const focusWas = document.activeElement && document.activeElement.id;   // before a redraw replaces the job card
       if (ocrSeen === undefined) ocrSeen = b.ocr ? b.ocr.recorded : null;
       announce(b);
@@ -1493,7 +1607,7 @@ async function poll(force) {
       if (before && nowKey(before) !== nowKey(b) && window.Pdfrem.batchNow) window.Pdfrem.batchNow();   // the batch's side list says the same, at once
       const go = firstResult(b);                                 // asked before the redraw, which would remove a field in use
       if (force || JSON.stringify(before) !== JSON.stringify(b)) render();
-      if (go) { location.replace(location.pathname + '?landed=1'); return; }   // as "Show the Result" loads it
+      if (go) { location.replace(location.pathname + '?landed=1'); return; }   // as "Show the result" loads it
       landed(b, land && focusWas && !$(focusWas) && land.id === 'pp-cur' ? 'pp-cur' : focusWas);
       syncCards(b);
     }
@@ -1513,7 +1627,7 @@ function banner(id, text) {                                     // one banner pe
 
 // Whether the page loads the run's first result now, by itself (Patrick, 2026-12-22). Only from the page that waits for it
 // (WAITING: no report on screen), only once the result is complete (its job ended well, nothing running or waiting, no
-// lock), and never while something on the page is in use. Decided once: when something was in use then, "Show the Result" stays.
+// lock), and never while something on the page is in use. Decided once: when something was in use then, "Show the result" stays.
 function firstResult(s) {
   if (!WAITING || firstDone || s.mode !== 'finished' || !s.review_html || s.lock || s.live_review) return false;
   const js = s.jobs || [], last = js[js.length - 1];
@@ -1529,7 +1643,7 @@ function inUse() {
       : f.type === 'checkbox' || f.type === 'radio' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue);
 }
 
-// When a Spend's run stops for review (03 §14, Patrick 2026-11-05): focus moves to "Open the Review Page" only when focus is
+// When a Spend's run stops for review (03 §14, Patrick 2026-11-05): focus moves to "Open the review page" only when focus is
 // still where the panel put it after the Spend click (by its id: the card is redrawn while polling) and no key or pointer
 // has been pressed since; otherwise the page announces it and shows the button (docs/app-run-page.md: focus stays where it is).
 function landed(s, focusWas) {
@@ -1537,18 +1651,18 @@ function landed(s, focusWas) {
   if (s.mode === 'waiting' && s.waiting && !s.waiting.reviewed) {
     if (!$('pp-review')) return;                                  // its job is still finishing: the button comes with the next poll
     land.done = true;
-    const ready = (s.no_model ? 'The edited PDF is' : 'The AI\'s decisions are') + ' ready for your review: "Open the Review Page".';   // #203
+    const ready = (s.no_model ? 'The edited PDF is' : 'The AI\'s decisions are') + ' ready for your review: "Open the review page".';   // #203
     if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live(ready); }
     else live(ready);
-  } else if (s.mode === 'finished' && !running(s)) { land.done = true; live('The run has finished: "Show the Result" loads it.'); }
+  } else if (s.mode === 'finished' && !running(s)) { land.done = true; live('The run has finished: "Show the result" loads it.'); }
 }
 
 function followUp(s) {
   const lr = s.live_review;
   if (want === 'review' && lr && lr.url && !lr.past_finish) {
     want = null;
-    if (quiet && Date.now() - wantAt < 30000) { location.assign(lr.url); return; }   // right after the person's Review again
-    live('The review page is ready: "Open the Review Page".');
+    if (quiet && Date.now() - wantAt < 30000) { location.assign(lr.url + wantPart); return; }   // right after the person's Review again
+    live('The review page is ready: "Open the review page".');
   }
   if (want === 'result') {                                     // the page the person's Finish opened: focus its job's heading
     const j = (s.jobs || []).slice().reverse().find(x => x.kind === 'review' || x.kind === 'apply');
@@ -1557,7 +1671,7 @@ function followUp(s) {
     const list = (s.waiting || s).dropped;                       // the review page closed at once: said here, and shown on the page
     if (list && list.length && (s.waiting || s.applying || s.unapplied)) live(droppedWords(s, list));
   }
-  if (want === 'ocr') {                                        // Finish OCR Review: the job's heading once its page has closed
+  if (want === 'ocr') {                                        // Finish OCR review: the job's heading once its page has closed
     const j = (s.jobs || []).slice().reverse().find(x => x.kind === 'ocr');
     if (!j || j.status !== 'running') {
       want = null; history.replaceState(null, '', location.pathname);
@@ -1566,7 +1680,7 @@ function followUp(s) {
     }
   }
   if (!newResult && SHOWN && s.current && s.current.id !== SHOWN) {   // a new result with no job end seen here (a terminal apply)
-    newResult = true; live('New result ready: ' + s.current.label + '. "Show the New Result" loads it.');
+    newResult = true; live('New result ready: ' + s.current.label + '. "Show the new result" loads it.');
   }
 }
 

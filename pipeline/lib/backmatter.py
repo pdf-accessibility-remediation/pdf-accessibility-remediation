@@ -173,6 +173,10 @@ REF_IN = re.compile(r',\s*\d{1,4}\b')                # a page reference anywhere
 def index_signal(text):
     t = norm(text)
     return bool(PAGE_REF.search(t) or PAGE_IN.search(t) or SEE.search(t))
+# #227 (187c item 3): an index that names a text by a code before the page or line ("(C1) 345, (H2) 12.3"). The code holds a letter: a
+# year, a list's number or an issue number in brackets is no code. Asked only where an index's own entries are, never of a bibliography
+CODE_REF = re.compile(r'(?<!\w)\((?=[^)]*[A-Za-z])[A-Z0-9][0-9lI][a-z]?\)\s?\d{1,4}(?:\.\d{1,2})?(?=\s*(?:\*\s*)?(?:[,;.]|$))')
+def index_entry(text): return index_signal(text) or bool(CODE_REF.search(norm(text)))
 
 # ------------------------------------------------------------------ the thresholds (handoff/209-index-bib-and-211-ai-lang/01 §1.3)
 T1_MIN, T1_SIGNAL = 3, 0.25                      # tier 1: entries in a run, the share that look like their kind
@@ -280,6 +284,7 @@ _YR = r"(?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
 
 VOL_PAGES = re.compile(r'\d{1,4}\s?(?:\(\d{1,3}\)\s?)?:\s?\d{1,4}\s?[-–—]\s?\d{1,4}')   # a journal's volume and pages ("58: 1-35")
 BIB_RUN_END = 3                                  # tier 2 bibliography: this many entries in a row that don't read as citations end it
+BIB_AHEAD = 12                                   #   unless at least half of this many entries after them do (at least 6 to look at)
 ENTRY_AUTHOR = re.compile(
     rf"^(?:{_SUR}(?:,\s+(?:{_OK}[{_UC}]\.|{_OK}[{_UC}]{_NW}*(?!{_NW}*\s+[{_LC}]))|\s+(?:and|&)\s+{_PART}*{_CAP},)"
     rf"|{_CAP}(?:\s+{_CAP}){{0,2}}\s*{_CJK}(?:[\s·・]?{_CJK}){{1,7}}(?:\s*[.,，。]|\s*[\[(（]?\s*{_YR})"
@@ -343,6 +348,44 @@ def chapter_title(text, next_text=None):
     if t.count('(') != t.count(')') or t.count('[') != t.count(']') or not re.search(r'[\w"”’?!]$', t): return False
     return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
+_ORD = r'(?:\d{1,3}|[ivxlc]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
+CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))'
+                    r'|glossary\s*(?:$|[.:–—-]|of\s))', re.I)
+LABEL_ALONE = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}}))?|glossary)\s?\.$', re.I)
+def closes_list(text, before=None):
+    """A paragraph that is the title of what comes after a bibliography, whatever follows it (#227): a short "Chapter 3 …",
+    "Part II", "Appendix A …" or "Glossary …" that holds no citation. The next chapter may bring references of its own, so
+    the citations after such a title never belong to the list before it. "Appendix to the Journals …" is a citation's. A
+    closing period is a title's only after the label and its number alone ("CHAPTER III.", "Appendix A."), and never when the
+    paragraph before it stops in mid-sentence ("Journal of Rivers 12," then "Part 2.": the end of an entry)."""
+    t = norm(text)
+    if not CLOSER.match(t) or len(t) > SUBHEAD_MAX or CITE.search(t) or VOL_PAGES.search(t): return False
+    if not t.endswith('.'): return True
+    return bool(LABEL_ALONE.match(t)) and (before is None or bool(re.search(r'[.!?)\]"”’]$', norm(before))))
+
+SET_YEAR = re.compile(rf'(?:^|[.,;(\[]\s*|\d\s?[-–—]\s?|(?<!^){_CAP}\s?:\s*){_YR}[a-z]?(?=\s*(?:[-–—.,;:)\]]|$))')   # a year set as a citation sets
+                                                 #   it: between marks, after its place and a colon or in a range ("Honolulu, 1902.",
+                                                 #   "(Hilo: 1933)", "1933-1968"), never "In 1902 the …", "Chapter 1: 1902 was …" or a paragraph's own first word ("Note: 1902, …")
+def prose_paragraph(text):
+    """A full paragraph of running prose inside a bibliography (the note at the head of a part of it: #227), never an entry:
+    longer than a line or two (PIECE_MAX), it opens as a sentence does and holds a prose verb or an in-text citation, and
+    nothing of a citation's (CITE, VOL_PAGES, a SET_YEAR). A citation that goes on into an annotation keeps its place in
+    the list: it opens mid-sentence, or holds its place and year."""
+    t = norm(text)
+    if len(t) <= PIECE_MAX or cites_like(t) or not re.match(rf'^["“‘(\[]?{_OK}[{_UC}]', t): return False
+    if not (PROSE_CITE.search(t) or PROSE_VERB.search(t)): return False
+    return not (CITE.search(t) or VOL_PAGES.search(t) or SET_YEAR.search(PROSE_CITE.sub(' ', t)))
+
+NAMES_MIN = 3                                    # a list of names holds at least this many
+_NAME_WORD = re.compile(rf"^(?!(?:The|And|Of|In)$)(?:{_OK}[{_UC}]{_NW}*|[{_UC}]\.(?:-?[{_UC}]\.)*|(?:Jr|Sr|Dr|Mr|Mrs|Ms|Rev)\.|II|III|de|da|di|du|des|del|dos|van|von|der|den|la|le)$")
+def names_only(text):
+    """How many people a paragraph names when it holds nothing but names, surname first ("Adams, John K. Baker, Ruth"): no
+    figure, no closing period, no other word; else 0. An author's line above a dated work reads the same: plan() asks what
+    stands around it (_name_lists)."""
+    w = re.sub(r',', ', ', norm(text)).split()
+    k = [x.rstrip(',') for x in w]; n = sum(x.endswith(',') for x in w)
+    return n if n and len(w) <= 5 * n and w[-1][-1] != ',' and all(_NAME_WORD.match(x) for x in k) else 0
+
 def bib_like(text):
     """A citation by its words (bib_signal), or one that opens with an author and a comma and is citation-length (an archival
     source with no year: "Hawaii State Archives, Honolulu. Foreign Office files."); a body paragraph is neither."""
@@ -396,10 +439,45 @@ def _columns(cs):
     for g in cuts: bounds.append((lo, g)); lo = g
     return bounds + [(lo, float('inf'))]
 
-def read_lines(units, visual=None, found=None):
+SIDE_LINES = 3                                   # a part of a page set in two columns: at least this many lines side by side
+def _side_by_side(ls, units):
+    """The lines of one page column, those of a part set in two columns (under a full-width part, where the page has no gutter
+    of its own: #227) taken apart: {id(line): (left part, right part)}, each part a list of (u, k), with the group's top. Two
+    columns only when the content order says so: every left part comes before every right part. A line written left to right
+    before the next one is one line, whatever its gaps, and so is a year or a number standing apart (Sample T3's years)."""
+    def cut(l):                                  # the widest gap with words on both sides: (left's end, right's start, left, right)
+        cs = sorted(((float(units[u][k]['x0']), float(units[u][k].get('x1', float(units[u][k]['x0']) + 1)), (u, k)) for u, k in l['chars']))
+        best, end = None, cs[0][1]
+        for i in range(1, len(cs)):
+            if cs[i][0] - end >= GUTTER_MIN and (best is None or cs[i][0] - end > best[1] - best[0]): best = (end, cs[i][0], i)
+            end = max(end, cs[i][1])
+        if best is None: return None
+        a, b = [c[2] for c in cs[:best[2]]], [c[2] for c in cs[best[2]:]]
+        if any(sum(str(units[u][k].get('text') or '').isalpha() for u, k in s) < 3 for s in (a, b)): return None
+        return best[0], best[1], a, b
+    out, run = {}, []                            # run: [(line, left part, right part)]
+    def close():
+        while run and not run[-1][2]: run.pop()  # lines after the part, on its left only: the page's own again
+        if sum(bool(a and b) for _, a, b in run) >= SIDE_LINES and max(max(a) for _, a, _ in run if a) < min(min(b) for _, _, b in run if b):
+            for l, a, b in run: out[id(l)] = (a, b, run[0][0]['top'])
+        run.clear()
+    lo = hi = 0.0
+    for l in sorted(ls, key=lambda l: l['top']):
+        c = cut(l)
+        if c is None and run and l['x'] >= hi - 2: run.append((l, [], l['chars'])); continue    # one column longer than the other
+        if c is None and run and l['x1'] <= lo + 2: run.append((l, l['chars'], [])); continue
+        if c is None: close(); continue
+        if run and min(hi, c[1]) - max(lo, c[0]) < GUTTER_MIN: close()   # the gutter moved: another part
+        lo, hi = (max(lo, c[0]), min(hi, c[1])) if run else (c[0], c[1])
+        run.append((l, c[2], c[3]))
+    close()
+    return out
+
+def read_lines(units, visual=None, found=None, sides=False):
     """units: each unit's characters in content order (dicts with pg, x0, x1, top, bottom, text). Lines in reading order:
     [{'pg', 'col', 'x', 'top', 'bottom', 'chars': [(u, k)]}]; whitespace characters are left out of lines. visual: the pages
-    to read top to bottom (None: those whose content order goes back up the page); found: a set given the pages read so."""
+    to read top to bottom (None: those whose content order goes back up the page); found: a set given the pages read so.
+    sides: a part of a page set in two columns is read one column at a time (_side_by_side), its right column as 'col' + 0.5."""
     by_pg = {}
     for u, cs in enumerate(units):
         for k, c in enumerate(cs):
@@ -423,12 +501,19 @@ def read_lines(units, visual=None, found=None):
                           min(ln['bottom'], l['bottom']) - max(ln['top'], l['top']) >= 0.5 * min(h, l['bottom'] - l['top'])), None)
                 if q is None: continue
                 q['chars'] += ln['chars']; q['x1'] = max(q['x1'], ln['x1']); open_[col].remove(ln); lines.remove(ln)
+        for col, ls in open_.items() if sides else ():
+            two = _side_by_side(ls, units)
+            def side(s, c, t0):
+                def box(f, n): return f(float(units[u][k].get(n, float(units[u][k]['x0']) + 1)) for u, k in s)
+                return {'pg': pg, 'col': c, 'part': t0, 'x': box(min, 'x0'), 'x1': box(max, 'x1'), 'top': box(min, 'top'),
+                        'bottom': box(max, 'bottom'), 'chars': sorted(s)}
+            lines = [l for l in lines if id(l) not in two] + [side(s, c, t0) for a, b, t0 in two.values() for s, c in ((a, col), (b, col + 0.5)) if s]
     inv, prev, hi = set(), {}, {}                    # a page whose content order goes back up the page (an OCR layer written
     for l in sorted(lines, key=lambda l: min(l['chars'])):   # column by column: Sample T3's years, then their text, then
         a = prev.get((l['pg'], l['col']))            #   turnovers), or goes back to a column after a later one (the layer
         if a is not None and l['top'] < a['top'] - max(a['bottom'] - a['top'], l['bottom'] - l['top']): inv.add(l['pg'])
-        if l['col'] < hi.get(l['pg'], 0): inv.add(l['pg'])   # alternating between the columns a few lines at a time: Sample T19)
-        prev[(l['pg'], l['col'])] = l; hi[l['pg']] = max(hi.get(l['pg'], 0), l['col'])
+        if int(l['col']) < hi.get(l['pg'], 0): inv.add(l['pg'])   # alternating between the columns a few lines at a time: Sample T19)
+        prev[(l['pg'], l['col'])] = l; hi[l['pg']] = max(hi.get(l['pg'], 0), int(l['col']))
     if visual is not None: inv = set(visual)         # verify: the pages apply read so (the rebuilt tags change the order)
     if found is not None: found |= inv
     lines.sort(key=lambda l: min(l['chars']))       # reading order: the order of each line's first character in content order
@@ -438,7 +523,8 @@ def read_lines(units, visual=None, found=None):
         if l['pg'] not in inv: out.append(l); continue
         if l['pg'] in done: continue
         done.add(l['pg']); rows = []
-        for r in sorted((m for m in lines if m['pg'] == l['pg']), key=lambda m: (m['col'], m['top'], m['x'])):
+        for r in sorted((m for m in lines if m['pg'] == l['pg']),
+                        key=lambda m: (int(m['col']), m.get('part', m['top']), m['col'], m['top'], m['x'])):
             q = rows[-1] if rows and rows[-1]['col'] == r['col'] else None
             if q is not None and min(r['bottom'], q['bottom']) - max(r['top'], q['top']) >= 0.5 * min(r['bottom'] - r['top'], q['bottom'] - q['top']):
                 q['x'] = min(q['x'], r['x']); q['top'] = min(q['top'], r['top']); q['bottom'] = max(q['bottom'], r['bottom'])
@@ -522,12 +608,39 @@ def edge_heads(lines, txt):
                 out.add(i)                           # alone at its height, or beside the running head's words
     return out
 
+PUBLISHER = re.compile(r'\b(?:Press|Journal|Publish\w*|Books)\b|\b(?:vol|no|pp)\.', re.I)
+def _author_runs_on(text):
+    """An author-date list's margin line (its works stand a step in) that isn't the whole of its author, told only when the
+    next line stands on the margin too, so no work follows it: names with no year, page range, publisher or "See …" ("Hale,
+    John, Ruth Moreno, K." over "Baker, and T. Ford"). A closing period says nothing: initials end in one."""
+    return not (YEAR.search(text) or VOL_PAGES.search(text) or SEE.search(text) or PUBLISHER.search(text)) and bool(re.search(r'[^\W\d_]{2}', text))
+
+NOTE_MARK = re.compile(r'^[*†‡•]')               # a note's mark; "•" is how OCR reads some asterisks
+NOTE_SPACE = 1.5                                 # the note stands this many of its own line steps or more under the list
+def column_notes(lines, txt, lv, edge):
+    """A note under a column of a hanging-indent bibliography ("* An asterisk marks …"), told by its shape: its first line is
+    indented and its others stand on the margin, the other way round from an entry (#227). {first line: [its lines]}, for a note of
+    two lines or more that ends its column, below more space than its own lines have. An entry led by the same mark starts on the
+    margin; a turnover led by one stands close under its line or ends its entry's sentence; and a line below that opens as an entry,
+    or a publisher's or journal's words in it (CITE: a turnover over a work listed by title), makes it no note."""
+    out, by_col = {}, {}
+    for i, l in enumerate(lines):
+        if i not in edge: by_col.setdefault((l['pg'], l['col']), []).append(i)
+    for ii in by_col.values():
+        a = next((k for k in range(len(ii) - 1, 0, -1) if lv[ii[k]] != 0), None)   # the column's last line off the margin
+        if a is None or a == len(ii) - 1 or not lv[ii[a]] or not NOTE_MARK.match(txt[ii[a]]) or txt[ii[a]].endswith('.'): continue
+        above, first, last = (lines[ii[k]]['top'] for k in (a - 1, a, -1))
+        if first - above < NOTE_SPACE * (last - first) / (len(ii) - 1 - a): continue
+        if not any(opens_entry(txt[i]) for i in ii[a + 1:]) and not CITE.search(' '.join(txt[i] for i in ii[a:])): out[ii[a]] = ii[a:]
+    return out
+
 def read_entries(kind, units, text_of, author_heads=False, visual=None):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
     subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
     ends on a page reference is a subentry, else a turnover). A short line with no closing period that is no citation,
-    standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry.
+    standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry. So is a note under
+    a bibliography's column (column_notes), all its lines together.
     text_of(chars) gives a line's text. Returns {'entries': [{'kind': 'entry' | 'head', 'lines': n, 'parts': [(u, first,
     last)]}], 'fit': share of lines on the margin or an indent step, 'tangled': [entry indexes whose characters a unit
     holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry.
@@ -536,7 +649,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     and each work (its year's line and the lines under it) is an entry. visual: as read_lines(); the pages read top to
     bottom are returned as 'visual_pages' when there are any."""
     vis = set()
-    lines = read_lines(units, visual, vis)
+    lines = read_lines(units, visual, vis, sides=kind == 'bib')
     if not lines: return {'entries': [], 'fit': 0.0, 'tangled': [], 'lines': 0}
     txt = [norm(text_of(line_chars(l, units))) for l in lines]
     auth = set()
@@ -567,15 +680,25 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         rep |= {i for i in rest if i and lv[i] and DASH_LOST.match(txt[i])}   # a hanging indent with the repeated author's works
                                                  #   a step further in, their dash drawn or not read (Sample T32, T33): each starts
     edge = edge_heads(lines, txt)
+    more = set()                                     # author-date: a margin line the author above it runs on into (#227)
+    if ad:
+        for a, b in zip(rest, rest[1:]):
+            if lv[a] == 0 == lv[b] and a not in edge and b not in edge and not running_head(txt[a]) and _author_runs_on(txt[a]): more.add(b)
+    notes = column_notes(lines, txt, lv, edge) if kind == 'bib' and not ad and not numbered else {}
+    noted = {i for ii in notes.values() for i in ii}
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
+        if i in more or i + 1 in more: return False
         if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or bib_like(t) or index_signal(t): return False
         if numbered and NUM_LEAD.match(t): return False   # "(4) A. Benvenuti, et al., Phys. Rev. 34;": a numbered entry
         nxt_new = i + 1 >= len(lines) or lv[i + 1] == 0
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
+        if i in noted:                               # an entry carried over the page goes on past it, as past a running head
+            if i in notes: ent.append({'kind': 'head', 'lines': notes[i]})
+            continue
         if i in edge or running_head(txt[i]) and not (i in auth or is_sub(i)):   # a running head the auto-tagger put in a paragraph
             ent.append({'kind': 'head', 'lines': [i]}); continue   # (Sample T14, p.214): a paragraph of its own, never wrapped; an
             #   entry carried over the page goes on past it (Sample T11: apply leaves a running head's own paragraph out, verify reads it)
@@ -584,8 +707,10 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         new = i in rep or lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
         #   ^ after the last numbered entry, a line after a full stop that reads as a note (not a citation) starts its own
-        if kind == 'index' and lv[i] == 1:
-            new = nsteps >= 2 or bool(PAGE_REF.search(txt[i - 1]) if i else True)
+        if i in more: new = False
+        if kind == 'index' and lv[i] == 1:           # the line above it, past a running head or page number between them (#227:
+            up = next((txt[x] for x in range(i - 1, -1, -1) if x not in edge), None)   #   an index entry's list goes on over a page)
+            new = nsteps >= 2 or up is None or bool(PAGE_REF.search(up))
         if new or cur is None:
             cur = {'kind': 'entry', 'lines': [i]}; ent.append(cur)
         else: cur['lines'].append(i)
@@ -647,6 +772,26 @@ def wrappable(text):
     entry the auto-tagger cut off, is left as it is)."""
     t = norm(text)
     return len(t) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
+
+def _bare_work(text):
+    """A work named by its title alone, as a rebuilt entry above a bibliography's first citation (#227): it closes with a
+    period and holds no prose verb or in-text citation, unlike a note to the reader or a subheading."""
+    t = norm(text)
+    return t.endswith('.') and wrappable(t) and not (PROSE_VERB.search(t) or PROSE_CITE.search(t) or bio_like(t))
+
+def _name_lists(ix, blocks, tx):
+    """The paragraphs of a bibliography that list people, not works ("Interviews and Conversations", #227): a stretch from one
+    heading or subheading to the next where every paragraph holds only names, NAMES_MIN of them or more in all."""
+    out, run, n, prev = {}, [], 0, ''
+    for m in [*ix, None]:
+        t = '' if m is None else tx(m)
+        edge = m is None or blocks[m]['kind'] == 'head' or not names_only(t) and bib_subhead(t, '.')
+        if not edge:
+            if run is not None: k = names_only(t); run, n = (run + [m], n + k) if k else (None, 0)
+            continue
+        if run and n >= NAMES_MIN: out.update({x: 'names' for x in run})
+        run, n = [], 0
+    return out
 
 def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out.
@@ -736,7 +881,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         if head is not None: members = [head] + members
         es = entries_of(members)
         if len(run) < T1_MIN: refuse('index', 1, head, blocks[run[0]]['page'], 'too_few_entries', len(es)); continue
-        if sum(index_signal(tx(k)) for k in es) / len(es) < T1_SIGNAL: refuse('index', 1, head, blocks[run[0]]['page'], 'low_signal', len(es)); continue
+        if sum(index_entry(tx(k)) for k in es) / len(es) < T1_SIGNAL: refuse('index', 1, head, blocks[run[0]]['page'], 'low_signal', len(es)); continue
         used.update(members)
         out['sections'].append({'kind': 'index', 'tier': 1, 'heading': tx(head) if head is not None else None, 'head': head, 'members': members,
                                 'pages': pages(members), 'entries': len(es)})
@@ -757,14 +902,14 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             if heading_kind(tx(m)): rep = repeated_head(tx(m), tx(h), pm, hp); break
         if rep is None:                            # no heading of a kind by the end of the next page: a left-out running head?
             rep = any(p and pj <= p <= pj + 1 and repeated_head(running_heading(t) or '', tx(h), p, hp) for p, t in running or ())
-        return bool(rep) and bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+        return bool(rep) and bool(es_) and sum(bool(index_entry(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
     def refs_follow(j):
         """Review 08 R2: do the entries after block j hold page references, as an index's do? The rest of j's page, or,
         when j ends its page, the first 5 entries of the next one."""
         pj = blocks[j].get('page')
         es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and blocks[m].get('page') == pj]
         if not es_: es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and pj and blocks[m].get('page') == pj + 1][:5]
-        return bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+        return bool(es_) and sum(bool(index_entry(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
     def last_entry_page(h, j):
         return next((blocks[m].get('page') for m in range(j - 1, h, -1) if blocks[m]['kind'] == 'entry'), blocks[h].get('page'))
     top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
@@ -796,31 +941,38 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                     #   Pacific" ended a chapter's References)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
-                    if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
+                    if nx is not None and (index_entry(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
                 if k == 'index' and c.get('page') == b.get('page') and not any(blocks[x]['kind'] == 'entry' for x in range(h + 1, j)):
                     nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:5]   # a heading between the
-                    if nx and sum(bool(index_signal(tx(x)) or REF_IN.search(tx(x))) for x in nx) >= INDEX_ON * len(nx):   #   index's
+                    if nx and sum(bool(index_entry(tx(x)) or REF_IN.search(tx(x))) for x in nx) >= INDEX_ON * len(nx):   #   index's
                         j += 1; continue    #   heading and its first entry, entries below: a credit line or subtitle ("PREPARED
                                             #   BY …" tagged H2 under an "Index" set as a paragraph, Sample U71)
                 if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl):
                     if k == 'index' and index_goes_on(j, h): j += 1; continue    # an entry tagged as a heading ("Tree", Sample T7)
                     break
             j += 1
+        apart = {}                                 # paragraphs of a bibliography that are no entries: {block: 'prose' | 'names'}
         if k == 'bib':                             # R3: a bibliography ends before 3 entries in a row that don't read as citations
-            seen, run0, cnt = False, None, 0       #   (the next chapter's title and body, when its title isn't tagged a heading)
+            seen, run0, cnt, full = False, None, 0, 0   #   (the next chapter's title and body, when its title isn't tagged a heading)
             ents_ = [m for m in range(h + 1, j) if blocks[m]['kind'] == 'entry']
+            cite_ = [bool(cites_like(tx(m)) or blocks[m].get('rebuilt')) for m in ents_]
             for q, m in enumerate(ents_):
-                t_ = norm(tx(m))
-                if seen and chapter_title(t_, tx(ents_[q + 1]) if q + 1 < len(ents_) else None):
+                t_ = norm(tx(m)); ahead = cite_[q + 1:q + 1 + BIB_AHEAD]
+                goes_on = 2 * len(ahead) >= BIB_AHEAD and 2 * sum(ahead) >= len(ahead)   # #227: the list goes on past a subheading, a
+                #   note or a few authors' lines set apart from their works, when at least half of the next 12 entries cite
+                if seen and (closes_list(t_, tx(ents_[q - 1])) or not goes_on and chapter_title(t_, tx(ents_[q + 1]) if q + 1 < len(ents_) else None)):
                     j = m if run0 is None else run0; break      # the next chapter's title, set as a paragraph (review 10 F1)
-                if cites_like(t_) or blocks[m].get('rebuilt'):  # opens as an entry, or a short piece of one (a work's year
-                    seen, run0, cnt = True, None, 0; continue   #   alone, its "22:249-270": Sample T3); rebuilt from the lines
+                if cite_[q]:                                    # opens as an entry, or a short piece of one (a work's year
+                    seen, run0, cnt, full = True, None, 0, 0; continue   #   alone, its "22:249-270": Sample T3); rebuilt from the lines
                 if not seen: continue
                 if run0 is None: run0 = m
-                cnt += 1
-                if cnt >= BIB_RUN_END: j = run0; break
+                cnt += 1; full += prose_paragraph(t_)
+                if full >= BIB_RUN_END or cnt >= BIB_RUN_END and not goes_on: j = run0; break   # 3 full paragraphs: a chapter's body,
         while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's
-        members = [h] + list(range(h + 1, j)); es = entries_of(members)
+        members = [h] + list(range(h + 1, j)); es = entries_of(members)                       #   whatever comes after it
+        if k == 'bib':
+            apart = {**{m: 'prose' for m in es if not blocks[m].get('rebuilt') and prose_paragraph(tx(m))}, **_name_lists(members[1:], blocks, tx)}
+            es = [m for m in es if m not in apart]
         if any(m in used for m in members): continue                        # tier 1 already read this part of the book
         read.update(m for m in members[1:] if blocks[m]['kind'] == 'head')  # its running heads never start a section of their own,
                                                                             #   refused or not (a fragment of a refused index)
@@ -853,24 +1005,28 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             fi = es.index(first)                     # the rebuild also reads the paragraphs just before the first citation when
             while fi and not norm(tx(es[fi - 1])).endswith(('.', ')')): fi -= 1   #   they end mid-sentence (Sample T1, p.571:
             r_first = es[fi]                         #   "Aharonov and Bohm 59--Y. Aharonov and D. Bohm," then its turnover)
+            q = es.index(first)                      # #227: the works read from the lines above it, no words of a citation in them
+            while q and blocks[es[q - 1]].get('read') and _bare_work(tx(es[q - 1])): q -= 1   #   ("Atlas of the Islands."), are entries too
+            first = es[q]
             ln = lined([e for k_, e in enumerate(es) if e >= first and not blocks[e].get('nowrap')
                         and not (k_ and bib_subhead(tx(e), tx(es[k_ - 1])))], 2, h, page, short_ok)
             if ln is None:
                 used.update(members)
                 if len(out['refused']) > nref and out['refused'][-1]['why'] == 'entries_not_aligned':
                     out['rebuild'].append({'kind': 'bib', 'refused': out['refused'][-1], 'head': h, 'members': members,
-                                           'entries': [e for e in es if e >= r_first]})
+                                           'entries': [e for e in es if e >= r_first], **({'apart': apart} if apart else {})})
                 continue
             es2, good, arec = ln
             wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
-                                    'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {})})
+                                    'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {}),
+                                    **({'apart': apart} if apart else {})})
         else:
             cand = {'kind': 'index', 'refused': None, 'head': h, 'members': members, 'entries': es}
             if es: out['rebuild'].append(cand)                # paragraphs holding many entries (an auto-tagger's): read again
             if len(es) < IDX_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); cand['refused'] = out['refused'][-1]; continue
-            if sum(index_signal(tx(e)) for e in es) / len(es) < IDX_SIGNAL:
+            if sum(index_entry(tx(e)) for e in es) / len(es) < IDX_SIGNAL:
                 refuse(k, 2, h, page, 'low_signal', len(es)); cand['refused'] = out['refused'][-1]; continue
             if sum(len(tx(e)) for e in es) / len(es) > IDX_MEAN: refuse(k, 2, h, page, 'prose_length', len(es)); cand['refused'] = out['refused'][-1]; continue
             used.update(members)

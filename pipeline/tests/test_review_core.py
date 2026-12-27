@@ -4,7 +4,10 @@
 
 The expected results follow docs/review-page.md ("What the page shows": group 5) and docs/review-reading-order.md (the reading-order list).
 """
+import json, subprocess
+import pytest
 from review import core
+from lib import readorder
 
 def digest():
     return {'source': {'pages': 240}, 'figures': [{'obj': '9 0', 'page': 1, 'image': 'figures/9_0.png'}],
@@ -146,6 +149,15 @@ def test_findings_change_nothing_in_the_work_order():
         wo = core.apply_decisions(RULES, list(its.values()), {i: {'status': st, 'note': 'fix by hand'} for i in its if i.startswith('reading_order:')})
         assert wo == RULES
 
+def test_pages_read_across_their_columns_share_one_card():
+    """#227: one card for all of them, the pages in order, and no decision changes the work order."""
+    def cards(**ft): return core.build_items(RULES, {'source': {'pages': 60}}, [], core.reading_order({}, {'reading_order': [], **ft}, RULES))
+    its = cards(read_across=[{'page': 9, 'blocks': 3}, {'page': 4, 'blocks': 2}]); c, = [it for it in its if it['key'] == 'reading_order']
+    assert c['id'] == 'reading_order:across' and c['priority'] == 5 and c['ai'] == {'finding': 'across', 'count': 2, 'pages': [4, 9]}
+    assert c['context']['show_pages'] == [4, 9]
+    for st in ('seen', 'rejected'): assert core.apply_decisions(RULES, its, {c['id']: {'status': st, 'note': 'fix by hand'}}) == RULES
+    for ft in ({'read_across': []}, {}): assert not [it for it in cards(**ft) if it['key'] == 'reading_order']   # none found; a run made before this check
+
 def test_without_the_reading_order_there_are_no_finding_cards():
     assert not any(i.startswith('reading_order:') for i in items())
 
@@ -202,6 +214,47 @@ def test_a_move_can_be_added_for_a_section_out_of_place_when_the_ai_made_none():
     assert 'move_section' not in core.addable({'move_section': three}, {'source': {'pages': 70}}, ro)   # already 3
     assert 'move_section' not in core.addable({}, {'source': {'pages': 70}})              # no reading order given
 
+def skips_case(wo=None):
+    """#227: 'back' holds PDF 40-45 and, after a gap, 60-80 (the index). 'notes' (46-59) are read after it. 'head' is a running
+    head on PDF 46, a section of its own."""
+    def e(id_, *rs, **kw): return dict(entry(id_, rs[0][0], rs[-1][1], 'part', 2, False, 'part', kw.pop('firsts', [rs[0][0]])), ranges=[list(r) for r in rs], **kw)
+    es = [dict(entry('part', 1, 80, firsts=[1, 40, 46, 46]), ranges=[[1, 80]]), e('body', (1, 39)), e('back', (40, 45), (60, 80), firsts=[40, 60]),
+          e('notes', (46, 59)), e('head', (46, 46), runs=['Notes'])]
+    return es, core.reading_order({}, {'reading_order': es}, wo or {})
+
+HEADS = {'artifacts': {'text_rules': [{'label': 'running head', 'pages': [1, 80], 'regex': 'Notes'}]}}
+
+def test_a_section_read_after_the_one_that_skips_its_pages_gets_a_card_and_a_move_back():
+    es, ro = skips_case(HEADS)
+    assert ro['removed'] == [4] and 'cleared_by' not in ro['flagged'][0]            # hiding the running heads doesn't settle it
+    assert [(es[x['i']]['id'], x['prev'], x['next'], x.get('after')) for x in ro['flagged']] == [('notes', 45, 60, 80)]
+    c = {it['id']: it for it in core.build_items(HEADS, {'source': {'pages': 80}}, es, ro)}['reading_order:away:notes']
+    assert c['ai'] == {'finding': 'away', 'entry': 'notes', 'pages': [46, 59], 'prev': 45, 'next': 60, 'after': 80} and c['context']['show_pages'] == [45, 46, 80]
+    (t,) = core.addable(HEADS, {'source': {'pages': 80}}, ro)['move_section']        # never the running head
+    assert t['target'] == 'notes' and t['default'] == {'pages': [46, 59], 'before_page': 60}      # where the skipped pages end, not PDF 46
+    assert (t['context']['host_pages'], t['context']['flags_before'], t['context']['flags_after']) == ([40, 80], 1, 0)
+
+def test_a_running_head_no_rule_hides_is_found_and_never_moved():
+    """Two sections lie in PDF 46-59, so the executor would refuse a move: the finding keeps its card, and no move is offered."""
+    es, ro = skips_case()
+    assert [es[x['i']]['id'] for x in ro['flagged']] == ['notes'] and 'move_section' not in core.addable({}, {'source': {'pages': 80}}, ro)
+
+def test_the_section_a_move_joins_holds_its_pages_in_the_next_preview():
+    """Moved into back, the notes fill the pages back skips, and those the part around both of them skips."""
+    es, _ = skips_case(); es = es[:4]; es[0]['ranges'] = [[1, 45], [60, 80]]
+    _, after = core._preview(es, 46, 59, 60)
+    got = {e['id']: e['ranges'] for e in after}
+    assert got['back'] == [[40, 80]] and got['part'] == [[1, 80]] and got['body'] == [[1, 39]] and got['notes'] == [[46, 59]]
+
+def test_the_page_says_where_a_section_is_read_in_the_reports_words():
+    from test_dates import js_runner, src
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    rows = [{'prev': 45, 'next': 60, 'after': 80}, {'prev': 3, 'next': 9}, {'prev': 3, 'next': None}, {'prev': None, 'next': 9}]
+    line, = [x for x in src('review/page.html').splitlines() if x.startswith('const roWhere = ')]
+    out = subprocess.run(js_runner() + [f'{line}\n(typeof print === "function" ? print : console.log)(JSON.stringify({json.dumps(rows)}.map(roWhere)));'],
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    assert json.loads(out) == ['it is ' + readorder.where(x) for x in rows]
+
 def test_an_added_move_is_written_and_a_second_one_refused():
     es, ro = away_case()
     adds = core.addable({}, {'source': {'pages': 70}}, ro)
@@ -240,7 +293,7 @@ def test_figure_moves_from_the_trial_run_get_one_card():
     assert card({'figure_moves': []}) is None                                                     # no moves: no card
     assert card(None) is None                                                                     # no trial run (an older run)
     c = card({'figure_moves': None, 'why': 'skipped: REVIEW_DRYRUN=off'})
-    assert c['label'] == 'Figure moves not worked out' and c['context']['not_worked_out'].startswith('skipped')
+    assert c['label'] == 'Figures and Tables Moved (not worked out)' and c['context']['not_worked_out'].startswith('skipped')
 
 def test_no_move_is_offered_where_the_executor_would_refuse_it():
     """A top-level section (a cover): no section around it to move it within."""
@@ -312,9 +365,9 @@ def test_removed_siblings_are_left_out_of_the_preview_lists():
 
 def test_the_move_card_carries_the_trial_run():
     es, wo = stray_case()
-    ro = dict(core.reading_order({}, {'reading_order': es}, wo), dryrun={'figure_moves': [], 'section_move': {'refused': '1 candidate sections, host found: False'}})
+    ro = dict(core.reading_order({}, {'reading_order': es}, wo), dryrun={'figure_moves': [], 'section_move': {'refused': 'the place to move this section to was not found'}})
     c = {it['id']: it for it in core.build_items(wo, {'source': {'pages': 257}}, es, ro)}['move_section']['context']
-    assert c['trial'] == {'refused': '1 candidate sections, host found: False'}
+    assert c['trial'] == {'refused': 'the place to move this section to was not found'}
 
 # ------------------------------------------------------------------ several moves; the figures card decides fix_figure_order
 def two_away():
@@ -366,6 +419,46 @@ def test_when_the_ai_turned_it_off_rejecting_turns_it_on():
     assert f['context']['ai_off']
     assert core.apply_decisions({'fix_figure_order': False}, list(its.values()), {f['id']: {'status': 'rejected'}}) == {}
     assert core.apply_decisions({'fix_figure_order': False}, list(its.values()), {f['id']: {'status': 'approved'}}) == {'fix_figure_order': False}
+
+def moved_card(n=8, wo=None):
+    """The figures card with n moves, each with its tag, as a trial run writes them since every figure has a row."""
+    es, ro = away_case(); wo = {} if wo is None else wo
+    ms = [{'page': 10 + i, 'label': None, 'was_after_page': 99, 'now_after_page': 10 + i, 'obj': f'{200 + i} 0', 'name': f'Figure {i + 1}', 'after': 'One.', 'before': 'Two.', 'under': None} for i in range(n)]
+    its = core.build_items(wo, {'source': {'pages': 120}}, es, dict(ro, dryrun={'figure_moves': ms[1:] + ms[:1]}))
+    return its, next(i for i in its if i['id'] == 'reading_order:figures')
+
+def test_every_moved_figure_is_on_the_card():
+    _, f = moved_card(78)
+    assert f['label'] == 'Figures and Tables Moved' and len(f['context']['moves']) == f['context']['count_moves'] == 78 and not f['images']
+    assert [m['obj'] for m in f['context']['moves']] == [f'{200 + i} 0' for i in range(78)]                   # by page: a note, moved last, stands beside its figure
+
+def test_a_person_leaves_one_figure_where_it_is():
+    """#227: the order keeps the figures that stay, each with the name of who left it; the others move. The record lists one row for each."""
+    its, f = moved_card(); d = {'status': 'approved', 'stay': ['202 0'], 'by': 'Kim', 'note': 'a plate'}
+    got = core.apply_decisions({}, its, {f['id']: d}, 'Lee')
+    assert got == {'figures_stay': [{'obj': '202 0', 'page': 12, 'name': 'Figure 3', 'by': 'Kim'}]}
+    assert core.diff({}, got) == [{'where': 'figures_stay', 'change': 'added', 'person': {'page': 12, 'name': 'Figure 3'}}]
+    assert core.apply_decisions({}, its, {f['id']: {'status': 'approved', 'stay': ['202 0']}}, 'Lee')['figures_stay'][0]['by'] == 'Lee'
+    held = core.apply_decisions({}, its, {f['id']: d}, 'Lee', {f['id']: {'by': 'Pat', 'session': 2}})      # an earlier session's choice keeps its name
+    assert [held['figures_stay'][0][k] for k in ('by', 'session')] == ['Pat', 2]
+    assert core.apply_decisions({}, its, {f['id']: {'status': 'approved', 'stay': []}}) == {} and core.apply_decisions({}, its, {f['id']: {'stay': ['202 0']}}) == {}
+
+def test_all_figures_left_turn_the_step_off_and_name_the_person():
+    its, f = moved_card(2); every = ['200 0', '201 0']
+    for st in ('approved', 'rejected'):
+        got = core.apply_decisions({}, its, {f['id']: {'status': st, 'stay': every, 'by': 'Kim'}})
+        assert got['fix_figure_order'] is False and [x['by'] for x in got['figures_stay']] == ['Kim', 'Kim']
+        assert [r['where'] for r in core.diff({}, got)] == ['fix_figure_order']
+
+def test_ticks_move_figures_in_a_book_where_the_ai_turned_the_step_off():
+    off = {'fix_figure_order': False}; its, f = moved_card(3, off)
+    def go(st, stay): return core.apply_decisions(dict(off), its, {f['id']: {'status': st, 'stay': stay, 'by': 'Kim'}})
+    got = go('approved', ['200 0', '202 0']); assert 'fix_figure_order' not in got and [x['page'] for x in got['figures_stay']] == [10, 12]
+    assert go('approved', []) == {} and go('rejected', ['200 0', '201 0', '202 0'])['fix_figure_order'] is False
+
+def test_a_different_set_of_figures_is_another_choice():
+    a = {'status': 'approved', 'stay': ['200 0'], 'by': 'Kim'}
+    assert core.same_choice(a, dict(a)) and not core.same_choice(a, dict(a, stay=[]), note=False)
 
 def test_without_a_figures_card_the_key_card_stays():
     es, ro = away_case()
@@ -419,8 +512,9 @@ def test_header_columns_the_executor_refuses_are_a_gap():
     assert g['header_cols_refused']['what'].startswith('2 tables') and 'PDF 9, PDF 10' in g['header_cols_refused']['what']
     assert 'header_cols_refused' not in gap_ids({'tables': [{'obj': 't1', 'header_rows': 1, 'header_cols': 1}]}, dg)
 
-def test_two_skips_in_a_row_link_their_shared_heading_once():
-    """Review 07 L1: H2 → H4 then H4 → H6 share the H4; its link is listed once, so the page never nests one link in another."""
+def test_two_skips_in_a_row_each_have_both_of_their_headings():
+    """H2 → H4 then H4 → H6 share the H4: each skip is one place with its two headings (#227). The words name them in the same order, so the
+    page finds each past the last one and never puts one link in another (review 07 L1)."""
     dg = gap_digest(styles=[{'style': 'H1', 'maps_to': 'H1'}],
                     headings=[{'obj': 'a', 'style': 'H1', 'level': 'H1', 'page': 1, 'text': 'Title'},
                               {'obj': 'b', 'style': 'H2', 'level': 'H2', 'page': 2, 'text': 'Part'},
@@ -428,5 +522,7 @@ def test_two_skips_in_a_row_link_their_shared_heading_once():
                               {'obj': 'e', 'style': 'H6', 'level': 'H6', 'page': 4, 'text': 'Deeper'}])
     g = gap_ids({'retype': [{'obj': 'b', 'type': 'H2'}, {'obj': 'c', 'type': 'H4'}, {'obj': 'e', 'type': 'H6'}]}, dg)['heading_skips']
     assert g['what'].startswith('2 heading levels skipped') and g['what'].count('H4 "Deep" (PDF 3)') == 2
-    cards = [l['card'] for l in g['links']]
-    assert cards == ['retype:b', 'retype:c', 'retype:e']
+    assert [(l['key'], l['card'], l['level']) for l in g['links']] == [('c', 'retype:b', 2), ('c', 'retype:c', 4), ('e', 'retype:c', 4), ('e', 'retype:e', 6)]
+    assert [l.get('mid') for l in g['links']] == [None, 'then, with no H3 between them:', None, 'then, with no H5 between them:']
+    at = 0
+    for l in g['links']: at = g['what'].index(l['text'], at) + len(l['text'])

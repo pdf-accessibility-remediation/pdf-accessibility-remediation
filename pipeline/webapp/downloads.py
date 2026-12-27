@@ -2,7 +2,7 @@
 any version, offered at any time, ready or not, each named by its state (lib/release.py download_names).
 
     versions(R, rec)          [{id, label, session, dir, pdf, sha, state, marked}] newest first: the current version, then
-                              each earlier result whose PDF still exists (one whose PDF "Clean Up Space" removed,
+                              each earlier result whose PDF still exists (one whose PDF "Clean up space" removed,
                               review/prune.py, is not listed)
     prepare(R, run, v, what)  the download, opened in one moment under the record lock: {name, ctype, members | fh}
     stream_zip(out, d)        the record ZIP, written to the response as it is built (never kept on disk)
@@ -21,7 +21,7 @@ digests, crops, reviews/, _intake/, release/drafts.json, dot-files or working fi
 review.html keeps only the links that work inside the ZIP (zip_page()).
 """
 import os, re, io, html, hashlib, zipfile, datetime, unicodedata
-from lib import release as REL, dates as D, runlock
+from lib import release as REL, dates as D, runlock, glance as G
 from review import sessions as S, manual as M
 from . import config, manualpage as MP
 
@@ -176,7 +176,8 @@ def prepare(R, run, v, what, wait=runlock.REQUEST_WAIT):
                         'shipments': [s for s in rel.get('shipped') or [] if REL.sha_of(s) == ver['sha']],
                         'pdf_name': out, 'book': book, 'cur_label': cur_label,
                         'applied': MP.version(R, rec)['when'] if ver['id'] == 'current' else _applied(R, ver['id'], vrec),
-                        'about': about if ver.get('shipment') else vrec}
+                        'about': about if ver.get('shipment') else vrec,
+                        'without': G.corrections_waiting(S.load(os.path.join(R, '_intake', 'intake.json')), rec) if ver['id'] == 'current' else ([], [])}
             except BaseException:
                 for _, fh, _ in members: fh.close()
                 raise
@@ -184,7 +185,8 @@ def prepare(R, run, v, what, wait=runlock.REQUEST_WAIT):
 
 def _applied(R, vid, vrec):
     """An earlier version's "applied on …" for its read-me: its session's applied time, else its record's."""
-    when = (S.session(R, vid) or {}).get('applied') or vrec.get('written')
+    try: when = (S.session(R, vid) or {}).get('applied') or vrec.get('written')
+    except S.Damaged: when = vrec.get('written')                # its session's record can't be read: the record's own time
     return f'applied on {D.when(when)}' if when else None
 
 _HEAD_LINK = ' · <a href="review.md">review.md</a> (the record, as text)'      # report_html's header: review.md is not in the ZIP
@@ -292,6 +294,8 @@ def shown(name):
     from . import books as BK
     return BK.shown_file(name)
 
+def _pages(ns): return ('PDF page ' if len(ns) == 1 else 'PDF pages ') + ', '.join(map(str, ns))
+
 def _readme(d, sha):
     """READ-ME.txt in plain words for library staff (Patrick, 2026-11-01): the source PDF's name, the version, its status,
     its shipments (21 §B: "Shipment 1, shipped on … by …", "Withdrawn on … by …: …"), the run details
@@ -309,9 +313,12 @@ def _readme(d, sha):
     ships = [ver['entry']] if ver.get('shipment') else d.get('shipments') or []
     n = sum(1 for s in REL.SECTIONS for c in d['rel']['checks'].get(s) or [] if REL.sha_of(c) == sha)
     files = [f'{d["pdf_name"]}: the remediated PDF of this version.'] + [FILE_WORDS[m[0]] for m in d['members'][1:]] + [FILE_WORDS['READ-ME.txt']]
+    waiting, left_out = d.get('without') or ([], [])              # #224: the PDF in this ZIP doesn't have these corrections
+    fixes = [f'Not in this PDF: corrections of the OCR text on {_pages(waiting)}, saved after it was made. Finish a review of this book to add them.'] if waiting else []
+    fixes += [f'Not in this PDF: corrections of the OCR text on {_pages(left_out)} that could not be attached. The review page says why.'] if left_out else []
     about = d.get('about') or {}
     src = (about.get('document') or {}).get('file')
-    return '\n'.join([d['book'], f'Source PDF: {shown(src) if src else "not recorded"}', '', vline, status] + [x for s in ships for x in REL.shipment_lines(s)]
+    return '\n'.join([d['book'], f'Source PDF: {shown(src) if src else "not recorded"}', '', vline, status] + fixes + [x for s in ships for x in REL.shipment_lines(s)]
                       + [f'Accessibility evaluation results recorded on this file: {n}' + (' (in review.html)' if n else ''), '']
                       + about_lines(about) + ['', 'This folder holds:'] + ['- ' + x for x in files]
                       + ['', 'Automated checks are evidence, not legal sign-off.',

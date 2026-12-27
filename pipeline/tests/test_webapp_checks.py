@@ -83,7 +83,7 @@ def test_the_page_is_served_with_the_csp_and_names_only_the_source_pdf(mapp):
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
     assert W.SKIP + '<header class="top pp-head pp-hd pp-run-hd hdr-bl">' in page        # the run page's header, with no bar or gap above it
     nav = page[page.index('<nav class="pp-appbar" aria-label="App">'):]; nav = nav[:nav.index('</nav>')]
-    assert re.search(re.escape(HM.home_btn()) + r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>$', nav)   # the house above the run's icon (Patrick, 2026-12-22)
+    assert re.search(re.escape(HM.home_btn()) + r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the run page">.*?</a>$', nav)   # the house above the run's icon (Patrick, 2026-12-22)
     assert page.count(HM.home_btn()) == 1 and page.count('aria-label="App"') == 1 and 'pp-appbar-gap' not in page
     assert req(mapp['port'], 'GET', '/app/manual.js')[0] == 200
 
@@ -91,7 +91,7 @@ def test_the_name_falls_back_to_the_original_without_pdf(tmp_path):
     R = make_run(str(tmp_path / 'r'), title='')
     assert MP.book(core.load(os.path.join(R, 'record.json')))['title'] == 'sample'
 
-@pytest.mark.parametrize('path,code', [(f'/run/{RUN}/release', 404), (f'/run/{RUN}/screen-reader', 404), (f'/run/{RUN}/ocr', 404),
+@pytest.mark.parametrize('path,code', [(f'/run/{RUN}/release', 404), (f'/run/{RUN}/screen-reader', 404),
                                        ('/run/batches/d1/nope/checks', 404)])
 def test_the_old_reserved_pages_are_gone(mapp, path, code):
     assert req(mapp['port'], 'GET', path)[0] == code
@@ -108,7 +108,7 @@ def test_a_run_with_no_recorded_hash_is_never_called_changed(mapp):
     assert st == 200 and s['disk']['same'] is None and s['refusal'] is None and s['sections']['pac']['current'] is None
     st, s = js(mapp['port'], 'GET', f'/api/run/{RUN}')
     assert s['manual']['disk_same'] is None and s['manual']['refusal'] is None and 'sections' not in s['manual']
-    assert s['manual']['disk_missing'] is False                                         # #203: Bring Back stays offered
+    assert s['manual']['disk_missing'] is False                                         # #203: Bring back stays offered
     st, r = js(mapp['port'], 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': s.get('sha')})
     assert st == 200                                                                    # F1: the first Record takes the disk hash
     rec = core.load(os.path.join(mapp['R'], 'record.json'))
@@ -142,7 +142,7 @@ def test_a_changed_pdf_is_said_in_plain_words(tmp_path):
     assert s['disk_same'] is False and s['refusal'] == MP.strip_words(MP.CHANGED_BY_HAND)
     assert s['disk_missing'] is False
     os.remove(os.path.join(R, 'sample_remediated.pdf'))
-    assert MP.strip(R, core.load(os.path.join(R, 'record.json')))['disk_missing'] is True   # #203: the panel hides Bring Back
+    assert MP.strip(R, core.load(os.path.join(R, 'record.json')))['disk_missing'] is True   # #203: the panel hides Bring back
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';" in js
 
@@ -248,7 +248,7 @@ def test_a_note_holding_a_script_end_tag_stays_text(tmp_path):
 
 def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     """13 §6: the names, the status line with what is unsatisfied, no PAC Version or PDF/UA item, no NVDA example, Pages
-    optional, an h3 over the previous results (G2), and the message after a Record (green, no Review Again: Patrick, 2026-11-01)."""
+    optional, an h3 over the previous results (G2), and the message after a Record (green, no Review again: Patrick, 2026-11-01)."""
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     page = MP.page(R, 'r'); text = re.sub(r'\s+', ' ', visible(page))
     assert '<h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1>' in page and '<dt>PDF Title</dt><dd lang="en-US">The Clan Records</dd>' in page and '<title>Accessibility Evaluation: The Clan Records</title>' in page
@@ -256,7 +256,7 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     assert 'Unsatisfied Requirements: Work Order Approval, Safety Checks, Accessibility Evaluation' in text
     assert '>PAC 2026</h2>' in page and '>Screen-Reader Test</h2>' in page and 'Manual Check' not in text and 'Sanity' not in text
     assert 'PAC Version' not in text and 'PDF/UA' not in text and 'For example NVDA' not in text and 'Pages Checked (optional)' in text
-    assert 'Record the PAC 2026 Results' in text and 'Record the Screen-Reader Test Results' in text
+    assert 'Record the PAC 2026 results' in text and 'Record the screen-reader test results' in text
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], contrast={'result': 'fail', 'note': 'grey on grey'})), say=lambda *a: None, batch=False)
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], contrast={'result': 'pass', 'note': 'darkened'})), say=lambda *a: None, batch=False)
     page = html.unescape(MP.page(R, 'r', recorded='pac'))
@@ -269,15 +269,15 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     M.record(R, 'screen_reader', sr, say=lambda *a: None, batch=False)
     page = html.unescape(MP.page(R, 'r', recorded='screen_reader'))
     assert ('Screen-Reader Test results recorded for this version. "Accessibility Evaluation" is now satisfied. 1 issue noted: it is kept '
-            'in the report for future reference and further review.') in page
-    assert 'id="mc-review"' not in page and 'Review Again' not in page                  # it stays on the run page
+            'in the report for future reference and additional review.') in page
+    assert 'id="mc-review"' not in page and 'Review again' not in page                  # it stays on the run page
     assert '<div id="mc-msg" class="pp-msg pp-okmsg mc-recorded" tabindex="-1">' in page
     css = open(os.path.join(HERE, 'webapp', 'evaluation.css'), encoding='utf-8').read()
     assert '.mc .pp-msg.mc-recorded { border: 0; border-left: 4px solid var(--ok); background: none; }' in css
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
-    assert 'mc-review' not in mj and 'Review Again' not in mj
+    assert 'mc-review' not in mj and 'Review again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete Evaluation</a>' in js_src
+    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete evaluation</a>' in js_src
     assert "const hx = inPanel ? 'h3' : 'h2';" in js_src                          # the panel fallback: an h3 (G2)
     # G1: the panel's nowrap last column does not reach Notes
     assert '.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }' in css and '.mc-tw { overflow-x: auto; }' not in css
@@ -360,10 +360,12 @@ def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     core.save(p, dict(rec, workorder={'deferrals': []}))                             # with no list of what the AI deferred, nothing is "none"
     page = html.unescape(MP.page(R, 'r'))
     for kind, words in (('ocr_pages', 'No pages in this book have text from character recognition (OCR)'),
-                        ('formulas', 'No formulas were found in this book'), ('tables', 'No tables were found in this book'),
+                        ('tables', 'No tables were found in this book'),
                         ('links', 'No links were found in this book'), ('figures', 'No figures were found in this book'),
                         ('lists', 'No lists were found in this book')):
         assert MP.none_found(kind) == f'{words}, so this check may be marked "Not Applicable."', kind
+    assert MP.none_found('formulas') == ('No formulas were detected in this book, but some may have been missed. If the book has none, this check '
+                                         'may be marked "Not Applicable."') and MP.none_found('formulas') in page        # #227 (181c)
     assert 'so this check may be marked "Not Applicable."' in page and 'usually Not Applicable' not in page
     used = {x['found'] for s in REL.CHECKLIST.values() for x in s if x.get('found')}
     assert used <= set(MP.NONE_FOUND), used - set(MP.NONE_FOUND)                     # every item with such a hint has its words

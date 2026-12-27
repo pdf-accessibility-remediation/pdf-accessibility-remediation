@@ -174,13 +174,13 @@ def test_the_evaluation_page_offers_the_downloads_and_no_file_check(tmp_path):
     assert ('<option value="001" data-marked="The downloaded files are marked &quot;previous version.&quot; Results on this page are recorded for '
             'the current version only.">Session 1 (previous version)</option>') in page   # R1: the evaluation page only, the line tied to the select
     assert ('<p id="mc-dl-marked" class="pp-note">The downloaded files are marked &quot;not ready.&quot;</p><div class="pp-row">'
-            '<button type="submit" name="what" value="pdf">Download the Remediated PDF</button>'
-            '<button type="submit" name="what" value="record">Download the Record (ZIP)</button></div></form></section>') in page
+            '<button type="submit" name="what" value="pdf">Download the remediated PDF</button>'
+            '<button type="submit" name="what" value="record">Download the record (ZIP)</button></div></form></section>') in page
     text = re.sub(r'\s+', ' ', visible(page))
     assert 'Which Version Is This File?' not in text and 'Version to Download' not in text and 'fc-file' not in page
     data = json.loads(re.search(r'id="mc-data">(.*?)</script>', page, re.S).group(1))
     assert 'known' not in data
-    assert page.index('Back to the Run Page') < page.index('Overall Status')
+    assert page.index('Back to the run page') < page.index('Overall Status')
     s = MP.strip(R, core.load(os.path.join(R, 'record.json')))
     assert [v['id'] for v in s['downloads']['versions']] == ['current', '001'] and s['downloads']['versions'][0]['marked'] == 'The downloaded files are marked "not ready."'
     assert s['downloads']['versions'][1]['marked'] == 'The downloaded files are marked "previous version."'   # the strip records nothing: no R1 line
@@ -214,7 +214,7 @@ def test_the_download_not_available_page_has_a_working_skip_link():
     from webapp import server as W
     page = W.refused_page(DL.MISSING, '/run/r/')
     i, j = page.index(W.SKIP), page.index('<main id="main" tabindex="-1">')
-    assert 'href="#main"' in W.SKIP and i < j and '<h1>Download Not Available</h1>' in page and 'Back to the Run Page' in page
+    assert 'href="#main"' in W.SKIP and i < j and '<h1>Download Not Available</h1>' in page and 'Back to the run page' in page
     assert "can&#x27;t be downloaded" in page and '.pdf' not in page.split('<main')[1]
 
 
@@ -243,6 +243,23 @@ def test_the_readme_gives_the_run_details_in_plain_words():
     assert bare == ['Pages: not counted', 'Remediated: not recorded', 'AI model: not recorded · Instructions: not recorded',
                     'AI cost: not recorded · Cost per page: not recorded', 'OCR and Auto-Tagging: not recorded',
                     'Total runtime: not recorded', 'Software: not recorded']
+
+def test_the_readme_says_which_corrections_the_pdf_does_not_have(mapp):
+    """#224: a ZIP made while a correction of the OCR text waits for the next Finish holds the PDF without it, and says so."""
+    from lib import ocrfix
+    port, R = mapp['port'], mapp['R']; p = os.path.join(R, '_intake', 'intake.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
+    fix = lambda n: {'page': n, 'text': f'new {n}', 'base': 'old', 'text_sha256': ocrfix.sha(f'new {n}')}
+    def readme():
+        z = zipfile.ZipFile(io.BytesIO(get(port, f'/run/{RUN}/download?what=record&v=current')[1]))
+        return z.read(next(n for n in z.namelist() if n.endswith('READ-ME.txt'))).decode()
+    json.dump({}, open(p, 'w')); assert 'Not in this PDF' not in readme()
+    json.dump({'review': {'ocr_corrections': [fix(3), fix(7)]}}, open(p, 'w'))
+    assert 'Not in this PDF: corrections of the OCR text on PDF pages 3, 7, saved after it was made. Finish a review of this book to add them.' in readme().split('\n')
+    rec = json.load(open(os.path.join(R, 'record.json')))
+    rec['apply'] = {**(rec.get('apply') or {}), 'ocr_corrections': {'pages': [{'page': 3, 'attached': True, 'text_sha256': fix(3)['text_sha256']},
+                                                                             {'page': 7, 'attached': False, 'text_sha256': fix(7)['text_sha256']}]}}
+    json.dump(rec, open(os.path.join(R, 'record.json'), 'w'))
+    rd = readme(); assert 'Not in this PDF: corrections of the OCR text on PDF page 7 that could not be attached. The review page says why.' in rd.split('\n') and 'saved after' not in rd
 
 def test_the_readme_says_what_ocr_and_auto_tagging_did():
     """Patrick, 2026-11-01: "OCR and Auto-Tagging" (was "Before remediation") in plain words, from OCR's own lists."""

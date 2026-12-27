@@ -173,6 +173,7 @@ def style_examples(he, p):
 def page_image(pdf, page, scale=1.3, side=SIDE):
     """(base64 JPEG, [w, h]) of one page of `pdf` as it looks now (a sharper one, for a page read again, with a larger scale and side)."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(pdf)
     try: return encode(doc[page - 1].render(scale=scale).to_pil(), side)
     finally: doc.close()
@@ -186,7 +187,7 @@ def targets(R):
     ai = core.load(os.path.join(R, 'workorder.ai.json')); digest = core.load(os.path.join(R, '_audit', 'digest.json'))
     if ai is None or digest is None:
         raise Stop(f'{R} is not waiting for its review yet (no workorder.ai.json or _audit/digest.json): bring the PDF back with --to review first')
-    if os.path.isfile(os.path.join(R, 'record.json')): raise Stop(f'{R} is finished: the check is made before the review (use Review Again for a later one)')
+    if os.path.isfile(os.path.join(R, 'record.json')): raise Stop(f'{R} is finished: the check is made before the review (use Review again for a later one)')
     he = core.hand_edit(R, he_raw)
     return he_raw, digest, core.hand_edit_targets(he, core.addable(ai, digest))
 

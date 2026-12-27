@@ -1,6 +1,6 @@
 """webapp/newrun.py: a single run started from the home page (#45, home interface): New Run's form, the free estimate
-job, "Get a New Estimate", "Try Again" (decided from disk), "Spend" (through webapp/spend.py), and "New Run from the
-Saved Reply". Every command is run_api.sh's own; nothing here sends to the AI service except the spend job spend.py made.
+job, "Get a new estimate", "Try again" (decided from disk), "Spend" (through webapp/spend.py), and "New run from the
+saved reply". Every command is run_api.sh's own; nothing here sends to the AI service except the spend job spend.py made.
 
     estimate     ESTIMATE=1 ASK_LANG=1 bash run_api.sh <book> <short name> <run name>   intake, audit, decide.py --dry-run; when pages
                  need OCR it stops first for "Language of the Scanned Pages" (D4), then ESTIMATE=1 [OCR_LANG=…] again
@@ -71,8 +71,8 @@ def check_untagged(s, setup, book):
 
 # ------------------------------------------------------------------ the PDF a new run takes (R17, Patrick 2026-11-07)
 def book_of_run(s, run):
-    """"New Run of This PDF": the PDF of an existing run (its own copy, or for a run made before R17 the original found
-    by sha256 in samples/ or uploads/), as a book entry {path, key, file, name, locked}, or None."""
+    """"New run of this PDF": the PDF of an existing run (its own copy, or for a run made before R17 the original found
+    by sha256 in samples/ or uploads/), as a book entry {path, key, file, name, locked, protected, draft}, or None."""
     from . import home as HM, runs as RN, names as NM
     R = dict(HM.run_folders(s['runs'])).get(run)
     if not R: return None
@@ -86,7 +86,7 @@ def book_of_run(s, run):
         if not p: return None
     m = BK.read_meta(p)
     return {'path': p, 'key': sha, 'file': BK.shown_file(file or os.path.basename(p)), 'name': NM.book_name(s, sha, file or os.path.basename(p)),
-            'locked': bool(m.get('locked')), 'from_run': run}
+            'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'draft': bool(m.get('draft')), 'from_run': run}
 
 def take_pdf(s, book, R):
     """The new run's own PDF: the upload moved into <R>/source/ (rename; it leaves the upload list), or a copy when it
@@ -119,7 +119,7 @@ def start_estimate(s, setup, key, plain, from_run=None):
     from . import names as NM
     book = book_of_run(s, from_run) if from_run else BK.by_key(s, key)
     if not book: raise ValueError('This PDF\'s file has changed or is gone. Go back to the home page to see the list again.')
-    if book['locked']: raise ValueError('This PDF is locked with a password. Add an unlocked copy and start a new run.')
+    if BK.cant_start(book): raise ValueError(BK.cant_start(book)[1])
     plain = NM.clean_name(plain)
     if not plain: raise ValueError('Enter a name for the run.')                      # P10: required, no date fallback
     m = BK.read_meta(book['path']); book['tagged'] = m.get('tagged')
@@ -150,10 +150,10 @@ def start_estimate(s, setup, key, plain, from_run=None):
         except OSError: pass
         raise
 
-def answer_language(s, run, R, lang, by='', confirmed=False):
+def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
     """"Language of the Scanned Pages" answered (D4): the estimate again, with that OCR language (English: unset).
     by: optional person name recorded with the choice at intake's CJK stop; confirmed: the request says the person
-    confirmed in the dialog, required at intake's CJK stop (review 10 F6)."""
+    confirmed in the dialog, required at intake's CJK stop (review 10 F6); body: the request, with the pages to read again there (#227)."""
     from . import lang as LG
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
@@ -163,14 +163,11 @@ def answer_language(s, run, R, lang, by='', confirmed=False):
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']
     if not ej: raise ValueError('This run wasn\'t started from the home page, so its settings aren\'t known here. Start a new run from the home page.')
     e = ej[-1]
-    if lang == LG.KEEP:                                  # review 06 H1: intake's CJK stop, kept: intake again, skipping those pages
-        pages = LG.keep_cjk(R, by)
-        env = {'ESTIMATE': '1', 'KEEP_CJK_PAGES': ','.join(map(str, pages)),
-               **{k: v for k, v in (e.get('env_set') or {}).items() if k == 'OCR_LANG'}}
+    if q.get('stopped'):                                 # intake's CJK stop: some pages read again, the whole PDF, or the text kept (lang.py answer)
+        a = LG.answer(s, R, q, lang, name, body, by, e.get('env_set') or {}); env = {'ESTIMATE': '1', **a['env']}
         keep = {k: e.get(k) for k in ('book_sha', 'book_file')}
         return jobs.create(s['jobs'], 'estimate', run, e['argv'], config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
-                           what=f'Get the estimate (existing OCR text kept on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages))})', **keep)
-    if q.get('stopped'): LG.record_stop_answer(R, lang, name, by)        # review 08 C5: a name for a language too, recorded
+                           what=f'Get the estimate ({a["words"]})', **({} if lang == LG.KEEP else {'ocr_name': name}), **keep)
     env = {**LG.env_for(lang, reocr=q.get('kind') == 'reocr'),            # review 08 M1: pages kept before stay kept
            **{k: v for k, v in (e.get('env_set') or {}).items() if k == 'KEEP_CJK_PAGES'}}
     keep = {k: e.get(k) for k in ('book_sha', 'book_file')}
@@ -178,11 +175,11 @@ def answer_language(s, run, R, lang, by='', confirmed=False):
                        what=f'Get the estimate ({"OCR text read again: " if q.get("kind") == "reocr" else ""}{name})', ocr_name=name, **keep)
 
 def again_estimate(s, run, R):
-    """"Get a New Estimate": the same settings as the run's last estimate job (never a form again)."""
+    """"Get a new estimate": the same settings as the run's last estimate job (never a form again)."""
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']
     if not ej: raise ValueError('This run wasn\'t started from the home page, so its settings aren\'t known here. Start a new run from the home page.')
     if os.path.isfile(os.path.join(R, 'record.json')): raise ValueError('This run has finished.')
-    if os.path.isfile(os.path.join(R, 'workorder.ai.json')): raise ValueError('The AI\'s decisions are waiting for a review: "Open the Review Page".')
+    if os.path.isfile(os.path.join(R, 'workorder.ai.json')): raise ValueError('The AI\'s decisions are waiting for a review: "Open the review page".')
     e = ej[-1]
     argv = list(e['argv'])
     if len(argv) > 2 and not os.path.isfile(argv[2]):       # #93 (review 09 M1): moved to the Trash, then uploaded again
@@ -191,7 +188,7 @@ def again_estimate(s, run, R):
         else:
             from . import runs as RN
             if RN.moved_words(s, e.get('book_sha')): raise ValueError(SP.MOVED)
-    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'KEEP_CJK_PAGES', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI')}
+    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI')}
     le = _load(os.path.join(R, 'language_estimate.json')) or {}
     ds = le.get('dictionary_settings') if isinstance(le, dict) and isinstance(le.get('dictionary_settings'), dict) else None
     if ds:
@@ -229,7 +226,7 @@ def dict_estimate(s, run, R, body):
         if not lang: raise ValueError('Choose a valid target language.')
     brackets_ai = bool((body or {}).get('brackets_ai'))
     A = os.path.join(R, '_audit')
-    if not os.path.isdir(A): raise ValueError('This run has no audit yet. Select "Get a New Estimate" first.')
+    if not os.path.isdir(A): raise ValueError('This run has no audit yet. Select "Get a new estimate" first.')
     pdf = os.path.join(R, '_intake', 'intake.pdf')
     if not os.path.isfile(pdf):
         from . import runs as RN
@@ -238,7 +235,7 @@ def dict_estimate(s, run, R, body):
             ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']
             if ej and len(ej[-1].get('argv') or []) > 2 and os.path.isfile(ej[-1]['argv'][2]): pdf = ej[-1]['argv'][2]
     if not (pdf and os.path.isfile(pdf)):
-        raise ValueError('The PDF for this run was not found. Select "Get a New Estimate" first.')
+        raise ValueError('The PDF for this run was not found. Select "Get a new estimate" first.')
     L = costs.limits_of(s)
     extra = {'LANG_TAGS': 'on', 'BOOK_MAX_USD': f'{L["per_book_usd"]:.2f}',
              'LANGUAGE_MAX_USD': f'{L["language_usd"]:.2f}',
@@ -250,12 +247,12 @@ def dict_estimate(s, run, R, body):
     r = subprocess.run(argv, cwd=config.PIPELINE, env=config.child_env(s, extra),
                        capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
-        raise ValueError('The language estimate could not be updated. Select "Get a New Estimate".')
+        raise ValueError('The language estimate could not be updated. Select "Get a new estimate".')
     return True
 
-# ------------------------------------------------------------------ Try Again, decided from disk (03 §2)
+# ------------------------------------------------------------------ Try again, decided from disk (03 §2)
 def retry_kind(R):
-    """What "Try Again" does for an unfinished run: 'rerun' (free: a complete reply is saved), 'apply' (the review stop),
+    """What "Try again" does for an unfinished run: 'rerun' (free: a complete reply is saved), 'apply' (the review stop),
     'estimate' (everything else: a new estimate, then Spend), or None (finished)."""
     if os.path.isfile(os.path.join(R, 'record.json')): return None
     if os.path.isfile(os.path.join(R, 'workorder.ai.json')): return 'apply'
@@ -267,12 +264,12 @@ def retry_kind(R):
     return 'estimate'
 
 def start_rerun(s, run, R):
-    """"Try Again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE)."""
+    """"Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE)."""
     if retry_kind(R) != 'rerun': raise ValueError('A new AI request is needed. Get a new estimate first.')
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
     if not ej: raise ValueError('This run wasn\'t started from the home page, so its settings aren\'t known here.')
     e = ej[-1]
-    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'KEEP_CJK_PAGES')}   # #121, review 06: the intake it was estimated on
+    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES')}   # #121, review 06: the intake it was estimated on
     env['REVIEW'] = '1'                                  # every app run stops for review (D2), whatever an older job file says
     keep = {k: e.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name', 'ocr_name')}
     return jobs.create(s['jobs'], 'rerun', run, e['argv'], config.child_env(s, env), env_set=env, R=R, what='Try again (the saved reply is reused)', **keep)
@@ -282,9 +279,9 @@ def start_spend(s, run, R, body):
     try: a = SP.authorize(s, str(body.get('kind') or 'workorder'), run, R, str(body.get('fingerprint') or ''))
     except SP.Refused as e: raise ValueError(str(e))
     return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True,
-                       what='Start remediation: the AI request' + (' (test: a saved reply)' if a['extra']['test'] else ''), **a['extra'])
+                       what='AI Remediation' + (' (test: a saved reply)' if a['extra']['test'] else ''), **a['extra'])
 
-# ------------------------------------------------------------------ New Run from the Saved Reply (decided 2026-10-28)
+# ------------------------------------------------------------------ New run from the saved reply (decided 2026-10-28)
 def start_replay(s, run, R, label):
     """A new run of the same book from this run's saved reply (free), for a run that can no longer be reviewed: the
     intake result and the reply are copied (review_workorder.py --replay-to), then run_api.sh with INTAKE_REUSE=1 REPLY=…
@@ -320,8 +317,8 @@ def start_replay(s, run, R, label):
 # ------------------------------------------------------------------ the New Run page
 def form_part(s, key, run=None):
     """New Run's pop-up (T4, Patrick 2026-11-07): its heading, the PDF and the form, for webapp/shared.js to put in a dialog
-    on the page it was opened from; run: "New Run of This PDF" (R17), the new run gets a copy of that run's PDF.
-    "Get the Estimate" starts only the free estimate (the paid step stays "Start Remediation" on the run page)."""
+    on the page it was opened from; run: "New run of this PDF" (R17), the new run gets a copy of that run's PDF.
+    "Get the estimate" starts only the free estimate (the paid step stays "Start remediation" on the run page)."""
     import html
     E = html.escape
     book = book_of_run(s, run) if run else BK.by_key(s, key)
@@ -329,7 +326,7 @@ def form_part(s, key, run=None):
     if not book:
         return head + ('<p>This PDF\'s file has changed or is gone. Reload the page.</p>'
                        '<div class="pp-row"><button type="button" data-cancel>Close</button></div>')
-    what = ''                                            # U1 (Patrick, 2026-11-07): "New Run of This PDF" says what it does
+    what = ''                                            # U1 (Patrick, 2026-11-07): "New run of this PDF" says what it does
     if run and run.startswith('batches/'): what = '<p class="mc-help nr-what">This makes a separate single run with its own copy of this PDF. The batch and its run are not changed.</p>'
     elif run: what = '<p class="mc-help nr-what">This makes a separate run with its own copy of this PDF. The run it comes from is not changed.</p>'
     return head + (f'<p class="mc-book"><span class="hm-book">{E(book["name"])}</span><span class="hm-file">Source PDF: {E(book["file"])}</span></p>{what}'
@@ -338,8 +335,8 @@ def form_part(s, key, run=None):
         '<div class="mc-field"><label for="nr-name">Run Name</label>'
         '<input type="text" id="nr-name" name="run_name" maxlength="120" required data-field="name" aria-describedby="nr-name-e">'
         '<p class="pp-warn-t pp-field-e" id="nr-name-e" hidden></p></div>'
-        '<p class="mc-help">"Get the Estimate" prepares the PDF and calculates the expected cost of the AI request. It is free: nothing is sent to the AI '
-        'until you select "Start Remediation" on the next page.</p>'
+        '<p class="mc-help">"Get the estimate" prepares the PDF and calculates the expected cost of the AI request. It is free: nothing is sent to the AI '
+        'until you select "Start remediation" on the next page.</p>'
         '<div class="pp-msg dlg-msg" tabindex="-1" hidden></div>'
-        '<div class="pp-row"><button type="submit" class="pp-primary">Get the Estimate</button><button type="button" data-cancel>Cancel</button></div>'
+        '<div class="pp-row"><button type="submit" class="pp-primary">Get the estimate</button><button type="button" data-cancel>Cancel</button></div>'
         '</form>')

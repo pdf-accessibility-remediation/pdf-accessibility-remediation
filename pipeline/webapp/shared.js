@@ -1,12 +1,12 @@
-/* webapp/shared.js: what the home page and the batch page share (#45, home interface): the "⋯" menus, Edit Name in place,
+/* webapp/shared.js: what the home page and the batch page share (#45, home interface): the "⋯" menus, Edit name in place,
    and the pop-ups for New Run and New Batch (T4, Patrick 2026-11-07). Loaded before home.js and batch.js; they reach it
    through window.Pdfrem.
 
    The pop-ups: a native <dialog> opened with showModal() (the page behind is inert, so Tab stays inside), named by its
    heading, focus on its first field; Esc and "Cancel" close it, change nothing and give focus back to the button that
    opened it (for a "⋯" menu's item, that "⋯"). Its contents come from the app (GET /api/form), so the fields are the
-   app's own; a refusal is shown inside it, under the name field when it is about the name. "Get the Estimate(s)" starts
-   only the free estimate, as before: the paid step stays "Start Remediation" on the run or batch page. */
+   app's own; a refusal is shown inside it, under the name field when it is about the name. "Get the estimate(s)" starts
+   only the free estimate, as before: the paid step stays "Start remediation" on the run or batch page. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -43,7 +43,7 @@ document.addEventListener('click', e => {
   if (it && openMenu && openMenu.contains(it)) {                    // the menu closes first: the dialog or the name box returns focus to "⋯"
     const more = openMenu.previousElementSibling; closeMenu(false);
     if (it.dataset.edit) edit(it, true, more);
-    else if (it.dataset.dialog) openDialog(it.dataset.dialog, more);   // "New Run of This PDF" (R17): a pop-up (T4)
+    else if (it.dataset.dialog) openDialog(it.dataset.dialog, more);   // "New run of this PDF" (R17): a pop-up (T4)
     return;                                                         // Move to Trash: trash.js, with "⋯" as the opener
   }
   if (openMenu && !openMenu.contains(e.target)) closeMenu(false);
@@ -61,8 +61,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Tab') closeMenu(false);
 });
 
-// ---------------------------------------------------------------- Edit Name, in place (Q3, Q4)
-// The row's name becomes a text box: Enter or "Save Name" saves it, Esc or "Cancel" puts the name back. Only the name the
+// ---------------------------------------------------------------- Edit name, in place (Q3, Q4)
+// The row's name becomes a text box: Enter or "Save name" saves it, Esc or "Cancel" puts the name back. Only the name the
 // pages show changes: never a file or a folder. Focus goes back to the row's "⋯" button.
 const SAY = { pdf: ['PDF Name', '/api/book/name', d => ({ key: d.key })], run: ['Run Name', '/api/rename/run', d => ({ run: d.run })],
               batch: ['Batch Name', '/api/rename/batch', d => ({ label: d.label })],
@@ -76,14 +76,14 @@ function edit(item, focus, more) {
   const id = 'hm-ed' + (++nEdit), old = el.textContent;
   const box = document.createElement('div'); box.className = 'hm-rename';
   box.innerHTML = '<label class="pp-sr" for="' + id + '">' + SAY[kind][0] + '</label><input type="text" id="' + id + '" maxlength="120" required value="' + esc(old) +
-    '" aria-describedby="' + id + '-e"> <button type="button" class="pp-primary" data-save>Save Name</button> <button type="button" data-cancel>Cancel</button>' +
+    '" aria-describedby="' + id + '-e"> <button type="button" class="pp-primary" data-save>Save name</button> <button type="button" data-cancel>Cancel</button>' +
     '<span class="pp-warn-t" id="' + id + '-e" hidden></span>';
   el.hidden = true; el.after(box);
   const input = box.querySelector('input'), err = box.querySelector('.pp-warn-t');
   const done = (name) => {
     if (name) el.textContent = name;
     box.remove(); el.hidden = false; tr.classList.remove('hm-new'); delete tr.dataset.new;
-    if (more) { more.setAttribute('aria-label', 'More Actions for ' + el.textContent); more.nextElementSibling.setAttribute('aria-label', 'More Actions for ' + el.textContent); more.focus(); }
+    if (more) { more.setAttribute('aria-label', 'More actions for ' + el.textContent); more.nextElementSibling.setAttribute('aria-label', 'More actions for ' + el.textContent); more.focus(); }
     if (name) live('Saved: the name is now ' + name + '.');
   };
   async function save() {
@@ -179,7 +179,7 @@ async function submit(e) {
   const off = [...f.querySelectorAll('button[type=submit]:not(:disabled)')], on = () => off.forEach(x => { x.disabled = false; });
   off.forEach(x => { x.disabled = true; });
   try {
-    const api = (e.submitter && e.submitter.dataset.api) || f.dataset.api;   // "Save Batch for Later" posts elsewhere (S7)
+    const api = (e.submitter && e.submitter.dataset.api) || f.dataset.api;   // "Save batch for later" posts elsewhere (S7)
     const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     let d = {}; try { d = await r.json(); } catch (err) {}
     if (r.status === 202 && d.location) {
@@ -189,7 +189,7 @@ async function submit(e) {
     on(); fieldError(f, d.error || 'The app refused this.');
   } catch (err) { on(); fieldError(f, 'The app is not running. ' + START); }
 }
-async function remove(e) {                                        // S7: "Remove from Batch" in a saved batch's pop-up
+async function remove(e) {                                        // S7: "Remove from batch" in a saved batch's pop-up
   const b = e.target.closest('button[data-remove]'); if (!b) return;
   b.disabled = true;
   try {
@@ -202,7 +202,7 @@ async function remove(e) {                                        // S7: "Remove
   } catch (err) { fieldError(dlg.querySelector('form'), 'The app is not running. ' + START); }
   b.disabled = false;
 }
-document.addEventListener('click', e => {                         // a button that opens a pop-up ("New Run", a saved batch's "Open")
+document.addEventListener('click', e => {                         // a button that opens a pop-up ("New run", a saved batch's "Open")
   const b = e.target.closest('button[data-dialog]'); if (!b || b.getAttribute('role') === 'menuitem') return;
   openDialog(b.dataset.dialog, b);
 });

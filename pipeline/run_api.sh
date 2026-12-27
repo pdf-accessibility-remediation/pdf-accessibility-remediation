@@ -5,6 +5,8 @@
 # Needs OPENROUTER_API_KEY in a .env file in or above this folder. Asks before spending anything.
 # KEEP=1  bash run_api.sh …   keeps the working files (digest, figure crops, raw reply, logs) for debugging
 # REPLY=path/to/reply.txt bash run_api.sh …   reuses a saved Claude reply instead of calling the API (no cost)
+# REPLAY_MODE=compare REPLY=… bash run_api.sh …   the code has changed what the AI would be shown: saved answers are used only
+#   where they still fit, and review.md lists the rest. The default, exact, stops instead (lib/replay.py; docs/options.md)
 # REVIEW=1 bash run_api.sh …   stops after the AI's decisions so a person can review them first (review_workorder.py --serve);
 #   rerunning the same label afterwards applies the reviewed work order. Not for batches.
 # AUTO=1 bash run_api.sh …   no y/N question: sends if the estimate is within the dollar limits and your credit
@@ -13,6 +15,8 @@
 # MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)
 # A book with more images than one request takes (100) gets figure requests after the first one, each sending up to 100
 # of the figures the first could not take (issue #63; docs/files.md):
+# A book with more tables, lists, headings or OCR word forms than one request holds gets additional requests in the same way (#227;
+# docs/digest.md). Every request counts towards the PDF's limit:
 # BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py; Claude only)
 # FIGURE_PASSES=off bash run_api.sh …   no figure requests: figures past 100 go to a person, as before
 # FIGURE_PROBE=20 bash run_api.sh …   test only: also re-send 20 figures the first request answered (recorded, never used)
@@ -24,6 +28,8 @@
 # result (_intake/intake.pdf) is what the rest of the run works on; the original is never written to.
 # FORCE_OCR=1 bash run_api.sh …   if the text layer fails the OCR comparison, OCR every page anyway (else the book stops)
 # OCR_LANG=jpn+eng bash run_api.sh …   Tesseract languages for OCR (default eng; a scan with CJK text stops until this names a CJK pack; vertical Japanese: jpn_vert+jpn+eng)
+# REOCR_PAGES=35-37,41 OCR_LANG=chi_tra+eng bash run_api.sh …   read the existing OCR text again on these pages only (the page
+#                                          images stay); the others keep theirs. REOCR=1 instead: every scanned page
 # KEEP_CJK_PAGES=35,41 bash run_api.sh …   intake's CJK stop answered "keep": the existing OCR text is kept on those pages
 #                                          (their images hold no Chinese, Japanese or Korean text: a map, a chart)
 # OCR=off / INTAKE=off bash run_api.sh …   no OCR (image-only pages are only listed) / no intake step at all
@@ -57,7 +63,7 @@ LANG_TAGS=${LANG_TAGS:-on}; [[ $LANG_TAGS == 0 || $LANG_TAGS == no ]] && LANG_TA
 case ${LANG_GROW:-on} in on|off|1|0) ;; *) echo "LANG_GROW is on (the default) or off: $LANG_GROW"; exit 1;; esac
 case ${LANG_GROUP:-off} in on|off|1|0) ;; *) echo "LANG_GROUP is on or off (the default): $LANG_GROUP"; exit 1;; esac
 abs_path() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }   # no folder needed; ".." and a final "/" go
-for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY; do   # absolute, before the cd below: R is compared with other paths (#144)
+for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY WORKORDER_PROMPT; do   # absolute, before the cd below: R is compared with other paths (#144)
   [[ -z ${!v:-} ]] || printf -v "$v" '%s' "$(abs_path "${!v}")"
 done
 cd "$(dirname "$0")"
@@ -69,6 +75,9 @@ RUNS=${RUNS_DIR:-$(cd .. && pwd)/runs}
 export COST_HISTORY=${COST_HISTORY:-$RUNS/.cost-history.jsonl}   # the local history behind "Expected Cost" (lib/costhistory.py)
 R=${RUN_DIR:-$RUNS/$NAME/$RUN}; A=$R/_audit
 if [[ -f $R/record.json ]]; then echo "$R already holds a finished run: choose another run label"; exit 1; fi
+if [[ -f $R/reviews/.lock ]]; then                           # another start of this run is applying now: before anything is paid or written
+  python3 -c 'import sys; from review import sessions as S; h = S.holder(sys.argv[1]); sys.exit(f"refused: {S.taken(h)}. Nothing was changed." if h else 0)' "$R" || exit 1
+fi
 if [[ -n ${MAX_TOKENS:-} && ! $MAX_TOKENS =~ ^[0-9]+$ ]]; then echo "MAX_TOKENS must be a whole number: $MAX_TOKENS"; exit 1; fi
 if [[ -n ${DECIDE:-} && $DECIDE != none ]]; then echo "DECIDE is none (no AI call) or unset: $DECIDE"; exit 1; fi
 for v in MAX_USD BOOK_MAX_USD FIGURE_RETRY_MAX_USD FIGURE_RETRY_BOOK_MAX_USD; do
@@ -87,9 +96,29 @@ MT=(); [[ -z ${MAX_TOKENS:-} ]] || MT=(--max-tokens "$MAX_TOKENS")
 [[ -z ${FIGURE_MAX_TOKENS:-} ]] || MT+=(--figure-max-tokens "$FIGURE_MAX_TOKENS")
 [[ -z ${FIGURE_PROBE:-} ]] || MT+=(--figure-probe "$FIGURE_PROBE")
 [[ -z ${MODEL:-} ]] || MT+=(--model "$MODEL")
+# WORKORDER_PROMPT=…/workorder_vN.md (#227, 130b's test; batch_api.sh sets it per run from prompts.tsv): this run's work-order prompt,
+# for every decide.py call (the estimate's dry runs, the request, a saved reply's reuse); unset, decide.py's own default
+if [[ -n ${WORKORDER_PROMPT:-} ]]; then
+  [[ -f $WORKORDER_PROMPT && $(basename "$WORKORDER_PROMPT") =~ ^workorder_v[0-9]+\.md$ ]] || { echo "WORKORDER_PROMPT is not a work-order prompt file: $WORKORDER_PROMPT"; exit 1; }
+  MT+=(--prompt "$WORKORDER_PROMPT")
+fi
 USE_MODEL=${MODEL:-$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = '([^']+)'\", open('decide.py').read(), re.M).group(1))")}
 NEW=; [[ -d $R ]] || NEW=1
 mkdir -p "$R"
+export PAGE_READS LANG_TAGS
+if [[ -n ${REPLAY_REQUIRED:-} && ( -f $R/workorder.ai.json || ${REPLY:-} -ef $R/response.json ) ]]; then
+  echo "a managed replay requires a fresh destination"; exit 1
+fi
+if [[ -n ${REPLY:-} && -n ${AI_RETRY:-} ]]; then echo "refusing AI_RETRY with a saved reply"; exit 1; fi
+if [[ -n ${REPLAY_REQUIRED:-} && -z ${REPLY:-} ]]; then echo "missing saved reply"; exit 1; fi
+if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.json ]]; then
+  replay_settings=$(python3 -m lib.replay settings "$REPLY" "$SRC" "$R")
+  while IFS='=' read -r k v; do
+    if [[ -n $k ]]; then
+      if [[ -n $v ]]; then export "$k=$v"; else unset "$k"; fi
+    fi
+  done <<< "$replay_settings"
+fi
 
 # a previous attempt in this folder that did not finish
 log_attempt() {                # a paid call whose reply could not be used: keep its cost on record, then a new call is made
@@ -115,14 +144,18 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
         att.append({'started': run.get('started'), 'pass': e['pass'], 'cost_usd': None, 'worst_usd': e.get('worst_usd'), 'stopped': True,
                     'note': 'in flight when the run stopped; any charge is not known', 'logged': now})
     json.dump(att, open(p, 'w'), indent=1)
+    from lib import replies
+    stopped = replies.keep_stopped(R, run)                           # the answers that had arrived: paid for, so they stay usable
     for f in ('run.json', 'passes.json', 'workorder.json'):
         if os.path.exists(os.path.join(R, f)): os.remove(os.path.join(R, f))
     spent = sum((c.get('usage') or {}).get('cost_usd') or 0 for c in run.get('passes') or []) + sum(e.get('paid_usd') or 0 for e in fly)
     n = len(fly)
-    print(f'▶ the previous attempt was stopped while its figure requests were being sent: ${spent:.3f} it spent on '
+    print(('▶ the previous attempt was stopped while its additional requests were being sent' if fp.get('requests') == 0 else
+           '▶ the previous attempt was stopped while its figure requests were being sent') + f': ${spent:.3f} it spent on '
           f'{len(run.get("passes") or [])} request(s) is logged'
           + (f' (and {n} request{"s were" if n != 1 else " was"} in flight; {"their charges are" if n != 1 else "its charge is"} not known)' if n else '')
           + '; the run starts over')
+    if stopped: print(f'  its answers so far are kept: REPLY="{os.path.join(R, stopped)}" uses them at no cost, and what has no answer goes to a person')
     sys.exit(0)
 cost = (run.get('usage') or {}).get('cost_usd')
 if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid call whose reply could not be used (a reply from elsewhere was not paid for here)
@@ -135,7 +168,7 @@ if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid c
     print(f'▶ previous attempt logged: ${cost:.3f} spent, reply {"cut off" if run.get("finish_reason") == "length" else "unusable"}; making a new request')
 PY2
 }
-fig_state() {                  # the state of an earlier attempt's figure requests (decide.py's run.json), or nothing
+fig_state() {                  # the state of an earlier attempt's figure and additional requests (decide.py's run.json), or nothing
   [[ -f $R/run.json ]] && python3 -c "import json,sys; print((json.load(open(sys.argv[1])).get('figure_passes') or {}).get('state') or '')" "$R/run.json" || true
 }
 SAVED=; REVIEWED=; MERGED=
@@ -149,7 +182,7 @@ if w: print("language tags: " + w)' "$1" 2>/dev/null || true
 }
 refused_est() { python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); sys.exit(0 if (e.get("refused") or {}).get("why") in ("cap", "book") else 1)' "$1" 2>/dev/null; }
 # #151 (App: hold the review when AI requests did not finish): AI_RETRY=1 asks the AI again for what a run held at its
-# review stop did not finish ("Ask the AI Again"), in two parts (review 25 §2.4): the unfinished page readings first, else
+# review stop did not finish ("Ask the AI again"), in two parts (review 25 §2.4): the unfinished page readings first, else
 # the unfinished language step. Intake, audit and the work order are not run again; the call stops for review again.
 RETRY=; RETRY_PART=
 if [[ -n ${AI_RETRY:-} ]]; then
@@ -167,6 +200,7 @@ print(part)' "$R" 2>&1) || { echo "${RETRY_PART:-refusing}"; exit 1; }
   # review 29 M1: the run's own settings, from its review stop, for each one this call didn't set (a terminal retry gives
   # none). The step and per-PDF limits are not taken from it: those figures are the first call's bounds, not limits
   # (review 29 M2); the current limits apply, and the app's Spend binds its job to the amount it showed.
+  python3 -m lib.aistatus keep-models "$R"       # 237c F6: also after a retry that was interrupted before its stop
   while IFS='=' read -r k v; do
     if [[ $k == OUT ]]; then                     # OUT has its default already (line 48): USER_OUT says whether the caller gave one
       [[ -z $USER_OUT ]] && USER_OUT=$v && OUT=$v && { [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf; } && echo "  OUT=$v (from this run's review stop)"
@@ -186,7 +220,7 @@ elif [[ -f $R/workorder.ai.json ]]; then         # stopped for a person's review
   fi
   REVIEWED=1; echo "▶ the work order was reviewed by a person: applying the reviewed version (no AI request)"
 elif [[ -z ${REPLY:-} && -f $R/workorder.json && $FIG == merged ]]; then
-  # every request of the earlier attempt finished, figure requests included, and a later step failed: its work order and
+  # every request of the earlier attempt finished, figure and additional requests included, and a later step failed: its work order and
   # run.json are this run's own (its calls stay counted as this run's spending; not a replay)
   MERGED=1; echo "▶ every AI request of the previous attempt finished (a later step failed): applying its work order, no new AI request"
 elif [[ $FIG == calling ]]; then               # before the next branch: a stop just after workorder.json is written must not replay the first reply alone
@@ -259,13 +293,22 @@ if [[ $PSRC == "$SRC" && -d $R/_handedit && $(cd "$(dirname "$SRC")" && pwd -P) 
   if [[ -f $R/_handedit/input.pdf ]]; then PSRC=$R/_handedit/input.pdf; fi
 fi
 same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
-if same_source; then
+if same_source && { [[ -n $REVIEWED || -n $RETRY ]] || python3 -m lib.replay cache "$A"; }; then
   echo "▶ 1/5 audit: reusing the audit already in $A"
-  [[ -f $A/verapdf.json ]] || stage "1/5 veraPDF on the original (audit made before veraPDF was added)" python3 vera.py "$PSRC" "$A/verapdf.json"
+  if [[ ! -f $A/verapdf.json ]]; then stage "1/5 veraPDF on the original (audit made before veraPDF was added)" python3 vera.py "$PSRC" "$A/verapdf.json"
+  elif python3 vera.py --outdated "$A/verapdf.json"; then   # #227: or a fault that only today's rules find would read as made by the run
+    stage "1/5 veraPDF on the original again (its set of rules has changed)" python3 vera.py --renew "$PSRC" "$A/verapdf.json"
+  fi
 else
   stage "1/5 audit (no model)"          python3 audit.py "$PSRC" "$A"
 fi
-pages_listed() { python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('pages') else 1)" "$A/page_reads.json" 2>/dev/null; }   # the audit found pages to read (#49)
+if [[ -z $REVIEWED && -z $RETRY && ( -n ${REPLY:-} || -n ${PAGES_REPLY:-} || -n ${LANG_REPLY:-} ) ]]; then
+  python3 -m lib.replay verify "${REPLY:-}" "$PSRC" "$A" "$R"
+elif [[ -n $REVIEWED ]]; then
+  saved_mode=$(python3 -m lib.replay resume "$R" "$A" "$SRC" "$PSRC")
+  if [[ -n $saved_mode ]]; then LANG_TAGS=$saved_mode; fi
+fi
+pages_listed() { python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('pages') else 1)" "$A/page_reads.json" 2>/dev/null; }
 if [[ -n $SAVED ]]; then
   echo "▶ 2/5 the previous attempt's reply was complete but could not be read: reading it again (no cost)"
   cp "$R/run.json" "$R/run.prev.json"; s=$(now)
@@ -301,7 +344,7 @@ else
     if [[ -n ${ESTIMATE:-} ]] && refused_est "$R/page_reads_estimate.json"; then :
     else
       if left=$(python3 -m lib.aistatus refused "$R" pages "$R/page_reads_estimate.json" 2>/dev/null); then
-        echo "page readings: left out for their cost by an earlier estimate in this folder (${left}): the review will hold until they are included or \"Review Without the Missing Suggestions\" is chosen"
+        echo "page readings: left out for their cost by an earlier estimate in this folder (${left}): the review will hold until they are included or \"Review without the missing suggestions\" is chosen"
       fi
       rm -f "$R/page_reads_estimate.json"
     fi
@@ -317,7 +360,7 @@ else
     if [[ -n ${ESTIMATE:-} ]] && refused_est "$R/language_estimate.json"; then :
     else
       if left=$(python3 -m lib.aistatus refused "$R" language "$R/language_estimate.json" 2>/dev/null); then
-        echo "language tags: left out for their cost by an earlier estimate in this folder (${left}): the review will hold until they are included or \"Review Without the Missing Suggestions\" is chosen"
+        echo "language tags: left out for their cost by an earlier estimate in this folder (${left}): the review will hold until they are included or \"Review without the missing suggestions\" is chosen"
       fi
       rm -f "$R/language_estimate.json"
     fi
@@ -347,9 +390,9 @@ fi
 # with no such pages costs nothing. Pages read before are reused at no cost. A saved reply from elsewhere (FROM=, or
 # REPLY= of another folder) makes no new AI request, so it reads no pages, and neither does a run with no AI request
 # (DECIDE=none: a PDF edited by hand). A retry on this folder's own reply (a later step failed: the same command again,
-# or the app's "Try Again", #95) gets the pages already read back from page_reads_run.json (decide.py, no cost, no
+# or the app's "Try again", #95) gets the pages already read back from page_reads_run.json (decide.py, no cost, no
 # network); pages the interrupted step never read are read now, under the step's own estimate, limit and credit, as on a
-# first run (the app's "Try Again" runs with PAGE_READS=off: they are listed for a person). A refusal (over the limit,
+# first run (the app's "Try again" runs with PAGE_READS=off: they are listed for a person). A refusal (over the limit,
 # the credit, OpenRouter unreachable) or a "no" skips the step: the PDF goes on without readings and the report lists the
 # pages for a person.
 page_reads_step() {             # each of its failures is reported and skipped, never the end of the run
@@ -383,7 +426,7 @@ LANG_DONE_BEFORE=
 from lib import aistatus
 sys.exit(1 if "language" in aistatus.status(sys.argv[1])["steps"] else 0)' "$R" && LANG_DONE_BEFORE=1
 if [[ -n $RETRY ]]; then
-  # #151: "Ask the AI Again", one part per call (review 25 §2.4)
+  # #151: "Ask the AI again", one part per call (review 25 §2.4)
   part_ok=n
   if [[ $RETRY_PART == pages ]]; then
     # the retry's own dry run records nothing: refused under the bound limit (prices moved), the part keeps its earlier outcome
@@ -405,17 +448,9 @@ if [[ -n $RETRY ]]; then
       stage "retry: language tags via OpenRouter" bash -c 'python3 name_languages.py "$@" || echo "language tags not done (above): the review stays held"' _ "$A" "$R" --pdf "$PSRC" --outcome ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${BOOK_MAX_USD:+--book-max-usd "$BOOK_MAX_USD"} ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"}
     else [[ -z ${AUTO:-} ]] && outcome language declined; echo "language suggestions not asked again (above)"; fi
   fi
-elif [[ -n ${PAGES_REPLY:-} && -z $REVIEWED && ${DECIDE:-} != none ]] && pages_listed; then
-  # #74: saved page readings (a page_reads_run.json, or tools/regression.py's pages_reply.json) put into the work order as
-  # decide.py puts this folder's own back on a retry: no request, no cost, no network (the regression test's scanned CJK book)
-  if python3 -c 'import json,sys
-run = json.load(open(sys.argv[1])); wo = json.load(open(sys.argv[2]))
-pages = [{"page": x["page"], "text": x["text"], **({"kind": "cjk"} if x.get("kind") == "cjk" else {})} for x in run.get("pages") or [] if x.get("finish") == "stop" and (x.get("text") or "").strip()]
-if not pages: sys.exit(1)
-wo["page_readings"] = pages; json.dump(wo, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-n = len(pages); print(f"page readings: {n} saved page reading" + ("s" if n != 1 else "") + f" from {sys.argv[1]} (no cost, no AI request)")' "$PAGES_REPLY" "$R/workorder.json"
-  then outcome pages saved
-  else echo "page readings: no saved readings in $PAGES_REPLY: not run"; outcome pages not_run; fi
+elif [[ -n ${PAGES_REPLY:-} && -z $REVIEWED && ${DECIDE:-} != none ]]; then
+  python3 -m lib.replay pages "$PAGES_REPLY" "$R"
+  outcome pages saved
 elif [[ ( -n $OWN_REPLY || -n $MERGED ) && -f $R/page_reads_run.json && $(pages_left) == 0 ]] && pages_listed; then
   echo "page readings: every page was read before: their readings are kept (no cost, no AI request)"
   outcome pages saved
@@ -432,7 +467,7 @@ elif [[ -z $REVIEWED ]] && pages_listed; then
 fi
 # Language tags (#118; on unless LANG_TAGS=off): name_languages.py names the language of the candidate words and
 # passages the audit found, and writes language_parts into the work order. Its own paid step, with its own model
-# (LANGUAGE_MODEL, default Sonnet 5.5), estimate and limit (LANGUAGE_MAX_USD, default 25). A saved reply (REPLY=, FROM=)
+# (LANGUAGE_MODEL, default Sonnet 5.6), estimate and limit (LANGUAGE_MAX_USD, default 25). A saved reply (REPLY=, FROM=)
 # never starts a request (review 02, M3): its saved language decisions are used (LANG_REPLY=, or this folder's own
 # language_run.json when the reply is this folder's own), else the step is not run and the record says so.
 lang_step() {                   # each failure is reported and skipped, never the end of the run
@@ -442,9 +477,11 @@ if [[ -n $RETRY ]]; then
   :                                              # #151: the retry's part ran above
 elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:-} != none && -f $R/workorder.json ]]; then   # saved decisions apply even with the step off: no cost
   if [[ -n ${LANG_REPLY:-} && -f ${LANG_REPLY:-} ]]; then
-    stage "3c/5 language tags: saved decisions (no cost)" lang_step --response-file "$LANG_REPLY"; outcome language saved
+    stage "3c/5 language tags: saved decisions (no cost)" python3 name_languages.py "$A" "$R" --pdf "$PSRC" --response-file "$LANG_REPLY" \
+      ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"}
+    outcome language saved
   elif [[ -n ${LANG_REPLY:-} ]]; then
-    echo "language tags: saved reply not found ($LANG_REPLY): not run"; outcome language not_run
+    echo "missing saved language file: $LANG_REPLY"; exit 1
   elif [[ -n ${REPLY:-} || -n $MERGED ]]; then
     if [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
     else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; outcome language not_run; fi
@@ -460,7 +497,7 @@ elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:
       held_line "$R/language_estimate.json"
       now_held=$(python3 -m lib.aistatus held-count "$R/language_estimate.json" 2>/dev/null || echo 0)
       if [[ -n ${AUTO:-} ]] && (( ${now_held:-0} > ${shown_held:-0} )); then
-        # nobody at the keyboard saw this warning: nothing is sent, the review holds, and "Ask the AI Again" shows the new
+        # nobody at the keyboard saw this warning: nothing is sent, the review holds, and "Ask the AI again" shows the new
         # estimate with its warning (as pages_changed). An interactive terminal keeps its question: the warning came first
         lt_ok=hold; outcome language forms_changed "More word forms were found after the estimate."
         echo "language tags: more word forms would be held back than the estimate showed (${now_held} against ${shown_held}): nothing sent; ask the AI again to see the new estimate"
@@ -475,12 +512,16 @@ elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:
 elif [[ -z $REVIEWED ]]; then
   outcome language not_run                       # #151: the step off, DECIDE=none, or no work order (a refusal recorded at 248 stays)
 fi
+if [[ -n ${REPLY:-} && -z $OWN_REPLY && -z $REVIEWED ]]; then
+  python3 -m lib.replay outcomes "$REPLY" "$R"
+fi
 if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews the AI's decisions before anything is applied
   cp "$R/workorder.json" "$R/workorder.ai.json"
+  python3 -m lib.replay stop "$R" "$A" "$SRC" "$PSRC"
   stage "${RETRY:+retry: }review: page images (no model)" python3 review_workorder.py "$R" --prepare --pdf "$PSRC"   # a retry's stages keep their own labels (#151)
   write_timing                                   # intake, audit, the AI call and the page images: the apply adds its own
   python3 -c 'from lib import costs; import sys; print(costs.after_line(sys.argv[1]))' "$R" || true
-  # #151: what did not finish holds the review; "Ask the AI Again" shows the amount of its next part, estimated here (free)
+  # #151: what did not finish holds the review; "Ask the AI again" shows the amount of its next part, estimated here (free)
   if python3 -m lib.aistatus held "$R" "$A" > "$R/.held.txt" 2>/dev/null; then
     echo; echo "the review will hold: some AI suggestions are missing"; sed 's/^/  /' "$R/.held.txt"
     case $(python3 -m lib.aistatus retry "$R" "$A") in
@@ -490,13 +531,16 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
                   || at_limits python3 name_languages.py "$A" "$R" --pdf "$PSRC" --dry-run --estimate-to "$R/language_retry_estimate.json" ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"} > /dev/null 2>&1 \
                   || echo "  (the language suggestions' estimate could not be made now)" ;;
     esac
-    echo "  to ask the AI again: AI_RETRY=1 bash $(pwd)/run_api.sh \"$SRC\" $NAME $(basename "$R")"
+    if [[ -n $(python3 -m lib.aistatus retry "$R" "$A") ]]; then
+      echo "  to ask the AI again: AI_RETRY=1 bash $(pwd)/run_api.sh \"$SRC\" $NAME $(basename "$R")"
+    fi
   fi
   rm -f "$R/.held.txt"
   # what the app's "Apply" needs to run this same script's second call (webapp/runs.py start_first_apply); report.py removes it
-  # (#151: and what "Ask the AI Again" runs with: the models and the limits this run had)
+  # (#151: and what "Ask the AI again" runs with: the models and the limits this run had)
   [[ -n $RETRY ]] || python3 -c "import json,sys; ks=('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT', 'MODEL', 'LANGUAGE_MODEL', 'BOOK_MAX_USD', 'LANGUAGE_MAX_USD', 'PAGE_READS_MAX_USD', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI'); json.dump({'src': sys.argv[1], 'name': sys.argv[2], 'env': {k: v for k, v in zip(ks, sys.argv[3:15]) if v}}, open(sys.argv[15], 'w'), indent=1)" \
     "$SRC" "$NAME" "${OCR_LANG:-}" "${INTAKE_REUSE:-}" "${INTAKE:-}" "$USER_OUT" "${MODEL:-}" "${LANGUAGE_MODEL:-}" "${BOOK_MAX_USD:-}" "${LANGUAGE_MAX_USD:-}" "${PAGE_READS_MAX_USD:-}" "${DICT_SCOPE:-}" "${DICT_LANG:-}" "${DICT_BRACKETS_AI:-}" "$R/review_stop.json"
+  [[ -z $RETRY ]] || python3 -m lib.aistatus keep-models "$R"      # 237c F6: a model named on this retry, for the next one and the app's
   summary
   echo
   echo "stopped for review: nothing has been applied yet"
@@ -506,8 +550,31 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
   echo "  2. ${INTAKE_REUSE:+INTAKE_REUSE=$INTAKE_REUSE }${OCR_LANG:+OCR_LANG=$OCR_LANG }${INTAKE:+INTAKE=$INTAKE }${USER_OUT:+OUT=$USER_OUT }${RUN_DIR:+RUN_DIR=$R }bash $(pwd)/run_api.sh \"$SRC\" $NAME $(basename "$R")     afterwards (without REVIEW=1): applies the reviewed work order"
   exit 0
 fi
+# #227: from here until the report is written, this script holds the run's review lock (review/sessions.py Lock) on its own
+# open file, so a second start is refused and the lock is free again when the script and its steps have ended, however they end
+hold_run() {
+  local n s
+  for n in 1 2 3 4 5; do
+    mkdir -p "$R/reviews"; exec 9>>"$R/reviews/.lock"; s=0
+    python3 -c 'import sys
+from review import sessions as S
+try: sys.exit(0 if S.take_fd(sys.argv[1], 9, "apply", int(sys.argv[2])) else 3)
+except S.Refused as e: print(f"refused: {e}. Nothing was changed."); sys.exit(1)' "$R" $$ || s=$?
+    [[ $s == 3 ]] || break                      # 3: the file was removed by the holder that just ended: open it again
+  done
+  [[ $s != 3 ]] || echo "refused: the run's review lock could not be taken. Nothing was changed."
+  [[ $s == 0 ]] || { exec 9>&-; exit 1; }
+  trap free_run EXIT
+}
+free_run() {                                    # the file goes only when no step holds it any more (this script was stopped, its step was not)
+  trap - EXIT; exec 9>&-
+  python3 -c 'import sys; from review import sessions as S; S.Lock(sys.argv[1], "apply").release()' "$R" 2>/dev/null || true
+  rmdir "$R/reviews" 2>/dev/null || true
+}
+hold_run
+if [[ -f $R/record.json ]]; then echo "$R already holds a finished run: it was applied while this start was getting ready"; exit 1; fi
 rm -f "$A/dryrun.key.json"                      # #93: the key of the order applied, for report.py to keep this apply's moves for
-if [[ -z $REVIEWED ]]; then                     # the first "Review Again" (review/core.py keep_trial); not a stage: no timing entry
+if [[ -z $REVIEWED ]]; then                     # the first "Review again" (review/core.py keep_trial); not a stage: no timing entry
   python3 -c 'import sys
 try:
     from review import core
@@ -520,6 +587,7 @@ stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" pyth
 stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" "--role=$3" > /dev/null' _ "$PSRC" "$R/$OUT" "$ROLE"
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}
+free_run
 summary
 echo
 echo "done: $R"

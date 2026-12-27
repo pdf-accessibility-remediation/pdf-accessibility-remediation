@@ -11,15 +11,30 @@
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f68' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   --r: 8px; --flag: var(--change-t);
   --rule: color-mix(in srgb, var(--line) 65%, var(--edge));   /* the header's dividers and the tables' grids: between the two */
+  --head: #ffffff; --head-rule: #d5d8df; --thead: #f3f4f7;    /* a card's title and the hairline under it; a table's column names */
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
-    --btn-hover: #22222b; --field: #101015; --primary: #7fb0f0; --primary-hover: #94bcf1; --on-primary: #0d0d11;
+    --btn-hover: #22222b; --field: #101015; --primary: #2567ba; --primary-hover: #2c6fc4; --on-primary: #ffffff;
+    --head: #0f0f14; --head-rule: #262630; --thead: #0f0f14;
     --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
   }
 }
+/* "Dark mode" on the Settings page, once a person has used it (data-theme on <html>, review/theme.py): the same dark values
+   whatever the computer's own setting is. On the screen only: a page printed in dark mode stays dark text on white paper */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d0d11; --panel: #15151b; --sunk: #0f0f14; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
+    --btn-hover: #22222b; --field: #101015; --primary: #2567ba; --primary-hover: #2c6fc4; --on-primary: #ffffff;
+    --head: #0f0f14; --head-rule: #262630; --thead: #0f0f14;
+    --accent: #7fb0f0; --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074; --seen: #b3a9f5;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
 /* every scrollbar: a thin rounded thumb alone, with no track behind it. The second rule: browsers without the standard properties */
 @supports (scrollbar-color: auto) { * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } }
 @supports not (scrollbar-color: auto) {

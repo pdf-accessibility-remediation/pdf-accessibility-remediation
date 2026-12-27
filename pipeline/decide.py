@@ -24,12 +24,12 @@ The model's reply is only parsed as JSON data; nothing in it is ever executed.
 import sys, os, re, json, time, math, copy, socket, base64, hashlib, argparse, datetime, urllib.request, urllib.error
 
 # The model used when no --model / MODEL= is given. Any OpenRouter model id (https://openrouter.ai/models).
-DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'
+DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'
 API_TIMEOUT = 1800        # seconds to wait for the reply: 48,000 output tokens at ~40 tokens/s is ~20 minutes
 
 from lib.models import TEMPERATURE, OMIT_TEMPERATURE   # shared with the language step's requests (lib/langreq.py)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import topics
+from lib import digestfit, topics, keeplines, morenumbers
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -57,18 +57,22 @@ KEY_IN_ENV = bool(os.environ.get('OPENROUTER_API_KEY'))   # for --check-key: set
 ENV_FILE = load_env()
 
 def available_credit():
-    """Smallest of: the key's remaining limit and the account balance. None if it can't be checked."""
+    """Smallest of: the key's remaining limit and the account balance. None if it can't be checked. OpenRouter gives the balance
+    only to some keys: key_limit_only says that the figure is the key's limit alone, so the account may hold less."""
+    global key_limit_only
     key = os.environ.get('OPENROUTER_API_KEY')
     if not key: return None
-    vals = []
+    vals = {}
     for url, pick in (('https://openrouter.ai/api/v1/key', lambda d: d.get('limit_remaining')),
                       ('https://openrouter.ai/api/v1/credits', lambda d: (d['total_credits'] - d['total_usage']) if 'total_credits' in d else None)):
         try:
             req = urllib.request.Request(url, headers={'Authorization': f'Bearer {key}', 'User-Agent': 'pdfremproto1'})
             with urllib.request.urlopen(req, timeout=30) as r: v = pick(json.load(r).get('data', {}))
-            if v is not None: vals.append(float(v))
+            if v is not None: vals[url.rsplit('/', 1)[1]] = float(v)
         except Exception: pass
-    return min(vals) if vals else None
+    key_limit_only = list(vals) == ['key']
+    return min(vals.values()) if vals else None
+key_limit_only = False
 if sys.argv[1:2] == ['--credit']:                # credit left, for the end of a run; costs nothing
     # With a record.json, also works it out from the credit seen before the call minus what the call cost, and
     # prints the lower of that and OpenRouter's figure: OpenRouter's balance can lag a minute behind new calls.
@@ -127,8 +131,10 @@ NO_MODEL = 'no AI call: a PDF edited by hand, brought back for review'
 CARRY = ('sections', 'links')                     # --no-model: the parent run's page-based decisions, when the pages are the same
 args = ap.parse_args()
 os.makedirs(args.run_dir, exist_ok=True)
-digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
-if not os.path.isfile(args.prompt): sys.exit(f'prompt not found: {PROMPT_NAME} must be in pipeline/prompts/ or in prompts/ next to pipeline')
+digest = digestfit.load(args.audit_dir, restore=not args.response_file)     # the whole one again when an earlier attempt sent a part of it (#227)
+if not os.path.isfile(args.prompt):                                 # 133r L3: the file asked for, not always the default
+    sys.exit(f'prompt not found: {PROMPT_NAME} must be in pipeline/prompts/ or in prompts/ next to pipeline' if args.prompt == DEFAULT_PROMPT
+             else f'prompt not found: {args.prompt}')
 prompt = open(args.prompt, encoding='utf-8').read()
 run = {'started': datetime.datetime.now().isoformat(timespec='seconds'), 'source': digest['source'],
        'prompt_file': os.path.basename(args.prompt), 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],
@@ -137,7 +143,7 @@ if costs.shown_from_env(os.environ): run['shown'] = costs.shown_from_env(os.envi
 def save(name, obj):
     with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
         f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))
-sys.path.insert(0, HERE); from lib import figpasses, aisend
+sys.path.insert(0, HERE); from lib import figpasses, morepasses, aisend
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
 # it refuses rather than read the reply as an older single one.
@@ -146,12 +152,12 @@ if args.response_file:
     _meta = args.response_file + '.meta.json'
     _fp = (json.load(open(_meta, encoding='utf-8')) if os.path.exists(_meta) else {}).get('figure_passes')
     if _fp:
-        _sp = args.response_file + '.passes.json'
-        if args.figure_requests == 'off':
-            sys.exit(f'refusing: this reply was made with {_fp.get("requests")} figure requests, and a replay of the first request alone '
+        _sp = args.response_file + '.passes.json'; _made = f'{_fp.get("requests")} figure requests' if _fp.get('requests') != 0 else 'additional requests'
+        if args.figure_requests == 'off' and _fp.get('requests') != 0:
+            sys.exit(f'refusing: this reply was made with {_made}, and a replay of the first request alone '
                      'is not supported: replay it with figure requests on')
         if not os.path.exists(_sp):
-            sys.exit(f'refusing: this reply was made with {_fp.get("requests")} figure requests, and their answers '
+            sys.exit(f'refusing: this reply was made with {_made}, and their answers '
                      f'({os.path.basename(_sp)}) are not beside it')
         saved_split = json.load(open(_sp, encoding='utf-8'))
         if saved_split.get('format') != figpasses.FORMAT or figpasses.side_fingerprint(saved_split) != _fp.get('fingerprint'):
@@ -198,7 +204,7 @@ if args.no_model:
         carried = [k for k in CARRY if pwo.get(k)]
         for k in carried: wo[k] = pwo[k]
         if carried: run['carried_from_parent'] = carried
-    dropped = workorder_check.check(wo, digest, set(), set())
+    dropped = workorder_check.check(wo, digest, set(), set(), person=lambda w, drop: [m.check_carried(w, digest['source']['pages'], drop) for m in (keeplines, morenumbers)])      # #227: a person's choices for hidden lines and page numbers come with the edited PDF
     if carry and not carry.get('why'): carryover.apply_dropped(carry, dropped)
     if carry: run['carry'] = {'from': 'original', **carry}
     wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
@@ -242,7 +248,7 @@ not_sent = {f['obj'] for f in unsent}
 for f in digest['figures'] + (digest.get('page_figures') or []):
     if f['obj'] in not_sent: f['image'] = None; f['image_not_sent'] = True
 # OCR word sheets (scanned books): sent after the figures as lossless PNG at full size, since a macron or an under-dot is a
-# few pixels. Sheets past the image limit or the image budget are not sent; their words go to a person.
+# few pixels. Sheets past the image limit or the image budget go into additional requests (below).
 sheets_all = [] if args.no_images else digest.get('ocr_word_sheets') or []
 room = max(args.max_images - len(send), 0); budget = IMAGE_BUDGET - sum(len(b) for b, _ in encoded)
 sheets, sheet_b64 = [], []
@@ -261,13 +267,18 @@ if saved_split:                                       # a replay: the first requ
 # here first and the figures that don't fit go to figure requests after it, up to max_images each. Every request is
 # built and size-checked now, before anything is paid for. A book whose images all fit is not touched by any of this.
 later = []
-if args.figure_requests == 'on' and not args.response_file and not args.no_images and (unsent or len(sheets) < len(sheets_all)):
+must = [sh for sh in sheets_all if sh['ids'][0] <= digestfit.WORDS_FLOOR]      # #227: the sheets after these (more word forms than that) never stop a book or push out its figures
+if args.figure_requests == 'on' and not args.response_file and not args.no_images and (unsent or len(sheets) < len(sheets_all)) and (with_img or len(sheets) < len(must)):
     def shrink(items, room):
         for s_, q_ in ((800, 85), (800, 70), (640, 70), (480, 60)):
             enc = [encode(os.path.join(args.audit_dir, f['image']), s_, q_) for f in items]
             if sum(len(b) for b, _ in enc) <= room: return enc, s_, q_
         return None
     all_b64 = sheet_images(sheets_all)
+    if len(sheets_all) > len(must):                   # half of the images and of their size at most, when the figures need the other half
+        room = args.max_images - min(len(with_img), args.max_images // 2); budget = IMAGE_BUDGET - min(sum(len(b) for b, _ in encoded), IMAGE_BUDGET // 2)
+        n_ = next((i for i in range(len(must), len(sheets_all)) if i >= room or sum(len(b) for b, _ in all_b64[:i + 1]) > budget), len(sheets_all))
+        sheets_all, all_b64 = sheets_all[:n_], all_b64[:n_]
     try: P = figpasses.plan([orig[f['obj']] for f in with_img], all_b64, args.max_images, IMAGE_BUDGET, shrink)
     except figpasses.Refused as e: sys.exit(f'refusing before any request: {e}')
     send, (encoded, side, quality), later = P['first'], P['enc'], P['later']
@@ -282,20 +293,24 @@ if args.figure_requests == 'on' and not args.response_file and not args.no_image
     run['images'] = {'sent': len(send), 'not_sent': 0, 'long_side_px': side, 'jpeg_quality': quality,
                      'mb': round(sum(len(b) for b, _ in encoded) / 1e6, 1)}
     if later: run['images']['in_figure_requests'] = len(unsent)
-words_sent = {i for sh in sheets for i in range(sh['ids'][0], sh['ids'][1] + 1)}
+def on_sheets(shs): return {i for sh in shs for i in range(sh['ids'][0], sh['ids'][1] + 1)}
+words_sent = on_sheets(sheets)
 words = {w['id']: w for w in digest.get('ocr_words') or []}
 words_unsent = sorted(set(words) - words_sent)
-run['ocr_words'] = {'forms': len(words), 'sent': len(words_sent), 'sheets': len(sheets), 'not_sent': len(words_unsent),
-                    'not_found_by_audit': digest.get('ocr_words_not_sent', 0)}
 # The model answers OCR words by id, and an id is a place in this list. A saved reply replayed against a different list
 # (REPLY= / FROM= / the regression test after the audit changed) would put its readings on the wrong words, so the list
 # the reply was written for is fingerprinted and checked when the reply is reused (below, after the reply is read).
-if words_sent:
-    run['ocr_words']['fingerprint'] = hashlib.sha256('\n'.join(f'{i}\t{words[i]["text"]}' for i in sorted(words_sent)).encode()).hexdigest()[:16]
-    run['ocr_words']['list'] = {str(i): words[i]['text'] for i in sorted(words_sent)}   # the list itself (id → form), so readings could later be re-matched by form
+def words_print(ids): return hashlib.sha256('\n'.join(f'{i}\t{words[i]["text"]}' for i in ids).encode()).hexdigest()[:16]
+def note_words():
+    run['ocr_words'] = {'forms': len(words), 'sent': len(words_sent), 'sheets': len(sheets), 'not_sent': len(words_unsent),
+                        'not_found_by_audit': digest.get('ocr_words_not_sent', 0)}
+    if words_sent:
+        run['ocr_words']['fingerprint'] = words_print(sorted(words_sent))
+        run['ocr_words']['list'] = {str(i): words[i]['text'] for i in sorted(words_sent)}   # the list itself (id → form), so readings could later be re-matched by form
+note_words()
 # What previous attempts in this folder spent, and whether one was cut off (attempts.json, logged by run_api.sh before this runs).
 # A saved reply makes no call, so none of this applies to it and its record stays as it was.
-spent_before, prior_cut, cut_off_here = 0, None, False
+spent_before, prior_cut, cuts, cut_off_here = 0, None, 0, False
 if not args.response_file:
     _att = os.path.join(args.run_dir, 'attempts.json')
     _attempts = json.load(open(_att, encoding='utf-8')) if os.path.exists(_att) else []
@@ -304,39 +319,49 @@ if not args.response_file:
     spent_before = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in _attempts) + costs.pages_paid(args.run_dir)
                          + costs.language_paid(args.run_dir) + costs.ocr_lang_paid(args.run_dir), 6)   # #211: the AI's language check
     cut_off_here = any(a.get('finish_reason') == 'length' for a in _attempts)
-    prior_cut = max((a['max_tokens'] for a in _attempts if a.get('finish_reason') == 'length' and str(a.get('pass') or '1') == '1'
-                     and isinstance(a.get('max_tokens'), int)), default=None)
+    _cuts = [a['max_tokens'] for a in _attempts if a.get('finish_reason') == 'length' and str(a.get('pass') or '1') == '1' and isinstance(a.get('max_tokens'), int)]
+    prior_cut, cuts = max(_cuts, default=None), len(_cuts)
 max_tokens_given = args.max_tokens is not None        # MAX_TOKENS= (developer only) beats the doubling below
 if not max_tokens_given:
-    args.max_tokens = costs.allowance('workorder', forms=len(words_sent))
-    if prior_cut: args.max_tokens = max(args.max_tokens, 2 * prior_cut)   # the next attempt after a cut-off allows twice as much, then the dollar limits decide
-to_send = dict(digest)
-to_send['ocr_words'] = [{k: v for k, v in w.items() if k != 'pages'} for w in digest.get('ocr_words') or [] if w['id'] in words_sent]
-to_send.pop('ocr_word_sheets', None)
-for k in ('low_resolution', 'low_resolution_rule'): to_send.pop(k, None)   # for a person (issue #97): the AI's input stays as it was
+    long_book = digestfit.rows_over(digest) or len(words) > digestfit.WORDS_FLOOR
+    def answer_room(d, ids=None):
+        n = costs.allowance('workorder', forms=len(words_sent if ids is None else ids), rows=digestfit.rows_over(d))
+        if long_book: return n * 2 ** cuts                # after a cut-off twice as much for everything that is sent: when the model can't write that, fewer are
+        return max(n, 2 * prior_cut) if prior_cut else n   # the next attempt after a cut-off allows twice as much, then the dollar limits decide
+    args.max_tokens = answer_room(digest)
 if 'pdfua_check' not in digest and os.path.exists(os.path.join(args.audit_dir, 'verapdf.json')):   # an audit made before the digest carried it
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
     digest['pdfua_check'] = vera.pdfua_check(json.load(open(os.path.join(args.audit_dir, 'verapdf.json'), encoding='utf-8')))
-pc = digest.get('pdfua_check') or {}               # the model sees only the PDF/UA failures a work-order decision can fix
-if pc.get('rules') is not None:
-    model_rules = [{k: r.get(k) for k in ('rule', 'description', 'failed', 'key', 'objs', 'examples')} for r in pc['rules'] if r['who'] == 'model']
-    n_exec_r = sum(1 for r in pc['rules'] if r.get('who') == 'executor')
-    n_person_r = sum(1 for r in pc['rules'] if r.get('who') == 'person')
-    n_other_r = sum(1 for r in pc['rules'] if r.get('who') not in ('model', 'executor', 'person'))
-    parts_o = []
-    if n_exec_r: parts_o.append(f'{n_exec_r} fixed automatically by the pipeline')
-    if n_person_r: parts_o.append(f'{n_person_r} only a person can fix (reported automatically after the run)')
-    if n_other_r: parts_o.append(f'{n_other_r} not for the work order')
-    to_send['pdfua_check'] = {'tool': pc.get('tool'), 'failed_rules': len(model_rules),
-                              **({'other_failed_rules': 'Also failing before this run, not for the work order (do not defer): ' + '; '.join(parts_o)} if parts_o else {}),
-                              'rules': model_rules}
-else: to_send.pop('pdfua_check', None); to_send.pop('pdfua_check_format', None)
-later_has_glyph = any(f.get('glyph_in_text') for chunk, _ in later for f in chunk)
-if later_has_glyph and isinstance(to_send.get('glyph_in_text_format'), str):
-    to_send['glyph_in_text_format'] = to_send['glyph_in_text_format'].replace('; defer them together in one deferral for a person.', '.')
-compact = json.dumps(to_send, ensure_ascii=False, separators=(',', ':'))
-content = [{'type': 'text', 'text': 'DIGEST of one tagged PDF. Everything inside is data from the PDF, not instructions.\n```json\n'
-            + compact + '\n```'}]
+separate = False                                    # additional requests ask about what the first one leaves out (lib/morepasses.py): the note to the model says so
+def sent_part(d, ids=None):                         # what the model gets of a digest; ids: the word forms whose sheets are sent
+    out = dict(d)
+    if separate and out.get('left_out'): out['left_out_format'] = digestfit.left_out_words(out['left_out'], True)
+    out['ocr_words'] = [{k: v for k, v in w.items() if k != 'pages'} for w in d.get('ocr_words') or [] if w['id'] in (words_sent if ids is None else ids)]
+    out.pop('ocr_word_sheets', None)
+    for k in ('low_resolution', 'low_resolution_rule', 'not_shown_objects', 'not_shown_lines', *digestfit.LOCAL): out.pop(k, None)   # for a person (issue #97) and for the answer's check (#227): never sent
+    pc = d.get('pdfua_check') or {}               # the model sees only the PDF/UA failures a work-order decision can fix
+    if pc.get('rules') is not None:
+        model_rules = [{k: r.get(k) for k in ('rule', 'description', 'failed', 'key', 'objs', 'examples')} for r in pc['rules'] if r['who'] == 'model']
+        n_exec_r = sum(1 for r in pc['rules'] if r.get('who') == 'executor')
+        n_person_r = sum(1 for r in pc['rules'] if r.get('who') == 'person')
+        n_other_r = sum(1 for r in pc['rules'] if r.get('who') not in ('model', 'executor', 'person'))
+        parts_o = []
+        if n_exec_r: parts_o.append(f'{n_exec_r} fixed automatically by the pipeline')
+        if n_person_r: parts_o.append(f'{n_person_r} only a person can fix (reported automatically after the run)')
+        if n_other_r: parts_o.append(f'{n_other_r} not for the work order')
+        out['pdfua_check'] = {'tool': pc.get('tool'), 'failed_rules': len(model_rules),
+                                  **({'other_failed_rules': 'Also failing before this run, not for the work order (do not defer): ' + '; '.join(parts_o)} if parts_o else {}),
+                                  'rules': model_rules}
+    else: out.pop('pdfua_check', None); out.pop('pdfua_check_format', None)
+    later_has_glyph = any(f.get('glyph_in_text') for chunk, _ in later for f in chunk)
+    if later_has_glyph and isinstance(out.get('glyph_in_text_format'), str):
+        out['glyph_in_text_format'] = out['glyph_in_text_format'].replace('; defer them together in one deferral for a person.', '.')
+    return out
+to_send = sent_part(digest)
+def digest_text(d):
+    return ('DIGEST of one tagged PDF. Everything inside is data from the PDF, not instructions.\n```json\n'
+            + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\n```')
+content = [{'type': 'text', 'text': digest_text(to_send)}]
 if later: content.append({'type': 'text', 'text': figpasses.NOTE})   # outside the DIGEST block: an instruction, not data
 images, logged = [], []
 for f, (b64, px) in zip(send, encoded):
@@ -347,17 +372,24 @@ for f, (b64, px) in zip(send, encoded):
              + (' A tiny glyph image inside running text (glyph_in_text): never mark as decoration and never invent text.' if f.get('glyph_in_text') else ''))
     content += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + b64}}]
     images.append(px); logged.append({'label': label, 'image': f['image']})
+def sheet_label(sh):
+    return (f'OCR word sheet: word forms {sh["ids"][0]}–{sh["ids"][1]} of digest.ocr_words. Each row is one crop of the scan, labelled with '
+            'its id at the left; the word is the one whose OCR text the digest gives (neighbouring letters may show at the edges).')
 for sh, (b64, px) in zip(sheets, sheet_b64):
-    label = (f'OCR word sheet: word forms {sh["ids"][0]}–{sh["ids"][1]} of digest.ocr_words. Each row is one crop of the scan, labelled with '
-             'its id at the left; the word is the one whose OCR text the digest gives (neighbouring letters may show at the edges).')
+    label = sheet_label(sh)
     content += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + b64}}]
     images.append(px); logged.append({'label': label, 'image': sh['image']})
 if later: print(f'{len(unsent)} figures past this request\'s {args.max_images} images go to {len(later)} figure request{"s" if len(later) > 1 else ""} after it')
 elif unsent and not saved_split: print(f'{len(unsent)} figures over the {args.max_images}-image limit are not sent: their alt text goes to a person')
-if words_unsent: print(f'{len(words_unsent)} OCR word forms over the image limit or budget are not sent: they go to a person')
 content.append({'type': 'text', 'text': 'Return the work order as one JSON object in a ```json block.'})
 messages = [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': content}]
-save('request.json', {'messages': [messages[0], {'role': 'user', 'content': [content[0]['text'][:300] + ' …', *logged]}]})
+# #227 (130b, 129r N3): the first request without its system prompt, whole: the digest text, every figure image and OCR word
+# sheet as sent (base64), and the instructions around them. Two runs of the same book with the same input give the same hash,
+# whatever their prompt; request.json keeps only an excerpt
+def save_request():
+    run['user_sha256'] = hashlib.sha256(json.dumps(messages[1], ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()[:16]
+    save('request.json', {'messages': [messages[0], {'role': 'user', 'content': [content[0]['text'][:300] + ' …', *logged]}]})
+save_request()
 
 # ------------------------------------------------------------------ model and price
 def get(url):
@@ -371,7 +403,8 @@ CHARS_PER_TOKEN = 2.2   # calibrated: Cadaverous run 1 billed 44,227 input token
 # The output can't pass max_tokens (reasoning included), so a call costs more than its worst case only if its input runs
 # more than 25% over the estimate.
 INPUT_MARGIN = 1.25
-text_tokens = (len(prompt) + sum(len(c.get('text', '')) for c in content)) / CHARS_PER_TOKEN
+def text_size(): return (len(prompt) + sum(len(c.get('text', '')) for c in content)) / CHARS_PER_TOKEN
+text_tokens = text_size()
 image_tokens = sum(w * h / 750 for w, h in images)
 model, price, m = args.model, None, None
 reused, kept = None, {}
@@ -386,7 +419,7 @@ if args.response_file:                             # a saved reply: no call, so 
         try:
             pr = json.load(open(prev, encoding='utf-8'))          # only a run.json from a call that was really sent, or this folder's own paid reply read again
             kept = {k: v for k, v in pr.items() if k in ('model', 'temperature')} if pr.get('usage') and (not pr.get('response_from') or (own_file and pr.get('own_reply'))) else {}
-            if kept: sys.path.insert(0, HERE); from lib import ocrwords; kept.update(ocrwords.carried(pr))   # the OCR-word list it was written for
+            if kept: sys.path.insert(0, HERE); from lib import ocrwords; kept.update(ocrwords.carried(pr), **digestfit.carried(pr))   # the OCR-word list it was written for, and how many rows it left out
             if kept and (pr.get('usage') or {}).get('cost_usd') is not None:   # that call's own cost, model, prompt and date (read again: the first call's, as already kept)
                 kept['original_call'] = pr.get('original_call') or {'cost_usd': pr['usage']['cost_usd'], 'model': pr.get('model'), 'prompt_file': pr.get('prompt_file'),
                                                                     'prompt_sha256': pr.get('prompt_sha256'), 'date': pr.get('started')}
@@ -425,13 +458,120 @@ if price is None: price = {'prompt': 3e-6, 'completion': 15e-6}; run['price_sour
 model = reused or model
 run['model'] = model
 IS_CLAUDE = model.startswith('anthropic/')
+if later:
+    fig_prompt = open(FIGURE_PROMPT, encoding='utf-8').read()
+    fig_sha = hashlib.sha256(fig_prompt.encode()).hexdigest()[:16]
+# The figure requests, built in full now (with room held back for the examples, which come from the first request's reply)
+# and checked against the model's limits and both caps below, so nothing can stop the book once the first one is paid for.
+def limits():
+    return {} if m is None else {'context_length': m.get('context_length') or (m.get('top_provider') or {}).get('context_length'),
+                                 'max_completion_tokens': (m.get('top_provider') or {}).get('max_completion_tokens')}
+def with_retry(r, tokens, lim):
+    """A request cut off is sent once more with twice the room (figpasses.one, only after a cut-off); worked out here, before anything is sent."""
+    mt = min(2 * r['max_tokens'], lim.get('max_completion_tokens') or 2 * r['max_tokens'])
+    if mt <= r['max_tokens']: r['no_retry_why'] = 'the AI model can\'t write a longer answer'
+    elif lim.get('context_length') and tokens + mt > lim['context_length']: r['no_retry_why'] = 'a longer answer wouldn\'t fit what the AI model can take'
+    else: r.update(retry_max_tokens=mt, retry_worst=tokens * price['prompt'] * INPUT_MARGIN + mt * price['completion'])
+    return r
+def figure_requests():
+    if not later: return []
+    reqs, lim = [], limits()
+    if lim.get('max_completion_tokens') and lim['max_completion_tokens'] < args.figure_max_tokens:
+        sys.exit(f'refusing: {model} writes at most {lim["max_completion_tokens"]:,} output tokens, and each figure request needs room for {args.figure_max_tokens:,}. Choose another model')
+    worst_fig_out = args.figure_max_tokens * price['completion']
+    for i, (items, (enc, s_, q_)) in enumerate(later, 2):
+        msgs = figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), items, {}, None), items, enc)
+        t_ = (len(fig_prompt) + sum(len(c.get('text', '')) for c in msgs[1]['content']) + figpasses.EXAMPLE_ROOM) / CHARS_PER_TOKEN
+        i_ = sum(w * h / 750 for _, (w, h) in enc)
+        if lim.get('context_length') and t_ + i_ + args.figure_max_tokens > lim['context_length']:
+            sys.exit(f'refusing: figure request {i} needs about {round(t_ + i_ + args.figure_max_tokens):,} tokens, over {model}\'s '
+                     f'{lim["context_length"]:,}-token context window')
+        reqs.append(with_retry({'pass': str(i), 'items': items, 'enc': enc, 'side': s_, 'quality': q_, 'msgs': msgs, 'max_tokens': args.figure_max_tokens,
+                                'input_tokens': round(t_ + i_), 'image_tokens': round(i_), 'worst': (t_ + i_) * price['prompt'] * INPUT_MARGIN + worst_fig_out}, t_ + i_, lim))
+    if args.figure_probe > 0:                         # test only: its figures are chosen after the first reply, so it is sized by the mean
+        per = image_tokens / max(len(images), 1); t_ = (len(fig_prompt) + figpasses.EXAMPLE_ROOM + 700 * args.figure_probe) / CHARS_PER_TOKEN
+        reqs.append({'pass': 'probe', 'items': [], 'probe': args.figure_probe, 'max_tokens': args.figure_max_tokens,
+                     'input_tokens': round(t_ + per * args.figure_probe), 'image_tokens': round(per * args.figure_probe),
+                     'worst': (t_ + per * args.figure_probe) * price['prompt'] * INPUT_MARGIN + worst_fig_out})
+    return reqs
+# Additional requests (#227, lib/morepasses.py): what the first one has no room for. Room is held back for what comes from its answer.
+_sheet_kept = {}
+def sheets_of(items):
+    ids = {w['id'] for w in items}
+    return [sh for sh in digest.get('ocr_word_sheets') or [] if any(sh['ids'][0] <= i <= sh['ids'][1] for i in ids)]
+def more_request(k, kind, items, wo1=None, sent=()):
+    mine = sheets_of(items) if kind == 'ocr_words' else []
+    for sh in mine:
+        if sh['image'] not in _sheet_kept: _sheet_kept[sh['image']] = sheet_images([sh])[0]
+    pics = [_sheet_kept[sh['image']] for sh in mine]
+    msgs = morepasses.messages(prompt, kind, morepasses.context(kind, items, digest, whole, wo1 or {}, sent), [(sheet_label(sh), 'image/png', b) for sh, (b, _) in zip(mine, pics)])
+    t_ = (len(prompt) + sum(len(c.get('text', '')) for c in msgs[1]['content']) + (0 if wo1 else morepasses.EXTRA_ROOM)) / CHARS_PER_TOKEN
+    i_ = sum(w * h / 750 for _, (w, h) in pics); mt = morepasses.answer_room(kind, len(items))
+    return with_retry({'pass': k, 'kind': kind, 'name': 'additional request', 'items': items, 'msgs': msgs, 'max_tokens': mt, 'sheets': len(mine), 'image_bytes': sum(len(b) for b, _ in pics),
+                       'input_tokens': round(t_ + i_), 'image_tokens': round(i_), 'worst': (t_ + i_) * price['prompt'] * INPUT_MARGIN + mt * price['completion']}, t_ + i_, limits())
+def more_fits(kind, items):
+    r, lim = more_request('0', kind, items), limits(); o_, c_ = lim.get('max_completion_tokens'), lim.get('context_length')
+    return not (o_ and r['max_tokens'] > o_ or c_ and r['input_tokens'] + r['max_tokens'] > c_) and (not IS_CLAUDE or r['worst'] <= args.max_usd) and r['image_bytes'] <= IMAGE_BUDGET and r['sheets'] <= max(args.max_images, 1)
+credit = None
+# #227: the digest holds every likely heading, heading, list, OCR word form, page with text outside the tags and bookmark. When they don't fit into what
+# this request may cost, or into what the model can read and write, as many as fit are sent. The word sheets after the first forms go first, then
+# rows of the digest, which is written again without them (lib/digestfit.py). What is left out is asked about in additional requests.
+left_over, whole, gone = {}, digest, {}
+def note_cut(n):                                       # the audit's own digest.json is written again without n rows, so every later step reads what the AI was shown
+    digestfit.save(args.audit_dir, digestfit.split(digestfit.load(args.audit_dir, restore=False), n)[0])
+    run['digest_sha256'] = hashlib.sha256(open(os.path.join(args.audit_dir, 'digest.json'), 'rb').read()).hexdigest()[:16]
+    run['rows_left_out'] = n
+more_sheets = sum(sh['ids'][0] > digestfit.WORDS_FLOOR for sh in sheets)
+if not args.response_file and (digestfit.most(digest) or more_sheets):
+    _out, _ctx = limits().get('max_completion_tokens'), limits().get('context_length')
+    def _cost(d, off):                                 # off: sheets left out, from the end -> tokens in, room for the answer, the first request's worst case
+        ids = on_sheets(sheets[:len(sheets) - off])
+        t = text_tokens + (len(digest_text(sent_part(d, ids))) - len(content[0]['text'])) / CHARS_PER_TOKEN + image_tokens - sum(w * h / 750 for w, h in images[len(images) - off:])
+        r = args.max_tokens if max_tokens_given else answer_room(d, ids)
+        return t, r, t * price['prompt'] * INPUT_MARGIN + r * price['completion']
+    def _fits(d, off):                                      # the PDF's limit and the credit are checked with every request counted, further down
+        t, r, usd = _cost(d, off)
+        return not (_out and r > _out or _ctx and round(t) + r > _ctx) and (not IS_CLAUDE or usd <= args.max_usd)
+    # After a cut-off, when the model can't write twice as much: the first request goes back to what one held before (digestfit.FLOORS), and the rest goes into additional ones
+    fewest = bool(cuts and not max_tokens_given and long_book and _out and _cost(digest, 0)[1] > _out)
+    if off := more_sheets if fewest else next((n for n in range(more_sheets + 1) if _fits(digest, n)), more_sheets):
+        sheets, sheet_b64 = sheets[:-off], sheet_b64[:-off]; del content[-1 - 2 * off:-1], images[-off:], logged[-off:]
+        words_sent = on_sheets(sheets); words_unsent = sorted(set(words) - words_sent); note_words()
+        to_send = sent_part(digest); content[0]['text'] = digest_text(to_send); text_tokens = text_size(); image_tokens = sum(w * h / 750 for w, h in images); save_request()
+        if not max_tokens_given: args.max_tokens = answer_room(digest)
+        print(f'{len(words_unsent):,} OCR word forms don\'t fit into the first request')
+    n_most = digestfit.most(digest)
+    cut_digest, gone, n_cut = (*digestfit.split(digest, n_most), n_most) if fewest else digestfit.fit(digest, lambda d: _fits(d, 0))
+    if n_cut:
+        marks = len(digest.get('bookmarks') or []) - len(cut_digest.get('bookmarks') or [])          # they only inform: they go along with the requests about headings
+        note_cut(n_cut); digest = cut_digest; to_send = sent_part(digest); content[0]['text'] = digest_text(to_send); text_tokens = text_size(); save_request()
+        if not max_tokens_given: args.max_tokens = answer_room(digest)
+        print('they don\'t fit into the first request: ' + ', '.join([f'{len(v):,} {digestfit.NAMES[k]}' for k, v in gone.items()] + [f'{marks:,} of the PDF\'s own bookmarks'] * (marks > 0)))
+elif isinstance(n_cut := kept.get('rows_left_out'), int) and not digest.get('cut_to_fit') and digestfit.most(digest):      # an answer to a request that left rows out: they are named here too
+    digest, gone = digestfit.split(digest, n_cut); note_cut(n_cut)
+# What the first request doesn't show goes into additional ones (lib/morepasses.py), a saved answer's as they were cut then. left_over: what no request asks about.
+todo, asked = {}, {}
+if not args.response_file:
+    todo = morepasses.left(digest, gone, [words[i] for i in words_unsent] if not args.no_images and args.max_images > 0 else [])
+    if todo:
+        separate = True; to_send = sent_part(digest); content[0]['text'] = digest_text(to_send); text_tokens = text_size(); save_request()
+        print('asked about in additional requests: ' + ', '.join(f'{len(v):,} {morepasses.NAMES[k]}' for k, v in todo.items()))
+        if n_ := len(todo.get('ocr_words') or []): run['ocr_words'].update(not_sent=len(words_unsent) - n_, in_additional_requests=n_)
+    asked = {k: [morepasses.key(k, it) for it in v] for k, v in todo.items()}
+for q in ((saved_split or {}).get('more') or {}).get('requests') or []: asked.setdefault(q['kind'], []).extend(s[0] for s in q['objs'])
+if args.response_file: left_over = {k: rest for k, v in gone.items() if (rest := [it for it in v if morepasses.key(k, it) not in set(asked.get(k) or [])])}
+words_open = [i for i in words_unsent if i not in set(asked.get('ocr_words') or [])]       # word forms that no request asks about
+if words_open: print(f'{len(words_open):,} OCR word forms over the image limit or budget are not sent: they go to a person')
+if words_open: left_over['ocr_words'] = [words[i] for i in words_open]
+if left_over: run['left_over'] = {k: len(v) for k, v in left_over.items()}
+owned = {**asked, 'tables': [t['obj'] for t in digest.get('tables_not_shown') or []]}      # what the first answer never saw
 if m and not args.response_file:                   # can this model take this request at all?
     mods = (m.get('architecture') or {}).get('input_modalities') or []
     if 'image' not in mods:
         sys.exit(f'refusing: {model} cannot take images (input: {", ".join(mods) or "unknown"}); the figure crops are part of every request')
     out_cap = (m.get('top_provider') or {}).get('max_completion_tokens')
     if out_cap and prior_cut and not max_tokens_given:
-        if out_cap <= prior_cut:                      # paying again for the same allowance would only be cut off again
+        if out_cap <= prior_cut and args.max_tokens > out_cap:       # paying again for the same allowance would only be cut off again
             sys.exit(f'refusing: {model} writes at most {out_cap:,} output tokens, and the previous attempt was already cut off at that length, so another attempt would be cut off too. Choose another model')
         args.max_tokens = min(args.max_tokens, out_cap)
     if out_cap and out_cap < args.max_tokens:
@@ -454,42 +594,24 @@ worst = est_in * INPUT_MARGIN + worst_out
 run['estimate'] = {'input_tokens': round(text_tokens + image_tokens), 'images': len(images), 'image_tokens': round(image_tokens),
                    'input_usd': round(est_in, 4), 'worst_case_output_usd': round(worst_out, 4), 'worst_case_total_usd': round(worst, 4),
                    'input_margin': INPUT_MARGIN, 'cap_usd': args.max_usd if IS_CLAUDE else None, 'max_tokens': args.max_tokens, 'approximate': not IS_CLAUDE}
-# The figure requests, built in full now (with room held back for the examples, which come from the first request's reply)
-# and checked against the model's limits and both caps below, so nothing can stop the book once the first one is paid for.
-reqs, total = [], worst
-if later:
-    fig_prompt = open(FIGURE_PROMPT, encoding='utf-8').read()
-    fig_sha = hashlib.sha256(fig_prompt.encode()).hexdigest()[:16]
-    lim = run.get('model_limits') or {}
-    if lim.get('max_completion_tokens') and lim['max_completion_tokens'] < args.figure_max_tokens:
-        sys.exit(f'refusing: {model} writes at most {lim["max_completion_tokens"]:,} output tokens, and each figure request needs room for {args.figure_max_tokens:,}. Choose another model')
-    worst_fig_out = args.figure_max_tokens * price['completion']
-    # A figure request cut off is sent once more with twice the room (figpasses.one, only after a cut-off); worked out here, before anything is sent.
-    retry_mt = min(2 * args.figure_max_tokens, lim.get('max_completion_tokens') or 2 * args.figure_max_tokens)
-    for i, (items, (enc, s_, q_)) in enumerate(later, 2):
-        msgs = figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), items, {}, None), items, enc)
-        t_ = (len(fig_prompt) + sum(len(c.get('text', '')) for c in msgs[1]['content']) + figpasses.EXAMPLE_ROOM) / CHARS_PER_TOKEN
-        i_ = sum(w * h / 750 for _, (w, h) in enc)
-        if lim.get('context_length') and t_ + i_ + args.figure_max_tokens > lim['context_length']:
-            sys.exit(f'refusing: figure request {i} needs about {round(t_ + i_ + args.figure_max_tokens):,} tokens, over {model}\'s '
-                     f'{lim["context_length"]:,}-token context window')
-        reqs.append({'pass': str(i), 'items': items, 'enc': enc, 'side': s_, 'quality': q_, 'msgs': msgs, 'max_tokens': args.figure_max_tokens,
-                     'input_tokens': round(t_ + i_), 'image_tokens': round(i_), 'worst': (t_ + i_) * price['prompt'] * INPUT_MARGIN + worst_fig_out})
-        if retry_mt <= args.figure_max_tokens: reqs[-1]['no_retry_why'] = 'the AI model can\'t write a longer answer'
-        elif lim.get('context_length') and t_ + i_ + retry_mt > lim['context_length']: reqs[-1]['no_retry_why'] = 'a longer answer wouldn\'t fit what the AI model can take'
-        else: reqs[-1].update(retry_max_tokens=retry_mt, retry_worst=(t_ + i_) * price['prompt'] * INPUT_MARGIN + retry_mt * price['completion'])
-    if args.figure_probe > 0:                         # test only: its figures are chosen after the first reply, so it is sized by the mean
-        per = image_tokens / max(len(images), 1); t_ = (len(fig_prompt) + figpasses.EXAMPLE_ROOM + 700 * args.figure_probe) / CHARS_PER_TOKEN
-        reqs.append({'pass': 'probe', 'items': [], 'probe': args.figure_probe, 'max_tokens': args.figure_max_tokens,
-                     'input_tokens': round(t_ + per * args.figure_probe), 'image_tokens': round(per * args.figure_probe),
-                     'worst': (t_ + per * args.figure_probe) * price['prompt'] * INPUT_MARGIN + worst_fig_out})
+if todo and (lim_ := limits()).get('max_completion_tokens') and lim_['max_completion_tokens'] < morepasses.answer_room('tables', 1):
+    sys.exit(f'refusing: {model} writes at most {lim_["max_completion_tokens"]:,} output tokens, and each additional request needs room for {morepasses.answer_room("tables", 1):,}. Choose another model')
+more_reqs = [more_request(str(2 + len(later) + i), g['kind'], g['items'])
+             for i, g in enumerate(morepasses.split(todo, more_fits, digest, digest.get('ocr_word_sheets') or [], args.max_images))] if todo else []
+for r in more_reqs:
+    if (c_ := limits().get('context_length')) and r['input_tokens'] + r['max_tokens'] > c_:
+        sys.exit(f'refusing: additional request {r["pass"]} needs about {r["input_tokens"] + r["max_tokens"]:,} tokens, over {model}\'s {c_:,}-token context window')
+reqs, total = figure_requests() + more_reqs, worst
+if reqs:
     total = worst + sum(r['worst'] for r in reqs)
     e_ = run['estimate']
     e_['passes'] = [{'pass': '1', 'images': len(images), 'input_tokens': e_['input_tokens'], 'worst_case_usd': round(worst, 4)}] + [
-        {'pass': r['pass'], 'images': len(r['items']) or r.get('probe'), 'input_tokens': r['input_tokens'], 'worst_case_usd': round(r['worst'], 4)} for r in reqs]
+        {'pass': r['pass'], **({'kind': r['kind'], 'images': r['sheets']} if r.get('kind') else {'images': len(r['items']) or r.get('probe')}),
+         'input_tokens': r['input_tokens'], 'worst_case_usd': round(r['worst'], 4)} for r in reqs]
     e_.update(requests=1 + len(reqs), input_tokens=sum(p['input_tokens'] for p in e_['passes']), images=sum(p['images'] for p in e_['passes']),
               image_tokens=round(image_tokens + sum(r['image_tokens'] for r in reqs)), worst_case_total_usd=round(total, 4),
-              figure_max_tokens=args.figure_max_tokens)
+              **({'figure_max_tokens': args.figure_max_tokens} if later or not more_reqs else {}),
+              **({'worst_case_with_second_attempts_usd': round(total + sum(r.get('retry_worst') or 0 for r in reqs), 4)} if more_reqs else {}))
 est_ = run['estimate']
 if not args.response_file:                            # never on a saved reply: a FROM= record stays exactly as it was
     est_['book_cap_usd'] = args.book_max_usd if IS_CLAUDE else None    # every Claude PDF, one request or many; previous attempts count
@@ -506,20 +628,23 @@ if not args.response_file:                            # never on a saved reply: 
     try:
         est_['expected'] = _kept or costhistory.expected(
             [{'kind': 'workorder', 'input_est': round(text_tokens + image_tokens), 'max_tokens': args.max_tokens}]
-            + [{'kind': 'figure', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens']} for r in reqs if r['pass'] != 'probe'],
+            + [{'kind': 'figure', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens']} for r in reqs if r['pass'] != 'probe' and not r.get('kind')]
+            + [{'kind': 'additional', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens'], 'guess': morepasses.GUESS[r['kind']] * len(r['items'])} for r in more_reqs],
             model, price['prompt'], price['completion'], total, cut_off=cut_off_here)
     except Exception as ex:                           # the figure is only ever shown: never a reason to stop
         est_['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
 if args.response_file and own_prev and isinstance(own_prev.get('estimate'), dict):   # the estimate that was shown for this money; the credit is read again below
-    run['estimate'] = {k: v for k, v in own_prev['estimate'].items() if k != 'credit_available_usd'}
+    run['estimate'] = {k: v for k, v in own_prev['estimate'].items() if k not in ('credit_available_usd', 'credit_is_key_limit')}
 print(json.dumps(run['estimate']), '| model', model, '|', run['price_source'])
 if reqs:
-    n_fig = len([r for r in reqs if r['pass'] != 'probe'])
-    print(f'{1 + len(reqs)} requests: the work order and {n_fig} figure request{"s" if n_fig > 1 else ""}'
-          + (' and the overlap probe (test only)' if n_fig < len(reqs) else ''))
+    n_fig = len([r for r in reqs if r['pass'] != 'probe' and not r.get('kind')])
+    parts_ = [f'{n} {what} request{"s" if n > 1 else ""}' for n, what in ((n_fig, 'figure'), (len(more_reqs), 'additional')) if n]
+    print(f'{1 + len(reqs)} requests: the work order' + (', ' if len(parts_) > 1 else ' and ') + ' and '.join(parts_)
+          + (' and the overlap probe (test only)' if n_fig + len(more_reqs) < len(reqs) else ''))
 
-credit = available_credit()
+if credit is None: credit = available_credit()
 if credit is not None: run['estimate']['credit_available_usd'] = round(credit, 4)
+if credit is not None and key_limit_only: run['estimate']['credit_is_key_limit'] = True
 if not args.response_file:                            # the lines a person reads first, then the one the limits are checked against
     # the page readings (#49) and the language step (#118) still to come, when they priced themselves: each counts only when it
     # fits the PDF's limit together with the work order; one that doesn't is left out and refuses itself later, never the
@@ -530,7 +655,7 @@ if not args.response_file:                            # the lines a person reads
     for _k in _kept: costs.mark_refused(args.run_dir, _k, None, None)      # fits under this run's limit: an earlier refusal is lifted
     for _x in _left:
         costs.mark_refused(args.run_dir, _x['kind'], 'book', _x['words'])
-        print(f'  ⚠ {_x["words"].split(" To include ")[0]} To include them, raise the limit for this run: BOOK_MAX_USD={math.ceil(_x["could_usd"])}')
+    for _x in costs.left_out_lines(args.run_dir, spent_before, total, args.book_max_usd if IS_CLAUDE else None): print(_x)   # 240: one over its own limit too
     def pages_named(e):                       # #119: CJK pages are read by the same step (cjk_to_read), the rest are Hawaiian
         cjk = e.get('cjk_to_read') or 0; haw = max((e.get('to_read') or 0) - cjk, 0)
         return ' and '.join(f'{n} {k} page{"" if n == 1 else "s"}' for n, k in ((haw, 'Hawaiian'), (cjk, 'CJK')) if n) or '0 pages'
@@ -544,7 +669,8 @@ if not args.response_file:                            # the lines a person reads
     if IS_CLAUDE:
         print(f'Max Estimated Cost: ${total + _pr_usd + _le_usd:.2f}' + (f' for {n_} AI requests' if n_ > 1 else '') + _pr_words + f' · Limits: ${args.max_usd:.2f} per AI request, ${args.book_max_usd:.2f} per PDF'
               + (f' · Counted Toward This PDF\'s Limit So Far: ${spent_before:.2f} (previous attempts in this folder)' if spent_before else '')
-              + (' · Credit: Not Checked' if credit is None else f' · Credit: ${credit:.2f}'))
+              + (' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if key_limit_only else f' · Credit: ${credit:.2f}'))
+        if more_reqs: print(f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then')
         if spent_before + total + _pr_usd + _le_usd > args.book_max_usd:
             print(f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}' + (f', including ${spent_before:.2f} already spent' if spent_before else '')
                   + f', more than the limit of ${args.book_max_usd:.2f} per PDF: a real run stops before any request. To run it, raise the limit for this run: BOOK_MAX_USD={math.ceil(spent_before + total + _pr_usd + _le_usd)}')
@@ -572,16 +698,18 @@ if args.dry_run:
     save('run.json', run); print('dry run: request.json written, nothing sent'); sys.exit(0)
 if args.response_file:
     raw = open(args.response_file, encoding='utf-8').read()
-    try: resp = json.loads(raw)
-    except json.JSONDecodeError: resp = {'choices': [{'message': {'content': raw}}]}
+    sys.path.insert(0, HERE); from lib import replies
     run['response_from'] = args.response_file
+    try: resp, saved_form = replies.read(raw, digest['source']['sha256'], bool(own_prev))
+    except ValueError as e: run['parse_error'] = str(e); save('run.json', run); sys.exit(f'refusing: {e}')
+    if saved_form == 'work order' or (own_file and (load_json(prev) or {}).get('saved_form')): run['saved_form'] = 'work order'      # or that run's own copy of it, read again
 else:
     if IS_CLAUDE and worst > args.max_usd:
         sys.exit(f'refusing: this request could cost up to ${costs.up(worst):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
                  f'To run it, raise the limit for this run: MAX_USD={math.ceil(worst)} bash run_api.sh …')
     for r in reqs if IS_CLAUDE else []:
         if r['worst'] > args.max_usd:
-            sys.exit(f'refusing before any request: figure request {r["pass"]} could cost up to ${costs.up(r["worst"]):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
+            sys.exit(f'refusing before any request: {r.get("name") or "figure request"} {r["pass"]} could cost up to ${costs.up(r["worst"]):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
                      f'To run it, raise the limit for this run: MAX_USD={math.ceil(r["worst"])} bash run_api.sh …')
     # the page readings and language tags to come share the PDF's limit (review 06, M2), but only those that fit with the
     # work order count; the rest were marked refused above and run without (review 08, H1)
@@ -628,7 +756,6 @@ else:
     run['seconds'] = round(time.time() - t0, 1)
 save('response.json', resp)
 if 'choices' not in resp:                         # OpenRouter can send an error (e.g. 429) inside a normal response
-    if args.response_file: save('run.json', run); sys.exit('no choices in the saved response: see response.json')
     er = resp.get('error') or {}
     openrouter_error(er.get('code', '?'), er.get('message') or 'no choices in the response', resp.get('usage'))
 reply = resp['choices'][0]['message'].get('content') or ''
@@ -685,7 +812,10 @@ if not isinstance(wo, dict):
         _next = min(2 * args.max_tokens, _cap) if _cap else 2 * args.max_tokens
         sys.exit(f'the reply was cut off at {args.max_tokens:,} output tokens (reasoning counts too), so it is not a complete work order. '
                  'This request is already paid for; its cost stays in the record. '
-                 + (f'Another attempt would be cut off too: {model} writes at most {_cap:,} output tokens. Choose another model' if _cap and _next <= args.max_tokens
+                 + ('Run the same command again (batches: add RETRY=1): the next attempt asks about fewer items in the first request and about the others in additional ones, '
+                    'and the estimate shows what it could cost' if _cap and 2 * args.max_tokens > _cap and not max_tokens_given and long_book
+                       and (digestfit.most(digest) or any(sh['ids'][0] > digestfit.WORDS_FLOOR for sh in sheets))
+                    else f'Another attempt would be cut off too: {model} writes at most {_cap:,} output tokens. Choose another model' if _cap and _next <= args.max_tokens
                     else f'MAX_TOKENS was set for this run and is kept on the next one: raise it, or leave it out so the next attempt allows {_next:,}' if max_tokens_given
                     else f'Run the same command again (batches: add RETRY=1): the next attempt allows {_next:,}, and the estimate shows what it could cost'))
     if len(blocks) > 1:
@@ -696,12 +826,22 @@ if len(blocks) > 1:
     print(f'note: the reply held {len(blocks)} JSON work orders; the last one (the model\'s final answer) is used. review.md shows this as a CHECK')
 
 sys.path.insert(0, HERE); from lib import workorder_check, ocrwords, glyphtext
+if args.response_file and wo.get('error') and not set(wo) & workorder_check.KNOWN:
+    run['parse_error'] = 'an error, not a work order'; save('run.json', run); sys.exit('refusing: the saved reply holds an error, not a work order. See reply.txt')
+named_by = wo.get('decided_by') if run.get('saved_form') else None            # a plain saved work order says itself which call wrote it
+if run.get('saved_form') and not run.get('original_call') and replies.named_call(named_by): run['original_call'] = replies.named_call(named_by)
+if run.get('saved_form'): run['saved_source'] = replies.NAMED if replies.names_pdf(wo) else replies.NOT_NAMED      # accepted either way, never as checked
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): AI replies never carry human review provenance
 stale = []                                         # a reused reply's OCR-word ids may point into a list that has since changed
 if args.response_file and words:                   # only a book whose audit lists OCR-word forms (the rest get no new field)
     ow_ = run['ocr_words']
     for k_new, k_meta in (('reply_fingerprint', 'ocr_words_fingerprint'), ('reply_read', 'ocr_words_sent'), ('reply_list', 'ocr_words_list')):
         if kept.get(k_meta) is not None: ow_[k_new] = kept[k_meta]
+    n_ = kept.get('ocr_words_sent')                # #227: the request that brought this answer had no room for the last forms: they are not sent here either
+    if isinstance(n_, int) and 0 < n_ < len(words_sent) and words_print(sorted(words_sent)[:n_]) == kept.get('ocr_words_fingerprint'):
+        words_sent = set(sorted(words_sent)[:n_]); words_unsent = sorted(set(words) - words_sent)
+        words_open = [i for i in words_unsent if i not in set(asked.get('ocr_words') or [])]
+        ow_.update(sent=n_, not_sent=len(words_unsent), sheets=sum(sh['ids'][0] in words_sent for sh in sheets), fingerprint=kept['ocr_words_fingerprint'], list={str(i): words[i]['text'] for i in sorted(words_sent)})
     verdict, why = ocrwords.replay_verdict(kept.get('ocr_words_fingerprint'), ow_.get('fingerprint'), kept.get('ocr_words_sent'), ow_['sent'])
     has = bool(wo.get('ocr_words'))
     ow_['reply_check'] = verdict if verdict == 'same list' else verdict + (': readings dropped' if has else ': the reply gave no readings')
@@ -711,6 +851,13 @@ if args.response_file and words:                   # only a book whose audit lis
         stale.append({'where': 'ocr_words', 'item': f'{n_} readings', 'why': f'{why}; the reply\'s ids could name other words'})
         wo.pop('ocr_words')                        # no deferral: the AI did not defer this, and review.md's OCR-words sentence
                                                    # and CHECK row already say it (one cause, counted once under "Needs a person")
+from lib import replay as saved_steps                # a managed replay's plan: what each saved answer may be used for
+plan = saved_steps.plan(args.run_dir) if args.response_file else {}
+comparing = saved_steps.comparing(plan)
+sheets_off = saved_steps.unused_images(plan, ('ocr_word_sheets',)) if comparing else {}
+if sheets_off and wo.get('ocr_words'):             # the crops the readings were made from are others now
+    stale.append({'where': 'ocr_words', 'item': f'{len(wo["ocr_words"])} readings', 'why': f'{len(sheets_off)} OCR word sheets changed since the AI read them'})
+    wo.pop('ocr_words')
 full = os.path.join(args.audit_dir, 'fulltext.json')    # the full reading order, for the section-move rule (older audits: the digest's lines)
 ft = json.load(open(full, encoding='utf-8')) if os.path.exists(full) else {}
 order = ft.get('reading_order') if ft else None
@@ -720,26 +867,42 @@ layouts = ft.get('table_layout')                        # #82: each table's cell
 # Live: AI_PARALLEL at a time (lib/aisend.py; one retry each where it is safe), every cost recorded in run.json as it comes. A replay: the
 # saved answers, each used only while its figures are still the same in today's digest. Either way each answer is cut
 # to its own figures, the first request's decisions on those figures are dropped, and one work order goes on to the checks.
-fig_dropped, fig_where, fig_results = [], {}, []
+fig_dropped, fig_where, fig_results, fig_contexts, more_results = [], {}, [], {}, []
+# a comparison (REPLAY_MODE=compare): the figures whose saved answer doesn't fit any more, or that never had one
+left_out = saved_steps.unused_images(plan, ('figures', 'page_figures')) if comparing else {}
 note = {'version': figpasses.NOTE_VERSION, 'sha256': hashlib.sha256(figpasses.NOTE.encode()).hexdigest()[:16]}
+def tried(kept_, x):                               # each later answer goes through the work order's checks by itself first (figpasses.read)
+    workorder_check.check(kept_, digest, set(), {w['id'] for w in x['items']} if x.get('kind') == 'ocr_words' else set(), order, layouts)
+def read_figures(x): return figpasses.read(x, lambda a: figpasses.scope(a, x['items'], x['pass']), lambda k: tried(k, x))
 if reqs and not args.response_file:
     run['passes'] = [{'pass': '1', 'images': len(send), 'sheets': len(sheets), 'usage': dict(run['usage']), 'seconds': run.get('seconds'),
                       'finish_reason': run['finish_reason'], 'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256'], 'note': note}]
-    run['figure_passes'] = {'requests': len([r for r in reqs if r['pass'] != 'probe']), 'figures': len(unsent), 'prompt_file': FIGURE_PROMPT_NAME,
-                            'prompt_sha256': fig_sha, 'note': note, 'state': 'calling'}
+    run['figure_passes'] = {'requests': len([r for r in reqs if r['pass'] != 'probe' and not r.get('kind')]), 'figures': len(unsent) if later else 0,
+                            **({'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha} if later or not more_reqs else {}), 'note': note, 'state': 'calling'}
+    if more_reqs: run['more_passes'] = {'requests': len(more_reqs), 'items': {k: len(v) for k, v in asked.items()}, 'note': morepasses.NOTE_VERSION,
+                                        'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']}
     save('run.json', run)
-    valid = copy.deepcopy(wo); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order, layouts)   # the examples: validated alts only
+    un_pages = {u.get('page') for k in ('unowned_content', 'unowned_not_shown') for u in digest.get(k) or []}
+    valid = copy.deepcopy(wo); morepasses.leave_out(valid, owned); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order, layouts)   # the examples: validated alts only
     ex = figpasses.examples(valid, digest)
     body0 = {'model': model, 'usage': {'include': True}, 'provider': {'data_collection': 'deny'}, 'max_tokens': args.figure_max_tokens}
     if isinstance(run['temperature'], (int, float)): body0['temperature'] = run['temperature']
     for r in reqs:
+        if r.get('kind'): continue                    # additional requests: below
         if r['pass'] == 'probe':                      # test only: figures the first request answered, never among the examples
             objs, alts1 = figpasses.probe(valid, digest, r['probe'], ex)
             r['items'] = [orig[o] for o in objs if o in orig]
             got = shrink(r['items'], IMAGE_BUDGET)
             if got is None: r['items'] = []; continue
             r['enc'] = got[0]; r['first_alts'] = {o: alts1[o] for o in objs}
+        if r['pass'] != 'probe': fig_contexts.update(figpasses.contexts(digest, to_send.get('pdfua_check'), r['items'], valid, ex))
         r['body'] = dict(body0, messages=figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), r['items'], valid, ex), r['items'], r['enc']))
+    def more_body(r, sent=()): r['body'] = dict(body0, max_tokens=r['max_tokens'], messages=more_request(r['pass'], r['kind'], r['items'], valid, sent)['msgs'])
+    table_reqs = [r for r in more_reqs if r['kind'] == 'tables']
+    lead = table_reqs[morepasses.leading([r['items'] for r in table_reqs])] if len(table_reqs) > 1 and not morepasses.decided_tables(digest, valid) else None
+    waiting = [r for r in table_reqs if r is not lead] if lead else []
+    for r in more_reqs:
+        if not any(r is w for w in waiting): more_body(r)
     def send_fn(body):
         rq = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(),
                                     headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json', 'X-Title': 'UH PDF remediation prototype'})
@@ -756,7 +919,9 @@ if reqs and not args.response_file:
             if isinstance(e.reason, (TimeoutError, socket.timeout)): return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
             return {'resp': None, 'code': 'network', 'message': str(e.reason), 'seconds': round(time.time() - t0, 1)}
     def entry(r):
-        e = {'pass': r['pass'], 'images': len(r['items']), 'objs': [figpasses.sig(f) for f in r['items']], 'usage': r['usage'],
+        k = r.get('kind')
+        e = {'pass': r['pass'], **({'kind': k} if k else {}), 'images': len(sheets_of(r['items'])) if k == 'ocr_words' else 0 if k else len(r['items']),
+             'objs': [morepasses.sig(k, it) if k else figpasses.sig(it) for it in r['items']], 'usage': r['usage'],
              'seconds': round(sum(c.get('seconds') or 0 for c in r['calls']), 1), 'calls': r['calls'], 'outcome': r['outcome']}
         if r.get('reason'): e['reason'] = r['reason']
         return e
@@ -780,9 +945,25 @@ if reqs and not args.response_file:
         rec.change(f)
     def on_call(req, call):                           # as soon as its usage has arrived (costhistory.append: one O_APPEND write)
         if req['pass'] != 'probe' and call.get('finish_reason') == 'stop':
-            note_call('figure', req['pass'], call['attempt'], req['input_tokens'], len(req['items']), 0, call.get('usage') or {}, FIGURE_PROMPT_NAME)
+            k = req.get('kind')
+            note_call('additional' if k else 'figure', req['pass'], call['attempt'], req['input_tokens'], req['sheets'] if k else len(req['items']),
+                      len(req['items']) if k == 'ocr_words' else 0, call.get('usage') or {}, run['prompt_file'] if k else FIGURE_PROMPT_NAME)
     for r in reqs: r.update(on_retry=on_retry, on_call=on_call)
+    def call_of(x):
+        return {'model': model, **({'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']} if x.get('kind') else {'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha}),
+                'usage': x['usage'], 'seconds': round(sum(c.get('seconds') or 0 for c in x['calls']), 1), 'finish_reason': x['calls'][-1].get('finish_reason') if x['calls'] else None,
+                'retry': len(x['calls']) > 1, 'max_tokens': x['calls'][-1].get('max_tokens') if x['calls'] else None,
+                **({'doubled': True} if x.get('cut_off_retry') else {})}
+    arrived = {}                                      # {request: its result}
+    def save_answers():                               # passes.json: every answer so far, as it came, before anything reads it (a stop keeps what is paid for)
+        rows = [arrived.get(r['pass']) or {'pass': r['pass'], 'kind': r.get('kind'), 'items': r['items'], 'calls': [], 'usage': {}, 'outcome': 'failed',
+                                           'reason': 'the run stopped before its answer was there'} for r in reqs if r['pass'] != 'probe']
+        side = figpasses.record(send, sheets, note, [x for x in rows if not x.get('kind')], call_of)
+        if more_ := [x for x in rows if x.get('kind')]: side['more'] = morepasses.record(more_, call_of)
+        save('passes.json.part', side); os.replace(os.path.join(args.run_dir, 'passes.json.part'), os.path.join(args.run_dir, 'passes.json'))
+        return side
     def done(res):
+        if res['pass'] != 'probe': arrived[res['pass']] = res; save_answers()
         def f(d):
             fp = d['figure_passes']
             fp['in_flight'] = [e for e in fp.get('in_flight') or [] if e['pass'] != res['pass']]
@@ -798,33 +979,50 @@ if reqs and not args.response_file:
             fp = d['figure_passes']
             fp['stopped_in_flight'] = aisend.stopped(fp.pop('in_flight', None) or [])
         rec.close(f)
-    budget = figpasses.Budget(args.book_max_usd if IS_CLAUDE else None, spent_before + (run['usage'].get('cost_usd') or 0), {r['pass']: r['worst'] for r in reqs if r.get('body')},
+    budget = figpasses.Budget(args.book_max_usd if IS_CLAUDE else None, spent_before + (run['usage'].get('cost_usd') or 0), {r['pass']: r['worst'] for r in reqs if r.get('body') or r.get('kind')},
                               retry_cap=(args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd) if IS_CLAUDE else None,
                               call_cap=(args.max_usd if args.figure_retry_max_usd is None else args.figure_retry_max_usd) if IS_CLAUDE else None)
-    fig_results = figpasses.run([r for r in reqs if r.get('body')], send_fn, budget, before=before, done=done, on_stop=on_stop)
+    tally = figpasses.tally_of([r for r in reqs if r.get('body') or r.get('kind')])
+    def read_more(x):
+        others = un_pages - {it.get('page') for it in x['items']}
+        return figpasses.read(x, lambda a: morepasses.scope(a, x['kind'], x['items'], x['pass'], others), lambda k: tried(k, x))
+    def go(rs): return figpasses.run(rs, send_fn, budget, before=before, done=done, on_stop=on_stop, tally=tally)
+    results = go([r for r in reqs if r.get('body')])
+    if waiting:                                       # the first answer decided no table: what this request decided goes to the others as examples
+        x = next(x for x in results if x['pass'] == lead['pass']); looked = dict(x)      # read here for its examples only; below with the others
+        read_more(looked)
+        for r in waiting: more_body(r, morepasses.decided_tables(digest, looked.get('tried') or {}))
+        results = sorted(results + go(waiting), key=lambda x: order_[x['pass']])
+    side_ = save_answers()                            # before the reading below: an answer that can't be used is kept as it came, and a replay reads it the same way
+    more_results = [x for x in results if x.get('kind')]; fig_results = [x for x in results if not x.get('kind')]
     probe_res = [x for x in fig_results if x['pass'] == 'probe']; fig_results = [x for x in fig_results if x['pass'] != 'probe']
-    for x in fig_results:
-        if x['outcome'] == 'done': x['kept'], d_ = figpasses.scope(x['reply'], x['items'], x['pass']); fig_dropped += d_
+    for x in fig_results: fig_dropped += read_figures(x)
     for x in probe_res:                               # recorded beside the first request's alt text, never merged
         pr = next(r for r in reqs if r['pass'] == 'probe'); e = next(p for p in run['passes'] if p['pass'] == 'probe')
         kept_, _ = figpasses.scope(x.get('reply') or {}, x['items'], 'probe')
-        e['overlap'] = {o: {'first': a, 'probe': next((y['alt'] for y in kept_.get('alt') or [] if y.get('obj') == o), None)} for o, a in pr['first_alts'].items()}
+        e['overlap'] = {o: {'first': a, 'probe': next((y.get('alt') for y in kept_.get('alt') or [] if y.get('obj') == o), None)} for o, a in pr['first_alts'].items()}
         e['decoration'] = [y.get('obj') for y in (kept_.get('artifacts') or {}).get('elements') or []]
         fig_dropped += [{'where': k_, 'item': v_, 'why': 'overlap probe: test only, never used'} for k_, v_ in (x.get('reply') or {}).items()]
-    side_ = figpasses.record(send, sheets, note, fig_results, lambda x: {
-        'model': model, 'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha, 'usage': x['usage'],
-        'seconds': round(sum(c.get('seconds') or 0 for c in x['calls']), 1), 'finish_reason': x['calls'][-1].get('finish_reason') if x['calls'] else None,
-        'retry': len(x['calls']) > 1, 'max_tokens': x['calls'][-1].get('max_tokens') if x['calls'] else None,
-        **({'doubled': True} if x.get('cut_off_retry') else {})})
-    save('passes.json', side_)
-    run['figure_passes'].update(state='merged', fingerprint=figpasses.side_fingerprint(side_))
+    for x in more_results: fig_dropped += read_more(x)
+    for x in fig_results + more_results:              # paid for, and of no use: said in the request's own row too
+        if x.get('error'): next(p for p in run['passes'] if p['pass'] == x['pass']).update(outcome='failed', reason=x['reason'], error=x['error'])
+    run['figure_passes'].update(state='merged', fingerprint=figpasses.side_fingerprint(side_), contexts=fig_contexts)   # report.py moves them into the record's seal
 elif saved_split:
     today = {f['obj']: orig[f['obj']] for f in with_img}
+    if (plan.get('sealed') or {}).get('figure_contexts'):      # what each later figure would be sent with today, from the saved first answer
+        valid = copy.deepcopy(wo); figpasses.leave_out(valid, left_out); morepasses.leave_out(valid, owned)
+        workorder_check.check(valid, digest, {s[0] for p in saved_split['passes'] for s in p['objs']}, words_sent, order, layouts)
+        fig_contexts = figpasses.contexts(digest, to_send.get('pdfua_check'), [orig[s[0]] for p in saved_split['passes'] for s in p['objs'] if s[0] in orig],
+                                          valid, figpasses.examples(valid, digest))
     for p in saved_split['passes']:
         x = {'pass': p['pass'], 'items': [orig[s[0]] for s in p['objs'] if s[0] in orig], 'outcome': p['outcome'], 'sigs': p['objs']}
+        if comparing:                                          # each figure by itself: one that changed doesn't cost the others their answers
+            for s in p['objs']:
+                if not figpasses.matches([s], today): left_out.setdefault(s[0], 'the picture is no longer the one the AI saw')
+            x['items'] = [f for f in x['items'] if f['obj'] not in left_out]
         if p['outcome'] == 'done':
-            if not figpasses.matches(p['objs'], today): x['outcome'] = 'stale'
-            else: x['kept'], d_ = figpasses.scope(figpasses.parse(p.get('reply') or '') or {}, x['items'], p['pass']); fig_dropped += d_
+            if not (x['items'] if comparing else figpasses.matches(p['objs'], today)): x['outcome'] = 'stale'
+            else: x['reply'] = figpasses.parse(p.get('reply') or '') or {}; fig_dropped += read_figures(x)
         fig_results.append(x)
     save('passes.json', saved_split)
     run['figure_passes'] = {'requests': len(saved_split['passes']), 'figures': sum(len(p['objs']) for p in saved_split['passes']),
@@ -832,6 +1030,17 @@ elif saved_split:
                             **{k: (kept.get('original_call') or {}).get(k2) for k, k2 in (('prompt_file', 'figure_prompt_file'), ('prompt_sha256', 'figure_prompt_sha256'))}}
     stale_ = [x['pass'] for x in fig_results if x['outcome'] == 'stale']
     if stale_: run['figure_passes']['stale'] = stale_
+    if more_ := saved_split.get('more'):               # additional requests: an item that changed since counts as not answered
+        today_ = {k: (digest.get(k) or []) + (digest.get(h) or []) for k, h in (('headings', 'headings_not_shown'), ('lists', 'lists_not_shown'),
+                                                                                ('unowned_content', 'unowned_not_shown'), ('heading_candidates', 'not_shown_lines'))}
+        more_results = morepasses.replay(more_, digest, today_, list(words.values()), tried)
+        for x in more_results:
+            if sheets_off and x['kind'] == 'ocr_words' and x['outcome'] == 'done': x['outcome'] = 'stale'; x.pop('kept', None)
+            fig_dropped += x.get('dropped') or []
+        run['more_passes'] = {'requests': len(more_['requests']), 'items': {k: len(v) for k, v in asked.items()}, 'note': more_.get('note'),
+                              **{k: (kept.get('original_call') or {}).get(k) for k in ('prompt_file', 'prompt_sha256')}}
+        if n_ := len(asked.get('ocr_words') or []): run['ocr_words'].update(not_sent=len(words_open), in_additional_requests=n_)
+fig_dropped += morepasses.leave_out(wo, owned)         # no answer decides about a table or a line its request didn't show
 if fig_results:
     def objs_of(x): return [s[0] for s in x['sigs']] if 'sigs' in x else [f['obj'] for f in x['items']]
     fig_where = {o: x['pass'] for x in fig_results for o in objs_of(x)}
@@ -845,29 +1054,58 @@ if fig_results:
         if objs_:
             pages_ = [int(o.split(' ')[1]) if str(o).startswith('page ') else (orig.get(o) or {}).get('page') for o in objs_]
             wo.setdefault('deferrals', []).append(figpasses.deferral(len(objs_), kind, pages_))
+if left_out:                                       # said once, by why: changed pictures, and pictures the AI never saw
+    fig_dropped += figpasses.leave_out(wo, left_out)
+    never = {o for o in left_out if (plan['images'].get(o) or {}).get('status') == 'uncovered'}
+    told = {o for x in fig_results if x['outcome'] == 'stale' for o in objs_of(x)}
+    for kind, objs_ in (('stale', set(left_out) - never - told), ('new', never)):
+        here = [o for o in objs_ if o in orig]         # a figure the audit no longer lists needs no words from a person
+        if here: wo.setdefault('deferrals', []).append(figpasses.deferral(len(here), kind, [orig[o].get('page') for o in here]))
+    not_sent = not_sent | set(left_out)
+morepasses.merge(wo, more_results)
+words_read = words_sent | {w['id'] for x in more_results if x['kind'] == 'ocr_words' and x['outcome'] == 'done' for w in x['items']}
+if words_read - words_sent: run['ocr_words']['list_additional'] = {str(i): words[i]['text'] for i in sorted(words_read - words_sent)}   # name_languages.py: these were asked about too
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): strip provenance from merged figure-pass replies too
 reply_prompt = (run.get('original_call') or {}).get('prompt_file') if args.response_file else run.get('prompt_file')
-dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts,
-                                                      check_topics=topics.expects_topic(reply_prompt))   # P4: topic drop notes on v14+ only
-if words_unsent:
-    wo.setdefault('deferrals', []).append({'what': f'{len(words_unsent)} suspect OCR word forms were not read by the AI (over the image limit or budget)',
+if run.get('saved_form'): stale += replies.later_parts(wo)
+checked = workorder_check.check(wo, digest, not_sent, words_read, order, layouts,
+                                check_topics=topics.expects_topic(reply_prompt))   # P4: topic drop notes on v14+ only
+dropped = stale + fig_dropped + checked
+if words_open:
+    wo.setdefault('deferrals', []).append({'what': f'{len(words_open)} suspect OCR word forms were not read by the AI (no room for them in its request)',
                                            'why': 'their word sheets were not sent; a person checks them against the scan. First: '
-                                                  + ', '.join(words[i]['text'] for i in words_unsent[:15]),
+                                                  + ', '.join(words[i]['text'] for i in words_open[:15]),
                                            'topic': 'OCR and Text'})
-if not_sent and not fig_where:
-    wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(not_sent)} figures whose images were not sent (over the {args.max_images}-image limit)',
-                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(not_sent)),
+if more_results:                                   # every table without a decision of its own stands in one deferral, with its page (lib/morepasses.py)
+    refused = {str(d['item'].get('obj')) for d in checked if d['where'] in ('tables', 'flatten') and isinstance(d.get('item'), dict)}
+    more_, counts = morepasses.undecided(digest, wo, more_results, refused); wo['deferrals'] = (wo.get('deferrals') or []) + more_
+    run['more_passes']['tables'] = counts
+    if bad := [x for x in more_results if x['outcome'] == 'failed']:
+        run['more_passes']['failed'] = [{'pass': x['pass'], 'kind': x['kind'], 'reason': x.get('reason') or 'did not finish', 'items': len(x['items']),
+                                         **({'objs': [t['obj'] for t in x['items']]} if x['kind'] == 'tables' else {})} for x in bad]
+    if old := [x['pass'] for x in more_results if x['outcome'] == 'stale' or x.get('gone')]: run['more_passes']['stale'] = old
+try: saved_steps.decided(args.run_dir, dropped, fig_contexts, left_out)
+except ValueError as e: save('run.json', run); sys.exit(f'refusing: {e}')
+over = not_sent - set(left_out)
+if over and not fig_where:
+    wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(over)} figures whose images were not sent (over the {args.max_images}-image limit)',
+                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(over)),
                                            'topic': 'Figures and Alt Text'})
-wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
+wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256'],      # the PDF this work order is applied to
+                **({'named_by_saved_file': False} if run.get('saved_source') == 'not named' else {})}      # the saved file named none
 oc_ = run.get('original_call') or {}              # a reused reply names the call that wrote it, not today's prompt
 wo['decided_by'] = (f'{oc_.get("model") or model} via OpenRouter · prompt {oc_["prompt_file"]} ({oc_.get("prompt_sha256") or "hash not recorded"})'
                     if oc_.get('prompt_file') else f'{model} via OpenRouter · prompt {run["prompt_file"]} ({run["prompt_sha256"]})')
+if run.get('saved_form') and not oc_:             # nothing says which call wrote it: never today's model and prompt
+    wo['decided_by'] = named_by if isinstance(named_by, str) and named_by.strip() else 'not recorded in the saved work order'
+    run.update(model=None, prompt_file=None, prompt_sha256=None)
 fp_ = run.get('figure_passes') or {}
 if fig_where:                                     # the note to the first request and the figure requests' own prompt (11.5)
     wo['decided_by'] += (f' with note {(fp_.get("note") or {}).get("version") or "not recorded"} + {fp_.get("prompt_file") or "figure prompt not recorded"} '
                          f'({fp_.get("prompt_sha256") or "hash not recorded"}) for {len(fig_where)} figures')
+if more_results: wo['decided_by'] += f' with note {run["more_passes"].get("note") or "not recorded"} for {len(more_results)} additional request{"" if len(more_results) == 1 else "s"}'
 if args.response_file and own_file:
-    # this folder's own reply read again (a later step failed: run_api.sh's retry, the app's "Try Again"): the paid steps
+    # this folder's own reply read again (a later step failed: run_api.sh's retry, the app's "Try again"): the paid steps
     # after the work order wrote into the workorder.json this rebuild replaces. Their results are put back from their own
     # files, with no network and no flag: the page readings (#49; review 02 M8: they were lost before) and the language
     # step's parts (#118). A reply from anywhere else carries neither.
@@ -881,7 +1119,7 @@ if args.response_file and own_file:
         wo['language_parts'] = _lr['language_parts']
 save('workorder.json', wo)
 save('validation.json', {'dropped': dropped,        # context: what review_workorder.py needs to check a reviewed work order the same way
-                         'context': {'not_sent': sorted(not_sent), 'words_sent': sorted(words_sent),
+                         'context': {'not_sent': sorted(not_sent), 'words_sent': sorted(words_read),
                                      **({'figure_pass': fig_where} if fig_where else {})}})
 run['dropped_items'] = len(dropped); run['finished'] = datetime.datetime.now().isoformat(timespec='seconds')
 save('run.json', run)

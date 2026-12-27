@@ -5,7 +5,7 @@ layer (test_cjk_page_readings.cjk_layer): a tag on a whole word, and a tag on pa
     python -m pytest tests/test_ocr_correction_lang.py -q
 
 What is tested: a correction elsewhere on the page leaves both tags placed (the "whole pieces only" rule is the rewritten
-runs', not the page's); a correction inside the partly tagged run refuses that tag, listed; the wholly tagged word keeps
+runs', not the page's); a correction inside the partly tagged run keeps the tag, on the corrected word (#224); the wholly tagged word keeps
 its tag when corrected to the same length and when an ʻokina makes it longer; the AI's page reading the same; verify.py
 finds the page image unchanged and the text changed only by the logged rewrites.
 """
@@ -43,11 +43,12 @@ def test_a_correction_elsewhere_on_the_page_leaves_both_tags_placed(tmp_path):
     assert t.get(6) == 'haw' and len([m for m, lg in t.items() if lg == 'haw']) == 2, (t, refused(log))   # the whole word, and kane
     assert refused(log) == [] and clean(v)
 
-def test_a_correction_inside_the_partly_tagged_run_refuses_that_tag_only(tmp_path):
+def test_a_correction_inside_the_partly_tagged_run_keeps_that_tag_on_the_corrected_word(tmp_path):
+    """#224: only the corrected word is written, so its place in the run is known and the tag goes on it (it was refused before)."""
     src, out, log, v = go(tmp_path, BASE_L.replace('kane', 'kāne'))
-    assert run_texts(out)[3] == 'wahine kāne jumpd '
-    assert tagged(out) == {6: 'haw'}
-    assert refused(log) == [(3, 'text rewritten from OCR: whole pieces of text only')] and clean(v)
+    t = tagged(out); m = next(m for m, lg in t.items() if m != 6)
+    assert t == {6: 'haw', m: 'haw'} and run_texts(out)[m] == 'kāne'
+    assert refused(log) == [] and clean(v)
 
 def test_the_wholly_tagged_word_keeps_its_tag_when_corrected_to_the_same_length(tmp_path):
     src, out, log, v = go(tmp_path, BASE_L.replace('ohana', 'ohanā'))

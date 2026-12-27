@@ -11,7 +11,7 @@ This page is for whoever installs and runs the app: what it needs, its settings 
 
 ## Setup
 
-The app needs what the pipeline needs ([Setup](setup.md)). At start it checks each item and prints it as ready or missing, with the command that fixes it. The run page shows a **Setup** warning only when a tool is missing.
+The app needs what the pipeline needs ([Setup](setup.md)). At start it checks every item at the same time and prints each as ready or missing, with the command that fixes it. The first start after an update of the pipeline takes a few seconds longer when there are many runs, because their rows on the home page are worked out again ([how](home-workspace.md#where-the-app-keeps-names-and-the-home-list)). The run page shows a **Setup** warning only when a tool is missing.
 
 - **Required** (the app does not start without them): the Python libraries, veraPDF (its version line, for example `veraPDF 1.30.3`) and Java.
 - **Untagged PDFs only** (a warning): OCRmyPDF, Tesseract and its language packs.
@@ -25,7 +25,7 @@ Settings come from one place, read in this order (later wins):
 2. `pipeline/webapp/settings.local.json`: this machine's own values. It is git-ignored; create it by hand.
 3. `--config FILE`: a file of your own, for example for tests. It may not be either of the two files above.
 4. An exported `VERAPDF` (the launcher's path), which wins over every file.
-5. The [Settings page](home-settings.md) (#87), for the limits, the counts, the batch and upload sizes and the default reviewer name only. What it saves wins over the files. **Reset to Defaults** on that page goes back to the files' values.
+5. The [Settings page](home-settings.md) (#87), for the limits, the counts, the batch and upload sizes and the default reviewer name only. What it saves wins over the files. **Reset to defaults** on that page goes back to the files' values.
 
 | Key | Default | What it sets |
 |---|---|---|
@@ -37,7 +37,7 @@ Settings come from one place, read in this order (later wins):
 | `batch_jobs` | `10` | How many PDFs of a started batch are in progress at once (batch_api.sh's `JOBS`). Subject to change once the hardware limits are measured |
 | `batch_estimate_jobs` | `batch_jobs` | How many PDFs of a batch are estimated at once. When it is not set, it takes `batch_jobs`, as before the two were separate settings |
 | `max_books_per_batch` | `50` | The most PDFs "New Batch" accepts. batch_api.sh in a terminal has no cap |
-| `upload_max_mb` | `1024` | The largest PDF "Upload a PDF" and **Bring Back an Edited PDF** accept, in MB |
+| `upload_max_mb` | `1024` | The largest PDF "Upload a PDF" and **Bring back an edited PDF** accept, in MB |
 | `limits` | not set | The dollar limits (see [The limits](#the-limits)) |
 | `reviewer_default` | empty | The name the review page's Reviewer box starts with, when no name was saved |
 | `tools.VERAPDF` | empty | The veraPDF launcher. Empty: `verapdf` on the PATH |
@@ -45,13 +45,13 @@ Settings come from one place, read in this order (later wins):
 
 ### The folders
 
-`uploads` holds the PDFs added with "Upload a PDF" and not used yet ([The home page](home-runs.md#upload-a-pdf)). A run started from the app moves its PDF into its own `source/` folder. Edited copies uploaded with **Bring Back an Edited PDF** go to its `.edited/` folder, which is never listed as PDFs.
+`uploads` holds the PDFs added with "Upload a PDF" and not used yet ([The home page](home-runs.md#upload-a-pdf)). A run started from the app moves its PDF into its own `source/` folder. Edited copies uploaded with **Bring back an edited PDF** go to its `.edited/` folder, which is never listed as PDFs.
 
 `samples` is never listed; it is only searched by sha256 for the original of a run made before runs kept their own PDF. Every job writes into `runs` (the app passes it as `RUNS_DIR`).
 
 ### The limits
 
-`limits` sets, in dollars, what the estimates are compared with and the most a "Start Remediation" may bind. The defaults are `DEFAULT_LIMITS` in `lib/costs.py`, one place for the app and the terminal (set from the collection's estimates, #155):
+`limits` sets, in dollars, what the estimates are compared with and the most a "Start remediation" may bind. The defaults are `DEFAULT_LIMITS` in `lib/costs.py`, one place for the app and the terminal (set from the collection's estimates, #155):
 
 | Key | Default | Most accepted | The terminal's variable |
 |---|---|---|---|
@@ -61,13 +61,13 @@ Settings come from one place, read in this order (later wins):
 | `per_book_usd` | $50 | $500 | `BOOK_MAX_USD` (a PDF, every step together) |
 | `per_batch_usd` | $250 | $2,500 | `BATCH_MAX_USD` (a batch, with what it has spent) |
 
-The most accepted is `LIMIT_CEILINGS` in `lib/costs.py`, ten times each default: a value above it, 0 or less, or an unknown key stops the app at start with the reason. An estimate's dry runs get `language_usd`, `page_reads_usd` and `per_book_usd` as `LANGUAGE_MAX_USD`, `PAGE_READS_MAX_USD` and `BOOK_MAX_USD` (the language step fills to the room left in the per-PDF limit), so a raised limit counts from the next "Get a New Estimate".
+The most accepted is `LIMIT_CEILINGS` in `lib/costs.py`, ten times each default: a value above it, 0 or less, or an unknown key stops the app at start with the reason. An estimate's dry runs get `language_usd`, `page_reads_usd` and `per_book_usd` as `LANGUAGE_MAX_USD`, `PAGE_READS_MAX_USD` and `BOOK_MAX_USD` (the language step fills to the room left in the per-PDF limit), so a raised limit counts from the next "Get a new estimate".
 
 When an estimate is over a limit, the page names the limit, what the PDF or batch could cost, and the amount the limit must be at least (the worst case rounded up to the next dollar), and says it can be raised on the [Settings page](home-settings.md).
 
 A value here or in `settings.local.json` overrides them, and the [Settings page](home-settings.md) overrides both while the app runs. See [What a run may cost](options.md#what-a-run-may-cost).
 
-"Check Credit Again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars and the reason a read failed, never the key.
+"Check credit again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars, whether they are the key's limit alone, and the reason a read failed, never the key.
 
 ### Java that is not on PATH
 
@@ -115,7 +115,7 @@ Acrobat or Acrobat Reader on this computer:
 ## Limits
 
 - **The review page is still review/server.py,** on its own port. The app starts it and sends the browser there.
-- **The lock does not cover `--pin` or `run_api.sh`.** The app checks its own jobs, but a pin or a run started in a terminal on the same run at the same time is not stopped.
+- **One review at a time per run, wherever it was started:** the app, a review page opened from a terminal, `--pin` and the part of `run_api.sh` that applies the decisions take the same lock ([The review lock](review-again.md#the-review-lock)). Intake and the AI request, before that part, don't take it: a second start of the same unfinished run in a terminal is stopped only once the first has reached the apply.
 
 ## Move to Trash
 
@@ -131,14 +131,14 @@ A name already in the Trash gets " 2", " 3"…, before a PDF's ".pdf": "ilokano 
 
 **Finder's own Put Back** doesn't know items the app moved, because Finder only remembers its own moves. Use the app's **Recover**.
 
-**Uploading the PDF again also works,** for a PDF emptied from the Trash: **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review Again" again, and a run that was waiting for "Start Remediation" (or "Get a New Estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
+**Uploading the PDF again also works,** for a PDF emptied from the Trash: **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review again" again, and a run that was waiting for "Start remediation" (or "Get a new estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
 
 **Putting one back by hand** (for whoever looks after the app, not offered on its pages), only when the Trash view can't: PDFs taken from a batch before #96 (the log doesn't hold the lines the move took out of the batch's records). Open the Trash in Finder and drag the item back to the folder the move log names under `from`:
 - a run back into `runs/<short name>/` under its label
 - a batch into `runs/batches/` under its label
 - an added PDF into the uploads folder (`uploads/` at the repository root) under its file name
 
-The app finds a folder or PDF dragged back at once: a run is listed again, and a PDF's runs can "Review Again" again. Its plain name doesn't come back by itself (the log keeps it), and a batch's PDF dragged back is not on the batch's list of PDFs again.
+The app finds a folder or PDF dragged back at once: a run is listed again, and a PDF's runs can "Review again" again. Its plain name doesn't come back by itself (the log keeps it), and a batch's PDF dragged back is not on the batch's list of PDFs again.
 
 **Only what the home page lists can be moved:** a run folder (never `runs/.app` or another folder whose name starts with "."), a batch folder, a PDF in the uploads folder.
 
@@ -161,6 +161,6 @@ The app finds a folder or PDF dragged back at once: a run is listed again, and a
   - linked runs' pages drawn again; the home page's cache refreshed
 - The run's job files stay in `runs/.app/jobs/`. The home page lists folders, so nothing shows for a moved run.
 - **Locks:** `runs/.app/trash.lock` is held around every move and every Recover, not only the log's writes (#96), so a move and a Recover never interleave; it is re-entrant in a thread and the first in the order. Then the names lock, the uploads lock and a batch record's lock; each run's record lock is taken once, in path order, around its move, and last.
-- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Get New Estimates for the Unfinished PDFs" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
+- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Get new estimates for the Unfinished PDFs" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
 
 Opened as a file, `review.html` has had no terminal command since 2026-10-29; the command is in [Reviewing the work order](review-step.md).

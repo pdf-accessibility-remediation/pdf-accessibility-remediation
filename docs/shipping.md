@@ -11,11 +11,11 @@ This page is for library staff releasing a finished PDF: downloading a version a
 
 ## Downloads
 
-Any version of the PDF can be downloaded at any time, ready or not, from **Available Downloads**. It is on the run page's strip (under "Complete Evaluation") and on the evaluation page, laid out the same on both:
+Any version of the PDF can be downloaded at any time, ready or not, from **Available Downloads**. It is on the run page's strip (under "Complete evaluation") and on the evaluation page, laid out the same on both:
 - the heading, which is the list's label
 - the list of versions
 - the line saying how the chosen version's files are marked (the list's description)
-- **Download the Remediated PDF** and **Download the Record (ZIP)**, in a row
+- **Download the remediated PDF** and **Download the record (ZIP)**, in a row
 
 **The list** holds the current version and each previous result whose PDF still exists. The current version is labelled with its own state, never the book's: after a shipment, a newer Session 4 reads "Current version (Session 4): Ready" while the status says "Shipped · Newer version (Session 4): Ready" (11, from #188 (line-end hyphens); the record ZIP's READ-ME.txt says the same). It decides which version the two buttons give. It never changes what the evaluation records: the evaluation is always for the current version.
 
@@ -52,6 +52,7 @@ The ZIP's review.html keeps only the links that work inside the ZIP. Its header'
 - the version, and its status. For a previous version it says "previous version", naming the current one.
 - each shipment of that file ("Shipment 1, shipped on November 1, 2026 by Kim"; "Withdrawn on … by …: …" for a withdrawn one)
 - the number of evaluation results recorded on it
+- for the current version, the corrections of the OCR text it doesn't have, if any (#224): those saved after it was made ("Not in this PDF: corrections of the OCR text on PDF pages 3, 7, saved after it was made. Finish a review of this book to add them.") and those that could not be attached ("Not in this PDF: corrections of the OCR text on PDF page 7 that could not be attached. The review page says why.")
 - the run details of that version's own record (below)
 - what each file is
 - "automated checks are evidence, not legal sign-off" and "the evaluation is a record of what a person found, not a legal certification"
@@ -81,9 +82,9 @@ A download is refused while a new version is being put in place and did not fini
 
 "Which Version Is This File?" (a PDF hashed in the browser and named as a version) was removed from the evaluation page.
 
-## Mark as Shipped
+## Mark as shipped
 
-"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it sits under "Available Downloads" in the run page's evaluation box (a plain button: "Complete Evaluation" stays the filled one), and its message ("Marked as shipped: Shipment 2.") shows in that box.
+"Mark as shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it sits under "Available Downloads" in the run page's evaluation box (a plain button: "Complete evaluation" stays the filled one), and its message ("Marked as shipped: Shipment 2.") shows in that box.
 
 **It is offered only when:**
 - the current version is Ready
@@ -123,7 +124,7 @@ Shipment numbers are never reused. A shipment is "Shipment N" in Title Case wher
 - A shipped copy that a newer version replaced is listed in "Available Downloads" as "Shipment 1, shipped on …".
 - A previous result's own page reads "Previous version (the current version is Session N)", naming its shipment when it was itself shipped.
 
-**A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. Mark as Shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
+**A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. Mark as shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
 
 **An approval that changes after shipping** (the shipped PDF's OCR text later set to "Not Approved", for example) also keeps "Shipped", in amber instead of green. "To-Do" starts with "Warning: the OCR text approval changed after this PDF was shipped. The shipped copy has not changed." and lists what is no longer met. It never says "to complete before shipping", which is for a version that has not shipped.
 
@@ -140,9 +141,9 @@ manual_checks.py <run> --withdraw-shipment N --by NAME --reason "…"
 - **The status** falls back to the latest shipment not withdrawn, and with none left to the statuses before shipping.
 - **"Available Downloads"** still lists a withdrawn copy, marked "(withdrawn)", named `_shipment-N_withdrawn`.
 
-## Clean Up Space
+## Clean up space
 
-Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean Up Space** button under **Space Used** when there is something to remove, with no line under it.
+Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean up space** button under **Space Used** when there is something to remove, with no line under it.
 
 Its dialog explains: "Deletes the PDF files of the previous versions you select to free up space. Their records and decisions stay in "Session History." The original AI-generated version is always kept."
 
@@ -166,9 +167,9 @@ Its dialog explains: "Deletes the PDF files of the previous versions you select 
 
 ## Clearing a shipped PDF
 
-**Clearing is optional.** A shipped PDF that is never cleared stays a full run, reachable from the home page at any time: **Review Again**, a newer version shipping as Shipment N+1, withdrawal, the downloads and the evaluation all keep working.
+**Clearing is optional.** A shipped PDF that is never cleared stays a full run, reachable from the home page at any time: **Review again**, a newer version shipping as Shipment N+1, withdrawal, the downloads and the evaluation all keep working.
 
-**Clear This PDF's Files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
+**Clear this PDF's files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
 
 **The gate** is open when:
 - the PDF is **Shipped**: its current PDF, hashed now, has a live (not withdrawn) shipment's hash
@@ -184,7 +185,7 @@ Its dialog explains: "Deletes the PDF files of the previous versions you select 
 Only PDFs and images at named places, never a whole folder:
 - the run folder's finished PDF, only when its hash is the shipment's (the shipped copy keeps the same file)
 - `_intake/intake.pdf`
-- every `reviews/versions/*/` PDF, including the AI's own version (`ai`) and versions with evaluation results. After shipping, the AI's decisions (`workorder.ai.json`, the sessions' work orders) and the records are the evidence; the PDF is a by-product. Before shipping, **Clean Up Space** still keeps the AI's version.
+- every `reviews/versions/*/` PDF, including the AI's own version (`ai`) and versions with evaluation results. After shipping, the AI's decisions (`workorder.ai.json`, the sessions' work orders) and the records are the evidence; the PDF is a by-product. Before shipping, **Clean up space** still keeps the AI's version.
 - figure crops and page images (`.png`, `.jpg`, `.jpeg`) under `_audit/` and `reviews/_audit/`
 
 **What is kept:**
@@ -192,11 +193,11 @@ Only PDFs and images at named places, never a whole folder:
 - all of `release/shipped/NNN/`
 - the original in `samples/` or `uploads/`, which is never touched, and the run's own original PDF (`source/`)
 
-A clear that stopped partway shows on the run page, and **Clear This PDF's Files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
+A clear that stopped partway shows on the run page, and **Clear this PDF's files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
 
 ### After clearing, the run is read only
 
-From the app and the terminal alike, these are refused ("This PDF's working files were cleared after it shipped …"): Review Again, Apply, an OCR verdict, the evaluation's Record, Mark as Shipped, Clean Up Space, and New Run from the Saved Reply.
+From the app and the terminal alike, these are refused ("This PDF's working files were cleared after it shipped …"): Review again, Apply, an OCR verdict, the evaluation's Record, Mark as shipped, Clean up space, and New run from the saved reply.
 
 - Withdrawing a shipment still works.
 - **Available Downloads** lists the shipped copies (built from `release/shipped/NNN/`) and no current version.
@@ -224,7 +225,7 @@ The list's arrow is drawn by the app's stylesheet, centered on the list's height
 
 ### Clearing
 
-The gate is `review/clear.py`, read when the page is drawn and again under the locks. The app adds a line to `release/downloads.json` after the ZIP's last byte is written. Locks are taken in Clean Up Space's order: `reviews/.lock`, which refuses, then the record lock. Read-only after clearing is `review/sessions.py` `not_cleared`, read in either state of cleared.json.
+The gate is `review/clear.py`, read when the page is drawn and again under the locks. The app adds a line to `release/downloads.json` after the ZIP's last byte is written. Locks are taken in Clean up space's order: `reviews/.lock`, which refuses, then the record lock. Read-only after clearing is `review/sessions.py` `not_cleared`, read in either state of cleared.json.
 
 **The record:** `release/cleared.json` lists every deleted file with its path, size and sha256 (`versions/ai`'s included). It is written as `planned` before anything is deleted, and marked `done` after, with the space freed and the code's commit. To finish a partial clear, each planned file still there is hashed and deleted only when it matches the plan.
 

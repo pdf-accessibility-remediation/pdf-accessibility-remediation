@@ -140,7 +140,7 @@ approved.
      - A passage (a run most of whose words are candidates) writes a word joined across a line end once in its form
        ("kalémània", never "kalémània kalémània"; #220). Passages written before that fix kept the second half twice:
        the finder keeps that older form beside the new one (`form_was`, on such passages only), so a `FROM=` rerun, or
-       a person's "Found in Corrections" decision carried from a reviewed run, still finds its saved answer.
+       a person's "Found in OCR Corrections" decision kept when the same run goes on, still finds its saved answer.
      - Otherwise the hyphen is inside a line ("homes-abroad", "non- Western", whose second part some PDFs draw after
        the next line's first word): the word that follows in the text keeps no tag of the first part's, as before.
    - **Known misses of the hyphen check:** a non-English word broken at a line end whose two halves are both English
@@ -162,6 +162,9 @@ approved.
          bracket (not one inside a word, nor before a word of Hawaiian shape: an ʻokina), a note number in its own
          run, and wherever the tag tree keeps the runs apart (not next to each other in their element, or under spoken
          text).
+       - A raised note number right after a word, in its own run, ends the word (#227), so the word is read without the
+         number. Only a digit whose foot sits higher than the letter before it counts: a small digit on the line
+         and a lowered one (CO₂) end nothing, and a unit or a power (m², 10³) gives no new word.
        - Inside a word drawn across runs, the pieces stay one word when one piece holds a single letter or the joined
          letters are English; a letter set apart from its word by a hair (under 0.15 em, or a drop cap) is joined back.
      - **Other pages:** a first or last letter set apart inside one run is joined back. A word cut across two runs is
@@ -171,7 +174,7 @@ approved.
      - A place across several runs carries `segments` (each run's first and last character), and the executor tags it
        with one Span over all of it, or not at all (below). Every place records which rule made it (`source`).
      - **Words not tagged.** A word read whole whose letters sit in runs no one tag can cover (different elements, a drop
-       cap, spoken text in the way) is never sent, and is counted and listed (`unplaced`; see "Words not tagged" below).
+       cap, spoken text in the way, sideways text) is never sent, and is counted and listed (`unplaced`; see "Words not tagged" below).
      - The audit's `lang_candidates.json` (version 2) records what was applied (`reading`). When the tag tree can't be
        read, no run is joined to another. An audit made before this (version 1) is found again when the step runs, with
        today's reading; its word forms may differ from the first estimate, so the estimate is made again, and if more
@@ -207,8 +210,34 @@ approved.
        Balinese (`ban`), Sundanese (`su`), Minangkabau (`min`), Alyawarr (`aly`), Batak Toba (`bbc`), Makasar
        (`mak`), Rarotongan (`rar`), Kashmiri (`ks`), Kazakh (`kk`), and the romanizations `ryu-Latn`, `bo-Latn`,
        `hi-Latn`, `ar-Latn`, `ks-Latn`, `kk-Latn`.
+     - So are the 33 languages the AI named in later paid runs (#227), checked the same way, most of them languages of
+       the Pacific and Southeast Asia: Tuamotuan (`pmt`), Yapese (`yap`), Hakka Chinese (`hak`), Icelandic
+       (`is`), Tamil (`ta`) and others, with nine romanizations (`lo-Latn`, `th-Latn`, `ru-Latn`, `nan-Latn`, …). A
+       free rerun with a book's saved language answers (`LANG_REPLY`) uses the ones refused before.
+     - Six more came with the unseen test books (#227): Bislama (`bi`), Martu Wangka (`mpj`), Rotuman (`rtm`), Bengali (`bn`,
+       `bn-Latn`) and romanized Hebrew (`he-Latn`). A dictionary whose title names Bengali or Hebrew is offered the romanized
+       form, as one of Japanese is, since only words in Latin letters go through that rule. A word after "Bislama", "Rotuman" or
+       "Bengali" is no longer taken for the second half of a scientific name, so it is sent to the AI.
+     - Hawaiʻi Creole English (`hwc`, #227) is the language called Pidgin in Hawaiʻi; staff see "Hawaiʻi Creole English
+       (Pidgin)". It was refused until then, and its words were read with the voice of the text around them.
+       - **What a listener hears:** few screen readers have a voice for it. Without one, the words are read with a voice the
+         reader does have, usually the one in use, so they may sound as they did untagged.
+       - The AI gives the tag to some words spelled as Pidgin ("fadda", "bradda") and calls others English ("nevah", "dere").
+         Those stay untagged. The ones it explains as Pidgin are offered to the reviewer (next section); any other can be
+         tagged with ["Add a word form"](review-page.md#languages).
+       - Words of Hawaiian shape under this tag are not questioned, and neither is an explanation that calls it "Hawaiian
+         Pidgin". An explanation that names another place's pidgin ("Melanesian Pidgin", "Torres Strait Creole") does not
+         count as naming Hawaiʻi's: a book whose words the AI explains as Tok Pisin but tags `hwc` is questioned. The names
+         are one list (`OTHER_PIDGINS` in `lib/langtag.py`); a name missing from it is still seen when it ends in "-an" or
+         "-ese". Names of their own such as "Pijin", "Kriol" and "Krio" don't count as Hawaiʻi's either.
+       - A word with an ʻokina or a kahakō under this tag is not approved with its page: a person approves it by itself, since
+         it may be Hawaiian. A word that only looks Hawaiian ("kine") is approved with the page like the others.
+       - A title that names Pidgin suggests no language for a dictionary, as before, since other countries have
+         languages of that name too.
      - A specific language is written as itself, never as its macrolanguage: Central Bikol is `bcl`, not `bik`. A
-       collection code (`btk`, "Batak languages") is no language and stays refused.
+       collection code (`btk`, "Batak languages"; `nah`, "Nahuatl languages") is no language and stays refused. The
+       review page and review.md then say "the AI named a language that is not in the pipeline's list, or a group of
+       languages", and a person can choose the language itself.
      - A `-Latn` the registry calls redundant for that language (its Suppress-Script is Latn: `ms-Latn`, `vi-Latn`,
        `tl-Latn`) is left out, so `ms-Latn` is written `ms`. A romanization keeps it (`ja-Latn`), and so does a
        language with no Suppress-Script: Javanese is also written in its own script, so `jv-Latn` stays as written
@@ -242,19 +271,30 @@ approved.
    - It names the class `italic_english`. A new language request on v4 never reuses an answer given on v3, since the
      request's fingerprint includes the prompt. A `FROM=` rerun still applies saved answers by word form, and a form
      that is new or changed has no saved answer: the step's line counts it as "not decided", and the review page
-     shows it as a row with no AI answer.
+     shows it as a row with no AI answer. When the saved run recorded the places each form was asked at, a rerun also
+     checks them: an answer for a form that now stands at other places stops an exact rerun, and is left out of a
+     comparison ([Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)).
 3. **The decisions go into the work order** as `language_parts` (version 2: one row per word form, with its places;
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
    The work-order prompt (`workorder_v11.md`, `workorder_v12.md`, and `workorder_v13.md` after them) leaves language tags to this step.
+   - **An English "the" or "and" at the edge of a word form is cut** (#227, `lib/langreq.py` `trim_english`): the finder may take
+     one in ("the prana"), and the tag would then have it read in the other language.
+     - Only when the AI's answer is one of the languages in `TRIM_LANGS` (Spanish and Sanskrit now), where neither is a word. "and"
+       is one in Danish and Estonian, for example, so any other language stays as it is until it is added to the list.
+     - A shortened word form that equals another one of the same kind and language joins it, so one decision covers both. With
+       different languages both stay as they were.
+     - The answer is still kept under the word form that was sent, so nothing is asked or paid again. The work order holds the
+       shorter one, with the longer ones in its `trimmed`. A person's earlier approval was given for the longer one, so the shorter
+       one asks for a new approval.
    - **Finder join boundaries (#189):** `lib/langcands.py::next_run()` requires matching italic state across a run boundary so a roman English candidate never joins an adjacent italicized foreign word, and `lib/langjoin.py::_rule1()` (`strict=True`) treats `langcands.CUT` (brackets, quotes, dashes, slashes) at a run boundary as a word break.
-   - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json`; the trial stops once the language step's result is final, before the back matter and the save, and writes no PDF (`--trial=lang`, #220) so the first review grays out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish Review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
+   - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json`; the trial stops once the language step's result is final, before the back matter and the save, and writes no PDF (`--trial=lang`, #220) so the first review grays out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
 4. **The reviewer decides every form** on the review page's "Languages" section (see [Review page](review-page.md#languages)),
    one by one or with a group approval ([Group approval](review-page.md#group-approval), #124).
 5. **The executor applies the tags** (`apply.py`, `op_language`): a tagged word gets its own Span with `/Lang`; a whole
    element gets `/Lang` on itself.
    - **A publisher's tag** the reviewer removed is taken off the element and its marked content; one the reviewer
-     kept ("Keep the Tag") loses only a different `/Lang` in its marked content, so the kept tag is the one read.
+     kept ("Keep the tag") loses only a different `/Lang` in its marked content, so the kept tag is the one read.
    - **A publisher's language name** (`Hawaii`, `Hungarian`) is shown on the review page by the language it names,
      with the value as written. The executor writes its code and lists each conversion in review.md, unless the words
      look like another language (then it stays for the reviewer: see [veraPDF](verapdf.md), 7.2-29).
@@ -303,9 +343,10 @@ approved.
      `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,
      nested under each reason, right after the section's opening paragraph.
    - **Each place not placed needs a person** (#223 (Report page: make the page cleaner and easier to read)): it
-     counts once in "What Needs a Person" (review.md's Overview adds "N language tags not placed by the executor"),
-     gets the yellow dot and its page is yellow in the page strip. The report page lists them under "Language Tags",
-     not under "Deferred". The language finder's own "words not tagged" are another list and are not counted.
+     counts once in "What Needs a Person" (review.md's Overview says "including N language tags not placed"),
+     gets the yellow dot and its page is yellow in the page strip. The report page names them in one row on the
+     "Deferred" list (#227), with their pages and a link to "Language Tags", where every place is listed. The
+     language finder's own "words not tagged" are another list and are not counted.
    - **A place across several runs** gets one Span over its runs, written in the executor's last step, after every
      check: all its runs under one element, next to each other, none tagged by a fixed rule (kana, hangul), and the
      page looking the same after the splits.
@@ -353,14 +394,14 @@ AI parts in the same language as the local tag are dropped; AI parts in another 
 
 Han characters with no kana (Han-only) may be named Japanese or Chinese by the AI; the reviewer approves it before the
 PDF ships. Han the AI leaves untagged, which the executor finds when it applies the work order, is listed for the
-reviewer under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Han characters only need
+reviewer under "Deferred by the Pipeline" and in "What Needs a Person" ("2 runs of text in Han characters only need
 Japanese or Chinese, in the review page's "Languages" section"). The reviewer chooses the language there, with
-"Change Language" or "Add a Word Form".
+"Change Language" or "Add a word form".
 
 **Vertical text (tategaki, #74).** Words are read down a column: a Latin word set sideways in it ("moss" in Japanese
 text) is one word, and a candidate like any other (before #74 each of its letters was a word of its own, so it never
 was). The executor tags rotated or vertical text in whole pieces only, so a word inside a longer run is named but not
-placed: it is listed under "Not placed by the executor" for the reviewer. The regression book ja-tategaki keeps both
+placed: it is listed under "Not placed by the pipeline" for the reviewer. The regression book ja-tategaki keeps both
 tested (its replay applies the saved language decisions, `lang_reply.json`).
 
 **Decided by the reading printed beside them (#123).** Before any request, `lib/hanreading.py` decides a Han-only word
@@ -434,12 +475,12 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     `DICT_BRACKETS_AI=0` is overridden—post-part-of-speech bracketed cognate notes (e.g., romanized Japanese or Chinese
     notes inside brackets) stay out of the dictionary rule so they can be classified by the AI.
   - **Pre-spend selector and mandatory confirmation:** on the run page's Estimate card, staff can switch scope, choose
-    the target language (shown by language name), toggle "Send Bracketed Notes to the AI", preview a sample, and update
+    the target language (shown by language name), toggle "Send bracketed notes to the AI", preview a sample, and update
     the estimate for free before spending. All dictionary-rule word forms start fail-closed (`tag: False`) and are never
-    applied until a person inspects a 30-form sample on the review page and selects **Confirm Dictionary Rule** (with
+    applied until a person inspects a 30-form sample on the review page and selects **Confirm dictionary rule** (with
     optional per-word overrides). Declining the rule leaves dictionary-rule word forms untagged; to classify them word
-    by word with the AI instead, start a new run with "Send All Word Forms to the AI" chosen in the Estimate card, or use
-    "Add a Word Form" for individual words.
+    by word with the AI instead, start a new run with "Send all word forms to the AI" chosen in the Estimate card, or use
+    "Add a word form" for individual words.
   - **Trial run and report:** the pre-review reachability trial (`lib/langtrial.py`) skips non-overridden dictionary-rule
     forms so large dictionaries stay fast, and `review.md` summarizes the Dictionary Language Rule and language totals
     without listing thousands of individual dictionary entries as bullets.
@@ -510,17 +551,28 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     relative to the book's own repeated candidate words, requiring at least 500 reference forms; never a word of pinyin
     or Hepburn shape, `qiangzhi`, `ryoogoku`, #220) that look like English
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
-    fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
-    jump straight into **Add a Word Form** if a word is actually non-English.
+    fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag this word form** to
+    jump straight into **Add a word form** if a word is actually non-English.
+  - **OCR words with no reading (#227):** the AI is asked to read misread OCR words from the scan ([OCR words](ocr-words.md)),
+    and a reading gives the word its printed spelling. When no usable reading comes back, the word keeps the OCR's spelling and the rules
+    above can drop it as OCR damage, so a word in another language can lose its tag only because that answer was incomplete.
+    The report and the review page say which of two things happened. **No different reading was given:** the OCR may be right, or the
+    print may be unreadable; the AI leaves out both, so its answer can't tell them apart. **A reading was given but not used:** it
+    differs too much from the OCR text (or adds a punctuation mark, or isn't one word). A record from before 2026-12-22 says only that no
+    usable reading came back.
+    Each such word form is listed, with all its pages and none left out: under "Language Tags" in `review.md`, as one item in
+    "What Needs a Person", and on the review page as **OCR Words with No Reading**, where **Tag this word form** opens
+    "Add a word form". The record keeps the list (`language_status.no_reading`; `left_out` and `refused` count the two kinds, and a
+    form with a refused reading says why in its own `refused`). When every word sent was read, nothing is listed.
   - **Where the list is (#220):** the review page has no list of these word forms. They are a record: `review.md`'s
     "Excluded before the AI request" gives the count of each kind with up to 20 forms of each, and the full lists are
     kept in `record.json` (`language_run.excluded.forms`) and `reviews/_audit/language_filter.json` (before the report,
     in `language_run.json` and `language_estimate.json`). On the review page,
-    "Add a Word Form" says why when a person's search finds one of them: a gray line under the match, "Not sent to the
+    "Add a word form" says why when a person's search finds one of them: a gray line under the match, "Not sent to the
     AI: Scientific names" (or "OCR fragments and stray symbols", "Pronunciation respellings", "Web addresses and file
     names"). The form can be added as any other.
-  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. For "Add a Word
-    Form"'s note, its lists are found again with today's filter, adding any saved form missing from them; web addresses
+  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. For "Add a word
+    form"'s note, its lists are found again with today's filter, adding any saved form missing from them; web addresses
     and file names go under OCR fragments, where the filter listed them then. `review.md` lists the run's own saved
     forms, as before.
 
@@ -579,6 +631,27 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
         rotated text, or spoken text of its own), and a word that crosses runs all or nothing. A run a fixed rule tags
         (kana, hangul) is left to that rule.
       - The record lists each fallback (`language_parts.fallback`: the reason, when, and the pieces).
+    - **A place drawn in two text objects** (#227) is tagged whole: the PDF may draw one line of a title in several text
+      objects, so the place is cut once in each and one Span holds the pieces in reading order. The one exception is a
+      place whose language code is in question (see [Language codes in question](#language-codes-in-question)): it was never
+      tagged before, so it waits for a person ("Not placed by the pipeline").
+    - **A cut that changes the page is left out alone** (#227). Every place cut out of a run is checked by drawing the page
+      before and after. When a run, or a linked group of runs, looks different, its places are tried again from the page's
+      original content: each alone, then those that pass together, or one at a time in reading order when together they
+      differ. The others are listed as "the page would look different". The check itself is unchanged.
+      - A place across several runs is tagged whole or not at all.
+      - The order in which the places arrive doesn't change the result.
+      - When the place left out could still be tagged word by word (#172) in a run another place would cut, the whole group is
+        refused as before, so that second try is never lost.
+      - The log counts them (`language_parts.kept_cuts`, `cut_trials`).
+    - **A word in a running head or page number the pipeline hid needs no tag** (#227). Its reason says so ("Hidden from screen
+      readers …"), apart from a place whose characters really don't line up with the text.
+    - **An English month after a title in another language stays out of its tag** (#227). A note such as "…negai,” October 3,
+      1932" can reach the language step as one place. Its tag ends before the closing quotation mark or comma when the last
+      word is an English month name in its exact English spelling.
+      - "May" and "March" are ordinary words and are left out of the rule.
+      - A language that spells that month the same way with a capital (German "November") keeps the whole place.
+      - The rule covers a place inside one run. The record lists each one (`language_parts.month_ends` in apply.py's log).
     - **A piece whose run holds only punctuation besides it** ("isshu." in its own run) covers that whole run, period and
       all, as a single run's place does, so no split is needed there.
 - **What is ours, and what is the reader's:**
@@ -593,9 +666,32 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
 [Options](options.md#language-tags).
 
 The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tags)). It has its own model
-(`LANGUAGE_MODEL`, default Sonnet 5.5, whatever model the work order uses) and limit (`LANGUAGE_MAX_USD`). The PDF's limit
+(`LANGUAGE_MODEL`, default Sonnet 5.6, whatever model the work order uses) and limit (`LANGUAGE_MAX_USD`). The PDF's limit
 (`BOOK_MAX_USD`) is shared by the work order, the page readings and this step (see
 [The limit per PDF](options.md#the-limit-per-pdf)).
+
+When some of the requests finished and the rest are sent later, the finished ones are kept, whichever model answered them, and
+never paid for again. Only the rest is sent: to the model named (`LANGUAGE_MODEL`), otherwise to the one that answered last,
+even if the default has changed since, otherwise to the default (when nothing finished, or when OpenRouter no longer offers
+the earlier model). A run can then hold two models' answers. Each request in `language_run.json` names its model, and
+`earlier_models` names the others beside `model`. Suggestions kept after a correction of the OCR text have no request in that
+record, so `carried_model` names the model that answered last. To have everything answered by another model, start a new run.
+
+All requests are sent again when the prompt has changed. A request whose words, or the text around them, have changed is a
+new request, and is sent.
+
+An earlier suggestion for the same word form stays until a new one arrives. When the new request fails, is interrupted, or
+brings an answer that can't be used, the word form keeps what the last try that answered said about it, however many tries ago
+that was. This changes nothing in what is sent or paid for: the request still counts as not finished, the review is still
+held, and "Ask the AI again" sends the word form again. The run page and the terminal say how many word forms keep the
+suggestion from an earlier try, and review.md lists them under "Language Tags", with the model that made each suggestion and
+whether its instructions were earlier ones. In `language_run.json` they are under `older_answers`; `decisions` holds only
+what this try's requests decided, and what is kept after a correction of the OCR text. Both are in the record before the first
+request goes out, so stopping the step loses none of them. The word forms that a cut-off reply did finish are kept in the same
+way while the rest is asked for again.
+
+Word forms the limits hold back (next section) don't take an earlier suggestion: they are listed as not sent, and are not
+tagged. Their earlier suggestions stay in `older_answers`, for the try that sends them.
 
 ### Word forms not sent
 
@@ -612,7 +708,7 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   - The terminal prints the count and the reason after the first estimate (before "Send to OpenRouter now?"), again
     just before "Name the languages of these words and passages with the AI now?" (and before the `AUTO=1` line), and
     in a retry before "Ask the AI again for the unfinished language suggestions now?".
-  - The app's run page says it beside the cost and on the "Ask the AI Again" card, and a batch's estimate lists each
+  - The app's run page says it beside the cost and on the "Ask the AI again" card, and a batch's estimate lists each
     PDF that holds word forms back with its count and the limit that held them back.
 - **The title is priced in advance.** The estimate is made before the work order names the PDF's title and language,
   which every request carries.
@@ -625,7 +721,7 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
     language, the likeliest stand-in for the AI's, so it matches the figure at sending to within the AI's title's
     extra words.
   - On a long PDF (21 requests) the reserve had added 5,988 input tokens and about $0.11 to the expected figure ($3.94
-    at "Get the Estimate" against $3.83 at sending); priced with the PDF's own title it is $3.902 against $3.911 for
+    at "Get the estimate" against $3.83 at sending); priced with the PDF's own title it is $3.902 against $3.911 for
     the AI's title. The maximum still reads a little higher before the work order ($5.53 against $5.51 there), by
     design.
 - **The reviewer's corrections of the OCR text (#215).** The step reads the run's corrections (`_intake/intake.json`,
@@ -633,15 +729,17 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   - A word OCR garbled is found with its corrected letters, a word OCR missed with the word it was given to (one
     place, read as a phrase, since a run rewritten from OCR is tagged whole only). A corrected page's AI reading is not
     read, as apply.py doesn't attach it.
-  - They are read whenever the step runs over the PDF (not at Finish Review or Review Again, which apply the reviewed
+  - They are read whenever the step runs over the PDF (not at Finish review or Review again, which apply the reviewed
     work order).
   - With corrections, a live run keeps the decisions of this folder's own run by word form and sends only the new
     forms, through the estimate and limits; `--reuse` or a saved reply sends nothing and lists the new forms as not
     decided. Either way the new forms appear under "Languages" as not decided, and "Language Tags" reads Not
     Reviewed.
+  - `--reuse` goes on with the same run, so a person's decisions stay. A saved reply starts another run: it holds the AI's
+    decisions only, and the forms a person had decided are listed there as not decided.
   - On the review page, the forms only a correction holds are found as soon as the correction is saved, with no
-    request: they are listed under "Found in Corrections" ("No AI suggestion") for a person to decide, and "Add a Word
-    Form" finds them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).
+    request: they are listed under "Found in OCR Corrections" ("No AI suggestion") for a person to decide, and "Add a word
+    form" finds them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change:
@@ -654,7 +752,7 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
 
   When more word forms would be held back than the estimate showed and nobody is at the keyboard (`AUTO=1`, every app
   job), nothing is sent: the outcome is `forms_changed` ("More word forms were found after the estimate."), the review
-  holds, and "Ask the AI Again" shows the new estimate with its warning. An interactive terminal asks its question as
+  holds, and "Ask the AI again" shows the new estimate with its warning. An interactive terminal asks its question as
   before, after the warning.
 
   The count shown comes from the caller: the app's Spend passes the run page's count and a batch the count of that
@@ -662,27 +760,87 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
 - **Shown after the run.** The record keeps them (`language_status.held_back`: the count, the kinds, the first 200 forms,
   a short hash of their keys). The review page's "Languages" section shows a line and the fold "Word Forms Not Sent", and
   review.md lists them under "Language Tags".
-- **Ready.** "Language Tags" is not Approved while word forms are held back. "Accept Without the Word Forms Not Sent" on
-  the review page records the reviewer's name with the count and the hash. A later "Review Again" keeps the acceptance
+- **Ready.** "Language Tags" is not Approved while word forms are held back. "Accept without the word forms not sent" on
+  the review page records the reviewer's name with the count and the hash. A later "Review again" keeps the acceptance
   while the same forms are held back; a different set needs a new one.
 - **To send more,** raise the limit for that PDF: `LANGUAGE_MAX_USD=…` (or `BOOK_MAX_USD=…` when the PDF's limit is what
   held them back) for the run, or the limits in the app's settings, then a new estimate.
 
+### Language codes in question
+
+The AI names a language code for each word form and explains it in words. In one test book it gave 26 word forms the code for
+Alyawarr, while every explanation said Anindilyakwa (#227). A wrong code is read aloud with the wrong voice, and nothing else in
+the book shows it.
+
+- **The check** (`langtag.code_conflicts`, local, no model): a code is in question when it covers 2 word forms or more, at
+  least half of their explanations name one other language, and none names the code's own.
+  - A code with a single word form is never questioned: on 30 books whose language step ran, all 3 codes questioned were single
+    word forms whose explanation named a second language for a good reason (a people, a gloss that follows). Two word forms
+    that both name another language still are.
+  - Filipino and Tagalog count as one language: Filipino is the standard form of Tagalog, so an explanation calling a word
+    tagged Tagalog "Filipino" names the code's own language.
+  - It is judged per code, never per form: one explanation often names a second language for a good reason. English is never
+    counted as the other language, for the same reason.
+  - Only the AI's own undecided tags count. A code a person, a fixed rule or the PDF set is left out.
+  - On the 19 reference books it lists 1 code of 138, the one above.
+- **Nothing is changed silently.** The AI's tags stay in the PDF, as it gave them, until a person decides.
+- **On the review page**, "Languages" opens with "Check the Language of N Word Forms Tagged …": what the code says, what the
+  explanations say, the word forms, and "Change to …", "Keep …" and "Undo (N)" for the whole group. "Approve all on this page" skips these forms.
+  Each form can still be decided on its own row. When suggestions in the group were kept from an earlier try, a grey line says how
+  many, and each of those word forms is marked "Suggested in an earlier try" in the list.
+- **In review.md**, the check "Language codes agree with the AI's explanations" needs a person, and "Language Tags" lists every
+  form with its pages. The record keeps the AI's code, the person's choice and the group button that made it
+  (`group_approval`: `code_conflict`).
+- **Ready is unchanged:** undecided word forms already keep "Language Tags" at Not Reviewed.
+
+### Words described as Pidgin but left untagged
+
+In a book with Hawaiʻi Creole English, the AI often explains a word as "pidgin spelling of English 'there'" and still leaves
+it as English. Asking the AI again would not settle it, since the answer changes from run to run. A person decides instead
+(#227): the review page lists these words in a fold of their own, "Described as Pidgin but Left Untagged", right after
+"Hawaiʻi Creole English (Pidgin)" (or where that fold would stand), with the tag `hwc` suggested. How the fold works is in
+[The review page](review-page.md#words-described-as-pidgin).
+
+- **Which words** (`langtag.pidgin_left`, local, no model): every word form the AI left untagged whose explanation says
+  "pidgin" or "creole".
+  - **Clear:** the explanation calls the word a "pidgin spelling", "form", "variant", "pronunciation" or "rendering" (also
+    "pidgin slang spelling"), and neither the explanation nor the text around any of its places names another people's
+    pidgin (the sentence of the first place, and 200 characters on each side of every place). Only these can be approved
+    together, without opening their places.
+  - **Less clear:** all others. The row says why: the explanation does not clearly call the word a Pidgin spelling or form,
+    the text around one of its places names another pidgin, the explanation may name one, or the sentence is not available.
+  - **Left out:** the explanation names another people's pidgin (the names are the `OTHER_PIDGINS` list), or the word is the
+    term itself ("neopidgin").
+  - **A book about another people's pidgin gets no fold:** more than half of its explanations that say "pidgin" name another
+    people's, or stand on words tagged as one (Tok Pisin).
+  - A word form that already has a row to decide (a name in some places, a tag of the AI's) keeps that one row and is not
+    listed twice. In a book where the AI tagged nothing at all, every form is a row under "Left Untagged by the AI", and
+    this fold does not appear.
+- **It is optional.** The fold is in no count of what is left to review, and it never keeps "Language Tags", "Finish
+  review" or Ready waiting. Without an approval, nothing is written: the PDF, the report and the record stay as they were.
+- **What is recorded:** the form's `suggested` (the language, `"from": "explanation"` and the name of the person who
+  approved it) beside its `decided`, and in review.md under "Language Tags" a line for each reviewer: "31 word forms tagged as
+  Pidgin by Kim". The AI's own answer can't set `suggested`: it is removed from a work order before the review.
+- Books reviewed before this get the fold when their review page is opened again.
+
 ### Words not tagged
 
 #161 (find words split at their first or last letter): a word the finder read whole, whose letters the PDF stores in
-runs that no one language tag can cover (different elements, a drop cap, spoken text in the way), is never sent and
-never tagged. The record keeps the count, the reasons (codes) and the first 200 forms with their pages
+runs that no one language tag can cover (different elements, a drop cap, spoken text in the way, sideways text), is
+never sent and never tagged. The record keeps the count, the reasons (codes) and the first 200 forms with their pages
 (`language_status.unplaced`).
+
+**Sideways text** (#227; code `line`), such as a rotated table heading: most letters of a word printed sideways stand on
+a line of their own for the finder, so a word read whole can be cut between its two pieces, often at an ʻokina. Such a
+word is listed. Two pieces of several letters each are read as two words, unless together they are an English word.
 
 review.md's Language Tags section says "**Words not tagged (N):** each is printed as one
 word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another
-language; the list gives their pages." The review page shows the same under "Languages" in the fold "Words Not Tagged
-(N)", read only.
+language; the list gives their pages." The review page doesn't show them, since nothing can be decided about them there.
 
 The count is in the Language Tags line's details ("Approved (… · 12 words not tagged)"). It is not a
 condition of Ready. A place the executor refuses late (the page would look different, …) is not
-counted here: it is in "Not placed by the executor".
+counted here: it is in "Not placed by the pipeline".
 
 **A letter in its own child tag is no longer a reason** (#170). A publisher's export may put one letter of a word (an
 accented "ô" drawn in another font) in its own Span inside the paragraph: P [ "… Ky" ‖ Span [ "ô" ] ‖ "nggi …" ]. Such a
@@ -703,17 +861,19 @@ listed here. On the test books this moved one test book's list from 573 words to
   requests and page readings, and for the language step too when `LANGUAGE_PARALLEL` is not set and `AI_PARALLEL`
   is, exactly as before #220. `LANGUAGE_PARALLEL=1` sends them one after another, in order. The replies are kept in request order, whatever order they
   come back in. The log prints one line per request as it finishes ("request 3 of 15: …, done in 41 s (5 of 15 done)").
-- **One retry:** a request that fails (an error from OpenRouter, no connection, no reply in time, a reply that reports an
+- **One retry:** a request that fails (an error from OpenRouter, no connection, no reply in time, a reply that breaks off or isn't JSON, a reply that reports an
   error (`finish_reason` "error", or an error object beside its answer), or a reply with no decisions that can be read) is sent once more, 60 s after "too many requests" (429) and 20 s after anything else. It is
   sent only when its worst case still fits both the step's limit (`LANGUAGE_MAX_USD`) and the PDF's (`BOOK_MAX_USD`, with
   what the PDF has spent); otherwise the record says which limit had no room. A request that still fails leaves its word
-  forms to the reviewer ("No AI answer", `failed`).
+  forms to the reviewer ("No AI answer", `failed`). A request that was sent but got no reply in time, or one that broke
+  off or isn't JSON, may have been charged: it counts at its worst case toward the limits, never as money spent. One that
+  never got through (no connection) or that OpenRouter refused with an error code counts as free.
 - **A reply cut off, or read only in pieces** (not valid JSON as a whole, its decisions read one by one), keeps every
   decision it finished. The word forms it never reached (no decision, and no refused answer of their own) are sent once
   more, as one smaller request
   (`language_requests/NNNr.request.json`; its entry in `language_run.json` has `resend_of`). That resend is never resent
   itself. Answers the check refused (`echo`, `tag`, `invalid`) are never sent again: the same answer would most likely
-  come back, and it would be paid for twice. A rerun with the same model and prompt reuses the pair, with no new request.
+  come back, and it would be paid for twice. A rerun with the same prompt keeps the pair, with no new request.
 - **An interruption** (Ctrl+C in a terminal run of `run_api.sh`, `batch_api.sh` or `name_languages.py`, or an error
   while requests are out) sends nothing more: no waiting request starts, and the step does not wait for the requests
   already sent. Those may still be charged. Each is kept in `language_run.json` under `stopped_in_flight` at its worst
@@ -726,7 +886,7 @@ listed here. On the test books this moved one test book's list from 573 words to
 |---|---|
 | `_audit/lang_candidates.json` | every candidate form and its places (a working file, deleted with the audit after the report) |
 | `language_estimate.json` | the expected and worst-case cost, before any request (a working file) |
-| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model, prompt, each request's reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
+| `language_run.json` | (a working file; `record.json` keeps it as `language_run`, without the requests' text) model (and `earlier_models`, when kept requests were answered by another), prompt, each request's model, reply, usage, cost, when it was sent and finished (`sent_at`, `finished_at`, clock seconds, comparable across PDFs run side by side), the AI's decisions by form, those of an earlier try (`older_answers`, by form, each with its model and prompt; `used` marks the ones that hold now), the reading rule's (`local`, `reading_rule`); while requests are out, `in_flight` (each one's worst case); after an interruption, `stopped_in_flight` |
 | `reviews/_audit/language_contexts.json` | the context lines the review page shows |
 
 ## The Ready rule
@@ -739,6 +899,11 @@ listed here. On the test books this moved one test book's list from 573 words to
   - "the language step was turned off" (`LANG_TAGS=off`);
   - "the language step was left out: over the limit per PDF";
   - "the language step was left out: over its own limit";
+  - "the language step was held: more word forms were found after the estimate" (nothing was sent: the new estimate
+    has to be seen first; ask the AI again);
+  - "the language step was held: new page readings changed some words" (ask the AI again);
+  - "the language step was not started: its estimate was not accepted" (the question in the terminal wasn't answered
+    with yes);
   - "the language step did not finish";
   - "the language step was not run".
 - **Not Done (not checked)** when the count couldn't be made (the audit's `lang_candidates.json` missing, or an
@@ -776,27 +941,28 @@ An earlier test that mixed PDFs in one request lost each PDF's title, and showed
 
 ## Cost
 
-Each request's answer may run to 800 tokens plus 200 for each of its first 20 word forms and 130 for each further one
+Each request's answer may run to 800 tokens plus 200 for each of its first 20 word forms and 130 for each additional one
 (`lib/costs.py allowance`; raised 2026-11-14 after 58 of 1,040 test replies reached the earlier 300 + 100 per form).
 Output is billed as used, so this raises only the worst case the estimate shows, not what a PDF costs.
 
 On the large Japanese-subject test book (2,722 forms, 19 requests, 10 words of context) the worst case is about $4.84 (expected about $2.90),
 within the language step's default limit ($6 then, $25 since #155); with the work order it is about $5.46, within the default per PDF ($8 then, $50 since #155).
 
-Sonnet 5.5 stays the language step's model: Opus 5.5 was no more accurate on the 473 test items and costs
-about 2.2 times as much. Sonnet 5.5, measured on the test books (2026-11-13): about $0.09 per 100 forms. A PDF with 2,800 forms (the large Japanese-subject test book)
-cost $2.53; one with 840 forms (ryukyu) $0.78. A PDF with no candidates costs nothing.
+The language step's model is Sonnet 5.6 since 2026-12-24 (see [Sonnet 5.6 against 5.5](#sonnet-56-against-55)). Opus 5.5 was no more accurate
+than Sonnet 5.5 on the 473 test items and costs about 2.2 times as much. Sonnet 5.6 and 5.5 have the same price per token and cost about
+the same: in paid runs with the current prompt, $0.094 per 100 forms with 5.6 (7,403 forms) and $0.096 with 5.5 (101,414 forms). With Sonnet 5.5, a PDF with 2,800 forms
+(the large Japanese-subject test book) cost $2.53; one with 840 forms (ryukyu) $0.78. A PDF with no candidates costs nothing.
 
 ## Dictionary Marks
 
 From #141's measurement, the review page's "Languages" rows may show one of two lines. **Both are facts
-beside the AI's answer. Neither changes the answer, the default choice or "Approve All on This Page"; nothing about them is sent
+beside the AI's answer. Neither changes the answer, the default choice or "Approve all on this page"; nothing about them is sent
 to the AI.** Latin only: no line appears for any other language.
 
 | Line | Shown when | What the reviewer does |
 |---|---|---|
 | "Also found in a Latin dictionary." | the AI tagged the form Latin, and every word of it is a Latin form in Whitaker's Words | decides the row as usual; the line is a second source agreeing |
-| "Part of the Latin phrase "prima facie", used in English text. Decide whether it should be tagged as Latin." | the AI left the form untagged (English, a name, or no answer), and one of its places sits inside a whole phrase of the list. Where the AI's own low-confidence guess is Latin, the line leaves out "used in English text" | decides: "Leave Untagged" (the default) or "Change Language" to Latin |
+| "Part of the Latin phrase "prima facie", used in English text. Decide whether it should be tagged as Latin." | the AI left the form untagged (English, a name, or no answer), and one of its places sits inside a whole phrase of the list. Where the AI's own low-confidence guess is Latin, the line leaves out "used in English text" | decides: "Leave untagged" (the default) or "Change Language" to Latin |
 
 - **A Latin row the list doesn't hold shows nothing.** These are mostly titles and names; a missing line is not a warning.
 - **An untagged phrase is a row:** a phrase form the AI left untagged becomes a row under "Left Untagged by the AI"
@@ -883,7 +1049,7 @@ Paid: each run is approved first, with its amount.
 
 | Model | Everyday items right (wrong) | Harder items right (wrong) | Cost a run | Seconds a request |
 |---|---|---|---:|---:|
-| Claude Sonnet 5.5 (the default) | 98.0% (0.8%) | 96.6% (1.8%) | $0.86 | – |
+| Claude Sonnet 5.5 (the default then) | 98.0% (0.8%) | 96.6% (1.8%) | $0.86 | – |
 | Gemini 3.8 Flash | 99.1% (0.7%) | 96.6% (3.4%) | $0.22 | 4.8 |
 | Gemini 4 Hydrogen | 99.2% (0.8%) | 96.6% (3.1%) | $0.76 | 13.4 |
 | Gemini 4 Argon | 97.3% (0.8%) | 96.7% (3.3%) | $0.56 | 11.5 |
@@ -902,3 +1068,19 @@ Neon's answer on every item comes at the price of about 5 more wrong tags on
 the harder items (17 against 12 over three runs), at about twice the cost ($1.63 a run against $0.86). An untagged item
 is left for the reviewer to name, while a wrong tag is put before the reviewer as the answer. Gemini 3.8 Flash matches Sonnet on everyday items at a
 quarter of the cost; a change of default would need a paid run on a test book first.
+
+### Sonnet 5.6 against 5.5
+
+**Results (#227, 2026-12-24):** 927 test items (the 473 above and 454 newer ones), one run of each model, both with the current prompt
+`language_v4.md`. The table above was scored with `language_v3.md` on the 473 items alone, so its percentages can't be set beside these.
+
+| Model | Everyday items (507): right, wrong, untagged | Harder items (420): right, wrong, untagged | All right | Cost of the run |
+|---|---|---|---|---:|
+| Claude Sonnet 5.5 (the default until then) | 501, 2, 4 | 404, 11, 5 | 905 (97.6%) | $1.79 |
+| Claude Sonnet 5.6 (the default) | 499, 3, 5 | 408, 12, 0 | 907 (97.8%) | $1.86 |
+
+- **On the test items the two are level.** 5.6 leaves fewer items untagged (5 against 9) and gives two more wrong tags (15 against 13).
+- **On real books 5.6 was preferred.** On eight test books the two models' answers differed in 100 of 7,370 word forms. Two AI judges looked at
+  all 100 without knowing which model gave which answer; where both preferred the same one, it was 5.6 for 32 and 5.5 for 13. The judges are AI models, not people.
+- **Cantonese:** one test book prints Cantonese readings, so Cantonese (`yue`) counts as right for its Chinese items, everyday and harder alike. Both
+  models are scored that way here. `tools/lang_test.py` builds new test sets with that rule; test sets built earlier stay as they are.

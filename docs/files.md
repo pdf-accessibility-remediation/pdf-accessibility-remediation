@@ -19,7 +19,7 @@ This page lists what each script, module and data file in the repository does. I
 | `decide.py` | The AI request: estimates cost, checks credit, sends the digest and crops, parses and validates the reply (see [decide.py](#decidepy)) |
 | `read_pages.py` | Scanned PDFs: pages that are mostly Hawaiian, and pages with Chinese, Japanese or Korean text (#119, with their own prompt and model, `PAGE_READS_CJK_MODEL`). Sends each such page image to the AI to transcribe as printed. Paid (see [read_pages.py](#read_pagespy)) |
 | `name_languages.py` | The language step (#118): the AI names the language of the words and passages the audit found, saved as the work order's `language_parts`. Paid, with its own model (`LANGUAGE_MODEL`) and limit (`LANGUAGE_MAX_USD`). See [Language tags](languages.md) |
-| `suggest_ocr_lang.py` | The app's "Suggest Language with AI" (#211): up to 4 scanned pages to the AI, which names the OCR language or none. Paid unless `--dry-run` or `--reply` (see [The AI language check](intake.md#the-ai-language-check)) |
+| `suggest_ocr_lang.py` | The app's "Suggest language with AI" (#211): up to 4 scanned pages to the AI, which names the OCR language or none. Paid unless `--dry-run` or `--reply` (see [The AI language check](intake.md#the-ai-language-check)) |
 | `apply.py` | The executor. Original + work order → `<original>_remediated.pdf`. pikepdf only; checks each target first and rejects what doesn't fit. Keeps its tag-tree index between steps and walks the tree again only after a write through `tree_set()`; `APPLY_TREE_CHECK=1` (tests and `tools/regression.py` only) checks that kept index against a new walk ([Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
 | `verify.py` | Checks the result against the original, adds the WCAG checks veraPDF does not make, and runs veraPDF and the text contrast check on the result |
 | `report.py` | Writes `review.md`, `record.json` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
@@ -34,11 +34,13 @@ A placeholder tag tree with no text structure counts as untagged. OCR is by OCRm
 
 The digest holds styles, listed elements, figures with crops, a page map, the reading order and front matter. In scanned PDFs it adds suspect OCR words on word sheets, and it holds veraPDF's PDF/UA failures.
 
-Positions are measured in the visible page area (CropBox): running-head bands (top 70 pt, bottom 60 pt), figure sizes and crops. A figure drawn only outside it gets no crop, and is marked `outside_visible_area`.
+Positions are measured in the visible page area (CropBox): running-head bands (top 70 pt, bottom 60 pt, or the page's first line in the top 15% and its last line in the bottom 12%: `lib/bands.py`), figure sizes and crops. A figure drawn only outside it gets no crop, and is marked `outside_visible_area`.
 
 The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82).
 
-That file is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
+`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). It is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
+
+The file `fulltext.json` is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
 
 Words and passages that may be in another language go to `lang_candidates.json` beside it (`lib/langcands.py`, #118). Each place is a page, a marked-content run and the first and last character within it, with its text, its classes and the page's words for context. Nothing in it is sent anywhere yet, and it is not in the digest. A word in the offline English list (`pipeline/data/english-words.txt`, SCOWL) is not a candidate on its own. The file is a working file, removed with the audit folder when the report is written.
 
@@ -46,7 +48,7 @@ Words and passages that may be in another language go to `lang_candidates.json` 
 
 Options: `--dry-run`, `--response-file`, `--no-model` (no AI request: an empty work order for a reviewer, `DECIDE=none`), `--check-key`, `--credit` (credit left), `--max-images` (default 100), `--model ID`, `--prompt FILE`, `--max-usd`, `--book-max-usd`, `--figure-requests on|off`, `--no-images`. The figure settings for development are in [Options](options.md#settings-for-development-only).
 
-Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more; 32,000 for a figure request. The AI's reasoning counts against it.
+Each request's output room comes from `lib/costs.py`: 48,000 for a work order, or 16,000 plus 45 per OCR word form sent when that is more, plus 60 for each heading past 400 and each likely heading and each list past 200 (#227); 32,000 for a figure request; for an additional request 16,000 plus 160 per table, 45 per OCR word form or 60 per other item, and at least 32,000. The AI's reasoning counts against it.
 
 ### read_pages.py
 
@@ -71,17 +73,20 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
 | `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
+| `review/ocrcover.py` | Which text an approval of the OCR text was given for, and whether the finished PDF still holds it (#227, see [The text an approval covers](review-ocr.md#the-text-an-approval-covers)) |
+| `review/editedocr.py` | What an edited copy takes over about the OCR text from the run it came from (#224, see [OCR text approvals](hand-edits.md#ocr-text-approvals)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
-| `review/clear.py` | "Clear This PDF's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |
-| `review/prune.py` | "Clean Up Space": which previous versions' PDFs can go (never the current version, the AI's own, an evaluated or a shipped one), and their removal under `reviews/.lock` and the record lock, recorded in `release/removed.json`. `review_workorder.py --remove-older-pdfs` is its command line |
+| `review/clear.py` | "Clear this PDF's files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |
+| `review/prune.py` | "Clean up space": which previous versions' PDFs can go (never the current version, the AI's own, an evaluated or a shipped one), and their removal under `reviews/.lock` and the record lock, recorded in `release/removed.json`. `review_workorder.py --remove-older-pdfs` is its command line |
 | `webapp/` | The app's core parts (see [webapp/](#webapp)) |
-| `webapp/home.py`, `webapp/home.js` | The home page ([Finding your way](home-workspace.md#the-home-page)): the PDFs, runs in progress, My Workspace (cached in `runs/.app/home-index.json`), the "Upload a PDF" drop zone, the "⋯" menus and Edit Name in place, and the app bar on every page but the home page |
-| `webapp/shared.js` | What the home and batch pages share: the "⋯" menus, Edit Name in place, and the New Run and New Batch pop-ups (contents from `GET /api/form`) |
+| `webapp/home.py`, `webapp/home.js` | The home page ([Finding your way](home-workspace.md#the-home-page)): the PDFs, runs in progress, My Workspace (cached in `runs/.app/home-index.json`), the "Upload a PDF" drop zone, the "⋯" menus and Edit name in place, and the app bar on every page but the home page |
+| `webapp/ahead.py` | The home list's rows worked out by several processes at the app's start, after an update of the pipeline ([Finding your way](home-workspace.md#where-the-app-keeps-names-and-the-home-list)) |
+| `webapp/shared.js` | What the home and batch pages share: the "⋯" menus, Edit name in place, and the New Run and New Batch pop-ups (contents from `GET /api/form`) |
 | `webapp/books.py` | The PDF list (the uploads only; samples/ is searched by sha256 for originals, never listed), display names (`runs/.app/books-cache.json`), Upload a PDF (into `uploads/`, never replacing a file), the OCR language choices |
 | `webapp/names.py` | The names people see, the app's only: PDF names (`runs/.app/book-names.json`), plain run and batch names (`runs/.app/run-names.json`), the automatic cleanup of a PDF's Title, and the folder label a plain name becomes |
 | `webapp/newrun.py`, `webapp/spend.py` | A single run from the home page (see [webapp/newrun.py and spend.py](#webappnewrunpy-and-spendpy)) |
-| `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start Remediation" (batch_api.sh), the batch page and the side column |
+| `webapp/batches.py`, `webapp/batch.js` | Batches from the home page: the list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, per-PDF estimates, totals, the batch's "Start remediation" (batch_api.sh), the batch page and the side column |
 | `webapp/lang.py` | "Language of the Scanned Pages" (#45): the question from `_intake/languages.json` (or intake's CJK stop), its evidence in plain words, and the answer's environment |
 | `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF or several; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Recover" (#96): the home page's Trash view, its reasons, and recovering a move, all or nothing ([The app](app-setup.md#move-to-trash)) |
 | `webapp/manualpage.py`, `webapp/manual.js`, `webapp/evaluation.css` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
@@ -100,14 +105,15 @@ See [Reviewing the work order](review-step.md).
 ### review_ocr.py
 
 ```bash
-python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--cjk-drafts 4,9] [--to WHO] [--date YYYY-MM-DD]
+python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386 [--every-page]] [--reads LANGUAGE] [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…] [--to WHO] [--date YYYY-MM-DD]
+python3 review_ocr.py <run>/<book> --list-readings     # the AI's readings of whole pages, each with the code of its wording
 ```
 
 It goes through `review/ocr.py`, the same code as the review page's OCR Text section. It writes `_intake/intake.json`, `record.json` and the review.md row, and refreshes "Overview" and `review.html`. The row is OK only on "approved". FROM= reruns carry the verdict.
 
 For a finished run, it is refused while a review page of the run is open or an apply runs. `--serve` opens the OCR-only review page.
 
-A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the Text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review Again (#215; spoken text only where the font can't take them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and written into the OCR text by the next Review again (#215, #224; spoken text only where the letters can't be followed to what draws them). See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### handedit.py
 
@@ -124,7 +130,9 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 ### review/
 
-`palette.css` holds the app's one set of colors, light and dark, the look of every scrollbar (a thin rounded thumb, with no track behind it), and the rule that keeps the page behind a modal pop-up from scrolling. The notes boxes are not modal, so the page still scrolls beside them. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of all of it, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed.
+`palette.css` holds the app's one set of colors, light and dark, the look of every scrollbar (a thin rounded thumb, with no track behind it), and the rule that keeps the page behind a modal pop-up from scrolling. The notes boxes are not modal, so the page still scrolls beside them. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of all of it, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed. The dark colors are written twice: for the computer's setting and for the light or dark choice made on the home page.
+
+`theme.py` reads the light or dark choice made on the Settings page and puts it on a page as it is sent. The app and the review page's server both use it.
 
 `report-page.css` is `review.html`'s layout and look.
 
@@ -141,7 +149,7 @@ serves `GET /boxes`, `POST /acrobat` and `GET /review-copy/<token>.pdf`. Nothing
 
 ### review/sessions.py
 
-The basis and its checks, pinning, sessions, carrying choices, a summary-only session for reviews made before sessions were kept, the lock, and the re-apply and promotion of a new result. See [Reviewing again](review-again.md#reviewing-again).
+The basis and its checks, pinning, sessions, carrying choices, a summary-only session for reviews made before sessions were kept, the lock (`Lock`, `take_fd` for `run_api.sh`, `holder` for a page that only asks), and the re-apply and promotion of a new result. See [Reviewing again](review-again.md#reviewing-again).
 
 ### review/ocr.py
 
@@ -162,7 +170,8 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 - `settings.json`: committed defaults. `settings.local.json` beside it is this machine's, git-ignored.
 - `config.py`: the settings, and the clean environment of each job. It also holds the Settings page's keys and ranges (`EDITABLE`, `RANGES`, `check_value`) and reads what that page saved
-- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`
+- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`. The light or dark choice is in `runs/.app/settings-theme.json`
+- `theme.js`: the light or dark look on every page of the app, and in its other open pages
 - `checks.py`: the setup status
 - `jobs.py` and `jobrun.py`: the queue on disk, and the process that runs one job
 - `server.py`: 127.0.0.1 only; serves the run's own files from a fixed list
@@ -174,9 +183,9 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 
 ### webapp/newrun.py and spend.py
 
-`newrun.py` has New Run's form, the free estimate job, Try Again decided from disk, New Run from the Saved Reply, and the "Language of the Scanned Pages" answer.
+`newrun.py` has New Run's form, the free estimate job, Try again decided from disk, New run from the saved reply, and the "Language of the Scanned Pages" answer.
 
-`spend.py` is the one gate every "Start Remediation" goes through: the fingerprint, the model and prompt, the limits, and MAX_USD. Every app run sets REVIEW=1.
+`spend.py` is the one gate every "Start remediation" goes through: the fingerprint, the model and prompt, the limits, and MAX_USD. Every app run sets REVIEW=1.
 
 ### webapp/manualpage.py
 
@@ -205,6 +214,7 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/regression.py` | The regression test: reruns the baseline books (`tests/baseline/`) from their saved replies (no AI request), and compares `record.json` fields and `review.md` with the baseline, plus checks that must always hold. `--update --reason "…"` writes a new baseline; `--seed RUNS_BATCH_DIR` copies the replies after a prompt change. See [Testing](testing.md) |
 | `tools/request_sweep.py` | Does `decide.py` build the same request as before, PDF by PDF? `--dry-run` only: free |
 | `tools/cjk_samples.py` | Builds the regression test's own Korean and Japanese PDFs (#74). Free |
+| `tools/ocr_correction_test.py` | Makes `docs/ocr-correction-test.pdf`, the test page for corrected OCR text (#224; see [Testing on Windows](review-ocr.md#testing-on-windows)). Free |
 | `tools/cjk_ocr_test.py` | The CJK OCR test set and its scoring (#119). **Paid** for the steps that send pages to the AI |
 | `tools/lang_test.py` | The language step's two-model test (#118). **Paid only with `--send`** |
 | `tools/lang_score.py`, `tools/lang_exp.py`, `tools/lang_sheet.py` | Scoring the language step's test replies, scoring its context experiment, and a spot-check sheet for a reader of Japanese or Chinese. Free |
@@ -281,23 +291,60 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 |---|---|
 | `lib/tablegrid.py` | Who heads what in a table, from its cells' spans and the work order's reading of its rows; refuses a reading that doesn't fit, with a short code and the row (`Refused`, `CODES`, `check_leaving`). Used by `apply.py` and `lib/workorder_check.py`. No PDF here |
 | `lib/tablecells.py` | What a table cell is made of: its spans, whether it is empty, and what keeps a title or note row from leaving its table. One rule, used by `apply.py` and `audit.py` (#82) |
+| `lib/scantables.py` | Likely printed tables on a scanned page, from where its words stand, with the reasons (#227). `audit.py` lists them; nothing is tagged. See [What the audit tells the AI](digest.md) |
+| `lib/runheads.py` | Which tagged headings look like running heads, by the whole printed line and its repeats on nearby pages (#227). A mark only: no heading is changed by it |
+| `lib/bands.py` | Which top and bottom lines are running heads and folios for the leftover-text step (#223), and the one area band text rules reach (`reach()`, #227, 137b): the top 70 pt and bottom 60 pt, or the page's first line in the top 15% and last line in the bottom 12%; shared by apply.py, lib/pagenums.py and lib/structrows.py |
+| `lib/bandlines.py` | Whole printed lines at the top and bottom of the page: whether two are the same running head, allowing for OCR slips, and the signs that a line is the section's own title instead (#227). It only compares; nothing is hidden by it. `apply.py` uses it for the lines outside a hiding rule's pages and to keep a title in much larger type visible, `lib/edgelines.py` for the digest |
+| `lib/oddlines.py` | Which lines hidden by a rule look like neither a running head nor a page number, and which of them are the label of a chapter or part, which screen readers read (#227). It only compares lines; `apply.py` keeps or hides them |
+| `lib/morenumbers.py` | A person's choice about the page numbers a rule missed, or that no rule names, `page_numbers` in the work order: what the review page shows, the check of each entry, whether two entries name the same number, and the lines of the report (#227) |
+| `lib/keeplines.py` | What a person chose for such a line, or for any other line a rule hides, `keep_lines` in the work order: which lines the review page offers, the check of each entry, and finding its line on the page (#227) |
+| `lib/edgelines.py` | What the digest says about the lines at the top and bottom of the page (#227): page numbers a screen reader still reads, in sequences with a pattern for a hiding rule, and on scanned books the running heads as whole printed lines, with the pages where the line may be the section's own title left out. It informs only; nothing is hidden by it. See [What the audit tells the AI](digest.md) |
+| `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c); and which of them the book itself confirms as page numbers (`proof()`, 288). It only reads: `apply.py` hides them |
+| `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, contents items that hold several entries, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b); what is left for a person of the endnotes built from their printed lines, and notes marked with a star; and what stands on each page (tagged text, a picture, nothing), said beside an AI deferral about pages with no tagged text; and which AI deferrals the built contents pages answer. A report only: nothing is changed by it |
+| `lib/equations.py` | The pages with numbered equations and the pages that use a math font, for verify.py's report and the evaluation's "Formulas" item (#227). A report only: nothing is described or changed, and equations without a number at the right are missed |
+| `lib/digestcover.py` | What the digest shows of a kind that can't be shown whole: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
+| `lib/digestfit.py` | What a long book's first request leaves out when it doesn't fit the cost or the model: one function gives the digest to send and what is left over (#227). See [What the audit tells the AI](digest.md#long-books-everything-is-shown-when-it-fits) |
+| `lib/morepasses.py` | The additional requests for what is left over: how it is split, what each request gets, what its answer may decide, and the tables left to a person (#227). See [Additional requests](digest.md#additional-requests) |
+| `lib/tablegroups.py` | Which tables of a book look alike: the examples for an additional request, and the check "Tables that look alike have the same headers" (#227) |
+| `lib/headgroups.py` | "Lines That Look Like Headings" (#227): which lines look alike, which groups are offered, the odd lines in them, the level that fits, and a person's choice in the work order |
+| `lib/flatgroups.py` | "Tables and Lists – Converted to Text" on the review page (#227): which of these decisions are alike, what looks like a real table or list, and the words of each in the order they are read, with their place on the page |
+| `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
+| `lib/topheads.py` | Which short lines at the top or bottom of a page are running heads or page numbers, and which the AI gets as possible headings (#227). It only judges. See [Lines at the top or bottom of a page](digest.md#lines-at-the-top-or-bottom-of-a-page) |
+| `lib/plainheads.py` | Headings in the size and weight of the body text, for the AI's list: the lines of the groups of `lib/headgroups.py`, and labels such as "Lesson 12" whose numbers rise through the book (#227). See [Headings in the body text's own size](digest.md#headings-in-the-body-texts-own-size) |
+| `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
+| `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |
+| `lib/tablereview.py` | Reads the cells of a printed table on a scan and offers them to a person beside the page (#227). `check()` and `sha()` guard the approval, and `build()` tags an approved table, all or nothing (see [Tables offered for approval](digest.md#tables-offered-for-approval)) |
+| `lib/textpages.py` | Page scans that look like plain text, offered to a person as one group (#227): which pages can be offered, why the others can't, and the second look before a picture is taken out |
 | `lib/workorder_check.py` | The checks every work order goes through before `apply.py`: used by `decide.py` on the AI's reply, and by `review_workorder.py` on a reviewed order |
-| `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it |
+| `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it. A protected PDF (encrypted, but it opens) stops a new run at intake or the audit, never a run that exists already; so does a draft PDF from the review page (its **RemediationDraft** property, #227) |
 | `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap). Used for the digest and review.md, and for matching text rules; never changes the PDF |
 | `lib/peak.py` | Each step's peak memory, written at exit when `run_api.sh` asks (`PEAK_FILE`): the larger of the step's own peak and its largest child process's (the tagger and veraPDF run in Java, as children), to `timing_peak.json`, then record.json's `timing_peak_gb` (#167) |
+| `lib/formcopies.py` | A copy of a shared drawing for each page that is tagged through it (#227): used by `intake.py` after auto-tagging |
 | `lib/strays.py` | References in the tag tree to text not drawn where they point (#168): one reader of what each page and form draws (named property lists resolved), the repair `intake.py` runs after auto-tagging and `apply.py` runs on every PDF, and the two counts `verify.py` reports. See [Intake](intake.md) |
-| `lib/listrule.py` | The one-item list rule, shared by `audit.py` (marks the lists in the digest) and `apply.py` (applies it) |
-| `lib/readorder.py` | The reading-order rules: which tags count as sections, which are read away from their printed place (`verify.py` and the review page), and the one `move_section` match `apply.py` uses and the review page previews. Also the digest's one-line form of a section |
+| `lib/listrule.py` | The one-item list rule: what happens to such a list, or why it is left alone, shared by `audit.py` (marks the lists in the digest) and `apply.py` (applies it) |
+| `lib/contents.py` | A contents page read from its printed lines, one entry at a time, and the reasons a page is refused (#227). It only reads: `apply.py` writes the tags, `verify.py` reads the built pages again. See [Contents pages built from their printed lines](work-order.md#contents-pages-built-from-their-printed-lines) |
+| `lib/contentsheads.py` | Which paragraphs are titles the contents page names, and the heading level of each when it is certain (#227). It only reads: `apply.py` writes the tags. See [Headings named by the contents page](work-order.md#headings-named-by-the-contents-page) |
+| `lib/notelines.py` | Numbered endnotes read from their printed lines, one note at a time, where a chapter's own notes begin and end, and the reasons a section is refused (#227). It only reads: `apply.py` writes the tags, `verify.py` reads the notes again. See [Endnotes built from their printed lines](work-order.md#endnotes-built-from-their-printed-lines) |
+| `lib/dropcaps.py` | A paragraph's large first letter that stands in a tag of its own (#227): which letter belongs to which paragraph, from their places, their sizes and the word they make. `apply.py` moves it. See [Large first letters](work-order.md#large-first-letters) |
+| `lib/readorder.py` | The reading-order rules: which tags count as sections, which are read away from their printed place, one read after a section that skips its pages included (#227; `verify.py`, the review page and the hand-edit check), and the one `move_section` match `apply.py` uses and the review page previews. Also the digest's one-line form of a section, and the order inside a page: text that jumps back up a column, and pages read across their columns (#227) |
+| `lib/latefig.py` | Where a figure or table that is read far from its page goes back into the text (#227): the section, the place between two whole paragraphs, what counts as a caption, and why there is no place. `apply.py` makes the move. See [Captions and figure order](work-order.md#captions-and-figure-order) |
+| `lib/colorder.py` | The order of the tags on a scanned page printed in columns (#227): which pages are read across their columns, how the order of a second auto-tagging without the page images is taken over, and why a page is left alone. Called by `intake.py`. See [Intake](intake.md#5-auto-tag) |
+| `lib/hiddenlines.py` | Lines of the text that the auto-tagger marked as decoration by mistake (#227): which hidden lines are no running head or page number, how one gets its tag back, the check of the result, and the lines the report lists for a person. Called by `intake.py` and `report.py`. See [Intake](intake.md#5-auto-tag) |
 | `lib/scripts.py` | Which CJK script a run is in (hangul, kana, Han-only, mixed with Latin), and what language tag it needs against the document's language. Shared by `audit.py` (the digest's `cjk_runs`) and `apply.py` (the language step) |
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
-| `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
+| `lib/reread.py` | Which scanned pages are offered for a new OCR reading, and what that reading lost (note numbers) or left out (characters the check saw) (#227). Local; it reports them and changes nothing. See [Intake](intake.md#which-pages-are-read-again) |
+| `lib/sideways.py` | Which scanned pages are printed sideways and were read as if upright, or have little or no text (#227). Local; it reports them and changes nothing. Its record has one reader (`kinds`), used by the table drafts, the page pictures offered as text and the guard on hiding a page scan (`unreadable`, which leaves out pages whose text is mostly numbers). See [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages) |
+| `lib/cjkpages.py` | Which pages of an existing OCR layer intake looks at for dropped Chinese, Japanese or Korean characters: glossary pages, and pages with many marks the layer has no text for (#227). Local. See [Intake](intake.md#an-existing-ocr-layer-on-scanned-pages) |
+| `lib/pagereads.py` | Which scanned pages are mostly Hawaiian or hold a passage of it (`audit.py`), and how a page's reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
 | `lib/langtrial.py` | Pre-review language trial pass (#187): builds the all-forms trial work order for `review/core.py::dry_run()` (which runs `apply.py --trial=lang`, stopping once the language result is final, #220), persists compact `trial_lang.json`, and provides standalone kana/Hangul fixed-rule prediction when `REVIEW_DRYRUN=off` |
-| `lib/ocrlang.py` | "Suggest Language with AI" (#211): which pages are sent (with the CJK page search for a Chinese, Japanese or Korean question with fewer than 4 flagged pages, saved in `_intake/ai_lang_cjk_search.json`), the prompt, the reply's reading (one offered code or none), and the files it keeps in `_intake/`; `cjk_probe_todo` is the order intake's CJK stop reads its pages in |
+| `lib/ocrlang.py` | "Suggest language with AI" (#211): which pages are sent (with the CJK page search for a Chinese, Japanese or Korean question with fewer than 4 flagged pages, saved in `_intake/ai_lang_cjk_search.json`), the prompt, the reply's reading (one offered code or none), and the files it keeps in `_intake/`; `cjk_probe_todo` is the order intake's CJK stop reads its pages in |
 | `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
-| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom Tag" against |
+| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
-| `review/addform.py` | "Add a Word Form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
+| `review/approvals.py` | The two decisions only a person can make beside the page (#227): building a table from a scan's words, and treating a page picture as text. Loads the offers, records who approved what, and refuses an approval once anything shown has changed |
+| `review/leftasis.py` | "Leave it as it is", said by a person in the five sections where nothing changes without a choice (#227): the choices in the draft (`left_as_is`: the item, a hash of what was shown, the name and the day), those that still fit for `review.json` and the next session, and the words beside the report's findings. Never in the work order |
+| `review/addform.py` | "Add a word form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |
@@ -305,23 +352,34 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/costhistory.py` | The Expected Cost, learned from past AI requests (see [lib/costhistory.py](#libcosthistorypy)) |
 | `lib/cost_seed.json` | The Expected Cost's committed starting history, numbers only. Built by `tools/cost_seed.py`; `tools/cost_backtest.py` tests the method on it |
 | `lib/dates.py` | Dates and times as a person reads them ("October 31, 2026", "4:32 PM"), wherever the app, the dashboards and review.md show one. The same rule is in `webapp/panel.js` and `review/page.html` |
+| `lib/headlist.py` | The result's headings in reading order (the record's `apply.headings`, and `reviews/heading_list.json` while a result is reviewed again), and what a person's choices do to their levels (#227) |
 | `lib/runlock.py` | The record lock: one writer at a time of a finished run's record.json, review.md, review.html and release/ (`<run>/.record.lock`, flock, not re-entrant, a bounded wait) |
 | `lib/glance.py` | The "Overview" numbers for a finished run, from `record.json` and `review.md`; shared by `report.py`, `report_html.py` and `review_ocr.py` (see [lib/glance.py](#libglancepy)) |
-| `lib/plpages.py` | Reads each page once with pdfplumber, and keeps only what `audit.py` and `apply.py` use: characters, image boxes, size and the visible area (CropBox) |
+| `lib/plainwhy.py` | The plain sentences of the "Deferred" list: what each row says is wrong and what to do, worked out from the record. Also which rows an approval of the OCR text, or the check of the Hawaiian pages, closes (#227) |
+| `lib/samerows.py` | The pairs of findings that say the same about the same pages, and are one row on the "Deferred" list with both sources (#227) |
+| `review/hawaiian.py` | "Pages in Hawaiian" on the review page: the pages, their finished text, and the record of the check (see [Pages in Hawaiian](review-ocr.md#pages-in-hawaiian)) |
+| `lib/plpages.py` | Reads each page once with pdfplumber, and keeps only what `audit.py` and `apply.py` use: characters, image boxes, size and the visible area (CropBox). `visible()` works that area out for every step that needs it, `verify.py` included, also on a page cut more on one side than on the other or turned (`/Rotate`). `in_pdf()` and `as_seen()` turn a place on the page as a person sees it into the PDF's own coordinates and back: a Figure's box, a bookmark, and the text boxes intake leaves out when it measures a page's ink |
 | `lib/hecheck.py` | The AI's check of a hand edit: what is sent, the reply cut to it, the saved answers and the estimate; built on `lib/figpasses.py` |
 | `lib/handedit.py` | What changed in a PDF edited by hand, for `handedit.py import`: the images on each page by their data's sha256, each Figure and the images it holds, the figures whose image is new, and a copy with their old alt text removed |
 | `lib/contentops.py` | The content-stream operators `verify.py`'s untagged-content loop acts on, and the filter that asks pikepdf for those only (an inline image named `BI ID EI`, all three); the loop and the filter share this one list; also `MC_FILTER`, `BDC` and `Do` only, for `verify.py`'s marked-content pass over forms with their own `/StructParents` (#220) |
 | `lib/spokenwords.py` | Where the work order's spoken text goes (#180): the printed words it changes (letter case, joins, line-end hyphens) and the spaces it adds, read from the characters and the gap text; the plain-words outcome the review page and review.md show. What it records: [lib/spokenwords.py](#libspokenwordspy) |
 | `apply.py` `op_split_words` | Words split by a marked space inside a line (#177): record.json's `apply.split_words` holds the words found (`found_compounds`: the hyphenated compounds among them), joined, and left by reason (`left`, `refused`), how many Spans were written, and every marked space by pattern (`marks`); `verify.split_words` the check of each Span, the count, `compounds` and `marks`. With the step off it holds only `off` |
-| `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged and the refusals with their reasons; `verify.backmatter` the count and where each tag sits |
+| `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged, the refusals with their reasons, and per section the paragraphs left out of it as prose or a list of names (`left_out`: page, opening text, why); `verify.backmatter` the count and where each tag sits |
 | `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and the check of a spoken text against the print (one copy for `apply.py` and `verify.py`). What it records: [lib/hyphens.py](#libhyphenspy) |
 | `lib/evidence.py` | What the automated checks found for each of the evaluation's 17 checks ("Passed", "Found", "None Found", "Requires a Person", "Not Checked", with a sentence), worked out from `record.json` when a page is drawn and never stored. The report's scorecard and the evaluation page read it. Changes nothing |
 | `lib/contrast.py` | Text contrast (#226): starts and collects the check for `verify.py`, groups what was measured, and holds every word the report and the evaluation page show about it. Standard library only. See [Text contrast](verapdf.md#text-contrast) |
 | `lib/contrast_measure.py` | Measures the contrast of a PDF's drawn text and of the colored words in its scans, with PDFium and numpy. Runs as its own process; `python -m lib.contrast_measure FILE.pdf` prints the result as JSON. Changes nothing |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
+| `lib/pikeloops.py` | Makes pikepdf's loops over a list or an instruction faster (#227): the same items in the same order, without an exception that pikepdf 10.5.1 raises and catches at the end of each. Imported wherever pikepdf is. With another version of pikepdf it changes nothing, and `tests/test_pikeloops.py` fails until that version has been looked at |
+| `lib/pdfium_fix.py` | Closes PDFium's pages and documents as soon as nothing uses them, in the thread that used them (#227). pypdfium2 leaves them to Python's clean-up, which could close one while another thread draws a page, and the program could crash. Imported wherever pypdfium2 is; changes no result. Written for pypdfium2 5.7.1: with another version, `tests/test_pdfium_fix.py` fails until that version has been looked at |
+| `lib/places.py` | The computer's places for page work (#227): up to six, shared by all PDFs that are processed at the same time. Each page that Tesseract reads for `intake.py`, `apply.py` or `suggest_ocr_lang.py` takes one, in turn, and a program that ends gives its places back by itself. The helpers of `lib/pagework.py` take the same places. See [Intake](intake.md) |
+| `lib/pagework.py` | Works on a long PDF's pages in several processes and hands the results back in page order (#227), for `intake.py`, `audit.py`, `apply.py` and `verify.py`. A helper process runs only while it holds one of the places of `lib/places.py`. When one fails, its pages are worked on again by the step itself and the log says so. See [Page work in several processes](intake.md#page-work-in-several-processes) |
+| `lib/verifypages.py` | What `verify.py` reads on every page of the original and the result: whether it looks the same, its text, spoken text and what is hidden. One page at a time, so that `lib/pagework.py` can spread the pages. Changes nothing |
 | `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests and page readings `AI_PARALLEL` at a time, the language step `LANGUAGE_PARALLEL` at a time (more than 16 only while `BOOKS_AT_ONCE` PDFs stay at or under 96 in all, #220; `AI_PARALLEL` when only it is set) |
-| `lib/models.py` | What the pipeline knows about models, for every step that sends a request: `TEMPERATURE`, and the models sent none |
-| `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply |
+| `lib/models.py` | `TEMPERATURE` for the work order, the figure requests and the language step, and the models sent none (see [Temperature](models.md#temperature)) |
+| `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply. `lib/replies.py` also tells the forms of a saved reply apart (#227) |
+| `lib/replay.py` | Saved AI answers used again: writes a reply and the files of the steps after it as one bundle, checks it before anything is applied, and records what each answer was used for (`REPLAY_MODE`, see [Batch runs](batch-runs.md#exact-replays-and-comparisons)). Used by `run_api.sh`, `batch_api.sh` `FROM=`, `--replay-to` and `tools/regression.py` |
+| `lib/replayevidence.py` | What the AI was shown, as short hashes item by item, and the difference between two audits |
 | `lib/carryover.py`, `lib/pagemap.py` | An earlier run's decisions carried onto an edited original by what their targets hold (#105), and which earlier page each edited page is (#195) |
 | `lib/tagdiff.py` | What a hand edit changed in the tags (#101): reading order, tables, headings, tags removed |
 | `lib/editlinks.py` | The link between a run and the runs made from hand-edited copies of it (#62), for the run page and the dashboards |
@@ -333,10 +391,16 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/langresult.py` | What the executor actually tagged, per word form, so the review page and `review.md` match the result |
 | `lib/latinlist.py` | Latin dictionary marks on the review page's Languages rows (#141); they decide nothing |
 | `lib/mcsplit.py` | Tags part of a marked-content run by splitting it into new runs (#118) |
-| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text |
+| `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text, with a person's decision on a text it refused or listed (#227); the pages whose scan is not hidden on the AI's decision alone, because their text may not be usable (`unreadable`, #227), and those of them that intake kept for that reason (`kept_for_text`) |
+| `lib/auditrows.py` | What the audit marked for a person, as check rows and `review.md` lines (#227) |
+| `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and "Check Before Approving" on the review page (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
+| `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
+| `lib/ocrpages.py` | Which pages require an approval of the OCR text, and which have it (#227). `lib/glance.py` writes the words from it |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
-| `lib/tagfix.py` | Two checks around intake's auto-tagger (#127) |
+| `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
+| `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |
+| `lib/tagfix.py` | Two checks around intake's auto-tagger (#127), and what a form XObject holds and where it is drawn, for the audit and the executor |
 | `lib/fontname.py` | A font's name as text, whatever bytes it holds |
 | `lib/titles.py` | Title Case for the labels the app and the dashboards show |
 
@@ -358,7 +422,7 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 
 ### lib/costs.py
 
-The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start Remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent.
+The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent.
 
 ### lib/costhistory.py
 
@@ -386,7 +450,7 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
 | `prompts/language_v4.md` | The language step's prompt (`name_languages.py`, `lib/langreq.py`) |
 | `prompts/handedit_check_v3.md` | The AI check of a hand edit (`lib/hecheck.py`) |
-| `prompts/ocr_lang_v1.md` | The prompt of "Suggest Language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
+| `prompts/ocr_lang_v1.md` | The prompt of "Suggest language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
 | `prompts/ocr_lang_cjk_v1.md` | The same check's prompt for a question about Chinese, Japanese or Korean text (`lib/ocrlang.py` `scope`): pick one of the CJK packs listed, or none (none when the pages hold no East Asian characters). Recorded the same way |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
@@ -442,7 +506,7 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 
 ### Retries
 
-**One retry:** a figure request that fails without being charged (OpenRouter 429 or 5xx, no connection) is sent once more after a pause: 60 s after a 429, 20 s otherwise. So is one whose reply could not be read, or that got no reply in time, when the PDF's limit still has room for it. A request that still fails leaves its figures to a reviewer, as one deferral ("Alt text for N figures"), and the run goes on; its cost is recorded.
+**One retry:** a figure request that fails without being charged (OpenRouter 429 or 5xx, no connection) is sent once more after a pause: 60 s after a 429, 20 s otherwise. So is one whose reply could not be read, that got no reply in time, or whose answer broke off with the connection, when the PDF's limit still has room for it. A request that still fails leaves its figures to a reviewer, as one deferral ("Alt text for N figures"), and the run goes on; its cost is recorded.
 
 **After a cut-off:** a reply cut off at its output limit (32,000) is sent once more, automatically and with no pause, with twice the room (64,000, trimmed to the model's maximum). So every image gets its alt text whenever it can. Only that request's `max_tokens` changes; a request not cut off is sent byte for byte as before.
 - It must fit the real limits ($2 per AI request, and $50 per PDF with what is spent and what the other requests still planned), not the estimate shown, and the model's maximum and context.
@@ -450,20 +514,24 @@ A PDF whose images fit by count but not within 20 MB keeps one request: the figu
 - If it can't be sent or is cut off again, its figures go to a reviewer as above, and the reason says why.
 - A replay uses the final answer, free. The cost line says when a retry was paid for (see [What a run may cost](options.md#what-a-run-may-cost)).
 
+**Additional requests** (#227, see [What the audit tells the AI](digest.md#additional-requests)) are sent in the same way: together with the figure requests, numbered after them, with the same retries and limits. A log line of their own counts them ("▶ additional requests: 2 of 5 done"). When one of them has to be answered before the others, it goes out with the figure requests, and the others follow. `FIGURE_PASSES=off` doesn't turn them off.
+
 ### Cost
 
 Every request is built, and its worst case worked out, before the first one is sent. The run stops before spending anything when:
 - one request's worst case is over the per-call limit (`MAX_USD`, $2), or
 - all of them together, plus what previous attempts in the same run folder spent, are over the limit per PDF (`BOOK_MAX_USD`, $50), or over your credit. Previous attempts are in `attempts.json`; a request whose charge isn't known (in flight when a run stopped or timed out) counts at its worst case.
 
-It says the estimate, and how to raise the limit for that run. Both limits apply to Claude models only. There is no limit on the number of figure requests: the per-PDF limit is the limit.
+It says the estimate, and how to raise the limit for that run. Both limits apply to Claude models only. There is no limit on the number of figure requests or additional requests: the per-PDF limit is the limit.
 
 Expected cost: about $0.002–0.003 per figure, plus about $0.05 per request. The 543-figure book cost about $0.9–1.8 for its five figure requests. The worst case allows the input 25% over the estimate (the largest undercount measured is 14.4%), and the full output limit.
 
 ### Records, replays and settings
 
 - **Records:** `run.usage` and `cost_total_usd` are the sum of every request. `run.passes` lists each request with its figures, usage, time and outcome; `run.figure_passes` sums them up, and while requests are being sent `run.figure_passes.in_flight` lists each one (`pass`, `worst_usd`, and after a cut-off or an unreadable reply `paid_usd` and `cut_off`), moved to `stopped_in_flight` by an interruption; `raw_reply_passes` holds each figure request's answer and the figures it was written for (see [Output files](output-files.md)). review.md lists the requests under the run line, with a check row "Figure requests: every figure seen by the AI".
-- **Replays** (`FROM=`, `REPLY=`, "Review Again") use the recorded split, never a new one, and make no call. A saved reply made with figure requests needs its answers file (`reply.txt.passes.json`) beside it; without it, the replay stops. Older single replies replay exactly as before.
+- **Replays** (`FROM=`, `REPLY=`, "Review again") use the recorded split, never a new one, and make no call. A saved reply made with figure requests needs its answers file (`reply.txt.passes.json`) beside it; without it, the replay stops. Older single replies replay exactly as before.
+- **A run that stops partway:** each answer is saved as it arrives. The next start logs the costs and asks everything again. The answers that had arrived stay in the run folder as `stopped-1.txt` (with its `.passes.json` and `.meta.json`): `REPLY=<run folder>/stopped-1.txt` with a new run name uses them at no cost, and what has no answer is listed for a reviewer.
+- **An answer that can't be used** (not in the expected form) counts as failed for its own items, which are listed for a reviewer. The other answers are used.
 - **`FIGURE_PASSES=off`** sends one request as before: figures past 100 go to a reviewer, listed in the review under the AI's deferrals.
 - **With `REVIEW=1`,** every alt text is a decision on the review page, whichever request wrote it, and every figure left without alt text is a gap at Finish (see [Gaps](review-page.md#gaps)).
 
@@ -486,6 +554,6 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **`uploads/`** (repository root, git-ignored) holds the PDFs added with **Upload a PDF** and not used yet, each with a `<name>.json` note.
 
-**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This PDF's Files".
+**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear this PDF's files".
 
-A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name and the date) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).
+A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name, the date, the pages chosen and the PDF's sha256) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language and the pages to read again or keep) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).

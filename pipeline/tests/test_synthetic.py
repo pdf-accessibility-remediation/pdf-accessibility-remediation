@@ -5,16 +5,18 @@
 - Word breaks drawn as gaps, with no space characters (TeX, Prince): every sample book has real spaces, so the regression
   test never reaches gaptext's gap rule through pdfplumber and plumb_fix.
 - The one-item list rule: OpenDataLoader makes such lists from a paragraph's first word; no tagged sample has one.
+- Lists inside lists (#227): which ones the digest shows, and an answer saved before that still fits.
 - A harder table: title, group and note rows, and a false header cell, through the work order's `tables`.
 - Harder title and note rows (#67): two title lines make one Caption, a note cell holding a P, a title cell's ActualText and
   Lang, Headers naming a removed or demoted cell, rows on two pages, text drawn in a form, a bad row number in one table;
   a cell holding a paragraph and a language (Div, not Span), a note row of a paragraph and loose text, text with no page.
 - Reading order: a section read out of printed order, moved back with move_section (the review page's preview, apply.py's
   move and verify.py's section-order check, new or already in the original); no baseline book uses move_section.
+- Contents entries (#227): op_toc's three refusals, on orders that would make a book's own text contents entries.
 No book content; nothing is sent anywhere; veraPDF is off.
 """
 import os, sys, json, subprocess
-import pikepdf
+import pikepdf, pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -90,8 +92,9 @@ def test_one_item_list_rule(tmp_path):
     src = list_pdf(tmp_path / 'lists.pdf')
     assert doc_kids(src) == ['P', 'L', 'L']
     run('audit.py', src, tmp_path / 'audit')
-    lists = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8'))['lists']
-    assert [(x['items'], bool(x.get('flattened_by_rule'))) for x in lists] == [(1, True), (2, False)]
+    digest = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8'))
+    assert [x['items'] for x in digest['lists']] == [2]      # #227: the list the rule settles is counted, not shown
+    assert len(digest['not_shown_objects']['settled_lists']) == 1 and digest['lists_format'].startswith('the lists that need a decision. 1 more ')
     wo = tmp_path / 'workorder.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1'}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, wo, out)
@@ -102,19 +105,134 @@ def test_one_item_list_rule(tmp_path):
 def test_one_item_list_kept_when_the_work_order_says_so(tmp_path):
     src = list_pdf(tmp_path / 'lists.pdf')
     run('audit.py', src, tmp_path / 'audit')
-    false_list = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8'))['lists'][0]['obj']
+    digest = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8')); false_list = digest['not_shown_objects']['settled_lists'][0]
+    order = {'schema': 'workorder/0.1', 'keep_lists': [{'obj': false_list}], 'flatten': [{'obj': false_list}, {'obj': '999 0'}]}
+    from lib import workorder_check
+    dropped = workorder_check.check(checked := json.loads(json.dumps(order)), digest, set(), set())     # #227: not shown, still known
+    assert checked['keep_lists'] == [{'obj': false_list}] and [d['item'] for d in dropped] == [{'obj': '999 0'}]
     wo = tmp_path / 'workorder.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1', 'keep_lists': [{'obj': false_list}]}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, wo, out)
     assert doc_kids(out) == ['P', 'L', 'L']
 
+# ---- lists inside lists (#227): one inside a list the AI decides about names it, one inside a list the rule settles is decided by itself
+def nested_lists_pdf(path, more=0, within=False):
+    """An open list whose second item holds a list, whose second item holds another; a list the rule settles ("as"), whose text holds a
+    list; then `more` plain lists, each with a list in its second item when `within`. Returns the obj of each: {'outer', 'inner',
+    'deepest', 'settled', 'child', 'more': [...]} (`more` in tree order, the lists inside included)."""
+    texts = []
+    def tagged(pdf, page):
+        root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot)); leaves = []
+        def el(s, parent):
+            e = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + s), P=parent, Pg=page.obj, K=pikepdf.Array()))
+            if '/K' in parent: parent.K.append(e)
+            return e
+        def leaf(s, parent, text): e = el(s, parent); e.K.append(len(texts)); texts.append((s, text)); leaves.append(e); return e
+        def lst(parent, *items):
+            L = el('L', parent)
+            for lbl, text in items: li = el('LI', L); leaf('Lbl', li, lbl); last = leaf('LBody', li, text)
+            return last                                      # the last item's LBody, for a list inside it
+        doc = el('Document', root); root.K = doc
+        body = lst(doc, ('1.', 'First outer item.'), ('2.', 'Second outer item.'))
+        body = lst(body, ('a.', 'First inner item.'), ('b.', 'Second inner item.'))
+        lst(body, ('i.', 'First deepest item.'), ('ii.', 'Second deepest item.'))
+        body = lst(doc, ('as', 'the river rose, the village packed two things:'))
+        lst(body, ('1.', 'Rope.'), ('2.', 'Rice.'))
+        for i in range(more):
+            body = lst(doc, ('1.', f'First thing {i}.'), ('2.', f'Second thing {i}.'))
+            if within: lst(body, ('a.', f'First part {i}.'), ('b.', f'Second part {i}.'))
+        root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array([0, pikepdf.Array(leaves)])))
+        page.obj.StructParents = 0; page.obj.Contents = pikepdf.Stream(pdf, ''.join(
+            f'/{s} <</MCID {i}>> BDC BT /F1 6 Tf {(40 if s == "Lbl" else 56) + 200 * (i // 2 // 90 % 2)} {560 - 6 * (i // 2 % 90)} Td ({t}) Tj ET EMC\n'
+            for i, (s, t) in enumerate(texts)).encode('latin-1'))
+        pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    one_page('', path, tagged)
+    return list_objs(path)
+
+def list_objs(path):
+    with pikepdf.open(path) as p:                            # the objects as the saved file numbers them, in tree order
+        order = []
+        def walk(e):
+            if e.S == pikepdf.Name.L: order.append(f'{e.objgen[0]} {e.objgen[1]}')
+            for k in e.K:
+                if isinstance(k, pikepdf.Dictionary): walk(k)
+        walk(p.Root.StructTreeRoot.K)
+    return dict(zip(('outer', 'inner', 'deepest', 'settled', 'child'), order), more=order[5:])
+
+def audited(src, tmp_path):
+    run('audit.py', src, tmp_path / 'audit')
+    return [json.load(open(tmp_path / 'audit' / f, encoding='utf-8')) for f in ('digest.json', 'fulltext.json')]
+
+def test_a_list_inside_an_open_list_is_shown_with_the_list_around_it(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'nested.pdf'); digest, full = audited(tmp_path / 'nested.pdf', tmp_path)
+    assert [(x['obj'], x.get('inside')) for x in digest['lists']] == [(objs['outer'], None), (objs['inner'], objs['outer']), (objs['deepest'], objs['inner']),
+                                                                      (objs['child'], None)]          # the settled list's own list is decided by itself
+    assert digest['not_shown_objects'] == {'settled_lists': [objs['settled']]} and 'lists_not_shown' not in {k for k, v in full.items() if v}
+    assert 'left_out' not in digest and 'inside: the list this one stands in' in digest['lists_format'] and 'not shown either' not in digest['lists_format']
+
+def test_every_open_list_is_shown_with_the_lists_inside_it(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=301, within=True); digest, full = audited(tmp_path / 'long.pdf', tmp_path)
+    sent = [x['obj'] for x in digest['lists']]; inner = [x for x in digest['lists'] if 'inside' in x]
+    assert len(sent) == 2 * 301 + 4 and len(inner) == 301 + 2 and all(sent.index(x['inside']) < sent.index(x['obj']) for x in inner)
+    assert set(objs['more']) <= set(sent) and 'left_out' not in digest and digest['not_shown_objects'] == {'settled_lists': [objs['settled']]}
+    assert 'lists_inside_not_shown' not in full
+
+def flattened(src, order, tmp_path, name, change=None):
+    """apply.py with these lists to flatten -> the tags of the result, and what was refused as [(the list, why)]."""
+    if change:
+        with pikepdf.open(src, allow_overwriting_input=True) as p: change(p); p.save(src)
+    objs = list_objs(src); names = {f'flatten {o}': k for k, o in objs.items() if k != 'more'}
+    wo = tmp_path / f'{name}.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1', 'flatten': [{'obj': objs[k]} for k in order]})); out = tmp_path / f'{name}.pdf'
+    run('apply.py', src, wo, out)
+    with pikepdf.open(out) as p: tags = [str(o.S)[1:] for o in p.objects if isinstance(o, pikepdf.Dictionary) and o.get('/Type') == '/StructElem']
+    return tags, [(names[x['op']], x['why']) for x in json.load(open(str(out) + '.log.json', encoding='utf-8'))['rejected']]
+
+def only_inner(n):
+    """A change of nested_lists_pdf's file: the outer list keeps its last n items, and the text of the second one is gone, so only the inner list is left in it."""
+    def change(p):
+        L = next(o for o in p.Root.StructTreeRoot.K.K if o.S == '/L'); L.K = pikepdf.Array(list(L.K)[-n:]); li = L.K[-1]
+        li.K = pikepdf.Array([k for k in li.K if k.S == '/LBody']); li.K[0].K = pikepdf.Array([k for k in li.K[0].K if isinstance(k, pikepdf.Dictionary)])
+    return change
+
+def test_an_inner_list_is_not_flattened_when_the_outer_one_would_have_no_item_left(tmp_path):
+    src = tmp_path / 'nested.pdf'; nested_lists_pdf(src)
+    assert flattened(src, ['inner'], tmp_path, 'plain')[1] == []                    # the outer list has text of its own in both items
+    assert flattened(src, ['inner'], tmp_path, 'one_left', only_inner(2))[1] == []  # its first item is still one
+    for name, order, no in (('inner', ['inner'], ['inner']), ('both', ['inner', 'deepest'], ['inner']), ('outer', ['outer', 'inner'], []), ('deepest', ['deepest'], [])):
+        tags, refused = flattened(src, order, tmp_path, name, only_inner(1) if name == 'inner' else None)
+        assert [k for k, _ in refused] == no and all('would have no item left' in w for _, w in refused)
+        assert tags.count('L') == {'inner': 3 + 1, 'both': 2 + 1, 'outer': 1, 'deepest': 2 + 1}[name]      # and the list inside the settled one
+
+def test_an_inner_list_that_stands_between_items_is_not_flattened(tmp_path):
+    src = tmp_path / 'nested.pdf'; nested_lists_pdf(src)
+    def out_of_its_item(p):
+        L = next(o for o in p.Root.StructTreeRoot.K.K if o.S == '/L'); body = L.K[1].K[1]; inner = body.K[1]; body.K = pikepdf.Array([body.K[0]]); inner.P = L; L.K.append(inner)
+    (which, why), = flattened(src, ['inner'], tmp_path, 'between', out_of_its_item)[1]
+    assert which == 'inner' and 'between the items of another list' in why
+    from lib import plainwhy
+    said = plainwhy.refused_counts([{'op': 'flatten 31 0', 'why': why}]); assert said.startswith('1 list to turn into paragraphs (it stands between')
+
+def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
+    src = tmp_path / 'nested.pdf'; objs = nested_lists_pdf(src); digest, _ = audited(src, tmp_path)
+    from lib import workorder_check
+    order = {'schema': 'workorder/0.1', 'flatten': [{'obj': objs[k]} for k in ('outer', 'inner', 'deepest')]}
+    assert workorder_check.check(order, digest, set(), set()) == [] and len(order['flatten']) == 3
+    left = []
+    for name, flatten in (('all', order['flatten']), ('outer', order['flatten'][:1])):     # the outer list alone gives the same tags
+        wo = tmp_path / f'{name}.json'; wo.write_text(json.dumps({**order, 'flatten': flatten})); out = tmp_path / f'{name}.pdf'
+        run('apply.py', src, wo, out)
+        with pikepdf.open(out) as p: left.append([str(o.S) for o in p.objects if isinstance(o, pikepdf.Dictionary) and o.get('/Type') == '/StructElem'])
+        assert json.load(open(str(out) + '.log.json', encoding='utf-8'))['rejected'] == []
+    assert sorted(left[0]) == sorted(left[1]) and left[0].count('/L') == 1                 # the list inside the settled one, whose own text the rule makes a paragraph
+
 # ---- reading order: a section read out of printed order, moved back with move_section (no sample book has one)
 def sections_pdf(path, order=(1, 3, 2, 4)):
-    """One page per entry of order, one paragraph each, each in its own Sect under one Part, read in the given page order."""
-    pdf = pikepdf.new()
+    """One page per entry of order, one paragraph each, each in its own Sect under one Part, read in the given page order. An
+    entry of several pages, (2, 3, 7), is one Sect over them."""
+    pdf = pikepdf.new(); order = [g if isinstance(g, tuple) else (g,) for g in order]; N = sum(len(g) for g in order)
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
                               Encoding=pikepdf.Name.WinAnsiEncoding)
-    for n in range(1, len(order) + 1):
+    for n in range(1, N + 1):
         content = f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 500 Td (Section {n} opens on page {n}.) Tj ET EMC\n'
         pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=n - 1,
                          Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)), Contents=pikepdf.Stream(pdf, content.encode('latin-1')))))
@@ -122,12 +240,12 @@ def sections_pdf(path, order=(1, 3, 2, 4)):
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
     part = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Part, P=doc))
     nums, sects = pikepdf.Array(), {}
-    for n in range(1, len(order) + 1):
-        pg = pdf.pages[n - 1].obj
-        sect = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=part, Pg=pg))
+    for n in range(1, N + 1):
+        pg = pdf.pages[n - 1].obj; g = next(g for g in order if n in g)
+        sect = sects.get(g) or pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=part, Pg=pg, K=pikepdf.Array([])))
         p = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=sect, Pg=pg, K=0))
-        sect.K = pikepdf.Array([p]); sects[n] = sect; nums.append(n - 1); nums.append(pikepdf.Array([p]))
-    part.K = pikepdf.Array([sects[n] for n in order]); doc.K = pikepdf.Array([part]); root.K = doc
+        sect.K.append(p); sects[g] = sect; nums.append(n - 1); nums.append(pikepdf.Array([p]))
+    part.K = pikepdf.Array([sects[g] for g in order]); doc.K = pikepdf.Array([part]); root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums))
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
     pdf.save(path, deterministic_id=True)
@@ -180,6 +298,43 @@ def test_a_move_the_reviewer_adds_is_made_like_the_ais(tmp_path):
     out, so = apply_and_verify(tmp_path, src, wo, 'added')
     assert part_pages(out) == [e['first'] for e in t['context']['siblings_after']] == [1, 2, 3, 4] and so['flagged'] == []
 
+SKIPS = (1, (2, 3, 7, 8, 9), (4, 5, 6), 10)                   # #227: one Sect goes from PDF 3 on to PDF 7, and PDF 4-6 are read after it
+
+def reads(path):
+    """The pages of the PDF's paragraphs, in the order they are read."""
+    with pikepdf.open(path) as p:
+        px, out = {g.obj.objgen: i for i, g in enumerate(p.pages, 1)}, []
+        def walk(o):
+            if o.S == '/P': out.append(px[o.Pg.objgen]); return
+            for k in (o.K if isinstance(o.K, pikepdf.Array) else [o.K]): walk(k)
+        r = p.Root.StructTreeRoot.K; walk(r[0] if isinstance(r, pikepdf.Array) else r)
+        return out
+
+def test_a_section_read_after_the_one_that_skips_its_pages_is_found_and_put_back(tmp_path):
+    """#227: the first pages go up (2, then 4), so only the pages the Sect skips show it. The move the review page offers puts the
+    section where those pages are, inside the Sect, and nothing is out of place after it."""
+    from review import core
+    src = sections_pdf(tmp_path / 'skips.pdf', SKIPS); assert reads(src) == [1, 2, 3, 7, 8, 9, 4, 5, 6, 10]
+    run('audit.py', src, tmp_path / 'audit')
+    digest = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8'))
+    full = json.load(open(tmp_path / 'audit' / 'fulltext.json', encoding='utf-8'))
+    ro = core.reading_order(digest, full)
+    assert [{k: x[k] for k in ('first', 'last', 'prev', 'next', 'after')} for x in ro['flagged']] == [{'first': 4, 'last': 6, 'prev': 3, 'next': 7, 'after': 9}]
+    t = core.addable({}, digest, ro)['move_section'][0]
+    assert t['default'] == {'pages': [4, 6], 'before_page': 7} and t['before'] == 'read after PDF 9, not between PDF 3 and PDF 7 where it is printed'
+    assert (t['context']['flags_before'], t['context']['flags_after']) == (1, 0)
+    out, so = apply_and_verify(tmp_path, src, {'move_section': t['default']}, 'back')
+    assert reads(out) == list(range(1, 11)) and so['flagged'] == [] and (so['new_count'], so['original_flagged']) == (0, 1)
+    R = tmp_path / 'run'; R.mkdir(); (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.1', 'source': {'file': 'skips.pdf'}}))   # left as it was: the report says where it is read
+    run('apply.py', src, R / 'workorder.json', R / 'skips.pdf'); run('verify.py', src, R / 'skips.pdf'); run('report.py', R, tmp_path / 'audit', '--keep')
+    so = json.load(open(R / 'skips.pdf.verify.json', encoding='utf-8'))['wcag']['section_order']
+    assert [(x['page'], x['prev'], x['next'], x['after'], x['state']) for x in so['flagged']] == [(4, 3, 7, 9, 'original')] and so['new_count'] == 0
+    assert ': Sect "Section 4 opens on page 4.", read after PDF 9, not between PDF 3 and PDF 7 where it is printed' in (R / 'review.md').read_text(encoding='utf-8')
+    from lib import workorder_check
+    for order, kept in ((full['reading_order'], True), (None, False)):          # the digest's own lines give first and last pages only
+        wo = {'move_section': dict(t['default'])}
+        assert bool(workorder_check.check(wo, digest, set(), set(), order=order)) != kept and ('move_section' in wo) == kept
+
 def test_the_trial_run_reports_the_executors_figure_moves(tmp_path):
     from review import core
     src = sections_pdf(tmp_path / 'sections.pdf')
@@ -190,7 +345,9 @@ def test_the_trial_run_reports_the_executors_figure_moves(tmp_path):
     res = core.dry_run(str(tmp_path), str(src))
     assert res['section_move']['made']['before_page'] == 3 and res['section_moves'] == [res['section_move']]   # what the move card shows
     (tmp_path / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.1', 'move_section': {'pages': [2, 2], 'before_page': 99}}))
-    assert 'host found: False' in core.dry_run(str(tmp_path), str(src))['section_move']['refused']
+    assert core.dry_run(str(tmp_path), str(src))['section_move']['refused'] == 'the place to move this section to was not found'
+    (tmp_path / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.1', 'move_section': {'pages': [90, 91], 'before_page': 3}}))
+    assert core.dry_run(str(tmp_path), str(src))['section_move']['refused'] == 'no section was found on the pages the move names'
     bad = core.dry_run(str(tmp_path), str(tmp_path / 'missing.pdf'))
     assert bad['figure_moves'] is None and 'stopped' in bad['why']             # the card then says they were not worked out
 
@@ -563,3 +720,74 @@ def test_title_text_with_no_page_rejects_only_that_table(tmp_path):
     _, top = top_tags(pdf)
     assert not log['failed'] and any('no page' in r['why'] for r in log['rejected'])
     assert tag(elems(top[0])[0]) == 'TR' and tag(elems(top[1])[0]) == 'Caption'
+
+# ---- contents entries (#227): op_toc refuses, before it changes a tag, an order that reaches the book's own text
+def toc_pdf(path, pages):
+    """One page per entry of pages, one line for each style it lists, straight under the Document. TX is a publisher's style
+    mapped to P."""
+    pdf = pikepdf.new()
+    font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
+                              Encoding=pikepdf.Name.WinAnsiEncoding)
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
+    doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
+    nums, tags = pikepdf.Array(), pikepdf.Array()
+    for n, styles in enumerate(pages, 1):
+        content = ''.join(f'/{s} <</MCID {i}>> BDC BT /F1 9 Tf 72 {560 - 10 * i} Td (Line {i + 1} of page {n} is here.) Tj ET EMC\n' for i, s in enumerate(styles))
+        pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=n - 1,
+                         Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)), Contents=pikepdf.Stream(pdf, content.encode('latin-1')))))
+        row = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + s), P=doc, Pg=pdf.pages[n - 1].obj, K=i))
+               for i, s in enumerate(styles)]
+        tags.extend(row); nums.append(n - 1); nums.append(pikepdf.Array(row))
+    doc.K = tags; root.K = doc; root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums))
+    root.RoleMap = pikepdf.Dictionary(TX=pikepdf.Name.P)
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    pdf.save(path, deterministic_id=True)
+    return path
+
+def apply_toc(tmp_path, pages, toc):
+    """(the Document's tags, what was refused under 'toc') after apply.py ran with this `toc`, given to it unchecked."""
+    src = toc_pdf(tmp_path / 'toc.pdf', pages); w = tmp_path / 'toc.json'; out = tmp_path / 'toc_out.pdf'
+    w.write_text(json.dumps({'schema': 'workorder/0.1', 'toc': toc})); run('apply.py', src, w, out)
+    log = json.load(open(str(out) + '.log.json', encoding='utf-8'))
+    assert not log['failed']
+    return doc_kids(out), [r['why'] for r in log['rejected'] if r['op'] == 'toc']
+
+BOOK = [['P'], ['H1', *['TX'] * 4], ['P'] * 3, ['P'] * 3]       # page 2: the contents
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['TX'], 'pages': [2, 2]}, {'item_styles': ['TX']}, {'item_prefix': 'T'}])
+def test_a_small_contents_is_built(tmp_path, toc):
+    kids, refused = apply_toc(tmp_path, BOOK, toc)
+    assert kids == ['P', 'H1', 'TOC', *['P'] * 6] and refused == []
+
+def test_a_contents_of_standard_tags_is_built_on_its_own_pages(tmp_path):
+    kids, refused = apply_toc(tmp_path, [['P'], ['H1', *['P'] * 4], ['P'] * 3], {'item_styles': ['P'], 'pages': [2, 2]})
+    assert kids == ['P', 'H1', 'TOC', *['P'] * 3] and refused == []
+
+@pytest.mark.parametrize('pages', [[2], [], None, [3, 2], [1, 2, 3], [0, 2], [2, 5], [True, 2], [2.0, 2]])
+def test_a_contents_with_a_bad_page_range_changes_nothing(tmp_path, pages):        # guard A
+    kids, refused = apply_toc(tmp_path, BOOK, {'item_styles': ['TX'], 'pages': pages})
+    assert kids == sum(BOOK, []) and refused == ['bad page range']
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['P']}, {'item_styles': ['TX', 'P']}, {'item_styles': ['LI']}, {'item_prefix': 'P'}])
+def test_a_standard_tag_with_no_page_range_changes_nothing(tmp_path, toc):         # guard B
+    kids, refused = apply_toc(tmp_path, BOOK, toc)
+    assert kids == sum(BOOK, []) and refused == ['standard tag style requires a page range']
+
+@pytest.mark.parametrize('pages, toc, why', [
+    ([['TX']] * 26, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),                          # the whole of a short file
+    ([['TX']] * 26 + [['P']] * 84, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),           # under a quarter (27 of 110): over 25 pages alone
+    ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX']}, '11 entries on 11 pages'),                             # over a quarter, and over 10
+    ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX'], 'pages': [1, 21]}, '11 entries on 11 pages'),
+    ([['TX'] * 41] * 5, {'item_styles': ['TX']}, '205 entries on 5 pages')])                                       # no range, over 200 entries
+def test_a_contents_over_too_much_of_the_book_changes_nothing(tmp_path, pages, toc, why):    # guard C
+    kids, refused = apply_toc(tmp_path, pages, toc)
+    assert kids == sum(pages, []) and refused == [f'{why}: more than a table of contents']
+
+@pytest.mark.parametrize('pages, toc', [
+    ([['TX']] * 10 + [['P']] * 10, {'item_styles': ['TX']}),                                                       # exactly 10 of 20 pages
+    ([['TX']] * 15, {'item_styles': ['TX']}),                                                                      # a short file: no share of its pages
+    ([['TX']] * 25 + [['P']] * 85, {'item_styles': ['TX'], 'pages': [1, 25]}),                                     # exactly 25 pages, under a quarter
+    ([['TX'] * 41] * 5, {'item_styles': ['TX'], 'pages': [1, 5]})])                                                # many entries, with a range
+def test_a_contents_at_the_limits_is_built(tmp_path, pages, toc):
+    kids, refused = apply_toc(tmp_path, pages, toc)
+    assert kids.count('TOC') == 1 and 'TX' not in kids and refused == []

@@ -70,6 +70,7 @@ The sidebar groups these pages the same way.
 **[How it works](how-it-works.md)**
 - [Intake](intake.md), [OCR words](ocr-words.md), [CJK OCR](cjk-ocr.md), [Work order](work-order.md), [Language tags](languages.md) and [Verification with veraPDF](verapdf.md): how each part works.
 - [Output files](output-files.md): what a run leaves behind.
+- [What the audit tells the AI](digest.md): the evidence about tables, headings, lists, notes and pictures.
 
 **Help**
 - [Troubleshooting](troubleshooting.md): what an error means and what to do.

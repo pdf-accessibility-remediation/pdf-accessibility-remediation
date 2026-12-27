@@ -1,4 +1,4 @@
-"""#176 round 08 item 13: "Add a Word Form" on the review page's "Languages" section (report 06 §10 with review 07 §2):
+"""#176 round 08 item 13: "Add a word form" on the review page's "Languages" section (report 06 §10 with review 07 §2):
 the search (review/addform.py, lib/langcands match_phrase), the addition (review/core.add_entries, add_form), the
 server's /lang-find, Finish, apply.py and verify, review.md's line, and the page's handling. Synthetic pages
 (tests/langpdf.py); no book content."""
@@ -82,7 +82,7 @@ def test_a_page_rewritten_from_ocr_is_refused(tmp_path):
     assert not p['ok'] and p['why'] == 'page'
 
 def test_place_ids_are_the_same_in_a_new_search(tmp_path):
-    """The addition names places by id: a later server (a "Review Again") finds the same ids."""
+    """The addition names places by id: a later server (a "Review again") finds the same ids."""
     src = pdf(tmp_path)
     assert [p['id'] for p in search(src).find('kyū')['places']] == [p['id'] for p in search(src).find('kyū')['places']]
 
@@ -106,6 +106,23 @@ def test_an_addition_becomes_a_tagged_form_with_its_rows(tmp_path):
     assert f[1]['form'] == 'Tale of Genji' and f[1]['decided'] == 'added' and f[1]['tag'] and f[1]['added'] == {'by': 'Kim', 'on': '2026-11-27'}
     assert f[2]['places'] == 2 and wo['language_parts']['parts'][1:] == [[1, 2, 14, 26, 1], [1, 1, 12, 14, 2], [1, 1, 24, 26, 2]]
     assert f[0]['tag'] and wo['language_parts']['parts'][0] == [1, 2, 32, 36, 0]                # the listed row untouched
+
+def test_the_name_of_an_added_form_is_that_of_the_press(tmp_path):
+    s = search(pdf(tmp_path)); a = addition('kyū', all_=True)
+    def who(a, by): wo = {'language_parts': lp_with_genji()}; assert core.add_entries(wo, [a], {}, by, forms=s) == []; return wo['language_parts']['forms'][1]['added']['by']
+    assert who({**a, 'by': 'Kim'}, 'Lee') == 'Kim' and who({**a, 'by': ''}, 'Lee') == who(a, 'Lee') == 'Lee'
+
+def test_the_next_session_keeps_the_name_of_an_added_form(tmp_path):
+    import inspect
+    from review import sessions as S
+    s = search(pdf(tmp_path)); a = addition('kyū', all_=True)
+    for press, name in (({'by': 'Kim'}, 'Kim'), ({'by': ''}, 'Lee'), ({}, 'Lee')):              # Lee finished the session it comes from, Noe finishes this one
+        adds = [{**a, **press}]; S.forms_signed(adds, 'Lee'); wo = {'language_parts': lp_with_genji()}
+        assert core.add_entries(wo, adds, {}, 'Noe', forms=s) == [] and wo['language_parts']['forms'][1]['added']['by'] == name
+    assert "forms_signed(additions, sv.get('reviewer'))" in inspect.getsource(S.open_session)
+
+def test_who_changes_an_added_form_signs_it():
+    page = page_src(); assert page.count('langSigned(a, ') == 3 and 'a.by = state.reviewer.trim();' in page.split('const langSigned = ')[1].split('\n')[0]
 
 def test_refusals_each_have_a_fix(tmp_path):
     s = search(pdf(tmp_path))
@@ -137,9 +154,9 @@ def test_a_custom_tag_is_canonical_and_marked(tmp_path):
 
 def test_the_page_keeps_word_form_additions_and_lists_them_apart():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review Again)
-    assert "const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form');" in page
-    for t in ('Add a Word Form', '>Find</button>', 'Add the Word Form', '>Remove</button>', 'Searching the PDF…',
+    assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review again)
+    assert "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group']);" in page and "const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));" in page   # #227
+    for t in ('Add a word form', '>Find</button>', 'Add the word form', '>Remove</button>', 'Searching the PDF…',
               "document.getElementById('langAddH').focus();", '<legend>Places of "', "tc('Added by a person')",
               "This place can\\'t be tagged: the word is drawn in two pieces.", "This page can\\'t take language tags."):
         assert t in page, t
@@ -175,7 +192,7 @@ def test_find_finish_apply_and_verify(R, monkeypatch, tmp_path):
         lid = next(it['id'] for it in core.load(str(R / 'review_items.json'))['items'] if it.get('kind') == core.LANG_KIND)
         add = [addition('Tale of Genji', [r['places'][0]['id']])]
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {lid: {'status': 'approved'}}, 'additions': add, 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json')); rv = core.load(str(R / 'review.json'))
@@ -304,8 +321,8 @@ def test_a_form_tagged_after_the_search_blocks_the_addition_at_finish(tmp_path):
 
 # ------------------------------------------------------------------ round 10 (review 09 L2)
 def test_select_all_then_untick_one_records_the_ids(tmp_path):
-    """"Select All" past the 200 listed records every place (all: true) only while it stands; unticking a box afterwards
-    (the change handlers clear the flag, in the panel and in "Change Places") records the ids still ticked, so the
+    """"Select all" past the 200 listed records every place (all: true) only while it stands; unticking a box afterwards
+    (the change handlers clear the flag, in the panel and in "Change places") records the ids still ticked, so the
     unticked place is never tagged at Finish."""
     import test_dates
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
@@ -379,13 +396,13 @@ def page_src():
     return open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
 
 def test_round12_panel_text():
-    """1, 6, 7, 9, 11: the field's label, "Find", "Confirm" (both Custom Tag fields), "Hide" while open, the added rows'
+    """1, 6, 7, 9, 11: the field's label, "Find", "Confirm" (both Custom tag fields), "Hide" while open, the added rows'
     "Remove" and "Save", no "Added by a person: " in their grey line, no results heading."""
     p = page_src()
     assert '<label for="langAddField">Word form or phrase, as printed in the PDF</label>' in p and '<button type="button" id="langAddFind">Find</button>' in p   # round 14
-    assert p.count('>Confirm</button>') == 4 and 'Use This Tag</button>' not in p   # round 14: an added row's Custom Tag too; #162: Dictionary Language Rule's Custom Tag too
-    assert "e.target.textContent = open ? 'Hide' : 'Add a Word Form';" in p and "ob.textContent = 'Hide';" in p
-    assert "aria-label=\"Remove ' + esc(a.target) + '\">Remove</button>" in p and '>Save</button>' in p and 'Save the Places' not in p
+    assert p.count('>Confirm</button>') == 4 and 'use this tag</button>' not in p.lower()   # round 14: an added row's Custom tag too; #162: Dictionary Language Rule's Custom tag too
+    assert "e.target.textContent = open ? 'Hide' : 'Add a word form';" in p and "ob.textContent = 'Hide';" in p
+    assert "aria-label=\"Remove ' + esc(a.target) + '\">Remove</button>" in p and '>Save</button>' in p and 'save the places' not in p.lower()
     assert 'are saved: ' not in p and "'Places of \"' + esc(r.form) + '\"</h3>'" not in p
     assert '<p id="langAddH" class="lang-add-sum" tabindex="-1">' in p                     # focus lands on the summary line
 
@@ -407,9 +424,9 @@ def test_round12_a_name_starts_unticked_with_its_line(tmp_path):
     assert r['ai_left']['why'] == 'name' and r['english'] is False                    # the page's nameLeft, not the word list, unticks it
 
 def test_round12_no_taggable_place_hides_the_controls():
-    """4: 0 of N can be tagged: no "Select All", "Clear All", "Language" or "Add the Word Form"; the places still listed."""
+    """4: 0 of N can be tagged: no "Select all", "Clear all", "Language" or "Add the word form"; the places still listed."""
     p = page_src()
-    assert "const none = !r.ok;" in p and '(none ? \'<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>\' : \'<div class="lang-bar"><button type="button" data-ladd="all">Select All</button>' in p
+    assert "const none = !r.ok;" in p and '(none ? \'<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>\' : \'<div class="lang-bar"><button type="button" data-ladd="all">Select all</button>' in p
     assert "(none ? '' :\n    '<p><label for=\"langAddLang\">Language</label>" in p
 
 def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
@@ -446,8 +463,8 @@ def wait_boxes(port, want=lambda b: True, n=200):
     raise AssertionError(b)
 
 def test_dashed_boxes_follow_the_choices_and_the_draft_tags_added_forms(R, monkeypatch, tmp_path):
-    """Before a draft, the dashed boxes follow the saved choices: a "Leave Untagged" form loses its box, an added word
-    form gets one; recomputed when the choices change. "Build a Draft PDF" applies the added word form (a tagged Span),
+    """Before a draft, the dashed boxes follow the saved choices: a "Leave untagged" form loses its box, an added word
+    form gets one; recomputed when the choices change. "Build a draft PDF" applies the added word form (a tagged Span),
     and the boxes then come from the draft's tags (solid)."""
     from test_review_acrobat import call, start, stop
     port, t, _ = start(R, monkeypatch, 'mac')
@@ -546,9 +563,9 @@ def test_round14_panel_items():
     p = page_src()
     assert '<label for="langAddField">Word form or phrase, as printed in the PDF</label>' in p          # 2 (Patrick's exception)
     assert '.lang-msg .msg-x { margin-left: auto; }' not in p                                        # 1: the × beside the text
-    assert "if (open) e.target.setAttribute('aria-label', 'Hide Add a Word Form');" in p                # L2
+    assert "if (open) e.target.setAttribute('aria-label', 'Hide Add a word form');" in p                # L2
     assert p.count('aria-label="See the row for ') == 2                                             # L3
-    assert "'<option value=\"__custom\">Custom Tag</option></select>'" in p and 'data-ladd="rowtaguse">Confirm</button>' in p   # 6
+    assert "'<option value=\"__custom\">Custom tag</option></select>'" in p and 'data-ladd="rowtaguse">Confirm</button>' in p   # 6
     assert '<span class="lang-acts2"><button type="button" data-ladd="rowplaces"' in p              # 5: one line
     assert '--warn: #9a4f0a;' in p and '--warn: #d98c3f;' in p                                       # 4
     assert 'Show PDF \' + esc(r[0])' in p and "The full copy can be slow to open on a large book." in p   # 7
@@ -690,7 +707,7 @@ def test_the_server_makes_a_quick_view_copy(R, monkeypatch):
 
 def test_round16_page_items():
     p = page_src()
-    assert 'data-lang="acrobat-quick"\' + busy + \'>Show All Word Forms in Acrobat (Quick View)</button>' in p
+    assert 'data-lang="acrobat-quick"\' + busy + \'>Show all word forms in Acrobat (Quick View)</button>' in p
     assert "Quick View draws boxes on the pages rather than adding comments, so word forms and languages aren\\'t visible on hover." in p
     assert "function acroBusy() { return !!BOXES && BOXES.state === 'preparing'; }" in p
     a = p.index('function acroBlock()'); blk = p[a:p.index('function rowLang(', a)]
@@ -702,7 +719,7 @@ def test_round16_page_items():
     assert "if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;" in p
     assert "if (b.state === 'preparing') return ACRO_COPY;" in p
     # after a saved choice the page asks for the boxes again, so the buttons grey while they are prepared again
-    assert "if (!OCR_ONLY && LANGS.total) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
+    assert "if (!OCR_ONLY && (LANGS.groups || []).length) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
     assert "boxPoll = setTimeout(() => boxesLoad('poll'), 500);" in p
 
 
@@ -773,16 +790,17 @@ def test_one_boxes_request_at_a_time(tmp_path):
     assert r['maxInFlight'] == 1, r
     assert r['calls'] <= 7, r                         # about 2.6 s / (0.3 s + 0.5 s) ≈ 4 requests, a chain each would be many more
 
-def _save_js(tmp_path, status, body, langs, ocr=False):
-    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran."""
+def _save_js(tmp_path, status, body, langs, ocr=False, folds=None):
+    """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran.
+    langs: the word forms that require a decision; folds: the folds of the section, one when it has such forms."""
     p = page_src()
     a = p.index('let saveTimer = null, saving = false, dirty = false;'); b = p.index('// Leaving the page while a change')
     code = r'''const els = {saveAlert: {textContent: ''}, saveState: {textContent: ''}};
 const document = {getElementById: id => els[id]};
-const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + r''', groups: [], names: []};
+const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + ', groups: ' + json.dumps([{'group': 'x'}] * (bool(langs) if folds is None else folds)) + r''', names: []};
 const state = {saved_at: 'x'}; let finished = false, boxes = 0;
 const post = async () => [''' + json.dumps(status) + ', ' + json.dumps(body) + r'''];
-const gotCheck = () => {}, refreshMoves = () => {}, boxesLoad = () => { boxes++; };
+const gotCheck = () => {}, refreshMoves = () => {}, ocrLive = () => {}, OCR = null, boxesLoad = () => { boxes++; };
 ''' + p[a:b] + r'''
 saveNow().then(() => (typeof print === 'function' ? print : console.log)(JSON.stringify({alert: els.saveAlert.textContent, state: els.saveState.textContent, boxes})));
 '''
@@ -799,6 +817,8 @@ def test_a_saved_change_shows_no_alert_with_or_without_languages(tmp_path):
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 0}, r
     r = _save_js(tmp_path, 200, {}, 3)
     assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 1}, r
+    r = _save_js(tmp_path, 200, {}, 0, folds=1)            # #227: only the fold "Described as Pidgin but Left Untagged", which counts nothing as left
+    assert r == {'alert': '', 'state': 'All changes saved', 'boxes': 1}, r
 
 def test_a_save_during_finish_is_quiet_and_a_refused_save_says_why(tmp_path):
     r = _save_js(tmp_path, 409, {}, 3)
@@ -809,7 +829,7 @@ def test_a_save_during_finish_is_quiet_and_a_refused_save_says_why(tmp_path):
 def test_round18_page_items():
     p = page_src()
     assert "Opened in Acrobat" not in p                                                   # Patrick, round 18
-    assert "if (!OCR_ONLY && LANGS.total) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
+    assert "if (!OCR_ONLY && (LANGS.groups || []).length) boxesLoad('choice');" in p and "if (s === 200 && !OCR_ONLY && LANGS.total)" not in p   # inside the 200 branch (#199)
 
 def test_quick_view_closes_marked_content_a_page_leaves_open(tmp_path):
     """review 17 L2: a page whose content ends inside a BDC gets its EMC before the wrap's Q, so the boxes' artifact is at
@@ -868,13 +888,13 @@ def test_a_varying_form_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatc
         st, b, _ = call(port, '/lang-places?id=' + urllib.parse.quote(vid))
         v = json.loads(b)
         assert st == 200 and [p['id'] for p in v['places']] == ['1:1.12-14', '1:1.24-26'] and v['line'] == core.VARIES_LINE
-        assert v['places'][1]['context'][1] == 'kyū' and 'works' in v['places'][1]['context'][2]   # the "Add a Word Form" context
+        assert v['places'][1]['context'][1] == 'kyū' and 'works' in v['places'][1]['context'][2]   # the "Add a word form" context
         st, b, _ = call(port, '/lang-places?id=' + urllib.parse.quote(gid))                       # round 21: any row's "Places" fold
         assert st == 200 and [p['id'] for p in json.loads(b)['places']] == ['1:2.32-36'] and 'line' not in json.loads(b)
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
                                           vid: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.24-26', 'not:a.place']}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))
@@ -917,7 +937,7 @@ def _kyu(decision, lp=None):
 def test_an_unticked_place_of_an_ordinary_row_is_left_untagged():
     """Patrick, round 21: unticking a place in "Places" leaves it untagged, approved (the AI's language) or changed; with all
     ticked nothing is recorded (nothing changes from today); with none ticked the form is left untagged; ids not of the
-    form's own places are dropped; "Leave Untagged" ignores the ticks."""
+    form's own places are dropped; "Leave untagged" ignores the ticks."""
     f = _kyu({'status': 'approved', 'places': ['1:1.24-26']})
     assert f['tag'] and f['lang'] == 'ja-Latn' and f['decided'] == 'tagged' and f['picked'] == ['1:1.24-26']
     f = _kyu({'status': 'changed', 'value': 'ain', 'places': ['1:1.12-14', 'not:a.place']})
@@ -931,7 +951,7 @@ def test_an_unticked_place_of_an_ordinary_row_is_left_untagged():
 
 def test_the_pdfs_own_tag_and_an_untagged_ai_row_ignore_the_ticks():
     """Round 21: a row the PDF already tags has no fold (its places would mean removing a tag place by place: not built), so a
-    `places` sent for it changes nothing; an AI row left untagged and approved ("Leave Untagged") stays untagged."""
+    `places` sent for it changes nothing; an AI row left untagged and approved ("Leave untagged") stays untagged."""
     lp = lp_kyu_tagged(); lp['forms'][1].update(current='ja-Latn', tag=False, lang=None)
     f = _kyu({'status': 'approved', 'places': ['1:1.24-26']}, lp)
     assert f['decided'] == 'kept' and 'picked' not in f
@@ -946,7 +966,7 @@ def test_a_broken_word_stays_whole_in_an_ordinary_rows_fold():
     assert f['picked'] == ['1:1.12-13', '1:2.0-0']
 
 def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatch):
-    """Round 21 end to end: the server lists an ordinary row's places (no "varies" line), "Finish Review" records the ticks,
+    """Round 21 end to end: the server lists an ordinary row's places (no "varies" line), "Finish review" records the ticks,
     apply.py tags only the ticked place, verify checks it, and the boxes follow it."""
     from test_review_acrobat import call, start
     monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
@@ -968,7 +988,7 @@ def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypat
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
                                           kid: {'status': 'approved', 'places': ['1:1.24-26']}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))
@@ -988,10 +1008,10 @@ def test_round21_places_fold_page_items():
     p = page_src()
     assert "<summary>Places (' + langPlacesN(r) + ')</summary>'" in p and 'langPFoldHtml(r) + langUntagNote(r) + acroFlag(r)' in p   # round 40, review 25: the note between them
     assert "function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }" in p
-    assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
+    assert "if (all.every(x => t.has(x))) { delete d.places; return; }" in p   # all ticked: nothing recorded
     assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p
     assert "if (!d.open || !d.dataset.group) return;" in p                                     # a nested fold never loads a language
-    assert "if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }" in p   # review 21 N2
+    assert "if (d.status === 'rejected' || r.current || !(r.ai || r.suggest || d.status === 'changed')) { delete d.places; return; }" in p   # review 21 N2
 
 
 def test_a_broken_words_halves_are_one_entry_ticked_together():
@@ -1122,7 +1142,7 @@ def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
 
 def test_round22_page_items():
     """Round 22 (Patrick): the "varies" list is a fold "Places (N, varies)", open by default, kept as the person left it;
-    the "×" of "Add a Word Form"'s messages in the page's grey, a little smaller, its target still 28 x 28 px; every list of
+    the "×" of "Add a word form"'s messages in the page's grey, a little smaller, its target still 28 x 28 px; every list of
     places shows 10 words of context on each side."""
     p = page_src()
     assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + langPlacesN(r) + ', varies)</summary>'" in p
@@ -1132,7 +1152,7 @@ def test_round22_page_items():
     assert addform.CONTEXT == 10
     assert "#languages details.lang-pfold { margin: 8px 0 2px; }" in p                       # item 5: 8px above, 2px + the row's 6px gap below
     assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p
-    assert "background: var(--field) var(--arrow) no-repeat right 3px center / 14px 14px; }" in p and p.count("--arrow: url(") == 2   # item 6: light and dark
+    assert "background: var(--field) var(--arrow) no-repeat right 3px center / 14px 14px; }" in p and p.count("--arrow: url(") == 3   # item 6: light, and dark by the computer's setting and by "Dark mode"
     assert "@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto;" in p
 
 def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under_the_lock(tmp_path):
@@ -1205,27 +1225,27 @@ def lp_name3():
 
 def test_a_name_row_is_tagged_only_where_the_reviewer_ticks():
     """Item 8: a row the AI left untagged starts with no place ticked. A language chosen with none ticked records nothing
-    on the page, so the form stays untagged; after "Select All" the page sends no `places` (every place, no `picked`);
+    on the page, so the form stays untagged; after "Select all" the page sends no `places` (every place, no `picked`);
     with two ticked, `picked` holds those two."""
     wo = core.apply_decisions({'language_parts': lp_name3()}, [KYU], {})                       # nothing recorded
     f = wo['language_parts']['forms'][1]; assert not f['tag'] and 'picked' not in f
-    f = _kyu({'status': 'changed', 'value': 'ja-Latn'}, lp_name3())                           # "Select All", then a language
+    f = _kyu({'status': 'changed', 'value': 'ja-Latn'}, lp_name3())                           # "Select all", then a language
     assert f['tag'] and f['lang'] == 'ja-Latn' and 'picked' not in f
     from lib import langreq
     assert len([p for p in langreq.expand({'version': 2, 'forms': [lp_name3()['forms'][0], f], 'parts': lp_name3()['parts']}) if p['form'] == 'kyū']) == 3
     f = _kyu({'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.12-14', '1:3.0-2']}, lp_name3())   # two ticked
     assert f['tag'] and f['picked'] == ['1:1.12-14', '1:3.0-2']
-    f = _kyu({'status': 'approved', 'places': ['1:1.12-14']}, lp_name3())                     # "Leave Untagged", any ticks
+    f = _kyu({'status': 'approved', 'places': ['1:1.12-14']}, lp_name3())                     # "Leave untagged", any ticks
     assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
 
 def test_round24_page_items():
     p = page_src()
-    assert "function langUnticked(r) { return !r.current && (langVaries(r) || !r.ai); }" in p
-    assert "const LANG_TICK_FIRST = 'Select the places to tag first, or \"Select All\".';" in p
+    assert "function langUnticked(r) { return !r.current && !r.suggest && (langVaries(r) || !r.ai); }" in p
+    assert "const LANG_TICK_FIRST = 'Select the places to tag first, or \"Select all\".';" in p
     assert "'<span class=\"lang-meta lang-tickmsg\" role=\"status\"></span>'" in p
-    assert "if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }" in p   # focus stays on the list
-    assert "if (langNeedsTicks(id)) { f.focus(); return; }" in p                                           # "Custom Tag" too
-    assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select All</button> <button type=\"button\" data-lang=\"vnone\">Clear All</button> '" in p
+    assert "if (langNeedsTicks(id)) { sel.value = langOwnNow(id); return; }" in p   # focus stays on the list
+    assert "if (langNeedsTicks(id)) { f.focus(); return; }" in p                                           # "Custom tag" too
+    assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select all</button> <button type=\"button\" data-lang=\"vnone\">Clear all</button> '" in p
     assert "row.querySelectorAll('input[data-lang=\"vplace\"]').forEach(cb => { cb.checked = on; if (on) t.add(cb.value); else t.delete(cb.value); });" in p
     assert "langTicked(row, r);\n}, true);" in p                                                          # as ticks one by one
     assert "padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p and ".lang-acts select.lang-vsel { width: 16.5em; }" in p   # review 23 L1
@@ -1250,7 +1270,7 @@ def test_context_counts_words_not_numbers_and_stops_at_25_pieces():
     assert b == '' and f == 'Kōshin' and a.split() == [f'{n},' for n in range(1, 26)]   # 25 pieces, no word reached
 
 def test_round26_page_items():
-    """Items 1, 2, 3 and 5: the loading line midway; "Add a Word Form"'s list a 28em scrolling box; every language list
+    """Items 1, 2, 3 and 5: the loading line midway; "Add a word form"'s list a 28em scrolling box; every language list
     with the drawn arrow; the word form in a pill (punctuation outside, a row's [brackets] replaced only round the form)."""
     p = page_src()
     assert ".lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }" in p and "'<p class=\"lang-meta lang-loading\">Loading the places…</p>'" in p   # round 28
@@ -1289,7 +1309,7 @@ def test_round28_page_items():
     assert ".form-pill { color: var(--ink); background: var(--pill-bg);" in p and "font-weight: 700" not in p[p.index('.form-pill {'):p.index('.form-pill {') + 200]
     assert "#languages fieldset.lang-plist { padding: 0 0 0 8px; max-height: none; overflow: visible; }" in p
     assert "#languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }" in p
-    assert p.count('class="lang-pscroll"') == 4                                     # the folds, the "varies" fold, "Add a Word Form", "Change Places"
+    assert p.count('class="lang-pscroll"') == 4                                     # the folds, the "varies" fold, "Add a word form", "Change places"
     assert "padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p
 
 
@@ -1307,13 +1327,13 @@ def lp_italic():
 def test_italics_as_printed_per_place_and_per_form(tmp_path):
     """Item 3: a form italic at some places and roman at others: each place says so (the lists' pills follow it), the title
     stays upright (not every place italic), the context line follows the first place; a form italic everywhere: the title
-    italic. "Add a Word Form" on the same PDF: the italic occurrence and the roman one apart. One rule: the finder's."""
+    italic. "Add a word form" on the same PDF: the italic occurrence and the roman one apart. One rule: the finder's."""
     from lib import langcands
     src, lp = italic_pdf(tmp_path), lp_italic()
     s = addform.Search(src, lp)
     assert core.form_italics(lp, 'unknown|Genji', s) == {'all': False, 'first': True}
     assert core.form_italics(lp, 'unknown|Kanji', s) == {'all': True, 'first': True}
-    assert [p['italic'] for p in addform.Search(src, {}).find('Genji')['places']] == [True, False]       # "Add a Word Form"
+    assert [p['italic'] for p in addform.Search(src, {}).find('Genji')['places']] == [True, False]       # "Add a word form"
     it = {'id': 'language:unknown|Genji', 'kind': core.LANG_KIND, 'key': 'language_parts', 'loc': ['language_parts', 'forms', 0], 'context': {}}
     assert [p.get('italic') for p in core.varies_places(lp, it, s)['places']] == [True, False]           # a row's "Places" fold
     assert langcands.italic_font('ABCDEF+Garamond-Italic') and langcands.italic_font('Helvetica-Oblique') and not langcands.italic_font('Helvetica')
@@ -1346,7 +1366,7 @@ def test_round38_side_list_runs_flush():
             "top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto;") in p
     assert "position: sticky; top: calc(var(--top, 0px) + 8px)" not in p and "max-height: calc(100vh - var(--top, 0px) - 24px)" not in p
     assert "nav { position: fixed; top: 0; bottom: 0; left: 0; margin-top: 0; align-self: stretch;" in p
-    assert "header.getBoundingClientRect().height : 0) + 'px');" in p and "'sticky' ? header.offsetHeight : 0" not in p
+    assert "'sticky' ? header : document.querySelector('.navbar')).getBoundingClientRect().height + 'px');" in p and "'sticky' ? header.offsetHeight : 0" not in p
 
 def test_round38_gaps_around_added_by_a_person():
     """The gaps above and below "Added by a Person" (and from the button to the first fold when there is none) are the
@@ -1436,7 +1456,7 @@ const out = [
 
 def test_added_word_form_total_places_and_scrollable_change_places(tmp_path):
     """Added by a Person shows '<Language> · <code> · <N> of <total> places' when total is stored (falling back to
-    '<N> places' on older drafts), and 'Change Places' uses the same .lang-plist + .lang-pscroll scrolling box."""
+    '<N> places' on older drafts), and 'Change places' uses the same .lang-plist + .lang-pscroll scrolling box."""
     import test_dates
     p = page_src()
     esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
@@ -1511,7 +1531,7 @@ def test_added_totals_fills_older_additions_lazily_without_mutating_base():
 
 
 def test_place_lists_show_all_toggle_and_overflow_behavior(tmp_path):
-    """UI Fix 4 + review 02 M3 & L3: "Show All" / "Show Less" appears beside "Clear All" in all four .lang-pscroll lists
+    """UI Fix 4 + review 02 M3 & L3: "Show all" / "Show less" appears beside "Clear all" in all four .lang-pscroll lists
     only when overflowing, resets sticky ::before to static when expanded, hides the empty .lang-bar when none=true and
     short, and restores PEXP expanded state directly on fold redraw."""
     import test_dates
@@ -1544,7 +1564,7 @@ function makeBox(scrollH, clientH, expanded, barOnly) {
   const bar = barOnly ? {hidden: !expanded} : null;
   const btn = {
     hidden: !expanded,
-    textContent: expanded ? "Show Less" : "Show All",
+    textContent: expanded ? "Show less" : "Show all",
     setAttribute(k, v) { attrs[k] = v; },
     getAttribute(k) { return attrs[k]; },
     closest(sel) { return sel === ".lang-bar[data-pbar-only]" ? bar : null; }
@@ -1575,22 +1595,22 @@ const noneOver = makeBox(400, 180, false, true); syncPlaceExpand(noneOver.box);
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
-    # L3: PEXP restores data-expanded="1", visible "Show Less", and aria-expanded="true" directly in fold template
+    # L3: PEXP restores data-expanded="1", visible "Show less", and aria-expanded="true" directly in fold template
     assert '<div class="lang-pscroll" data-expanded="1" id="lv-r1">' in out['pfExpanded']
-    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="true">Show Less</button></div>' in out['pfExpanded']
+    assert 'Clear all</button> <button type="button" data-pexpand aria-expanded="true">Show less</button></div>' in out['pfExpanded']
     assert '<div class="lang-pscroll" id="lv-r2">' in out['pvCollapsed']
-    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['pvCollapsed']
-    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['chg']
-    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['addOk']
-    assert '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['addNone']
-    assert out['shortHidden'] is True and out['overHidden'] is False and out['overText'] == 'Show All' and out['overAria'] == 'false'
-    assert out['expHidden'] is False and out['expText'] == 'Show Less' and out['expAria'] == 'true'
+    assert 'Clear all</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' in out['pvCollapsed']
+    assert 'Clear all</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' in out['chg']
+    assert 'Clear all</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' in out['addOk']
+    assert '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show all</button></div>' in out['addNone']
+    assert out['shortHidden'] is True and out['overHidden'] is False and out['overText'] == 'Show all' and out['overAria'] == 'false'
+    assert out['expHidden'] is False and out['expText'] == 'Show less' and out['expAria'] == 'true'
     assert out['noneShortBarHidden'] is True and out['noneOverBarHidden'] is False
 
 
 def test_change_places_updates_row_status_live_and_restores_on_close(tmp_path):
-    """Live '<N> of <total> places' in 'Added by a Person' -> 'Change Places': ticking/unticking or Select All / Clear
-    All updates .lang-status immediately, and closing 'Change Places' without Save restores the saved count."""
+    """Live '<N> of <total> places' in 'Added by a Person' -> 'Change places': ticking/unticking or Select all / Clear
+    all updates .lang-status immediately, and closing 'Change places' without Save restores the saved count."""
     import test_dates
     p = page_src()
     assert 'if (st) st.innerHTML = langAddedStatusHtml(a);' in p   # restores saved count on close without Save
@@ -1628,7 +1648,7 @@ st.innerHTML = langAddedStatusHtml(a); const afterClose = st.innerHTML;
 
 # ------------------------------------------------------------------ #220: a form the filter left out before the AI request
 def test_the_search_says_when_a_form_was_left_out_before_the_ai_request(R, monkeypatch):
-    """The "Excluded Word Forms" fold is gone (#220); "Add a Word Form" says why a form it finds was not sent: the
+    """The "Excluded Word Forms" fold is gone (#220); "Add a word form" says why a form it finds was not sent: the
     server's /lang-find names the filter's kind (case and spacing ignored), and a form that wasn't excluded has none.
     The form can still be added (the places are listed as any search's)."""
     from test_review_acrobat import call, start, stop

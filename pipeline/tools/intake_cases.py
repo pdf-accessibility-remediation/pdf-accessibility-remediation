@@ -6,8 +6,9 @@ intake.py does with each (no book content; nothing is sent anywhere; no model).
 Builds each case in <out_dir>/<case>.pdf, runs `intake.py --plan-only` on it (with the case's OCR_LANG), and compares
 intake.json with what the case expects: PASS or FAIL per case, exit 1 on any FAIL. --full also runs the whole intake
 (OCR + auto-tag, local) on the empty-text scan (the empty text object is removed so OCR text is added) and on the two
-placeholder-tree cases (the old tree is set aside and a real one made) and on the two-up page (read half by half).
-The empty-text scan needs OCRmyPDF 17; without it that case is SKIPped. Two OCR-layer cases need Tesseract's
+placeholder-tree cases (the old tree is set aside and a real one made), on the two-up page (read half by half) and on
+the scanned pages printed in columns (read column by column).
+The empty-text scan needs OCRmyPDF 17; without it that case is SKIPped. Three OCR-layer cases need Tesseract's
 script/Latin model (tesseract-ocr-script-latn on Debian/Ubuntu); without it they are SKIPped. A failing OCR-layer case
 prints intake's OCR-layer test (verdict, each sample page's score or why it was not scored).
 Japanese and Korean pages are drawn with a system font (Arial Unicode on macOS, Noto Sans CJK on Linux: the
@@ -22,15 +23,16 @@ import json, os, shutil, subprocess, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE)
 import pikepdf
+from lib import pdfium_fix, pikeloops  # noqa: F401
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
                           '/Library/Fonts/Arial Unicode.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
                           '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc') if p and os.path.exists(p)), None)
 FONT_CASES = {'japanese-scan', 'japanese-vertical-scan', 'korean-scan', 'japanese-scan-14', 'english-scan-cjk-on-13',   # need FONT: the
-              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
-              'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid'}   # default font draws no CJK and no breves, and its text is too small to OCR
-LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching'}   # scored with Tesseract's script/Latin model
+              'ocr-layer-missing-marks', 'ocr-layer-marks-on-one-page', 'cjk-under-latin-layer', 'sideways-table', 'sideways-little-text', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
+              'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid', 'column-pages'}   # default font draws no CJK and no breves, and its text is too small to OCR
+LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching', 'ocr-layer-marks-on-one-page'}   # scored with Tesseract's script/Latin model
 
 
 def tesseract_langs():
@@ -75,6 +77,28 @@ def text_image(text, lines=12, vertical=False, size=44):
                 d.text((x, 150 + j * int(size * 1.15)), chars.pop(0), fill=0, font=f)
             x -= int(size * 1.9)
     return img
+
+
+def column_page(k):
+    """A page printed in two columns, three paragraphs in each (made-up words, others for each k): (its text layer, its scan)."""
+    words = 'harbor road island season water market teacher letter garden boat winter stone river paper evening village'.split()
+    img = Image.new('L', (W_IN * DPI, H_IN * DPI), 255); d = ImageDraw.Draw(img)
+    f = ImageFont.truetype(FONT, 38) if FONT else ImageFont.load_default(); layer = '3 Tr\n'
+    for side, x, breaks in (('Left', 40, (9, 22)), ('Right', 226, (14, 27))):
+        y = 60
+        for n in range(36):
+            if n in breaks: y += 14
+            t = f'{side} ' if n == 0 or n in breaks else ''
+            while len(t) < 28: k = (k * 7 + 3) % 9973; t += words[k % 16] + ' '
+            layer += f'BT /F1 9 Tf {x} {H_IN * 72 - y - 9} Td ({t.strip()}) Tj ET\n'
+            d.text((x * DPI / 72, y * DPI / 72), t.strip(), fill=0, font=f); y += 12
+    return layer, img
+
+
+def paragraphs_read(path, pages):
+    """The column each paragraph of these pages starts in ('Left' or 'Right', its first word), page by page, in the order of the tag tree."""
+    from lib import colorder
+    return [[side for t in page.tags for side in ('Left', 'Right') if t.text.startswith(side)] for _, page in sorted(colorder.look(path, pages).items())]
 
 
 def image_xobject(pdf, img):
@@ -143,7 +167,12 @@ def build(out):
     def layer_lines(text, n=12, size=44):        # invisible text over text_image's lines, same text, same places
         return '3 Tr\n' + ''.join(f'BT /F1 10.5 Tf 36 {H_IN * 72 - 36 - 10.5 - k * size * 1.8 * 72 / DPI:.1f} Td ({text.replace(chr(39), chr(92) + chr(39))}) Tj ET\n' for k in range(n))
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO)], font=True); save('ocr-layer-missing-marks', pdf)
-    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN), [text_image(RO_PLAIN)], font=True); save('ocr-layer-matching', pdf)
+    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, size=40), [text_image(RO_PLAIN, size=40)], font=True)   # size 40: the whole
+    save('ocr-layer-matching', pdf)                  #   line fits the page in Noto Sans CJK too (at 44 its cut end alone counts as 5% wrong, the limit)
+    pdf = pikepdf.new()                          # #227: marks on two lines of the second page only (18): too few for the whole PDF to be flagged (5 per page)
+    for lines in ([RO_PLAIN], [RO] * 2 + [RO_PLAIN] * 10, [RO_PLAIN], [RO_PLAIN]):
+        new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, size=40), [text_image(lines, size=40)], font=True)
+    save('ocr-layer-marks-on-one-page', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + layer_lines(RO_PLAIN, n=2), [text_image(RO_PLAIN)], font=True)   # 2 lines of 12:
     save('ocr-layer-too-short', pdf)                 #   under 300 characters, so no page can be scored
     def lines_at(x, text, n=24):                    # born-digital lines on a landscape page (11 x 8.5 in)
@@ -215,6 +244,28 @@ def build(out):
     # (Latin noise with no parentheses or backslashes)
     zh_img = text_image(ZH, lines=16, size=64)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + noise, [zh_img], font=True); save('cjk-under-latin-layer', pdf)
+    # #227: a table printed sideways on one page of a scanned book, whose OCR layer read it as if upright (letters and digits in no order)
+    words = ['Population Births Deaths Marriages', 'Island County Annual Report', 'Number Percent Resident Source', 'Table Year Total District']
+    each = lambda rows: '3 Tr\n' + ''.join(f'BT /F1 10.5 Tf 36 {H_IN * 72 - 46.5 - k * 19:.1f} Td ({t}) Tj ET\n' for k, t in enumerate(rows))
+    pdf = pikepdf.new()
+    for _ in range(3): new_page(pdf, FULL_IMAGE + each(words * 3), [text_image(words)], font=True)
+    side = Image.new('L', (H_IN * DPI, W_IN * DPI), 255); d_ = ImageDraw.Draw(side); f_ = ImageFont.truetype(FONT, 40) if FONT else ImageFont.load_default()
+    for k in range(12): d_.text((150, 150 + 80 * k), f'{words[k % 4]}   {1910 + k}   {431 + 37 * k}   {12 + k}.5', fill=0, font=f_)
+    new_page(pdf, FULL_IMAGE + each(['a b c 1 d e f 2 g h i jk 3 l m n o'] * 12), [side.transpose(Image.ROTATE_90)], font=True); save('sideways-table', pdf)
+    # #227: the same page with next to no text, beside an upright page with next to no text (nothing to report) and a blank one
+    pdf = pikepdf.new()
+    for _ in range(3): new_page(pdf, FULL_IMAGE + each(words * 3), [text_image(words)], font=True)
+    for im_ in (side.transpose(Image.ROTATE_90), text_image(words), Image.new('L', (W_IN * DPI, H_IN * DPI), 255)): new_page(pdf, FULL_IMAGE + each(['12']), [im_], font=True)
+    save('sideways-little-text', pdf)
+    # #227: a song printed beside its English in a scanned book (made-up lines)
+    song = ['Ua ala ka manu nui The large bird is awake', 'Ke kani nei ka pahu And the drum is sounding', 'E komo i ka hale nei Come into this house',
+            'Ua malu ke kula The field is quiet now', 'He wai no ka mahina Water for the moon', 'E hele aku kaua i uka Let us walk upland']
+    pdf = pikepdf.new()
+    for t in (words, song, words): new_page(pdf, FULL_IMAGE + each(t * (12 // len(t))), [text_image(t)], font=True)
+    save('song-beside-english', pdf)
+    pdf = pikepdf.new()                              # #227: a scanned book with two pages in columns and one page without
+    for layer, scan in (column_page(1), ('3 Tr\n' + TEXT_LINES, en_img), column_page(5)): new_page(pdf, FULL_IMAGE + layer, [scan], font=True)
+    save('column-pages', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + noise[:noise.index('ET') + 3], [text_image([ZH_SHORT], lines=1, size=64)], font=True)
     save('cjk-short-under-latin-layer', pdf)         # review 04 M3: a short page counts by its share of different characters
     pdf = pikepdf.new()                              # review 04 H2: one Chinese page among English ones whose layer matches:
@@ -291,6 +342,9 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      lambda j: bool((j.get('ocr_layer_test') or {}).get('diacritics')) and any(f['what'] == 'OCR layer: diacritics' for f in j['flags'])),
     ('OCR layer matching its scan → usable, no CHECK', 'ocr-layer-matching', None, 'OCR layer test: usable, no OCR-layer flag',
      lambda j: (j.get('ocr_layer_test') or {}).get('verdict') == 'usable' and not any(f['what'].startswith('OCR layer') for f in j['flags'])),
+    ('one sample page whose OCR layer lacks marks → that page named, no diacritics CHECK (#227)', 'ocr-layer-marks-on-one-page', None, 'usable, page 2 named as a note',
+     lambda j: (j.get('ocr_layer_test') or {}).get('marks_on_pages') == {'pages': [2], 'compared': 4} and not j['ocr_layer_test'].get('diacritics')
+     and [f['check'] for f in j['flags'] if f['what'].startswith('OCR layer')] == [False]),
     ('two printed pages side by side → spread CHECK', 'spread-two-up', None, 'spreads [1], left half first, CHECK',
      lambda j: (j.get('spreads') or {}).get('pages') == [1] and j['spreads'].get('order') == 'left half first'
      and any(f['what'] == 'Two printed pages per PDF page' for f in j['flags'])),
@@ -324,6 +378,14 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      'stopped: CJK text the existing OCR text lacks; CHECK; reocr_suggested cjk',
      lambda j: j['status'] == 'stopped' and j['summary'].startswith('CJK text the existing OCR text lacks')
      and any(f['what'] == 'OCR layer: CJK missing' and f['check'] for f in j['flags']) and 'cjk' in ((j.get('reocr_suggested') or {}).get('why') or [])),
+    ('a table printed sideways in a scanned book, read as if upright → listed for a person, its text left as it was (#227)', 'sideways-table', None,
+     'planned; CHECK on page 4 only, turned 90',
+     lambda j: j['status'] == 'planned' and [(f['pages'], f['check']) for f in j['flags'] if f['what'] == 'OCR layer: pages printed sideways'] == [([4], True)]
+     and j['ocr_layer_test']['sideways']['pages']['4']['direction'] == 90),
+    ('a page printed sideways whose OCR layer holds almost nothing → listed for a person; an upright one and a blank one are not (#227)', 'sideways-little-text', None,
+     'planned; CHECK on page 4 only, turned 90',
+     lambda j: j['status'] == 'planned' and [(f['what'], f['pages'], f['check']) for f in j['flags'] if 'sideways' in f['what'] or 'in pieces' in f['what']] == [('OCR layer: sideways pages with little text', [4], True)]
+     and j['ocr_layer_test']['sideways']['pages']['4']['direction'] == 90),
     ('a short Chinese page (12 characters) under a Latin-only OCR layer → stops for a re-OCR (review 04 M3)', 'cjk-short-under-latin-layer', None,
      'stopped: CJK text the existing OCR text lacks',
      lambda j: j['status'] == 'stopped' and j['summary'].startswith('CJK text the existing OCR text lacks')),
@@ -341,12 +403,19 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
 
 
 def run_intake(pdf, out, lang, plan=True, extra=None):
-    env = dict(os.environ); env.pop('OCR_LANG', None); env.pop('REOCR', None); env.pop('KEEP_CJK_PAGES', None)
+    env = dict(os.environ); env.pop('OCR_LANG', None); env.pop('REOCR', None); env.pop('KEEP_CJK_PAGES', None); env.pop('REOCR_PAGES', None)
     if lang: env['OCR_LANG'] = lang
     env.update(extra or {})
     subprocess.run([sys.executable, os.path.join(PIPE, 'intake.py'), pdf, out] + (['--plan-only'] if plan else []), env=env,
                    capture_output=True, text=True)
     return json.load(open(os.path.join(out, 'intake.json')))
+
+
+def page_texts(path):
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(path)
+    try: return [d[i].get_textpage().get_text_range() for i in range(len(d))]
+    finally: d.close()
 
 
 def main():
@@ -432,6 +501,11 @@ def main():
              lambda j: j['status'] == 'done' and (j.get('page_scans') or {}).get('marked_decoration') == [1]),
             ('wrapped plate with a one-line caption: its scan stays a figure (#128)', 'wrapped-plate', None, {},
              lambda j: j['status'] == 'done' and list(((j.get('page_scans') or {}).get('kept_as_figure') or {}).keys()) == ['1']),
+            ('a song printed beside its English in a scanned book: its page is listed for a person, the others are not (#227)', 'song-beside-english', None, {},
+             lambda j: j['status'] == 'done' and j.get('hawaiian_beside_english') == [2] and [f['pages'] for f in j['flags'] if f['what'] == 'Hawaiian beside English'] == [[2]]),
+            ('pages of a scanned book printed in columns: read down the left column, then the right (#227)', 'column-pages', None, {},
+             lambda j: j['status'] == 'done' and (j.get('column_order') or {}).get('moved') == [1, 3] and not j['column_order'].get('left')
+             and paragraphs_read(os.path.join(out, 'full', 'column-pages', 'intake.pdf'), [1, 3]) == [['Left'] * 3 + ['Right'] * 3] * 2),
             ('Chinese print under a Latin layer, REOCR=1 OCR_LANG=chi_tra+eng: layer replaced, page pixel-identical, old layer kept (#121)',
              'cjk-under-latin-layer', 'chi_tra+eng', {'REOCR': '1'},
              lambda j: j['status'] == 'done' and (j.get('ocr') or {}).get('reocr_pages') == [1] and not (j['checks'].get('after_ocr') or {}).get('pixels_differ')
@@ -450,6 +524,21 @@ def main():
             j = run_intake(made[case], os.path.join(out, 'full', case + ('-' + '-'.join(f'{k}' for k in extra) if extra else '')), lang, plan=False, extra=extra)
             ok = test(j); bad += not ok; good += ok
             print(f'{"PASS" if ok else "FAIL"}  full intake: {what}  (got: {j["status"]}: {j.get("summary")})', flush=True)
+        # #227: the stop, then the person's answer in the same folder: only the chosen pages, or the whole book without a kept page
+        case = 'cjk-page-among-english-layer'
+        for what, n, extra, read in (('a chosen selection: pages 7 to 9 only', 'pages', {'REOCR_PAGES': '7-9'}, [7, 8, 9]),
+                                     ('the whole book except page 8, which a person kept', 'kept', {'REOCR': '1', 'KEEP_CJK_PAGES': '8'}, None)):
+            if not shutil.which('ocrmypdf') or not FONT:
+                skipped += 1; print(f'SKIP  full intake after the CJK stop: {what}  (OCRmyPDF or a font for its text is missing)', flush=True); continue
+            o = os.path.join(out, 'full', f'{case}-{n}'); run_intake(made[case], o, None)
+            j = run_intake(made[case], o, 'chi_tra+eng', plan=False, extra=extra); got = (j.get('ocr') or {}).get('reocr_pages') or []; rr = j.get('reread') or {}
+            ok = j['status'] == 'done' and bool(got) and (got == read if read else 8 not in got and rr.get('kept') == [8] and rr.get('scope') == 'book') \
+                and not (j['checks'].get('after_ocr') or {}).get('pixels_differ')
+            if ok:
+                a, b = page_texts(made[case]), page_texts(os.path.join(o, 'intake.pdf')); ok = len(a) == len(b) and all(a[i] == b[i] for i in range(len(a)) if i + 1 not in got)
+                if read: ok = ok and rr.get('left') == len(a) - 3 and not rr.get('not_repaired') and sum('\u4e00' <= c <= '\u9fff' for c in b[7]) > 10
+            bad += not ok; good += ok
+            print(f'{"PASS" if ok else "FAIL"}  full intake after the CJK stop: {what}; every other page keeps its text  (got: {j["status"]}: {j.get("summary")}; read again: {got})', flush=True)
     print(f'{good} passed, {bad} failed, {skipped} skipped' + (' (see the SKIP lines for what is missing)' if skipped else '')
           + (' (--strict: skips count as failures)' if strict and skipped else ''))
     sys.exit(1 if bad or (strict and skipped) else 0)

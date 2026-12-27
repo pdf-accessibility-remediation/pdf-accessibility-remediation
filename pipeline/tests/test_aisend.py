@@ -8,7 +8,7 @@ A fake sender, no network. Timing is held by events and barriers, never by clock
 - a failure is retried once, after 60 s for a 429 and 20 s otherwise; a retry with no room is not sent, and says which limit;
 - the Record takes changes from many threads at once and ignores those after an interruption.
 """
-import json, threading, _thread, pytest
+import http.client, io, json, threading, urllib.error, urllib.request, _thread, pytest
 from lib import aisend
 
 def wait_for(ev, what):
@@ -190,6 +190,34 @@ def test_an_unreadable_reply_is_retried_and_a_cut_off_is_left_to_the_step():
 def test_a_timeout_counts_its_worst_case_apart_from_the_known_cost():
     r, b, waits, _ = call([{'resp': None, 'timeout': True}, reply(cost=0.05)])
     assert r['worst_usd'] == 0.5 and r['cost_usd'] == 0.05 and r['calls'][0]['worst_usd'] == 0.5 and b.spent == pytest.approx(0.55)
+
+class Answer(io.BytesIO):
+    """An HTTP answer whose body is `body`, or breaks with that exception while it is read."""
+    def __init__(self, body): super().__init__(body if isinstance(body, bytes) else b''); self.broken = isinstance(body, BaseException) and body
+    def read(self, *a):
+        if self.broken: raise self.broken
+        return super().read(*a)
+
+def over_http(monkeypatch, urlopen):
+    """aisend.call() over the real sender, every attempt answered by urlopen()."""
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **k: urlopen())
+    b = aisend.Budget({'step': (6.0, 0.0)}, {'r': 0.5})
+    return aisend.call(aisend.openrouter('test-not-a-key', 5), {'max_tokens': 10}, 'r', 0.5, b, label='request 1', say=lambda *a: None, sleep=lambda s: None), b
+
+@pytest.mark.parametrize('body', [ConnectionResetError(54, 'reset'), http.client.IncompleteRead(b'{"cho'), b'<html>busy</html>', b'{"choices": [', b'[]', b'{"choices": "busy"}'],
+                         ids=['reset while read', 'ended halfway', 'not JSON', 'half the JSON', 'a list', 'choices that are a text'])
+def test_a_request_that_was_sent_counts_its_worst_case_when_its_answer_is_lost(monkeypatch, body):
+    """#227: a reset or an answer that isn't JSON counted as free, and one that ended halfway ended the step."""
+    r, b = over_http(monkeypatch, lambda: Answer(body))
+    assert [c['worst_usd'] for c in r['calls']] == [0.5, 0.5] and r['cost_usd'] == 0 and b.spent == pytest.approx(1.0)
+    assert 'broke off or could not be read' in r['final']['error']['message']
+
+def refused(): raise urllib.error.URLError(ConnectionRefusedError(61, 'refused'))
+def error_502(): raise urllib.error.HTTPError('https://x', 502, 'bad gateway', {}, Answer(http.client.IncompleteRead(b'')))
+@pytest.mark.parametrize('urlopen, code', [(refused, 'network'), (error_502, '502')], ids=['no connection', 'an HTTP error whose text broke off'])
+def test_a_request_that_never_got_through_or_was_refused_stays_free(monkeypatch, urlopen, code):
+    r, b = over_http(monkeypatch, urlopen)
+    assert len(r['calls']) == 2 and not r['worst_usd'] and r['cost_usd'] == 0 and b.spent == 0 and str(r['final']['error']['code']) == code
 
 def test_a_retry_with_no_room_is_not_sent_and_says_which_limit():
     b = aisend.Budget({'language step': (6.0, 0.0), 'per-PDF': (8.0, 7.6)}, {'r': 0.5})   # 8 − 7.6 − 0.3 spent < 0.5

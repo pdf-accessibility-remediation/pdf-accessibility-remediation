@@ -7,7 +7,7 @@ nav_order: 6
 
 # Settings
 
-This page is for library staff who look after the app's limits: what the AI may cost, how many runs go at once, how large a batch or an upload may be, and the name the review page starts with. Each value is changed on the app's **Settings** page, opened with the **Settings** button at the top of the home page. Internals are at the end, under [For developers](#for-developers).
+This page is for library staff who look after the app's limits: what the AI may cost, how many runs go at once, how large a batch or an upload may be, and the name the review page starts with. The switch for [dark mode](#dark-mode) is here too. Each value is changed on the app's **Settings** page, opened with the **Settings** button at the top of the home page. Internals are at the end, under [For developers](#for-developers).
 
 ## How a change works
 
@@ -17,9 +17,20 @@ A value outside its range is refused. The reason appears under the box, for exam
 
 Anyone using the app can change these settings. The app has no logins yet.
 
+## Dark mode
+
+The button at the right of the page's title switches the app between light and dark. It is only on the Settings page, and its choice counts on every page. It shows a sun in light mode and a moon in dark mode, and pointing at it says what a click does ("Switch to dark mode"). The page changes at once. A screen reader hears a switch named "Dark mode", on or off.
+
+- **It counts for the whole app:** the home page, batches, runs, reports, the evaluation and the review page. Other pages of the app open in the same browser change too. A review page that is already open changes when you come back to it. Nothing typed there is lost.
+- **It is kept** after the app or the browser is closed. It is one choice for this copy of the app, not one for each person.
+- **Before the first use** the app follows the computer's own light or dark setting, and the button shows which one that is. **Reset to defaults** doesn't change the light or dark choice.
+- Printed pages stay light, whatever is chosen here. A report opened as a file, outside the app, follows the computer.
+
+If the choice can't be saved, the page goes back to how it was and says "The light or dark choice was not saved." with the reason, under the title.
+
 ## Spending limits
 
-The app compares every estimate with these limits, in US dollars. "Start Remediation" is offered only when the estimate fits.
+The app compares every estimate with these limits, in US dollars. "Start remediation" is offered only when the estimate fits.
 
 | Setting | Default | Allowed |
 |---|---|---|
@@ -45,17 +56,17 @@ The page shows this computer's cores and memory. When an allowed number is highe
 
 ## Batch size, upload size and reviewer name
 
-- **Most PDFs in a Batch** (default 50, from 2 to 200): a batch with more PDFs is refused when it is made. A batch saved for later is checked again at "Get the Estimates".
+- **Most PDFs in a Batch** (default 50, from 2 to 200): a batch with more PDFs is refused when it is made. A batch saved for later is checked again at "Get the estimates".
 - **Largest PDF to Upload (MB)** (default 1024, from 1 to 4096): a larger PDF is refused, whether it is uploaded on the home page or brought back as an edited PDF.
 - **Default Reviewer Name** (empty by default, at most 80 characters): the name the review page's Reviewer box starts with. A name the reviewer has already typed for that review wins. The reviewer can change it on the review page.
 
 ## AI credit
 
-The page shows the credit left on the app's OpenRouter key, from the last check. **Check Credit Again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
+The page shows the credit left on the app's OpenRouter key, from the last check. When OpenRouter doesn't give the account's balance, the figure is the key's limit alone, and the page says so ("Up to …"). **Check credit again** reads it now and shows the time of the check. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
 
-## Reset to Defaults and the record of changes
+## Reset to defaults and the record of changes
 
-Under **Default Settings**, **Reset to Defaults** puts every value back as the app was set up, after you confirm ("Reset Every Setting to Its Default?"). The result is shown beside the button: how many settings changed, that every setting already had its default value, or why it failed. "Changes Made Here" scrolls sideways in its own box on a narrow window. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed.
+Under **Default Settings**, **Reset to defaults** puts every value back as the app was set up, after you confirm ("Reset Every Setting to Its Default?"). The result is shown beside the button: how many settings changed, that every setting already had its default value, or why it failed. The light or dark choice stays as it is. "Changes Made Here" scrolls sideways in its own box on a narrow window. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed. Switching dark mode is not listed.
 
 ## For developers
 
@@ -68,4 +79,10 @@ Under **Default Settings**, **Reset to Defaults** puts every value back as the a
 - The settings files are checked as before (a whole number above 0, or a dollar amount within its ceiling). The page's narrower ranges apply only to what the page saves.
 - `batch_estimate_jobs` takes `batch_jobs` when a settings file doesn't set it.
 - The default reviewer name reaches the review page as `review_workorder.py --reviewer-default=NAME`, added when the app makes the review job.
-- Tests: `tests/test_webapp_settings.py`.
+- **Dark mode:** the button is drawn by `webapp/home.py` (`theme_btn`) and run by `webapp/settings.js`.
+  - `POST /api/settings/theme` (`{theme}`: `light`, `dark`, or null for the computer's setting) writes `runs/.app/settings-theme.json`. It has its own file because a key the settings file doesn't know makes an older version of the app ignore the whole file, spending limits included. `POST /api/settings/reset` doesn't touch it.
+  - `review/theme.py` reads the file each time a page is served and puts the choice on the page's `<html>` (`data-theme`), so the first frame already has the right colors, at any port. The review page's server is told where the file is by `APP_THEME_FILE`. A review page started by hand in a terminal follows the computer.
+  - An open review page is at its own port, so the copy in the browser's storage doesn't reach it. It asks its own server (`GET /look`) each time its window or tab gets the focus back.
+  - `review/palette.css` has the dark colors twice, for the computer's setting and for `data-theme="dark"`; `evaluation.css` and `panel.css` do the same for their own. A test fails when the two differ.
+  - `webapp/theme.js` is in the head of every page of the app. It keeps a copy of the choice in the browser's `localStorage` only to tell other open pages; the app's answer always wins when a page loads.
+- Tests: `tests/test_webapp_settings.py`, and `tests/test_webapp_theme.py` for dark mode.

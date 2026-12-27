@@ -6,11 +6,22 @@ nav_order: 5
 
 # Models
 
-The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.5`, set in `name_languages.py`; `MODEL=` doesn't change it; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and the temperature setting sent with each request.
+The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.6`, set in `name_languages.py`; `MODEL=` doesn't change it, and a run with finished language requests sends the rest to the model that answered them; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and which requests carry a temperature setting.
+
+## Which model each AI step uses
+
+| AI step | Default model | Setting |
+|---|---|---|
+| Work order (alt text, table headers, headings and the other decisions) and figure requests | Claude Sonnet 5.6 | `MODEL` |
+| Page readings, scanned pages not in Chinese, Japanese or Korean | the work order's | `MODEL` |
+| Page readings, scanned Chinese, Japanese and Korean pages | Claude Sonnet 5.6 | `PAGE_READS_CJK_MODEL` |
+| Language step | Claude Sonnet 5.6 | `LANGUAGE_MODEL` |
+| "Suggest language with AI" (the language of a scan) | Claude Sonnet 5.6 | `OCR_LANG_AI_MODEL` |
+| Check of a PDF edited by hand | the work order's | `MODEL` |
 
 ## Choosing the model
 
-The default is one line near the top of `decide.py`: `DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'`. Change it to any id from https://openrouter.ai/models. For one run or one batch, put `MODEL=` in front instead:
+The default is one line near the top of `decide.py`: `DEFAULT_MODEL = 'anthropic/claude-sonnet-5.6'`. Change it to any id from https://openrouter.ai/models. For one run or one batch, put `MODEL=` in front instead:
 
 ```bash
 # default model (DEFAULT_MODEL in decide.py), with the y/N question
@@ -30,7 +41,7 @@ RETRY=1 JOBS=1 MODEL=openai/gpt-6.1-sol AUTO=1 bash batch_api.sh t-sol ../sample
 FROM=t-opus AUTO=1 bash batch_api.sh t-opus-rerun ../samples/tagged
 ```
 
-Ids that exist on OpenRouter and take images: `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5.5`, `google/gemini-3.8-flash`, `openai/gpt-5`.
+Ids that exist on OpenRouter and take images: `anthropic/claude-sonnet-5.6`, `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5.5`, `google/gemini-3.8-flash`, `openai/gpt-5`.
 
 Before anything is sent, `decide.py` looks the model up on OpenRouter and refuses it if:
 
@@ -60,14 +71,19 @@ If no provider of a model accepts the "don't keep or train on the data" setting,
 
 ## Temperature
 
-One line in `lib/models.py` sets it for every request, the work order's and the language step's alike: `TEMPERATURE = 0`. There is no command-line override; changing the number changes every run that sends a temperature.
+One line in `lib/models.py`, `TEMPERATURE = 0`, sets it for the work order, the figure requests and the language step. There is no command-line override; changing the number changes every run of these steps that sends a temperature.
 
-No temperature is sent when the model's maker says to leave it at the default, or the model rejects other values. That is the case when:
+These steps send no temperature when the model's maker says to leave it at the default, or the model rejects other values. That is the case when:
 
 - the model id starts with an entry in `OMIT_TEMPERATURE` (in `lib/models.py`): Opus 4.7 and later, OpenAI reasoning models (`openai/o1`, `o3`, `o4`, `gpt-5`), and `google/gemini-3` (every Gemini 3 model). Add a line there for any other model
 - or OpenRouter lists the model as not accepting a temperature setting
 
-Sonnet matches neither, so it gets `0`.
+The second is the case for the default model: OpenRouter's list names no temperature setting for Claude Sonnet 5.5 or 5.6. These steps therefore send none to it, and the record says `"omitted: …"`.
+
+The other AI steps don't use that line:
+
+- **Page readings and "Suggest language with AI"** always send temperature `0`, whatever the model. They were tested that way.
+- **The check of a PDF edited by hand** never sends one.
 
 Every new run writes `run.temperature` in `record.json`: the number sent, or `"omitted: …"` with the reason. `FROM=` and `REPLY=` re-runs send nothing, so they keep the original run's value, and add none where the original had none. Records written before this setting existed are not changed (those runs were sent with temperature 0).
 

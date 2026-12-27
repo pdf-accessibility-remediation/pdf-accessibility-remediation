@@ -1,5 +1,6 @@
 """The finder's joined reading (#150, #161; lib/langjoin, lib/langcands.book): made-up words on tiny tagged PDFs."""
 import pikepdf
+import pytest
 from lib import plpages, langcands, langjoin, gaptext
 import langpdf
 
@@ -46,6 +47,64 @@ def test_a_note_mark_in_its_own_run_stays_apart(tmp_path):
     line = [{'text': 'The '}, {'text': 'velunka'}, {'text': '4', 'size': 6, 'rise': 5}, {'text': ' toramio '}, {'text': 'here.'}]
     c = find(tmp_path, [line])
     assert not any('4' in f for f in forms(c)) and 'velunka' in forms(c)
+
+
+RAISED = {'size': 8, 'rise': 3}                    # raised by less than the note above: the word reader keeps it with the word
+
+
+@pytest.mark.parametrize('mark', ['43', '4-5', '4)'])
+def test_a_raised_note_number_ends_the_word_before_it(tmp_path, mark):
+    """#227 (163r): "velunkata" + raised "43" was read as one word, cut by the note mark, and lost without being listed."""
+    one = find(tmp_path, [[{'text': 'The '}, {'text': 'velunkata'}, {'text': mark, **RAISED}, {'text': ' is '}, {'text': 'here.'}]])
+    assert forms(one) == ['velunkata'] and place(one, 'velunkata')['mcid'] == 1 and one['unplaced'] == []
+    two = find(tmp_path, [[{'text': 'The '}, {'text': 'velunkat'}, {'text': 'a'}, {'text': mark, **RAISED}, {'text': ' is '}, {'text': 'here.'}]], name='b.pdf')
+    assert forms(two) == ['velunkata'] and place(two, 'velunkata')['segments'] == [[1, 0, 7], [2, 0, 0]]
+
+
+def test_a_phrase_keeps_its_last_word_before_a_raised_note_number(tmp_path):
+    c = find(tmp_path, [[*OCR[:3], {'text': 'pasquet'}, {'text': '17', **RAISED}, {'text': ' is '}, {'text': 'here.'}]])
+    assert forms(c) == ['velunka toramio pasquet'] and place(c, 'velunka toramio pasquet')['segments'] == [[1, 0, 7], [2, 0, 7], [3, 0, 6]]
+
+
+def test_a_small_digit_on_the_baseline_is_no_word_break(tmp_path):
+    """163r: notes_of counts a small digit as a note mark even when it isn't raised; it ends no word."""
+    c = find(tmp_path, [[{'text': 'The '}, {'text': 'velunkata'}, {'text': '43', 'size': 8}, {'text': ' is '}, {'text': 'here.'}]])
+    assert forms(c) == [] and c['unplaced'] == []           # no line change there: not listed as a cut word either
+
+
+@pytest.mark.parametrize('word,digit,rise', [('CO', '2', -3), ('m', '2', 3), ('10', '3', 3)])
+def test_formulas_units_and_powers_read_as_before(tmp_path, monkeypatch, word, digit, rise):
+    line = [{'text': 'The '}, {'text': 'velunka '}, {'text': word}, {'text': digit, 'size': 8, 'rise': rise}, {'text': ' is '}, {'text': 'here.'}]
+    now = find(tmp_path, [line])
+    monkeypatch.setattr(langjoin, '_note_breaks', lambda *a: None)
+    before = find(tmp_path, [line])
+    assert forms(now) == ['velunka'] and now['places'] == before['places'] and now['unplaced'] == before['unplaced']
+
+
+def sideways(*pieces):
+    """A normal line, then a rotated run in several pieces: each letter stands on a line of its own to the reader."""
+    first, rest = pieces[0], pieces[1:]
+    return [OCR, [{'text': first, 'size': 5, 'body': ['0 1 -1 0 300 300 Tm', langpdf.show('F1', first)]}, *({'text': t, 'size': 5} for t in rest)]]
+
+
+@pytest.mark.parametrize('pieces', [('velunkat', 'a'), ("velunka'", 'u'), ('velunka', "'", 'u')])
+def test_a_sideways_word_cut_by_a_line_change_is_listed(tmp_path, pieces):
+    """#227 (163r): sideways text cut before its last letter, or at its ʻokina (which is read as a note mark)."""
+    c = find(tmp_path, sideways(*pieces))
+    assert [(u['form'], u['reason']) for u in c['unplaced']] == [(''.join(pieces), 'line')]
+    assert forms(c) == ['velunka toramio pasquet']
+
+
+def test_a_sideways_word_whose_second_piece_starts_with_the_okina_is_listed(tmp_path):
+    """#227 (166r): the ʻokina can share a line with the letter before it, so the cut is a note mark with no line change."""
+    c = find(tmp_path, sideways('velunka', "'u"))
+    assert [(u['form'], u['reason']) for u in c['unplaced']] == [("velunka'u", 'line')]
+    assert forms(c) == ['velunka toramio pasquet']
+
+
+def test_a_sideways_english_word_cut_the_same_way_is_not_listed(tmp_path):
+    c = find(tmp_path, sideways('problem', 's'))
+    assert c['unplaced'] == [] and forms(c) == ['velunka toramio pasquet']
 
 
 def test_a_word_drawn_across_runs_with_a_one_letter_piece_is_one_word(tmp_path):

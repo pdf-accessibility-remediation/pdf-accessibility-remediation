@@ -4,6 +4,7 @@
 
 The expected results follow docs/work-order.md and docs/ocr-words.md, not the code's current output.
 """
+import copy, json
 import pytest
 from lib import workorder_check as wc
 
@@ -65,6 +66,32 @@ def test_ocr_word_one_third_limit():
 def test_ocr_word_short_reading_may_differ_by_two():
     wo = {'ocr_words': {'1': 'Mañanu'}}                    # 0.5 for the junk + 1 for the last letter: under the floor of 2
     assert check(wo) == [] and readings(wo) == {1: 'Mañanu'}
+
+# #224: an AI reading never adds punctuation
+ADDED = 'adds a punctuation mark the OCR text does not have'
+MARKS = [('viida', 'vada.', True), ('coop', 'co-op', True), ('dont', 'don\'t', True), ('dont', 'don’t', True), ('Hawaiis', 'Hawaii’s', True),
+         ('letat', 'l\'état', True), ('letat', 'l’état', True), ('Hawaii', 'Hawai\'i', True), ('viida', '‘vāda', True), ('viida', '(vāda)', True),
+         ('don;t', 'don\'t', False), ('don`t', 'don’t', False), ('co–op', 'co-op', False), ('put;l¢arlka', 'puṇḍarīka', False), ('a;bcd', 'a.bcd', False),
+         ('Hawaii', 'Hawaiʻi', False), ('Hawaii', 'Hawai‘i', False), ('aina', '‘Āina', False), ('Hawai‘i', 'Hawaiʻi', False), ('Mamiin', 'Maʼmūn', False),
+         ('Abdiil', 'ʿAbdūl', False), ('viida', 'vāda', False), ('kappanii).11', 'kappanā)', False),
+         ("Koke'e", 'Kōkeʻe.', True), ("Koke'e", 'Kōkeʻe,', True), ('Koke`e', 'Kōke‘e.', True), ("Hawai'is", 'Hawaiʻi’s', True),      # the apostrophe became the ʻokina
+         ("Koke'e", 'Kōkeʻe', False), ("Lana'i,", 'Lānaʻi,', False), ('Lanai,', 'Lānaʻi,', False), ("Hawaii's", 'Hawaiʻi’s', False), ('Koke;e', 'Kōkeʻe', False)]
+@pytest.mark.parametrize('ocr, reads, refused', MARKS)
+def test_a_reading_that_adds_punctuation(ocr, reads, refused):
+    """As the AI's reply (decide.py) and, from "Finish review", as a person's choice on the card (review/core.py): the same check."""
+    from lib import ocrwords
+    assert ocrwords.added_marks(ocr, reads) is refused
+    d = dict(digest(), ocr_words=[{'id': 1, 'text': ocr, 'count': 1}])
+    wo = {'ocr_words': {'1': reads}}
+    assert whys(wc.check(wo, d, set(), {1})) == ([ADDED] if refused else []) and ('ocr_words' in wo) is not refused
+
+def test_finish_review_refuses_added_punctuation_and_the_card_says_what_to_do(tmp_path):
+    from review import core
+    (tmp_path / '_audit').mkdir(); (tmp_path / '_audit' / 'digest.json').write_text(json.dumps(digest()), encoding='utf-8')
+    wo = {'ocr_words': [{'id': 1, 'text': 'Maiiana', 'reads': 'Mañana.', 'count': 3}, {'id': 2, 'text': 'Kaimuki', 'reads': 'Kaimukī', 'count': 1}]}
+    assert whys(core.check(str(tmp_path), wo)) == [ADDED] and readings(wo) == {2: 'Kaimukī'}
+    assert core.FIX[ADDED] == ('This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, '
+                               'use "Correct the text" on that page under "OCR Text".')
 
 # the other drops
 def test_unknown_key_dropped_pipeline_keys_kept():
@@ -253,6 +280,51 @@ def test_empty_spoken_text_is_refused():
     ({'move_section': {'pages': [6, 4], 'before_page': 2}}, 'move_section')])
 def test_a_page_range_running_backwards_is_refused(wo, where):
     assert 'the first page is after the last' in whys(check(wo), where)
+    assert 'toc' not in wo                               # #227: never kept without its pages, which would reach the whole book
+
+# #227: a contents entry with no page limit
+def toc_check(toc):
+    """The check on one `toc`, in a book that also uses the standard tags P and LI and two contents styles."""
+    d = digest(); d['styles'] += [{'style': s} for s in ('P', 'LI', 'TOC 1', 'TOC 2')]; wo = {'toc': toc}
+    return wo, [x['why'] for x in wc.check(wo, d, set(), set())]
+
+@pytest.mark.parametrize('pages', [[8], [], None, [1, 2, 3], [0, 3], [3, 11], [True, 3], ['1', '3'], 8, {'first': 1}])
+@pytest.mark.parametrize('style', ['P', 'TOC 1'])
+def test_a_contents_with_a_bad_page_range_is_dropped_whole(pages, style):
+    wo, why = toc_check({'item_styles': [style], 'pages': pages})
+    assert 'toc' not in wo and why == ['bad page range']    # one page is never read as a range of one
+
+@pytest.mark.parametrize('toc', [['P'], 'P', None, 3, {'item_styles': 3}, {'item_styles': 'TOC 1'}, {'item_styles': {'TOC 1': 1}, 'pages': [2, 3]},
+                                 {'item_prefix': 3}, {'item_prefix': ['TOC ']}, {'item_styles': ['TOC 1'], 'item_prefix': 3}])
+def test_a_contents_that_is_no_object_or_names_no_styles_is_dropped(toc):
+    wo, why = toc_check(toc)
+    assert 'toc' not in wo and why == ['not a contents entry']
+
+@pytest.mark.parametrize('bad', [['TOC 2'], {'style': 'TOC 2'}, 3, None])
+def test_a_contents_style_that_is_no_name_is_dropped_and_the_rest_kept(bad):
+    wo, why = toc_check({'item_styles': ['TOC 1', bad]})
+    assert why == ['unknown styles'] and wo['toc'] == {'item_styles': ['TOC 1']}
+    wo, why = toc_check({'item_styles': [bad]})
+    assert why == ['unknown styles', 'no such style'] and 'toc' not in wo
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['P']}, {'item_styles': ['LI']}, {'item_styles': ['TOC 1', 'P']}, {'item_prefix': 'P'},
+                                 {'item_styles': ['TOC 1'], 'item_prefix': 'L'}])
+def test_a_standard_tag_in_the_contents_requires_its_pages(toc):
+    wo, why = toc_check(dict(toc))
+    assert 'toc' not in wo and why == ['standard tag style in toc requires a pages range']
+    wo, why = toc_check({**toc, 'pages': [2, 3]})
+    assert why == [] and wo['toc'] == {**toc, 'pages': [2, 3]}
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['TOC 1', 'TOC 2']}, {'item_prefix': 'TOC '}])
+def test_a_contents_by_the_publishers_own_styles_may_leave_out_its_pages(toc):
+    wo, why = toc_check(dict(toc))
+    assert why == [] and wo['toc'] == toc
+
+def test_an_unknown_contents_style_is_dropped_and_the_rest_kept():
+    wo, why = toc_check({'item_styles': ['TOC 1', 'TOC 9'], 'pages': [2, 3]})
+    assert why == ['unknown styles'] and wo['toc'] == {'item_styles': ['TOC 1'], 'pages': [2, 3]}
+    wo, why = toc_check({'item_styles': ['TOC 9'], 'pages': [2, 3]})
+    assert why == ['unknown styles', 'no such style'] and 'toc' not in wo
 
 def test_page_ranges_in_order_are_kept():
     wo = {'artifacts': {'text_rules': [{'regex': 'x', 'pages': [3, 3]}]}, 'adopt_orphans': [{'pages': [2, 9]}], 'sections': {'notes_pages': [7, 8]},
@@ -319,6 +391,39 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
     # decide.py's own deferrals carry fixed topics
     with open(os.path.join(here, 'decide.py'), encoding='utf-8') as f: src = f.read()
     assert "'topic': 'OCR and Text'" in src and "'topic': 'Figures and Alt Text'" in src
+
+
+FULL = {'document': {'title': 'A', 'lang': 'en'}, 'rolemap': {'Body': 'P'}, 'captions': {'style': 'Body'}, 'toc': {'item_styles': ['Body'], 'pages': [1, 2]}, 'notes': {'styles': ['Body']},
+        'artifacts': {'elements': [{'obj': 2}], 'text_rules': [{'regex': '^x$', 'band': 'top', 'pages': [1, 3]}], 'untagged': [{'regex': 'x', 'pages': [1, 2]}]},
+        'sections': {'notes_pages': [1, 2], 'toc_pages': [1], 'index_from': 3}, 'language': {'runs': [{'page': 1, 'mcid': 0, 'lang': 'fr'}]},
+        'actual_text': [{'obj': 1, 'text': 'a b'}], 'retype': [{'obj': 1, 'type': 'H2'}], 'alt': [{'obj': 3, 'alt': 'A map.'}], 'flatten': [{'obj': 31}], 'keep_lists': [{'obj': 30}],
+        'tables': [{'obj': 20, 'header_rows': 1, 'group_rows': [2]}, {'obj': 21, 'header_cols': 1}], 'merges': [{'style': 'Body', 'direction': 'next', 'with': ['Body']}],
+        'move_to_document_start': [1], 'adopt_orphans': [{'pages': [1, 2]}], 'lists': [{'first_style': 'Body'}], 'page_readings': [{'page': 1, 'text': 'a'}], 'ocr_words': {'1': 'Mañana'},
+        'deferrals': [{'what': 'w', 'why': 'y', 'pages': [1], 'page_range': [1, 2], 'topic': 'OCR and Text'}], 'notes_for_reviewer': 'n'}
+ODD = (['x'], [['x']], {'a': 1}, None, True, 1.5)
+
+def spots(x, at=()):
+    """Every place in a work order, the whole fields first."""
+    for k, v in (x.items() if isinstance(x, dict) else enumerate(x) if isinstance(x, list) else ()):
+        yield (*at, k); yield from spots(v, (*at, k))
+
+def test_the_full_order_passes_every_check(): assert check(copy.deepcopy(FULL)) == []
+
+@pytest.mark.parametrize('at', list(spots(FULL)), ids=lambda at: '.'.join(map(str, at)))
+def test_an_odd_value_anywhere_stops_nothing_and_costs_only_its_own_field(at):
+    """#227: the AI's answer is paid for by the time it is checked."""
+    good = copy.deepcopy(FULL); check(good)
+    for odd in ODD:
+        wo = copy.deepcopy(FULL); x = wo
+        for k in at[:-1]: x = x[k]
+        x[at[-1]] = copy.deepcopy(odd); json.dumps(check(wo))
+        if at[0] not in ('artifacts', 'flatten'):          # these two decide about other fields too: decoration has no alt text, a flattened table no headers
+            assert {k: v for k, v in wo.items() if k != at[0]} == {k: v for k, v in good.items() if k != at[0]}, odd
+
+def test_an_odd_entry_goes_alone_and_an_empty_field_goes_without_a_note():
+    wo = {'alt': [{'obj': 3, 'alt': 'A map.'}, {'obj': [3], 'alt': 'x'}, 7], 'retype': None, 'tables': True}; d = check(wo)
+    assert wo == {'alt': [{'obj': 3, 'alt': 'A map.'}]} and sorted((x['where'], x['why']) for x in d) == [('alt', wc.WRONG_KIND)] * 2 + [('tables', wc.WRONG_KIND)]
+    wo = {'deferrals': {'what': 'One', 'why': 'outside a list'}}; assert check(wo) == [] and wo['deferrals'][0]['what'] == 'One'
 
 
 def test_deferral_page_range_validation():

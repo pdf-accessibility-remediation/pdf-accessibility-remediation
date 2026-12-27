@@ -21,7 +21,7 @@ import sys, os, json, shutil, argparse, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE); ROOT = os.path.dirname(PIPE)
 sys.path.insert(0, PIPE)
 import pikepdf
-from lib import readorder
+from lib import pikeloops, readorder  # noqa: F401
 from review import core
 
 def sample(book):

@@ -1,0 +1,117 @@
+"""lib/ocrtext.py: the text of a PDF page as a reader gets it, read from the page itself (#227).
+
+    with Reader(path) as r:
+        r.page(n)   {'all': every character, 'tagged': those in tagged content, 'show': the text with its line breaks}
+
+An approval of the OCR text holds for the text a person approved (review/ocrcover.py), so two versions of a PDF are
+compared page by page. The text is read from the drawing instructions, forms included, through each font's own map, and an
+ActualText span gives its spoken text: pdfplumber reads the characters under such a span, so it misses a reading attached as
+spoken text. Nothing is written, and nothing here depends on what apply.py says it did.
+
+`all` and `tagged` are for comparing: no white space, one Unicode form (NFC), no soft hyphen. A span whose spoken text differs
+from the characters under it only in spaces and hyphens (a word broken at a line end) counts as those characters. A change of
+tag, order of reading, language, heading or decoration leaves `all` as it was. Text in a font with no map is compared by its
+codes. A heading's own spoken text (on its tag, not on the page) isn't part of it.
+"""
+import re, unicodedata
+import pikepdf
+from . import tagfix
+
+SHOW = {'Tj', 'TJ', "'", '"'}
+DEPTH = 5                                                # forms inside forms
+SOFT = re.compile('[\\s\u00ad\u200b]+')
+JOIN = re.compile('[\\s\u00ad\u200b\\-\u2010\u2011]+')
+
+def norm(s): return SOFT.sub('', unicodedata.normalize('NFC', s or ''))
+
+def _units(h): return bytes.fromhex(h if len(h) % 2 == 0 else '0' + h)
+
+def tounicode(font):
+    """{code bytes: text} from a font's ToUnicode map, or None when it has none."""
+    tu = font.get('/ToUnicode')
+    if not isinstance(tu, pikepdf.Stream): return None
+    data, out = tu.read_bytes().decode('latin-1'), {}
+    text = lambda b: b.decode('utf-16-be', 'replace')
+    for block in re.findall(r'beginbfchar(.*?)endbfchar', data, re.S):
+        for a, b in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>', block): out[_units(a)] = text(_units(b))
+    for block in re.findall(r'beginbfrange(.*?)endbfrange', data, re.S):
+        for a, b, dst in re.findall(r'<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])', block):
+            lo, hi, n = int(a, 16), int(b, 16), len(_units(a))
+            if not 0 <= hi - lo <= 65535: continue
+            if dst.startswith('['):
+                for k, d in enumerate(re.findall(r'<([0-9A-Fa-f]*)>', dst)): out[(lo + k).to_bytes(n, 'big')] = text(_units(d))
+            else:
+                base = _units(dst[1:-1]); v = int.from_bytes(base, 'big')
+                for k in range(hi - lo + 1): out[(lo + k).to_bytes(n, 'big')] = text((v + k).to_bytes(len(base), 'big')) if base else ''
+    return out
+
+def decoder(font):
+    """bytes shown in this font -> text: its ToUnicode map, else its encoding; a code with neither stands as <code>."""
+    m = tounicode(font)
+    if str(font.get('/Subtype')) == '/Type0':
+        return lambda b: ''.join((m or {}).get(b[i:i + 2], f'<{b[i:i + 2].hex()}>') for i in range(0, len(b), 2))
+    enc, names = font.get('/Encoding'), {}
+    base = enc if isinstance(enc, pikepdf.Name) else enc.get('/BaseEncoding') if isinstance(enc, pikepdf.Dictionary) else None
+    if isinstance(enc, pikepdf.Dictionary) and '/Differences' in enc:
+        from fontTools import agl
+        code = 0
+        for x in enc.Differences:
+            if isinstance(x, pikepdf.Name): names[code] = agl.toUnicode(str(x).lstrip('/')) or f'<{str(x)}>'; code += 1
+            else: code = int(x)
+    codec = {'/WinAnsiEncoding': 'cp1252', '/MacRomanEncoding': 'mac_roman'}.get(str(base), 'latin-1')
+    table = [(m or {}).get(bytes([c]), names.get(c) or bytes([c]).decode(codec, 'replace')) for c in range(256)]
+    return lambda b: ''.join(table[c] for c in b)
+
+class Reader:
+    """One open PDF. Each page is read when asked for, once."""
+    def __init__(self, path): self.pdf, self.fonts, self.got = pikepdf.open(path), {}, {}
+    def __enter__(self): return self
+    def __exit__(self, *a): self.close()
+    def close(self): self.pdf.close()
+    def __len__(self): return len(self.pdf.pages)
+    def _font(self, f):
+        key = f.objgen if f.objgen != (0, 0) else None
+        if key is None: return decoder(f)
+        if key not in self.fonts: self.fonts[key] = decoder(f)
+        return self.fonts[key]
+    def page(self, n):
+        if n not in self.got: self.got[n] = self._read(self.pdf.pages[n - 1])
+        return self.got[n]
+    def _read(self, page):
+        out, open_ = [], []                              # out: [text, in tagged content]; open_: the ActualText span we are in
+        def put(text, tagged): (open_[-1]['under'] if open_ else out).append([text, tagged])
+        def walk(owner, res, depth, marks):
+            fonts, forms = (res.get('/Font') or {}), (res.get('/XObject') or {}); cur, saved, here = None, [], []
+            tagged = lambda: 'mc' in marks + here and 'art' not in marks + here
+            for ins in pikepdf.parse_content_stream(owner):
+                op, a = str(ins.operator), ins.operands
+                if op in SHOW and cur is not None and a:
+                    parts = [a[-1]] if op != 'TJ' else [x for x in a[0] if isinstance(x, pikepdf.String)]
+                    put(''.join(cur(bytes(s)) for s in parts if isinstance(s, pikepdf.String)), tagged())
+                elif op == 'Tf' and a:
+                    f = fonts.get(a[0]); cur = self._font(f) if f is not None else None
+                elif op in ('BDC', 'BMC'):
+                    p = tagfix.bdc_props(a, res) if op == 'BDC' else None
+                    kind = 'art' if a and str(a[0]) == '/Artifact' else 'mc' if p is not None and '/MCID' in p else ''
+                    spoken = p is not None and '/ActualText' in p and not open_          # the outer span is the one that is read
+                    here.append(kind)
+                    if spoken: open_.append({'text': str(p.ActualText), 'under': [], 'at': (id(here), len(here)), 'tagged': tagged()})
+                elif op == 'EMC' and here:
+                    if open_ and open_[-1]['at'] == (id(here), len(here)): close_()
+                    here.pop()
+                elif op in ('BT', 'T*'): put('\n', None)
+                elif op == 'q': saved.append(cur)
+                elif op == 'Q' and saved: cur = saved.pop()
+                elif op == 'Do' and a and depth < DEPTH:
+                    x = forms.get(a[0])
+                    if isinstance(x, pikepdf.Stream) and str(x.get('/Subtype')) == '/Form': walk(x, x.get('/Resources') or res, depth + 1, marks + here)
+            while open_ and open_[-1]['at'][0] == id(here): close_()                     # a span the stream never closed
+        def close_():
+            s = open_.pop(); under = ''.join(t for t, g in s['under'] if g is not None)
+            if JOIN.sub('', unicodedata.normalize('NFC', s['text'])) == JOIN.sub('', unicodedata.normalize('NFC', under)): out.extend(s['under'])
+            else: out.append([s['text'], s['tagged']])
+        res, up = page.obj.get('/Resources'), page.obj.get('/Parent')
+        while res is None and up is not None: res, up = up.get('/Resources'), up.get('/Parent')      # inherited
+        walk(page, res if res is not None else pikepdf.Dictionary(), 0, [])
+        show = '\n'.join(l for l in (' '.join(x.split()) for x in ''.join(t for t, _ in out).split('\n')) if l)
+        return {'all': norm(''.join(t for t, _ in out)), 'tagged': norm(''.join(t for t, g in out if g)), 'show': show}

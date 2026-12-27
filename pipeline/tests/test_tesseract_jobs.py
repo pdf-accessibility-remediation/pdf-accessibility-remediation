@@ -1,11 +1,14 @@
-"""test_tesseract_jobs.py: #220, intake's CJK probe reading up to TESSERACT_JOBS pages at once (default 3), each Tesseract
-process on one thread (OMP_THREAD_LIMIT=1). No Tesseract needed: intake.run is replaced by a fake that answers Tesseract's
-TSV per page image, so the tests run where Tesseract isn't installed (CI's validate job). Timing is held by a barrier and
-events, never by a clock.
-- TESSERACT_JOBS is read as a whole number of at least 1 (default 3); batch_api.sh with JOBS above 1 and the app set 1;
+"""test_tesseract_jobs.py: #220 and #227, Tesseract reading up to TESSERACT_JOBS pages at once in intake (as many as there are
+places, lib/places.py), each Tesseract process on one thread (OMP_THREAD_LIMIT=1). No Tesseract needed: intake.run is replaced
+by a fake that answers Tesseract's TSV per page image, so the tests run where Tesseract isn't installed (CI's validate job).
+Timing is held by a barrier and events, never by a clock.
+- TESSERACT_JOBS is read as a whole number of at least 1; neither batch_api.sh nor the app sets it: the PDFs share the places;
 - one at a time: no thread and intake's own environment, as before; several: never more than n at once, all n really at
   once, OMP_THREAD_LIMIT=1 on each, results in page order;
+- an error comes in page order too, whether a page can't be read, rendered or worked out, and nothing after it is counted;
 - a caller that stops early sees no later page, every image is removed, and no page past the window is rendered;
+- a slow page doesn't hold back the ones after it, and fewer are read ahead when another PDF needs places;
+- the script detection and the tests of an existing text layer give the same at 1 and at 6;
 - the layer check (layer_cjk_hits) gives the same answer read one at a time and three at a time;
 - a whole --plan-only intake writes the same intake.json at 1 and at 3, in the probe's "all" and "until the first CJK
   page" modes (only its own clock differs).
@@ -54,82 +57,24 @@ def imgs(tmp_path, rendered):
 
 
 # ------------------------------------------------------------------ the setting
-@pytest.mark.parametrize('v,n', [(None, 3), ('', 3), ('1', 1), ('3', 3), (' 2 ', 2), ('0', 1), ('-1', 1), ('three', 3)])
-def test_tesseract_jobs_is_read_as_a_whole_number_of_at_least_one(v, n):
+@pytest.mark.parametrize('v,n', [(None, 6), ('', 6), ('1', 1), ('3', 3), (' 2 ', 2), ('0', 1), ('-1', 1), ('three', 6), ('8', 8)])
+def test_tesseract_jobs_is_read_as_a_whole_number_of_at_least_one(monkeypatch, v, n):
+    monkeypatch.setattr(intake, 'TESSERACT_JOBS', 6)            # this Mac's number of places; a smaller computer has fewer
     assert intake.tesseract_jobs({} if v is None else {'TESSERACT_JOBS': v}) == n
 
+def test_the_number_without_a_setting_is_the_number_of_places():
+    from lib import places
+    assert intake.TESSERACT_JOBS == places.count()
 
-# ------------------------------------------------------------------ who sets it to 1
-@pytest.mark.parametrize('jobs_,tess', [('1', '5'), ('3', '1'), ('10', '1')])
-def test_batch_api_reads_one_page_at_a_time_unless_it_runs_one_book_at_a_time(jobs_, tess):
-    """batch_api.sh's TESSERACT_JOBS line, with a caller asking for 5: it stands only when JOBS is 1."""
-    from test_language_parallel import batch_lines
-    script = f'JOBS={jobs_}\n' + '\n'.join(batch_lines('TESSERACT_JOBS')) + '\necho "$TESSERACT_JOBS"'
-    r = subprocess.run(['bash', '-c', script], env=dict(os.environ, TESSERACT_JOBS='5'), capture_output=True, text=True)
-    assert r.stdout.split() == [tess]
 
-def test_start_env_reads_three_only_for_a_job_alone():
+# ------------------------------------------------------------------ nobody sets it to 1 any more
+def test_neither_a_batch_nor_the_app_sets_the_number():
+    """The PDFs that run at the same time share the places (lib/places.py), so none is held to one page at a time."""
     from webapp import jobs, config
-    assert jobs.start_env({'TESSERACT_JOBS': '7'}, {'max_jobs': 1})['TESSERACT_JOBS'] == '1'
-    assert jobs.start_env({'TESSERACT_JOBS': '7'}, {'max_jobs': 1}, alone=True)['TESSERACT_JOBS'] == '3'
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, 'batch_api.sh'), encoding='utf-8') as f: assert 'TESSERACT_JOBS=' not in f.read()
+    assert jobs.start_env({'PATH': '/bin'}, {'max_jobs': 3}) == {'PATH': '/bin', 'BOOKS_AT_ONCE': '3'}
     assert 'TESSERACT_JOBS' not in config.BASE_ENV + config.JOB_ENV    # never the app's own environment
-
-def _queue(J, jobs, tmp_path, *names, env=None):
-    import test_jobs_long_book as LB
-    small = LB.pdf(tmp_path / 'a.pdf', 3)
-    for n in names: jobs.create(J, 'run', f'{n}/x', ['bash', 'run_api.sh', small, n, 'x'], dict(env or {}))
-
-def _tess(jobs, J, run):
-    return next(j for j in jobs.all_jobs(J) if j['run'] == run)['env']['TESSERACT_JOBS']
-
-def test_the_dispatcher_gives_three_to_a_job_that_starts_alone_and_one_to_the_rest(tmp_path, monkeypatch):
-    """The app's dispatcher (tick), its start replaced (nothing runs): a job started with no other job running reads 3
-    pages at once; the jobs started beside it on the same pass, and a job started while one runs, read 1."""
-    from webapp import jobs
-    import test_jobs_long_book as LB
-    J, started = LB.setup(tmp_path, monkeypatch)
-    s = {'max_jobs': 3, 'runs': str(tmp_path / 'runs')}
-    _queue(J, jobs, tmp_path, 'a', 'b', env={'TESSERACT_JOBS': '5'})
-    jobs.tick(J, s)
-    assert started == ['a/x', 'b/x'] and _tess(jobs, J, 'a/x') == '3' and _tess(jobs, J, 'b/x') == '1'
-    _queue(J, jobs, tmp_path, 'c')                              # a and b still running
-    jobs.tick(J, s)
-    assert started[-1] == 'c/x' and _tess(jobs, J, 'c/x') == '1'
-    for j in jobs.all_jobs(J):                                  # all three end; the next one starts alone again
-        j.update(status='done', ended=jobs.now(), exit=0); jobs.save(J, j)
-    _queue(J, jobs, tmp_path, 'd')
-    jobs.tick(J, s)
-    assert started[-1] == 'd/x' and _tess(jobs, J, 'd/x') == '3'
-
-def test_a_batchs_estimates_always_read_one_page_at_a_time_and_a_single_run_alone_still_three(tmp_path, monkeypatch):
-    """Review 11 M1: ten queued batch estimates with nothing running all start with TESSERACT_JOBS=1 (no batch runs more
-    Tesseract processes than one per PDF); once they end, a single run that starts alone still gets 3."""
-    from webapp import jobs
-    import test_jobs_long_book as LB
-    J, started = LB.setup(tmp_path, monkeypatch)
-    small = LB.pdf(tmp_path / 'a.pdf', 3)
-    for i in range(10):
-        jobs.create(J, 'batch-estimate', f'batches/b/p{i}', ['bash', 'run_api.sh', small, f'p{i}', 'b'], {})
-    s = {'max_jobs': 3, 'batch_estimate_jobs': 10, 'runs': str(tmp_path / 'runs')}
-    jobs.tick(J, s)
-    est = [j for j in jobs.all_jobs(J) if j['kind'] == 'batch-estimate']
-    assert len(started) == 10 and all(j['env']['TESSERACT_JOBS'] == '1' for j in est)
-    for j in est: j.update(status='done', ended=jobs.now(), exit=0); jobs.save(J, j)
-    _queue(J, jobs, tmp_path, 'a')
-    jobs.tick(J, s)
-    assert started[-1] == 'a/x' and _tess(jobs, J, 'a/x') == '3'
-
-def test_a_running_job_that_takes_no_place_still_keeps_the_next_one_at_one(tmp_path, monkeypatch):
-    """"No other job running" means any job: a review page (not counted against "Single Runs") is enough."""
-    from webapp import jobs
-    import test_jobs_long_book as LB
-    J, started = LB.setup(tmp_path, monkeypatch)
-    small = LB.pdf(tmp_path / 'a.pdf', 3)
-    r = jobs.create(J, 'review', 'r/x', ['python3', 'review_workorder.py'], {}, counted=False)
-    r.update(status='running', started=jobs.now(), pid=1, pgid=1); jobs.save(J, r)
-    jobs.create(J, 'run', 'a/x', ['bash', 'run_api.sh', small, 'a', 'x'], {})
-    jobs.tick(J, {'max_jobs': 3, 'runs': str(tmp_path / 'runs')})
-    assert started == ['a/x'] and _tess(jobs, J, 'a/x') == '1'
 
 
 # ------------------------------------------------------------------ probe_each
@@ -142,6 +87,7 @@ def test_one_at_a_time_is_as_before_no_thread_and_intakes_own_environment(tmp_pa
     assert not list(tmp_path.glob('*.png'))
 
 def test_three_at_a_time_never_more_all_three_at_once_one_thread_each_in_page_order(tmp_path, monkeypatch):
+    monkeypatch.setattr(intake.places, 'count', lambda cores=None: 3)      # a computer with two cores has one place, and the barrier waits for three
     fake = FakeTesseract(strong={4, 7}, barrier=threading.Barrier(3)); monkeypatch.setattr(intake, 'run', fake); rendered = []
     out = list(intake.probe_each(list(range(1, 10)), imgs(tmp_path, rendered), 'jpn', 3))
     assert [p for p, _ in out] == list(range(1, 10)) and rendered == list(range(1, 10))
@@ -152,17 +98,123 @@ def test_three_at_a_time_never_more_all_three_at_once_one_thread_each_in_page_or
     assert out == list(intake.probe_each(list(range(1, 10)), imgs(tmp_path, []), 'jpn', 1))   # the same results, page for page
     assert not list(tmp_path.glob('*.png'))
 
-def test_a_caller_that_stops_early_sees_no_later_page_and_every_image_is_removed(tmp_path, monkeypatch):
+@pytest.mark.parametrize('shared,window', [(False, 9), (True, 3)])
+def test_a_caller_that_stops_early_sees_no_later_page_and_every_image_is_removed(tmp_path, monkeypatch, shared, window):
+    monkeypatch.setattr(intake.places, 'shared', lambda: shared)
     fake = FakeTesseract(strong={2}); monkeypatch.setattr(intake, 'run', fake); rendered = []
     seen = []
     import contextlib
-    with contextlib.closing(intake.probe_each(list(range(1, 13)), imgs(tmp_path, rendered), 'jpn', 3)) as each:
+    with contextlib.closing(intake.probe_each(list(range(1, 31)), imgs(tmp_path, rendered), 'jpn', 3)) as each:
         for p, r in each:
             seen.append(p)
             if intake.cjk_page_strong(r): break
     assert seen == [1, 2]
-    assert max(rendered) <= 2 + 3                             # the window: no page past it was rendered
+    assert max(rendered) <= 2 + window                        # the window: no page past it was rendered
     assert not list(tmp_path.glob('*.png'))                    # the pages sent ahead finished and were removed
+
+@pytest.mark.parametrize('shared,ahead', [(False, 9), (True, 3)])
+def test_the_next_pages_go_on_while_the_first_one_is_slow(tmp_path, monkeypatch, shared, ahead):
+    """Page 1 is held until as many pages as may be read ahead have ended (#227): three times those read at once, or no more than those
+    when another PDF needs places. The answers come in page order all the same."""
+    monkeypatch.setattr(intake.places, 'count', lambda cores=None: 3); monkeypatch.setattr(intake.places, 'shared', lambda: shared)
+    lock, rendered, ended, go_on, early = threading.Lock(), [], [], threading.Event(), []
+    def read(p, img, env=None):
+        if p == 1: early.append(go_on.wait(30))
+        with lock:
+            ended.append(p)
+            if len(ended) == ahead - 1: go_on.set()
+        return p * 10
+    each = intake.read_each(range(1, 31), imgs(tmp_path, rendered), read, 3); first = next(each)
+    assert first == (1, 10) and early == [True] and sorted(ended[:ahead - 1]) == list(range(2, ahead + 1)) and max(rendered) <= ahead + 1
+    assert [first, *each] == [(p, p * 10) for p in range(1, 31)] and rendered == list(range(1, 31)) and not list(tmp_path.glob('*.png'))
+
+@pytest.mark.parametrize('n', [1, 3])
+@pytest.mark.parametrize('where', ['read', 'render', 'pages'])
+def test_the_first_error_comes_in_page_order_whatever_fails(tmp_path, n, where):
+    """Page 3 fails while pages 1 and 2 are still being read: they are handed over first, then the error, as one page at a time;
+    page 4 fails too and is never seen. No image is left."""
+    rendered, seen = [], []
+    img = imgs(tmp_path, rendered)
+    def img_of(p):
+        if where == 'render' and p >= 3: raise ValueError(f'page {p}')
+        return img(p)
+    def read(p, path, env=None):
+        if where == 'read' and p >= 3: raise ValueError(f'page {p}')
+        return p * 10
+    def pages():
+        for p in range(1, 6):
+            if where == 'pages' and p >= 3: raise ValueError(f'page {p}')
+            yield p
+    with pytest.raises(ValueError, match='page 3'):
+        for p, r in intake.read_each(pages(), img_of, read, n): seen.append((p, r))
+    assert seen == [(1, 10), (2, 20)] and not list(tmp_path.glob('*.png'))
+
+def test_pages_that_only_wait_for_a_place_are_not_read_after_the_caller_stops(tmp_path, monkeypatch):
+    """One place, a window of three: the first page's reading ends, the caller stops, and the two that were waiting never start."""
+    monkeypatch.setenv('PAGE_PLACES', str(tmp_path / 'places')); monkeypatch.setattr(intake.places, 'count', lambda cores=None: 1)
+    read_, go_on = [], threading.Event()
+    def read(p, path, env=None):
+        if p > 1: go_on.wait(30)
+        read_.append(p); return p
+    each = intake.read_each([1, 2, 3, 4], imgs(tmp_path, []), read, 3)
+    assert next(each)[1] == 1
+    threading.Timer(0.3, go_on.set).start(); each.close()
+    assert len(read_) <= 2 and not list(tmp_path.glob('*.png'))   # at most the one that had already begun
+
+
+# ------------------------------------------------------------------ script detection and the text layers' own test
+def test_script_detection_is_the_same_at_one_and_at_six(tmp_path, monkeypatch):
+    """The stop after enough readable pages holds: pages read ahead are neither counted nor listed."""
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: pathlib.Path(out).write_bytes(b'PNG'))
+    noise = {5: {'script': 'Japanese', 'orient_conf': 0.5, 'script_conf': 0.1}, 9: {'script': 'Cyrillic', 'orient_conf': 2.0, 'script_conf': 0.2}}
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: noise.get(page_of(img), {'script': 'Latin', 'orient_conf': 10.0, 'script_conf': 2.0}))
+    def one_way(n):
+        monkeypatch.setenv('TESSERACT_JOBS', str(n)); detail = []
+        return intake.scripts_seen(None, [], list(range(1, 60)), str(tmp_path), detail=detail), detail
+    assert one_way(1) == one_way(6)
+    assert not list(tmp_path.glob('*.png'))
+
+def text_pdf(path, pages, hidden):
+    """Pages with text enough to score: a plain text layer, or a scan with the text hidden over it (an OCR layer)."""
+    import pikepdf, zlib
+    pdf = pikepdf.Pdf.new()
+    font = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name('/Font'), Subtype=pikepdf.Name('/Type1'), BaseFont=pikepdf.Name('/Helvetica')))
+    im = pdf.make_stream(zlib.compress(b'\xff' * (100 * 100 * 3)))
+    im['/Type'], im['/Subtype'] = pikepdf.Name('/XObject'), pikepdf.Name('/Image')
+    im['/Width'] = im['/Height'] = 100
+    im['/ColorSpace'], im['/BitsPerComponent'], im['/Filter'] = pikepdf.Name('/DeviceRGB'), 8, pikepdf.Name('/FlateDecode')
+    for n in range(1, pages + 1):
+        pg = pdf.add_blank_page(page_size=(612, 792))
+        pg['/Resources'] = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font), XObject=pikepdf.Dictionary(Im0=im))
+        lines = [f'Line {k} of the text on page {n} with some words to count' for k in range(20 if n % 4 else 1)]
+        ops = ''.join(f'1 0 0 1 72 {720 - 14 * k} Tm ({t}) Tj\n' for k, t in enumerate(lines))
+        pg['/Contents'] = pdf.make_stream(((b'q 612 0 0 792 0 0 cm /Im0 Do Q\n' if hidden else b'')
+                                           + f'BT /F1 11 Tf {3 if hidden else 0} Tr\n{ops}ET\n'.encode()))
+    pdf.save(str(path))
+
+@pytest.mark.parametrize('hidden,part', [(False, 'text_test'), (True, 'ocr_layer_test')])
+def test_the_test_of_a_text_layer_is_the_same_at_one_and_at_six(tmp_path, monkeypatch, hidden, part):
+    """A born-digital layer (compared with tesseract_text) and a scan's OCR layer (tesseract_words), with pages that can't be scored
+    among them: the same record, row by row."""
+    text_pdf(tmp_path / 'book.pdf', 30, hidden)
+    monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': ['eng', 'script/Latin']})
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: pathlib.Path(out).write_bytes(b'PNG'))
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: {'script': 'Latin', 'orient_conf': 10.0, 'script_conf': 2.0})
+    def words(img):
+        p = page_of(img); return '\n'.join(f'Line {k} of the text on page {p} with {"some" if p % 3 else "other"} words to count' for k in range(20))
+    ran = []
+    monkeypatch.setattr(intake, 'tesseract_text', lambda img, lang, env=None: (ran.append(env), words(img))[1])
+    monkeypatch.setattr(intake, 'tesseract_words', lambda img, lang, env=None: (ran.append(env), ([(w, 95.0) for w in words(img).split()], words(img)))[1])
+    def one_way(n):
+        ran.clear(); monkeypatch.setenv('TESSERACT_JOBS', str(n)); out = tmp_path / f'at{n}'
+        monkeypatch.setattr(sys, 'argv', ['intake.py', str(tmp_path / 'book.pdf'), str(out), '--plan-only'])
+        rc = intake.main()
+        return rc, clockless(json.loads((out / 'intake.json').read_text(encoding='utf-8'))), list(ran)
+    rc1, rec1, ran1 = one_way(1); rc6, rec6, ran6 = one_way(6)
+    assert (rc1, rec1) == (rc6, rec6) and len(ran1) == len(ran6) >= 5
+    assert set(ran1) == {None} and all(e['OMP_THREAD_LIMIT'] == '1' for e in ran6)
+    rows = rec1[part]['pages']
+    assert [r['page'] for r in rows] == sorted(r['page'] for r in rows) and {'cer' in r for r in rows} >= {True}
 
 
 # ------------------------------------------------------------------ the layer check
@@ -211,7 +263,7 @@ def plan(tmp_path, monkeypatch, pages, strong, jobs_, name):
     langs = set(intake.CJK_PROBE_LANGS.split('+') + intake.VERT_PROBE_LANGS.split('+') + ['eng'])
     monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(langs)})
     monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: pathlib.Path(out).write_bytes(b'PNG'))
-    monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: {'script': None, 'conf': 0.0})
     fake = FakeTesseract(strong=strong); monkeypatch.setattr(intake, 'run', fake)
     monkeypatch.setenv('TESSERACT_JOBS', str(jobs_))
     out = tmp_path / name

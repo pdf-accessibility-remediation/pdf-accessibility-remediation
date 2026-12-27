@@ -20,7 +20,7 @@
    "table: header cells marked (work order)": 0,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 1994
   },
-  "deferred": 1,
+  "deferred": 2,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0

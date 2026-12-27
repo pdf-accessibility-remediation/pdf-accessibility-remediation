@@ -15,14 +15,16 @@ later review needs is kept beside it, in reviews/:
     reviews/sessions/NNN.workorder.json   the reviewed order that session produced (what apply.py was given)
     reviews/versions/<id>/        an earlier result, moved here when a later one replaced it (<id>: its session, or "ai"
                                   for the result applied without review); its record.json, review.md and PDF are never edited
-    reviews/.lock                 while a review is open or being applied (one at a time per run)
+    reviews/.lock                 held (flock) while a review is open or being applied, by --pin and by run_api.sh's apply
+                                  (one at a time per run)
 
 The basis check refuses, never re-matches: the input file's sha256, the kept digest's fingerprint and the AI order's
 sha256 must all be the ones the run was made with (handoff/fix-ocr-word-replay: ids are only meaningful against the list
 they were written for). A choice is carried into a new session only onto the item with the same id and the same AI value.
 """
-import os, re, sys, copy, json, uuid, shutil, hashlib, datetime, subprocess, tempfile, time
-from . import core
+import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
+from . import core, approvals, leftasis
+from lib import digestfit, headgroups, headlist, ruleheads, keeplines, tablereview, textpages, morenumbers
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -73,6 +75,14 @@ def not_cleared(R):
 class Refused(Exception):
     """A check failed: nothing was written."""
 
+class Damaged(Refused, ValueError):
+    """A session's record (reviews/sessions/NNN.json) can't be read: cut off, not JSON, or not a session. It is never read as missing, never written
+    over and its number is never given again; what depends on it is refused in these words (a ValueError too, so the app's pages show them)."""
+    def __init__(x, sids):
+        x.sids = sorted(sids, key=sid_n); n = [f'Session {int(i)}' for i in x.sids]
+        super().__init__(f'The record of {" and ".join([", ".join(n[:-1]), n[-1]] if len(n) > 1 else n)} of this book can\'t be read, so this can\'t be done now. '
+                         'Nothing was changed. Whoever looks after the app can check it.')
+
 # what to do when a run can no longer be reviewed (its audit is not today's): a new run of the book from its saved reply
 FALLBACK = ('this run cannot be reviewed again. A new run of the book on today\'s code can be (it is not a review of this '
             'result): python3 review_workorder.py <this run> --replay-to <new run folder> copies its _intake/ and saved reply, '
@@ -93,7 +103,7 @@ def ai_order(rec):
     if rec.get('workorder_ai') is not None: return rec['workorder_ai']
     rv = (rec.get('review') or {}).get('workorder')
     if rv and rv.get('changes'): return None              # changed in review, and the AI's version was not kept
-    wo = copy.deepcopy(rec.get('workorder') or {}); wo.pop('reviewed_by', None)
+    wo = copy.deepcopy(rec.get('workorder') or {}); wo.pop('reviewed_by', None); wo.pop('figure_review', None)
     return wo
 
 def input_of(R, rec, pdf=None):
@@ -129,10 +139,16 @@ def audit_env():
     return env
 
 def reaudit(inp, out):
-    r = subprocess.run([sys.executable, os.path.join(HERE, 'audit.py'), inp, out], cwd=HERE, env=audit_env(),
+    # AUDIT_AGAIN: the run exists already, so a protected original doesn't stop it (lib/support.py)
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'audit.py'), inp, out], cwd=HERE, env=dict(audit_env(), AUDIT_AGAIN='1'),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if r.returncode != 0 or not os.path.exists(os.path.join(out, 'digest.json')):
         raise Refused(f'the re-audit failed (exit {r.returncode}): ' + (r.stdout or '').strip()[-400:])
+
+def cut_like(out, rows):
+    """rows: how many the AI's request had no room for (lib/digestfit.py). The new audit's digest is cut the same way, so the two can be compared."""
+    if rows: digestfit.save(out, digestfit.split(digestfit.load(out, restore=False), rows)[0])
+def cut_of(p): return (load(os.path.join(p['audit'], 'digest.json')) or {}).get('cut_to_fit')
 
 def top_up(R, pdf=None, say=say_):
     """A run pinned before --pin kept fulltext.json: add it, only when today's audit reproduces the kept digest byte for
@@ -149,7 +165,7 @@ def top_up(R, pdf=None, say=say_):
     what = 'fulltext.json' if kept is None else 'the table layout'
     try:
         say(f'  already pinned, without {what}: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
-        reaudit(inp, tmp)
+        reaudit(inp, tmp); cut_like(tmp, cut_of(p))
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
             return f'already pinned; {what} not kept: today\'s audit does not reproduce the kept digest'
         if not os.path.exists(os.path.join(tmp, 'fulltext.json')): return 'already pinned; the audit wrote no fulltext.json'
@@ -181,7 +197,7 @@ def pin(R, pdf=None, say=say_):
     tmp = tempfile.mkdtemp(prefix='pin-')
     try:
         say(f'  re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
-        reaudit(inp, tmp)
+        reaudit(inp, tmp); cut_like(tmp, (rec.get('run') or {}).get('rows_left_out'))
         got = sha_file(os.path.join(tmp, 'digest.json'))[:16]
         if got != want:
             raise Refused(f'the audit changed since the AI decided: digest {got}, the record says {want} (audit code, veraPDF or '
@@ -209,20 +225,16 @@ def replay_to(R, D):
     if os.path.exists(D) and [f for f in os.listdir(D) if f != 'source']: raise Refused(f'{D} is not empty: give a new run folder')   # source/: its own PDF (R17)
     reply = D.rstrip(os.sep) + '.reply.txt'
     if os.path.exists(reply): raise Refused(f'{reply} exists already')
-    from lib import ocrwords, origin, replies
+    from lib import replay
     os.makedirs(D, exist_ok=True)
-    old_in = os.path.join(R, '_intake')
-    if os.path.exists(os.path.join(old_in, 'intake.json')):
-        os.makedirs(os.path.join(D, '_intake'))
-        for f in ('intake.json', 'intake.pdf'):
-            if os.path.exists(os.path.join(old_in, f)): shutil.copyfile(os.path.join(old_in, f), os.path.join(D, '_intake', f))
-    open(reply, 'w', encoding='utf-8').write(rec['raw_reply'])
-    run = rec.get('run') or {}
-    json.dump({**{k: run[k] for k in ('model', 'temperature') if k in run}, **ocrwords.carried(run), **origin.carried(rec),
-               **replies.write(rec, reply)},       # its figure requests' answers, beside it (issue #63)
-              open(reply + '.meta.json', 'w'))
+    try:
+        replay.export(rec, reply)
+        replay.copy_intake(os.path.join(R, '_intake'), os.path.join(D, '_intake'))
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        raise Refused(str(exc)) from exc
+    import shlex
     doc = rec.get('document') or {}
-    cmd = (f'INTAKE_REUSE=1 REPLY={reply} REVIEW=1 RUN_DIR={D} bash run_api.sh <the original PDF: {doc.get("file")}, '
+    cmd = (f'REPLAY_REQUIRED=1 INTAKE_REUSE=1 REPLY={shlex.quote(reply)} REVIEW=1 RUN_DIR={shlex.quote(D)} bash run_api.sh <the original PDF: {doc.get("file")}, '
            f'sha256 {str(doc.get("sha256"))[:16]}…> <name> {os.path.basename(D)}')
     return reply, cmd
 
@@ -230,11 +242,18 @@ def keep_audit(R, A, ai, inp=None, made_by='report'):
     """report.py's tidy: keep the digest, fulltext.json and the OCR word sheets in reviews/_audit (not the crops), and write
     the basis when there is none yet. inp: the pipeline input's path (run_api.sh passes it; else _intake/intake.pdf)."""
     p = P(R); os.makedirs(p['audit'], exist_ok=True)
-    for n in ('digest.json', 'fulltext.json', 'dryrun.json'):
+    for n in ('digest.json', 'fulltext.json', 'dryrun.json', headgroups.FILE):
         if os.path.exists(os.path.join(A, n)): shutil.copy2(os.path.join(A, n), os.path.join(p['audit'], n))
     if os.path.isdir(os.path.join(A, 'ocr_words')):
         shutil.rmtree(os.path.join(p['audit'], 'ocr_words'), ignore_errors=True)
         shutil.copytree(os.path.join(A, 'ocr_words'), os.path.join(p['audit'], 'ocr_words'))
+    for n in (tablereview.FILE, textpages.FILE):          # #227: what a person may approve, each with the very picture its approval covers (never redrawn: its hash is part of it)
+        d = load(os.path.join(A, n))
+        if d is None: continue
+        shutil.copy2(os.path.join(A, n), os.path.join(p['audit'], n))
+        for o in d.get('offers') or []:
+            f = os.path.join(A, o['crop'])
+            if os.path.isfile(f): os.makedirs(os.path.dirname(os.path.join(p['audit'], o['crop'])), exist_ok=True); shutil.copy2(f, os.path.join(p['audit'], o['crop']))
     b = basis(R)
     if b is None:
         digest = load(os.path.join(A, 'digest.json')) or {}
@@ -252,6 +271,11 @@ def first_basis(R, inp):
     ai = load(os.path.join(R, 'workorder.ai.json'))
     b = new_basis(R, os.path.abspath(inp), sha_file(inp), os.path.join(R, '_audit', 'digest.json'), ai, 'review')
     save(P(R)['basis'], b)
+    return b
+
+def order_reviewed(R, b, ai):
+    """The basis with the AI order the first review was done on: "Ask the AI again" changes it after the first stop wrote the basis (#227)."""
+    b = {**b, 'workorder_ai_sha256': sha_obj(ai), 'decided_by': ai.get('decided_by')}; save(P(R)['basis'], b)
     return b
 
 def own_source(R):
@@ -285,19 +309,105 @@ def check_basis(R, rec, pdf=None):
     ai = load(p['ai']) if os.path.exists(p['ai']) else ai_order(rec)
     if ai is None: raise Refused('the AI\'s work order cannot be recovered from the record')
     if b.get('workorder_ai_sha256') and sha_obj(ai) != b['workorder_ai_sha256']:
-        raise Refused('the AI\'s work order is not the one the basis recorded: nothing was changed')
+        ss = sessions(R); s = ss[0] if len(ss) == 1 else {}      # #227: a first review finished before order_reviewed() was there; the record's own copy vouches for the order
+        if rec.get('workorder_ai') != ai or s.get('id') != '001' or s.get('status') != 'applied' \
+           or (s.get('basis') or {}).get('workorder_ai_sha256') not in (b['workorder_ai_sha256'], sha_obj(ai)):
+            raise Refused('the AI\'s work order is not the one the basis recorded: nothing was changed')
+        s['basis']['workorder_ai_sha256'] = sha_obj(ai); save_session(R, s)
+        b = order_reviewed(R, b, ai)
     if not os.path.exists(p['ai']): save(p['ai'], ai)
     return b, inp, ai
 
 # ------------------------------------------------------------------ sessions
-def sessions(R):
-    d = P(R)['sessions']
-    if not os.path.isdir(d): return []
-    return [load(os.path.join(d, n)) for n in sorted(os.listdir(d)) if re.fullmatch(r'\d{3}\.json', n)]
+# the fields of a session's record whose shape every reader relies on; each may be absent (older records) or null, never another type
+SHAPES = {'from': str, 'status': str, 'version': dict, 'decisions': dict, 'start': dict, 'since_start': list, 'additions': list, 'start_additions': list,
+          'not_carried': list, 'ocr_corrections': list, 'review': dict, 'basis': dict, leftasis.KEY: dict}
+ENTRIES = ('decisions', 'start', 'since_start')                         # and their entries: a choice is an object
+STATUSES = ('open', 'finished', 'applied', 'abandoned')                 # every record has one (73a: a record reduced to its id is no record of a review)
+SID = re.compile(r'[0-9]{3}', re.ASCII)                                 # a session's number: three ASCII digits; 999 is the last (next_id)
 
-def session(R, sid): return load(os.path.join(P(R)['sessions'], f'{sid}.json'))
-def save_session(R, s): save(os.path.join(P(R)['sessions'], f'{s["id"]}.json'), s)
-def next_id(R): return f'{max([sid_n(s["id"]) for s in sessions(R)] + [0]) + 1:03d}'
+def _shaped(x):
+    """Whether a record's known fields have their types (60b section 2: a string for `version` failed a Finish after it had written files) and its
+    status is one a session has. Checked on 2026-12-20 against the 14 real session records in one sample book's runs (75b section 4) and the shapes
+    the code writes; older real records beyond those weren't read."""
+    if x.get('status') not in STATUSES: return False
+    for k, t in SHAPES.items():
+        if x.get(k) is not None and not isinstance(x[k], t): return False
+    for k in ENTRIES:
+        v = x.get(k)
+        if v and not all(isinstance(e, dict) for e in (v.values() if isinstance(v, dict) else v)): return False
+    return True
+
+def _read(p, sid):
+    """A session's record, or None when its file can't be read as one (cut off, not JSON, another id, a known field of another type, …)."""
+    try: x = load(p)
+    except (OSError, ValueError): return None
+    return x if isinstance(x, dict) and str(x.get('id')) == sid and _shaped(x) else None
+
+def read_all(R):
+    """(the sessions whose records can be read, oldest first, [the ids of those that can't]). Never raises: for the pages that show them."""
+    d = P(R)['sessions']
+    if not os.path.isdir(d): return [], []
+    good, bad = [], []
+    for n in sorted(os.listdir(d)):
+        if not (n.endswith('.json') and SID.fullmatch(n[:-5])): continue
+        x = _read(os.path.join(d, n), n[:3]); (good.append(x) if x else bad.append(n[:3]))
+    return good, bad
+
+def sessions(R):
+    """Every session, oldest first. Raises Damaged when one can't be read: what is done with the list would otherwise pass over it."""
+    good, bad = read_all(R)
+    if bad: raise Damaged(bad)
+    return good
+
+def session(R, sid):
+    """Session sid's record; None without one. Raises Damaged when its file can't be read."""
+    p = os.path.join(P(R)['sessions'], f'{sid}.json')
+    if not os.path.exists(p): return None
+    x = _read(p, str(sid))
+    if x is None: raise Damaged([str(sid)])
+    return x
+
+def save_session(R, s):
+    p = os.path.join(P(R)['sessions'], f'{s["id"]}.json')
+    if os.path.exists(p) and _read(p, str(s['id'])) is None: raise Damaged([str(s['id'])])      # a damaged record is kept as it is
+    save(p, s)
+
+def next_id(R):
+    """The next session's number, after every number anything still names: the records (one that can't be read keeps its number), their reviewed
+    orders, the kept versions and the current record's list of sessions. A session whose record was lost is never given its number again. Refused
+    after 999 (73a): the readers know three digits only, so a 1000th session would be a number nothing reads, and the next would reuse it."""
+    p = P(R); ns = [0]
+    for d, pat in ((p['sessions'], r'([0-9]{3,})(\.workorder)?\.json'), (p['versions'], r'([0-9]{3,})')):
+        if os.path.isdir(d): ns += [int(m.group(1)) for m in map(lambda n: re.fullmatch(pat, n, re.ASCII), os.listdir(d)) if m]
+    try: rv = (load(os.path.join(R, 'record.json')) or {}).get('review') or {}
+    except (OSError, ValueError): rv = {}
+    if isinstance(rv, dict):
+        ns += [int(x) for x in [rv.get('session'), (rv.get('pending') or {}).get('session') if isinstance(rv.get('pending'), dict) else None]
+               + [w.get('id') for w in rv.get('sessions') or [] if isinstance(w, dict)] if isinstance(x, str) and re.fullmatch(r'[0-9]{3,}', x, re.ASCII)]
+    if max(ns) >= 999: raise Refused(FULL)
+    return f'{max(ns) + 1:03d}'
+
+FULL = ('This book has 999 review sessions, the most one book can keep, so a new one can\'t be started. Nothing was changed. Whoever looks after '
+        'the app can check it.')
+LOST = ('The records of this book\'s earlier review sessions are missing, so a new review can\'t start: it would have no history to rest on. '
+        'Nothing was changed. Whoever looks after the app can restore them from a backup.')
+
+def never_had_sessions(R, rec):
+    """Whether nothing shows that this run ever had a review session (64b section 4a): no session record, reviewed order or kept version, no
+    session named in its record (current, listed or pending). Only then is a run without session records one reviewed before sessions were kept
+    (its recorded review becomes Session 1) or never reviewed. An empty folder alone proves nothing: records can be lost. One test for the
+    review step and the run page."""
+    p = P(R); rv = (rec or {}).get('review') or {}
+    if not isinstance(rv, dict) or rv.get('session') or rv.get('sessions') or rv.get('pending'): return False
+    for d in (p['sessions'], p['versions']):
+        if os.path.isdir(d) and any(not n.startswith('.') for n in os.listdir(d)): return False
+    return True
+
+def readable_all(R):
+    """Refused (Damaged) when any session's record can't be read: called first by every command that changes a review, before anything is written."""
+    bad = read_all(R)[1]
+    if bad: raise Damaged(bad)
 
 def current_id(rec):
     """Which session produced a record: review.session; a run reviewed before sessions were kept: 001; else 'ai'."""
@@ -310,23 +420,55 @@ def newer(R, rec=None):
     were kept is 001, an unreviewed one 'ai', 0): {'finished': the newest finished one, when no applied session is newer
     (what Apply applies, also a failed apply), 'open': the newest open one}, each a session or None. A finished session
     older than the current result, or replaced by a later applied one, is never in it. The one rule for the app's Apply
-    offer, the manual checks' refusal and the status's "Newer version" line."""
+    offer, the manual checks' refusal and the status's "Newer version" line. A newer session whose record can't be read could be either, so then
+    neither is named and 'damaged' is ({'id': the first such}): nothing older is offered in its place, and nothing ships. Never raises for one."""
     if rec is None: rec = load(os.path.join(R, 'record.json')) or {}
-    cur = sid_n(current_id(rec))
-    ss = [x for x in sessions(R) if x and sid_n(x.get('id')) > cur]
+    cur = sid_n(current_id(rec)); good, bad = read_all(R)
+    bad = [i for i in bad if sid_n(i) > cur]
+    if bad: return {'finished': None, 'open': None, 'damaged': {'id': bad[0]}}
+    ss = [x for x in good if sid_n(x.get('id')) > cur]
     done = [x for x in ss if x.get('status') in ('finished', 'applied')]
     op = [x for x in ss if x.get('status') == 'open']
     return {'finished': done[-1] if done and done[-1].get('status') == 'finished' else None, 'open': op[-1] if op else None}
 
-def decision_list(items, decisions):
-    """record.json review.decisions: one row per item, for review.html's per-decision status."""
+def reviewers(R, sids, what='reviewer'):
+    """{session id: its reviewer} of these sessions, '' for one that can't be read or has no name. what='finished': its date instead."""
+    out = {}
+    for i in {str(x) for x in sids if x}:
+        try: v = (session(R, i) or {}).get(what)
+        except Damaged: v = None
+        out[i] = v.strip() if isinstance(v, str) else ''
+    return out
+
+def pressed_in(d):
+    """The session in which a choice was made (#227): `by_in`, or the one that set it, as a note added later moves only `set_in`."""
+    return str((d or {}).get('by_in') or (d or {}).get('set_in') or '')
+
+def pressed_ids(decisions):
+    """The sessions the choices were set in or made in, for reviewers()."""
+    return {x for d in (decisions or {}).values() if isinstance(d, dict) for x in (d.get('set_in'), d.get('by_in')) if x}
+
+def add_names(R, data):
+    """#227: who made the choices a reopened review carries on, and when, in the page's session block, read anew whenever the page is served."""
+    s = data.get('session')
+    if not s: return
+    ids = set((s.get('set_in') or {}).values()) | pressed_ids(s.get('start'))
+    s['set_by'], s['set_on'] = reviewers(R, ids), reviewers(R, ids, 'finished')
+    s['quote_unseen'] = core.quotes_unseen(data.get('items') or [], s)
+
+def decision_list(items, decisions, by=None, now=None):
+    """record.json review.decisions: one row per item, for review.html's per-decision status. by: {session id: its reviewer}, for the
+    name of the person who kept the AI's own text (#227, `kept_by`), with the session it was kept in when that isn't this one (now, `kept_in`)."""
     out = []
     for it in items:
         d = decisions.get(it['id']) or {}
+        if (it.get('context') or {}).get('suggest') and not d.get('status'): continue      # #227 (291): a suggestion nobody decided
         st = core._status(it, d) if d.get('status') else 'accepted_unreviewed'
         lab = it['label'] if isinstance(it['label'], str) else json.dumps(it['label'], ensure_ascii=False)
+        own = it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai'); sid = pressed_in(d)
+        kept = {**({'kept_by': n} if (n := core.press_name(d) or (by or {}).get(sid)) else {}), **({'kept_in': sid} if sid and sid != str(now or sid) else {})} if own else {}
         out.append({'id': it['id'], 'kind': it['kind'], 'label': lab[:90] + ('…' if len(lab) > 90 else ''), 'page': it['page'],
-                    'page_label': it.get('page_label'), 'status': st, **({'set_in': d['set_in']} if d.get('set_in') else {}),
+                    'page_label': it.get('page_label'), 'status': st, **kept, **({'set_in': d['set_in']} if d.get('set_in') else {}),
                     **({'inferred': True} if d.get('inferred') else {}), **({'note': d['note']} if d.get('note') else {})})
     return out
 
@@ -403,6 +545,7 @@ def from_summary(ai, final, rv, digest):
     final = copy.deepcopy(final); final.pop('reviewed_by', None)
     decisions = {}
     for it in items:
+        if (it.get('context') or {}).get('suggest'): continue      # #227 (291): newer than such a review
         if it['key'] in core.SEEN_ONLY: decisions[it['id']] = {'status': 'seen'}; continue
         f = _find_final(ai, final, it['loc'])
         e = _walk(ai, it['loc'])
@@ -469,20 +612,41 @@ def carry(items, src):
         carried[k] = d
     return carried, missed
 
-KEPT = ('status', 'value', 'note', 'bulk')     # review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice
+def ticked_before(items, start, order):
+    """#227 (291r): {card id: places} of the choices of a session finished before the ticked places were kept with a choice: its reviewed order still
+    has them (`picked`; none ticked: decided 'untagged'). Without them the next session would tag every place."""
+    forms = ((order or {}).get('language_parts') or {}).get('forms') or []; by = {f.get('key') or f.get('form'): f for f in forms if isinstance(f, dict)}; out = {}
+    for it in items:
+        d = start.get(it['id']); f = by.get((it.get('context') or {}).get('form_key')) if it.get('kind') == core.LANG_KIND else None
+        if not d or not f or 'places' in d or d.get('status') not in ('approved', 'changed') or f.get('rule') == 'dictionary': continue
+        if isinstance(f.get('picked'), list): out[it['id']] = list(f['picked'])
+        elif (it.get('ai') or d['status'] == 'changed') and f.get('decided') == 'untagged': out[it['id']] = []
+    return out
+
+KEPT = ('status', 'value', 'places', 'note', 'bulk', 'kept', 'stay', 'by', 'by_in')    # #227 (291): `places`, the ones a person ticked for a word form
+                                                       # (dropped, the next session tagged every place again); review 33 F3: a group approval's button (`bulk`, #124) is kept with its choice; #227: `kept`, "Keep this text
+                                                       # as my choice"; `stay`: the figures left where they are read; `by` and `by_in`: who made the choice on such a card, in which session (a note never changes them)
+NAMED = lambda it: it.get('key') == 'alt' or it.get('id') == 'reading_order:figures'      # the cards whose choice names the person (page.html pressed)
+
+def signed(d, same, st, names, sid, reviewer):
+    """#227: a finished session's choice on a NAMED card with the name of who made it (`by`) and that session (`by_in`): as before while it is still
+    the earlier session's choice (same: st, a note added since or not), '' when that session's record can't be read; else the name at the press."""
+    if same: return {**d, 'by': core.press_name(st) or names.get(pressed_in(st)) or '', 'by_in': pressed_in(st)}
+    return {**d, 'by': core.press_name(d) or str(reviewer or '').strip(), 'by_in': sid}
 
 def page_decisions(ds):
-    """The page's own format: {status, value?, note?, bulk?} (set_in, ai and inferred stay in the session record)."""
+    """The page's own format: {status, value?, places?, note?, bulk?, kept?, stay?, by?, by_in?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
 def preloaded(start):
-    """A reopened session's preloaded choices as the page holds them, for its "Set in an Earlier Session" view (#58): the
+    """A reopened session's preloaded choices as the page holds them, for its "Set in a Previous Session" view (#58): the
     page lists a card while its choice is still this one (finish_session's test: the same status, value and note)."""
     return page_decisions({k: d for k, d in (start or {}).items() if d.get('set_in')})
 
 def ocr_info(R, rec):
     """The OCR verdict for the page's banner: the current one (one per run, the latest wins) and each session's snapshot."""
-    intake = load(os.path.join(R, '_intake', 'intake.json')) or rec.get('intake') or {}
+    from . import editedocr
+    intake = editedocr.intake_of(R, rec) or rec.get('intake') or {}
     from lib.glance import ocr_layer_flagged
     needed = bool((intake.get('ocr') or {}).get('pages_with_ocr_text')) or ocr_layer_flagged(intake)
     cur = (intake.get('review') or {}).get('ocr_text_approved')
@@ -493,7 +657,7 @@ def ocr_info(R, rec):
 def render_figures(inp, digest, out):
     """The figure crops the review page shows, re-rendered from the input PDF as audit.py makes them (crops are not kept)."""
     import pypdfium2 as pdfium
-    from lib import plpages
+    from lib import pdfium_fix, plpages  # noqa: F401
     want = {}
     for f in (digest.get('figures') or []) + (digest.get('page_figures') or []):
         img = f.get('image')
@@ -542,17 +706,55 @@ def discard_open(R, say=say_):
     for s in op: abandon(R, s, say)
     return [s['id'] for s in op]
 
+def history_blocked(R, rec):
+    """Why no review step can build on this run's review history now (81a): a session's record can't be read (Damaged's words), or every record is
+    lost while traces of sessions remain (LOST). None otherwise. Read only: the terminal asks it before it completes an interrupted promotion or pins
+    (a promotion waits, its marker kept, until the records are restored), and the app before it offers or queues a step."""
+    good, bad = read_all(R)
+    if bad: return str(Damaged(bad))
+    if not good and not never_had_sessions(R, rec): return LOST
+    return None
+
+SAVE_WAITING = ('Saving a new version of this book was interrupted, and it waits until the book\'s review records can be read again. Whoever looks '
+                'after the app can restore them; the save then finishes. Until then this version can\'t be marked as shipped.')
+
+def may_reopen(R, rec, src=None, discard_open=False):
+    """Whether a review can be opened from src now, read only, before anything is written or queued (64b section 4a, 75b section 4a): the one test
+    for open_session(), the app's "Review again" (webapp/runs.py start_review, before a pin or a job) and review_workorder.py --reopen (before its
+    pin). Raises Refused (Damaged: a record can't be read; LOST: every record is gone while traces of sessions remain; the current result's own
+    record missing or incomplete when no source is chosen; a chosen source that isn't a readable finished or applied session; past 999).
+    Returns whether the run never had sessions (never_had_sessions())."""
+    readable_all(R)
+    good, legacy = read_all(R)[0], never_had_sessions(R, rec)
+    if not good and not legacy: raise Refused(LOST)                # no review is made up in place of the lost ones, from any source
+    cur = current_id(rec)                                  # 60b: the current result's session lost or incomplete: no older one is taken for it unasked
+    if src is None and str(cur).isdigit() and (rec.get('review') or {}).get('sessions') and (session(R, cur) or {}).get('status') not in ('applied', 'finished'):
+        raise Refused(f'The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can\'t carry on from it. '
+                      'Nothing was changed. A review can still start from a previous session or from the beginning; whoever looks after the app can check it.')
+    if src is not None and src != 'ai':
+        want = f'{int(src):03d}' if str(src).isdigit() else str(src)
+        if not (legacy and want == '001') and not any(s['id'] == want and s.get('status') in ('finished', 'applied') for s in good):
+            raise Refused(f'no finished session {want} (see --sessions)')
+    if not (src is None and not discard_open and any(s.get('status') == 'open' for s in good)): next_id(R)   # a new session: its number exists
+    return legacy
+
+def forms_signed(additions, reviewer):
+    """An added word form with no name stored at its press keeps the name its own session's order gave it: the reviewer who finished (#227)."""
+    for a in additions:
+        if isinstance(a, dict) and a.get('kind') == 'language_form' and reviewer and not core.press_name(a): a['by'] = reviewer
+
+
 def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     """Open a review of a finished run: a new session preloaded from src ('ai', an earlier session id, or None: the latest
     finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
     block) and reviews/review_decisions.json for review/server.py. Returns the session record."""
-    not_cleared(R)
+    not_cleared(R); legacy = may_reopen(R, rec, src, discard_open)
     p = P(R)
     b, inp, ai = check_basis(R, rec, pdf)
     digest = load(os.path.join(p['audit'], 'digest.json'))
     readable(core.build_items, ai, digest); readable(core.addable, ai, digest)   # before anything is written
     ss = sessions(R)
-    if not ss and (rec.get('review') or {}).get('workorder'):
+    if not ss and legacy and (rec.get('review') or {}).get('workorder'):          # reviewed before sessions were kept: that review is Session 1
         s1 = readable(adopt_summary, R, rec, ai, digest); ss = [s1]
         say('  ' + summary_text(s1))
     op = [s for s in ss if s.get('status') == 'open']
@@ -570,13 +772,17 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
              'input_sha256': b['input']['sha256']}
         data = readable(core.prepare, p['dir'], inp)
         items = data['items']; s['items_sha256'] = sha_obj([[it['id'], it['ai']] for it in items])
-        start, additions, gaps_ack, missed = {}, [], {}, []
+        start, additions, gaps_ack, missed, left = {}, [], {}, [], {}
         dict_rule_draft = None
         if src != 'ai':
             sv = session(R, src)
             start, missed = carry(items, sv.get('decisions'))
+            for k, ps in ticked_before(items, start, load(os.path.join(p['sessions'], f'{src}.workorder.json'))).items(): start[k] = {**start[k], 'places': ps}
             additions = copy.deepcopy(sv.get('additions') or [])
+            forms_signed(additions, sv.get('reviewer'))
+            left = leftasis.draft(sv.get(leftasis.KEY) or {}, additions)       # with the name and the day of the person who chose; the page asks again about a changed item
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
+            s['approved_before'] = approvals.before(load(os.path.join(p['sessions'], f'{src}.workorder.json')))   # #227: an approval carried over keeps its own approver and date
             dict_rule_draft = copy.deepcopy(sv.get('dictionary_rule')) if isinstance(sv.get('dictionary_rule'), dict) else None
             if dict_rule_draft is None:                # M4: infer from prior session's reviewed work order if not on session record
                 prev_wo = load(os.path.join(p['sessions'], f'{src}.workorder.json')) or {}
@@ -591,16 +797,29 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
                     dict_rule_draft = {'confirmed': bool(pdr.get('confirmed')), 'declined': bool(pdr.get('declined')),
                                        'lang': pdr.get('lang'), 'overrides': ovs,
                                        **({'sample_shown': pdr['sample_shown']} if pdr.get('sample_shown') else {})}
-        s.update(start=start, start_additions=additions, carried=len(start), not_carried=missed, gaps_ack=gaps_ack)
+        s.update(start=start, start_additions=additions, carried=len(start), not_carried=missed, gaps_ack=gaps_ack, **({leftasis.KEY: left} if left else {}))
         save_session(R, s)
         save(p['draft'], {'reviewer': '', 'decisions': page_decisions(start), 'additions': additions,
-                          **({'dictionary_rule': dict_rule_draft} if dict_rule_draft else {}),
+                          **({'dictionary_rule': dict_rule_draft} if dict_rule_draft else {}), **({leftasis.KEY: left} if left else {}),
                           'saved_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
     data = load(p['items'])
     if data is None: data = readable(core.prepare, p['dir'], inp)
     render_figures(inp, digest, p['audit'])
     src_s = session(R, s['from']) if s['from'] not in ('ai', None) else None
     data['run'] = os.path.relpath(R, os.path.dirname(HERE))
+    for it in (x for k in approvals.KINDS for x in (data.get('addable') or {}).get(k) or []):
+        if it['id'] in (s.get('approved_before') or {}): it['earlier'] = s['approved_before'][it['id']]
+    order = load(os.path.join(p['sessions'], f'{s["from"]}.workorder.json')) if s['from'] not in ('ai', None) else None; was = order or (ruleheads.order_of(rec.get('apply')) if s['from'] not in ('ai', None) else None)       # #227: the headings that a rule added to the current result, read anew each time
+    offered = ruleheads.offers(rec.get('apply'), was); data.setdefault('addable', {})[ruleheads.KIND] = ruleheads.addable(offered, core._index(digest)[0]); data['add_kinds'] = core.ADD_KINDS
+    ai = core.load(p['ai']) or {}; trial = (data.get('reading_order') or {}).get('dryrun') or {}      # #227: the lines that hiding rules name, in the AI's own order and in the current result, and all that they hide in the AI's own
+    data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd'), keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai, trial.get('hidden_lines')), core._index(digest)[0], ai)
+    data['addable'][morenumbers.KIND] = morenumbers.addable(((data.get('reading_order') or {}).get('dryrun') or {}).get('page_numbers'), ai, core._index(digest)[0])      # #227: always for the AI's own rules, which the cards show
+    lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
+    if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj')), *headgroups.retypes(was), *(x['obj'] for x in (core.group_lines(p['dir']) or {}).get('lines') or [])})})
+    elif os.path.exists(lp): os.remove(lp)
+    data['heading_levels'] = bool(lv)
+    data['addable'][headgroups.KIND] = headgroups.addable(core.group_lines(p['dir']), was=was, **core.group_basis(ai, digest, rec, was))     # and the lines that look alike, with their levels as they are now
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only
                        'from_text': (from_label('ai', no_model(R)) if s['from'] == 'ai' else
@@ -616,26 +835,30 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
 def finish_session(R, s, rec):
     """After the page's Finish: the session record gets every choice (with the session that set it), what changed since
     its start, the review and the OCR verdict; the reviewed order is kept as NNN.workorder.json."""
+    session(R, s['id'])                                   # its record damaged meanwhile: refused before anything is moved
     p = P(R)
     v = load(os.path.join(p['dir'], 'review.json'))
     draft = load(p['draft']) or {}; items = (load(p['items']) or {}).get('items') or []
     start = s.get('start') or {}; got = draft.get('decisions') or {}
-    dec, since = {}, []
+    dec, since, names = {}, [], reviewers(R, pressed_ids(start))
     for it in items:
         d, st = got.get(it['id']) or {}, start.get(it['id'])
         if not d.get('status'):
             if st: since.append({'id': it['id'], 'was': page_decisions({0: st})[0], 'now': None})
             continue
-        same = st is not None and all(st.get(x) == d.get(x) for x in ('status', 'value', 'note'))
+        same = st is not None and core.same_choice(st, d)
         dec[it['id']] = {**{x: d[x] for x in KEPT if x in d}, 'ai': it['ai'],
                          'set_in': st['set_in'] if same and st.get('set_in') else s['id'], **({'inferred': True} if same and st.get('inferred') else {})}
+        if NAMED(it): dec[it['id']] = signed(dec[it['id']], st is not None and core.same_choice(st, d, note=False), st, names, s['id'], v.get('reviewer'))
         if not same: since.append({'id': it['id'], 'was': page_decisions({0: st})[0] if st else None, 'now': page_decisions({0: d})[0]})
     adds = draft.get('additions') or []
     if norm(adds) != norm(s.get('start_additions') or []): since.append({'id': 'additions', 'was': len(s.get('start_additions') or []), 'now': len(adds)})
+    left, was = leftasis.again(v.get(leftasis.KEY)), s.pop(leftasis.KEY, None) or {}
+    if left != was: since.append({'id': leftasis.KEY, 'was': len(was), 'now': len(left)})
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     for k in ('name', 'notes'): s.pop(k, None)
     s.update(name_notes(draft, s['id']))
-    s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds,
+    s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds, **({leftasis.KEY: left} if left else {}),
              **({'dictionary_rule': draft['dictionary_rule']} if isinstance(draft.get('dictionary_rule'), dict) else {}),
              since_start=since, carried=sum(1 for d in dec.values() if d['set_in'] != s['id']),
              ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None,
@@ -665,6 +888,8 @@ def first_session(R, A, PDF):
     if basis(R) is None:
         inp = data.get('pdf') if data.get('pdf') and os.path.isfile(data['pdf']) else None
         if inp: first_basis(R, inp)
+    ai, b = load(os.path.join(R, 'workorder.ai.json')), basis(R)
+    if ai is not None and b and b.get('workorder_ai_sha256') != sha_obj(ai): order_reviewed(R, b, ai)      # #227
     again = [x for x in sessions(R) if (x.get('review') or {}).get('recorded') == v.get('recorded')]   # report.py run again
     sid = again[0]['id'] if again else next_id(R)
     s = {'id': sid, 'from': 'ai', 'started': (basis(R) or {}).get('made')}
@@ -672,10 +897,11 @@ def first_session(R, A, PDF):
     by = {it['id']: it for it in items}
     dec = {k: {**{x: d[x] for x in KEPT if x in d}, 'ai': by[k]['ai'], 'set_in': sid}
            for k, d in got.items() if (d or {}).get('status') and k in by}
+    dec = {k: signed(d, False, None, {}, sid, v.get('reviewer')) if by[k].get('key') == 'alt' else d for k, d in dec.items()}
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     s.update(name_notes(draft, sid))
     s.update(status='applied', finished=v.get('recorded'), applied=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v,
-             decisions=dec, additions=draft.get('additions') or [], carried=0, since_start=[],
+             decisions=dec, additions=draft.get('additions') or [], **({leftasis.KEY: leftasis.again(v[leftasis.KEY])} if v.get(leftasis.KEY) else {}), carried=0, since_start=[],
              ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None, **ocr_corrections_at(intake),
              version={'id': sid, 'pdf_sha256': sha_file(os.path.join(R, PDF)) if os.path.exists(os.path.join(R, PDF)) else None},
              basis={k: (basis(R) or {}).get(k) for k in ('run_id', 'digest_sha256', 'workorder_ai_sha256')})
@@ -685,7 +911,7 @@ def first_session(R, A, PDF):
         s['workorder_sha256'] = sha_obj(load(os.path.join(R, 'workorder.json')))
     s.pop('start', None)
     save_session(R, s)
-    return {'session': sid, 'sessions': [summary_row(x) for x in sessions(R)], 'decisions': decision_list(items, dec) if items else None,
+    return {'session': sid, 'sessions': [summary_row(x) for x in sessions(R)], 'decisions': decision_list(items, dec, {sid: s.get('reviewer')}, sid) if items else None,
             'run_id': (basis(R) or {}).get('run_id'), 'run': os.path.relpath(R, HERE)}
 
 def keep_first(R, A):
@@ -695,7 +921,7 @@ def keep_first(R, A):
         os.makedirs(p['dir'], exist_ok=True); shutil.copy2(os.path.join(R, 'workorder.ai.json'), p['ai'])
 
 # ------------------------------------------------------------------ the lock
-REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')     # the processes that take reviews/.lock
+REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')     # the processes that serve a review page
 
 def command_of(pid):
     """The command line of a live process, '' when it has ended, None when it cannot be told (no ps)."""
@@ -708,31 +934,86 @@ def command_of(pid):
     return r.stdout.strip() if r.returncode == 0 else ''
 
 def review_process(pid):
-    """A lock's holder is alive and a pipeline review process (its command line names a review script), so a pid the
-    system has reused for something else never blocks a run. When the command line cannot be read, alive counts."""
+    """A process is alive and a pipeline review process (its command line names a review script), so a pid the system has
+    reused for something else is never signalled, nor blocks a run (an older lock). When the command line cannot be read,
+    alive counts."""
     cmd = command_of(pid)
     return cmd is None or any(s in cmd for s in REVIEW_SCRIPTS)
 
 class Lock:
-    """reviews/.lock: one review (open, or being applied) per run. A lock left by a process that has ended, or whose pid
-    now belongs to something other than a review process, is taken over."""
+    """reviews/.lock: one review (open, or being applied) per run. The file is held with flock, as lib/runlock.py's, so the
+    system frees it when its holder ends, however it ends, and only one start can hold it. Its text says who holds it
+    ({pid, since, what, held: 'flock'}), for the messages; an empty text or one left behind means nothing. It refuses, never
+    waits (a page that only looks holds the file for an instant: holder()). A text without `held` was written before
+    2026-12-24, by a process that may still be open: it counts while that process lives and is a review process."""
     def __init__(self, R, what):
-        self.path = P(R)['lock']; os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        for _ in range(2):
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                with os.fdopen(fd, 'w') as f: json.dump({'pid': os.getpid(), 'since': now(), 'what': what}, f)
-                return
-            except FileExistsError:
-                old = load(self.path) or {}
-                if old.get('pid') is not None and review_process(old.get('pid')): raise Refused(f'another review of this run is running (process {old.get("pid")}, {old.get("what")}, since {old.get("since")})')
-                os.remove(self.path)
+        self.path = P(R)['lock']; self.made = not os.path.isdir(os.path.dirname(self.path))
+        for _ in range(20):
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            try: fd = os.open(self.path, os.O_CREAT | os.O_RDWR)
+            except FileNotFoundError: continue                    # the folder was taken away between the two lines
+            ok = False
+            try: ok = take_fd(R, fd, what)
+            finally:
+                if not ok: os.close(fd)
+            if ok: self.fd = fd; HELD[fd] = (os.path.realpath(self.path), threading.get_ident()); return
         raise Refused('could not take the review lock')
     def release(self):
-        try: os.remove(self.path)
+        if self.fd is None: return
+        fd, self.fd = self.fd, None
+        try: os.remove(self.path)                                 # while it is still held: no other start can have it
         except FileNotFoundError: pass
+        HELD.pop(fd, None); fcntl.flock(fd, fcntl.LOCK_UN); os.close(fd)
+        if self.made:                                             # a run that had no reviews/: none is left behind
+            try: os.rmdir(os.path.dirname(self.path))
+            except OSError: pass
     def __enter__(self): return self
     def __exit__(self, *a): self.release()
+
+HELD = {}                                                         # this process's open review locks: {fd: (path, thread)}
+
+def take_fd(R, fd, what, pid=None):
+    """Take the review lock on its already open file (run_api.sh opens it itself, so the script holds it until it ends).
+    True; False when the file was removed meanwhile (open it again); raises Refused while someone else holds it."""
+    path = P(R)['lock']; end = time.monotonic() + 0.5
+    while True:
+        try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+        except BlockingIOError:
+            if time.monotonic() >= end: raise Refused(taken(_read_lock(path)))
+            time.sleep(0.05)
+    try: same = os.path.samestat(os.fstat(fd), os.stat(path))
+    except FileNotFoundError: same = False
+    if not same: return False
+    old = _read_lock(path)
+    if 'held' not in old and old.get('pid') is not None and review_process(old['pid']):
+        fcntl.flock(fd, fcntl.LOCK_UN); raise Refused(taken(old))
+    os.ftruncate(fd, 0); os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, json.dumps({'pid': pid or os.getpid(), 'since': now(), 'what': what, 'held': 'flock'}).encode())
+    return True
+
+def _read_lock(path):
+    try: d = json.load(open(path, encoding='utf-8'))
+    except (OSError, ValueError): return {}
+    return d if isinstance(d, dict) else {}
+
+def taken(d):
+    who = f' (process {d.get("pid")}, {d.get("what")}, since {d.get("since")})' if d.get('pid') is not None else ''
+    return f'another review of this run is running{who}'
+
+def holder(R):
+    """Who holds the run's review lock now, {pid, what, since}, or None: free, left behind, or held by this very thread
+    (which asks while it holds it: review/clear.py's gate). Takes nothing."""
+    path = P(R)['lock']
+    try: fd = os.open(path, os.O_RDONLY)
+    except OSError: return None
+    try:
+        if (os.path.realpath(path), threading.get_ident()) in HELD.values(): return None
+        try: fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB); free = True
+        except BlockingIOError: free = False
+        d = _read_lock(path)
+    finally: os.close(fd)
+    if free and ('held' in d or d.get('pid') is None or not review_process(d['pid'])): return None
+    return {'pid': d.get('pid'), 'what': d.get('what'), 'since': d.get('since')}
 
 # ------------------------------------------------------------------ re-apply and promotion
 def fulltext_for(R, inp, say=say_):
@@ -743,7 +1024,7 @@ def fulltext_for(R, inp, say=say_):
     tmp = tempfile.mkdtemp(prefix='fulltext-')
     try:
         say('  fulltext.json not kept with this run: re-auditing the input for it (no model)…')
-        try: reaudit(inp, tmp)
+        try: reaudit(inp, tmp); cut_like(tmp, cut_of(p))
         except Refused as e: say(f'  note: {e}'); return False
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
             say('  note: today\'s audit differs from the kept one: review.md quotes the digest\'s shortened texts'); return False
@@ -752,15 +1033,30 @@ def fulltext_for(R, inp, say=say_):
 
 def _run(args, say, what, quiet=False, env=None):
     t = time.time(); say(f'▶ {what}')
-    r = subprocess.run([sys.executable] + args, cwd=HERE, env={**audit_env(), **(env or {})}, stdout=subprocess.DEVNULL if quiet else None)
+    r = subprocess.run([sys.executable] + args, cwd=HERE, env={**audit_env(), **(env or {})}, stdout=subprocess.DEVNULL if quiet else None,
+                       pass_fds=tuple(HELD))             # the step holds the review lock too: a start after this process died waits for it
     d = time.time() - t
     if r.returncode != 0: raise Refused(f'{what} failed (exit {r.returncode}): the current result is unchanged; the session stays finished (run --apply again)')
     say(f'  ✓ {what}: {d:.1f}s'); return round(d, 1)
 
+def original_again(rec, inp, W, t, say=say_):
+    """#227: the run's veraPDF result on its input was made with another set of rules than today's, so a fault that only
+    today's rules find would read as made by the run. veraPDF then checks the input again; report.py saves the new result
+    with the version, so this happens once per book. Returns its path in W, or None: up to date, never made, or veraPDF
+    can't check the input now (report.py then compares nothing and says so)."""
+    import vera
+    if not vera.outdated(((rec or {}).get('verapdf') or {}).get('before')): return None
+    path = os.path.join(W, 'verapdf_before.json')
+    try: t['4/5 veraPDF on the original again (its set of rules has changed)'] = _run(['vera.py', inp, path], say, 'veraPDF on the original again (its set of rules has changed)', quiet=True)
+    except Refused as e: say(f'  veraPDF could not check the original again: {e}'); return None
+    new = load(path)
+    if vera.verarules.ran(new): return path
+    say(f'  veraPDF could not check the original again: {(new or {}).get("not_run") or "no result"}'); return None
+
 def reapply(R, s, pdf=None, say=say_):
     """Apply session s's reviewed order to the run's input (no AI call), verify, report, and make it the current version.
     The current version is moved to reviews/versions/<its id>/ only after all three succeed."""
-    not_cleared(R)
+    not_cleared(R); readable_all(R)
     R = os.path.abspath(R); p = P(R)
     rec = load(os.path.join(R, 'record.json'))
     b, inp, ai = check_basis(R, rec, pdf)
@@ -780,30 +1076,29 @@ def reapply(R, s, pdf=None, say=say_):
     t = {k: v for k, v in ((rec or {}).get('timing_seconds') or {}).items() if not k.startswith('4/5')}
     from . import ocr as O                         # #119 4b: CJK drafts approved on the OCR approval are attached by apply.py
     ij = os.path.join(R, '_intake', 'intake.json'); intake = load(ij)
-    checked = O.cjk_checked(intake)
+    checked = O.cjk_checked(R, intake)             # #227: by page and exact wording
     fixes = {'APPLY_OCR_CORRECTIONS': ij if O.corrections(intake) else ''}   # #210: a person's corrections of the OCR text, as spoken text
     from lib import inputrole                      # #223 (review 02 H2): what the input is, from sha256 (none: the role is left out)
     role = inputrole.of_run(R, inp)
     t['4/5 apply (no model)'] = _run(['apply.py', inp, os.path.join(W, 'workorder.json'), os.path.join(W, out)] + ([f'--role={role}'] if role else []), say, 'apply (no model)',
-                                     env={'APPLY_CJK_CHECKED': ','.join(map(str, checked)), **fixes})
+                                     env={'APPLY_CJK_CHECKED': ','.join(checked), **fixes})
     t['4/5 verify (no model)'] = _run(['verify.py', inp, os.path.join(W, out)] + ([f'--role={role}'] if role else []), say,
                                       'verify (no model)', quiet=True)
+    vb = original_again(rec, inp, W, t, say)
     save(os.path.join(W, 'timing.json'), t)
     dg = load(os.path.join(p['audit'], 'digest.json'))
     ro = readable(core.reading_order_for, p['audit'], dg, ai)
     items = readable(core.build_items, ai, dg, ro['entries'], ro)     # the same cards the page showed, reading-order checks too
     s2 = dict(s, status='applied')
     info = {'session': s['id'], 'sessions': [summary_row(x if x['id'] != s['id'] else s2) for x in sessions(R)],
-            'decisions': decision_list(items, s.get('decisions') or {}), 'run_id': b['run_id'], 'run': os.path.relpath(R, HERE)}
+            'decisions': decision_list(items, s.get('decisions') or {}, reviewers(R, pressed_ids(s.get('decisions'))), s['id']), 'run_id': b['run_id'], 'run': os.path.relpath(R, HERE)}
     save(os.path.join(W, 'review_session.json'), info)
     _run(['report.py', W, p['audit'], '--keep', f'--pdf={out}', f'--from-record={os.path.join(R, "record.json")}',
-          f'--intake={os.path.join(R, "_intake")}'], say, 'report')
+          f'--intake={os.path.join(R, "_intake")}'] + ([f'--vera-before={vb}'] if vb else []), say, 'report')
     for n in os.listdir(W):                              # a version is its outputs only
         if n not in OUT_FILES and n != out: (shutil.rmtree if os.path.isdir(os.path.join(W, n)) else os.remove)(os.path.join(W, n))
     promote(R, s['id'], out, say)
     s = session(R, s['id'])
-    s.update(status='applied', applied=now(), version={'id': s['id'], 'pdf_sha256': sha_file(os.path.join(R, out))})
-    save_session(R, s)
     rebuild_batch(R, say)
     return s
 
@@ -813,10 +1108,13 @@ def promote(R, sid, out, say=say_):
     Stages: save old, move new, remirror (release/ read again and the glance, the Overview, review.html and record.json's
     mirror rewritten: report.py read release/ minutes earlier), all under the record lock (lib/runlock.py); then banner
     (the replaced version's own review.html, which no other writer touches), after the lock is released."""
+    import contextlib
     from lib import runlock
+    from . import ocr as O, ocrcover
     p = P(R)
+    verdict = O.verdict_lock(R) if os.path.exists(os.path.join(R, '_intake', 'intake.json')) else contextlib.nullcontext()    # before the record lock, as every verdict writer
     try:
-        with runlock.record_lock(R, runlock.COMMAND_WAIT):
+        with verdict, runlock.record_lock(R, runlock.COMMAND_WAIT):
             m = load(p['promoting'])
             if m is None:
                 old = load(os.path.join(R, 'record.json'))
@@ -836,7 +1134,10 @@ def promote(R, sid, out, say=say_):
                 m['stage'] = 'remirror'; save(p['promoting'], m)
             if m['stage'] == 'remirror':
                 from .manual import write_run
-                write_run(R, load(os.path.join(R, 'record.json')), say)
+                rec = load(os.path.join(R, 'record.json'))
+                if isinstance(rec.get('intake'), dict):      # #227: an approval ended by the new text, or bound to it; a verdict recorded meanwhile is looked at against this PDF
+                    ocrcover.put(R, rec['intake'], lambda it: ocrcover.settle(it, rec.get('workorder') or {}, os.path.join(R, m['out']), R, session=sid, log=rec.get('apply') or {}), say)
+                write_run(R, rec, say)
                 m['stage'] = 'banner'; save(p['promoting'], m)
     except runlock.Busy as e: raise Refused(str(e))
     V = os.path.join(p['versions'], m['from'])
@@ -844,8 +1145,17 @@ def promote(R, sid, out, say=say_):
         try: replaced_banner(V, m['from'], m['to'], R)
         except Exception as e: say(f'  note: the replaced version\'s review.html was not rebuilt ({type(e).__name__}: {e})')
         shutil.rmtree(p['work'], ignore_errors=True)
+        mark_applied(R, m['to'], m['out'])                    # before the marker goes: a save finished later marks it too, so it is never applied twice
         os.remove(p['promoting'])
     say(f'  current result: {label(m["to"])}; {label(m["from"])} kept in reviews/versions/{m["from"]}/')
+
+def mark_applied(R, sid, out):
+    """The session whose result is now the current one, marked so (no session: nothing)."""
+    s = session(R, sid)
+    if not s or s.get('status') != 'finished': return
+    pdf = os.path.join(R, out)
+    s.update(status='applied', applied=now(), version={'id': sid, 'pdf_sha256': sha_file(pdf) if os.path.exists(pdf) else None})
+    save_session(R, s)
 
 def replaced_banner(V, old, new, R):
     import report_html as H

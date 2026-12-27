@@ -2,7 +2,13 @@
    review/palette.css's, on every page the app serves (a stored report gets it after its own: server.py RUN_HEAD). Text on
    panel and the accent meet 4.5:1, the outlines of controls 3:1, in both themes; status is always said in words too. */
 :root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); }
-@media (prefers-color-scheme: dark) { :root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230d0d11' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); } }
+/* a run's status: its pill, its filter tab's top edge and its line in the side list. White on each meets 4.5:1 (dark text on the
+   dark theme's Queued), and each meets 3:1 beside a card */
+:root { --st-review: #1f5fae; --st-queued: #3d4b66; --on-queued: #ffffff; --st-processing: #007a8a; --st-failed: #d83a42; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --st-review: #2567ba; --st-queued: #aebfd9; --on-queued: #0d0d11; } }
+@media screen { :root[data-theme="dark"] { --st-review: #2567ba; --st-queued: #aebfd9; --on-queued: #0d0d11; } }
+/* the room between the page's top and its first card, and between one card and the next */
+:root { --gap: 20px; } @media (max-width: 640px) { :root { --gap: 12px; } }
 .pp-page { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pp-page main { padding: 0 16px 24px; max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
 .pp-page header { padding: 4px 16px 0; max-width: 1200px; margin: 0 auto; box-sizing: border-box; } .pp-page h1 { font-size: 19px; }
@@ -13,30 +19,29 @@
 /* the panel and the earlier-result bar line up with the report's main column: 1200 px at most,
    centred, with the report's own 16 px (10 px on a narrow screen) side padding */
 #pdfrem-panel, #pdfrem-version { max-width: 1200px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
-#pdfrem-panel ~ main { padding-top: 0; }   /* the panel's own 12px margin is the gap to "Ready to Ship?", as from the card to the strip;
+#pdfrem-panel ~ main { padding-top: 0; }   /* the panel's own margin is the gap to "Ready to Ship?", as from the card to the strip;
    ~, not +: the panel's call (<script>Pdfrem.panel()</script>, round 15) sits between them (review 16 M1) */
-.pp { margin: 12px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); color: var(--ink);
+.pp { margin: var(--gap) 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); color: var(--ink);
       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box; }
 .pp h2 { font-size: 18px; margin: 0 0 6px; } .pp h3 { font-size: 16px; margin: 10px 0 4px; } .pp h4 { font-size: 15px; margin: 0 0 4px; }
-/* a card's title on a darker bar as wide as the card (the negative margins are .pp's own padding, here and under 600px) */
-.pp-page main .pp > h2 { margin: -12px -16px 6px; padding: 6px 16px 5px; background: var(--sunk); border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; font-weight: 700; }
+/* a card's title over a line as wide as the card, on a darker bar in the dark theme (the negative margins are .pp's own padding, here and under 600px) */
+.pp-page main .pp > h2 { margin: -12px -16px 6px; padding: 6px 16px 5px; background: var(--head); border-bottom: 1px solid var(--head-rule); border-radius: 7px 7px 0 0; font-weight: 700; }
 .pp-bar { border-left: 6px solid var(--change); } .pp-bar p { margin: 2px 0; }
-#pp-vreview { margin-left: 12px; }                              /* apart from "Back to the Current Result" */
-@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }   /* it and "Review Again …" 3 px right of "You're viewing …"
+#pp-vreview { margin-left: 12px; }                              /* apart from "Back to the current result" */
+@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }   /* it and "Review again …" 3 px right of "You're viewing …"
    (Patrick, 2026-11-11); not on a narrow screen, where each button has its own full-width line */
-#pp-vhome { margin-left: 12px; }    /* "Home Page" after them, as far apart as they are */
+#pp-vhome { margin-left: 12px; }    /* "Home page" after them, as far apart as they are */
 @media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }   /* Patrick, 2026-11-11: both gaps 3 px less and equal:
-   a space and 9 px each (panel.js puts a space before "Home Page" too), so they match in any font; the sentence that
-   replaces "Review Again …" while a job runs too (review 20 L1) */
-/* Patrick, 2026-11-11: on a previous result's dashboard "Home Page" is in the page's own bar, and nothing takes the app
+   a space and 9 px each (panel.js puts a space before "Home page" too), so they match in any font; the sentence that
+   replaces "Review again …" while a job runs too (review 20 L1) */
+/* Patrick, 2026-11-11: on a previous result's dashboard "Home page" is in the page's own bar, and nothing takes the app
    bar's place above the title (review 18 R1) */
 /* review.md's page: the house above the way back to the run, as on the evaluation page; beside them the title, then its links */
-.pp-page header.md-hd { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-content: start; padding-top: 14px; }
+.pp-page header.md-hd { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 12px; align-content: start; padding-top: var(--gap); }
 .md-hd .pp-appbar { grid-row: 1 / span 2; flex-direction: column; gap: 5px; margin: 0; padding: 0; }
 .pp-page header.md-hd h1 { margin: 2px 0 0; overflow-wrap: anywhere; } .md-hd p { margin: 6px 0 0; }
 #pdfrem-version ~ main { padding-top: 0; }                      /* a previous result: from its bar to "Ready to Ship?" as from
-   "Ready to Ship?" to the cards below it (Patrick, 2026-11-11): the bar's own margin only, 14 px as review.html's .cards */
-#pdfrem-version > nav.pp { margin-bottom: 14px; }
+   "Ready to Ship?" to the cards below it (Patrick, 2026-11-11): the bar's own margin only */
 body:has(#pdfrem-version) .replaced { display: none; }          /* the app's bar replaces the file's own "replaced by" note */
 body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none; }   /* #146: the run page's panel lists the
    edited copies and the run a copy came from, with Open and Start; review.html keeps its own notes (#98) for a reader offline */
@@ -50,6 +55,10 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp p { margin: 4px 0; } .pp ul, .pp ol { margin: 4px 0; padding-left: 22px; }
 .pp a { color: var(--accent); }
 .pp .pp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.pp .pp-reread { border: 1px solid var(--line); border-radius: var(--r); padding: 4px 12px 8px; margin: 8px 0; min-width: 0; }   /* #227: the pages read again */
+.pp .pp-reread legend { font-weight: 600; padding: 0 4px; }
+.pp .pp-reread input[type=text] { font: inherit; font-size: 14px; padding: 5px 8px; min-height: 32px; width: min(24em, 100%); border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); }
+.pp .pp-reread:disabled { opacity: .6; }
 .pp button, .pp a.pp-btn { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r);
       background: none; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
 .pp button.pp-primary, .pp a.pp-btn.pp-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
@@ -81,7 +90,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp details { margin: 6px 0; } .pp summary { cursor: pointer; font-size: 15px; color: var(--ink); }   /* the body text size and colour */
 .pp .pp-tw { overflow-x: auto; max-width: 100%; } .pp .pp-tw:focus-visible { outline: 3px solid var(--accent); }
 .pp table { border-collapse: collapse; font-size: 14px; margin: 4px 0; } .pp caption { text-align: left; font-weight: 600; padding: 4px 0; }
-.pp th, .pp td { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; } .pp th { background: var(--bg); } .pp thead th { background: var(--sunk); }
+.pp th, .pp td { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; } .pp th { background: var(--bg); } .pp thead th { background: var(--thead); }
 .pp td button { white-space: nowrap; width: auto; } .pp td:last-child { white-space: nowrap; }
 /* a session's own name, under its number: one line up to about 40 characters; a longer one wraps at spaces in a 26em
    column, and only a single word too long for it breaks (never cut short with "…"); the same rule as review.html's */
@@ -93,12 +102,12 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
            max-width: 100vw; max-height: 100vh; resize: both; overflow: hidden; z-index: 50; border: 1px solid var(--muted); border-radius: 6px;
            background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pp-ndlg[open] { display: flex; flex-direction: column; } .pp-ndlg::backdrop { background: rgb(0 0 0 / .6); }
-.pp-nbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: var(--sunk); border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.pp-nbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; background: var(--head); border-bottom: 1px solid var(--head-rule); cursor: move; user-select: none; touch-action: none; }
 .pp-nbar h2 { flex: 1; font-size: 15px; margin: 0; overflow-wrap: anywhere; }
 .pp-ndlg button { font: inherit; min-width: 28px; min-height: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
 .pp-nbody { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pp-ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-/* 11: a part's full results (the evaluation box's "View Full Results"): the report's table, in the same box */
+/* 11: a part's full results (the evaluation box's "View full results"): the report's table, in the same box */
 .pp-nbody.html { white-space: normal; } .pp-nbody.html p { margin: 0 0 8px; } .pp-nbody.html .pre { white-space: pre-wrap; }
 .pp-nbody.html table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pp-nbody.html th, .pp-nbody.html td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid var(--line); }
@@ -108,16 +117,16 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-dlg { border: 1px solid var(--edge); border-radius: var(--r); background: var(--panel); color: var(--ink); max-width: min(560px, calc(100vw - 32px)); padding: 16px;
           font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: scrolls inside at 200% */
 .pp-dlg h2 { font-size: 18px; margin: 0 0 8px; }
-.pp-dlg > h2, .pp-dlg > form > h2:first-child { margin: -16px -16px 8px; padding: 8px 16px 7px; background: var(--sunk); border-bottom: 1px solid var(--line); font-weight: 700; }   /* the card's title bar */
+.pp-dlg > h2, .pp-dlg > form > h2:first-child { margin: -16px -16px 8px; padding: 8px 16px 7px; background: var(--head); border-bottom: 1px solid var(--head-rule); font-weight: 700; }   /* the card's title bar */
 .pp-dlg button { font: inherit; padding: 6px 12px; border: 1px solid var(--edge); border-radius: var(--r); background: none; color: var(--ink); cursor: pointer; margin-right: 8px; }
 .pp-dlg button.pp-primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 600; }
 .pp-dlg::backdrop { background: rgb(0 0 0 / .6); }
 .pp-dlg button:disabled { opacity: .55; cursor: not-allowed; }
 #pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }   /* #203: the run page's dialogs (Bring Back, Clean Up Space, Clear, Mark as Shipped): fields as wide as the dialog */
-.pp-prune { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 6px; }   /* "Clean Up Space": one checkbox per version */
+.pp-prune { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 6px; }   /* "Clean up space": one checkbox per version */
 .pp-prune legend { font-weight: 600; padding: 0 4px; } .pp-prune label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 @media (max-width: 640px) { #pdfrem-panel, #pdfrem-version, .pp-page main, .pp-page header { padding-left: 10px; padding-right: 10px; } }
-@media (max-width: 600px) { .pp { margin: 8px 0; padding: 10px; } .pp-page main .pp > h2 { margin: -10px -10px 6px; padding-left: 10px; padding-right: 10px; } .pp button, .pp a.pp-btn { width: 100%; text-align: left; } }
+@media (max-width: 600px) { .pp { padding: 10px; } .pp-page main .pp > h2 { margin: -10px -10px 6px; padding-left: 10px; padding-right: 10px; } .pp button, .pp a.pp-btn { width: 100%; text-align: left; } }
 
 /* the evaluation strip, after "Ready to Ship?" (#38) */
 #pdfrem-checks { max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
@@ -150,19 +159,22 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-appbar { max-width: 1200px; margin: 0 auto; padding: 6px 16px 0; box-sizing: border-box; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pp-appbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pp-appbar:has(+ header.top) { max-width: none; padding-left: 16px; }   /* a batch's summary.html: the house over the saved page's title, at the window's left */
-.pp-appbar .pp-btn, .pp-hd-batch .pp-btn { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r); box-sizing: border-box;
+:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn, .pp-btn.st-theme { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r); box-sizing: border-box;
       background: none; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; font-weight: 600; }
-.pp-appbar .pp-btn:hover, .pp-hd-batch .pp-btn:hover { background: var(--btn-hover); }
-.pp-appbar :focus-visible, .pp-hd-batch :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+:is(.pp-appbar, .pp-hd-batch, .hm-top) .pp-btn:hover, .pp-btn.st-theme:hover { background: var(--btn-hover); }
+:is(.pp-appbar, .pp-hd-batch, .hm-top) :focus-visible, .st-theme:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* the home page (P14: the run page's cards; D6: one pill per status group, its name in words). The filters' top edges and
-   the pills keep their own status colours (Patrick), a little stronger than review/palette.css's */
-.hm-filter { --f-gray: #5f5f5a; } .hm-pill { --muted: #5f5f5a; } .hm-filter, .hm-pill { --accent: #1f5fae; --change: #9a5b00; --ok: #1d7a3e; --reject: #b3261e; }
-@media (prefers-color-scheme: dark) { .hm-filter { --f-gray: #a3a39c; } .hm-pill { --muted: #a3a39c; } .hm-filter, .hm-pill { --accent: #7fb0f0; --change: #f0b45c; --ok: #6fcf8f; --reject: #f08a80; } }
-.hm-pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
-           color: var(--panel); background: var(--muted); border: 1px solid transparent; }
-.hm-g-processing { background: var(--accent); } .hm-g-in-progress { background: var(--change); }
-.hm-g-done { background: var(--ok); } .hm-g-failed { background: var(--reject); }
-.hm-g-waiting-review { background: var(--panel); color: var(--accent); border-color: var(--accent); }   /* #203: outlined, so never read as Processing's solid blue */
+   the pills keep their own status colours (Patrick), a little stronger than review/palette.css's; the --st-… ones are at the top */
+.hm-filter { --f-gray: #5f5f5a; } .hm-pill { --muted: #5f5f5a; } .hm-filter, .hm-pill { --change: #9a5b00; --ok: #1d7a3e; }
+@media (prefers-color-scheme: dark) { :where(:root:not([data-theme="light"])) .hm-filter { --f-gray: #a3a39c; } :where(:root:not([data-theme="light"])) .hm-pill { --muted: #a3a39c; }
+  :where(:root:not([data-theme="light"])) :is(.hm-filter, .hm-pill) { --change: #f0b45c; --ok: #6fcf8f; } }
+@media screen { :where(:root[data-theme="dark"]) .hm-filter { --f-gray: #a3a39c; } :where(:root[data-theme="dark"]) .hm-pill { --muted: #a3a39c; }
+  :where(:root[data-theme="dark"]) :is(.hm-filter, .hm-pill) { --change: #f0b45c; --ok: #6fcf8f; } }
+.hm-pill { display: inline-block; padding: 2px 10px; border: none; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
+           color: var(--panel); background: var(--muted); }
+.hm-g-processing { background: var(--st-processing); color: #ffffff; } .hm-g-in-progress { background: var(--change); }
+.hm-g-done { background: var(--ok); } .hm-g-failed { background: var(--st-failed); color: #ffffff; }
+.hm-g-waiting-review { background: var(--st-review); color: #ffffff; } .hm-g-queued { background: var(--st-queued); color: var(--on-queued); }
 .hm-st { font-size: 13px; color: var(--muted); }
 .hm-run { display: block; font-weight: 600; }
 .hm-ws { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 6px 0; }
@@ -172,11 +184,11 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp .hm-switch button[aria-pressed="true"]:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .hm-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .pp .hm-filter a.pp-btn { border-top: 4px solid var(--f-gray); }
-.pp .hm-filter a.hm-f-processing { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-in-progress { border-top-color: var(--change); }
-.pp .hm-filter a.hm-f-waiting-review { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--reject); }
+.pp .hm-filter a.hm-f-processing { border-top-color: var(--st-processing); } .pp .hm-filter a.hm-f-in-progress { border-top-color: var(--change); }
+.pp .hm-filter a.hm-f-waiting-review { border-top-color: var(--st-review); } .pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--st-failed); }
 .pp .hm-filter a[aria-current="true"] { background: var(--bg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ink); }
 .hm-add { justify-content: flex-start; }
-@media (forced-colors: active) { .hm-pill { border-color: CanvasText; } }
+@media (forced-colors: active) { .hm-pill { padding: 1px 9px; border: 1px solid CanvasText; } }   /* no fill there: an outline */
 /* a table's one frame with rounded corners is its scroll box's; the box also carries the 4 px the table's own margin had */
 .hm-page .pp-tw { margin: 8px 0; border: 1px solid var(--rule); border-radius: var(--r); } .pp .hm-t { margin: 0; } #hm-batch > .pp-tw { margin: 12px 0; }
 .hm-t tr > :first-child { border-left: 0; } .hm-t tr > :last-child { border-right: 0; } .hm-t thead th { border-top: 0; } .hm-t tbody tr:last-child > * { border-bottom: 0; }
@@ -185,7 +197,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .hm-add, .hm-search { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; }
 .hm-add label, .hm-search label { font-weight: 600; }
 .hm-search input[type=search] { font: inherit; padding: 4px 6px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); min-width: 14em; }
-.hm-active { list-style: none; padding-left: 0; } .hm-active li { margin: 6px 0; padding: 6px 0; border-bottom: 1px solid var(--rule); } .hm-active li .pp-btn { margin-left: 8px; }
+.hm-active { list-style: none; padding-left: 0; } .hm-active li { margin: 6px 0; padding: 6px 0; border-bottom: 1px solid var(--rule); } .hm-active li .pp-btn { margin-left: 8px; } @media (max-width: 600px) { .hm-active li .pp-btn { margin: 4px 0 0; } }
 .hm-page input[type=checkbox] { width: 20px; height: 20px; appearance: none; box-sizing: border-box; border: 1.5px solid var(--edge); border-radius: 4px; background: var(--field); cursor: pointer; vertical-align: middle; }
 .hm-page input[type=checkbox]:checked { border-color: var(--primary); background: var(--primary) var(--tick) center / 16px no-repeat; }
 @media (forced-colors: active) { .hm-page input[type=checkbox] { appearance: auto; } }
@@ -211,8 +223,8 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .bn li a:hover { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); }
 .bn li a[aria-current="page"] { background: color-mix(in srgb, var(--ink) 13%, var(--panel)); font-weight: 700; }
 .bn li a[aria-current="page"] .bn-name { font-weight: 800; }
-.bn li a.bn-t-review { border-left-color: var(--accent); } .bn li a.bn-t-person { border-left-color: var(--change); }
-.bn li a.bn-t-done { border-left-color: var(--ok); } .bn li a.bn-t-failed { border-left-color: var(--reject); }
+.bn li a.bn-t-review { border-left-color: var(--st-review); } .bn li a.bn-t-person { border-left-color: var(--change); } .bn li a.bn-t-queued { border-left-color: var(--st-queued); }
+.bn li a.bn-t-done { border-left-color: var(--ok); } .bn li a.bn-t-failed { border-left-color: var(--st-failed); }
 .bn-spin { position: absolute; right: 8px; top: 50%; width: 12px; height: 12px; margin-top: -8px; border: 2px solid var(--line);
            border-top-color: var(--accent); border-radius: 50%; animation: pp-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .bn-spin { animation: none; border-color: var(--accent); background: var(--accent); width: 8px; height: 8px; margin-top: -6px; } }
@@ -224,18 +236,14 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .bn-h a:hover { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); } .bn-h a[aria-current="page"] { background: color-mix(in srgb, var(--ink) 13%, var(--panel)); }
 .bn :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .bn.closed { display: none; }
-.bt-dash th[scope="row"] { min-width: 14em; } .bt-dash .bt-open { margin-top: 4px; }
+.bt-dash th[scope="row"] { min-width: 14em; } .bt-dash .bt-more { display: block; margin: 4px 0 0; }   /* what the pill doesn't say, under it */
 @media (min-width: 48em) {
   body.bn-on:not(.bn-closed) { padding-left: 16rem; }   /* R6: the header meets the side list */
   body.bn-on .bn:not(.closed) { position: fixed; top: 0; left: 0; bottom: 0; width: 16rem; margin: 0; border-radius: 0; border-width: 0 1px 0 0; overflow-y: auto; z-index: 5; }
 }
 @media (max-width: 640px) { .bn { margin: 8px 10px; } }
 .pp .pp-cleared { margin: 8px 0; }
-/* P6/P7: the run page's header (the app's own, review.html's replaced as served) lines up with the app bar, the panel and
-   the report's 1200 px column, with the side list open or closed; P12: the name and "Source PDF:" close together */
-header.top.pp-head { max-width: none; margin: 0; box-sizing: border-box; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px max(16px, calc((100% - 1200px) / 2 + 16px)); }
-header.top.pp-head h1 { font-size: 19px; margin: 0; overflow-wrap: anywhere; }
-.pp-page header h1 { margin: 10px 0 0; } .pp-page header h1 + .mc-book, header.pp-head .mc-book { margin: 0 0 6px; }
+.pp-page header h1 { margin: 10px 0 0; } .pp-page header h1 + .mc-book { margin: 0 0 6px; }
 .mc-book .hm-file { line-height: 1.4; }
 /* P5: a link the app's pages show is a button, inside or outside a card */
 .pp-page a.pp-btn { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--edge); border-radius: var(--r); box-sizing: border-box;
@@ -250,16 +258,17 @@ html, body { background: var(--bg); }
 /* D4: "Language of the Scanned Pages": the label, its select and "Continue" on one row */
 .pp .pp-row label { font-weight: 600; }
 .pp .pp-row select { font: inherit; font-size: 14px; line-height: 1.3; min-height: 32px; padding: 1px 6px 3px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); max-width: 100%; }
-/* Patrick's test, 2026-11-07: the drop zone (Q1), the narrow Select column (Q3), the "⋯" menus (Q4), Edit Name in place */
+/* Patrick's test, 2026-11-07: the drop zone (Q1), the narrow Select column (Q3), the "⋯" menus (Q4), Edit name in place */
 .hm-drop { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--edge); border-radius: var(--r); padding: 14px 16px; margin: 12px 0 2px; background: var(--field); }   /* 12px above it, 14px below it (2px + the card's 12px; Patrick, 2026-12-23) */
 .hm-drop + .pp-msg { margin-top: 8px; }
 .hm-drop.hm-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
-.hm-drop-i { flex: none; color: var(--accent); }
+.hm-drop-i { flex: none; color: var(--primary); }
 .hm-drop-r { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .hm-drop .pp-note { margin: 4px 0 0; }
 .pp .hm-drop button { width: auto; }
-.hm-t .hm-sel { width: 1%; text-align: center; vertical-align: middle; white-space: nowrap; padding-left: 8px; padding-right: 8px; }   /* the box centred in its row (2026-11-14) */
-.hm-t .hm-sel input { margin: 0; }
+.pp .hm-t .hm-sel { width: 1%; text-align: center; vertical-align: middle; white-space: nowrap; padding-left: 8px; padding-right: 8px; }   /* the box centred in its cell, both ways */
+.pp .hm-t thead .hm-sel { vertical-align: top; }   /* its name on the first line, as the other columns' */
+.hm-t .hm-sel input { display: block; margin: 0 auto; }
 .hm-acts { white-space: nowrap; }
 @media (min-width: 601px) { .hm-t:not(:has(.hm-why)) .hm-acts { width: 1%; } }   /* as wide as its buttons (Patrick, 2026-12-23); a reason in the Trash keeps its room */
 .hm-acts .hm-why { display: inline-block; min-width: 16em; max-width: 26em; white-space: normal; }   /* #96: why an item can't be put back */
@@ -280,57 +289,18 @@ html, body { background: var(--bg); }
 @media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts, .pp td.hm-acts { white-space: normal; }
   .hm-drop { margin-top: 10px; } .hm-acts .hm-why { min-width: 0; } }   /* #203: beats ".pp td:last-child" (nowrap), so the Action column wraps when narrow */
 .hm-t .hm-book[hidden], .hm-t .hm-run[hidden] { display: none; }
-/* Patrick's test, 2026-11-07 (Q6, Q8, Q9): the run and batch pages' header at the top of the screen, "Home Page" (and the
-   side list's button) on its right; under the name, the run's details on one line and a batch PDF's batch */
-header.top.pp-hd { padding-top: 8px; padding-bottom: 6px; }
-/* R4: the page's name with "Home Page" (and the PDF list's button) right beside it, on the same line */
-.pp-hd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.pp-hd-top h1 { margin: 0; }
-.pp-page header .pp-hd-top h1 { margin: 0; }
-.pp-hd-top .pp-appbar { margin: 0; padding: 0; max-width: none; flex: none; }
-/* R5: the details on one line where the width allows (they wrap only when they must), the batch line close under them */
-.pp-hd-det { margin: 2px 0 2px; font-size: 14px; overflow-wrap: anywhere; }
+/* a batch PDF's batch, under the run's facts */
 .pp-hd-batch { margin: 0 0 2px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 14px; }
 .pp-hd-batch .pp-btn { padding: 3px 10px; min-height: 28px; }
-@media (max-width: 640px) { .pp-hd-top .pp-appbar { padding: 0; } }
 /* Patrick, 2026-11-07 (S2-S7) */
-/* S2: with the side list shown, the page's header sits right against it */
-@media (min-width: 48em) { body.bn-on:not(.bn-closed) header.top.pp-head { padding-left: 16px; } }
-/* ---- T3 as revised by U2 (Patrick, 2026-11-07), one block: delete it to undo. Run Actions meets the header with no
-   gap; Run Actions, "Ready to Ship?" and the Accessibility Evaluation keep their gaps between each other, and start at the
-   side list's edge when it is shown; the review's own sections below keep their gap from the list. */
-#pdfrem-panel > section.pp:first-of-type { margin-top: 0; border-top-width: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
-@media (min-width: 48em) {
-  body.bn-on:not(.bn-closed) #pdfrem-panel, body.bn-on:not(.bn-closed) #main { max-width: none; margin-left: 0; margin-right: 0; padding-left: 0; }
-  body.bn-on:not(.bn-closed) #pdfrem-panel > section.pp:first-of-type, body.bn-on:not(.bn-closed) #main > #pdfrem-checks { margin-left: 0; max-width: none; }
-  body.bn-on:not(.bn-closed) #main > section.ship { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-  body.bn-on:not(.bn-closed) #pdfrem-panel > section.pp:first-of-type, body.bn-on:not(.bn-closed) #main > #pdfrem-checks > .pp-checks {
-    border-left-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-  body.bn-on:not(.bn-closed) #pdfrem-panel ~ #main > :not(.ship):not(#pdfrem-checks) { margin-left: 16px; }   /* run pages only */
-}
-/* ---- end of T3 */
 /* S2, 18-L2 (Patrick, 2026-11-07): "Batch: <name>" is the way to the batch page: styled like the list's items (the text's
    colour, no underline, their hover highlight and focus ring), only bigger; its count smaller under it */
 .bn-h a { font-size: 17px; }
 .bn-h > .pp-note { font-size: 12px; }
 /* S5: room between a batch's pill and its words */
 .hm-st { margin-left: 6px; }
-/* S6: New Run's header */
-header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
-.nr-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.nr-src .pp-appbar { margin: 0; padding: 0; max-width: none; }
-/* S7: New Batch's "Home Page" 3 px left and 2 px down */
-.nb-page .pp-hd-top .pp-appbar { position: relative; left: -3px; top: 2px; }
-/* T2 (Patrick, 2026-11-07), 2026-12-22: the batch page's "This Batch" panel joins its header and fills the rest of the
-   window: to its left and right edges, or from the side list when it is shown, and to its bottom; the header's text starts
-   where the panel's does. The page's own background is the panel's, so no strip shows beside it where a scrollbar would be */
-html:has(#bt-panel) { background: var(--panel); }
-body:has(> main > #bt-panel) { display: flex; flex-direction: column; min-height: 100vh; }
-body:has(> main > #bt-panel) header.top.pp-head { padding-left: 16px; padding-right: 16px; }
-main:has(> #bt-panel) { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; padding: 0; }
-#main > #bt-panel { flex: 1 0 auto; margin: 0; padding-left: 16px; padding-right: 16px; border-width: 0; border-radius: 0; }
-.pp-page #main > #bt-panel > h2 { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; border-radius: 0; }
-.bt-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; } .bt-acts .bt-open { margin-top: 0; }
+/* a batch's PDF: "Open" and its "⋯" menu side by side, on a narrow screen too */
+.bt-acts { display: flex; gap: 6px; align-items: center; margin: 4px 0 2px; } .pp .bt-acts .bt-open { width: auto; }
 /* T4: New Run and New Batch as pop-ups */
 .pp-form-dlg { width: min(600px, calc(100vw - 32px)); max-width: min(600px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: wider than .pp-dlg's cap */
 .pp-form-dlg h3 { font-size: 15px; margin: 10px 0 4px; }
@@ -340,13 +310,9 @@ main:has(> #bt-panel) { flex: 1 0 auto; display: flex; flex-direction: column; w
 .pp-form-dlg .pp-field-e { margin: 4px 0 0; } .pp-form-dlg .dlg-msg { border: 1px solid var(--reject); border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
 .pp-form-dlg .dlg-msg[hidden], .pp-form-dlg .pp-field-e[hidden] { display: none; }
 .pp-form-dlg .nb-pdf { display: block; flex: 1 1 14em; min-width: 0; }
-/* U3: "Home Page" at the end of the "Source PDF:" line where there is no PDF list button */
-.pp-hd-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 2px 0 4px; }
-.pp-hd-src .pp-appbar { margin: 0; padding: 0; max-width: none; }
 /* U6: while a pop-up is open the page behind doesn't scroll (palette.css) and stays where it was: a scrollbar's room is kept */
 html { scrollbar-gutter: stable; }
-html:has(#bt-panel):not(.bt-long) { scrollbar-gutter: auto; }   /* a batch page that fits its window has no scrollbar to keep room for (batch.js) */
-/* U7: "Home Page" (a link) and "Show/Hide the PDF List" (a button) the same size wherever they sit together */
+/* U7: "Home page" (a link) and "Show/Hide the PDF list" (a button) the same size wherever they sit together */
 .pp-appbar .pp-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 20px; height: 34px; min-height: 0; padding: 0 12px; vertical-align: middle; }
 /* review 06 H1 / #211: the CJK stop's pages (up to 4 thumbnails leveled horizontally with captions below and click-to-zoom) */
 .pp .pp-found { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
@@ -365,15 +331,16 @@ dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
 .pp .pp-askrow input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--field); color: var(--ink); flex: 1 1 14em; min-width: 8em; }
 .pp .pp-askrow label { flex: 1 1 100%; }
 .pp button[hidden] { display: none; }
-/* the home page's header: the app's name, and #87's "Settings" (a gear, the house's size) at its right end; then the first card */
-.pp-page header.hm-top { max-width: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
-.hm-top .hd-in { box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: 16px; } .hm-top .hd-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.pp-page .hm-top h1 { flex: 1; min-width: 0; margin: 0; padding-top: 1px; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
-@media (max-width: 650px) { .hm-top .hd-in { padding-left: 12px; padding-right: 12px; } .pp-page .hm-top h1 { font-size: 21px; line-height: 27px; padding-top: 3px; } }
-.hm-top + main > .hm-card:first-of-type { margin-top: 11px; } @media (max-width: 600px) { .hm-top + main > .hm-card:first-of-type { margin-top: 7px; } }
-/* the Settings page (webapp/prefs.py): its first card as far from the header as Home's */
-.st-intro { margin-top: 11px; } @media (max-width: 600px) { .st-intro { margin-top: 7px; } }
-.st-sec { margin-top: 16px; }
+/* the home page's top, on the page's own background: the app's name and what it does, centred; at the right #87's "Settings"
+   (a gear), the house's size, over the cards' right edge. On a phone the button sits above the name */
+.pp-page header.hm-top { position: relative; padding: var(--gap) 66px 0; text-align: center; }
+.pp-page .hm-top h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; text-wrap: balance; }
+.hm-top p { margin: 2px 0 0; font-size: 15px; line-height: 21px; color: var(--muted); text-wrap: balance; }
+.hm-top nav { position: absolute; top: calc(var(--gap) + 11px); right: 16px; display: flex; gap: 8px; }
+@media (max-width: 650px) {
+  .pp-page header.hm-top { display: flex; flex-direction: column-reverse; gap: 6px; padding: 12px 10px 0; } .hm-top nav { position: static; justify-content: flex-end; }
+  .pp-page .hm-top h1 { font-size: 22px; line-height: 27px; } .hm-top p { font-size: 14px; line-height: 19px; }
+}
 .st-field { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .pp > h2 + .st-field { margin-top: 0; padding-top: 0; border-top: 0; }   /* right under the title bar, which has its own line */
 .st-field label { display: block; font-weight: 600; }
@@ -392,9 +359,8 @@ dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
 .st-log th, .st-log td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .st-in input[type="text"] { width: 100%; } .st-log th, .st-log td { padding: 4px; font-size: 14px; } }
 
-/* #223 B3 (handoff/223-report-page-design/03-designer-final.md, option-c-header.css, variant B with the house on the left):
-   "Home Page" as an outlined house, 34 px square, its name spoken (.vh) and shown on hover (title), in every place the app
-   draws it; the run page's header: the house, the name, then the labeled facts with thin dividers */
+/* "Home page" as an outlined house, 34 px square, its name spoken (.vh) and shown on hover (title), in every place the app
+   draws it (#223, handoff/223-report-page-design/03-designer-final.md) */
 .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Patrick (07): the house centred in its 34 px square everywhere: the other button rules' padding, widths and gaps never reach it */
 a.pp-btn.hd-home, .pp-btn.hd-home { display: inline-flex !important; align-items: center !important; justify-content: center !important;
@@ -402,25 +368,33 @@ a.pp-btn.hd-home, .pp-btn.hd-home { display: inline-flex !important; align-items
   min-height: 0 !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; border-radius: 8px; vertical-align: middle; }
 .pp-btn.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
 .pp-btn.hd-home[hidden] { display: none !important; }
+/* the Settings page's "Dark mode" switch: a sun while the page is light, a moon while it is dark */
+.pp-btn.hd-home.st-theme[aria-checked="false"] .st-moon, .pp-btn.hd-home.st-theme[aria-checked="true"] .st-sun { display: none; }
 #hm-bulk { margin: 0 0 0 auto; }                                    /* "Move selected PDFs to Trash", at the right end of New Batch's row */
 @media (min-width: 601px) { #hm-bulk { margin-right: 9px; } }       /* its right edge under the "⋯" buttons': the table's border (1px) + the cell's padding (8px) */
-header.top.pp-run-hd.hdr-bl { padding: 0 !important; position: static; }
-header.top.pp-run-hd.hdr-bl .hd-in { max-width: 1168px; margin: 0 auto; padding: 12px 16px; box-sizing: content-box; }
-header.top.pp-run-hd.hdr-bl h1 { margin: 0; font-size: 21px; line-height: 30px; letter-spacing: -.01em; overflow-wrap: anywhere; }
-header.top.pp-run-hd.hdr-bl .hd-row { display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex-wrap: nowrap; }
-header.top.pp-run-hd.hdr-bl .pp-appbar { position: static !important; margin: 0; padding: 0; max-width: none; flex: none; }
-header.top.pp-run-hd.hdr-bl .hd-home.pp-btn { position: relative; top: 2px; left: 2px; }
-header.top.pp-run-hd.hdr-bl dl, header.top.pp-run-hd.hdr-bl dt, header.top.pp-run-hd.hdr-bl dd { margin: 0; }
-header.top.pp-run-hd.hdr-bl .hd-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 8px 0 0 44px; }
-header.top.pp-run-hd.hdr-bl dt { font-size: 12px; color: var(--muted); line-height: 1.3; }
-header.top.pp-run-hd.hdr-bl dd { font-size: 14px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
-header.top.pp-run-hd.hdr-bl dd .hd-n { display: block; font-size: 12px; line-height: 1.3; color: var(--muted); }
-header.top.pp-run-hd.hdr-bl .hd-f:not(:first-child) { border-left: 1px solid var(--line); padding-left: 14px; margin-left: -14px; }
+/* the top of every page but Home and the Review Page (home.py page_top), on the page's own background, with no bar or line under
+   it: the house, any other button under it, and beside them the page's name and its facts, in line with the cards below */
+header.top.pp-run-hd.hdr-bl { position: static; max-width: 1200px; margin: 0 auto; padding: var(--gap) 16px 0; box-sizing: border-box; border: 0; background: none; }
+header.top.pp-run-hd.hdr-bl .hd-in { display: grid; grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; column-gap: 12px; }
+header.top.pp-run-hd.hdr-bl .hd-row { display: contents; }
+header.top.pp-run-hd.hdr-bl .pp-appbar { grid-area: 1 / 1 / 7 / 2; flex-flow: column; align-self: start; gap: 5px; margin: 0; padding: 0; }
+header.top.pp-run-hd.hdr-bl :is(h1, .hd-facts, .pp-hd-long, .pp-hd-batch) { grid-column: 2; }
+header.top.pp-run-hd.hdr-bl h1 { margin: 0; font-size: 24px; line-height: 34px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+/* the Settings page's "Dark mode" ends the title's row, over the cards' right edge as the house is over their left */
+.st-page header.top.pp-run-hd.hdr-bl .hd-in { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+.st-page header.top.pp-run-hd.hdr-bl .st-theme { grid-area: 1 / 3; align-self: start; }
+/* every fact has its divider, and the one at the start of a line is clipped away, so they stay right when the facts wrap */
+header.top.pp-run-hd.hdr-bl .hd-facts { display: flex; flex-wrap: wrap; gap: 8px 0; margin: 4px 0 0 -12px; clip-path: inset(-4px -4px -4px 2px); }
+header.top.pp-run-hd.hdr-bl .hd-facts:empty { display: none; }
+header.top.pp-run-hd.hdr-bl .hd-f { box-sizing: border-box; min-width: 0; padding: 0 11px; border-left: 1px solid var(--rule); }
+header.top.pp-run-hd.hdr-bl dt { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+header.top.pp-run-hd.hdr-bl dd { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+header.top.pp-run-hd.hdr-bl dd .hd-n { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 header.top.pp-run-hd.hdr-bl .hm-file { display: block; margin: 0; color: inherit; font-size: inherit; }
-header.top.pp-run-hd.hdr-bl .pp-hd-long, header.top.pp-run-hd.hdr-bl .pp-hd-batch { margin: 8px 0 0 44px; }
+header.top.pp-run-hd.hdr-bl :is(.pp-hd-long, .pp-hd-batch) { margin: 8px 0 0; }
 @media (max-width: 650px) {
-  header.top.pp-run-hd.hdr-bl .hd-in { padding-left: 10px; padding-right: 10px; }
-  header.top.pp-run-hd.hdr-bl .hd-facts { gap: 6px 20px; margin-left: 0; }
-  header.top.pp-run-hd.hdr-bl .hd-f:not(:first-child) { border-left: 0; padding-left: 0; margin-left: 0; }
-  header.top.pp-run-hd.hdr-bl .pp-hd-long, header.top.pp-run-hd.hdr-bl .pp-hd-batch { margin-left: 0; }
+  header.top.pp-run-hd.hdr-bl { padding: var(--gap) 10px 0; }
+  header.top.pp-run-hd.hdr-bl h1 { padding-top: 3px; font-size: 21px; line-height: 27px; }
+  header.top.pp-run-hd.hdr-bl .hd-facts:not(:empty) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-left: 0; clip-path: none; }
+  header.top.pp-run-hd.hdr-bl .hd-f { padding: 0; border: 0; }
 }

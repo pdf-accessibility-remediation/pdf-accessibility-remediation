@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 23, 2026, at 3:25 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 26, 2026, at 5:23 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 3.5s · reuse saved reply 1.3s · apply 4.2s · verify 7.7s · total 16.8s
+Time: intake 0.3s · audit 6.3s · reuse saved reply 1.4s · apply 6.5s · verify 4.5s · total 19.0s
 
 ## Overview
 
@@ -24,22 +24,23 @@ Time: intake 0.1s · audit 3.5s · reuse saved reply 1.3s · apply 4.2s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 5 (4 deferred by the AI · 0 deferred by the executor · 1 CHECK row)  
+**Needs a person:** 6 (4 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
-**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 checks) → 0 after (0 checks) · 0 newly failing
+**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 1 link whose only text is a web address (PDF 4) | PDF 4 | [§6](#6-links-whose-description-was-only-a-url-2) |
-| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§9](#9-deferred-by-the-ai) |
-| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§9](#9-deferred-by-the-ai) |
-| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§9](#9-deferred-by-the-ai) |
-| Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some n… | 5 pages, PDF 8 to PDF 14 | [§9](#9-deferred-by-the-ai) |
+| 1 link whose only text is a web address (PDF 4) | PDF 4 | [§8](#8-links-whose-description-was-only-a-url-2) |
+| Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§12](#12-deferred-by-the-pipeline) |
+| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§11](#11-deferred-by-the-ai) |
+| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§11](#11-deferred-by-the-ai) |
+| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§11](#11-deferred-by-the-ai) |
+| … and 1 more | | §11 |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -69,12 +70,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
-| Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the executor") |
+| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (1 more have none and need none: standard encoding, non-symbolic) |
-| Text layer agrees with OCR of the page (checklist 1.2) | OK | usable: median character error 2.6% on 18 sample pages |
+| Text layer agrees with OCR of the page (checklist 1.2) | OK | usable: about 3 in 100 characters differ on a typical page (18 sample pages) |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | OK | no image-only page held text |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 49 pages (OCR'd pages: text added) |
@@ -82,11 +83,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Ilokano Reference Grammar" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (9 checks) → after: 0 WCAG rules failed (0 checks) (listed under "veraPDF") |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (9 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
 | veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 4 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 48 pages flagged |
+| Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 48 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 64 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Ilokano Reference Grammar" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
@@ -175,7 +177,21 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 43: "9.1.3. Adjectival complex sentences. An adjectival complex sentence is one whose predicate is an…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 45: "10.2.2. Suppletive questions. A suppletive question is a sen-tence whose subject is an interrogative…" (numbered section paragraphs, not a list)
 
-### 5. One-item Lists Turned Into Paragraphs by Rule (15)
+### 5. Possible Page Numbers Still Read as Text (2)
+
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Pipeline".
+
+- **2 in a book with no printed page labels to compare them with**:
+  - PDF 6: "v"
+  - PDF 7: "vi"
+
+### 6. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
+
+The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside it, such as an author's name or a second line. Compare those items with the page. This list is not counted. A page left as it was that should have contents tags is counted once: under "Deferred by the Pipeline", or in the AI's own item when it names the page.
+
+- PDF 6: 12 entries built, each with a page number that could be read
+
+### 7. One-item Lists Turned Into Paragraphs by Rule (15)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
 
@@ -195,7 +211,7 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 48: label "11.2.": "11.2. Coordination. A coordination construction consists of"
 - PDF 49: label "11.3.": "11.3. Comparison. A structure of comparison consists of an"
 
-### 6. Links Whose Description Was Only a URL (2)
+### 8. Links Whose Description Was Only a URL (2)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -204,13 +220,15 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
 
-### 7. Structure Left for a Person
+### 9. Structure Left for a Person
 
 - PDF 4: a link's description is only its URL (https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
-### 8. veraPDF (WCAG 2.2 machine profile), Before and After
+### 10. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
+
+11 of the 107 rules were not checked, because veraPDF could not run them. Low contrast is one of them and has its own check. Rules: 1.3.1-1, 1.3.1-2, 1.4.3-1, 1.4.4-1, 1.4.10-1, 2.4.9-1, 4.1.2-16, 4.1.2-17, 4.1.2-18, 4.1.2-19, 4.1.2-29.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
@@ -219,14 +237,18 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 
-### 9. Deferred by the AI
+### 11. Deferred by the AI
 
 - **The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.**: The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer. [PDF 9–49]
 - **Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.**: The reading order of chapter openings needs a person to check the pages and correct it. [PDF 15, PDF 17, PDF 18, PDF 19, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 42, PDF 43, PDF 44, PDF 45, PDF 47, PDF 49]
-- **The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.**: A person should check the contents structure and its links against the actual page positions. [PDF 6]
+- **The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.**: A person should check the contents structure and its links against the actual page positions. The pipeline has since tagged PDF 6 as a table of contents, with 12 entries built from the printed lines. [PDF 6]
 - **Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.**: A person should check heading consistency and the structure of the numbered examples. [PDF 8, PDF 9, PDF 11, PDF 12, PDF 14]
 
 Reviewer note from the AI: The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step.
+
+### 12. Deferred by the Pipeline
+
+- Possible page numbers still read as text: 2 lines on 2 pages: 2 in a book with no printed page labels to compare them with. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
 
 ## What Was Changed
 
@@ -245,6 +267,7 @@ Reviewer note from the AI: The book title is the only H1; the contents, preface,
 | links: joined existing Link | 17 |
 | links: URL-only description replaced by the sentence around it | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
+| contents: entries built from the printed lines | 12 |
 | tab order: /Tabs /S set on pages with annotations | 3 |
 
 Line-end hyphens (checklist 3.3): 147 of 183 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 36 are left as printed (11 keep their hyphen; 2 can't be told by the word list or the book; 6 sit at a page or column break, or have something between the halves; 2 have a half cut short by a space inside the word; 15 were refused by a check).

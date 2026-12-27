@@ -91,11 +91,15 @@ def test_child_env_is_clean(setup):
              'MAX_TOKENS': '9', 'VERAPDF': 'off', 'OPENROUTER_API_KEY': 'sk-secret', 'AUTO': '1', 'PYTHONPATH': '/p'}
     env = config.child_env(s, {'REVIEW': '1'}, environ=dirty)
     assert set(env) == {'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'VERAPDF', 'PYTHONUNBUFFERED', 'RUNS_DIR', 'PAGE_READS', 'LANG_TAGS', 'REVIEW',
-                        'APP_LANGUAGE_MAX_USD', 'APP_PAGE_READS_MAX_USD', 'APP_BOOK_MAX_USD'}   # review 31 L1: the app's limits, never spent under
+                        'APP_LANGUAGE_MAX_USD', 'APP_PAGE_READS_MAX_USD', 'APP_BOOK_MAX_USD',   # review 31 L1: the app's limits, never spent under
+                        'APP_THEME_FILE'}                                                       # where the review page's server reads the light or dark look
+    assert env['APP_THEME_FILE'] == os.path.abspath(config.theme_path(s))
     assert 'BOOK_MAX_USD' not in env and 'LANGUAGE_MAX_USD' not in env                       # a review job gets no bound
     assert env['PAGE_READS'] == 'off' and env['LANG_TAGS'] == 'off'      # #118: the language step only when a Spend showed it
     assert env['VERAPDF'] == s['tools']['VERAPDF'] and env['PATH'].split(os.pathsep)[0] == os.path.dirname(sys.executable)
-    with pytest.raises(ValueError): config.child_env(s, {'MODEL': 'x'}, environ=dirty)
+    for k in ('MODEL', 'LANGUAGE_MODEL', 'PAGE_READS_CJK_MODEL'):
+        with pytest.raises(ValueError, match='only to a Claude model'): config.child_env(s, {k: 'openai/gpt-5'}, environ=dirty)
+        assert config.child_env(s, {k: 'anthropic/x'}, environ=dirty)[k] == 'anthropic/x'
 
 # ------------------------------------------------------------------ setup check
 def test_setup_check_needs_a_verapdf_version_line(setup):
@@ -176,8 +180,8 @@ def test_a_job_marked_interrupted_by_mistake_runs_again(setup):
     assert jobs.load(s['jobs'], j['id'])['status'] == 'interrupted'
 
 def test_stop_the_other_review(setup):
-    """Handoff 13, item 3: a review page the app did not start (a terminal's), holding the run's lock: "Stop the Other
-    Review" sends it Ctrl+C; refused for an apply, past Finish, and with no other review."""
+    """Handoff 13, item 3: a review page the app did not start (a terminal's), holding the run's lock: "Stop the other
+    review" sends it Ctrl+C; refused for an apply, past Finish, and with no other review."""
     from webapp import runs
     s = settings(setup)
     R = setup / 'runs' / 'd' / 'r'; (R / 'reviews').mkdir(parents=True)
@@ -190,7 +194,7 @@ def test_stop_the_other_review(setup):
         with pytest.raises(ValueError, match='This run is being applied'): runs.stop_other(s, 'd/r', str(R))
         lock.write_text(json.dumps({'pid': other.pid, 'since': since, 'what': 'reopen'}))
         (R / 'reviews' / 'review.json').write_text('{}')                                       # past Finish
-        with pytest.raises(ValueError, match='past "Finish Review"'): runs.stop_other(s, 'd/r', str(R))
+        with pytest.raises(ValueError, match='past "Finish review"'): runs.stop_other(s, 'd/r', str(R))
         (R / 'reviews' / 'review.json').unlink()
         assert runs.stop_other(s, 'd/r', str(R)) == {'pid': other.pid, 'what': 'reopen'}
         assert other.wait(10) != 0                                                             # Ctrl+C ended it
@@ -331,9 +335,20 @@ def test_the_run_page_is_review_html_with_the_panel(app):
     ('/run/book/r1/secret.txt', 404), ('/run/book/r1/record.json', 404), ('/run/book/r1/reviews/basis.json', 404),
     ('/run/book/r1/reviews/versions/001/record.json', 404), ('/run/../.env', 404), ('/run/book/..%2f..%2f.env', 404),
     ('/run/book/%2e%2e/book/r1/', 404), ('/run/%2e%2e/.env', 404), ('/run/book/r1/%2e%2e%2fsecret.txt', 404), ('/run/link/', 404),
-    ('/run/.app/jobs/', 404), ('/run/book/r1/..\\secret.txt', 404), ('/.env', 404), ('/run/book/r1/ocr', 404)])
+    ('/run/.app/jobs/', 404), ('/run/book/r1/..\\secret.txt', 404), ('/.env', 404)])
 def test_only_listed_files_inside_runs_are_served(app, path, code):
     assert get(app['port'], path)[0] == code
+
+def test_an_address_with_nothing_behind_it_says_so_in_words(app):
+    """#224: a person's browser gets a page with a way back; a script, an image and the API keep their JSON answer."""
+    page = {'Accept': 'text/html,application/xhtml+xml'}
+    for path in ('/run/book/gone/', '/batch/gone/', '/nowhere'):
+        st, b, h = get(app['port'], path, headers=page)
+        assert st == 404 and h['Content-Type'].startswith('text/html') and b'<h1>Page Not Found</h1>' in b and b'href="/">Back to the home page</a>' in b, path
+        assert get(app['port'], path)[2]['Content-Type'].startswith('application/json')
+    assert get(app['port'], '/api/nothing', headers=page)[2]['Content-Type'].startswith('application/json')
+    assert get(app['port'], '/run/book/r1/ocr')[2].get('Location') == '/run/book/r1/'           # the review of the OCR text starts there
+    assert get(app['port'], '/run/book/gone/ocr')[0] == 404
 
 def test_requests_must_come_from_the_app(app):
     assert get(app['port'], '/api/ping', host='evil.example:80')[0] == 403
@@ -383,7 +398,7 @@ def test_the_app_refuses_to_start_without_verapdf(setup):
     assert r.returncode != 0 and 'veraPDF missing' in r.stderr
 
 def test_review_and_ocr_jobs_reuse_identical_active_job(setup):
-    """UI Fix 1 + review 02 L1: clicking "Open the Review Page" / "Review Again" / "Review OCR Text" while an identical
+    """UI Fix 1 + review 02 L1: clicking "Open the review page" / "Review again" / "Review OCR text" while an identical
     job is already waiting or running reuses that job (even while reviews/.lock is held) instead of flashing "already
     waiting"; mismatched options, past-Finish reviews, and non-review jobs still refuse."""
     from webapp import runs
@@ -418,7 +433,7 @@ def test_review_and_ocr_jobs_reuse_identical_active_job(setup):
     jp1 = runs.start_review(s, 'p/r1', str(R_pin), 8760)
     assert jp1['kind'] == 'pin' and runs.start_review(s, 'p/r1', str(R_pin), 8760)['id'] == jp1['id']
     with pytest.raises(ValueError, match='One job at a time per run'): runs.start_review(s, 'p/r1', str(R_pin), 8760, src='ai')
-    # 3. Review OCR Text reuses active ocr job
+    # 3. Review OCR text reuses active ocr job
     R_ocr = setup / 'runs' / 'o' / 'r1'; (R_ocr / '_intake').mkdir(parents=True)
     (R_ocr / '_intake' / 'intake.pdf').write_bytes(b'%PDF-1.4\n')
     (R_ocr / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'ocr': {'pages_with_ocr_text': [1]}}))

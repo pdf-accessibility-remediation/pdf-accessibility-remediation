@@ -106,10 +106,10 @@ def test_a_running_head_inside_a_form_drawn_on_two_pages_is_refused_not_counted_
     rh = b.el('P', 1, [b.stm(1, 0)]); p = b.el('P', 2, [0]); b.index(100, 0, rh); b.index(1, 0, p)
     wo = {'artifacts': {'text_rules': [{'regex': 'RUNNING HEAD', 'band': 'top', 'pages': [1, 1], 'label': 'running head'}]}}
     src, out, log, v = apply_verify(tmp_path, b, wo)
-    assert [x['why'] for x in log['text_rules_refused']] == ['the text is drawn inside a form used in more than one place']
+    assert [(x['index'], x['why']) for x in log['text_rules_refused']] == [(1, 'the text is drawn inside a form used in more than one place')]
     assert not any('artifact' in k for k in log['applied'])
-    assert [d['why'] for d in log['deferred'] if 'running head' in d['what']] == [
-        "matched text drawn inside a form that can't be changed (listed with each reason)"]     # matched, never counted as hidden
+    assert [(d['what'], d['why']) for d in log['deferred'] if 'running head' in d['what']] == [      # matched, never counted as hidden:
+        ('running head "running head" (rule 1) left visible on PDF 1', 'the text is drawn inside a form used in more than one place (1 line)')]   # counted, with its reason
 
 
 def test_a_merge_moves_a_form_run_with_its_form_index_entry(tmp_path):
@@ -165,5 +165,7 @@ def test_a_running_head_half_in_a_shared_form_is_held_whole(tmp_path):
     wo = {'artifacts': {'text_rules': [{'regex': 'RUNNING|HEAD', 'band': 'top', 'pages': [1, 1], 'label': 'running head'}]}}
     src, out, log, v = apply_verify(tmp_path, b, wo)
     assert not any('artifact' in k for k in log['applied'])
-    held = [g for g in log['text_rule_guard'] if g.get('why')]
-    assert held and held[0]['text'] == 'RUNNING' and "form that can't be changed" in held[0]['why'], log['text_rule_guard']
+    held = [g for g in log['text_rules_refused'] if g['text'] == 'RUNNING']      # 70c: genuine furniture refused, not a body line
+    assert held and "form that can't be changed" in held[0]['why'] and not log.get('text_rule_guard'), log
+    d, = [d for d in log['deferred'] if d['what'].startswith('running head "running head" (rule 1) left visible on PDF 1')]
+    assert "form that can't be changed" in d['why']                              # counted, the whole line visible

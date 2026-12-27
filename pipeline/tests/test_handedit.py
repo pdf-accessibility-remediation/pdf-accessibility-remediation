@@ -7,6 +7,7 @@ objects in a different order, as an Acrobat save would. No book content; nothing
 """
 import os, sys, json, shutil, hashlib, subprocess
 import pikepdf
+import pytest
 from lib import handedit, workorder_check
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -150,7 +151,7 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
     assert items['hand_edit']['alt_removed'] == 1 and items['hand_edit']['figure_pages'] == [1]
     assert items['hand_edit']['text_differs'] == [1] and items['hand_edit']['text_same'] == 0 and items['hand_edit']['lost'] == []
-    (t,) = items['hand_edit']['targets']                                  # the Edited by Hand card's "Add Alt Text"
+    (t,) = items['hand_edit']['targets']                                  # the Edited by Hand card's "Add alt text"
     assert t['kind'] == 'alt' and t['page'] == 1 and t['suggest'] is None and t['why'] == 'new_image' and t['old_alt'] == 'A red square'
     assert items['hand_edit']['earlier'] == {'reviewed_by': None, 'reviewed_on': None, 'items': []}   # the parent's order was empty
     assert next(it for it in items['addable']['alt'] if it['target'] == t['target'])['default'] == ''   # a new image: no suggestion
@@ -452,6 +453,9 @@ def test_a_pdf_2_edit_stops_for_a_person_before_any_folder_is_made(tmp_path):
     src, P = parent_run(tmp_path)
     out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output'])
     pdf = pikepdf.open(swap_image(out, tmp_path / 'e.pdf')); pdf.save(tmp_path / 'v2.pdf', min_version='2.0')
+    pdf.save(tmp_path / 'shut.pdf', encryption=pikepdf.Encryption(owner='o', user=''))        # opens, but is protected
+    r = sh([sys.executable, 'handedit.py', 'import', P, str(tmp_path / 'shut.pdf'), '--by', 'Pat', '--note', 'n', '--no-run'])
+    assert r.returncode == 3 and 'the edited file can\'t be brought back: the PDF is protected' in r.stderr
     r = no_run(P, tmp_path / 'v2.pdf')
     assert r.returncode == 3 and 'refused: the edited PDF is not supported yet: PDF 2.0' in r.stderr
     assert not os.path.exists(os.path.join(os.path.dirname(P), 'x'))
@@ -565,3 +569,19 @@ def test_a_page_removed_is_not_a_lost_figure(tmp_path):
     base = with_blank_page(figures_pdf(tmp_path / 'a.pdf'), tmp_path / 'a2.pdf', at=1, text='A second page')   # the figures stay on page 1
     ch = handedit.changed(base, figures_pdf(tmp_path / 'b.pdf', shuffle=True))
     assert ch['page_map']['removed'] == [2] and ch['figures_lost'] == [] and ch['figures'] == []
+
+@pytest.mark.parametrize('n, said', [(1, '**none written: write it** (1 of 2 figures on this page left without alt text by Kim on December 25, 2026)'),
+                                     (2, '**none written**: left without alt text by Kim on December 25, 2026')])
+def test_a_figure_is_said_to_be_left_only_when_every_figure_of_its_page_is(tmp_path, n, said):   # 337r1
+    src, P = parent_run(tmp_path); out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output'])
+    pdf = pikepdf.open(out)
+    for name in ('/Im1', '/Im2'): pdf.pages[0].Resources.XObject[name].write((b'\x00\xff\x00' if name == '/Im2' else b'\xff\xff\x00') * 4)
+    pdf.save(tmp_path / 'edited.pdf')
+    r = sh([sys.executable, 'handedit.py', 'import', P, str(tmp_path / 'edited.pdf'), '--by', 'Pat', '--note', 'two new pictures', '--label', 'he1']); assert r.returncode == 0, r.stdout + r.stderr
+    C = os.path.join(os.path.dirname(P), 'he1'); ts = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))['hand_edit']['targets']; assert len(ts) == 2
+    assert sh([sys.executable, 'review_workorder.py', C, '--reviewer', 'Pat', '--note', 'test file']).returncode == 0
+    row = lambda t: {'kind': 'alt', 'target': t['target'], 'page': 1, 'sha': 's', 'id': f'add:alt:{t["target"]}', 'by': 'Kim', 'on': '2026-12-25'}
+    rv = os.path.join(C, 'review.json'); v = json.load(open(rv, encoding='utf-8')); v['left_as_is'] = [row(t) for t in ts[:n]]; json.dump(v, open(rv, 'w', encoding='utf-8'))
+    r = sh(['bash', 'run_api.sh', os.path.join(C, '_handedit', he_json(P, 'he1')['edited']['file']), 'book', 'he1'], RUN_DIR=C, OUT=os.path.basename(out)); assert r.returncode == 0, r.stdout + r.stderr
+    md = open(os.path.join(C, 'review.md'), encoding='utf-8').read(); rows = [l for l in md.splitlines() if l.startswith('| PDF 1 | "A ')]; assert len(rows) == 2, rows
+    assert all(l.endswith(f'| {said} |') for l in rows), rows

@@ -58,19 +58,36 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'ryu-Latn': 'Okinawan (Romanized)', 'bo-Latn': 'Tibetan (Romanized)', 'hi-Latn': 'Hindi (Romanized)',
          'ar-Latn': 'Arabic (Romanized)', 'ks-Latn': 'Kashmiri (Romanized)', 'kk-Latn': 'Kazakh (Romanized)',
          'el-Latn': 'Greek (Romanized)',                  # Patrick (6f): "pharmakon" answered el-Latn on cadaverous, refused before
+         # #227 (deferral variance): languages the AI named in the paid runs' answers and the table lacked, checked in the same
+         # registry. Not added: nah, a collection code ("Nahuatl languages").
+         'cr': 'Cree', 'is': 'Icelandic', 'sr': 'Serbian', 'ta': 'Tamil', 'te': 'Telugu', 'yi': 'Yiddish', 'aut': 'Austral',
+         'bug': 'Buginese', 'ckt': 'Chukot', 'enm': 'Middle English', 'hak': 'Hakka Chinese', 'hmn': 'Hmong', 'kaw': 'Kawi',
+         'kpg': 'Kapingamarangi', 'kue': 'Kuman', 'ljp': 'Lampung Api', 'mad': 'Madurese', 'meu': 'Motu', 'mgu': 'Mailu',
+         'mrl': 'Mortlockese', 'nan': 'Min Nan Chinese', 'nci': 'Classical Nahuatl', 'non': 'Old Norse', 'piv': 'Vaeakau-Taumako',
+         'pkp': 'Pukapuka', 'pmt': 'Tuamotuan', 'puw': 'Puluwatese', 'rkh': 'Rakahanga-Manihiki', 'sco': 'Scots', 'tkp': 'Tikopia',
+         'uli': 'Ulithian', 'woe': 'Woleaian', 'yap': 'Yapese',
+         'lo-Latn': 'Lao (Romanized)', 'hmn-Latn': 'Hmong (Romanized)', 'th-Latn': 'Thai (Romanized)', 'te-Latn': 'Telugu (Romanized)',
+         'ta-Latn': 'Tamil (Romanized)', 'ru-Latn': 'Russian (Romanized)', 'hak-Latn': 'Hakka Chinese (Romanized)',
+         'kaw-Latn': 'Kawi (Romanized)', 'nan-Latn': 'Min Nan Chinese (Romanized)',
+         # #227 (212b): named in the holdout books' answers. Not added: pup, a language no book there holds.
+         'bi': 'Bislama', 'mpj': 'Martu Wangka', 'rtm': 'Rotuman', 'bn': 'Bengali', 'bn-Latn': 'Bengali (Romanized)', 'he-Latn': 'Hebrew (Romanized)',
+         # #227 (274): left out by #137. "Pidgin" is the name used in Hawaiʻi. The parentheses also keep the name out of from_name and
+         # of the search for a language in a book's title (langfilter.suggest_target_lang).
+         'hwc': 'Hawaiʻi Creole English (Pidgin)',
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
 # script subtag says nothing (BCP 47 says to leave it out), so "ms-Latn" is read as "ms" (#137, round 11). Romanizations of
 # languages written in another script keep it (ja-Latn, bo-Latn, ryu-Latn), as does a language with no Suppress-Script.
-SUPPRESS_LATN = {'ch', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fj', 'fr', 'hu', 'id', 'it', 'la', 'mh', 'ms', 'nl', 'no', 'pl',
-                 'pt', 'sm', 'sv', 'tl', 'to', 'tpi', 'tr', 'vi'}
+SUPPRESS_LATN = {'ch', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fj', 'fr', 'hu', 'id', 'is', 'it', 'la', 'mh', 'ms', 'nl', 'no',
+                 'pl', 'pt', 'sm', 'sv', 'tl', 'to', 'tpi', 'tr', 'vi'}
+ONLY_LATN = {'hwc'}               # the registry names no script, and the language is written in no other: "hwc-Latn" is read as "hwc" (#227)
 
 def without_suppressed_script(tag):
-    """'ms-Latn' → 'ms' (the script the registry suppresses for that language); any other value unchanged."""
+    """'ms-Latn' → 'ms' (the script the registry suppresses for that language, or the only one it has); any other value unchanged."""
     if isinstance(tag, str):
         parts = tag.split('-')
-        if len(parts) == 2 and parts[1] == 'Latn' and parts[0] in SUPPRESS_LATN: return parts[0]
+        if len(parts) == 2 and parts[1] == 'Latn' and parts[0] in SUPPRESS_LATN | ONLY_LATN: return parts[0]
     return tag
 
 # ISO 639-2 three-letter codes whose language has a two-letter ISO 639-1 code: BCP 47 uses the shortest (jpn → ja). The
@@ -82,7 +99,8 @@ SHORT = {'eng': 'en', 'fra': 'fr', 'fre': 'fr', 'deu': 'de', 'ger': 'de', 'spa':
          'ell': 'el', 'gre': 'el', 'tha': 'th', 'san': 'sa', 'pli': 'pi', 'mah': 'mh', 'cha': 'ch', 'tah': 'ty', 'fij': 'fj',
          'bod': 'bo', 'tib': 'bo', 'mon': 'mn', 'hin': 'hi', 'urd': 'ur', 'fas': 'fa', 'per': 'fa', 'tur': 'tr', 'khm': 'km',
          'mya': 'my', 'bur': 'my', 'lao': 'lo', 'uig': 'ug', 'swe': 'sv', 'dan': 'da', 'nor': 'no', 'pol': 'pl', 'ces': 'cs',
-         'cze': 'cs', 'hun': 'hu', 'fin': 'fi', 'jav': 'jv'}
+         'cze': 'cs', 'hun': 'hu', 'fin': 'fi', 'jav': 'jv', 'isl': 'is', 'ice': 'is', 'srp': 'sr', 'tam': 'ta', 'tel': 'te',
+         'yid': 'yi', 'cre': 'cr', 'bis': 'bi', 'ben': 'bn'}
 DEPRECATED = {'iw', 'in', 'jw', 'ji', 'mo'}      # replaced by he, id, jv, yi, ro
 
 def shortest(tag):
@@ -122,7 +140,7 @@ def _registry():
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langtag_registry.json'), encoding='utf-8') as f: _REG.update(json.load(f))
     return _REG
 
-# "Custom Tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
+# "Custom tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
 CUSTOM_REFUSED = ('This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, '
                   'such as ja-Latn or haw.')
 NO_VOICE_SCRIPTS = {'zyyy', 'zxxx', 'zzzz'}       # common, unwritten, unknown: no script to read (review 07, M3)
@@ -136,7 +154,7 @@ CUSTOM_DEPRECATED = 'This tag is no longer in use.'
 CUSTOM_MESSAGES = {'invalid': CUSTOM_REFUSED, 'collection': CUSTOM_COLLECTION, 'deprecated': CUSTOM_DEPRECATED}
 
 def custom(value):
-    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag, or None (see
+    """A person's own language tag ("Custom tag" on the review page, Patrick 6g): the canonical tag, or None (see
     custom_why for why)."""
     return custom_why(value)[0]
 
@@ -238,9 +256,144 @@ def name_misfit(code, text):
         if bad: return f'"{bad[0]}" is not spelled with Hawaiian letters'
         eng = [w for w in words if langcands.in_english(w) and not ocrwords.hawaiian_shape(w)]
         return 'most of its words are English' if len(eng) * 2 > len(words) else None     # "Oʻahu, a Giant Military Base" (review 10, L2)
-    if p in POLYNESIAN: return None                    # Māori, Tongan, Samoan …: Hawaiian-shaped words are theirs too (review 10, L1)
+    if p in POLYNESIAN or p == 'hwc': return None      # Māori, Tongan, Samoan …: Hawaiian-shaped words are theirs too (review 10, L1); so are Pidgin's (#227)
     haw = [w for w in words if ocrwords.hawaiian_shape(w) and not langcands.in_english(w)]
     return 'its words look Hawaiian' if len(haw) * 2 >= len(words) else None
+
+def _plain(x):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', str(x or '')) if not unicodedata.combining(c)).casefold()
+
+
+CONFLICT_MIN_FORMS = 2          # 114/114s: one word form is never enough to question a code (cov30r's 3 warnings were all one-form false alarms)
+SAME_LANGUAGE = ({'fil', 'tl'},)   # 114: Filipino is the standard form of Tagalog; an explanation naming either names the code's own
+HWC = 'hwc:'                    # #227 (274): Hawaiʻi Creole English in an explanation, whatever it is called there
+_HWC_SAID = re.compile(r"(?<!\w)hawai(?:ian|\W?i(?:['’]?s)?)\s+(?:local\s+|plantation\s+)?(?:pidgin|creole)(?:\s+english)?(?!\w)")   # "Hawaiian Pidgin", "Hawaiʻi Creole English": not Hawaiian
+# The names and places another people's pidgin or creole goes by, as _plain() writes them. One list for the question about a code (below) and for
+# the words the AI calls Pidgin but leaves untagged (#227, 290 and 291). A name that isn't here is still seen by its ending ("Tahitian
+# pidgin": _UNLISTED), but says less, since a word such as "American" ends so too.
+OTHER_PIDGINS = ('aboriginal', 'african', 'atlantic', 'australian', 'bahamian', 'bajan', 'barbadian', 'belize', 'belizean', 'cameroon', 'cameroonian', 'canton',
+                 'cantonese', 'cape verdean', 'caribbean', 'china', 'chinese', 'chinook', 'fiji', 'fijian', 'french', 'ghana', 'ghanaian', 'guinea', 'guinean',
+                 'guyanese', 'haitian', 'jamaica', 'jamaican', 'liberian', 'louisiana', 'mauritian', 'melanesia', 'melanesian', 'micronesian', 'new guinean',
+                 'nigeria', 'nigerian', 'pacific', 'papuan', 'portuguese-based', 'queensland', 'samoan', 'seychelles', 'solomon', 'solomons', 'south seas',
+                 'strait', 'trinidadian', 'vanuatu',
+                 # the Pacific and Asia, Africa and the Indian Ocean, the Caribbean and the Americas, as scholarly books name them
+                 'bonin', 'bougainville', 'guam', 'hong kong', 'kimberley', 'kiribati', 'macau', 'micronesia', 'nauru', 'new britain', 'new caledonia', 'new zealand', 'ngatik',
+                 'norfolk', 'northern territory', 'philippine', 'philippines', 'pitcairn', 'roper river', 'samoa', 'shanghai', 'south sea', 'straits', 'yokohama', 'zamboanga',
+                 'africa', 'cape verde', 'gambia', 'gold coast', 'liberia', 'mauritius', 'reunion', 'seselwa', 'seychellois', 'sierra leone', 'antigua', 'bahamas', 'barbados',
+                 'dominica', 'dutch', 'dutch-based', 'french-based', 'grenada', 'guadeloupe', 'guyana', 'haiti', 'lucia', 'martinique', 'spanish', 'spanish-based', 'suriname',
+                 'tobago', 'trinidad', 'virgin')
+# Pidgins and creoles with a name of their own: in "Kriol, a creole" the second word isn't Hawaiʻi's either
+_OWN_NAME = re.compile(r'(?<!\w)(?:beach-la-mar|chabacano|chavacano|chinook jargon|gullah|kamtok|kreyol|kriol|krio|kristang|papiament[ou]|pijin|pitkern|sranan|tayo|unserdeutsch)(?!\w)')
+_O = '|'.join(re.escape(x) for x in OTHER_PIDGINS)
+_PC = r'(?:pidgin|creole)(?:\s+english)?(?!\w)'
+_OTHER_CREOLE = re.compile(rf"(?<!\w)(?:(?:{_O})(?:['’]?s)?[\s-]+(?:(?:coast|islands?|islander|speakers?)(?:['’]s?)?\s+)?{_PC}|{_PC}\s+(?:of|in|(?:spoken|used)\s+in)\s+(?:the\s+)?"
+                           rf"(?:papua\s+new\s+|papua\s+|new\s+|(?:north|south|west)(?:ern)?\s+|torres\s+|st\.?\s+|saint\s+)?(?:{_O})(?!\w)(?!\s+origin)|beche-de-mer(?!\w))")
+_UNLISTED = re.compile(rf'(?<!\w)(?!hawaiian|woman|human)\w{{3,}}(?:an|ese)\s+{_PC}')
+_CREOLE = re.compile(r'(?<!\w)(?:pidgin|creole)(?!\w)')
+
+
+def _says_hwc(e, others):
+    """The explanation of a word tagged hwc, with "Hawaiian Pidgin" and the like replaced by HWC. "Pidgin" or "creole" alone means the same
+    unless another language is named with it ("Tok Pisin, a creole"). Another people's ("Melanesian pidgin", "Chinese pidgin English")
+    is taken out: it names neither Hawaiʻi's nor Chinese."""
+    e = _UNLISTED.sub(' ', _OTHER_CREOLE.sub(' ', _HWC_SAID.sub(HWC, e)))
+    return e if _OWN_NAME.search(e) or any(re.search(r'(?<!\w)' + re.escape(o) + r'(?!\w)', e) for o in others) else _CREOLE.sub(HWC, e)
+
+
+def code_conflicts(forms):
+    """The language codes in one book that their own explanations contradict (#227): [{lang, name, says, says_name, forms
+    (indexes), named, of}]. A code is listed when it covers CONFLICT_MIN_FORMS word forms or more, at least half of their
+    explanations name one other language, and none names the code's own (or a language in SAME_LANGUAGE with it). Judged per
+    code, never per form: a single explanation often names a second language for a good reason (a Chinese title with an
+    English gloss). English is never the other language, for the same reason. Only the AI's own undecided tags count: a form a
+    person decided, a rule decided or the PDF tagged is left out. It says that a code needs a person. It never changes one."""
+    groups = {}
+    for i, f in enumerate(forms or []):
+        if isinstance(f, dict) and f.get('tag') and f.get('lang') and not f.get('rule') and not f.get('current') \
+                and not f.get('decided') and not f.get('custom'):
+            groups.setdefault(f['lang'], []).append((i, _plain(f.get('evidence'))))
+    base = lambda n: _plain(str(n).split(' (')[0])
+    names = {}
+    for code, n in NAMES.items():
+        if code not in ('en', 'qaa'): names.setdefault(HWC if code == 'hwc' else base(n), (code, n))
+    others = [n for n in names if n not in (HWC, 'hawaiian')]
+    out = []
+    for lang, rows in groups.items():
+        own = HWC if lang.split('-')[0] == 'hwc' else base(name(lang) or '')
+        rows = [(i, _says_hwc(e, others) if own == HWC else _HWC_SAID.sub(HWC, e)) for i, e in rows]
+        if not own or len(rows) < CONFLICT_MIN_FORMS: continue
+        kin = next((g for g in SAME_LANGUAGE if lang.split('-')[0] in g), {lang.split('-')[0]})
+        owns = {own} | {base(name(c) or '') for c in kin} - {''}
+        says = lambda n, e: n in e if n == HWC else re.search(r'(?<!\w)' + re.escape(n) + r'(?!\w)', e)
+        if any(says(o, e) for o in owns for _, e in rows): continue
+        n, other = max(((sum(1 for _, e in rows if says(o, e)), o) for o in names
+                        if not any(o in w or w in o for w in owns)), default=(0, ''))
+        if n and n * 2 >= len(rows):
+            code, shown = names[other]
+            out.append({'lang': lang, 'name': name(lang), 'says': code, 'says_name': shown, 'forms': [i for i, _ in rows], 'named': n, 'of': len(rows)})
+    return sorted(out, key=lambda x: (-x['of'], x['lang']))
+
+
+# ---- #227 (291): words the AI explains as Pidgin but leaves as English, offered on the review page with the tag hwc
+_PIDGIN = re.compile(r'(?<!\w)(?:pidgin|creole)')
+_PIDGIN_TERM = re.compile(r'pidg|pidj|creol')                                      # the word form is the English word itself ("neopidgin")
+_PIDGIN_KIND = re.compile(r'(?<!\w)pidgin(?:\s+slang)?\s+(?:spelling|form|variant|pronunciation|rendering)s?(?!\w)')
+_NAMED_CREOLE = re.compile(r'(?<!\w)(?:tok pisin|bislama|pijin|kriol|krio|gullah|patois|patwa|papiamentu?o?|sranan)(?!\w)')   # languages of their own
+_CREOLE_CODES = {'tpi', 'bi', 'bis', 'pis', 'rop', 'jam', 'kri', 'gul', 'ht', 'hat', 'pap', 'srn'}                             # their tags
+PIDGIN_WHY = {'sentence': 'The text around one of its places names another pidgin.', 'maybe': 'The explanation may name another pidgin.',
+              'unread': 'The sentence around the word is not available.', 'kind': 'The explanation does not clearly call the word a Pidgin spelling or form.'}
+
+def names_other_pidgin(text):
+    """'other' when a text names another people's pidgin or creole, 'maybe' when only an ending says so ("Tahitian pidgin"), else None."""
+    e = _HWC_SAID.sub(' ', _plain(text))
+    return 'other' if _OTHER_CREOLE.search(e) or _NAMED_CREOLE.search(e) else 'maybe' if _UNLISTED.search(e) else None
+
+def pidgin_left(forms, contexts=None, skip=()):
+    """The word forms the AI left untagged although its explanation calls them Pidgin or creole: {index: {'clear': bool, 'why': a key of PIDGIN_WHY
+    or None}}. They are suggestions only: a person gives each one its tag. Clear: the explanation calls the word a Pidgin spelling, form, variant,
+    pronunciation or rendering, and neither it nor the sentence names another pidgin. Left out: the explanation names another people's, or the word
+    is the English term itself. A book in which more than half of these explanations name another people's, or stand on words tagged as one (Tok Pisin),
+    gets none: its Pidgin is not Hawaiʻi's. contexts: {form key: the words around its places}. skip: the indexes that have a row of their own already."""
+    said = [(i, f, 'other' if f.get('tag') and str(f.get('lang')).split('-')[0] in _CREOLE_CODES else names_other_pidgin(f.get('evidence'))) for i, f in enumerate(forms or [])
+            if isinstance(f, dict) and not f.get('current') and _PIDGIN.search(_plain(f.get('evidence')))]
+    if sum(1 for *_, o in said if o == 'other') * 2 > len(said): return {}
+    out = {}
+    for i, f, other in said:
+        if i in skip or f.get('tag') or f.get('rule') or f.get('added') or (f.get('decided') and not f.get('suggested')): continue
+        if other == 'other' or _PIDGIN_TERM.search(_plain(f.get('form'))): continue
+        sent = (contexts or {}).get(f.get('key'))
+        why = ('kind' if not _PIDGIN_KIND.search(_plain(f.get('evidence'))) else 'maybe' if other else
+               'unread' if not sent else 'sentence' if names_other_pidgin(sent) else None)
+        if why == 'kind' and sent and names_other_pidgin(sent): why = 'sentence'
+        out[i] = {'clear': why is None, 'why': why}
+    return out
+
+
+# The English month names, and the languages that spell one of them the same way with a capital (German "November", Malay
+# "September"), where the word may belong to the passage. "May" and "March" are ordinary words and are left out.
+MONTHS_EN = ('January', 'February', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+MONTHS_SHARED = {'de': {'April', 'August', 'September', 'November'}, 'nds': {'April', 'August', 'September', 'November'},
+                 'lb': {'August', 'September', 'November'}, 'af': {'April', 'September', 'November'}, 'nl': {'April', 'September', 'November', 'December'},
+                 'da': {'April', 'August', 'September', 'November', 'December'}, 'no': {'April', 'August', 'September', 'November'},
+                 'nb': {'April', 'August', 'September', 'November'}, 'nn': {'April', 'August', 'September', 'November'},
+                 'sv': {'April', 'September', 'November', 'December'}, 'id': {'April', 'September', 'November'},
+                 'ms': {'April', 'September', 'November'}, 'jv': {'April', 'September', 'November'}, 'su': {'April', 'September', 'November'},
+                 'la': {'September', 'October', 'November', 'December'}, 'sk': {'September', 'November', 'December'},
+                 'sl': {'April', 'September', 'November', 'December'}, 'et': {'August', 'September', 'November'}}
+_MONTH_END = re.compile(r'[”"’»」』,]\s*[”"’»」』,]*\s+(' + '|'.join(MONTHS_EN) + r')\W*$')
+
+
+def english_month_end(text, lang):
+    """Where a passage in another language ends when an English month name was taken in after it (#227: a note's "…negai,”
+    October 3"): the length of the text to keep, or None. Only when the month has its exact English spelling, a closing
+    quotation mark or a comma comes right before it, and the passage's own language doesn't spell that month the same."""
+    p = re.split(r'[-_]', str(lang or ''))[0].lower()
+    m = _MONTH_END.search(text or '')
+    if not m or p in ('', 'en') or m.group(1) in MONTHS_SHARED.get(p, ()): return None
+    keep = re.sub(r'[\W_]+$', '', text[:m.start()])
+    return len(keep) if keep else None
+
 
 def kept_value(raw, text=''):
     """The /Lang a publisher's value carried by a tag-tree element leaves after apply.py's fix_lang_values (#118, review 12,

@@ -1,4 +1,4 @@
-"""test_ocr_lang_suggest.py: "Suggest Language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when
+"""test_ocr_lang_suggest.py: "Suggest language with AI" (#211 (Intake: suggest OCR language with a small vision-AI check when
 local detection cannot tell Chinese from Japanese)): the pages sent, the reply's reading, the estimate and the Spend gate, the
 money counted, and the run page's words before and after an answer. No network, no OCRmyPDF or Tesseract: every request
 here is a fake, every reply is saved text.
@@ -102,7 +102,7 @@ def first_run(tmp_path):
 def fake_openrouter(monkeypatch, price=(3e-6, 15e-6), credit=10.0):
     monkeypatch.setenv('OPENROUTER_API_KEY', 'test-key')
     def get(url, key=None):
-        if url.endswith('/models'): return {'data': [{'id': MODEL, 'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': str(price[0]), 'completion': str(price[1])}}]}
+        if url.endswith('/models'): return {'data': [{'id': m, 'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': str(price[0]), 'completion': str(price[1])}} for m in (MODEL, BEFORE)]}
         return {'data': {'limit_remaining': credit}}
     monkeypatch.setattr(SOL, 'get', get)
 
@@ -204,7 +204,7 @@ def test_the_offer_points_to_the_button_and_needs_a_key(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     assert q['ai'] == {'state': 'offer', 'estimate': None, 'sampled': [], 'failed': False} and q['suggested'] is None
-    assert any('select "Suggest Language with AI" to check sample pages' in t for t in q['evidence'])
+    assert any('select "Suggest language with AI" to check sample pages' in t for t in q['evidence'])
     assert not any("isn't chosen for you" in t for t in q['evidence'])
     assert any('(used in Chinese, and as kanji in Japanese and hanja in Korean)' in t for t in q['evidence'])
     s['ai_key_set'] = False
@@ -219,7 +219,7 @@ def test_an_answer_is_preselected_with_its_reason(setup, monkeypatch):
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     assert q['suggested'] == 'jpn+eng' and q['ai']['state'] == 'suggested'
     assert q['ai']['words'] == 'Suggested by AI from pages 3, 6 and 8: Kanji terms with Hepburn romanization such as waka.'
-    assert not any("isn't chosen" in t or 'Suggest Language with AI' in t for t in q['evidence'])
+    assert not any("isn't chosen" in t or 'Suggest language with AI' in t for t in q['evidence'])
     with pytest.raises(ValueError, match='already checked'): LG.start_ai(s, 'bk/r1', str(R), 'estimate')
 
 def test_a_null_answer_leaves_the_list_unselected_and_says_why(setup, monkeypatch):
@@ -322,6 +322,44 @@ def test_a_stale_or_other_questions_estimate_is_refused(setup, monkeypatch):
     fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
     with pytest.raises(ValueError, match='out of date'): LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})
 
+BEFORE = 'anthropic/claude-sonnet-5.5'                                          # the default until 2026-12-24 (#227)
+
+def test_an_estimate_made_before_the_switch_is_not_shown_or_sent(setup, monkeypatch):
+    monkeypatch.delenv('OCR_LANG_AI_MODEL', raising=False)
+    s, R, pdf = waiting_first(setup, monkeypatch); cjk = ('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng')
+    assert MODEL == SP.current_ocr_lang(str(R), 'first')[0] == 'anthropic/claude-sonnet-5.6'
+    estimate_file(R, model=BEFORE, pdf_sha=sha(pdf), choices=cjk)
+    q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert q['ai']['state'] == 'offer' and q['ai']['estimate'] is None          # the button again, for a new estimate
+    n = len(jobs.all_jobs(s['jobs'])); fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
+    with pytest.raises(ValueError, match='out of date'): LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})   # a page left open
+    assert len(jobs.all_jobs(s['jobs'])) == n
+    estimate_file(R, pdf_sha=sha(pdf), choices=cjk)
+    assert LG.ai_view(s, str(R), LG.question(s, str(R)))['ai']['estimate']['pages'] == [3, 6, 9, 12]
+    monkeypatch.setenv('OCR_LANG_AI_MODEL', BEFORE)                             # the setting still wins, for the page too
+    assert LG.ai_view(s, str(R), LG.question(s, str(R)))['ai']['estimate'] is None
+
+def test_a_plan_made_before_the_switch_is_refused_before_any_request(tmp_path, monkeypatch):
+    monkeypatch.delenv('OCR_LANG_AI_MODEL', raising=False); monkeypatch.setenv('AUTO', '1')
+    R, pdf = first_run(tmp_path); fake_openrouter(monkeypatch)
+    monkeypatch.setattr(SOL.aisend, 'openrouter', lambda *a: pytest.fail('never sent'))
+    a = [str(R), '--pdf', str(pdf), '--kind', 'first', '--choices', 'jpn+eng,chi_tra+eng']
+    assert SOL.main(a + ['--dry-run', '--model', BEFORE]) == 0
+    e = json.load(open(R / '_intake' / OL.ESTIMATE)); assert e['model'] == BEFORE
+    assert OL.plan_sha({**e, 'model': MODEL}) != e['plan_sha256']               # the model alone changes it
+    with pytest.raises(SystemExit, match='changed since the estimate'): SOL.main(a + ['--plan', e['plan_sha256']])
+    assert not (R / '_intake' / OL.SAVED).exists()
+
+def test_an_answer_from_before_the_switch_is_kept_and_names_its_model(setup, monkeypatch):
+    monkeypatch.delenv('OCR_LANG_AI_MODEL', raising=False)
+    s, R, pdf = waiting_first(setup, monkeypatch); f = R / '_intake' / OL.SAVED
+    f.write_text(json.dumps({'outcome': 'done', 'pdf_sha256': sha(pdf), 'lang': 'jpn+eng', 'pages': [3, 6], 'reason': 'Kana.', 'model': BEFORE, 'cost_usd': 0.016}))
+    was = f.read_bytes(); q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert q['suggested'] == 'jpn+eng' and q['ai']['state'] == 'suggested'
+    for step in ('estimate', 'spend'):
+        with pytest.raises(ValueError, match='already checked'): LG.start_ai(s, 'bk/r1', str(R), step, {'fingerprint': 'x'})
+    assert f.read_bytes() == was and OL.summary(OL.saved(str(R)))['model'] == BEFORE   # record.json's ocr_lang_ai (report.py)
+
 def test_test_mode_uses_the_saved_reply(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch, test_reply=True)
     est = estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
@@ -349,7 +387,7 @@ def test_the_cjk_stop_offers_only_its_languages(setup, monkeypatch):
     (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'stopped', 'original': {'sha256': sha(pdf)},
                                                            'flags': [{'what': 'OCR language needed', 'pages': [4, 6]}], 'plan': {'ocr_pages': list(range(1, 11))}}))
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
-    assert q['kind'] == 'cjk' and q['ai']['state'] == 'offer' and any('Suggest Language with AI' in t for t in q['evidence'])
+    assert q['kind'] == 'cjk' and q['ai']['state'] == 'offer' and any('Suggest language with AI' in t for t in q['evidence'])
     j = LG.start_ai(s, 'bk/r1', str(R), 'estimate')
     assert j['argv'][j['argv'].index('--choices') + 1] == 'chi_tra+eng,chi_sim+eng,jpn+eng,kor+eng' and j['argv'][j['argv'].index('--kind') + 1] == 'cjk'
 

@@ -13,11 +13,12 @@ request is made, the forms decided before keep their decisions and a form only t
 decided; a live run sends the new form only through its estimate, and a request answered before is not paid again.
 """
 import json, os, sys
+import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 import langpdf  # noqa: E402
 from lib import plpages, langcands, langreq, ocrfix  # noqa: E402
-from test_name_languages import run, load, LAST  # noqa: E402
+from test_name_languages import run, load, LAST, MODEL  # noqa: E402
 
 OCR = 'The temple of Onjoji and mappo . the wahine dog'
 def pieces(text=OCR):
@@ -57,6 +58,16 @@ def test_on_a_corrected_page_the_ais_reading_is_not_read(tmp_path):
     both = found(src, {1: {'text': OCR.replace('mappo', 'mappō'), 'base': OCR}}, pages=reading)
     assert any(k[0] == 'mappō' for k in both) and not any(k[0] == 'mappā' for k in both)
 
+def test_a_correction_that_started_from_the_ais_reading_leaves_its_other_words_to_it(tmp_path):
+    """#224: apply.py attaches the reading there, on the words the person left; a word the person set back to the OCR's
+    spelling is read as the OCR has it."""
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    read = OCR.replace('mappo', 'mappā').replace('Onjoji', 'Onjōji')
+    forms = lambda text: {k[0] for k in found(src, {1: {'text': text, 'base': OCR, 'start': read}}, pages={1: read})}
+    changed = forms(read.replace('wahine', 'kāne'))
+    assert {'mappā', 'Onjōji', 'kāne'} <= changed and 'wahine' not in changed
+    back = forms(read.replace('mappā', 'mappo')); assert {'mappo', 'Onjōji'} <= back and 'mappā' not in back
+
 # ------------------------------------------------------------------ the language step (name_languages.py)
 def folders(tmp_path):
     src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
@@ -94,10 +105,58 @@ def test_a_live_run_sends_the_new_form_through_its_estimate_and_pays_once(tmp_pa
     sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
     assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}          # only the new form is asked about
 
+def test_a_decision_from_before_the_correction_is_kept_whichever_model_made_it(tmp_path, monkeypatch):
+    """#227: another model is named after the correction: it gets only the new form, and the record names both."""
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)
+    lr = load(R / 'language_run.json'); lr['model'] = lr['requests'][0]['model'] = 'other/model'; (R / 'language_run.json').write_text(json.dumps(lr))
+    correct(R, OCR.replace('wahine', 'wahine kāne'))
+    calls = run(src, A, R, monkeypatch)
+    sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}
+    lr = load(R / 'language_run.json')
+    assert lr['model'] == json.loads(calls[0])['model'] != 'other/model' and lr['earlier_models'] == ['other/model'] and lr['cost_usd'] == 0.008
+    assert run(src, A, R, monkeypatch) == [] and load(R / 'language_run.json')['earlier_models'] == ['other/model']      # and on the next run
+
+def test_after_a_correction_the_model_that_answered_goes_on(tmp_path, monkeypatch):
+    """#227 (240r F10): the answers kept after a correction have no request in the record. With no model named, the record still names the
+    model that gave them, however often the step runs, and a new word goes to it; also when another model was named in between and failed."""
+    monkeypatch.delenv('LANGUAGE_MODEL', raising=False); src, A, R = folders(tmp_path)
+    def step(model=None, reply=None):
+        calls = run(src, A, R, monkeypatch, model=model, reply=reply); assert LAST['exit'] is None
+        lr = load(R / 'language_run.json'); return [json.loads(c)['model'] for c in calls], lr['model'], lr.get('earlier_models')
+    assert step('other/model') == (['other/model'], 'other/model', None)
+    correct(R, OCR.replace('dog', 'dogs'))                                           # no new form: every answer is kept
+    for _ in range(3): assert step() == ([], 'other/model', None)
+    assert run(src, A, R, monkeypatch, '--reuse') == [] and step() == ([], 'other/model', None)
+    correct(R, OCR.replace('wahine', 'wahine kāne')); saved = (R / 'language_run.json').read_text()
+    assert step() == (['other/model'], 'other/model', None) and forms(R) == {'mappo', 'wahine kāne'}
+    d = json.loads(saved); del d['carried_model']; (R / 'language_run.json').write_text(json.dumps(d))       # a record made before the key
+    assert step() == (['other/model'], 'other/model', None)
+    (R / 'language_run.json').write_text(saved); fail = lambda body, n: OSError('no reply')
+    sent, named, earlier = step(MODEL, reply=fail)
+    assert set(sent) == {MODEL} and (named, earlier) == (MODEL, ['other/model']) and step() == (['other/model'], 'other/model', None)
+
+@pytest.mark.parametrize('how', ['Ctrl-C', 'killed'])
+def test_the_answers_kept_after_a_correction_survive_an_interruption(tmp_path, monkeypatch, how):
+    """#227: the step is stopped while the new word's request is out. The answers from before the correction are in the record from the start,
+    so the next try sends the new word only."""
+    src, A, R = folders(tmp_path); run(src, A, R, monkeypatch); before = load(R / 'language_run.json')['decisions']; assert len(before) == 1
+    correct(R, OCR.replace('wahine', 'wahine kāne')); out = {}
+    def stop(body, n): out['record'] = (R / 'language_run.json').read_text(encoding='utf-8'); raise KeyboardInterrupt
+    try: run(src, A, R, monkeypatch, reply=stop)
+    except KeyboardInterrupt: pass
+    if how == 'killed': (R / 'language_run.json').write_text(out['record'], encoding='utf-8')      # what was on disk while the request was out
+    lr = load(R / 'language_run.json'); assert lr['decisions'] == before and lr['carried_model'] == MODEL
+    sent = [it['form'] for c in run(src, A, R, monkeypatch) for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    lr = load(R / 'language_run.json')
+    assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'} and before.items() <= lr['decisions'].items() and len(lr['stopped_in_flight']) == 1
+
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
-    """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in
-    workorder.json are carried by form key into a later language-step run (live, --reuse, and --response-file on a
-    reused intake), so they are never asked or paid again; undecided or newly corrected forms still go to the AI."""
+    """#215 review 03 L1: forms decided by a person under "Found in OCR Corrections" (tagged or left untagged) in
+    workorder.json are carried by form key into a later language step of the same run (live and --reuse), so they are never
+    asked or paid again; undecided or newly corrected forms still go to the AI. Another run made from the saved reply gets
+    the AI's decisions only (#227): a person's decision isn't an AI answer and is never moved to another run."""
     from review import core
     src, A, R = folders(tmp_path)
     run(src, A, R, monkeypatch)                                                      # initial run: mappo decided
@@ -118,13 +177,13 @@ def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed
     assert run(src, A, R, monkeypatch, '--reuse') == [] and LAST['exit'] is None
     assert load(R / 'language_run.json')['not_decided'] == 0
     assert forms(R) == {'mappo', 'wahine kāne'}
-    # 2. --response-file in a new run folder reusing the intake carries both decisions from R/workorder.json
+    # 2. --response-file in a new run folder: the AI's decision only; the two a person decided are listed, not asked
     R2 = tmp_path / 'run2'; (R2 / '_intake').mkdir(parents=True)
     (R2 / '_intake' / 'intake.json').write_text((R / '_intake' / 'intake.json').read_text(encoding='utf-8'), encoding='utf-8')
     (R2 / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'T'}}), encoding='utf-8')
     assert run(src, A, R2, monkeypatch, '--response-file', str(R / 'language_run.json')) == [] and LAST['exit'] is None
-    assert load(R2 / 'language_run.json')['not_decided'] == 0
-    assert forms(R2) == {'mappo', 'wahine kāne'}
+    assert load(R2 / 'language_run.json')['not_decided'] == 2
+    assert forms(R2) == {'mappo'}
     # 3. Live run in R after adding a third form ("mālama"): only "mālama" is sent to the AI
     (R / 'workorder.json').write_text(json.dumps(reviewed, ensure_ascii=False, indent=1), encoding='utf-8')
     correct(R, fixed.replace('temple', 'mālama'))

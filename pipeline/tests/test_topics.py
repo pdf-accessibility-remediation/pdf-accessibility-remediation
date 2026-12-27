@@ -58,7 +58,7 @@ def test_every_report_check_row_has_a_named_topic():
     def take(t):
         e0 = t.elts[0]
         if isinstance(e0, ast.Constant) and isinstance(e0.value, str): names.append(e0.value)
-        elif isinstance(e0, ast.Attribute) and e0.attr == 'OCR_ROW': names.append(G.OCR_ROW)
+        elif isinstance(e0, ast.Attribute) and e0.attr in ('OCR_ROW', 'LEFT_ROW'): names.append(getattr(G, e0.attr))
         elif isinstance(e0, ast.JoinedStr): names.append(_fill_fstring(e0))
         else: pytest.fail(f'report.py:{t.lineno}: unhandled row name {ast.unparse(e0)}')
     for node in tree.body:
@@ -78,7 +78,7 @@ def test_every_report_check_row_has_a_named_topic():
 
 def test_every_apply_deferred_append_has_a_named_topic():
     """Every log['deferred'].append({'what': ...}) call site in apply.py resolves in strict mode (plain and grouped)."""
-    from lib import scripts
+    from lib import oddlines, scripts
     src = _read(os.path.join(HERE, 'apply.py'))
     tree = ast.parse(src)
     sites = []
@@ -98,6 +98,8 @@ def test_every_apply_deferred_append_has_a_named_topic():
                     act, val = scripts.action(k_, '漢字abc' if k_ == 'mixed_with_latin' else '漢字', 'en')
                     assert act == 'defer'
                     sites.append((node.lineno, val))
+            elif isinstance(w, ast.Name) and w.id == 'odd_what':     # oddlines.named(): the lines, or only labels kept
+                sites += [(node.lineno, s + '3 lines on 3 pages') for s in (oddlines.LISTED, oddlines.KEPT)]
             else:
                 pytest.fail(f'apply.py:{node.lineno}: unhandled what expression {ast.unparse(w)}')
     assert len(sites) >= 20
@@ -124,13 +126,17 @@ def test_every_glance_add_call_sets_topic_and_glance_sentences_resolve():
         assert 'topic' in kws, f'lib/glance.py:{c.lineno}: add() missing topic='
     # Glance's own rewritten sentences (for fallback topic_of on pre-0.6 issues)
     samples = [
-        ({'kind': 'ship', 'text': 'OCR text not yet reviewed'}, 'OCR and Text'),
+        ({'kind': 'ship', 'text': 'OCR text not reviewed'}, 'OCR and Text'),
+        ({'kind': 'ship', 'text': 'OCR text not yet reviewed'}, 'OCR and Text'),      # a record from before 2026-12-21
         ({'kind': 'ship', 'text': 'OCR text not approved'}, 'OCR and Text'),
         ({'kind': 'ship', 'text': 'OCR text waiting for a language reader'}, 'OCR and Text'),
         ({'kind': 'ship', 'text': 'Work order reviewed by a person before it was applied: 2 edits not accepted'}, 'Checks'),
         ({'kind': 'check', 'text': 'Text named by two tags (3 runs): a screen reader may read it twice'}, 'Tags and Structure'),
-        ({'kind': 'check', 'text': 'Sections read away from their printed place by this run (2)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Sections read away from their printed place by the pipeline (2)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Sections read away from their printed place by this run (2)'}, 'Reading Order'),     # older records
         ({'kind': 'check', 'text': 'Reading order jumps back up a column (12 jumps)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Text read across the columns (3 pages)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Text read across the columns: not checked'}, 'Reading Order'),
         ({'kind': 'check', 'text': '4 figures without alt text, or with placeholder alt'}, 'Figures and Alt Text'),
         ({'kind': 'check', 'text': 'Some figures without alt text, or with placeholder alt'}, 'Figures and Alt Text'),
         ({'kind': 'check', 'text': 'veraPDF: not compared: veraPDF did not run on both files'}, 'Checks'),
@@ -203,7 +209,7 @@ def test_fold_text_rules_merges_pages_and_counts_findings():
     out = TP.fold_issues(iss)
     assert len(out) == 2
     assert out[0]['folded'] is True and out[0]['count'] == 18
-    assert out[0]['text'] == '18 running heads were not hidden'
+    assert out[0]['text'] == '18 running heads or feet not found'
     assert len(out[0]['originals']) == 18 and out[0]['pages'] == list(range(9, 27))
     assert TP.short_item('text_rule_none', out[0]['originals'][0]) == '"Ch 0" on PDF 9'
     assert out[1]['folded'] is False and out[1]['count'] == 1
@@ -237,8 +243,8 @@ def test_fold_all_p3_templates():
     out = TP.fold_issues(iss)
     assert sum(r['count'] for r in out) == len(iss)
     by_txt = {r['text']: r for r in out}
-    assert by_txt['2 running heads could not be hidden']['count'] == 2
-    assert by_txt['2 running heads could not be hidden']['pages'] == [2, 5]     # union extracted from text even if pages=[]
+    assert by_txt['2 running heads or feet left visible']['count'] == 2
+    assert by_txt['2 running heads or feet left visible']['pages'] == [2, 5]    # union extracted from text even if pages=[]
     assert by_txt['2 running-head rules missed unmarked text']['count'] == 2
     assert by_txt['3 pages with table header cells whose direction is unclear']['count'] == 3
     assert by_txt['7 language tags whose words look like another language (2 listed, 5 more)']['count'] == 3
@@ -251,11 +257,11 @@ def test_single_repeatable_item_does_not_fold():
     out = TP.fold_issues(iss)
     assert len(out) == 1 and out[0]['folded'] is False and out[0]['count'] == 1
 
-# ------------------------------------------------------------------ Glance 0.7 and manual_checks.py (P8)
-def test_glance_schema_07_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys):
+# ------------------------------------------------------------------ Glance 0.8 and manual_checks.py (P8)
+def test_glance_schema_08_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys):
     import manual_checks as MC, report_html as H
     from test_evaluation import make_run
-    assert G.SCHEMA == 'glance/0.7' and {'glance/0.5', 'glance/0.6', 'glance/0.7'} <= set(G.READY_SCHEMAS)
+    assert G.SCHEMA == 'glance/0.8' and {'glance/0.5', 'glance/0.6', 'glance/0.7', 'glance/0.8'} <= set(G.READY_SCHEMAS)
     R = make_run(tmp_path, True)
     rec_p = os.path.join(R, 'record.json')
     rec = json.loads(_read(rec_p))
@@ -265,7 +271,7 @@ def test_glance_schema_07_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys)
     with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
     # report_html.glance_of rebuilds 0.6 runs so they get updated wording/counts with no rerun
     g = H.glance_of(R, rec)
-    assert g['schema'] == 'glance/0.7'
+    assert g['schema'] == 'glance/0.8'
     ai_topics = {x['text']: x['topic'] for x in g['issues'] if x['kind'] == 'ai'}
     assert ai_topics == {'Check table headers': 'Tables and Lists', 'Legacy deferral without topic': TP.OTHER}
     assert all(x.get('topic') in TP.SLUGS for x in g['issues'])

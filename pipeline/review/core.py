@@ -16,21 +16,24 @@ The formats a front end needs (also in docs/review-page.md):
   item:      {id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images}
   addable:   {kind: [{id, kind, target, label, page, page_label, before, default, edit, options, context, images}]}
   decisions: {id: {status: approved | changed | rejected | seen, value?, note?}}
-  additions: [{kind, target, value, note?}]
+  additions: [{kind, target, value, note?, by?}]
   reading order: {entries: [lib/readorder.py entries], flagged: [{i, first, last, prev, next, hidden_by?, hidden_by_rules?}],
                  late: [{i, first, last, after, hidden_by?, hidden_by_rules?}],
-                 flat, detail, page_jumps}
+                 flat, detail, page_jumps, read_across}
 """
 import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, threading, unicodedata, collections
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
+from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, morenumbers, tablegroups, plainwhy  # noqa: E402
+
+from review import approvals, leftasis  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
-GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Rules that can hide text',
-          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'General'}
+GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Screen reader exclusions',
+          5: 'Reading order', 6: 'Page-Specific Notes', 7: 'Book-Wide Notes', 8: 'Misread OCR words'}
+MOST_FIRST = (2, 8)                                    # groups ordered by how much of the book a card changes (page.html has the same)
 READING = ('move_section', 'move_to_document_start', 'adopt_orphans')   # decisions that change the reading order
 MOVES_CONTENT = ('captions',)                         # other keys that move content (a caption into its figure's Div): group 5 too
 SEEN_ONLY = {'deferrals', 'notes_for_reviewer', 'reading_order'}   # not applied by apply.py: a person marks them seen, with a note
@@ -39,7 +42,12 @@ PAGE_REF = re.compile(r'PDF (\d+)(?:\s*[–-]\s*(\d+))?')
 PAGE_PNG = re.compile(r'(\d+)\.png$')
 ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text': 'Spoken text (glyph in text)',
              'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
-             'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move'}
+             'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move',
+             'scan_table': 'Table on a scan', 'text_page': 'Page treated as text',   # #227: these two have sections of their own (review/approvals.py)
+             'rule_heading': 'Heading set by a rule',                                # and this one too (lib/ruleheads.py)
+             'page_numbers': 'Additional page numbers',              # #227: on the card of the rule that hides them (lib/morenumbers.py)
+             'keep_line': 'Line that a hiding rule hides',                           # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
+             'heading_group': 'Lines made headings'}                                 # and this one (lib/headgroups.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
 def save(path, obj):
@@ -85,7 +93,7 @@ def _index(digest):
         p, lab = (str(row).split('|') + ['', ''])[:2]
         if p.isdigit(): labels[int(p)] = lab
     by_obj = {}
-    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables'):
+    for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'tables_not_shown', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
         for x in digest.get(k) or []: by_obj.setdefault(x['obj'], {**x, '_from': k})
     sheet_of = {}                                       # word id -> (sheet image, its cell on the sheet, when the audit recorded it)
     for sh in digest.get('ocr_word_sheets') or []:
@@ -98,7 +106,138 @@ def low_ppi(digest):
     cards show it, so the reviewer knows which images a person should replace by hand."""
     return {x['obj']: x['ppi'] for x in digest.get('low_resolution') or [] if isinstance(x, dict) and x.get('obj')}
 
-def build_items(wo, digest, order=None, ro=None):
+def figure_notes(f):
+    """#227: what the audit noticed about a figure, as sentences for its card (lib/auditrows.py has the report's lines)."""
+    out = [auditrows.photo_words(f['photographs'])] if f.get('photographs') else []
+    if f.get('looks_like_text'): out.append(auditrows.TEXT_PAGE)
+    c = f.get('later_caption') or {}
+    if c.get('text'):
+        n = c.get('figures_between') or 0
+        out.append(f'A caption follows {n} figure{"" if n == 1 else "s"} further on and may belong to any of them: "{c["text"]}"')
+    return out
+
+ALT_QUOTES_NOTE = ('This alt text quotes words printed on the page (marked above), such as a caption, a name or a title: {n} characters, spaces not '
+                   'counted. A screen reader may read them twice. Check that the alt text describes the picture and does not copy lines of the page.')
+ALT_QUOTES_START = 'This alt text quotes words printed on the page'
+
+def alt_quote_notes(R, items, digest):
+    """102c: the cards of the AI's alt texts on kept page scans that quote words of the page's printed text get a note to
+    check (keptscans.alt_verdict 'check', as apply.py logs it), with how many characters. The page's text is fulltext.json's kept_page_text.
+    #227: such a card, and that of a refused text, also gets the copied words' places and the share (context.quote), and every one of these
+    cards is known as such (context.kept_scan). Run again on the same items, it changes nothing."""
+    kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
+    if not kt: return
+    kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
+    for it in items:
+        f = kf.get(it.get('context', {}).get('obj')) if it.get('key') == 'alt' else None
+        t = kt.get(str(f.get('page')), '') if f and isinstance(it.get('ai'), str) else ''
+        if t: it['context']['kept_scan'] = True
+        q = keptscans.quote(it['ai'], t) if t else None
+        if not q: continue
+        c = it['context']; c['quote'] = {**q, 'spans': [list(x) for x in q['spans']]}
+        if q['kind'] == 'check':                       # first of its notes: it is what an approval here is about
+            c['notes'] = [ALT_QUOTES_NOTE.format(n=q['copied'])] + [n for n in c.get('notes') or [] if not str(n).startswith(ALT_QUOTES_START)]
+
+def alt_quote_choice(it, d):
+    """#227: 'kept' for a choice made with "Keep this text as my choice" (the AI's own words, on a card that offers it), 'approved' for
+    the AI's quoting alt text approved on its own card, else None. A group approval, or no decision, is neither."""
+    d = d or {}; q = (it.get('context') or {}).get('quote') if it.get('key') == 'alt' else None
+    if not q or d.get('bulk'): return None
+    if d.get('status') == 'changed' and d.get('kept') is True and d.get('value') == it['ai']: return 'kept' if q.get('keep') is True else None
+    return 'approved' if q.get('kind') == 'check' and _status(it, d) == 'approved' else None
+
+def still_earlier(session, decisions):
+    """#227: {card id: {by, session, on}} of the choices a reopened review still holds as an earlier session made them, a note added since or not
+    (sessions.finish_session's test), so a choice that is only carried on keeps the name of the person who made it ('' when that session's
+    record can't be read), the session and its date. session: the page's session block."""
+    s = session or {}; start = s.get('start') or {}; out = {}
+    for k, v in (s.get('set_in') or {}).items():
+        if k not in start or not same_choice(start[k], decisions.get(k) or {}, note=False): continue
+        sid = str(start[k].get('by_in') or v)
+        out[k] = {'by': press_name(start[k]) or (s.get('set_by') or {}).get(sid) or '', 'session': sid, 'on': (s.get('set_on') or {}).get(sid) or ''}
+    return out
+
+def press_name(d):
+    """The name stored with the press of a choice on an alt text's card (#227, `by`), '' without one."""
+    by = (d or {}).get('by'); return by.strip() if isinstance(by, str) else ''
+
+QUOTE_SHOWN = '2026-12-20'                               # #227: from this day the card of an alt text names the words it copies
+def quote_seen(was):
+    """Whether an approval was made with the copied words named on its card: not one of an earlier session (was: still_earlier()'s entry) from
+    before that day, or whose date can't be read. Such an alt text stays one to check."""
+    return not was or was['on'][:10] >= QUOTE_SHOWN
+
+def quotes_unseen(items, session):
+    """The ids of the cards whose approval, carried on from an earlier session, counts for nothing yet (quote_seen()), for a line on the card."""
+    start = (session or {}).get('start') or {}; was = still_earlier(session, start)
+    return [it['id'] for it in items if it['id'] in was and alt_quote_choice(it, start[it['id']]) == 'approved' and not quote_seen(was[it['id']])]
+
+MISSING = object()
+def same_choice(a, b, note=True):
+    """The same choice: status, value, note (unless left out), a word form's ticked places, whether the AI's text was kept, which figures stay, and who made it in which session
+    (the review page's sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
+    return (all(a.get(x) == b.get(x) for x in ('status', 'value', 'places', 'kept', 'stay') + (('note',) if note else ()))
+            and all(a.get(x, MISSING) == b.get(x, MISSING) for x in ('by', 'by_in')))
+
+def unreadable_scans(pdf, digest):
+    """#227 (231b): {figure obj: 'sideways', 'upside_down' or 'pieces'} of the page scans apply.py doesn't hide on the AI's decision alone: the page's text can't
+    stand in for them (keptscans.unreadable, from the intake record beside the run's input PDF)."""
+    ps = keptscans.unreadable(pdf)
+    return {f['obj']: ps[f['page']] for f in digest.get('figures') or [] if f.get('page') in ps and (f.get('area_pct') or 0) >= 100 * keptscans.PAGE_SCAN_AREA}
+
+ONLY_COPY = 'so this picture may be the only usable copy of the page. Look at the page before hiding it.'
+def unreadable_note(kind, then):
+    w = keptscans.UNREADABLE_WHY[kind]; return f'{w[0].upper()}{w[1:]}, {then}'
+
+def unreadable_scan_notes(items, scans):
+    """The AI's cards on those figures: what to look at, and the mark that problems() warns from (its decoration cards)."""
+    for it in items:
+        c = it.setdefault('context', {}); o = c.get('obj') or str(it.get('id')).partition(':')[2]
+        if o not in scans or not (it.get('key') == 'alt' or str(it.get('id')).startswith('artifacts.elements:')): continue
+        if it['key'] == 'alt': note = unreadable_note(scans[o], 'so this alt text can\'t be compared with it. Check that it describes the picture and does not copy lines of the page.')
+        else: c['unreadable'] = scans[o]; note = unreadable_note(scans[o], ONLY_COPY)
+        if note not in (c.get('notes') or []): c['notes'] = list(c.get('notes') or []) + [note]
+
+def unreadable_scans_again(data, ai, digest):
+    """#227 (234r F1): the same for a review prepared before these notes existed, when its saved items are loaded: the notes, the mark and the offered
+    "Mark as decoration" it lacks. No id, AI value or saved answer changes. A PDF or record that can't be read adds nothing (apply.py's own guard stays)."""
+    try: scans = unreadable_scans(data.get('pdf') or '', digest)
+    except Exception: return
+    if not scans: return
+    unreadable_scan_notes(data['items'], scans)
+    adds = data.setdefault('addable', {}); have = {t['id'] for t in adds.get('decoration') or []}
+    new = [t for t in addable(ai, digest, scans=scans).get('decoration') or [] if t['id'] not in have]
+    if new: adds['decoration'] = (adds.get('decoration') or []) + new; data['add_kinds'] = ADD_KINDS
+
+def heading_notes(x, to=''):
+    """#227: a heading that repeats a line printed at the top of nearby pages, or a line the audit takes for something else (lib/headfilter.py)."""
+    if x.get('unlikely') in headfilter.REASONS and str(to or '').startswith('H'):
+        kind = headfilter.REASONS[x['unlikely']][0]
+        return [f'This looks like {"an" if kind[0] in "aeiou" else "a"} {kind}, so it may not be a heading. Compare it with the page.']
+    return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
+            'unclear': ['The same line comes back at the top of nearby pages. This may be the real heading that the running head repeats, or the running head itself. Compare it with the page.']}.get(x.get('running_head')) or []
+
+def alike_notes(wo, digest, labels):
+    """#227: {obj: a sentence} for every table of a group that looks alike and wasn't treated alike (lib/tablegroups.py): the report lists the same groups."""
+    out = {}
+    for g in tablegroups.uneven(tablegroups.all_tables(digest), wo):
+        ts = [t for x in g.values() for t in x]
+        how = '; '.join(f'{len(x):,} {auditrows.headers_say(k)} ({intakerows.spell([t.get("page") for t in x], labels)})' for k, x in sorted(g.items(), key=lambda kx: -len(kx[1])))
+        for t in ts: out[t['obj']] = f'{len(ts):,} tables of this book have this first row and as many columns, and the AI didn\'t treat them the same way: {how}. Either can be appropriate. Compare them with the pages.'
+    return out
+
+def table_notes(x, it, by_obj, labels, alike=None):
+    """#227: a table that looks like others the AI treated in another way, that may carry on the one before it, or that the AI read as printing no
+    column names."""
+    m = x.get('may_continue') or {}; b = by_obj.get(m.get('obj')) or {}; out = [alike[x['obj']]] if x.get('obj') in (alike or {}) else []
+    if it.get('no_headers') is True: out.append('The AI found no column names in this table, so every cell is read as data.')
+    if m:
+        lab = labels.get(b.get('page')); where = f' on PDF {b["page"]}' + (f' (printed {lab})' if lab and str(lab) != str(b['page']) else '') if b.get('page') else ''
+        out.append(f'It starts where the table{where} ends, with as many columns, and does not print the column names again. If it carries on that table, '
+                   'its cells have to be linked to those headers by hand.')
+    return out
+
+def build_items(wo, digest, order=None, ro=None, contexts=None):
     """order: the reading order's entries, for the move preview. ro: the whole reading order (reading_order()); with it,
     each finding no decision answers becomes a card (seen only), and each text rule's card lists what it hides."""
     N = digest['source']['pages']
@@ -122,13 +261,17 @@ def build_items(wo, digest, order=None, ro=None):
         x = by_obj.get(it.get('obj')) or {}
         add(f'retype:{it.get("obj")}', 'retype', 'Heading or tag change', ['retype', i], it.get('type'), x.get('text') or it.get('obj'),
             page=x.get('page'), before=level_of(it.get('obj')), edit='level', field='type', options=sorted(workorder_check.ALLOWED, key=lambda t: (not t.startswith('H'), t)),
-            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'))
+            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), notes=heading_notes(x, it.get('type')))
+    heads = collections.defaultdict(list); alike = alike_notes(wo, digest, labels)   # #227
+    for h in digest.get('headings') or []:
+        if h.get('running_head'): heads[h.get('style')].append(h.get('page'))
     for s, t in (wo.get('rolemap') or {}).items():
         st = styles.get(s) or {}
         pr = st.get('pages') or [None, None]
         add(f'rolemap:{s}', 'rolemap', 'Style mapping', ['rolemap', s], t, f'Every "{s}" element',
             page=pr[0], pages=pr, before=st.get('maps_to'), edit='level', options=LEVELS,
-            count=st.get('count'), samples=(st.get('samples') or [])[:4], style=s)
+            count=st.get('count'), samples=(st.get('samples') or [])[:4], style=s,
+            notes=[f'{len(heads[s]):,} of these {"looks like a running head" if len(heads[s]) == 1 else "look like running heads"} ({intakerows.spell(heads[s], labels)}).'] if s in heads else [])
     for i, it in enumerate(wo.get('actual_text') or []):
         x = by_obj.get(it.get('obj')) or {}
         add(f'actual_text:{it.get("obj")}', 'actual_text', 'Spoken text', ['actual_text', i], it.get('text'), x.get('text') or it.get('obj'),
@@ -144,7 +287,7 @@ def build_items(wo, digest, order=None, ro=None):
         f = figs.get(it.get('obj')) or {}
         add(f'alt:{it.get("obj")}', 'alt', 'Alt text', ['alt', i], it.get('alt'), f'Figure {it.get("obj")}', page=f.get('page'),
             before=f.get('alt'), edit='text', field='alt', figure=f.get('image'), area_pct=f.get('area_pct'), why=it.get('why'),
-            confidence=it.get('confidence'), obj=it.get('obj'), low_ppi=low.get(it.get('obj')))
+            confidence=it.get('confidence'), obj=it.get('obj'), low_ppi=low.get(it.get('obj')), notes=figure_notes(f))
     for i, it in enumerate(wo.get('page_figures') or []):
         pf = pfigs.get(it.get('page')) or {}
         add(f'page_figures:{it.get("page")}', 'page_figures', 'Alt text', ['page_figures', i], it.get('alt'), f'Whole page {it.get("page")} as one figure',
@@ -154,7 +297,7 @@ def build_items(wo, digest, order=None, ro=None):
         add(f'tables:{it.get("obj")}', 'tables', 'Table rows and headers', ['tables', i],
             table_value(it), f'Table {it.get("obj")}', page=x.get('page'),
             before={'header_cells': x.get('header_cells')}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-            row_shapes=x.get('row_shapes'),
+            row_shapes=x.get('row_shapes'), notes=table_notes(x, it, by_obj, labels, alike),
             row_reading={k: it[k] for k in ('title_rows', 'note_rows', 'group_rows', 'repeat_rows') if it.get(k)},
             why=it.get('why'), obj=it.get('obj'))
     for key in ('flatten', 'keep_lists'):
@@ -162,12 +305,12 @@ def build_items(wo, digest, order=None, ro=None):
             x = by_obj.get(it.get('obj')) or {}
             add(f'{key}:{it.get("obj")}', key, 'Lists and tables', [key, i], it,
                 f'{x.get("_from", "elements")[:-1].capitalize()} {it.get("obj")}', page=x.get('page'),
-                first=x.get('first_items') or x.get('first_rows'), why=it.get('why'))
-    a = wo.get('artifacts') or {}
+                first=x.get('first_items') or x.get('first_rows'), why=it.get('why'), notes=[alike[it['obj']]] if it.get('obj') in alike else [])
+    a =wo.get('artifacts') or {}
     for i, it in enumerate(a.get('elements') or []):
         f = figs.get(it.get('obj')) or {}
         add(f'artifacts.elements:{it.get("obj")}', 'artifacts', 'Decoration', ['artifacts', 'elements', i], it,
-            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'))
+            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'), notes=figure_notes(f))
     for sub in ('text_rules', 'untagged'):
         for i, it in enumerate(a.get(sub) or []):
             pr = it.get('pages') or [None, None]
@@ -178,7 +321,7 @@ def build_items(wo, digest, order=None, ro=None):
         w = words.get(it.get('id')) or {}
         sheet, cell = sheet_of.get(it.get('id'), (None, None))
         add(f'ocr_words:{it.get("id")}', 'ocr_words', 'OCR words', ['ocr_words', i], it.get('reads'), f'OCR read "{it.get("text")}"',
-            page=(w.get('pages') or [None])[0], before=it.get('text'), edit='text', field='reads', count=it.get('count'),
+            page=(w.get('pages') or [None])[0], before=it.get('text'), edit='text', field='reads', count=it.get('count') or w.get('count'),
             word=f'word/{it.get("id")}.png' if cell else None, sheet=None if cell else sheet, word_id=it.get('id'))
     for i, it in enumerate(wo.get('page_readings') or []):    # read_pages.py (#49): a whole page transcribed by the AI
         pg_ = it.get('page') if isinstance(it, dict) else None
@@ -210,19 +353,23 @@ def build_items(wo, digest, order=None, ro=None):
         ps = r.get('pages') if isinstance(r, dict) else None
         ps = ps if isinstance(ps, list) and len(ps) == 2 and all(isinstance(p, int) for p in ps) else None
         runs = [{'page': u['page'], 'runs': [x['text'] for x in u.get('runs') or [] if x.get('kind') == 'orphan' and (x.get('text') or '').strip()], 'count': u.get('orphan_runs')}
-                for u in digest.get('unowned_content') or [] if ps and ps[0] <= u.get('page', 0) <= ps[1] and u.get('orphan_runs')]
+                for u in (digest.get('unowned_content') or []) + (digest.get('unowned_not_shown') or []) if ps and ps[0] <= u.get('page', 0) <= ps[1] and u.get('orphan_runs')]
         add(f'adopt_orphans:{i}', 'adopt_orphans', 'Reading order', ['adopt_orphans', i], r, (r or {}).get('label') or 'Orphan text',
             page=ps[0] if ps else None, pages=ps, orphans=runs[:6])
     lp = wo.get('language_parts') or {}
     if langreq.has_forms(lp):                                    # #118: one row per word form a person decides (review 06, stage D)
         pages_of = collections.defaultdict(set)
         for pg_, _segs, fi_ in langreq.rows(lp): pages_of[fi_].add(pg_)
+        clash = {i: c for c in langtag.code_conflicts(lp.get('forms')) for i in c['forms']}   # #227: codes their explanations contradict
         rows = set(langreq.to_decide(lp.get('forms')))            # Latin-script names and English words left untagged: listed, not decided,
-        for i, f in enumerate(lp.get('forms') or []):              # unless the AI tagged nothing at all (then every form is a row)
-            if i not in rows: continue
+        left = langtag.pidgin_left(lp.get('forms'), contexts, rows)   # unless the AI tagged nothing at all (then every form is a row)
+        for i in sorted(rows) + sorted(left, key=lambda i: (not left[i]['clear'], i)):   # #227 (291): then the optional Pidgin fold's, the clear ones first
+            f = lp['forms'][i]
             ps = sorted(pages_of.get(i) or [])
             han_only = 'cjk:han_only' in (f.get('class') or [])
-            bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies')
+            bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies'
+                        and i not in clash                      # #227: never approved unseen with a page of others
+                        and not (str(f.get('lang')).split('-')[0] == 'hwc' and ocrwords.hawaiian_marks(f.get('form'))))   # 274: nor a word with Hawaiian marks as Pidgin
             rd = f.get('reading') if isinstance(f.get('reading'), dict) else None
             reading_bulk = reading_match(f, rd) if han_only else False      # #124: the printed reading names the row's language
             rule_bulk = rule_match(f)                                       # #132: the row the reading rule decided
@@ -235,16 +382,19 @@ def build_items(wo, digest, order=None, ro=None):
                 rule=f.get('rule'), reading=rd, reading_bulk=reading_bulk or None, rule_bulk=rule_bulk or None,   # #123, #124, #132
                 no_answer=f.get('no_answer'),                                           # #137: why there is no AI answer
                 latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None,   # proposal 14: the dictionary marks
+                code_conflict={k: clash[i][k] for k in ('lang', 'name', 'says', 'says_name', 'named', 'of')} if i in clash else None,   # #227
                 found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'),   # #215: only a correction holds it,
-                snippet=f.get('snippet') if f.get('found_in') else None)               #   and the corrected words around it
+                snippet=f.get('snippet') if f.get('found_in') else None,               #   and the corrected words around it
+                **({'suggest': 'hwc', 'suggest_name': langtag.name('hwc'), 'pidgin_bulk': left[i]['clear'] or None,      # #227 (291): the AI's words,
+                    'pidgin_why': langtag.PIDGIN_WHY.get(left[i]['why'])} if i in left else {}))                         #   a person's tag
     if wo.get('notes_for_reviewer'):
         refs = sorted({int(m.group(1)) for m in PAGE_REF.finditer(wo['notes_for_reviewer']) if 1 <= int(m.group(1)) <= N})
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
             'Note to the reviewer from the AI', page=refs[0] if refs else None, page_refs=refs)
     listed = {'retype', 'rolemap', 'actual_text', 'merges', 'document', 'alt', 'page_figures', 'tables', 'flatten', 'keep_lists',
-              'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', *READING} | workorder_check.META
+              'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', keeplines.KEY, morenumbers.KEY, *READING} | workorder_check.META
     if langreq.has_forms(lp): listed.add('language_parts')
-    if figures_card(ro): listed.add('fix_figure_order')            # the Figures Moved card is that decision
+    if figures_card(ro): listed.add('fix_figure_order')            # the "Figures and Tables Moved" card is that decision
     for k, v in wo.items():
         if k not in listed:
             add(f'key:{k}', k, 'Reading order' if k in MOVES_CONTENT else 'Other decisions', [k], v, k)
@@ -263,13 +413,14 @@ def build_items(wo, digest, order=None, ro=None):
             p = it['pages']
             it['priority'] = 6 if p and (p[1] - p[0] + 1) <= N / 2 else 7
         elif k == 'notes_for_reviewer': it['priority'] = 6 if it['context'].get('page_refs') else 7
+        elif k == 'ocr_words': it['priority'] = 8      # #224: each changes the spoken text everywhere the word is printed
     return items
 
 def order(items):
-    """Priority items by group, then page (style mappings: most elements first)."""
+    """Priority items by group, then page (style mappings: most elements first; misread words: the most frequent first)."""
     def key(it):
         g = it['priority']
-        return (g, -(it['context'].get('count') or 0) if g == 2 else 0, it['page'] if it['page'] is not None else 10 ** 9)
+        return (g, -(it['context'].get('count') or 0) if g in MOST_FIRST else 0, it['page'] if it['page'] is not None else 10 ** 9)
     return sorted([it for it in items if it['priority']], key=key)
 
 def page_images(it, N):
@@ -288,7 +439,8 @@ def reading_order(digest, fulltext=None, wo=None):
     """The original's reading order for the page's list: {entries, flagged, flat, detail}. From fulltext.json when the audit
     wrote it there (every container, with what move_section needs), else from the digest's lines (runs audited before
     that: sections only, and no move preview). flat: fewer than two containers, so there is no order to show. page_jumps:
-    the original's pages whose text jumps back up a column (the 1.3.2 page check; None for older runs). late: small entries
+    the original's pages whose text jumps back up a column (the 1.3.2 page check; None for older runs). read_across: its
+    pages in columns that are read across them (the same; None for older runs). late: small entries
     read well after their page (readorder.read_late). The work order takes care of some flagged and late entries:
       - every run matched by one of its text rules (one rule, or several together, as a running head's page number and
         its title): hidden_by_rules ([{id, label}]: those rules, by card id), run_rules (each run's rule ids, so the page
@@ -323,14 +475,14 @@ def reading_order(digest, fulltext=None, wo=None):
                                and ((j < i and es[j]['first'] > f0) or (j > i and es[j]['first'] < f0))]
     removed_by = {es[i]['id']: list(dict.fromkeys(labels[r] for p in per[i] for r in p)) for i in sorted(removed)}
     return {'entries': es, 'flagged': fl, 'late': late, 'removed': sorted(removed), 'removed_by': removed_by, 'flat': len(es) < 2, 'detail': detail,
-            'page_jumps': (fulltext or {}).get('page_jumps')}
+            'page_jumps': (fulltext or {}).get('page_jumps'), 'read_across': (fulltext or {}).get('read_across')}
 
 def reading_order_for(audit_dir, digest, wo):
     """reading_order() from an audit folder's fulltext.json (when there is one), with the review's trial run of the
     executor (dryrun.json, when there is one) as dryrun, without the key it was saved with (the page has no use for it)."""
     ro = reading_order(digest, load(os.path.join(audit_dir, 'fulltext.json')), wo)
     dr = load(os.path.join(audit_dir, 'dryrun.json'))
-    ro['dryrun'] = {k: v for k, v in dr.items() if k not in ('key', 'made')} if isinstance(dr, dict) else dr
+    ro['dryrun'] = {k: v for k, v in dr.items() if k not in ('key', 'made', 'page_readings')} if isinstance(dr, dict) else dr   # page_readings: the OCR Text section has it
     return ro
 
 TREE_STALE_MARK = 'TREE INDEX STALE:'     # apply.py's check mode (APPLY_TREE_CHECK=1) prints it when its kept tag-tree index is wrong
@@ -363,8 +515,8 @@ def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None, tr
         raise TreeIndexStale(next(l for l in ((so or '') + '\n' + (se or '')).splitlines() if TREE_STALE_MARK in l))
     return p.returncode, load(out + '.log.json')
 
-TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
-DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'APPLY_OCR_CORRECTIONS', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS', 'APPLY_BACKMATTER', 'APPLY_BACKMATTER_REBUILD') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
+TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_CUT_FAIL', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
+DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'APPLY_OCR_CORRECTIONS', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS', 'APPLY_BACKMATTER', 'APPLY_BACKMATTER_REBUILD', 'APPLY_CONTENTS', 'APPLY_CONTENTS_HEADS', 'APPLY_MORE_HEADS', 'APPLY_MORE_NUMBERS', 'APPLY_NOTE_LINES', 'APPLY_CHAPTER_NOTES') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
 DRYRUN_PKGS = ('pikepdf', 'pdfplumber', 'pypdfium2', 'pillow', 'fonttools')   # as apply.py's _versions()
 
 def dryrun_code():
@@ -430,7 +582,7 @@ def dry_run(R, pdf):
         run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
         # #220: apply.py stops once what this result reads is final: after the figure step, or, with the language trial,
         # once the language step's entry is final (before fix_backmatter). A failure past that point shows at "Finish
-        # Review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
+        # review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
         from lib import inputrole
         role = inputrole.of_run(R, pdf)               # #223: as the run's own apply has it; the key's pdf sha fixes it
         code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)
@@ -455,7 +607,13 @@ def trial_result(log, seconds, key):
     """The saved result of a trial run, from an apply.py log: one builder for dry_run() and keep_trial() (review 02 M2), so a
     kept result has exactly a trial run's form. Its source is part of dryrun_key()."""
     sm = section_moves(log)
-    return {'figure_moves': log.get('figure_moves') or [], 'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
+    return {'figure_moves': log.get('figure_moves') or [], 'figures_named': True,      # #227: this trial names every figure it moves (figure_review)
+            'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
+            # #227: the OCR words the AI's page readings replace, for the review page's list before an approval (review/ocr.py replaced_list)
+            'page_readings': [x for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'],
+            'hidden_odd': log.get('hidden_odd') or [],          # #227: hidden lines that may be part of the text, for lib/keeplines.py
+            'hidden_lines': log.get('hidden_lines'),            # #227 (296): every line that a rule hides, None when the run didn't get that far
+            'page_numbers': log.get('page_numbers') or {},      # #227: the page numbers a rule missed and the book confirms, for lib/morenumbers.py
             **({'key': key, 'made': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')} if key else {})}
 
 def save_key(pdf, wo_path, out):
@@ -472,12 +630,12 @@ KEEP_WORDS = 'figure moves and section moves'
 def keep_trial(R, A, pdf_name, inp, from_record=False):
     """#93 Part 2: a run that applied the AI's own order keeps its apply's figure and section moves as the trial run's
     result (A/dryrun.json, in dry_run()'s form, under the key run_api.sh worked out before the apply), so the first
-    "Review Again" reuses them through dry_run()'s check instead of running apply.py again. The apply and the trial run are
+    "Review again" reuses them through dry_run()'s check instead of running apply.py again. The apply and the trial run are
     the same apply.py on the same PDF and order, so they find the same moves. Nothing is kept, and the line says why, when
     any of these holds: A is not the run's own _audit (a re-apply's report runs with reviews/_audit: review 02 M3); a
     reviewed run or a re-apply (another order was applied); the AI turned the figure step off (the key leaves that out on
     purpose: the trial run has it on); no key from before the apply, or no apply log; anything the key covers changed
-    during the run; the order Review Again will rebuild from the record is not the one applied. Returns the job log's line
+    during the run; the order Review again will rebuild from the record is not the one applied. Returns the job log's line
     (never "refused: " or "done: ", which the app reads as a job's outcome)."""
     no = lambda why: f'{KEEP_WORDS} not kept for a later review: {why}'
     if os.path.abspath(A) != os.path.abspath(os.path.join(R, '_audit')): return no('not the run\'s own audit folder')
@@ -504,9 +662,9 @@ def keep_trial(R, A, pdf_name, inp, from_record=False):
     return f'{KEEP_WORDS} kept for a later review ({n} figure move{"" if n == 1 else "s"}, {m} section move{"" if m == 1 else "s"})'
 
 def section_moves(log):
-    """What became of each section move in an apply.py log, in order: [{made: where it went} or {refused: why}]."""
+    """What became of each section move in an apply.py log, in order: [{made: where it went} or {refused: why, in plain words}]."""
     whys = [x.get('why') for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') == 'move_section']
-    return [{'made': m} if m else {'refused': whys.pop(0) if whys else 'refused'} for m in log.get('section_moves') or []]
+    return [{'made': m} if m else {'refused': plainwhy.refused(whys.pop(0) if whys else None)} for m in log.get('section_moves') or []]
 
 def sha256_file(path):
     import hashlib
@@ -515,24 +673,28 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None):
-    """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
+def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None):
+    """The review page's Build a draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
-    the executor's order), rejected (apply.py's other refusals), failed, seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
-    corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would."""
+    the executor's order), rejected (apply.py's other refusals), failed, corrections ([{page, reason}]: the corrections of the
+    OCR text it could not attach, #224), held ({page: fingerprint} of those in it), whole (the pages whose approved whole-page reading is in it),
+    seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
+    corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would.
+    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227). figures: figure_review()'s answer."""
     t = time.time()
     want = (ai_wo.get('source') or {}).get('sha256')
     if not os.path.isfile(pdf or ''): raise ValueError('The book\'s PDF is no longer where the review started, so a draft cannot be built.')
     if want and sha256_file(pdf) != want: raise ValueError('The book\'s PDF has changed since the review started, so a draft cannot be built.')
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
+    if figures: wo['figure_review'] = figures
     for f in (out, out + '.log.json'):
         if os.path.exists(f): os.remove(f)
     try:
         from lib import inputrole
         code, log = run_apply(pdf, wo, out, role=inputrole.of_run(R, pdf),
-                              env={**os.environ, 'APPLY_DRAFT': '1', **({'APPLY_OCR_CORRECTIONS': corrections} if corrections else {})},
+                              env={**os.environ, 'APPLY_DRAFT': '1', 'APPLY_CJK_CHECKED': ','.join(checked), **({'APPLY_OCR_CORRECTIONS': corrections} if corrections else {})},
                               low=True, on_start=on_start)
     except (OSError, subprocess.SubprocessError) as e:
         code, log = None, None; err = type(e).__name__
@@ -541,7 +703,7 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
         for f in (out, out + '.log.json'):
             if os.path.exists(f): os.remove(f)
         if code is not None and code < 0: raise ValueError('The draft was stopped before it was built.')
-        raise ValueError('The draft could not be built' + (f' ({err}).' if err else f' (the executor stopped, exit {code}).'))
+        raise ValueError('The draft could not be built' + (f' ({err}).' if err else f' (the pipeline stopped, exit {code}).'))
     # each move apply.py was given, back to its card: the reviewed moves in the executor's order, as the check left them
     specs = move_specs(items, decisions or {}, additions)
     moves = []
@@ -551,7 +713,10 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
         if hit: specs.remove(hit)
         moves.append({'card': hit[0] if hit else None, **r})
     rejected = [x for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') != 'move_section']
-    return {'dropped': len(dropped), 'moves': moves, 'rejected': rejected, 'failed': log.get('failed') or [],
+    left = [{'page': x.get('page'), 'reason': x.get('reason'), 'word': x.get('word')} for x in (log.get('ocr_corrections') or {}).get('pages') or [] if not x.get('attached')]
+    whole = [x.get('page') for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('checked_draft')]
+    return {'dropped': len(dropped), 'moves': moves, 'rejected': rejected, 'failed': log.get('failed') or [], 'corrections': left,
+            'held': {x['page']: x.get('text_sha256') for x in (log.get('ocr_corrections') or {}).get('pages') or [] if x.get('attached')}, 'whole': whole,
             'seconds': round(time.time() - t, 1), 'bytes': os.path.getsize(out)}
 
 def run_rules(e, wo):
@@ -562,10 +727,14 @@ def run_rules(e, wo):
     rules = []
     for i, r in enumerate(((wo or {}).get('artifacts') or {}).get('text_rules') or []):
         ps = r.get('pages') if isinstance(r, dict) else None
-        if not (isinstance(ps, list) and len(ps) == 2 and ps[0] <= e['first'] <= ps[1]): continue
-        try: rules.append((f'artifacts.text_rules:{i}', [re.compile(r.get('regex', '.*'), re.S), re.compile(gaptext.loosen(r.get('regex', '.*')), re.S)]))
+        if not (isinstance(ps, list) and len(ps) > 1 and e['first'] in workorder_check.pages_named(ps)): continue
+        try: rules.append((f'artifacts.text_rules:{i}', gaptext.rule_patterns(r.get('regex', '.*')), r.get('regex', '.*')))
         except re.error: continue
-    return [[rid for rid, rx in rules if any(x.fullmatch(t) or x.fullmatch(re.sub(r'\s+', ' ', t)) for x in rx)] for t in runs]
+    hits = [[rid for rid, rx, _ in rules if any(x.fullmatch(t) or x.fullmatch(re.sub(r'\s+', ' ', t)) for x in rx)] for t in runs]
+    for rid, _, rx in rules:                           # a title in several runs that the rule's exclusion leaves out as a whole (apply.py left_out())
+        own = [t for t, ids in zip(runs, hits) if rid in ids]
+        if len(own) > 1 and gaptext.excluded(rx, [' '.join(own)]): hits = [[i for i in ids if i != rid] for ids in hits]
+    return hits
 
 def whole(p):
     """True when the text rules match every run of an entry (run_rules' result): apply.py removes it whole."""
@@ -621,34 +790,81 @@ def _order_findings(ro, add, items, wo=None):
         if settled(x): continue
         e = es[x['i']]
         add(f'reading_order:away:{e["id"]}', 'reading_order', 'Reading order check', None,
-            {'finding': 'away', 'entry': e['id'], 'pages': [x['first'], x['last']], 'prev': x.get('prev'), 'next': x.get('next')},
+            {'finding': 'away', 'entry': e['id'], 'pages': [x['first'], x['last']], 'prev': x.get('prev'), 'next': x.get('next'), **({'after': x['after']} if 'after' in x else {})},
             f'{e.get("style") or "Section"} on PDF {x["first"]}' + (f': “{short(e)}”' if short(e) else ''),
             page=x['first'], pages=[x['first'], x['last']], style=e.get('style'), text=short(e), prev=x.get('prev'), next=x.get('next'),
-            show_pages=sorted({x['first']} | ({x['prev']} if x.get('prev') is not None else set())))
+            show_pages=sorted({x['first'], x.get('prev'), x.get('after')} - {None}))
     for j in ro.get('page_jumps') or []:
         add(f'reading_order:jump:{j["page"]}', 'reading_order', 'Reading order check', None,
             {'finding': 'jump', 'page': j['page'], 'jumps_up': j['jumps_up']}, f'Text on PDF {j["page"]} jumps back up the page',
             page=j['page'], jumps_up=j['jumps_up'], show_pages=[j['page']])
+    ps = sorted(x['page'] for x in ro.get('read_across') or [])     # one card for all: the finding and the answer are the same on each
+    if ps:
+        add('reading_order:across', 'reading_order', 'Reading order check', None,
+            {'finding': 'across', 'count': len(ps), 'pages': ps}, f'{len(ps)} page{"" if len(ps) == 1 else "s"} read across the columns',
+            page=ps[0], pages=[ps[0], ps[-1]], show_pages=ps[:3])
     if figures_card(ro):                                            # the figures fix_figure_order moves: also its decision
         dr = ro['dryrun']; fm = dr.get('figure_moves')
+        if figure_rows(fm): fm = sorted(fm, key=lambda m: m['page'])     # a caption or note is moved after the figures: beside its figure here
         ps = sorted({m['page'] for m in fm or [] if isinstance(m.get('page'), int)})
         add('reading_order:figures', 'reading_order', 'Reading order check', None,
             {'finding': 'figures', 'count': len(fm) if fm is not None else None, 'pages': ps},
-            f'{len(fm)} figures moved to read on their page' if fm is not None else 'Figure moves not worked out',
+            'Figures and Tables Moved' + (' (not worked out)' if fm is None else ''),
             page=ps[0] if ps else None, pages=[ps[0], ps[-1]] if ps else None, count_moves=len(fm) if fm is not None else None,
-            moves=(fm or [])[:LATE_LISTED], not_worked_out=dr.get('why'), show_pages=ps[:3],
+            moves=fm or [], not_worked_out=dr.get('why'), show_pages=[] if figure_rows(fm) else ps[:3],     # each row has its own picture
             ai_off=(wo or {}).get('fix_figure_order') is False)
     alls = ro.get('late') or []
     late = [x for x in alls if not settled(x)]
     if late:
         add('reading_order:late', 'reading_order', 'Reading order check', None,
-            {'finding': 'late', 'count': len(late), 'pages': [x['first'] for x in late]}, f'{len(late)} small sections read late',
+            {'finding': 'late', 'count': len(late), 'pages': [x['first'] for x in late]}, f'{len(late)} small section{"" if len(late) == 1 else "s"} read late',
             page=late[0]['first'], pages=[min(x['first'] for x in late), max(x['first'] for x in late)], count_late=len(late),
             removed=sum(1 for x in alls if x.get('hidden_by_rules')), tied=sum(1 for x in alls if x.get('tied_by')),
             late=[{'page': x['first'], 'after': x['after'], 'text': short(es[x['i']])} for x in late[:LATE_LISTED]])
 
+def figure_rows(moves):
+    """#227: whether each figure on the card can be chosen on its own: every move names its tag (a trial run before 2026-12 names none)."""
+    return bool(moves) and all(isinstance(m, dict) and m.get('obj') for m in moves)
+
+def figures_that_stay(it, d):
+    """#227: the figures and tables (rows of context.moves) a choice on the "Figures and Tables Moved" card leaves where they are read now
+    (`stay`: their tags); None for a choice about all of them at once, as every choice was before each had a row."""
+    ms = it['context'].get('moves') or []; st = (d or {}).get('stay')
+    if not isinstance(st, list) or (d or {}).get('status') not in ('approved', 'rejected') or not figure_rows(ms): return None
+    return [m for m in ms if m['obj'] in st]
+
+def decide_figures(wo, it, d, by, session):
+    """The card's choice in the work order: fix_figure_order (on unless false) and figures_stay, the ones a person leaves with that person's name."""
+    c = it['context']; stay = figures_that_stay(it, d)
+    if stay is None:                                     # reject flips the AI's choice for the whole step
+        if (d or {}).get('status') == 'rejected':
+            if c.get('ai_off'): wo.pop('fix_figure_order', None)
+            else: wo['fix_figure_order'] = False
+        return
+    if len(stay) == len(c['moves']): wo['fix_figure_order'] = False
+    elif c.get('ai_off'): wo.pop('fix_figure_order', None)
+    if stay: wo['figures_stay'] = [{'obj': m['obj'], 'page': m['page'], **({'name': m['name']} if m.get('name') else {}), 'by': by, **({'session': session} if session else {})} for m in stay]
+
+def figure_review(data, decisions, additions, by):
+    """#227: what this review showed and decided of the late figures and tables, for apply.py (work order key figure_review, lib/latefig.py
+    review()): `shown`, the moves on the "Figures and Tables Moved" card, when the trial run names them; `refused`, the pages of the AI's
+    section moves a person rejected, with that person's name; `placed`, the moves whose place a person chose. The trial run is made with
+    the AI's order, so without it a table whose move was rejected would be moved by the figure step, and no card would have said so."""
+    dr = (data.get('reading_order') or {}).get('dryrun') or {}; fm = dr.get('figure_moves'); was = still_earlier(data.get('session'), decisions); out = {}
+    if figure_rows(fm) or fm == [] and dr.get('figures_named'): out['shown'] = [{'obj': m['obj'], 'page': m['page']} for m in fm]
+    ai = {it['id']: it for it in data.get('items') or [] if it.get('key') == 'move_section'}
+    row = lambda i, ps: {'pages': ps, 'by': was[i]['by'], 'session': was[i]['session']} if i in was else {'pages': ps, 'by': by}
+    whole = lambda ps: len(ps) == 2 and all(isinstance(p, int) for p in ps)
+    no = [row(i, it['ai']['pages']) for i, it in ai.items() if (decisions.get(i) or {}).get('status') == 'rejected' and whole((it.get('ai') or {}).get('pages') or [])]
+    first = {f'add:move_section:{t.get("target")}': t.get('default') or {} for t in (data.get('addable') or {}).get('move_section') or []}
+    def chosen(i, ps, b):                                # "Change" with the AI's own page left in the box is a choice of that page too
+        if i in ai: return (decisions.get(i) or {}).get('status') == 'changed'
+        return (ps, b) != ([_int(p) for p in (first.get(i) or {}).get('pages') or []], _int((first.get(i) or {}).get('before_page')))
+    yes = [{'pages': ps, 'before_page': b} for i, ps, b in move_specs(ai.values(), decisions, additions) if whole(ps) and isinstance(b, int) and chosen(i, ps, b)]
+    return {**out, **({'refused': no} if no else {}), **({'placed': yes} if yes else {})}
+
 def figures_card(ro):
-    """True when the review has a Figures Moved card: a trial run that found figures to move, or could not run (an
+    """True when the review has a "Figures and Tables Moved" card: a trial run that found figures to move, or could not run (an
     older run has no trial run, and so no card)."""
     dr = (ro or {}).get('dryrun')
     return dr is not None and dr.get('figure_moves') != []
@@ -744,7 +960,9 @@ def _preview(order, a, b, before):
         if e['id'] == old and by[s].get('first') in fs: fs.remove(by[s]['first'])
         if e['id'] == host and by[s].get('first') is not None: fs.append(by[s]['first'])
         return dict(e, firsts=fs) if e['id'] in (old, host) else e
-    after = [firsts(e) for e in rest[:j] + moved + rest[j:]]
+    def pages(e):                                                  # the section it joins, and those around that, now hold its pages (#227)
+        return dict(e, ranges=readorder.joined(e['ranges'], by[s].get('ranges'))) if e.get('ranges') and (e['id'] == host or _under(order, by, by[host], e['id'])) else e
+    after = [pages(firsts(e)) for e in rest[:j] + moved + rest[j:]]
     def kids_of(es): return [{k: e.get(k) for k in ('id', 'style', 'first', 'last', 'text')} for e in es if e.get('parent') == host and not e.get('removed')]
     return {**out, 'moved': s, 'lands_before': rest[j]['id'] if j < len(rest) else None,
             'siblings_before': kids_of(order), 'siblings_after': kids_of(after), 'flags_after': len(readorder.out_of_order(after))}, after
@@ -759,12 +977,13 @@ def pages_to_render(items, N):
     return want
 
 # ------------------------------------------------------------------ addable
-def addable(wo, digest, ro=None):
+def addable(wo, digest, ro=None, scans=None):
     """What a person can add that the AI did not decide, by kind: targets from the digest lists only, so the checks
     apply to an addition as they do to the AI's decisions. A target the AI already decided is changed on its card instead.
     ro (the reading order): a section move for each section read out of place that the work order does not take care
     of and no move of the AI's covers, while the work order holds fewer than readorder.MAX_MOVES; its preview comes
-    after the AI's moves, as apply.py makes them."""
+    after the AI's moves, as apply.py makes them.
+    scans (unreadable_scans): the page scans only a person's own decision can hide."""
     N = digest['source']['pages']
     labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
     doc = digest.get('document') or {}
@@ -787,7 +1006,7 @@ def addable(wo, digest, ro=None):
             lv = x.get('level') or (styles.get(x.get('style')) or {}).get('maps_to') or x.get('style')
             add('retype', x['obj'], x.get('text') or x['obj'], page=x.get('page'), before=lv,
                 default=lv if lv in workorder_check.ALLOWED else 'P', edit='level', options=levels,
-                style=x.get('style'), size=x.get('size'), next=x.get('next'))
+                style=x.get('style'), size=x.get('size'), next=x.get('next'), notes=heading_notes(x))
     has_alt = {it.get('obj') for it in wo.get('alt') or [] if isinstance(it, dict)}
     has_at = {it.get('obj') for it in wo.get('actual_text') or [] if isinstance(it, dict)}
     decoration = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}
@@ -802,20 +1021,26 @@ def addable(wo, digest, ro=None):
                 default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
                 next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
                 glyph_in_text=True)
+        kind = (scans or {}).get(o)
+        if kind:                                         # #227 (231b): the AI's hide is refused, so a person can confirm it here
+            add('decoration', o, f'Figure {o} (page scan)', page=f.get('page'), before=f.get('alt'), default='page scan', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                decoration=f'artifacts.elements:{o}' if o in decoration else None, unreadable=kind,
+                notes=[unreadable_note(kind, ONLY_COPY)])
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
-            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o),
+            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o), notes=figure_notes(f),
             glyph_in_text=True if f.get('glyph_in_text') else None)       # the AI hid it: reject that first
     done = {it.get('page') for it in wo.get('page_figures') or [] if isinstance(it, dict)}
     for p, pf in pfigs.items():
         if p not in done: add('page_figures', p, f'Whole page {p} as one figure', page=p, default='', edit='text', figure=pf.get('image'))
     done = {it.get('obj') for k in ('tables', 'flatten') for it in wo.get(k) or [] if isinstance(it, dict)}
-    for x in digest.get('tables') or []:
+    alike = alike_notes(wo, digest, labels)
+    for x in tablegroups.all_tables(digest):
         if x['obj'] not in done:
             add('tables', x['obj'], f'Table {x["obj"]}', page=x.get('page'), before={'header_cells': x.get('header_cells')},
                 default=table_value({'header_rows': 1}), edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-                row_shapes=x.get('row_shapes'))
+                row_shapes=x.get('row_shapes'), notes=table_notes(x, {}, by_obj, labels, alike))
     rm = wo.get('rolemap') or {}
     for s, st in styles.items():
         if s in rm or (st.get('maps_to') or s) not in MAPPABLE: continue
@@ -840,13 +1065,11 @@ def addable(wo, digest, ro=None):
         for x in ro.get('flagged') or []:
             if x.get('hidden_by_rules') or x.get('tied_by') or x.get('cleared_by'): continue
             if any(isinstance(p[0], int) and isinstance(p[1], int) and p[0] <= x['first'] <= p[1] for p, _ in have): continue   # the AI moves it
-            e, b = es[x['i']], suggest_before(es, x['i'], flagged)
+            e, b = es[x['i']], x['next'] if 'after' in x else suggest_before(es, x['i'], flagged)   # #227: printed inside pages another section skips, so before that one goes on
             pv = chain_previews(es, have + [([x['first'], x['last']], b)], ro.get('removed_by'))[-1]
             if pv.get('candidates') != 1 or not pv.get('host_found'): continue   # the executor would refuse it: not offered
             add('move_section', e['id'], f'{e.get("style") or "Section"} on PDF {x["first"]}' + (f': “{str(e.get("text")).strip()[:60]}”' if (e.get('text') or '').strip() else ''),
-                page=x['first'], before='read ' + ('between PDF {} and PDF {}'.format(x['prev'], x['next']) if x.get('prev') is not None and x.get('next') is not None
-                                                   else f'after PDF {x["prev"]}' if x.get('prev') is not None else f'before PDF {x["next"]}'),
-                default={'pages': [x['first'], x['last']], 'before_page': b}, edit='move', **pv)
+                page=x['first'], before=readorder.where(x), default={'pages': [x['first'], x['last']], 'before_page': b}, edit='move', **pv)
     return {k: v for k, v in out.items() if v}
 
 def suggest_before(es, i, flagged=()):
@@ -858,15 +1081,17 @@ def suggest_before(es, i, flagged=()):
              and not x.get('skip') and x.get('first') is not None and x['first'] > e['first']]
     return min(later) if later else None
 
-def render_pages(pdf, pages, out_dir, scale=1.0):
+def render_pages(pdf, pages, out_dir, scale=1.0, name='page', longest=None):
+    """longest: the most pixels a side may have, so a very large page is drawn at a smaller scale."""
     import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
     os.makedirs(out_dir, exist_ok=True)
     doc = pdfium.PdfDocument(pdf)
     try:
         for p in pages:
-            path = os.path.join(out_dir, f'page_{p:03d}.png')
+            path = os.path.join(out_dir, f'{name}_{p:03d}.png')
             if os.path.exists(path): continue
-            pg = doc[p - 1]; bm = pg.render(scale=scale)       # final round: closed here, not by the garbage collector in
+            pg = doc[p - 1]; bm = pg.render(scale=min(scale, longest / max(pg.get_size())) if longest else scale)      # final round: closed here, not by the garbage collector in
             try: bm.to_pil().save(path)                        # another thread beside the review server's other pdfium use
             finally: bm.close(); pg.close()
     finally: doc.close()
@@ -943,10 +1168,12 @@ def carried_words(key, v):
         if v.get('index_from'): out.append(f'the index (from PDF {v["index_from"]})')
         return ', '.join(out) or 'which pages are contents, notes and index'
     if key == 'links': return 'fixes to the contents links\' text'
+    if key == keeplines.KEY: return 'choices for hidden lines'
+    if key == morenumbers.KEY: return 'choices for additional page numbers'
     return key
 
 def hand_edit_targets(he, adds):
-    """The banner's "Add Alt Text" links for a PDF edited by hand: [{kind, target, page, suggest}] from addable()'s items
+    """The banner's "Add alt text" links for a PDF edited by hand: [{kind, target, page, suggest}] from addable()'s items
     (adds), so a figure the work order already decides is left to its card. A figure holding a new image (its page in
     he['figure_pages'], no alt left) gets no suggestion: its old alt described the old image. A figure that lost its tag
     (he['lost']) suggests the alt it had, since it is usually the same picture: as a whole-page figure when its page has no
@@ -1051,10 +1278,12 @@ def earlier_review(he_raw):
     out = []
     def row(id_, kind, label, page, page_label, value, d):
         out.append({'id': id_, 'kind': kind, 'label': _short(label, 100), 'page': page, 'page_label': page_label,
-                    'value': _short(value) or None, 'status': EARLIER_STATUS.get(d.get('status'), default if not d else d.get('status')),
+                    'value': _short(value) or None, 'status': keptscans.kept_row(d) or   # #227
+                    EARLIER_STATUS.get(d.get('status'), default if not d else d.get('status')),
                     'note': d.get('note') or None})
     for it in items:
         if it.get('key') == 'reading_order': continue      # only the cards the parent's review recorded (below)
+        if (it.get('context') or {}).get('suggest') and it['id'] not in dec: continue      # #227 (291): a suggestion nobody decided
         row(it['id'], it['kind'], it['label'], it.get('page'), it.get('page_label'), it.get('ai'), dec.pop(it['id'], {}))
     for d in dec.values(): row(d['id'], d.get('kind'), d.get('label'), d.get('page'), d.get('page_label'), None, d)
     wr = rv.get('workorder') or {}
@@ -1063,21 +1292,25 @@ def earlier_review(he_raw):
 
 LANG_KIND = 'Languages'
 LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tags'
-LANG_CORRECTED = 'Found in Corrections'               # #215: words only a person's correction of the OCR text holds (no AI answer)
+LANG_PIDGIN = 'Described as Pidgin but Left Untagged'    # #227 (291): optional, a decision only once a person makes one
+LANG_CORRECTED = 'Found in OCR Corrections'           # #215: words only a person's correction of the OCR text holds (no AI answer)
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
-# ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
+# ---- #124: group approval. Three buttons per language fold: "Approve all on this page" (`bulk`: one language, high confidence,
 #      not Han characters alone, not a publisher's tag, not tagged differently in different places), "Approve
-#      Forms with Matching Readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
-#      (reading-rule follow-up), "Approve Forms Decided by Their Printed Reading" (`rule_bulk`: rows the reading rule decided,
+#      forms with matching readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
+#      (reading-rule follow-up), "Approve forms decided by their printed reading" (`rule_bulk`: rows the reading rule decided,
 #      with no AI answer behind them). The page marks each decision it makes with its button (`bulk`: one of GROUP_BUTTONS;
 #      true in a draft saved before #124 is 'all_shown'); the server counts it only when the row qualifies for that button,
 #      so no group approval reaches a row the rules leave out, and any other value is refused (review 02, L4).
+#      #227: 'code_conflict' decides a group whose code its explanations contradict (langtag.code_conflicts): the language
+#      they name ("changed" to it), or the AI's code kept ("approved"). The only group button that can change a language.
+#      #227 (291): 'pidgin' (`pidgin_bulk`) approves the words of the optional fold that the AI's explanation plainly calls Pidgin.
 GROUP_BUTTONS = ('all_shown', 'readings', 'printed_reading')
-GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk'}   # each button's row flag
+GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk', 'code_conflict': 'code_conflict', 'pidgin': 'pidgin_bulk'}   # each button's row flag
 
 def reading_match(f, rd):
-    """#124: a row written only in Chinese characters qualifies for "Approve Forms with Matching Readings" when its
+    """#124: a row written only in Chinese characters qualifies for "Approve forms with matching readings" when its
     tag (high or medium confidence, one language, never a publisher's tag) has the language the reading printed beside
     the characters names (lib/hanreading.py: computed from the text, never from the AI's evidence; bibliography entries
     are not evidence), and no reading names another language."""
@@ -1090,7 +1323,7 @@ def reading_match(f, rd):
 
 def rule_match(f):
     """#132 (reading-rule follow-up): a row the reading rule decided (`rule`: reading) with a tag, never a publisher's tag
-    or a mixed answer, qualifies for "Approve Forms Decided by Their Printed Reading": only the printed reading stands
+    or a mixed answer, qualifies for "Approve forms decided by their printed reading": only the printed reading stands
     behind it, and the button says so."""
     return bool(f.get('rule') == 'reading' and f.get('tag') and f.get('lang') and f.get('group') != 'existing' and not f.get('current')
                 and f.get('why') != 'varies')
@@ -1104,10 +1337,15 @@ def group_button(d):
 
 def group_ok(it, d):
     """True when the decision is not a group approval, or the row qualifies for the button it came from (each button
-    mapped to its own row flag, review 02 L4; an unknown button qualifies nothing)."""
+    mapped to its own row flag, review 02 L4; an unknown button qualifies nothing). #227 (291): a suggested tag is approved
+    only by name, so an approval that doesn't say which language counts for nothing."""
+    sug = (it.get('context') or {}).get('suggest')
+    if sug and (d or {}).get('status') == 'approved' and d.get('value') != sug: return False
     b = group_button(d)
     if b is None: return True
-    return b in GROUP_KEYS and bool((it.get('context') or {}).get(GROUP_KEYS[b]))
+    flag = (it.get('context') or {}).get(GROUP_KEYS.get(b))
+    if d.get('status') == 'changed' and (b != 'code_conflict' or not flag or d.get('value') != flag['says']): return False   # #227
+    return b in GROUP_KEYS and bool(flag)
 
 def group_evidence(f, button):
     """What a group approval rested on, as recorded on its form (#124): the reading printed beside the characters, or the
@@ -1116,6 +1354,7 @@ def group_evidence(f, button):
         rd = f.get('reading') or {}
         if not rd.get('text') and button == 'printed_reading': return str(f.get('evidence') or 'the reading printed beside it')[:160]
         return f'the reading printed beside it: {rd.get("text") or ""}'.strip()[:160]
+    if button == 'pidgin': return ('the AI\'s explanation' + (f': {f["evidence"]}' if f.get('evidence') else ''))[:160]
     return ('the AI at high confidence' + (f': {f["evidence"]}' if f.get('evidence') else ''))[:160]
 
 def lang_group(it):
@@ -1124,6 +1363,7 @@ def lang_group(it):
     c = it.get('context') or {}
     if c.get('current') is not None or c.get('group') == 'existing': return LANG_EXISTING
     if c.get('found_in') == FOUND_IN: return LANG_CORRECTED
+    if c.get('suggest'): return LANG_PIDGIN
     if it.get('ai') is None: return LANG_UNTAGGED
     return langtag.name(it['ai']) or 'Another Language'
 
@@ -1133,32 +1373,59 @@ def lang_written(it):
     apply.py leaves: on an element, fix_lang_values's tidied value (langtag.kept_value, worked out on the word form's text),
     in the marks alone, the value as written; both values when its places differ. None when nothing is written."""
     c = it.get('context') or {}; cur = c.get('current')
-    if not cur: return it.get('ai')
+    if not cur: return it.get('ai') or c.get('suggest')
     el, raw = langtag.kept_value(cur, it.get('label') or ''), str(cur)
     vals = {'marks': [raw], 'mixed': [el, raw]}.get(c.get('carried'), [el])       # no `carried` (made before it): on an element
     return ', '.join(dict.fromkeys(vals))
 
-def language_summary(items):
+def language_summary(items, older=()):
     """The Languages section's folds, for the page's first load (the rows themselves come by language_rows). `code`: the
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
-    rows that "Approve Forms with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
+    rows that "Approve forms with matching readings" may approve (#124), whether their rows are loaded or not. `ids`:
     every row of the fold, in the order the pages show them, so the fold's "not reviewed" count covers the whole language
-    while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE."""
+    while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE. #227 (291): `optional` marks
+    the fold of words described as Pidgin, which stands where Pidgin's own fold does and is in no count of what is left to
+    review (`total`); `pidgin_ids`: its rows the group button may approve."""
     g = collections.OrderedDict(); codes = collections.defaultdict(set)
     for it in items:
         if it.get('kind') != LANG_KIND: continue
-        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'tally': []})
+        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'pidgin_ids': [], 'tally': []})
         c = it.get('context') or {}
         x['count'] += 1; x['bulk'] += bool(c.get('bulk')); x['places'] += c.get('places') or 0
         x['tally'].append(c.get('ptag', c.get('places') or 0))   # round 43, review 27 N1: each row's places a tag can reach, for the fixed heading
         x['ids'].append(it['id'])                                       # review 31 (pages): the fold counts the whole language
         if c.get('reading_bulk'): x['reading_ids'].append(it['id'])      # #124: every qualifying row of the fold, loaded or not
         if c.get('rule_bulk'): x['rule_ids'].append(it['id'])            # #132: the rows the reading rule decided
+        if c.get('pidgin_bulk'): x['pidgin_ids'].append(it['id'])        # #227 (291)
+        if c.get('suggest'): x['optional'] = True
         codes[k].add(lang_written(it))
     for k, x in g.items(): x['code'] = next(iter(codes[k])) if len(codes[k]) == 1 and k != LANG_UNTAGGED else None
-    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED), x['group']))
+    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED),
+                                              langtag.name('hwc') + '\uffff' if x['group'] == LANG_PIDGIN else x['group']))
     names = sorted({(code, name) for code, name in langtag.NAMES.items() if code != 'qaa'}, key=lambda x: x[1])
-    return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE}
+    return {'groups': order, 'total': sum(x['count'] for x in order if not x.get('optional')), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE,
+            'code_conflicts': code_conflicts(items, older)}
+
+def add_suggested(data, ai, digest, contexts):
+    """#227 (291): a review prepared before the optional Pidgin fold existed gets its rows when it is opened. True when any was added."""
+    lp = (ai or {}).get('language_parts')
+    if not langreq.has_forms(lp): return False
+    have = {it['id'] for it in data['items']}
+    new = [it for it in build_items({'language_parts': lp}, digest, contexts=contexts) if (it.get('context') or {}).get('suggest') and it['id'] not in have]
+    data['items'].extend(new)
+    return bool(new)
+
+def code_conflicts(items, older=()):
+    """#227: the groups of word forms whose language code their explanations contradict, for the box above the folds: every
+    form with its pages and explanation, none left out. older: language_older's form keys."""
+    g = collections.OrderedDict()
+    for it in items:
+        c = it.get('context') or {}
+        if it.get('kind') != LANG_KIND or not c.get('code_conflict'): continue
+        x = g.setdefault(c['code_conflict']['lang'], {**c['code_conflict'], 'rows': []})
+        x['rows'].append({'id': it['id'], 'form': it['label'], 'pages': c.get('page_list') or [], 'places': c.get('places'), 'evidence': c.get('evidence'),
+                          **({'older': True} if c.get('form_key') in older else {})})
+    return list(g.values())
 
 def language_contexts(R):
     """{form key: the words around its first place}: the language step's own file while the run waits for review, else the
@@ -1168,14 +1435,43 @@ def language_contexts(R):
         if isinstance(x, dict): return x.get('contexts') if p.endswith('language_run.json') else x
     return {}
 
+NEAR = 200                                              # characters on each side of a place: at 100 a word in a list of another people's forms was missed, at 300 whole word lists fell under one mention
+def pidgin_contexts(R, pdf, lp):
+    """#227 (291r): language_contexts() with the words around every place of the words the optional Pidgin fold calls clear. That file holds the first
+    place only, and a later one may speak of another people's pidgin. A page that can't be read adds nothing."""
+    ctx = language_contexts(R) or language_contexts(os.path.dirname(os.path.normpath(R))); forms = (lp or {}).get('forms') if langreq.has_forms(lp) else None
+    clear = {i for i, x in langtag.pidgin_left(forms, ctx, set(langreq.to_decide(forms))).items() if x['clear']} if forms else ()
+    if not clear or not pdf or not os.path.isfile(pdf): return ctx
+    import pypdfium2 as pdfium
+    from lib import pdfium_fix  # noqa: F401
+    pages = collections.defaultdict(set); out = dict(ctx)
+    for page, _, i in langreq.rows(lp):
+        if i in clear: pages[page].add(i)
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        for page, some in sorted(pages.items()):
+            try: t = re.sub(r'\s+', ' ', doc[page - 1].get_textpage().get_text_range())
+            except Exception: continue
+            for i in sorted(some):
+                f = forms[i]; near = [t[max(0, m.start() - NEAR):m.end() + NEAR] for m in re.finditer(r'(?<!\w)' + re.escape(f['form']) + r'(?!\w)', t)]
+                if near: out[f['key']] = ' … '.join([out.get(f['key']) or '', *near])
+    finally: doc.close()
+    return out
+
 def language_refused(R):
-    """{form key: the language tag the AI answered that could not be written into the PDF} (Patrick, 6f), from the language
+    """{form key: the language tag the AI answered that is not in the pipeline's list, or names a group} (Patrick, 6f), from the language
     step's own record of dropped answers (code 'tag'). {} when there is none."""
     x = load(os.path.join(R, 'language_run.json'))
     out = {}
     for e in (x.get('dropped') if isinstance(x, dict) else None) or []:
         if isinstance(e, dict) and e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str): out.setdefault(e['key'], e['lang'])
     return out
+
+def language_older(R):
+    """The form keys that keep an earlier try's answer, the last request having brought none (#227): from the language step's own
+    record while the run waits for review, else from record.json."""
+    from lib import aistatus
+    return set(aistatus.older_used(load(os.path.join(R, 'language_run.json')) or (load(os.path.join(R, 'record.json')) or {}).get('language_run')))
 
 def form_italics(lp, key, search):
     """Round 30 (Patrick): {'all': every place of the word form printed in italics, 'first': its first place is}, read from
@@ -1190,9 +1486,9 @@ def form_italics(lp, key, search):
     first = v[0]
     return {'all': first if all(x == first for x in v) else False, 'first': first}
 
-def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None):
+def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None, older=()):
     """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
-    (round 30), or None."""
+    (round 30), or None. older: language_older's form keys (#227)."""
     rows = [it for it in items if it.get('kind') == LANG_KIND and lang_group(it) == group]
     out = []
     for it in rows[start:start + n]:
@@ -1209,6 +1505,9 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
+                    **({'code_conflict': c['code_conflict']} if c.get('code_conflict') else {}),                      # #227
+                    **({k: c[k] for k in ('suggest', 'suggest_name', 'pidgin_why', 'pidgin_bulk') if c.get(k)}),         # #227 (291)
+                    **({'older': True} if c.get('form_key') in older else {}),                                        # #227
                     **({'found_in': c['found_in'], 'corrected_pages': c.get('corrected_pages') or []} if c.get('found_in') else {}),   # #215
                     **({'reading': {'text': rd.get('text'), 'lang': rd.get('lang'), 'langs': rd.get('langs') or [],
                                     'names': [langtag.name(x) or x for x in rd.get('langs') or []], 'with': rd.get('with'), 'places': rd.get('places')}} if rd else {}),
@@ -1226,6 +1525,30 @@ def current_words(cur):
     if code: return {'current_name': langtag.name(code) or code, 'current_written': str(cur).strip()}
     return {'current_name': None, 'current_written': str(cur).strip()}
 
+def group_lines(R):
+    """The lines the audit kept for "Lines That Look Like Headings" (lib/headgroups.py), or None: a run finished before they were kept."""
+    return load(os.path.join(R, '_audit', headgroups.FILE))
+
+def group_basis(ai, digest, rec=None, was=None):
+    """What lib/headgroups.py reads the lines' levels from: the AI's decisions with those of the session a review starts from (was, its order) in
+    their place, the finished result's log and the pages' labels. A line of a group chosen there shows the level it had before that choice."""
+    mine = headgroups.retypes(was)
+    wo = ai if not was else {**was, 'retype': [*(was.get('retype') or []), *(r for r in (ai or {}).get('retype') or [] if isinstance(r, dict) and r.get('obj') in mine)]}
+    return {'wo': wo, 'ap': (rec or {}).get('apply'), 'labels': _index(digest or {})[0]}
+
+def group_lines_file(R, pdf, want, folder, on_start=None):
+    """The audit's file of lines for a run that was finished before the audit kept it: audit.py writes only this file, into folder, and it then joins
+    _audit. want: the sha256 of the PDF the decisions were made on. Returns whether it is there; nothing else in the run changes."""
+    if not os.path.isfile(pdf or '') or want and sha256_file(pdf) != want: return False
+    cmd = [sys.executable, os.path.join(HERE, 'audit.py'), pdf, folder]
+    if shutil.which('nice'): cmd = ['nice', '-n', '10'] + cmd
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'AUDIT_ONLY': 'lines', 'AUDIT_AGAIN': '1', 'VERAPDF': 'off'})
+    if on_start: on_start(p)
+    made = os.path.join(folder, headgroups.FILE)
+    if p.wait() != 0 or load(made) is None: return False
+    at = os.path.join(R, '_audit', headgroups.FILE); shutil.copyfile(made, at + '.part'); os.replace(at + '.part', at)
+    return True
+
 def prepare(R, pdf):
     """Write review_items.json, and render the pages of the first group so the page opens with them. Runs when run_api.sh
     stops for review. Every other page image is rendered by the server as the reviewer scrolls to it."""
@@ -1234,15 +1557,22 @@ def prepare(R, pdf):
     if ai is None or digest is None: sys.exit(f'{R} has no workorder.ai.json or _audit/digest.json: run run_api.sh with REVIEW=1 first')
     save(os.path.join(R, '_audit', 'dryrun.json'), dry_run(R, pdf))
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
-    items = build_items(ai, digest, ro['entries'], ro)
+    items = build_items(ai, digest, ro['entries'], ro, contexts=pidgin_contexts(R, pdf, ai.get('language_parts')))
+    alt_quote_notes(R, items, digest)                 # 102c: AI alt text that quotes the page's printed text, to check
+    scans = unreadable_scans(pdf, digest); unreadable_scan_notes(items, scans)   # #227
     run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
     carry_marks(items, {}, run.get('carry'))          # #105: cards carried onto an edited original are Check First, so their pages are rendered up front
     pages_to_render(items, digest['source']['pages'])
     first = sorted({int(PAGE_PNG.search(x).group(1)) for it in items if it['priority'] == 1 for x in it['images']})
     render_pages(pdf, first, os.path.join(R, 'review_pages'))
+    found = approvals.load(R)                         # #227: tables on scans and text pages a person may approve
     data = {'book': digest['source'].get('file'), 'run': os.path.basename(os.path.normpath(R)), 'pages': digest['source']['pages'],
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
-            'addable': addable(ai, digest, ro), 'reading_order': ro}
+            'addable': {**addable(ai, digest, ro, scans), **approvals.addable(found), headgroups.KIND: headgroups.addable(group_lines(R), ai, labels=_index(digest)[0])}, 'reading_order': ro,
+            'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
+    trial = (ro or {}).get('dryrun') or {}; data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)      # #227: whether every line that a rule hides is known
+    data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd')], ai, trial.get('hidden_lines')), _index(digest)[0], ai)      # the lines that the hiding rules hide in the trial run, and those they name
+    data['addable'][morenumbers.KIND] = morenumbers.addable(((ro or {}).get('dryrun') or {}).get('page_numbers'), ai, _index(digest)[0])      # #227: the page numbers a rule missed and the book confirms
     raw = hand_edit_raw(R); he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
@@ -1272,28 +1602,43 @@ def _ws(x):
     """Text with its white space collapsed (review 11 L3): an added space or line break leaves the AI's alt text the AI's."""
     return ' '.join(x.split()) if isinstance(x, str) else x
 
-def apply_decisions(ai_wo, items, decisions):
-    """A copy of the AI's work order with a person's decisions applied. Unreviewed and approved items stay as the AI wrote them."""
+def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
+    """A copy of the AI's work order with a person's decisions applied. Unreviewed and approved items stay as the AI wrote them.
+    #227: the alt text of a kept page scan that a person kept, approved on its own card or wrote carries that decision and the person's name
+    (keptscans.decided): the one stored with the press, else the reviewer; an earlier session's with that session (earlier: still_earlier()).
+    Without a name it stays undecided, and so does an approval made before the card named the copied words."""
     wo = copy.deepcopy(ai_wo)
+    for x in wo.get('alt') or []:
+        if isinstance(x, dict): x.pop('quote_decision', None)      # this review's own, never one from before
+    lp = wo.get('language_parts')
+    for x in (lp.get('forms') if isinstance(lp, dict) else None) or []:
+        if isinstance(x, dict): x.pop('suggested', None)           # #227 (291): a person's press only, never the AI's word
     drop = []
     for it in items:
         d = decisions.get(it['id']) or {}
         st = d.get('status')
-        if it['id'] == 'reading_order:figures':          # the figures card decides fix_figure_order: reject flips the AI's choice
-            if st == 'rejected':
-                if it['context'].get('ai_off'): wo.pop('fix_figure_order', None)      # on again (the default)
-                else: wo['fix_figure_order'] = False
-            continue
+        was = (earlier or {}).get(it['id'])
+        by, in_ = (was['by'], was['session']) if was else (press_name(d) or str(reviewer or '').strip(), None)
+        if it['id'] == 'reading_order:figures': decide_figures(wo, it, d, by, in_); continue      # this card is the fix_figure_order decision
         if it['key'] == 'fix_figure_order' and st == 'rejected': wo['fix_figure_order'] = False; continue   # on unless false
         if it['key'] == 'language_parts':                # a form's tag, for all its places at once: never removed from the list
             f = wo['language_parts']['forms'][it['loc'][2]]
             if not group_ok(it, d): continue              # #124: a group approval the row doesn't qualify for decides nothing
-            if st == 'approved' and group_button(d) and f.get('tag'):
+            sug = (it.get('context') or {}).get('suggest')
+            if sug and st:                                # #227 (291): the tag comes from the AI's explanation and this person's approval
+                was = (earlier or {}).get(it['id']); by = was['by'] if was else str(reviewer or '').strip()
+                f['suggested'] = {'lang': sug, 'from': 'explanation', **({'by': by} if by else {})}
+                if st == 'approved': f['lang'] = sug; f['tag'] = True
+            if st == 'approved' and group_button(d) not in (None, 'code_conflict') and f.get('tag'):
                 f['group_approval'] = {'button': group_button(d), 'lang': f.get('lang'), 'evidence': group_evidence(f, group_button(d))}
+            if group_button(d) == 'code_conflict' and st in ('approved', 'changed'):        # #227: which way the group was decided, and the AI's own code
+                cc = it['context']['code_conflict']
+                f['group_approval'] = {'button': 'code_conflict', 'lang': cc['says'] if st == 'changed' else f.get('lang'), 'from': f.get('lang'),
+                                       'evidence': f'{cc["named"]} of {cc["of"]} explanations name {cc["says_name"]}'}
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
-                if f.get('why') == 'varies' and not f.get('current') and isinstance(d.get('places'), list):   # round 18: the places a person
+                if f.get('why') == 'varies' and not sug and not f.get('current') and isinstance(d.get('places'), list):   # round 18: the places a person
                     # ticked, only; never on the PDF's own tag, changed per word form only (review 21 L1)
                     mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
                     f['picked'] = sorted({y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine)   # an occurrence's rows together (review 19 L2)
@@ -1302,8 +1647,8 @@ def apply_decisions(ai_wo, items, decisions):
                                                   # custom value in canonical form, so the check below never drops it untagged
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
                 else: f.pop('custom', None)
-            elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
-            if (st in ('approved', 'changed') and f.get('why') != 'varies' and not f.get('current') and f.get('tag')
+            elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the tag" (review 08, M5)
+            if (st in ('approved', 'changed') and (sug or f.get('why') != 'varies') and not f.get('current') and f.get('tag')
                     and isinstance(d.get('places'), list)):   # round 21 (Patrick): any row's "Places" fold, a place unticked
                 mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
                 pk = {y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine   # an occurrence's rows together
@@ -1312,6 +1657,12 @@ def apply_decisions(ai_wo, items, decisions):
                     else: f['tag'] = False; f['decided'] = 'untagged'   # none ticked: left untagged
             continue
         if it['loc'] is None: continue                   # a reading-order finding: not in the work order
+        how = alt_quote_choice(it, d)
+        if how:                                          # #227: the words stay the AI's, so no changed_by
+            e = wo['alt'][it['loc'][1]]
+            if (by or in_) and (how == 'kept' or quote_seen(was)): e['quote_decision'] = keptscans.decided(how, by, e['alt'], in_)
+            continue
+        if it.get('key') == 'alt' and (d or {}).get('kept') is True and d.get('value') == it['ai']: continue   # a text that can't be kept: the AI's still
         if st == 'rejected' and it['key'] not in SEEN_ONLY: drop.append(it['loc'])
         elif st == 'changed' and it['edit']:
             v = d.get('value')
@@ -1325,6 +1676,7 @@ def apply_decisions(ai_wo, items, decisions):
                     except (TypeError, ValueError): n = v.get(f)
                     if n == 0 and f not in cur and f not in ('header_rows', 'header_cols'): continue
                     cur[f] = n
+                if cur.get('no_headers') is True and (cur.get('header_rows') or cur.get('header_cols')): del cur['no_headers']   # #227: the person named some
                 for f in ('group_rows', 'repeat_rows'):
                     if f in v and (v[f] or f in cur): cur[f] = _rows(v[f])
             elif it['edit'] == 'move':                  # {pages: [a, b], before_page}: whole numbers, else left for the check to refuse
@@ -1338,7 +1690,9 @@ def apply_decisions(ai_wo, items, decisions):
                 parent[last][it['field']] = v
                 if it['key'] == 'alt' and it['field'] == 'alt' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # review 11 L3
                     parent[last]['changed_by'] = 'person'   # review 08, decision 2: a person's alt text; apply.py's alt-text guard
-                                                            #   (lib/keptscans.py) checks the AI's, never a person's
+                                                            #   (lib/keptscans.py) refuses the AI's, never a person's
+                    if it['context'].get('kept_scan') and isinstance(v, str) and (by or in_):     # #227: whose words they are now, should they still copy the page
+                        parent[last]['quote_decision'] = keptscans.decided(keptscans.whose(it['ai'], v), by, v, in_)
             else: parent[last] = v
     for loc in sorted(drop, key=lambda l: [str(x) if not isinstance(x, int) else f'{x:09d}' for x in l], reverse=True):
         parent = wo
@@ -1380,7 +1734,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
     """The person's own decisions added to wo (in place), each in the shape the AI writes. Returns what was refused:
     [{id, why}]. Only targets listed by addable() are taken, and never one that wo already decides. mark: each added
     entry carries _card (its add: id), for problems() to name the card a dropped entry came from. forms: the review
-    server's "Add a Word Form" search (review/addform.Search), which every language_form addition is checked against
+    server's "Add a word form" search (review/addform.Search), which every language_form addition is checked against
     (#176 round 08, item 13); without it such an addition is refused."""
     by_id = {it['id']: it for v in (adds or {}).values() for it in v}
     why = f'added by {reviewer.strip()} in review' if (reviewer or '').strip() else 'added in review'
@@ -1390,10 +1744,10 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         aid = f'add:{a.get("kind")}:{a.get("target")}'
         t, v = by_id.get(aid), a.get('value')
         def no(reason): refused.append({'id': aid, 'why': reason})
-        if a.get('kind') == 'language_form':               # "Add a Word Form": no addable target, the search is the list
+        if a.get('kind') == 'language_form':               # "Add a word form": no addable target, the search is the list
             if aid in seen: no('added twice'); continue
             seen.add(aid)
-            w_ = add_form(wo, a, forms, reviewer, {'_card': aid} if mark else {}, taken)
+            w_ = add_form(wo, a, forms, press_name(a) or reviewer, {'_card': aid} if mark else {}, taken)
             if w_: no(w_)
             continue
         if t is None: no('not something the review can add (a decision the AI made is changed on its card)'); continue
@@ -1401,6 +1755,26 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         seen.add(aid)
         k, target = t['kind'], t['target']
         tag = {'_card': aid} if mark else {}
+        if k in approvals.KINDS:                          # #227: for what was shown, under the name stored with the press
+            w_ = approvals.add(wo, t, v, reviewer, tag, press_name(a))
+            if w_: no(w_)
+            continue
+        if k == ruleheads.KIND:                           # #227: a heading the rules added or changed after the AI's decisions
+            w_ = ruleheads.add(wo, t, v, reviewer, tag, press_name(a))
+            if w_: no(w_)
+            continue
+        if k == keeplines.KIND:                           # #227: a line that a hiding rule names, read by screen readers after all or hidden again
+            w_ = keeplines.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
+            if w_: no(w_)
+            continue
+        if k == morenumbers.KIND:                         # #227: the page numbers that a rule missed, hidden with it or still read by screen readers
+            w_ = morenumbers.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
+            if w_: no(w_)
+            continue
+        if k == headgroups.KIND:                          # #227: lines that look alike, made headings in one step
+            w_ = headgroups.add(wo, t, v, reviewer, tag, press_name(a), a.get('names'))
+            if w_: no(w_)
+            continue
         if k == 'retype':
             if any(it.get('obj') == target for it in wo.get('retype') or []): no('already decided: change it on its card'); continue
             wo.setdefault('retype', []).append({'obj': target, 'type': v, 'why': why, **tag})
@@ -1433,10 +1807,11 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if len(have) >= readorder.MAX_MOVES: no(f'a work order holds at most {readorder.MAX_MOVES} section moves: change or reject one on its card first'); continue
             v = v if isinstance(v, dict) else {}
             wo['move_section'] = have + [{'pages': [_int(p) for p in (v.get('pages') or [])], 'before_page': _int(v.get('before_page')), 'why': why, **tag}]
+    approvals.settle(wo, additions, refused); ruleheads.settle(wo, refused); headgroups.settle(wo, refused)
     return refused
 
 def add_form(wo, a, search, reviewer, tag, taken):
-    """One "Add a Word Form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
+    """One "Add a word form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
     with the person's language, its rows the places the search gives and the person chose. Returns why it is refused, or
     None. taken: (page, run) -> character ranges of the additions before it, which a later one may not overlap."""
     from review import addform
@@ -1490,9 +1865,9 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
     their decisions). A stale correction (lib/ocrfix.stale) holds none: apply.py leaves it out. [] when lp has no forms
     (the language step did not run) or there are no corrections."""
     if not langreq.has_forms(lp) or not corrections or not pdf or not os.path.isfile(pdf): return []
-    from lib import plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
+    from lib import pikeloops, plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
     import pikepdf
-    have = {f.get('key') for f in lp.get('forms') or [] if isinstance(f, dict)}
+    have = {k for f in lp.get('forms') or [] if isinstance(f, dict) for k in [f.get('key'), *(f.get('trimmed') or [])]}
     out = collections.OrderedDict()
     PL = plpages.Lazy(pdf)
     try:
@@ -1501,7 +1876,7 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
                 p = c.get('page')
                 if not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= len(PL.pages) or not str(c.get('text') or '').strip(): continue
                 before = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk)
-                after = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk, spoken={'corrected': {p: {'text': c['text'], 'base': c.get('base')}}})
+                after = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk, spoken={'corrected': {p: ocrfix.texts(c)}})
                 old = {f'{f["group"]}|{f["form"]}' for f in langreq.forms(before['places'])}
                 for f in langreq.forms(after['places']):
                     k = f'{f["group"]}|{f["form"]}'
@@ -1567,7 +1942,7 @@ def rewritten_pages(ai_wo, digest):
 
 def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
-    greys. With a result (Review Again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
+    greys. With a result (Review again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
     result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF (its own
     spoken text, Figure, Formula) and the pages rewritten from OCR; where a tag would change how the page looks, and where
@@ -1660,15 +2035,19 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
 
 def mark_spoken(items, R, run_dir):
     """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
-    text (on the corrected words only, not needed, or the whole element and why), from the result's record."""
+    text (on the corrected words only, not needed, or the whole element and why), from the result's record. #224: each OCR
+    word's, how many of its places have the printed spelling and which pages are left."""
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     atc = ((rec or {}).get('apply') or {}).get('actual_text_checked') or {} if isinstance(rec, dict) else {}
     sp = ((rec or {}).get('apply') or {}).get('spoken_text') or {} if isinstance(rec, dict) else {}
     by = {x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)}
+    ow = ((rec or {}).get('apply') or {}).get('ocr_words') or {} if isinstance(rec, dict) else {}
+    forms = {x.get('text'): x for x in ow.get('by_form') or [] if isinstance(x, dict)}
     for it in items or []:
-        if it.get('key') != 'actual_text': continue
-        c = it.setdefault('context', {}); x = by.get(c.get('obj'))
-        if rec is not None and x is not None: c['placed'] = spokenwords.placed_words(x)
+        if it.get('key') not in ('actual_text', 'ocr_words'): continue
+        c = it.setdefault('context', {}); word = it['key'] == 'ocr_words'
+        x = forms.get(it.get('before')) if word else by.get(c.get('obj'))
+        if rec is not None and x is not None: c['placed'] = (ocrwords if word else spokenwords).placed_words(x)
         else: c.pop('placed', None)
 
 def mark_untaggable(items, ut):
@@ -1688,7 +2067,7 @@ def mark_untaggable(items, ut):
         c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
 def mark_correction_untaggable(items, ai_wo, ut):
-    """#215: mark newly added "Found in Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
+    """#215: mark newly added "Found in OCR Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
     ut['rows'] for their form keys and calling mark_untaggable."""
     runs = (ut or {}).get('runs') or {}
     rows_map = ut.setdefault('rows', {}) if isinstance(ut, dict) else {}
@@ -1709,14 +2088,14 @@ def mark_correction_untaggable(items, ai_wo, ut):
     mark_untaggable(items, ut)
 
 def corrections_now(run_dir):
-    """#215: the run's corrections of the OCR text as {page: {text, base}} (run_dir/_intake/intake.json, review/ocr.py),
+    """#215: the run's corrections of the OCR text as {page: {text, base, start}} (run_dir/_intake/intake.json, review/ocr.py),
     the ones apply.py attaches at Finish."""
     from review import ocr as O
-    return {c['page']: {'text': c['text'], 'base': c.get('base')}
+    return {c['page']: ocrfix.texts(c)
             for c in O.corrections(load(os.path.join(run_dir, '_intake', 'intake.json')) or {}) if c['text'].strip()}
 
 def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
-    """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made
+    """The review server's "Add a word form" search (review/addform.Search) for this review: the PDF the decisions are made
     on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
     (the language step's list, and every candidate the audit found that the list lacks), the pages apply.py rewrites
     from OCR (page readings, and the pages of OCR words given a reading), the document's language, and where each row
@@ -1756,11 +2135,11 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
                           untag=(untag or {}).get('runs'),   # review 25 E: the server's one walk (N2)
                           corrected=corrections_now(run_dir or R))   # #215: words only a correction holds are found too
 
-BULK_ACTS = ('bulk', 'readings', 'printed_reading')   # the review page's group-approval buttons (round 34: one Undo each)
+BULK_ACTS = ('bulk', 'readings', 'printed_reading', 'pidgin')   # the review page's group-approval buttons (round 34: one Undo each)
 
 def bulk_undo_record(x):
     """Round 34 (Patrick): the review page's record of each group approval's last use, {language: {button: [row ids]}},
-    kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the three buttons,
+    kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the four buttons,
     row ids as text, sizes bounded); anything else is dropped, so a draft without it loads with no Undo."""
     if not isinstance(x, dict): return None
     out = {}
@@ -1772,7 +2151,7 @@ def bulk_undo_record(x):
     return out or None
 
 def released_keys(items, decisions):
-    """The keys of the word forms a reviewer has decided to leave untagged ("Leave Untagged" on a form the AI tagged, or
+    """The keys of the word forms a reviewer has decided to leave untagged ("Leave untagged" on a form the AI tagged, or
     approving a form the AI left untagged), which no longer block an addition's place (review 11 L3). A form the PDF
     already tags, or one not decided yet, stays as it is."""
     out = []
@@ -1780,7 +2159,7 @@ def released_keys(items, decisions):
         if it.get('kind') != LANG_KIND: continue
         c = it.get('context') or {}; d = (decisions or {}).get(it['id']) or {}; st = d.get('status')
         if c.get('current') or not c.get('form_key'): continue
-        if st == 'rejected' or (st == 'approved' and not it.get('ai')): out.append(c['form_key'])
+        if st == 'rejected' or (st == 'approved' and not it.get('ai') and not c.get('suggest')): out.append(c['form_key'])
     return out
 
 VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.'
@@ -1788,7 +2167,7 @@ VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a 
 def varies_places(lp, it, search):
     """Round 18 (Patrick): a row the AI answered "varies" lists its own places for a person to choose: [{id, page, label,
     context}] in the form's order, each with the words around it when the search finds it (context ['before', 'form',
-    'after'] as "Add a Word Form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
+    'after'] as "Add a word form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
     "Places" fold lists them the same way (all ticked there), without the "varies" line."""
     fi = (it.get('loc') or [None, None, None])[2]
     forms = (lp or {}).get('forms') or []
@@ -1819,7 +2198,7 @@ def varies_places(lp, it, search):
                     **({'italic': sp['italic']} if 'italic' in sp else {}),   # round 30 (+ mixed italics): bool or [[chunk, bool], ...]
                     **({'untag': {'why': spk['why'], **({'heading': True} if spk.get('heading') else {}), **({'rule': spk['rule']} if spk.get('rule') else {})}}
                        if spk else {})})   # review 25: no box, why
-    return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
+    return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' and not (it.get('context') or {}).get('suggest') else {})}
 
 def word_form_view(res, others=(), search=None, released=()):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
@@ -1868,8 +2247,9 @@ def added_totals(saved, items, search, base_more=None):
     return out
 
 def unreviewed(items, decisions, dict_state=None, ai_wo=None):
-    out = [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
-           or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id'])))]     # #124: a group approval it doesn't qualify for
+    out = [it['id'] for it in items if not (it.get('context') or {}).get('suggest')      # #227 (291): the optional fold holds nothing back
+           and (not (decisions.get(it['id']) or {}).get('status')
+                or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id']))))]     # #124: a group approval it doesn't qualify for
     dr = ((ai_wo or {}).get('language_parts') or {}).get('dictionary_rule') if isinstance(ai_wo, dict) else None
     if isinstance(dr, dict):
         ds = dict_state if isinstance(dict_state, dict) else {}
@@ -1881,7 +2261,7 @@ def unreviewed(items, decisions, dict_state=None, ai_wo=None):
 # ------------------------------------------------------------------ #162 dictionary rule, excluded forms, OCR misreads
 def language_filter_info(R, run_dir=None):
     """Read excluded forms, suspected OCR misreads, and initial dictionary sample from reviews/_audit/language_filter.json
-    (fast small file kept for Review Again), language_run.json (first review), or record.json's language_status fallback."""
+    (fast small file kept for Review again), language_run.json (first review), or record.json's language_status fallback."""
     run_dir = run_dir or R
     lf = (load(os.path.join(R, '_audit', 'language_filter.json'))
           or load(os.path.join(R, 'reviews', '_audit', 'language_filter.json'))
@@ -2178,7 +2558,7 @@ def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
 
 
 def excluded_forms_all(R, run_dir=None, flt_info=None):
-    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a Word Form"'s note (#162; #220:
+    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a word form"'s note (#162; #220:
     excluded_index; the page no longer lists them).
     Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
     from _audit/lang_candidates.json when available, else falls back to excluded['samples']."""
@@ -2236,7 +2616,7 @@ def _rebuilt_for_run(rebuilt, excl):
 
 def excluded_index(forms_map):
     """#220: {word-form key: kind} for the forms the filter left out before the AI request (forms_map: excluded_forms_all,
-    an older run's rebuilt lists included), so "Add a Word Form" can say why a form it finds was not sent. The key is
+    an older run's rebuilt lists included), so "Add a word form" can say why a form it finds was not sent. The key is
     addform.key (case, spacing and apostrophes ignored); a form listed under two kinds keeps the first in EXCLUDED_KINDS."""
     from review import addform
     out = {}
@@ -2253,11 +2633,42 @@ def _level(style, wo, styles):
     st = styles.get(style) or {}
     return (wo.get('rolemap') or {}).get(style) or st.get('maps_to') or style
 
-def gaps(wo, digest):
-    """What is still missing once the order is applied: [{id, what, add?}]. A warning, not a block: the reviewer can
-    add what is missing, or finish and say why. add is {kind, target} for the add form."""
-    labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
+def heads_of(R, wo, digest):
+    """#227 (283): the current result's headings in reading order with wo's choices put in (lib/headlist.py). None in a first review, and for a result
+    from before that list was written: then the levels are judged from the digest and the order alone, unless a person made a group of lines headings.
+    The audit's file of those lines holds every heading of the PDF, so the list is made from it."""
+    _labels, by_obj, styles, *_rest = _index(digest)
+    b = load(os.path.join(R, headlist.FILE)); need = {*headgroups.retypes(wo), *(b or {}).get('types', ())} - {None}
+    if headgroups.KEY in wo or need - by_obj.keys():
+        rows = (group_lines(R) or {}).get('lines') or []; rank = {x['obj']: i for i, x in enumerate(rows)}
+        by_obj = {**{x['obj']: x for x in rows if x['obj'] in need}, **by_obj}
+        if not b and rows: b = {'rows': [headlist.entry(x['page'], x['text'], x.get('style'), x['level'], x['obj']) for x in rows if x.get('level')], 'types': {}, 'roles': {}, 'offers': {}}
+        if b and need & rank.keys() - (b.get('place') or {}).keys(): b = {**b, 'place': rank}
+    return headlist.after(b, wo, by_obj, styles)
+
+H1_RULE = 'A book should have a single H1 heading for its title.'
+def _place(key, say, text='', **at): return {'key': key, 'say': say, 'text': text, **{k: v for k, v in at.items() if v is not None}}
+def _quoted(text): return f'"{text}"' if str(text or '').strip() else '(no text)'
+def _head_place(h):
+    """A heading of the result: its card, or the Add form for one that no choice decides"""
+    return {'say': _quoted(h['text']), **headlist.link(h), **({'add': {'kind': 'retype', 'target': h['obj']}} if h.get('obj') and not h.get('card') else {})}
+def _skip_links(skips):
+    """Two places for each skipped level, the heading before and the one after, with one key: the one after's, so the place
+    stays the same (and open) when another heading comes to stand before it. skips: [(key, [(level, place), (level, place)])]"""
     out = []
+    for key, ((a, one), (b, two)) in skips:
+        no = [f'H{n}' for n in range(a + 1, b)]
+        out += [{**one, 'key': key, 'level': a}, {**two, 'key': key, 'level': b, 'mid': f'then, with no {", ".join(no[:-1]) + " or " if no[1:] else ""}{no[-1]} between them:'}]
+    return out
+
+def gaps(wo, digest, ai=None, heads=None):
+    """What is still missing once the order is applied: [{id, what, title, rule, links, add?}]. A warning, not a block: the reviewer can
+    add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
+    a person rejected. heads: heads_of(), which knows the headings that a rule made too.
+    `what` is a sentence, which names the first few places. links has every place: {key (the same from one check to the next), say (its row), text (its
+    words in `what`, or ''), card?, page?, level?, add?}. A skipped level has two, with one key; the second has `mid`, the words between them."""
+    labels, by_obj, styles, figs, pfigs, words, sheet_of = _index(digest)
+    out, key = [], headlist.keys(heads or [])
     # H1s: every element of a style at H1, then the retypes moving single elements on or off H1
     h1 = {s: st.get('count') or 0 for s, st in styles.items() if _level(s, wo, styles) == 'H1'}
     n, moved = sum(h1.values()), []
@@ -2265,17 +2676,24 @@ def gaps(wo, digest):
         x = by_obj.get(it.get('obj')) or {}
         was = _level(x.get('style'), wo, styles) if x.get('style') else None
         if was == 'H1' and it.get('type') != 'H1': n -= 1
-        if was != 'H1' and it.get('type') == 'H1': n += 1; moved.append(f'"{(x.get("text") or it.get("obj"))[:60]}" (PDF p. {x.get("page")})')
-    where = [f'every "{s}" element ({c})' for s, c in h1.items() if c] + moved
-    if n < 1:
-        out.append({'id': 'h1', 'what': 'No H1: once this review is applied, no element is a level-1 heading (the book title). '
-                    'Add one under Heading or tag change.', 'add': {'kind': 'retype'}})
+        if was != 'H1' and it.get('type') == 'H1':
+            t = str(x.get('text') or it.get('obj')); n += 1
+            moved.append(_place(it.get('obj'), _quoted(t), f'"{t[:60]}" (PDF p. {x.get("page")})', page=x.get('page'), card=it.get('_card') or f'retype:{it.get("obj")}'))
+    where = [_place(f'style:{s}', f'Every "{s}" element ({c})', f'every "{s}" element ({c})', card=f'rolemap:{s}' if s in (wo.get('rolemap') or {}) else None) for s, c in h1.items() if c] + moved
+    ones = headlist.second(heads or []); one = {'id': 'h1', 'title': 'H1 Headings', 'rule': H1_RULE}
+    if heads is not None: n = len(ones)
+    if n > 1 and ones:
+        out.append({**one, 'what': f'{n} H1s: ' + '; '.join(headlist.say(h) for h in ones[:6]) + (f'; and {n - 6} more' if n > 6 else '') + f'. {H1_RULE}',
+                    'links': [{'key': key[id(h)], **_head_place(h)} for h in ones]})
+    elif n < 1:
+        out.append({**one, 'what': 'No H1: once this review is applied, no element is a level-1 heading (the book title). '
+                    'Add one under Heading or tag change.', 'add': {'kind': 'retype'}, 'links': [_place('none', 'No heading is an H1 yet', add={'kind': 'retype'})]})
     elif n > 1:
-        out.append({'id': 'h1', 'what': f'About {n} H1s: ' + '; '.join(where) + '. A book should have one, the title.'})
+        out.append({**one, 'what': f'About {n} H1s: ' + '; '.join(x['text'] for x in where) + f'. {H1_RULE}', 'links': where})
     # figures that end up with no alt or ActualText and are not marked as decoration (#125 M3)
     alt = {it.get('obj') for it in wo.get('alt') or [] if str(it.get('alt') or '').strip()}
     at_objs = {it.get('obj') for it in wo.get('actual_text') or [] if str(it.get('text') or '').strip()}
-    deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []}
+    deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []} | {it.get('obj') for it in wo.get('text_pages') or []}   # #227: no picture left to describe
     bare_all = [o for o, f in figs.items()
                 if not str(f.get('alt') or '').strip() and not str(f.get('actual_text') or '').strip()
                 and o not in alt and o not in at_objs and o not in deco]
@@ -2285,20 +2703,25 @@ def gaps(wo, digest):
         pages = sorted({figs[o].get('page') for o in bare_glyphs if isinstance(figs[o].get('page'), int)})
         on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
         out.append({'id': 'glyphs_without_text', 'what': f'{len(bare_glyphs)} tiny glyph image{"s" if len(bare_glyphs) != 1 else ""} inside running text '
-                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs})
+                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs,
+                    'title': 'Symbols Without Spoken Text', 'rule': 'A small picture of a character inside the text requires the words that a screen reader says for it.',
+                    'links': [_place(o, 'No spoken text', page=figs[o].get('page'), add={'kind': 'actual_text', 'target': o}) for o in bare_glyphs]})
     if bare:
         # pages, not object numbers (round 24): a person finds a figure by its page; the objects stay in 'objs' for the add form
         pages = sorted({figs[o].get('page') for o in bare if isinstance(figs[o].get('page'), int)})
         on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
         out.append({'id': 'figures_without_alt', 'what': f'{len(bare)} figure{"s" if len(bare) != 1 else ""} with no alt text '
-                    'and not marked as decoration' + on, 'add': {'kind': 'alt', 'target': bare[0]}, 'objs': bare})
+                    'and not marked as decoration' + on, 'add': {'kind': 'alt', 'target': bare[0]}, 'objs': bare,
+                    'title': 'Figures Without Alt Text', 'rule': 'A figure requires alt text, unless it is only decoration.',
+                    'links': [_place(o, 'No alt text', page=figs[o].get('page'), add={'kind': 'alt', 'target': o}) for o in bare]})
     done = {it.get('page') for it in wo.get('page_figures') or [] if str(it.get('alt') or '').strip()}
     left = [p for p in pfigs if p not in done]
     if left:
         out.append({'id': 'page_figures_without_alt', 'what': f'{len(left)} whole-page figure{"s" if len(left) != 1 else ""} '
                     'with no alt text, on PDF ' + ', '.join(map(str, left[:12])) + (f' and {len(left) - 12} more pages' if len(left) > 12 else ''),
-                    'add': {'kind': 'page_figures', 'target': left[0]}})
-    out += _gaps_59(wo, digest, by_obj, styles, figs)
+                    'add': {'kind': 'page_figures', 'target': left[0]}, 'title': 'Whole-Page Figures Without Alt Text', 'rule': 'A page that is one picture requires alt text.',
+                    'links': [_place(p, 'No alt text', page=p, add={'kind': 'page_figures', 'target': p}) for p in left]})
+    out += _gaps_59(wo, digest, by_obj, styles, figs, ai, heads)
     return out
 
 # #59: warnings, not refusals (the review can finish with a reason; the report lists them)
@@ -2318,13 +2741,21 @@ def alt_problem(alt, near=''):
     if len(a) > ALT_LONG: return f'{len(a)} characters long (a longer description belongs in the text or a caption)'
     return None
 
-def _gaps_59(wo, digest, by_obj, styles, figs):
+def _gaps_59(wo, digest, by_obj, styles, figs, ai=None, heads=None):
     out = []
     doc = digest.get('document') or {}
+    own = str(doc.get('title') or doc.get('xmp_title') or '').strip()
     t = (wo.get('document') or {}).get('title') if isinstance(wo.get('document'), dict) else None
-    if not str(t or doc.get('title') or doc.get('xmp_title') or '').strip():
+    title, on_card = {'title': 'Document Title', 'rule': 'A screen reader says the title when the PDF is opened. It should be the one on the title page.'}, {'card': 'document.title'}
+    add = {'add': {'kind': 'document', 'target': 'title'}}
+    if not (str(t or '').strip() or own):
         out.append({'id': 'no_title', 'what': 'No document title: once this review is applied, the PDF has no title for a screen reader to '
-                    'announce (WCAG 2.4.2). Add one under Document.', **({} if t is not None else {'add': {'kind': 'document', 'target': 'title'}})})
+                    'announce (WCAG 2.4.2). Add one under Document.', **({} if t is not None else add), **title, 'links': [_place('title', 'No title', **(add if t is None else on_card))]})
+    elif auditrows.title_kept(wo, ai, own):            # #227: it may be right, but no one has said so
+        ais = 'title' in ((ai or {}).get('document') or {})   # rejected: the title is set on the AI's own card, not added
+        out.append({'id': 'title_kept', 'what': ("The AI's title was rejected" if ais else 'The AI set no title') + f', so the PDF keeps its own: “{own}”. '
+                    'Compare it with the title page. To confirm or change it, set the title under Document.',
+                    **({} if ais else add), **title, 'links': [_place('title', f'The PDF keeps its own title: “{own}”', 'set the title under Document' if ais else '', **(on_card if ais else add))]})
     bad = []                                           # alt text that says nothing a reader can use
     for it in wo.get('alt') or []:
         if not isinstance(it, dict): continue
@@ -2336,32 +2767,42 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
             why = alt_problem(it.get('alt'))
             if why: bad.append((it.get('page'), why, f'page_figures:{it.get("page")}'))
     if bad:                                            # each part links to its card on the page (Patrick, 6l)
-        txt = [f'PDF {p}: {w}' if p else w for p, w, _c in bad[:6]]
+        txt = [f'PDF {p}: {w}' if p else w for p, w, _c in bad]
         out.append({'id': 'weak_alt', 'what': f'{len(bad)} alt text{"s" if len(bad) != 1 else ""} a reader can\'t use: '
-                    + '; '.join(txt) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
-                    'links': [{'text': t, 'card': c} for t, (_p, _w, c) in zip(txt, bad[:6])]})
+                    + '; '.join(txt[:6]) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
+                    'title': "Alt Texts a Reader Can't Use", 'rule': 'An alt text should say what the figure shows in 300 characters or fewer. '
+                    'Fixing it with "Change" or choosing "Reject" closes the gap; "Approve" leaves it open. A rejected figure still requires a new alt text, unless it is only decoration.',
+                    'links': [_place(c, w[0].upper() + w[1:].split(' long (')[0], t, page=p, card=c,      # still: said beside an approved one, which stays open
+                                     still=f'still over {ALT_LONG} characters' if ' characters long (' in w else 'still needs change') for t, (p, w, c) in zip(txt, bad)]})
     # heading levels that skip (an H2 followed by an H4), in page order, once the order's retypes and style mappings apply
     retype = {it.get('obj'): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
     hs, seen = [], set()
-    for k in ('headings', 'heading_candidates', 'elements'):
+    for k in ('headings', 'heading_candidates', 'not_shown_lines', 'elements'):
         for i, x in enumerate(digest.get(k) or []):
             o = x.get('obj')
             if o in seen or (k == 'elements' and o not in retype): continue
-            lv = retype.get(o) or (_level(x.get('style'), wo, styles) if k != 'heading_candidates' else (wo.get('rolemap') or {}).get(x.get('style')))
+            lv = retype.get(o) or (_level(x.get('style'), wo, styles) if k not in ('heading_candidates', 'not_shown_lines') else (wo.get('rolemap') or {}).get(x.get('style')))
             if k == 'headings' and o not in retype and x.get('level') and not (wo.get('rolemap') or {}).get(x.get('style')): lv = x['level']
             if isinstance(lv, str) and re.fullmatch(r'H[1-6]', lv) and isinstance(x.get('page'), int):
                 seen.add(o); hs.append((x['page'], k != 'headings', i, int(lv[1]), x))
     hs.sort(key=lambda h: h[:3])
     skips = [(a, b) for a, b in zip(hs, hs[1:]) if b[3] > a[3] + 1]
-    if skips:
+    skip = {'id': 'heading_skips', 'title': 'Heading Levels Skipped', 'rule': 'A screen reader user moves by level, so a skipped level reads as a missing section.'}
+    if heads is not None:                              # #227: from the result's own list. A place that a choice touched comes first
+        skips = headlist.skipped(heads); near = skips[:headlist.NAMED]; key = headlist.keys(heads)
+        if skips:
+            out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
+                        + '; '.join(f'{headlist.say(a)} then {headlist.say(b)}' for a, b, _t in near) + (f'; and {len(skips) - len(near)} more' if len(skips) > len(near) else '')
+                        + '. ' + skip['rule'],
+                        'links': _skip_links([(key[id(b)], [(h['level'], _head_place(h)) for h in (a, b)]) for a, b, _t in skips])})
+    elif skips:
         say = lambda h: f'H{h[3]} "{str(h[4].get("text") or "")[:50]}" (PDF {h[0]})'
-        out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
+        place = lambda h: (h[3], {'say': _quoted(h[4].get('text')), 'text': say(h), 'page': h[0], **({'card': f'retype:{h[4].get("obj")}'} if h[4].get('obj') in retype else {})})
+        out.append({**skip, 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
-                    + '. A screen reader user moves by level, so a skipped level reads as a missing section.',
-                    'links': list({f'retype:{h[4].get("obj")}': {'text': say(h), 'card': f'retype:{h[4].get("obj")}'}   # review 07 L1: a
-                                   for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype}.values())})   # heading in two skips, linked once
+                    + '. ' + skip['rule'], 'links': _skip_links([(b[4].get('obj'), [place(a), place(b)]) for a, b in skips])})
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
-    tabs = {x['obj']: x for x in digest.get('tables') or []}
+    tabs = {x['obj']: x for x in tablegroups.all_tables(digest)}
     refuse = []
     for it in wo.get('tables') or []:
         if not isinstance(it, dict) or not isinstance(it.get('header_cols'), int) or it['header_cols'] <= 0: continue
@@ -2369,11 +2810,12 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
         first = int(it.get('title_rows') or 0) + int(it.get('header_rows') or 0) if all(isinstance(it.get(k, 0), int) for k in ('title_rows', 'header_rows')) else 0
         rows = [r for r in (x.get('first_rows') or [])[first:] if isinstance(r, str) and not r.endswith('…')]   # a row the audit clipped (audit.py clip, 100 characters) may hide cells
         if (isinstance(x.get('cols'), int) and x['cols'] <= hc) or any(len(r.split(' | ')) <= hc for r in rows):
-            refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}'))
+            refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}', x.get('page'), hc))
     if refuse:
         out.append({'id': 'header_cols_refused', 'what': f'{len(refuse)} table{"s" if len(refuse) != 1 else ""} with more header columns '
-                    'than a row has cells, so the executor will refuse the reading: ' + ', '.join(t for t, _c in refuse[:8]) + '. Lower the header columns.',
-                    'links': [{'text': t, 'card': c} for t, c in refuse[:8]]})
+                    'than a row has cells, so the pipeline will refuse the reading: ' + ', '.join(r[0] for r in refuse[:8]) + '. Lower the header columns.',
+                    'title': 'Header Columns', 'rule': 'A table can\'t have more header columns than a row has cells. Lower the header columns.',
+                    'links': [_place(c, f'{n} header column{"s" if n != 1 else ""}', t, page=p, card=c) for t, c, p, n in refuse]})
     return out
 
 # ------------------------------------------------------------------ diff
@@ -2390,8 +2832,16 @@ def diff(ai, final, where=''):
     out = []
     if isinstance(ai, dict) and isinstance(final, dict):
         for k in list(ai) + [k for k in final if k not in ai]:
-            if not where and (k in workorder_check.META or k == 'language_parts'): continue
+            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review')): continue      # figure_review: what the page showed, no change of its own
             w = f'{where}.{k}' if where else k
+            if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
+            if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
+            if not where and k == 'figures_stay':         # #227: one row for each figure a person leaves; none when the whole step is off
+                if final.get('fix_figure_order') is not False: out += [{'where': k, 'change': 'added', 'person': {f: x[f] for f in ('page', 'name') if x.get(f)}} for x in final[k]]
+                continue
+            if not where and k == keeplines.KEY: out += [{'where': k, 'change': 'added', 'person': keeplines.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
+            if not where and k == morenumbers.KEY: out += [{'where': k, 'change': 'added', 'person': morenumbers.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
+            if not where and k == headgroups.KEY: out += [{'where': k, 'change': 'added', 'person': headgroups.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
             elif k not in ai: out.append({'where': w, 'change': 'added', 'person': final[k]})
             elif ai[k] != final[k]:
@@ -2399,6 +2849,13 @@ def diff(ai, final, where=''):
                 else: out.append({'where': w, 'change': 'changed', 'ai': ai[k], 'person': final[k]})
         return out
     if isinstance(ai, list) and isinstance(final, list):
+        said = []
+        if where == 'alt':                               # #227: a kept text is the AI's own words, so nobody is said to have written them; an approval changes nothing
+            was = {_ident(x): x for x in ai}
+            said = [{'where': where, 'id': _ident(x), 'change': 'kept', 'ai': {'alt': x.get('alt')}, 'person': 'the AI\'s text, ' + keptscans.signed('kept', x['quote_decision'].get('by'), x['quote_decision'].get('session'))}
+                    for x in final if isinstance(x, dict) and (x.get('quote_decision') or {}).get('how') == 'kept' and (was.get(_ident(x)) or {}).get('alt') == x.get('alt')]
+            final = [{k: v for k, v in x.items() if k != 'quote_decision'} if isinstance(x, dict) else x for x in final]
+        if said: return diff(ai, final, where) + said
         ia, ib = [_ident(x) for x in ai], [_ident(x) for x in final]
         if len(set(ia)) != len(ia) or len(set(ib)) != len(ib):         # no usable identity: compare whole items
             ia = [json.dumps(x, ensure_ascii=False, sort_keys=True) for x in ai]; ib = [json.dumps(x, ensure_ascii=False, sort_keys=True) for x in final]
@@ -2420,8 +2877,14 @@ def check(R, wo):
     sees the page: they are off here. The AI's own unseen decisions were already dropped by decide.py."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     ft = load(os.path.join(R, '_audit', 'fulltext.json')) or {}
+    def person(w, drop):                                  # #227: what only a person decides, against what this review offered
+        if w.keys() & approvals.KEYS.keys(): approvals.check_orders(w, approvals.load(R), drop)
+        if ruleheads.KEY in w: ruleheads.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(ruleheads.KIND), drop)
+        if keeplines.KEY in w: keeplines.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(keeplines.KIND), drop)
+        if morenumbers.KEY in w: morenumbers.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(morenumbers.KIND), drop)
+        if headgroups.KEY in w: headgroups.check_orders(w, group_lines(R), drop)
     return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
-                                 ft.get('reading_order'), ft.get('table_layout'))     # the order the page's findings use; each table's cells (#82)
+                                 ft.get('reading_order'), ft.get('table_layout'), person=person)     # the order the page's findings use; each table's cells (#82)
 
 def card_of(items, entry):
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
@@ -2438,7 +2901,8 @@ def preview(R, wo):
     """What the check would drop from wo, and the gaps left after it, without changing wo."""
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
-    return dropped, gaps(wo, load(os.path.join(R, '_audit', 'digest.json')))
+    digest = load(os.path.join(R, '_audit', 'digest.json'))
+    return dropped, gaps(wo, digest, heads=heads_of(R, wo, digest))
 
 # ------------------------------------------------------------------ problems: the check's verdict, card by card
 # What to do about each reason the check (lib/workorder_check.py) or add_entries gives, for the page: sentence case, no
@@ -2446,19 +2910,54 @@ def preview(R, wo):
 # section moves a work order may hold. A reason with no entry is shown as it is (test_review_core pins that none is missing).
 # review 11 M2 (Patrick's wording): one text per finding, each opening with what was found; shown without the generic
 # "This is the AI's choice" tail ('tail': False), which repeated its last sentence
-ALT_COPIES_FIX = ('This alt text repeats the page\'s own printed text. This page is a scan kept as a picture: its alt text should '
-                  'describe the picture, since a screen reader already reads the page\'s OCR text and the AI must not write the '
-                  'book\'s text. Select "Change" and describe the picture, or select "Reject" when the image is only printed text.')
+ALT_KEEP = 'Keep this text as my choice'                 # #227: the button under such a message (review/page.html)
+def alt_copies_fix(q):
+    """#227: the message on the card of an alt text refused for its copied words (q: keptscans.quote): what was found, the way around
+    it, then keeping it where that is offered."""
+    pct = keptscans.share_words(q['share'])
+    if q['by'] == 'share': t = f'{"More than half" if round(100 * q["share"]) > 51 else "About half"} of this alt text ({pct}) repeats words printed on the page (marked above), '
+    else: t = f'This alt text repeats a passage of {q["run"]} characters printed on the page (marked above, spaces not counted), '
+    t += 'so it is not written into the PDF. A screen reader may read the marked words twice: here, and in the page\'s text. '
+    if q['keep'] is True:
+        t += ('To avoid this, select "Change" and take out the marked words. '
+              f'If the description needs its quoted words, select "{ALT_KEEP}". ')
+    elif q['keep'] == 'characters':
+        t += ('It also holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks, so it can\'t be kept as it is. '
+              'Select "Change" and describe the picture without them. ')
+    else: t += 'Too much of it is copied for it to be kept as it is. Select "Change" and describe the picture. '
+    return t + 'Select "Reject" when the image is only printed text.'
+def alt_repeats(share, run, added=False):
+    """#227: the line on the card of a person's alt text that still copies as much of the page as a refused one (keptscans.still_copies)."""
+    n = f'a passage of {run} characters printed on the page (spaces not counted)' if run >= keptscans.ALT_COPY_RUN and share < keptscans.ALT_COPY_SHARE \
+        else f'words printed on the page ({keptscans.share_words(share)})'
+    return f'This text {"" if added else "still "}repeats {n}. It is written into the PDF as it is and listed in the report. A screen reader may read those words twice.'
 ALT_CJK_FIX = ('This alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks. The AI must not write '
                'the book\'s text, so the alt text can\'t carry them. Select "Change" and describe the picture, or select "Reject" '
                'when the image is only printed text.')
 FIX = {
     'unknown key': 'The pipeline does not know this decision, so it cannot be applied. Reject it.',
+    approvals.AGAIN: 'What is shown has changed since this was approved. Compare it with the page again, then decide.',
+    approvals.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who approved this.',
+    approvals.ALT_TOO: 'You added a description for this page. Remove it under "Added by You", or keep the page as a picture.',
+    approvals.ALT_CARD: 'This page is treated as text, so it has no picture left to describe. Reject the other card, or keep the page as a picture.',
+    ruleheads.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    ruleheads.UNKNOWN: 'This heading is no longer among those listed. Select "Undo".',
+    keeplines.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    keeplines.UNTAGGED: 'This line is not fully tagged, so this choice can\'t be applied. Select "Undo". If the line belongs to the text, add a tag for it in the PDF by hand.',
+    keeplines.UNKNOWN: 'This line is no longer among those listed. Select "Undo".',
+    morenumbers.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose this.',
+    morenumbers.AGAIN: 'The list of additional page numbers has changed since it was approved. Compare it with the pages again, then decide.',
+    morenumbers.UNKNOWN: 'These page numbers are no longer among those offered. Select "Clear", then decide again.',
+    ruleheads.ELSEWHERE: 'Another card already decides the level of this heading. Remove that decision, or select "Undo" here.',
+    headgroups.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who chose these lines.',
+    headgroups.UNKNOWN: 'A line of this group is no longer among those listed. Select "Undo this choice …" on this group.',
+    headgroups.ELSEWHERE: 'Another card already decides the level of one of these lines. Remove that decision, or deselect the line here.',
+    headgroups.TWICE: 'One line is selected in two groups. Deselect it in one of them.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
     'band must be top, bottom or any': 'The rule must say top, bottom or anywhere on the page. Reject it.',
-    'bad page range': 'The pages must be two page numbers from 1 to {pages}. Reject this choice.',
+    'bad page range': 'The pages must be two page numbers from 1 to {pages}, first and last. A rule for running heads may also list three or more pages in rising order. Reject this choice.',
     'needs regex or where: in_figure': 'The rule says neither what text it hides nor that the text is inside a figure. Reject it.',
     'unknown style': 'The book has no such style. Reject this choice.',
     'target not allowed': 'Choose one of the tags in the list.',
@@ -2475,7 +2974,8 @@ FIX = {
     'empty': 'Type the word as it is printed, or reject this choice to keep the OCR text.',
     'not one word': 'Type one word, with no spaces, of at most 80 characters.',
     'same as the OCR text': 'This is what the OCR already reads. Type the corrected word, or reject this choice.',
-    'too different from the OCR text to be a misreading of it': 'This is too different from what the OCR read to be a misreading of it. Check the word in the image.',
+    'adds a punctuation mark the OCR text does not have': 'This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, use "Correct the text" on that page under "OCR Text".',   # #224
+    'too different from the OCR text to be a misreading of it':'This is too different from what the OCR read to be a misreading of it. Check the word in the image.',
     'not a list or table listed in the digest': 'The audit found no such list or table. Reject this choice.',
     'not a table listed in the digest': 'The audit found no such table. Reject this choice.',
     'also flattened': 'This table is also set to be flattened. Keep one of the two choices and reject the other.',
@@ -2484,6 +2984,7 @@ FIX = {
     'group_rows and repeat_rows must list row numbers in the table': 'Group Rows and Repeated Header Rows must list row numbers that are in the table, as shown in the row list, separated by commas.',
     'no header rows or columns': 'Choose at least one header row or column. If the table has no headers, reject this choice.',
     'the same table twice': 'This table is decided twice. Keep one choice and reject or remove the other.',
+    'passages must be a list, each with its text': 'The reading does not say which passage of the page it is for, so it cannot be applied. Reject it: the page keeps its OCR text.',   # #227
     'the same page twice': 'This page has two readings. Keep one and reject the other.',
     'kind is haw (Hawaiian) or cjk (Chinese, Japanese, Korean: #119)': 'Reject this reading: its page kind is not one the pipeline reads.',
     'not a BCP 47 language tag': 'Choose a language from the list, or choose Other and type a language tag such as en-US or haw.',
@@ -2491,6 +2992,8 @@ FIX = {
     'unknown style or direction': 'The book has no such style. Reject this choice.',
     'no such style': 'The book has no such style. Reject this choice.',
     'unknown styles': 'Some styles named here are not in the book. Reject this choice.',
+    'not a contents entry': 'The choice does not say which entries make up the table of contents, so it cannot be applied. Reject it.',   # #227
+    'standard tag style in toc requires a pages range': 'The choice does not say which pages hold the table of contents, so it could change the whole book. Reject it.',
     'bad page': 'Use a page number from 1 to {pages}.',
     'bad pages': 'Use page numbers from 1 to {pages}: the first and last pages of the section, and the page it is read before.',
     'the audit finds no section read out of place in these pages or where it lands':
@@ -2508,9 +3011,9 @@ FIX = {
     'the first page is after the last': 'The first page comes after the last. Put the lower page number first.',
     'it lands inside its own pages': 'The section would be read before itself. Choose a page outside its own pages, or reject the move.',
     'the same order marks this figure as decoration': 'This figure is also marked as decoration. Keep the alt text or the decoration choice, and reject the other.',
-    # "Add a Word Form" (#176 round 08, item 13): review/core.add_form and review/addform.chosen
+    # "Add a word form" (#176 round 08, item 13): review/core.add_form and review/addform.chosen
     'the PDF\'s text can\'t be searched here': 'This word form can\'t be checked here. Remove it, and add it again on the review page.',
-    'not a language tag the PDF can take': 'Choose a language from the list, or a valid tag under "Custom Tag".',
+    'not a language tag the PDF can take': 'Choose a language from the list, or a valid tag under "Custom tag".',
     'already listed': 'This word form is already listed. Remove this addition and decide the word form in its row.',
     'not in the PDF': 'This word form is no longer found in the PDF\'s text. Remove it.',
     'no places chosen': 'Select at least one place, or remove this word form.',
@@ -2544,7 +3047,7 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
             'the AI marked this figure as decoration: reject that decision first',
             'a work order holds at most N section moves: change or reject one on its card first',
-            'the same order marks this figure as decoration'}   # choices that clash, not one bad value
+            'the same order marks this figure as decoration', ruleheads.ELSEWHERE, headgroups.ELSEWHERE, headgroups.TWICE}   # choices that clash, not one bad value
 
 def _key(why): return re.sub(r'the word form ".*?", which', 'the word form "X", which', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))   # review 11 L4
 
@@ -2561,12 +3064,14 @@ def languages():
     named = {**langtag.NAMES, 'en-US': 'English (US)', 'en-GB': 'English (UK)'}
     return sorted(([t, n] for t, n in named.items()), key=lambda x: x[1])
 
-def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None, dict_state=None):
+def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None, dict_state=None, earlier=None):
     """The check's verdict on the reviewed order, card by card, and the gaps left after it: ({fields, conflicts, unplaced}, gaps).
     The order is built as for Finish (apply_decisions, add_entries), each entry marked with its card first, then checked.
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
       conflicts: [{cards, why, fix, origin}]         choices that clash (two moves overlap, an addition the AI already decided)
       unplaced:  [{where, why, fix}]                 what the check drops that no card holds: left out, as before; never blocks Finish
+      heads:     {card: [{say, links}]}  (only for a result that lists its headings) a skipped level, a second H1, or smaller headings left behind, beside the choice (#227)
+      repeats:   [{card, say}]  (only when there are any) a person's alt text that still copies the page's words: a line, never a problem (#227)
     origin: review (changed or added in this review), earlier (set in an earlier session: set_in), ai (the AI's choice, untouched)."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     N = digest['source']['pages']
@@ -2577,12 +3082,14 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             for k in it['loc'] or [None]: x = x[k]
         except (KeyError, IndexError, TypeError): x = None
         if isinstance(x, dict): x['_card'] = it['id']
-    wo = apply_decisions(marked, items, decisions)
+    wo = apply_decisions(marked, items, decisions, reviewer, earlier)
     if dict_state is not None or ((ai_wo.get('language_parts') or {}).get('dictionary_rule') is not None):
         apply_dictionary_rule(wo, dict_state, reviewer=reviewer)
     refused = add_entries(wo, additions, adds, reviewer, mark=True, forms=forms)
     ids = {it['id'] for it in items} | {f'add:{a.get("kind")}:{a.get("target")}' for a in additions or [] if isinstance(a, dict)}
     moves, tables = list(readorder.moves(wo)), list(wo.get('tables') or [])
+    for a in (wo.get('alt') or []) + (wo.get('page_figures') or []):        # "." says nothing: the same as an empty text
+        if isinstance(a, dict) and isinstance(a.get('alt'), str) and not re.search(r'\w', a['alt']): a['alt'] = ''
     dropped = check(R, wo)
 
     def card(d):
@@ -2631,15 +3138,22 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             p['parts'] = ([f for f, v in zip(('a', 'b'), ps) if not page_ok(v)] if ps else ['a', 'b']) + ([] if page_ok(d['item'].get('before_page')) else ['before_page'])
         out['fields'].append(p)
     kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
-    if kt:                                             # review 09 M-B: apply.py's alt-text guard, shown on the card before "Finish Review"
+    if kt:                                             # review 09 M-B: apply.py's alt-text guard, shown on the card before "Finish review"
         kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
         for a in wo.get('alt') or []:
             f, c = kf.get(a.get('obj')) if isinstance(a, dict) else None, a.get('_card') if isinstance(a, dict) else None
-            if not f or not c or c not in ids or a.get('changed_by') or str(a.get('why') or '').startswith(('added by ', 'added in review')): continue
-            w_ = keptscans.copied_text(a.get('alt'), kt.get(str(f.get('page')), ''))
-            if w_:
-                rep = w_.startswith('it repeats')
-                out['fields'].append({'card': c, 'origin': origin(c), 'tail': False, 'fix': ALT_COPIES_FIX if rep else ALT_CJK_FIX,
+            if not f or not c or c not in ids: continue
+            t_ = kt.get(str(f.get('page')), '')
+            if a.get('changed_by') or str(a.get('why') or '').startswith(('added by ', 'added in review')):     # a person's words are written, with a line that says so
+                still = keptscans.still_copies(a.get('alt'), t_) if isinstance(a.get('alt'), str) else None
+                if still: out.setdefault('repeats', []).append({'card': c, 'say': alt_repeats(*still, added=c.startswith('add:'))})
+                continue
+            if keptscans.decision(a, t_): continue     # #227: kept as it is, by a person
+            k_, w_ = keptscans.alt_verdict(a.get('alt'), t_)
+            if k_ == 'refused':                        # 102c: a short quoted phrase is no problem here; its card says to check it (alt_quote_notes)
+                rep = w_.startswith('it repeats'); q = keptscans.quote(a['alt'], t_) if rep else None
+                out['fields'].append({'card': c, 'origin': origin(c), 'tail': False, 'fix': alt_copies_fix(q) if rep else ALT_CJK_FIX,
+                                      **({'keep': True} if rep and q['keep'] is True else {}),      # the button under the message
                                       'why': ('this alt text repeats the page\'s own printed text' if rep else
                                               'this alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks')})
     gf = {f['obj']: f for f in digest.get('figures') or [] if f.get('glyph_in_text')}
@@ -2650,21 +3164,42 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             c = el.get('_card') if isinstance(el, dict) else None
             if not f or not c or c not in ids or el.get('changed_by') or glyphtext.is_person_why(el.get('why')): continue
             out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
-                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
+                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a decision".',
                                   'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
+    us = {it['id'] for it in items if (it.get('context') or {}).get('unreadable')}
+    for el in (wo.get('artifacts') or {}).get('elements') or [] if us else []:      # #227 (231b): the same for a page scan whose page has no usable text
+        if not isinstance(el, dict) or el.get('_card') not in us or el.get('changed_by') or str(el.get('why') or '').startswith(('added by ', 'added in review')): continue
+        out['fields'].append({'card': el['_card'], 'origin': origin(el['_card']), 'tail': False,
+                              'fix': 'Reject this card, then describe the figure or mark it as decoration under "Add a decision".',
+                              'why': 'the text of this page may not be usable, so the picture of the page is not hidden on the AI\'s decision alone'})
+    for c, aid in approvals.clashes(items, decisions, additions):
+        out['conflicts'].append({'cards': [c, aid], 'why': approvals.ALT_CARD, 'fix': fix(approvals.ALT_CARD, N), 'origin': 'review'})
     for r in refused:
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')
-        if _key(why) in CONFLICT:
-            other = ([f'{kind}:{target}'] if why.startswith('already decided') else [f'artifacts.elements:{target}'] if 'decoration' in why
+        if why in (headgroups.ELSEWHERE, headgroups.TWICE):       # #227: a line of a group, and the card that decides it too
+            on_ = set(r.get('lines') or [])
+            rule_ = [t['id'] for t in (adds or {}).get(ruleheads.KIND) or [] if (t.get('offer') or {}).get('obj') in on_]
+            twin_ = [a_['_card'] for a_ in wo.get(headgroups.KEY) or [] if a_.get('_card') and on_ & {x['obj'] for x in a_['lines']}]
+            other = [x for o in sorted(on_) for x in (f'retype:{o}', f'add:retype:{o}')] + rule_ + twin_
+            out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
+        elif _key(why) in CONFLICT:
+            at_ = next(((t.get('offer') or {}).get('obj') for t in (adds or {}).get(ruleheads.KIND) or [] if t['id'] == aid), None) if why == ruleheads.ELSEWHERE else None
+            other = ([f'retype:{at_}', f'add:retype:{at_}'] if why == ruleheads.ELSEWHERE else [f'{kind}:{target}'] if why.startswith('already decided') else [f'artifacts.elements:{target}'] if 'decoration' in why
                      else [m.get('_card') for m in moves] if why.startswith('a work order') else [])
             out['conflicts'].append({'cards': list(dict.fromkeys([x for x in other if x in ids] + [aid])), 'why': why, 'fix': fix(why, N), 'origin': 'review'})
         else: out['fields'].append({'card': aid, 'why': why, 'fix': fix(why, N), 'origin': 'review'})
-    return out, gaps(wo, digest)
+    heads = heads_of(R, wo, digest)
+    for h in heads or []:                              # a level that the reviewer added to a style has its own card
+        if h.get('card') not in ids and f'add:{h.get("card")}' in ids: h['card'] = f'add:{h["card"]}'
+    if heads is not None:
+        out['heads'] = headlist.notes(heads); ones = headlist.second(heads)
+        if len(ones) == 1: out['h1'] = headlist.keys(heads)[id(ones[0])]      # the only H1: "What the Check Finds" says so where it was one of several
+    return out, gaps(wo, digest, ai_wo, heads)
 
 def held_back_info(R, run_dir=None):
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
-    its first review, else from record.json's language_status (a "Review Again": the tidy removed language_run.json;
+    its first review, else from record.json's language_status (a "Review again": the tidy removed language_run.json;
     review 29 L5). {count, sha, why, limit, by_kind: [[plain kind, n]], forms: [[plain kind, [forms]]], sentence, accepted}
     or None. `accepted` is the earlier session's acceptance when it names the same forms (count and hash, review 29 L2)."""
     from lib import aistatus as AS, langreq as LQ, glance as G
@@ -2688,55 +3223,65 @@ def held_back_info(R, run_dir=None):
             'sentence': AS.held_back_words(est, after=True) or '', 'reason': G.held_back_reason(hb),   # review 31 L3: after the run, in the past tense
             'accepted': acc if acc.get('by') and acc.get('count') == hb['count'] and acc.get('sha') == hb.get('sha') else None}
 
-def unplaced_info(R, run_dir=None):
-    """#161 addition 3: the words the finder could not place (record.json language_status.unplaced once the report ran,
-    else the audit's lang_candidates.json while the run waits for its first review), for the review page's read-only
-    "Words Not Tagged" fold: {count, forms: [[form, [pages]]]}, or None. Never a condition of Ready (Patrick, 2026-11-19)."""
+def symbols_info(R, run_dir=None):
+    """#227: the symbols drawn inside words with no text in the file, grouped by drawing (lib/auditrows.py), for the page's "Symbols Inside
+    Words"; None when there are none, or when the run was audited before the audit kept them."""
+    for d in (os.path.join(R, '_audit'), os.path.join(R, 'reviews', '_audit'), os.path.join(run_dir or R, 'reviews', '_audit')):
+        dg, full = load(os.path.join(d, 'digest.json')), load(os.path.join(d, 'fulltext.json'))
+        if dg and full: return auditrows.symbols(full, dg) or None
+    return None
+
+def no_reading_info(R, run_dir=None):
+    """#227: the word forms lost because the AI gave no usable reading of an OCR word (language_run.json while the run waits
+    for its first review, else record.json language_status.no_reading), every one, for the review page's list, with 'said',
+    what happened in words; or None."""
     run_dir = run_dir or R
-    rec = load(os.path.join(run_dir, 'record.json')) or {}
-    st = rec.get('language_status') if isinstance(rec.get('language_status'), dict) else None
-    up = (st or {}).get('unplaced')
-    if up is None and not st:
-        lc = load(os.path.join(R, '_audit', 'lang_candidates.json')) or load(os.path.join(run_dir, '_audit', 'lang_candidates.json'))
-        rows = (lc or {}).get('unplaced') if isinstance(lc, dict) else None
-        if rows:
-            by = collections.OrderedDict()
-            for u in rows: by.setdefault(u.get('form'), set()).add(u.get('page'))
-            up = {'count': len(rows), 'forms': [{'form': f, 'pages': sorted(p for p in ps if isinstance(p, int))} for f, ps in list(by.items())[:200]]}
-    if not up or not up.get('count'): return None
-    return {'count': up['count'], 'forms': [[u['form'], u.get('pages') or []] for u in up.get('forms') or []]}
+    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
+    nr = lr.get('no_reading')
+    if not nr:
+        st = (load(os.path.join(run_dir, 'record.json')) or {}).get('language_status')
+        nr = st.get('no_reading') if isinstance(st, dict) else None
+    from lib import langfilter
+    return {**nr, 'said': langfilter.no_reading_said(nr)} if isinstance(nr, dict) and nr.get('count') else None
 
 def language_review(items, decisions):
     """The Languages section's decisions, counted for the record (record language_review; lib/glance.py's Language Tags
     line reads it): every word form a person had to decide, how many were tagged, left untagged or changed, how many in a
     group approval (and by which button, #124), how many the reading rule had decided (#123), and how many were left
-    without a decision. None when the work order has no language rows."""
-    ls = [it for it in items if it.get('kind') == LANG_KIND]
+    without a decision. None when the work order has no language rows. #227 (291): `pidgin` counts the optional fold's
+    decisions on their own, once there are any."""
+    ls = [it for it in items if it.get('kind') == LANG_KIND and not (it.get('context') or {}).get('suggest')]
     if not ls: return None
+    pid = collections.Counter(_status(it, decisions.get(it['id'])) for it in items if it.get('kind') == LANG_KIND and (it.get('context') or {}).get('suggest'))
+    pid = {k: pid[k] for k in ('approved', 'changed', 'rejected') if pid[k]}
     c = collections.Counter(_status(it, decisions.get(it['id'])) for it in ls)
     grp = collections.Counter(group_button(decisions.get(it['id'])) for it in ls
                               if group_button(decisions.get(it['id'])) and _status(it, decisions.get(it['id'])) == 'approved')
+    cc = collections.Counter(_status(it, d) for it in ls for d in [decisions.get(it['id'])] if group_button(d) == 'code_conflict')   # #227
     return {'forms': len(ls), 'approved': c['approved'], 'changed': c['changed'], 'rejected': c['rejected'],
+            **({'code_conflict': {'changed': cc['changed'], 'kept': cc['approved']}} if cc['changed'] or cc['approved'] else {}),
             'not_reviewed': c['accepted_unreviewed'] + c['seen'],
             'bulk': sum(grp.values()), 'bulk_by': {b: grp[b] for b in GROUP_BUTTONS},
-            'local': sum(1 for it in ls if (it.get('context') or {}).get('rule'))}
+            'local': sum(1 for it in ls if (it.get('context') or {}).get('rule')), **({'pidgin': pid} if pid else {})}
 
 def _status(it, d):
     st = (d or {}).get('status') or 'accepted_unreviewed'
     if it.get('kind') == LANG_KIND and not group_ok(it, d): return 'accepted_unreviewed'   # #124: a group approval the row doesn't qualify for
+    if st == 'changed' and it.get('key') == 'alt' and d.get('kept') is True: return 'changed'   # #227: "Keep this text as my choice"
     if st == 'changed' and (d.get('value') == it['ai'] or not it['edit']): return 'approved'   # "changed" to the AI's own value
     return st
 
 def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, note=None, additions=None, gaps_ack=None, gap_default=None,
-           held_back=None, accept_held_back=False):
-    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it."""
+           held_back=None, accept_held_back=False, figures=None, left=None):
+    """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227).
+    left: what the person chose to leave as it is (leftasis.record()): for the record and the report, never in the work order."""
     if not (reviewer or '').strip(): raise ValueError('a reviewer name is needed')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date or ''): raise ValueError('the date must be YYYY-MM-DD')
     if (wo.get('source') or {}).get('sha256') != (ai_wo.get('source') or {}).get('sha256'):
         raise ValueError('source.sha256 differs from the AI\'s work order: leave "source" as it was')
     dropped = check(R, wo)
-    open_gaps = []
-    for g in gaps(wo, load(os.path.join(R, '_audit', 'digest.json'))):
+    open_gaps = []; digest = load(os.path.join(R, '_audit', 'digest.json'))
+    for g in gaps(wo, digest, ai_wo, heads_of(R, wo, digest)):
         reason = str((gaps_ack or {}).get(g['id']) or gap_default or '').strip()
         if not reason: raise ValueError(f'say why this is left open, or add what is missing: {g["what"]}')
         open_gaps.append({'id': g['id'], 'what': g['what'], 'reason': reason})
@@ -2749,9 +3294,10 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     notes = {k: d['note'] for k, d in decisions.items() if (d or {}).get('note')}
     notes.update({f'add:{a["kind"]}:{a["target"]}': a['note'] for a in additions or [] if a.get('note')})
     changes = diff(ai_wo, wo)
+    appr = approvals.record(wo, approvals.load(R), left)     # #227: the tables and pages offered, approved and left alone
     lang = language_review(items, decisions) if items else None
     added_forms = sum(1 for a in additions or [] if isinstance(a, dict) and a.get('kind') == 'language_form')
-    if added_forms:                                    # "Add a Word Form" (#176 round 08, item 13): decided by the person who added it
+    if added_forms:                                    # "Add a word form" (#176 round 08, item 13): decided by the person who added it
         lang = {**(lang or {'forms': 0, 'approved': 0, 'changed': 0, 'rejected': 0, 'not_reviewed': 0}), 'added': added_forms}
     if held_back:                                      # #159: word forms not sent; accepted now by this reviewer, or earlier for the same forms
         acc = ({'by': reviewer.strip(), 'date': date, 'count': held_back['count'], 'sha': held_back.get('sha')} if accept_held_back
@@ -2768,14 +3314,17 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     v = {'reviewer': reviewer.strip(), 'date': date, 'recorded': datetime.datetime.now().isoformat(timespec='seconds'), 'method': method,
          **({'language': {**lang, 'reviewer': reviewer.strip(), 'date': date}} if lang else {}),
          'changes': changes, 'dropped_on_check': dropped,
+         **({'approvals': appr} if appr else {}),
+         **({leftasis.KEY: left} if left else {}),
          **({'counts': counts} if counts else {}),
          **({'gaps': open_gaps} if open_gaps else {}),
          **({'notes': notes} if notes else {}),
          **({'note': note} if note else {})}
-    ov = load(os.path.join(R, 'ai_override.json'))   # #151 (review 23 L3): "Review Without the Missing Suggestions", kept in every session
+    ov = load(os.path.join(R, 'ai_override.json'))   # #151 (review 23 L3): "Review without the missing suggestions", kept in every session
     if isinstance(ov, dict) and ov.get('by'): v['ai_override'] = ov
     old = load(os.path.join(R, 'review.json'))
     if old: v['history'] = old.pop('history', []) + [old]
+    if figures: wo['figure_review'] = figures
     wo['reviewed_by'] = f'{v["reviewer"]} on {date}'
     save(os.path.join(R, 'workorder.json'), wo)
     save(os.path.join(R, 'review.json'), v)

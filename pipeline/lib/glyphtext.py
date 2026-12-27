@@ -72,6 +72,7 @@ def strip_ai_provenance(wo):
     def _clean(node):
         if isinstance(node, dict):
             node.pop('changed_by', None)
+            node.pop('quote_decision', None)           # #227: a person's decision on a quoting alt text (lib/keptscans.py)
             node.pop('reviewed_by', None)
             if 'why' in node and is_person_why(node.get('why')):
                 node.pop('why', None)
@@ -84,3 +85,37 @@ def strip_ai_provenance(wo):
     for v in wo.values():
         _clean(v)
     return wo
+
+
+def around(box, page_chars, n=30, drawings=()):
+    """(text before, text after) the picture on its printed line, at most n characters each: what a person needs to tell which word
+    the symbol belongs to. A gap wider than GLYPH_LINE_GAP_PT ends the line (the next column). drawings: the page's images; another
+    small one on the line is shown as ▯."""
+    x0, top, x1, bot = (float(v) for v in box)
+    on_line = lambda c: min(float(c['bottom']), bot) - max(float(c['top']), top) > .3 * min(float(c['bottom']) - float(c['top']), bot - top)
+    tall = lambda c: float(c['bottom']) - float(c['top'])
+    at = lambda c: (float(c['x0']) + float(c['x1'])) / 2
+    line = [(float(c['x0']), float(c['x1']), tall(c), c['text']) for c in page_chars or () if (c.get('text') or '').strip() and on_line(c)]
+    high = max((h for _, _, h, _ in line), default=0)          # a drawing is often lower than the letters: the spaces beside it are measured by theirs
+    line += {(float(d['x0']), float(d['x1']), high, '▯') for d in drawings or () if 0 < tall(d) <= GLYPH_MAX_PT and 0 < float(d['x1']) - float(d['x0']) <= GLYPH_MAX_PT
+             and on_line(d) and not x0 <= at(d) <= x1}
+    line.sort(key=lambda c: c[0])
+    def gaps(chars, edge):
+        """Each character with the gap before it, from the right edge of all that stands before it: an accent has no width of its own and
+        stands in the middle of its letter, so the gap after it is measured from the letter (None: nothing stands before it)."""
+        out = []
+        for c in chars:
+            out.append((c, None if edge is None else c[0] - edge)); edge = c[1] if edge is None else max(edge, c[1])
+        return out, edge
+    space = lambda gap, h: ' ' if gap > .22 * h else ''
+    mid = (x0 + x1) / 2; middle = lambda c: (c[0] + c[1]) / 2
+    left, end = gaps([c for c in line if middle(c) < mid], None)
+    before, gap = '', None if end is None else x0 - end
+    for (_, _, h, text), wider in reversed(left):              # from the picture to the left
+        if gap > GLYPH_LINE_GAP_PT or len(before) >= n: break
+        before = text + space(gap, h) + before; gap = wider
+    after = ''
+    for (_, _, h, text), gap in gaps([c for c in line if middle(c) >= mid], x1)[0]:
+        if gap > GLYPH_LINE_GAP_PT or len(after) >= n: break
+        after += space(gap, h) + text
+    return before, after

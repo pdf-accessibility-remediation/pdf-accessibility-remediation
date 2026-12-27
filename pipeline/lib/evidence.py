@@ -14,12 +14,12 @@ label is one of LABELS, in the words of the contrast check (lib/contrast.py):
     Not Checked         no automated check looks at this, or this version has no result: never a pass
 text says why, in one or two sentences. pages: the PDF pages it is about. section: the anchor in the report it points to
 ('' without one). none: the record shows the book has none of what the check asks about, which is the only case where
-"Not Applicable" may be offered in one step. value: the title and the language themselves, on the checks that ask for them.
+"Not Applicable" may be offered in one step (never for formulas: most equations carry no tag, #227). value: the title and the language themselves, on the checks that ask for them.
 
 Fail closed: a result the record does not have is never read as zero or as a pass. A sentence says only what its results
 show, "Passed" needs all of them, and a check that cannot be worked out reads "Not Checked" without stopping the others."""
 import re, sys
-from lib import contrast, glance as G, langtag, release as REL
+from lib import contrast, glance as G, langtag, release as REL, structrows, verarules
 
 PASSED, FOUND, NONE_FOUND, PERSON, NOT_CHECKED = LABELS = ('Passed', 'Found', 'None Found', 'Requires a Person', 'Not Checked')
 DEFERRED = 'other-h'                               # the heading of "Deferred" in the report (report_html.py)
@@ -55,13 +55,30 @@ def own_ocr(rec):
     """The PDF came with OCR text of its own (intake tests such a layer; it does not count its pages)."""
     return bool(_d(rec, 'intake', 'ocr_layer_test'))
 
-def deferred_text(rec):
+# A deferral that opens with the contents page ("On the contents page …"). Wider than structrows.OPENS_CONTENTS, which decides the
+# report's notes and counts, so the two stay apart. ALSO: it goes on to headings, so it is not about the contents only: it names them after
+# "and", "or" or a new sentence, says something is not tagged as a heading, or has a sentence that opens with chapter titles.
+CONTENTS = re.compile(r'^\W*(?:on\s+)?(?:the\s+)?(?:table\s+of\s+)?contents\b(?!\s+headings?\b)', re.I)
+ALSO = re.compile(r'(?:\b(?:and|or)\b|[.;])[^,]*\bheadings?\b|\bnot\s+(?:tagged|marked)\s+as\s+(?:an?\s+)?headings?\b'
+                  r'|[.;]\s+(?:the\s+)?(?:chapter|section|part)\s+(?:titles?|labels?|numbers?|openers?)\b', re.I)
+HEADING = re.compile(r'(?<!column )(?<!row )(?<!table )(?<!running )\bheadings?\b', re.I)
+# a contents page whose entries are not links: what it lacks, not a link the book has ("no link tags" can be a link that isn't tagged)
+UNLINKED = re.compile(r'\bno\s+(?:(?:[\w-]+\s+){1,3}(?:or|and)\s+)?(?:any\s+|working\s+|internal\s+)?links?\b(?!\s+(?:go|goes|point|points|lead|leads|work|works|open|opens|match|matches|reach|reaches|tags?)\b)'
+                      r'|\bwithout\s+(?:any\s+|working\s+)?links?\b(?!\s+tags?\b)|\b(?:do|does|are|is)\s+not\s+(?:(?:have|carry|contain|include)\s+(?:any\s+|working\s+)?)?links?\b(?!\s+tags?\b)', re.I)
+
+def contents_only(d):
+    """True for an AI deferral about the contents page and nothing else, by the words it opens with."""
+    what = str(_d(d, 'what') or '')
+    return bool(CONTENTS.match(what)) and not ALSO.search(what)
+
+def deferred_text(rec, unlinked=True):
     """What the report lists as deferred: by the AI, with its note to the reviewer, and by the executor, with the changes it
-    refused or could not make (a table it could not tag). None when the record has nothing from the AI to read."""
+    refused or could not make (a table it could not tag). None when the record has nothing from the AI to read.
+    unlinked=False leaves out a contents deferral's words that its entries have no links; the rest of it stays."""
     wo = _d(rec, 'workorder')
     if not isinstance(wo, dict) or not ('deferrals' in wo or 'notes_for_reviewer' in wo): return None
     def words(d, *ks): return ' '.join(str(d.get(k) or '') for k in ks) if isinstance(d, dict) else str(d)
-    ds = [words(d, 'topic', 'what', 'why') for d in _l(wo.get('deferrals')) or []]
+    ds = [words(d, 'topic', 'what', 'why') if unlinked or not contents_only(d) else UNLINKED.sub('', words(d, 'topic', 'what', 'why')) for d in _l(wo.get('deferrals')) or []]
     # an operation's name joins its words with "_" ("fix_tables"); an error's text is Python's ("list index out of range"), so it is not read
     refused = [words(x, 'op', *ks).replace('_', ' ') for name, ks in (('rejected', ('why',)), ('failed', ('args',))) for x in _l(_d(rec, 'apply', name)) or []]
     return '\n'.join(ds + [str(wo.get('notes_for_reviewer') or '')] + [str(x) for x in _l(_d(rec, 'apply', 'deferred')) or []] + refused)
@@ -75,19 +92,31 @@ def flattened(rec, kind):
 def mentioned(rec, kind):
     """True when the report mentions this kind among what was deferred; None when the record has no deferrals to read.
     A match of words: a false one costs the evaluator one selection, a missed one would record a wrong result."""
-    t = deferred_text(rec)
+    t = deferred_text(rec, kind != 'links')
     return None if t is None else bool(re.search(KINDS[kind][2], t, re.I))
+
+def equation_pages(rec):
+    """The pages where verify.py found numbered equations (lib/equations.py, #227), or None when this version was made before that check."""
+    found = _l(_d(rec, 'verify', 'structure_rules', 'equations'))
+    return None if found is None else _pages(found)
+
+def font_pages(rec):
+    """The other pages that use a math font (#227), or None when this version was made before that check."""
+    found = _l(_d(rec, 'verify', 'structure_rules', 'math_fonts'))
+    return None if found is None else sorted({p for p in found if isinstance(p, int)} - set(equation_pages(rec) or ()))
 
 def nothing_found(rec, kind):
     """True only when the record shows there is none. Anything it can't show is False."""
-    return count(rec, kind) == 0 and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False)
+    return count(rec, kind) == 0 and not flattened(rec, kind) and (kind == 'ocr_pages' or mentioned(rec, kind) is False) \
+        and not (kind == 'formulas' and (equation_pages(rec) or font_pages(rec)))
 
 # ------------------------------------------------------------------ one function per check: (label, text[, pages[, section]])
 def _vera(rec, g):
     a, b = (_n(_d(rec, 'verapdf', when, 'totals', 'wcag_failed_rules')) for when in ('after', 'before'))
     if a is None: return NOT_CHECKED, 'veraPDF, the automated WCAG check, has no result for this version.'
-    was = f' {many(b, "rule")} failed in the original.' if b else ''
-    rest = ' veraPDF does not run every rule: contrast is one it leaves out.'          # 39 of the profile's 107 make no checks
+    vb, va = _d(rec, 'verapdf', 'before'), _d(rec, 'verapdf', 'after')
+    was = f' {many(b, "rule")} failed {verarules.given(rec).removeprefix("there ")}.' if b and verarules.comparable(vb, va) else ''
+    line_ = verarules.not_checked(va, contrast.of(rec) is not None); rest = f' {line_}' if line_ else ''
     if a: return PERSON, f'{many(a, "WCAG rule")} {_be(a, "fails", "fail")} in veraPDF, the automated WCAG check.{was}{rest}'
     return PASSED, f'No WCAG rule fails in veraPDF, the automated WCAG check.{was}{rest}'
 
@@ -161,23 +190,38 @@ def _languages(rec, g):
     return NONE_FOUND, 'The automated check found no words in another language.' + (
         ' Only the text in the PDF was checked, and character recognition (OCR) may have misread it.' if count(rec, 'ocr_pages') or own_ocr(rec) else '')
 
+def heading_deferrals(rec):
+    """What the AI left for a person about headings: its deferrals under "Headings and Contents", except those only about the
+    contents page. A deferral with no topic (an older run) counts when it names headings."""
+    return [d for d in _l(_d(rec, 'workorder', 'deferrals')) or [] if isinstance(d, dict) and not contents_only(d)
+            and (d['topic'] == 'Headings and Contents' if d.get('topic') else HEADING.search(str(d.get('what') or '')))]
+
 def _headings(rec, g):
     c, w, sk = _d(rec, 'verify', 'headings', 'counts'), _d(rec, 'verify', 'wcag', 'headings'), _l(_d(rec, 'verify', 'headings', 'skipped_levels'))
     if not isinstance(c, dict): return NOT_CHECKED, 'This version has no count of headings.'
-    n = sum(c.values())
-    if not n: return PERSON, 'No headings are tagged.'
+    n = sum(c.values()); top = _n(c.get('H1', 0)); left = heading_deferrals(rec)
+    more = f' The AI left {many(len(left), "decision")} about headings for a person. Check "Deferred."' if left else ''
+    at = {p for d in left for p in structrows._cited(d)}; to = [DEFERRED] if left else []
+    if not n: return PERSON, f'No headings are tagged.{more}', sorted(at), *to
     tests = (('empty', 'empty'), ('long', 'very long'), ('repeated', 'repeated in a row'))
     bad = [f'{len(_d(w, k)):,} {t}' for k, t in tests if _d(w, k)] + ([many(len(sk), 'skipped level')] if sk else [])
-    if bad: return PERSON, f'{many(n, "heading")}: {", ".join(bad)}.', _pages([x for k, _ in tests for x in _l(_d(w, k)) or []])
+    one = '' if top == 1 else f' {"None is" if not top else f"{top:,} are"} at the top level (H1), where only the title belongs.'
+    if bad or one or left:
+        return PERSON, f'{many(n, "heading")}{": " + ", ".join(bad) if bad else ""}.{one}{more}', sorted(at | set(_pages([x for k, _ in tests for x in _l(_d(w, k)) or []]))), *to
     if sk is None or any(_l(_d(w, k)) is None for k, _ in tests): return FOUND, f'{many(n, "heading")}. Whether any is empty, very long, repeated or skips a level was not fully checked.'
-    return PASSED, f'{many(n, "heading")}. None is empty, very long or repeated in a row, and no level is skipped.'
+    return PASSED, f'{many(n, "heading")}. None is empty, very long or repeated in a row, no level is skipped, and one heading is at the top level (H1).'
 
 def _order(rec, g):
     ro = _d(rec, 'verify', 'wcag', 'reading_order'); n, jumps, moved = _n(_d(ro, 'pages_checked')), _n(_d(ro, 'flagged_count')), _n(_d(rec, 'verify', 'wcag', 'section_order', 'new_count'))
     if not n or jumps is None: return NOT_CHECKED, 'The reading order was not checked in this version.'
+    up, across = _pages(_l(ro.get('flagged'))), _pages(_l(ro.get('read_across')))             # verify.py's doubt list holds both: each page is said once
+    across = [p for p in across if p not in up]
+    doubt = sorted({p for p in _l(_d(rec, 'verify', 'structure_rules', 'column_order', 'in_doubt')) or [] if _n(p)} - {*up, *across})
     bad = ([f'The reading order jumps back up a column on {many(jumps, "page")}.'] if jumps else []) \
+        + ([f'The text is read straight across the columns on {many(len(across), "page")}.'] if across else []) \
+        + ([f'The order of the columns could not be confirmed on {many(len(doubt), "page")}.'] if doubt else []) \
         + ([f'{many(moved, "section")} {_be(moved, "is", "are")} read away from the printed place.'] if moved else [])
-    if bad: return PERSON, ' '.join(bad), _pages((_l(ro.get('flagged')) or []) + [x for x in _l(_d(rec, 'verify', 'wcag', 'section_order', 'flagged')) or [] if _d(x, 'new')])
+    if bad: return PERSON, ' '.join(bad), sorted({*up, *across, *doubt, *_pages([x for x in _l(_d(rec, 'verify', 'wcag', 'section_order', 'flagged')) or [] if _d(x, 'new')])})
     say = f'No page of the {n:,} checked jumps back up a column.'
     if moved is None: return FOUND, f'{say} Whether any section moved was not checked.'
     return PASSED, f'{say} No section moved away from its printed place.'
@@ -190,8 +234,24 @@ def _ocr(rec):
     if n is None: return NOT_CHECKED, 'Whether any page has text from character recognition (OCR) was not recorded.'
     return NONE_FOUND, 'No pages have text from character recognition (OCR).'
 
+def _equations(rec, ps, fonts):
+    """Formulas on a version with numbered equations or math fonts: how many pages at least, and the pages. verify.py leaves out the
+    equations whose Formula tag has a description, so each page listed has one that needs a person; so for the pages with a math font."""
+    n = count(rec, 'formulas'); at = f'at least {many(len(ps), "page")} with numbered equations'
+    font = f'{many(len(fonts), "other page" if ps else "page")} that {_be(len(fonts), "uses", "use")} a math font'
+    if ps: text = f'{many(n, "formula")}. The automated check also found {at} that have no description.' if n else f'The automated check found {at}.'
+    else: text = f'{many(n, "formula")}. The automated check also found {font}.' if n else f'The automated check found {font}.'
+    if ps and fonts: text += f' It also found {font}.'
+    if fonts: text += ' Such a font usually means formulas.'
+    if n == 0: text += ' No formulas are tagged.'
+    ps = sorted({*ps, *fonts})
+    return (PERSON, text, ps, DEFERRED) if mentioned(rec, 'formulas') else (PERSON, text, ps)
+
 def _kind(rec, kind):
     if kind == 'ocr_pages': return _ocr(rec)
+    eqs = equation_pages(rec) if kind == 'formulas' else None
+    fonts = font_pages(rec) if kind == 'formulas' else None
+    if eqs or fonts: return _equations(rec, eqs or [], fonts or [])
     n = count(rec, kind); one = KINDS[kind][1]; w = _d(rec, 'verify', 'wcag')
     if n is None: return NOT_CHECKED, f'This version has no count of {one}s.'
     flat = flattened(rec, kind)
@@ -202,7 +262,10 @@ def _kind(rec, kind):
         if flat: return PERSON, f'No {one}s are tagged.{turned}'
         if said: return PERSON, f'No {one}s are tagged, but the report mentions {"math" if kind == "formulas" else one + "s"}. Check "Deferred."', [], DEFERRED
         if said is None: return NOT_CHECKED, f'No {one}s are tagged. Whether any were left for a person was not recorded.'
-        return NONE_FOUND, f'No {one}s are tagged' + ('. No automated check looks for formulas that are not tagged.' if kind == 'formulas' else ', and the report mentions none.')
+        if kind != 'formulas': return NONE_FOUND, f'No {one}s are tagged, and the report mentions none.'
+        return NONE_FOUND, 'No formulas are tagged' + ('. No automated check looks for formulas that are not tagged.' if eqs is None else
+                                                       ', and no numbered equations were found. Equations without a number at the right are not looked for.' if fonts is None else
+                                                       ', and no numbered equations and no math fonts were found. Other formulas can be missed, and scanned pages have no fonts to check.')
     if kind == 'figures':
         empty, odd = _n(_d(rec, 'verify', 'figures', 'generic_or_empty')), _n(_d(w, 'alt_text', 'flagged'))
         bad = max(empty or 0, odd or 0)            # the same figure can be in both counts

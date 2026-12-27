@@ -20,7 +20,7 @@ max_jobs (3: up to three single runs at once), except a batch's estimates, which
 of their own (10, R12 of Patrick's test 2026-11-07; split from batch_jobs by #87); a batch runs alone, with its own batch_jobs books at a time: it starts
 only when no counted job runs, and nothing counted starts while it runs (D1, Patrick 2026-11-06). Jobs start oldest
 first, so nothing is passed over: a queued batch holds every newer job behind it until the runs before it end. Not
-queued: "Review Again"'s apply, which runs inside its own review process after "Finish Review" (accepted, 08 D1).
+queued: "Review again"'s apply, which runs inside its own review process after "Finish review" (accepted, 08 D1).
 
 Each job runs under webapp/jobrun.py, started in a new session (its own process group), so Ctrl+C on the app does not
 reach it. Liveness is the process group: os.killpg(pgid, 0), and a process in that group whose command line is the
@@ -39,7 +39,7 @@ def can_change(j):
     good (the app stopped, the machine restarted) drop out of the home page's check (review 04 L-B)."""
     st = j.get('status')
     return st in ('queued', 'running', 'needs-spend') or (st == 'interrupted' and j.get('exit') is None and bool(j.get('pgid')))
-PAID_KINDS = ('spend', 'batch', 'ai-retry', 'ocr-lang')   # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI Again"; #211: "Suggest Language with AI")
+PAID_KINDS = ('spend', 'batch', 'ai-retry', 'ocr-lang')   # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
 
 def related(a, b):
     """The same run, or one inside the other (a batch and its books): never two jobs of them at once."""
@@ -51,12 +51,12 @@ def _sends(x):
 def paid_rule(kind, paid, env, env_set, then, extra):
     """Refuses (ValueError) a job that could reach a paid call without its own Spend."""
     x = {'env': env, 'env_set': env_set}
-    if paid and kind not in PAID_KINDS: raise ValueError(f'a {kind} job cannot be paid: only "Start Remediation" makes a paid job')
+    if paid and kind not in PAID_KINDS: raise ValueError(f'a {kind} job cannot be paid: only "Start remediation" makes a paid job')
     if _sends(x) and not (kind in PAID_KINDS and paid and extra.get('fingerprint')):
         raise ValueError('a job that sends to the AI service needs its own start, with the estimate it was shown')
     t = then
     while t:
-        if t.get('paid') or _sends(t): raise ValueError('a paid job never follows another job: it needs its own "Start Remediation"')
+        if t.get('paid') or _sends(t): raise ValueError('a paid job never follows another job: it needs its own "Start remediation"')
         t = t.get('then')
 WRAPPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jobrun.py')
 PIPELINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -182,18 +182,15 @@ def review_past_finish(R, since=None):
     return False
 
 def lock_holder(R):
-    """reviews/.lock held by a live review process: (pid, what, since); else None (a lock left by an ended process, or
-    whose pid now belongs to another program, is not held: review/sessions.py review_process)."""
+    """reviews/.lock held by someone else now: (pid, what, since); else None (review/sessions.py holder: a lock left behind
+    by a process that has ended is not held)."""
     from review import sessions as S
-    p = os.path.join(R, 'reviews', '.lock')
-    try: d = json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError): return None
-    if d.get('pid') is None or not S.review_process(d.get('pid')): return None
-    return d.get('pid'), d.get('what'), d.get('since')
+    h = S.holder(R)
+    return (h['pid'], h['what'], h['since']) if h else None
 
 LOCK_WORDS = {'reopen': 'Someone is already reviewing this run', 'ocr review': 'Someone is already reviewing this run\'s OCR text',
               'ocr verdict': 'An OCR verdict is being recorded for this run', 'ocr correction': 'A correction of this run\'s OCR text is being recorded',
-              'apply': 'This run is being applied',
+              'apply': 'This run is being applied', 'pin': 'This run is being made ready to review again',
               'discard': 'A session of this run is being discarded', 'clean up space': 'PDFs of this run\'s previous versions are being removed',
               'clear': 'This PDF\'s files are being cleared'}
 
@@ -208,7 +205,7 @@ AFTER_STOP = ('review', 'ocr', 'apply')
 def stopped_in_batch(run, R, other, kind):
     """A PDF of a batch that stopped for its review (workorder.ai.json): the batch never touches it again, so its review
     may open, and its apply be queued, while the batch's own job (`other`) still runs (Patrick, 2026-11-06: a review
-    finished while the batch runs shows "Waiting to Start" until the batch ends; tick() keeps the apply waiting)."""
+    finished while the batch runs shows "Queued" until the batch ends; tick() keeps the apply waiting)."""
     return (kind in AFTER_STOP and other.startswith('batches/') and other.count('/') == 1 and run.startswith(other + '/')
             and bool(R) and os.path.isfile(os.path.join(R, 'workorder.ai.json')))
 
@@ -280,6 +277,7 @@ def set_roots(s):
 def _pdf_pages(f):
     try:
         import pikepdf
+        from lib import pikeloops  # noqa: F401
         with pikepdf.open(f) as p: return len(p.pages)
     except Exception: return None
 
@@ -323,16 +321,12 @@ def counts(job, runs):
     if job.get('counted'): return 1                     # a batch too: one place, whatever its JOBS (Patrick, 2026-11-06)
     return 1 if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')) else 0
 
-def start_env(env, s, alone=False):
-    """#220: the settings a job's child reads at its start, from the settings current then (a job may wait in the queue
+def start_env(env, s):
+    """#220: the setting a job's child reads at its start, from the settings current then (a job may wait in the queue
     while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step sends more than 16 at once
-    only within 96 across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS); and
-    TESSERACT_JOBS, how many pages intake's CJK probe reads at once: 3 (intake's own default) when the job starts with no
-    other job running (alone), else 1, as before. A batch's estimate jobs are never alone (tick): that pool runs many at
-    once, so no batch runs more Tesseract processes than one per PDF (review 11 M1). Single runs started later beside one
-    reading 3 add one each: for a while, 2 more Tesseract processes than jobs (5 at 3 single runs), the output unchanged
-    (docs/intake.md). batch_api.sh sets its own (1 unless JOBS=1). Never taken from the app's own environment."""
-    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))), TESSERACT_JOBS='3' if alone else '1')
+    only within 96 across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS).
+    How many pages Tesseract reads at once is no setting of a job: the runs share the Mac's places (#227, lib/places.py)."""
+    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))))
 
 def _start(J, job):
     lp = log_path(J, job['id'])
@@ -376,7 +370,6 @@ def tick(J, s):
         long_on = any(long_book(j) and counts(j, s['runs']) for j in running)   # #167: so does a book over LONG_PAGES
         busy_runs = [j['run'] for j in running]
         held = held_est = False                         # once a counted job waits for a place, newer ones of its pool wait behind it
-        started = 0                                     # #220: jobs started on this pass (a job is alone only with none running)
         for j in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['id']):
             if any(related(j['run'], r) and not (j['kind'] in PERSON and stopped_in_batch(j['run'], run_dir(j, s['runs']), r, j['kind']))
                    for r in busy_runs): continue                # a stopped PDF's review page opens while its batch runs; its apply waits
@@ -393,17 +386,17 @@ def tick(J, s):
                         if alone or lone: held_est = True   # a waiting batch (or long book) holds every newer job, estimates too
                         continue
                     n += 1; batch_on = batch_on or alone; long_on = long_on or lone
-            j['env'] = start_env(j['env'], s, alone=not running and not started and not est(j))   # #220: what the child gets, kept in the job file
-            _start(J, j); busy_runs.append(j['run']); started += 1
+            j['env'] = start_env(j['env'], s)           # #220: what the child gets, kept in the job file
+            _start(J, j); busy_runs.append(j['run'])
 
 def recover(J):
-    """At app start: a paid job still queued needs its Spend click again; a "Finish Review" claim left at 'starting'
+    """At app start: a paid job still queued needs its Spend click again; a "Finish review" claim left at 'starting'
     is given its apply if one was made, else unclaimed (runs.auto_apply starts it on its next pass)."""
     with locked(J):
         js = all_jobs(J)
         for j in js:
             if j['status'] == 'queued' and j.get('paid'):
-                j.update(status='needs-spend', note='the app was restarted before this paid job started: get a new estimate, then "Start Remediation" again'); save(J, j)
+                j.update(status='needs-spend', note='the app was restarted before this paid job started: get a new estimate, then "Start remediation" again'); save(J, j)
             if j['kind'] == 'review' and j.get('then_job') == 'starting':   # review 10 L1: the app stopped between the claim and the apply
                 ap = next((x for x in js if x['kind'] == 'apply' and x['run'] == j['run'] and x['created'] >= (j.get('ended') or j['created'])), None)
                 j['then_job'] = ap['id'] if ap else None                    # its apply, or unclaimed: the next pass starts it
@@ -411,8 +404,15 @@ def recover(J):
 
 def position(J, jid):
     """1-based place in line among queued jobs, or None."""
-    q = [j['id'] for j in all_jobs(J) if j['status'] == 'queued']
-    return q.index(jid) + 1 if jid in q else None
+    return places(all_jobs(J)).get(jid)
+
+def places(js):
+    """Each queued job's 1-based place in line, by id. js: every job (all_jobs), in its order."""
+    return {jid: i + 1 for i, jid in enumerate(j['id'] for j in js if j['status'] == 'queued')}
+
+def queued_words(place=None):
+    """A queued job's status in words, the same on every page: "Queued (#2)", or "Queued" with no place in line."""
+    return f'Queued (#{place})' if place else 'Queued'
 
 def read_log(J, jid, offset=0, limit=256 * 1024, job=None):
     """(text, next offset) from byte offset; whole lines only while the job may still write. jid is a loaded job's own id

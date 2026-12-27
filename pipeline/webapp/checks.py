@@ -3,9 +3,10 @@
 Required (the app does not start without them): the Python libraries, veraPDF (a real version line: vera.py --check's
 exit 0 for VERAPDF=off does not count) and Java. Needed only for untagged books (a warning; New run refuses an untagged
 book until they are installed): OCRmyPDF, Tesseract and its language packs. The API key is not checked here: the
-estimate checks it. Every check runs in the environment the children get (config.child_env).
+estimate checks it. Every check runs in the environment the children get (config.child_env). The checks run at the same
+time and are listed in one order, whichever answers first.
 """
-import os, re, sys, subprocess
+import re, sys, subprocess, concurrent.futures
 from . import config
 
 MAC = sys.platform == 'darwin'
@@ -23,27 +24,36 @@ def _first(text): return next((l.strip() for l in text.splitlines() if l.strip()
 def check(s):
     """[{id, name, required, ok, detail, fix}] for the page header; the app refuses to start when a required one is not ok."""
     env = config.child_env(s)
+    def tesseract():                                         # its languages are asked only when it answers
+        rc, t = _run(['tesseract', '--version'], env)
+        return rc, t, _run(['tesseract', '--list-langs'], env) if rc == 0 else None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:      # at once: the app starts when the slowest has answered
+        libs = ex.submit(_run, [sys.executable, '-c', 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib, numpy'], env)
+        vera = ex.submit(_run, [sys.executable, 'vera.py', '--check'], env)
+        java = ex.submit(_run, ['java', '-version'], env)
+        ocr = ex.submit(_run, ['ocrmypdf', '--version'], env)
+        tess = ex.submit(tesseract)
     out = []
     def item(id, name, required, ok, detail, fix): out.append({'id': id, 'name': name, 'required': required, 'ok': bool(ok), 'detail': detail, 'fix': None if ok else fix})
-    rc, t = _run([sys.executable, '-c', 'import pikepdf, pdfplumber, pypdfium2, PIL, fontTools.ttLib, numpy'], env)
+    rc, t = libs.result()
     item('python', 'Python libraries', True, rc == 0, f'Python {sys.version.split()[0]}' if rc == 0 else _first(t.splitlines()[-1] if t.strip() else 'not importable'),
          'from pipeline/: python3 -m pip install -r requirements.txt')
-    rc, t = _run([sys.executable, 'vera.py', '--check'], env)
+    rc, t = vera.result()
     line = _first(t)
     item('verapdf', 'veraPDF', True, rc == 0 and VERSION.match(line), line or 'no answer',
          'from pipeline/: bash verapdf/install.sh, then put the launcher path in webapp/settings.local.json as "tools": {"VERAPDF": "…"} (or export VERAPDF)')
-    rc, t = _run(['java', '-version'], env)
+    rc, t = java.result()
     item('java', 'Java', True, rc == 0, _first(t) if rc == 0 else 'not found on the PATH the app gives its children',
          ('brew install openjdk@21, then add /opt/homebrew/opt/openjdk@21/bin to "tools": {"path_prepend": […]} in webapp/settings.local.json'
           if MAC else 'sudo apt install openjdk-17-jre-headless'))
     ocr_fix = 'brew install ocrmypdf tesseract-lang' if MAC else 'sudo apt install ocrmypdf tesseract-ocr (and the language packs, docs/setup.md)'
-    rc, t = _run(['ocrmypdf', '--version'], env)
+    rc, t = ocr.result()
     item('ocrmypdf', 'OCRmyPDF (untagged books only)', False, rc == 0, f'OCRmyPDF {_first(t)}' if rc == 0 else 'not found', ocr_fix)
-    rc, t = _run(['tesseract', '--version'], env)
+    rc, t, asked = tess.result()
     item('tesseract', 'Tesseract (untagged books only)', False, rc == 0, _first(t) if rc == 0 else 'not found', ocr_fix)
     langs = []
-    if rc == 0:
-        rc2, t2 = _run(['tesseract', '--list-langs'], env)
+    if asked:
+        rc2, t2 = asked
         langs = [l.strip() for l in t2.splitlines()[1:] if l.strip()] if rc2 == 0 else []
     have = {l.split('/')[-1] for l in langs}
     missing = [x for x in SCRIPTS if x not in have]

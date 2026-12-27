@@ -1,17 +1,11 @@
 """verify.py's check of logged OCR rewrites (#49, #173, #215), on characters made by hand: review 10's F3 and F10 cases."""
-import ast, collections, difflib, os
+import ast, os
+from lib import verifypages
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verify.py')
 
 def _check():
-    tree = ast.parse(open(SRC, encoding='utf-8').read())
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and (n.name.startswith('_rewritten') or n.name == '_as_fixed')]
-    g = {'collections': collections, 'difflib': difflib, 'FONTMAP': {}, 'REWRITE_AT': {}}
-    exec(compile(ast.Module(body=fns, type_ignores=[]), 'verify', 'exec'), g)
-    def check(a, b, pairs, at=None):
-        g['REWRITES'] = {1: pairs}; g['REWRITE_AT'] = {1: at} if at is not None else {}
-        return g['_rewritten'](1, chars(a), chars(b))
-    return check
+    return lambda a, b, pairs, at=(): verifypages.rewritten(pairs, at, chars(a), chars(b), lambda c: c['text'])
 
 def chars(runs):
     """runs: [(MCID or None, text)] or [(stream, MCID, text)]: one character each."""
@@ -106,6 +100,10 @@ def test_same_run_reverse_log_order_and_word_edge_guard():
     # longer-word guard: "the" -> "thé" must not match inside "therapist" (placed or unplaced)
     assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(5, 'thérapist '), (6, 'x'), (None, '1')], [['the', 'thé']])
     assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(0, 'thérapist '), (1, 'x'), (None, '1')], [['the', 'thé']], at=[[None, 0]])
+    # #224: a word the OCR drew in pieces inside one run: apply.py notes that the pair is part of a longer word, and only then
+    assert c([(0, 'the qnick fox ')], [(0, 'the quick fox ')], [['qn', 'qu']], at=[[None, 0, True]])
+    assert not c([(0, 'the qnick fox ')], [(0, 'the quick fox ')], [['qn', 'qu']], at=[[None, 0]])
+    assert not c([(0, 'the qnick fox ')], [(0, 'thé quick fox ')], [['qn', 'qu']], at=[[None, 0, True]])
     # touching OCR runs with no space between them still match at run boundaries
     assert c([(0, 'MEE'), (1, 'XY'), (None, '1')], [(5, '博'), (6, '物'), (None, '1')], [['MEE', '博'], ['XY', '物']])
     # artifact or unmarked text changed still fails

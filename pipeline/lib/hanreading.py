@@ -145,9 +145,9 @@ def backmatter(digest):
     """(pages, sections): {page: {kinds}} of the book's glossaries, bibliographies and indexes (kind_of), from the digest's
     headings and heading candidates. A section runs from its heading's page to the page of the next heading of its level
     or above, that page included (a section may end mid-page). (None, []) when the digest has no headings at all: then
-    where a glossary is can't be known."""
+    where a glossary is can't be known. A line in the body text's own size (lib/plainheads.py) neither opens nor ends one."""
     heads = [h for h in (digest or {}).get('headings') or [] if isinstance(h, dict) and isinstance(h.get('page'), int)]
-    heads += [dict(h, level=None) for h in (digest or {}).get('heading_candidates') or [] if isinstance(h, dict) and isinstance(h.get('page'), int)]
+    heads += [dict(h, level=None) for h in (digest or {}).get('heading_candidates') or [] if isinstance(h, dict) and isinstance(h.get('page'), int) and not h.get('plain')]
     if not heads: return None, []
     heads.sort(key=lambda h: h['page'])
     n = int(((digest or {}).get('source') or {}).get('pages') or max(h['page'] for h in heads))

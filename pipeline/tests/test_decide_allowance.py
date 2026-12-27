@@ -9,11 +9,9 @@ key is a dummy); everything else is a dry run or a replay with the network block
 import os, sys, json, runpy, shutil, time, io, urllib.request, urllib.error
 import pytest
 
-from test_figure_requests_run import book, decide, small_audit, reply_for, env, Resp, HERE   # noqa: F401  (book is a fixture)
+from test_figure_requests_run import book, decide, small_audit, reply_for, env, Resp, HERE, MODEL   # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
 from lib import costs as C, costhistory as H, figpasses as F
-
-MODEL = 'anthropic/claude-sonnet-5.5'
 
 def stop(body, cost=0.01, finish='stop', tokens=100, text=None):
     import re
@@ -21,12 +19,12 @@ def stop(body, cost=0.01, finish='stop', tokens=100, text=None):
     return {'choices': [{'message': {'content': reply_for(objs, 'Alt from a request.') if text is None else text}, 'finish_reason': finish}],
             'usage': {'prompt_tokens': 1000, 'completion_tokens': tokens, 'cost': cost}}
 
-def fake(calls, reply, max_out=128000, ctx=1000000):
+def fake(calls, reply, max_out=128000, ctx=1000000, more=()):
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
-            return Resp({'data': [{'id': MODEL, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'architecture': {'input_modalities': ['text', 'image']},
-                                   'context_length': ctx, 'top_provider': {'max_completion_tokens': max_out}, 'supported_parameters': ['max_tokens']}]})
+            return Resp({'data': [{'id': i, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'architecture': {'input_modalities': ['text', 'image']},
+                                   'context_length': ctx, 'top_provider': {'max_completion_tokens': max_out}, 'supported_parameters': ['max_tokens']} for i in dict.fromkeys((MODEL, *more))]})
         if url.endswith('/key'): return Resp({'data': {'limit_remaining': 100}})
         if url.endswith('/credits'): return Resp({'data': {'total_credits': 100, 'total_usage': 0}})
         calls.append(req.data); out = reply(json.loads(req.data), len(calls))
@@ -155,6 +153,24 @@ def test_an_interruption_during_a_figure_request_keeps_it_at_its_worst_case(book
 def test_the_in_flight_fields_are_gone_once_a_request_is_done(book, tmp_path, monkeypatch):
     R = tmp_path / 'r'; live(book[1], R, monkeypatch, reply=cut_second)
     assert not [k for k in load(R / 'run.json')['figure_passes'] if k.startswith('in_flight')]
+
+@pytest.mark.parametrize('balance', [True, False])
+def test_the_estimate_says_when_the_credit_is_the_keys_limit_alone(book, tmp_path, monkeypatch, capsys, balance):
+    """The account's balance is refused to some keys (HTTP 403): the record is marked, and the line says what the figure is."""
+    def only_key(*a, **kw):
+        inner = fake(*a, **kw)
+        def urlopen(req, timeout=None):
+            if not balance and getattr(req, 'full_url', req).endswith('/credits'): raise urllib.error.HTTPError('u', 403, 'Forbidden', {}, None)
+            return inner(req, timeout)
+        return urlopen
+    calls = []; monkeypatch.setattr(urllib.request, 'urlopen', only_key(calls, lambda b, n: stop(b)))
+    for k, v in env().items(): monkeypatch.setenv(k, v)
+    monkeypatch.setattr(sys, 'argv', ['decide.py', str(book[1]), str(tmp_path / 'r'), '--dry-run']); monkeypatch.chdir(HERE)
+    try: runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
+    except SystemExit as e: assert not e.code
+    est, out = load(tmp_path / 'r' / 'run.json')['estimate'], capsys.readouterr().out
+    assert est['credit_available_usd'] == 100 and est.get('credit_is_key_limit') is (None if balance else True) and not calls
+    assert (' · Credit: $100.00' if balance else f' · Credit: Up to $100.00 ({C.KEY_LIMIT_NOTE})') in out
 
 # ------------------------------------------------------------------ a reply read again in its own folder (review 04 H1)
 PAID_REPLY = {'model': MODEL, 'choices': [{'message': {'content': reply_for([])}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}
@@ -342,7 +358,8 @@ def small_with_expected(book, tmp_path, *extra, **kw):
 
 def test_the_estimate_stores_the_expected_figure_and_the_terminal_prints_both(book, tmp_path):
     A = small_audit(book, tmp_path, 3); R = tmp_path / 'r'; r = decide(A, R, '--dry-run')
-    x = load(R / 'run.json')['estimate']['expected']; assert x['usd'] > 0 and x['low'] <= x['usd'] <= x['high'] and x['basis']['calls'] == 80
+    n = sum(r['kind'] == 'workorder' and r['model'] == MODEL for r in H.seed_rows())
+    x = load(R / 'run.json')['estimate']['expected']; assert x['usd'] > 0 and x['low'] <= x['usd'] <= x['high'] and x['basis']['calls'] == min(n, H.WINDOW)
     assert 'Expected Cost: $' in r.stdout and '(usually $' in r.stdout and 'Max Estimated Cost: $' in r.stdout and 'Limits: $2.00 per AI request, $50.00 per PDF' in r.stdout
 
 def stored(R, value, **changes):

@@ -1,5 +1,5 @@
 """test_ship.py: stage 4 of #38 (21, review 22): the Ship gate (M1 and note (d)), a shipped book whose PDF changed on disk
-(21 §D), a previous result's page (note (c)), Mark as Shipped (the copy, the numbering, the rollback: M2), withdrawal (N4)
+(21 §D), a previous result's page (note (c)), Mark as shipped (the copy, the numbering, the rollback: M2), withdrawal (N4)
 and the downloads of shipped copies (M7, N3). Synthetic run folders with one-page PDFs; no model, nothing sent.
 
     python -m pytest tests/test_ship.py -q
@@ -79,7 +79,7 @@ def test_a_previous_results_page_reads_earlier_version_never_newer(tmp_path):
     core.save(os.path.join(R, 'release', 'shipped.json'), [ship_entry('4' * 64)])            # this earlier version was itself shipped
     assert H.glance_of(V, vrec)['status']['text'] == 'Previous version (shipped as Shipment 1 on November 2, 2026; the current version is Session 6)'
 
-# ------------------------------------------------------------------ Mark as Shipped (21 §A, M2), withdrawal (N4)
+# ------------------------------------------------------------------ Mark as shipped (21 §A, M2), withdrawal (N4)
 PAC_REC = {'by': 'Kim', 'fields': {}, 'items': dict(PAC_OK, contrast={'result': 'fail', 'note': 'grey <b>caption</b> ## on p. 12'})}
 SR_REC = {'by': 'Lee', 'fields': {'screen_reader': 'NVDA 2026.1'}, 'items': SR_OK}
 
@@ -236,7 +236,7 @@ def test_the_strip_offers_ship_and_the_post_ships(mapp, monkeypatch):
     st, r = js(port, 'POST', f'/api/run/{RUN}/ship', {'by': 'Kim'})
     assert st == 409 and 'not ready to ship' in r['error']
     pj = open(os.path.join(os.path.dirname(MP.__file__), 'panel.js'), encoding='utf-8').read()
-    assert '>Mark as Shipped</button>' in pj and 'Shipped By' in pj and 'Where It Was Published' not in pj and 'where' not in pj.split('function shipDlg')[1].split('// "Available Downloads"')[0]
+    assert '>Mark as shipped</button>' in pj and 'Shipped By' in pj and 'Where It Was Published' not in pj and 'where' not in pj.split('function shipDlg')[1].split('// "Available Downloads"')[0]
     assert '<span class="pp-note">Records that this version was reviewed and shipped.</span>' in pj and "<p>Records that this version was reviewed and shipped.' +" in pj
     assert 'does not publish' not in pj and 'accessibility statement' not in pj.lower()
 
@@ -310,7 +310,7 @@ def test_no_name_field_is_prefilled(tmp_path):
         assert re.search(rf'<input type="text" id="{p}-by" data-field="by" value="" autocomplete="name"', page), p
     data = json.loads(re.search(r'id="mc-data">(.*?)</script>', page, re.S).group(1))
     starts = data['sections']['pac']['starts']
-    assert starts and all('by' not in x for x in starts)                                   # "Start from These Notes" copies no name
+    assert starts and all('by' not in x for x in starts)                                   # "Start from these notes" copies no name
     here = os.path.dirname(MP.__file__)
     pj = open(os.path.join(here, 'panel.js'), encoding='utf-8').read(); mj = open(os.path.join(here, 'manual.js'), encoding='utf-8').read()
     assert pj.count('checks:by') == 1 and "localStorage.removeItem('checks:by')" in pj      # the old memory is only cleared
@@ -319,7 +319,7 @@ def test_no_name_field_is_prefilled(tmp_path):
         assert f'<input type="text" id="{f}" autocomplete="name"></p>' in pj, f
     assert "if (results || f !== 'by') el.value = v || '';" in mj
     assert ('Every check requires a result; notes are optional. A "Fail" does not hold the book back; it is kept in the report '
-            'for future reference and further review.</p>') in page
+            'for future reference and additional review.</p>') in page
 
 
 # ------------------------------------------------------------------ the record ZIP for staff (Patrick, 2026-11-01): four files, working links

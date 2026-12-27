@@ -22,9 +22,10 @@ def template(section):
             'items': {x['key']: {'result': '', 'note': ''} for x in REL.CHECKLIST[section]}, 'notes': ''}
 
 def show(R):
-    from lib import glance as G
+    from lib import glance as G; from review import ocrcover
     rec = S.load(os.path.join(R, 'record.json'))
     if rec is None: sys.exit(f'{R}: no record.json (not a finished run)')
+    rec = ocrcover.current(R, rec)                           # #227: an older approval of the OCR text, read for what it was given for
     doc = rec.get('document') or {}; out = doc.get('output')
     disk = REL.sha_file(os.path.join(R, out)) if out and os.path.isfile(os.path.join(R, out)) else None
     rel = REL.load(R, rec); g = G.with_release(rec.get('glance') or {'ship': []}, rec, rel)
@@ -33,8 +34,8 @@ def show(R):
     if doc.get('output_sha256') and disk and doc['output_sha256'] != disk: print('  WARNING: the PDF on disk is not the one record.json describes')
     if not doc.get('output_sha256'): print('  record.json has no output_sha256 yet: the first --record takes the disk hash')
     print(f'  status: {g["status"]["text"]}' + (f' · {g["status"]["newer"]}' if g['status'].get('newer') else ''))
-    # review 13 P8: glance/0.5–0.7 differ from each other only in issue topics/wording/counts, which --show does not display
-    old_glance = (rec.get('glance') or {}).get('schema') not in ('glance/0.5', 'glance/0.6', G.SCHEMA)
+    # review 13 P8: glance/0.5–0.8 differ from each other only in issue topics/wording/counts, which --show does not display
+    old_glance = (rec.get('glance') or {}).get('schema') not in ('glance/0.5', 'glance/0.6', 'glance/0.7', G.SCHEMA)
     print(f'  ready to ship: {"Yes" if g["ready"] else "No"}' + (' (stored glance is older: run --refresh)' if old_glance else ''))
     for x in g["ship"]: print(f"    - {G.ship_name(x)}: {x['text']}")
     why = M.being_made(R)

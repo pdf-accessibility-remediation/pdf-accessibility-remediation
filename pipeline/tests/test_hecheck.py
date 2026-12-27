@@ -307,7 +307,7 @@ def test_no_deferral_means_no_line_anywhere(copy):
 # ------------------------------------------------------------------ #100's open question, pinned: the check is optional
 def test_a_check_that_gave_no_draft_never_holds_the_review(copy):
     """A hand edit is a DECIDE=none run, so lib/aistatus.py finds no unfinished AI step: a cut-off, unreadable or failed check leaves the
-    review open (the run page offers Get a New Estimate instead). Changing this is a decision, not a fix."""
+    review open (the run page offers Get a new estimate instead). Changing this is a decision, not a fix."""
     from lib import aistatus
     p = make_plan(copy)
     hecheck.execute(copy, p, lambda body: ok('```json\n{"alt": [', cost=0.02, finish='length'), sleep=NOSLEEP)

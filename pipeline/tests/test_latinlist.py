@@ -128,7 +128,7 @@ def test_a_phrase_form_is_added_to_the_rows():
     w = {'language_parts': lp_of(forms)}
     items = core.build_items(w, DIGEST); rows = {it['label']: it for it in items if it['kind'] == core.LANG_KIND}
     assert set(rows) == {'mappō', 'facie'} and core.lang_group(rows['facie']) == core.LANG_UNTAGGED
-    assert rows['facie']['ai'] is None and not rows['facie']['context'].get('bulk')     # "Approve All Shown" never covers it
+    assert rows['facie']['ai'] is None and not rows['facie']['context'].get('bulk')     # "Approve all on this page" never covers it
     summ = {g['group']: g for g in core.language_summary(items)['groups']}
     assert summ[core.LANG_UNTAGGED]['bulk'] == 0
     out = core.language_rows(items, core.LANG_UNTAGGED)['rows'][0]

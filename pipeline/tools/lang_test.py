@@ -27,12 +27,13 @@ No book text is written outside OUT_DIR (runs/, never committed).
 """
 import sys, os, json, re, hashlib, random, collections, argparse, time, shutil, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import plumb_fix, plpages, langcands, langreq, scripts, models, costs  # noqa: F401
+from lib import pikeloops, plumb_fix, plpages, langcands, langreq, scripts, costs  # noqa: F401
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROMPT = os.path.join(os.path.dirname(PIPE), 'prompts', 'language_v1.md')
 PROMPT_V2 = os.path.join(os.path.dirname(PIPE), 'prompts', 'language_v2.md')
-MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'anthropic/claude-haiku-5.5']
+MODELS = ['anthropic/claude-sonnet-5.6', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'anthropic/claude-haiku-5.5']
+CANTONESE = {'sojourners'}          # Chinese in Hawaii: many readings are Cantonese, so a zh key accepts yue too, in every kind of item (#227)
 SUBJECT = {'cadaverous': 'japan', 'teika': 'japan', 'evangelist': 'japan', 'transnational': 'japan', 'buddhist': 'pali',
            'hawaii3': 'hawaii', 'expedition': 'china', 'sojourners': 'china', 'dwellings': 'china', 'globalasias': 'mixed',
            'korea-matters': 'korea', 'chung-taka': 'korea', 'yoon-topics': 'korea', 'memorial-ko': 'korea', 'ktimes-1990': 'korea',
@@ -55,6 +56,10 @@ VIET = re.compile(r'[ơưđạảấầẩẫậắằẳẵặẹẻẽếề�
 BUDDHIST = {'cadaverous', 'buddhist'}         # books on Buddhism: IAST letters there are Sanskrit or Pali
 
 def half(i): return 'tune' if int(hashlib.sha256(i.encode()).hexdigest(), 16) % 2 == 0 else 'score'
+
+def accepted(book, key, accept):
+    """The languages an item accepts, with yue beside a zh key in the books of CANTONESE."""
+    return [*accept, 'yue'] if key == 'zh' and book in CANTONESE and 'yue' not in accept else accept
 
 def candidates(name, pdf, cache):
     f = os.path.join(cache, f'{name}.json')
@@ -140,7 +145,7 @@ def build(out_dir, books):
         if any(x['id'] == iid for x in items): return
         items.append({'id': iid, 'source': src, 'book': name, 'page': p['page'], 'mcid': p['mcid'], 'first': p['first'], 'last': p['last'],
                       'text': p['text'], 'form': p['form'], 'class': p['class'], 'italic': p.get('italic', False), 'w0': p.get('w0'), 'w1': p.get('w1'),
-                      'key': key, 'accept': accept or ([] if key is None else key.split('|')), 'half': half(iid),
+                      'key': key, 'accept': accepted(name, key, accept or ([] if key is None else key.split('|'))), 'half': half(iid),
                       **({'words': synthetic_words} if synthetic_words else {})})
     # 1. globalasias, raw and corrected (one item each; both keys on it)
     if 'globalasias' in C:
@@ -226,7 +231,7 @@ def prices():
         return {m['id']: (float(m['pricing']['prompt']), float(m['pricing']['completion'])) for m in data
                 if isinstance(m.get('pricing'), dict) and m['pricing'].get('prompt') not in (None, '') and m['pricing'].get('completion') not in (None, '')}, 'live'
     except Exception as e:
-        return {'anthropic/claude-sonnet-5.5': (2e-6, 10e-6), 'anthropic/claude-opus-5.5': (4e-6, 20e-6), 'anthropic/claude-haiku-5.5': (1e-7, 5e-7)}, f'ASSUMED ({type(e).__name__})'
+        return {'anthropic/claude-sonnet-5.6': (2e-6, 10e-6), 'anthropic/claude-sonnet-5.5': (2e-6, 10e-6), 'anthropic/claude-opus-5.5': (4e-6, 20e-6), 'anthropic/claude-haiku-5.5': (1e-7, 5e-7)}, f'ASSUMED ({type(e).__name__})'
 
 NO_REASONING = False       # send --no-reasoning
 REASONING_EFFORT = None    # send --reasoning-effort (#142)
@@ -352,7 +357,6 @@ def kind_class(it):
 # the document's language), and the Ryukyu book (kana or romanization beside its characters may be Okinawan)
 MASK_SKIP = {'tclt7': 'body in Chinese', 'mohr-zen': 'body in Japanese', 'yao-history': 'body in Chinese', 'yao-intelligences': 'body in Chinese',
              'yao-popularizing': 'body in Chinese', 'ktimes-1990': 'body in Korean', 'ryukyu': 'readings may be Okinawan'}
-CANTONESE = {'sojourners'}          # Chinese in Hawaii: many readings are Cantonese, so a zh key accepts yue too
 def build_exp(out_dir, old_dir, per_lang=140, cap=0.25, drop=()):
     """Round 15's item set: the earlier items (kind and class marked) and masked-clue Han-only items from every cached
     book in out_dir/cand, at most per_lang per language and no book over `cap` of the masked set; one place per form and
@@ -362,7 +366,8 @@ def build_exp(out_dir, old_dir, per_lang=140, cap=0.25, drop=()):
     items = []
     for it in old:
         k, c = kind_class(it)
-        items.append({**it, 'kind': k, 'cls': c, 'lang': (it.get('key') or '').split('|')[0].split('-')[0] or None})
+        items.append({**it, 'accept': accepted(it['book'], it.get('key'), it.get('accept') or []), 'kind': k, 'cls': c,
+                      'lang': (it.get('key') or '').split('|')[0].split('-')[0] or None})
     cache = os.path.join(out_dir, 'cand'); pool = collections.defaultdict(list); hard = []; shares = {}
     for f in sorted(os.listdir(cache)):
         name = f[:-5]; cand = json.load(open(os.path.join(cache, f), encoding='utf-8'))
@@ -395,7 +400,7 @@ def build_exp(out_dir, old_dir, per_lang=140, cap=0.25, drop=()):
         items.append({'id': iid, 'source': 'masked', 'kind': 'masked', 'cls': 'masked Han-only', 'lang': x['key'], 'book': name,
                       'page': 200000 + n, 'orig_page': p['page'], 'mcid': p['mcid'], 'first': p['first'], 'last': p['last'],
                       'text': p['text'], 'form': p['form'], 'class': p['class'], 'italic': p.get('italic', False), 'w0': p['w0'], 'w1': p['w1'],
-                      'key': x['key'], 'accept': [x['key']] + (['yue'] if x['key'] == 'zh' and name in CANTONESE else []), 'half': half(iid), 'words': x['masked_words'], 'reading': x['reading'],
+                      'key': x['key'], 'accept': accepted(name, x['key'], [x['key']]), 'half': half(iid), 'words': x['masked_words'], 'reading': x['reading'],
                       'printed': x['printed'], 'other_clue_15': x['other_clue_15'], 'other_clue_60': x['other_clue_60']})
     json.dump({'built': time.strftime('%Y-%m-%dT%H:%M:%S'), 'book_cap': book_cap, 'per_lang': per_lang, 'items': items},
               open(os.path.join(out_dir, 'items.json'), 'w', encoding='utf-8'), ensure_ascii=False)

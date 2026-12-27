@@ -2,7 +2,7 @@
 listed), their display names, and "Upload a PDF" (an upload into the uploads folder). Uploads are only ever added, never
 replaced (a PDF moved to the Trash is moved, never deleted).
 
-    listing(s)              [{key (sha256), name, file, group: added, pages, size, locked, unreadable, path}]
+    listing(s)              [{key (sha256), name, file, group: added, pages, size, locked, protected, unreadable, path}]
     by_key(s, key)          one book by its sha256, or None (a request names a book by its key, never by a path)
     receive(s, rfile, n, name)   an upload: streamed to uploads/.incoming/<random>.part, hashed while written, then given its
                             final name with os.link (never replaces a file), under uploads/.lock; raises Refused
@@ -13,7 +13,8 @@ The display name (#45, Q6): the PDF's own Title when it looks like a title (not 
 program name), else the file name without ".pdf", with "_" and "-" read as spaces. Wherever a book is named, the page also
 shows "Source PDF: <file name>" under it (the one file name the pages show; docs/home-workspace.md). Titles and page counts
 are read once per sha256 into runs/.app/books-cache.json. Reading an untrusted PDF never fails the page: any error falls
-back to the file name, and a password-locked PDF is listed as locked.
+back to the file name, and a password-locked PDF is listed as locked. A protected PDF (it opens, but
+its settings restrict how it may be used) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
 """
 import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
 
@@ -111,12 +112,13 @@ def clean_upload_name(raw):
 
 # ------------------------------------------------------------------ titles and pages
 def read_meta(p):
-    """{title, pages, locked, unreadable} of a PDF; never raises (an untrusted file)."""
+    """{title, pages, locked, protected, draft, unreadable} of a PDF; never raises (an untrusted file)."""
     try:
         import pikepdf
+        from lib import pikeloops, support  # noqa: F401
         try:
             with pikepdf.open(p) as pdf:
-                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'unreadable': False}
+                out = {'pages': len(pdf.pages), 'title': None, 'locked': False, 'protected': bool(pdf.is_encrypted), 'draft': bool(support.draft(pdf)), 'unreadable': False}
                 try:
                     st = pdf.Root.get('/StructTreeRoot')
                     out['tagged'] = bool(st is not None and st.get('/K') is not None)
@@ -130,8 +132,23 @@ def read_meta(p):
                         if t: out['title'] = str(t)
                     except Exception: pass
                 return out
-        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'unreadable': False}
-    except Exception: return {'pages': None, 'title': None, 'locked': False, 'unreadable': True}
+        except pikepdf.PasswordError: return {'pages': None, 'title': None, 'locked': True, 'protected': False, 'draft': False, 'unreadable': False}
+    except Exception: return {'pages': None, 'title': None, 'locked': False, 'protected': False, 'draft': False, 'unreadable': True}
+
+def cant_start(b):
+    """Why this PDF can't start a run, as (the note on the home page, the sentence of New Run, the end of New Batch's
+    sentence), or None. b: a book entry, or read_meta's answer."""
+    if b.get('locked'):
+        return ('Locked with a password: add an unlocked copy.', 'This PDF is locked with a password. Add an unlocked copy and start a new run.',
+                'is locked with a password: add an unlocked copy, or leave it out.')
+    if b.get('protected'):
+        return ('Protected: its settings restrict how it may be used. Add an unprotected copy.',
+                'This PDF is protected. It opens, but its settings restrict how it may be used. Add an unprotected copy from the publisher or the library.',
+                'is protected (its settings restrict how it may be used): add an unprotected copy, or leave it out.')
+    if b.get('draft'):                                 # #227
+        return ('A draft from a review. Add the original PDF.', 'This is a draft from a review. Add the original PDF.',
+                'is a draft from a review: add the original PDF, or leave it out.')
+    return None
 
 def meta(s, sha, path, nm=None):
     """A PDF's cached {title, pages, …}, read once per sha256 into books-cache.json. nm: the request's names snapshot
@@ -141,7 +158,7 @@ def meta(s, sha, path, nm=None):
     if nm is not None: c = nm.cache()
     else:
         with _lock: c = _load(cp) or {}
-    if sha in c: return c[sha]
+    if sha in c and 'draft' in c[sha]: return c[sha]   # an entry from before #227 doesn't say protected or draft: read again
     m = read_meta(path)
     with _lock:
         cur = _load(cp) or {}; cur[sha] = m; _save(cp, cur)
@@ -160,7 +177,7 @@ def cached_pages(s, sha, nm=None):
 def listing(s, nm=None):
     """Every PDF added through "Upload a PDF" (the uploads folder), in folder order; a content listed twice is shown once.
     samples/ is never listed (Patrick, 2026-11-06, P3): runs.find_original still looks there by sha256, read only, so
-    "Review Again" and the first apply of a run made from samples/ keep working. nm: the request's names snapshot."""
+    "Review again" and the first apply of a run made from samples/ keep working. nm: the request's names snapshot."""
     from . import names as NM
     nm = nm or NM.snapshot(s)
     out, seen = [], set()
@@ -176,7 +193,7 @@ def listing(s, nm=None):
             try: size = os.path.getsize(p)
             except OSError: continue
             out.append({'key': sha, 'name': nm.book_name(sha, f, m.get('title')), 'auto': NM.auto_name(m.get('title'), f), 'file': shown_file(f), 'group': group, 'pages': m.get('pages'),
-                        'size': size, 'locked': bool(m.get('locked')), 'unreadable': bool(m.get('unreadable')), 'path': p,
+                        'size': size, 'locked': bool(m.get('locked')), 'protected': bool(m.get('protected')), 'draft': bool(m.get('draft')), 'unreadable': bool(m.get('unreadable')), 'path': p,
                         'folder': os.path.relpath(os.path.dirname(p), root)})
     return out
 
@@ -285,7 +302,7 @@ def move_into(s, b, R):
     return dst
 
 def copy_into(s, src, sha, R):
-    """A copy of a run's PDF for a new run ("New Run of This PDF", R17: the one time a second copy is made): written to a
+    """A copy of a run's PDF for a new run ("New run of this PDF", R17: the one time a second copy is made): written to a
     temporary name, checked by sha256, then renamed into <R>/source/. Raises Refused in plain words."""
     d = os.path.join(R, 'source'); dst = os.path.join(d, os.path.basename(src))
     try: size = os.path.getsize(src)
@@ -303,7 +320,7 @@ def copy_into(s, src, sha, R):
     return dst
 
 def take_back(s, p):
-    """A PDF that was never run back into the upload list (a saved batch's "Remove from Batch", or its Move to Trash): its
+    """A PDF that was never run back into the upload list (a saved batch's "Remove from batch", or its Move to Trash): its
     own name, numbered when the name is taken ("name-2.pdf", as an upload is), never replacing a file. Returns the path."""
     U = s['uploads']; name = os.path.basename(p); stem = name[:-4]; n = 1
     with _uploads_lock(U):

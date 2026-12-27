@@ -436,7 +436,7 @@ def test_each_state_through_the_report(finished, tmp_path, con, result, item):
     more = 1 if item else 0
     def total(g): return g['needs_person']['total']
     def needs(rec): return sum(map(len, H.need_items(rec['sections']).values()))
-    assert total(g) == total(base) + more == needs(rec) and f'**Needs a person:** {total(g)} ' in md      # the counts agree
+    assert total(g) == total(base) + more == needs(rec) - len(g['joined']) and f'**Needs a person:** {total(g)} ' in md      # the counts agree
     assert f'<td class="num" data-v="{total(g)}">' in summary
     assert (g['ready'], g['safety_ok'], [s['what'] for s in g['ship']]) == (base['ready'], base['safety_ok'], [s['what'] for s in base['ship']])
     assert not any('contrast' in (s['what'] + s['text']).lower() for s in g['ship'])                       # shipping does not look at it

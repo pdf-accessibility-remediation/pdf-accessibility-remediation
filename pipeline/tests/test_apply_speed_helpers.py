@@ -113,3 +113,29 @@ def test_the_rebuild_placement_scan_finds_the_same_first_kid(applied):
         new = next((i for i, k in enumerate(lk) if getattr(k, 'objgen', None) == eg and g['is_elem'](k)), None)
         assert old == new
     assert any(g['is_elem'](e) for e in elems)
+
+def test_kept_instructions_are_read_again_once_the_page_changes(applied, monkeypatch):
+    """#227: _parsed() gives a page's instructions again without parsing, and never after its content was written."""
+    g, _ = applied
+    page = g['pages'][0]; plain = lambda: pikepdf.unparse_content_stream(pikepdf.parse_content_stream(page))
+    was = g['_parsed'](page); assert pikepdf.unparse_content_stream(was) == plain()
+    was.clear()                                         # the list is the caller's own
+    assert pikepdf.unparse_content_stream(g['_parsed'](page)) == plain()
+    monkeypatch.setitem(g, 'TREE_CHECK', False); calls = []
+    parse = pikepdf.parse_content_stream; monkeypatch.setattr(pikepdf, 'parse_content_stream', lambda *a: calls.append(1) or parse(*a))
+    g['_parsed'](page); assert not calls
+    page.obj.Contents = g['pdf'].make_stream(b'BT /F1 9 Tf 72 500 Td (Another line) Tj ET')
+    assert [str(i.operator) for i in g['_parsed'](page)] == ['BT', 'Tf', 'Td', 'Tj', 'ET'] and len(calls) == 1
+    page.obj.Contents.write(b'BT ET')                   # the same stream, written over
+    assert [str(i.operator) for i in g['_parsed'](page)] == ['BT', 'ET'] and len(calls) == 2
+
+def test_the_index_without_the_removed_tags_equals_a_new_walk(applied):
+    """#227: fix_empty_tags takes the removed tags out of the kept index and list; the check mode compares both with a new walk."""
+    g, _ = applied
+    was = g['all_elems'](); g['reindex']()
+    out = [e for e, _ in was if g['S'](e) == 'P'][-1:]; par = g['parent_of'][out[0].objgen]
+    g['set_kids'](par, g['without'](g['kids'](par), out[0]))
+    g['_index_without'](was, out)
+    assert g['_kept'] == {'index': g['TREE_V'], 'elems': g['TREE_V']}
+    left = [e.objgen for e, _ in g['all_elems']()]; g['reindex']()                    # both raise when they differ from a new walk
+    assert left == [e.objgen for e, _ in was if e.objgen != out[0].objgen] and out[0].objgen not in g['parent_of']

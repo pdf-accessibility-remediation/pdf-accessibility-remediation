@@ -48,6 +48,10 @@ def test_short_words_do_not_count():
     ('nd', 'nō', None), ('dina', 'ʻāina', None),
     ('na', 'na', 'same'),
     ('hoi', 'hoʻi no', 'not one word'),
+    ('Hawaiis', 'Hawaii’s', 'added punctuation'), ('coop', 'co-op', 'added punctuation'),      # #224: the letters are the same, a mark is new
+    ('letat', "l'état", 'added punctuation'), ('kanaka', 'kānaka.', 'added punctuation'),
+    ("Koke'e", 'Kōkeʻe.', 'added punctuation'), ("Koke'e", 'Kōkeʻe', None),
+    ('aina', '‘āina', None),                 # ‘ before a vowel is an ʻokina
 ])
 def test_accept(ocr, reading, why):
     assert pagereads.accept(ocr, reading) == why
@@ -154,7 +158,7 @@ def test_apply_gives_each_place_its_reading(tmp_path, in_form):
     w = tmp_path / 'wo.json'; w.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': 'Hawaiʻi nā ke\nna'}]}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, w, out); run('verify.py', src, out)
-    assert spans(out) == ['Hawaiʻi', 'nā']                     # the second na is printed without a kahakō: left alone
+    assert spans(out) == ['Hawaiʻi ', 'nā']                    # the second na is printed without a kahakō: left alone; a space keeps the two spans two words
     log = json.load(open(str(out) + '.log.json', encoding='utf-8'))
     assert log['page_readings'][0]['changed'] == 2 and any('pages read by the AI' in d['what'] for d in log['deferred'])
     v = json.load(open(str(out) + '.verify.json', encoding='utf-8'))
@@ -168,7 +172,7 @@ def test_a_quote_mark_read_for_a_word_initial_okina_is_replaced_not_kept(tmp_pat
     w = tmp_path / 'wo.json'; w.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': 'ʻo Hina “ʻāina kā'}]}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, w, out)
-    assert spans(out) == ['ʻo', '“ʻāina', 'kā']
+    assert spans(out) == ['ʻo', '“ʻāina ', 'kā']               # neighbours in spans, no space in the text: one is added, or a reader joins them
 
 def test_ocr_words_replace_the_quote_mark_too(tmp_path):
     src = hawaiian_pdf(str(tmp_path / 'haw.pdf'), True, 'BT /F1 11 Tf 72 500 Td (\x91ina) Tj 40 0 Td (ka) Tj ET')

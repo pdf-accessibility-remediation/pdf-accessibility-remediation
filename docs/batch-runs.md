@@ -66,6 +66,19 @@ It stops before any AI request if:
 
 The audits are kept, so a rerun with a higher limit reuses them.
 
+**What each PDF's Max Estimated Cost holds** (and so the batch total, the limit check and the credit check):
+- the work order with its figure requests and additional requests, at the worst case of their estimate;
+- with `PAGE_READS` on, the AI readings of scanned pages, at their estimate's worst case;
+- with `LANG_TAGS=on`, the language step, at the bound that PDF's language step is then held to: its worst case rounded up,
+  never above `LANGUAGE_MAX_USD` (default $25). Step 2 passes the same number to that PDF as its `LANGUAGE_MAX_USD`. Its row
+  ends "language tags up to $X". An estimate refused for its cost, or one with nothing to send, adds nothing. (Before this,
+  the language step was left out: one 30-PDF batch showed $26.85 when it could spend up to about $63.)
+
+A line under the PDF's row names each of these two steps that is left out for its cost, with the limit to raise (see
+[The limit per PDF](options.md#the-limit-per-pdf)). A step that is off for the batch says nothing.
+
+It doesn't hold what runs later and is checked on its own: a `RETRY=1` send counts what the batch spent before it.
+
 Only Claude models count against the limit and the credit check (see [Choosing the model](models.md#choosing-the-model)), so the total lines depend on the model:
 
 ```
@@ -95,7 +108,7 @@ The batch runs every PDF through the full pipeline, `JOBS` at a time (default 3;
 
 A failed PDF doesn't stop the others.
 
-A PDF **flagged at intake** is not sent to the AI. That happens, for example, when its text layer failed the OCR comparison and `FORCE_OCR=1` was not set, or when it needs a password. summary.md shows "flagged at intake" with the reason, and `<book>/_intake/intake.json` has the measurements.
+A PDF **flagged at intake** is not sent to the AI. That happens, for example, when its text layer failed the OCR comparison and `FORCE_OCR=1` was not set, when it needs a password or is protected, or when it is a draft PDF from a review. summary.md shows "flagged at intake" with the reason, and `<book>/_intake/intake.json` has the measurements.
 
 ### 3. Summary
 
@@ -104,7 +117,8 @@ The batch prints the batch start time, model and prompt file, then a table with 
 - book and status
 - intake: what intake did, for example "OCR 6 pages · auto-tagged" or "none (already tagged)"
 - pages
-- API cost: what this batch spent
+- AI cost: what this batch spent on the PDF, every AI step together (the decisions, page readings, language tags, the
+  scanned pages' language and the check of a hand edit), as the app's pages count it
 - the AI request's cost per page: the original call's for a reused reply, "not recorded" when none is kept
 - time
 - checks flagged
@@ -117,7 +131,7 @@ A failed PDF's status says why: `reply cut off at 48,000 tokens`, `OpenRouter 42
 
 `summary.md` is written however the batch is started: no folder, one folder, several folders or a list. It is also written when a batch stops early or is interrupted; PDFs that did not run show as "not finished", and the terminal says where it stopped.
 
-The summary's API cost includes calls whose reply was cut off, because they are paid for. Credit left is OpenRouter's balance. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
+The summary's AI cost includes calls whose reply was cut off, because they are paid for, each counted once. Credit left is OpenRouter's balance. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
 
 ## Finishing a batch that failed partway
 
@@ -140,12 +154,69 @@ Copy the printed command rather than retyping it: a `RETRY=1` without the origin
 
 It looks for each PDF in the batch `runs/batches/<label>/<name>/` first, then in the single run `runs/<name>/<label>/`, so the folder names must match the earlier run.
 
+Each PDF's saved answers travel together: the work order, the answers of its figure requests and additional requests, its page readings and its language decisions. The rerun also takes over the settings those answers were asked with (`LANG_TAGS`, `PAGE_READS` and the language options), so a setting left in your terminal can't change what is replayed. A reviewer's changes, approvals and release records are never carried over: a rerun of a reviewed PDF starts from the AI's own decisions, and needs its own review.
+
+### Saved replies
+
+The file given to `REPLY=` comes in one of three forms. Each is known by what it says it is (`lib/replies.py`):
+
+| Form | Known by |
+|---|---|
+| The AI's text (`reply.txt`) | Not JSON as a whole: the work order stands in a ```` ```json ```` block |
+| The API's response (`response.json`) | `choices` |
+| A work order as plain JSON (`workorder.json` or `workorder.ai.json` of a run that stopped, or the `workorder` of a finished run's `record.json`, saved as a file of its own) | Its own `schema`, `workorder/…` |
+
+All three go through the same checks, and what doesn't fit the PDF is left out and listed. No request is made. For a plain work order:
+- **Who decided it** comes from a record beside the file, else from its own `decided_by`. With neither, `review.md` says that the model and the prompt are not recorded. Today's settings are never named in their place. `run.saved_form` is `work order`.
+- **The PDF it was made for** is checked when the file names one, in `source.sha256`: another PDF's work order is refused. A file that names none is accepted, since older ones don't, and is never treated as checked. `run.saved_source` is then `not named` (otherwise `this PDF`), `review.md` and the dashboard say it, and the `source` of the run's own work order carries `named_by_saved_file: false` (`record.json`'s `workorder`, and `workorder.json` while the run isn't finished), so using that work order again gives the same result.
+- **Page readings and language tags** in it are left out and listed: later steps added them, and they have saved files of their own (`PAGES_REPLY=`, `LANG_REPLY=`).
+
+The run stops, with the reason and before anything is decided, when the file holds an error from OpenRouter, names neither `choices` nor a work order's `schema`, names both, gives a key twice, was made for another PDF, or holds a person's review decisions (use that run's `workorder.ai.json`).
+
+### Exact replays and comparisons
+
+`REPLAY_MODE` decides what happens when the PDF's audit is no longer the one the AI answered, usually because the code changed:
+
+| | `exact` (the default) | `REPLAY_MODE=compare` |
+|---|---|---|
+| Use it for | Restoring a run, or showing that a change left the decisions alone | Seeing what changed code does, without paying for new answers |
+| Anything the AI was shown has changed | Stops, and names what differs | Goes on, and lists it |
+| A saved answer that no longer fits | Stops | Is left out, with the reason |
+| Something new that the AI was never asked about | Stops | Is listed as having no answer |
+| Another original, another intake result, or an altered or missing file | Stops | Stops |
+| AI requests | None | None |
+
+**A changed intake is refused in both modes.** When a PDF goes through intake (OCR and automatic tagging), the AI answers about the file intake made, and it names every heading, list and picture by that file's own object numbers. Intake made again, or by changed code, gives a file with other numbers: an old answer could then land on the wrong element and still look valid. To see what a change to intake does, compare the new text layer, tags and page images with the pages themselves, which needs no AI. Then run that PDF again for a new answer. A comparison is for a changed audit or changed later steps on the same intake result.
+
+A damaged or cut record stops the batch, names the file, and makes nothing.
+
+A comparison judges each saved answer separately:
+
+- **Same:** the AI was shown the same thing, so the answer is used.
+- **Frozen:** the picture or the word's places are the same, but the text around them has changed. The earlier answer is used, and listed, because the AI did not see today's wording. The work order's answer to the document as a whole is frozen in this way whenever any part of the digest changed.
+- **Skipped:** the picture, page or places themselves have changed. The answer is not used.
+- **Unmatched:** what the AI answered about is no longer there.
+- **Uncovered:** it is there now, but the AI was never asked about it.
+- **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
+- **Rescoped:** a Hawaiian page reading whose picture is the same, but which is now for another part of the page (the whole page or some of its passages). The AI always reads the whole picture, so the reading is used, for the words today's audit names and no others, and `review.md` names the page. An exact replay stops instead and names the page. A reading made for a passage is left out when the saved run doesn't say which passage it was.
+
+The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
+
+`review.md` says "Comparison of changed code, not an exact replay", and `record.json` holds the full list under [`replay`](output-files.md#recordjson). A comparison with anything skipped, unmatched or uncovered is marked incomplete. It can't be used to seed the regression test. Its own saved reply still holds the original answers and what the AI was first shown, so rerunning a rerun never makes an old answer look newer.
+
+```bash
+FROM=<earlier-label> REPLAY_MODE=compare AUTO=1 bash batch_api.sh <new-label> <same folders>
+```
+
+Saved replies from before 2026-12-17, and replies written by hand, have no record of what the AI was shown. They are used as before, and the run says which kind it was: `legacy` or `manual`.
+
 ## Settings the app uses
 
 These are set by the app's batches (#45). With none of them set, `batch_api.sh` behaves as described above.
 
-- **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish Review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
-- **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES>` ("1" or "-", a comma list or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6). The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
+- **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
+- **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>` ("1" or "-", then two page lists or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6, #227). A row with fewer columns is read as before. The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
+- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v17.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
 - **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 

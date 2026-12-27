@@ -40,6 +40,10 @@ def _load(p):
         with open(p, encoding='utf-8') as f: return json.load(f)
     except (OSError, ValueError): return None
 
+def edited_original(pdf):
+    """#227: is pdf the run's _handedit/input.pdf, made from the book's own PDF and not from a remediated result (hand_edit.json beside it)?"""
+    return os.path.basename(pdf) == 'input.pdf' and (_load(os.path.join(os.path.dirname(pdf), 'hand_edit.json')) or {}).get('base') == 'original'
+
 def original_shas(R):
     """The sha256 of the run's original PDF, from every place the run records it (the record, intake's record, the file
     the review stop names). Several when the run was made again from the same original: they are the same value."""
@@ -64,7 +68,8 @@ def handedit_shas(R):
 def of_run(R, pdf):
     """The role of pdf as run R's input, worked out from sha256: the run's intake result, its hand-edited input (with or
     without input.pdf), or its original. None when it is none of them (or can't be read): the leftover-text step then
-    doesn't run."""
+    doesn't run. R may be the run's reviews folder, where "Review again" works."""
+    if os.path.basename(os.path.normpath(R)) == 'reviews': R = os.path.dirname(os.path.normpath(R))
     try: s = sha256_file(pdf)
     except OSError: return None
     p = os.path.join(R, '_intake', 'intake.pdf')

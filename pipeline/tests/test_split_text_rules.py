@@ -114,19 +114,20 @@ def test_split_line_with_extra_text_on_same_line_hides_nothing_and_records_pages
     log = _run_apply(src, wo, out, monkeypatch)
     assert _artifact_count(out) == 0                               # nothing hidden on the line
     defs = [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
-    assert len(defs) == 1
-    assert defs[0]['what'].startswith('running head "In Conclusion" was not hidden on ')
-    assert defs[0].get('pages') == [1]
+    assert len(defs) == 1                                          # 70c A-report: the rule's own result, by its 1-based number
+    assert defs[0]['what'] == 'running head "In Conclusion" (rule 1) hid nothing on PDF 1'
+    assert defs[0].get('pages') == [1] and defs[0]['rule'] == 1
+    b, = log['band_rules']
+    assert b['rule'] == 1 and not b['hidden'] and not b['left'] and b['visible_in_band'] == [1]
 
 
-def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
-    """L3: all-or-nothing tag guard — when a tag owning a split running head also owns a body run, nothing is hidden."""
+def _shared_tag(tmp_path, order, monkeypatch):
+    """The split running head's /P (MCIDs 0 and 1) also owns the body run (MCID 2), its runs read in this order."""
     src = _make_split_rh_pdf(str(tmp_path / 'shared_tag.pdf'), multi_tag=False, extra_on_line=False)
-    # Put body run (MCID 2) into the SAME /P tag as the running head (MCIDs 0 and 1)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         st = pdf.Root.StructTreeRoot; doc = st.K[0]
         p01 = doc.K[0]
-        p01.K = pikepdf.Array([0, 1, 2])
+        p01.K = pikepdf.Array(order)
         doc.K = pikepdf.Array([p01])
         st.ParentTree.Nums[1] = pdf.make_indirect(pikepdf.Array([p01, p01, p01]))
         pdf.save(src)
@@ -134,12 +135,25 @@ def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch
         {'label': 'In Conclusion', 'regex': r'In Conclusion \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
     ]}}
     out = tmp_path / 'out_shared.pdf'
-    log = _run_apply(src, wo, out, monkeypatch)
+    return _run_apply(src, wo, out, monkeypatch), out
+
+
+def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
+    """L3: all or nothing per line — a split running head read after body text of its own tag stays, all of it."""
+    log, out = _shared_tag(tmp_path, [2, 0, 1], monkeypatch)
     assert _artifact_count(out) == 0
     with pikepdf.open(out) as p:
         assert len(p.Root.StructTreeRoot.K[0].K) == 1
     defs = [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
     assert len(defs) == 1 and defs[0].get('pages') == [1]
+
+
+def test_split_line_first_in_a_tag_with_body_text_leaves_it(tmp_path, monkeypatch):
+    """147b: the same head read before the body text of its tag is hidden, both runs, and the tag keeps the body text."""
+    log, out = _shared_tag(tmp_path, [0, 1, 2], monkeypatch)
+    assert _artifact_count(out) == 2 and not [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
+    with pikepdf.open(out) as p:
+        (tag,) = p.Root.StructTreeRoot.K[0].K; assert [int(k) for k in tag.K] == [2]
 
 
 def test_running_head_label_strips_redundant_prefix(tmp_path, monkeypatch):
@@ -152,8 +166,8 @@ def test_running_head_label_strips_redundant_prefix(tmp_path, monkeypatch):
     out = tmp_path / 'out_rh_lbl.pdf'
     log = _run_apply(src, wo, out, monkeypatch)
     whats = [d['what'] for d in log.get('deferred') or []]
-    assert any(w.startswith('running head "acknowledgments" was not hidden on ') for w in whats), whats
-    assert any(w.startswith('running heads were not hidden on ') for w in whats), whats
+    assert 'running head "acknowledgments" (rule 1) hid nothing on PDF 1' in whats, whats
+    assert 'running head "running head" (rule 2) hid nothing on PDF 1' in whats, whats    # nothing left once the prefix goes: the label as given
 
 
 def test_decide_pdfua_check_counts_only_model_rules_and_notes_others(tmp_path):
@@ -229,4 +243,4 @@ def test_report_lists_fixed_pdfua_only_rules_when_no_pdfua_only_remains(tmp_path
                    check=True, capture_output=True, text=True)
     md = (rd / 'review.md').read_text(encoding='utf-8')
     assert 'PDF/UA-only, not required for WCAG (not counted):' in md
-    assert '7.9-1: Note ID (verify.py checks it separately) (141 before → 0 after, PDF 2, PDF 3), fixed by this run' in md
+    assert '7.9-1: Note ID (verify.py checks it separately) (141 before → 0 after, PDF 2, PDF 3), fixed by the pipeline' in md

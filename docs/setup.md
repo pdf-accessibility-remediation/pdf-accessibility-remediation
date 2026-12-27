@@ -23,7 +23,7 @@ pip install -r requirements.txt
 
 Don't use Python 3.15: pikepdf 10.5.1, which the pipeline pins, has no ready-made Python 3.15 build. CI runs the unit tests on 3.13 and 3.14, and the regression test on 3.14.
 
-pdfplumber must be 0.11.9, because `lib/plumb_fix.py` patches its internals. numpy is used only by the [text contrast check](verapdf.md#text-contrast). After updating from a version without it, run the install command again: a run or the app does not start while it is missing.
+pdfplumber must be 0.11.9, because `lib/plumb_fix.py` patches its internals. pikepdf must be 10.5.1 for the speed of its loops (`lib/pikeloops.py`); with another version the results are the same, but every step takes longer. pypdfium2 must be 5.7.1, because `lib/pdfium_fix.py` changes how it closes pages, which prevents a rare crash. numpy is used only by the [text contrast check](verapdf.md#text-contrast). After updating from a version without it, run the install command again: a run or the app does not start while it is missing.
 
 To run the tests as well, install `requirements-dev.txt` instead. It includes `requirements.txt` and adds pytest (see [Testing](testing.md)).
 

@@ -25,6 +25,10 @@ PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAMES = {'K', 'P', 'Pg', 'Type', 'MCID', 'Stm'}
 KEYS = {'/' + n for n in NAMES}
 
+# #227: lib/tablereview.py build() makes a whole table in an open PDF and also serves callers with no kept index, so it writes the tree itself.
+# apply.py calls it in one place, with the kept index marked stale before and after: tests/test_approvals.py checks that call
+BUILDER = ('tablereview.py', 'build')
+
 def imported_libs():
     src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
     mods = set()
@@ -37,9 +41,9 @@ def const(x): return x.value if isinstance(x, ast.Constant) else None
 
 def rule1_breaches(path):
     tree = ast.parse(open(path, encoding='utf-8').read())
-    inside = set()                                       # tree_set's own body may write
+    inside = set()                                       # tree_set's own body may write, and the one whole-table builder (#227)
     for f in ast.walk(tree):
-        if isinstance(f, ast.FunctionDef) and f.name == 'tree_set': inside |= {id(n) for n in ast.walk(f)}
+        if isinstance(f, ast.FunctionDef) and (f.name == 'tree_set' or (os.path.basename(path), f.name) == BUILDER): inside |= {id(n) for n in ast.walk(f)}
     out = []
     def bad_target(t):
         if isinstance(t, ast.Attribute) and t.attr in NAMES: return True

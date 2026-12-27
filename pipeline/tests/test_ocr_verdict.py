@@ -16,6 +16,7 @@ import pytest
 import pikepdf
 from review import core, ocr as O, sessions as S
 from lib import glance as G
+from test_dates import js_file_cmd, js_runner
 from test_review_sessions import up  # noqa: E402  (waits for the server to answer)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -92,8 +93,8 @@ def test_the_section_speaks_plainly(tmp_path):
         assert word not in text, word
     assert O.and_list([1, 5, 9]) == '1, 5 and 9'
     layer = {'verdict': 'unusable', 'median_cer': 1.6, 'scored': 9, 'sample': 10, 'diacritics': {'pages': [3]}}
-    assert O.layer_words(layer) == ('The book came with its own OCR text. During intake it was compared with a new OCR reading on 9 of 10 sample pages: '
-                                    'it looks unusable (almost none of its characters match). It is missing accent marks on letters (ex. ā, ō) that a new OCR reading found.')
+    assert O.layer_words(layer) == ('The book came with existing OCR text. During intake it was compared with a new OCR scan on 9 of 10 sample pages: '
+                                    'it looks unusable (almost none of its characters match). It is missing accent marks on letters (ex. ā, ō) that a new OCR scan found.')
     assert O.plain_reason({'reason': 'Tesseract model haw is not installed'}) == 'the OCR language needed to check it is not installed on this computer'
     assert O.plain_reason({'reason': 'only 128 characters in the OCR layer'}) == 'only 128 characters in its OCR text'
 
@@ -152,6 +153,8 @@ def call(port, path, body=None):
         with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read()
     except urllib.error.HTTPError as e: return e.code, e.read()
 
+def seen(R): return {'seen': O.section(R)['state']}                          # what the page sends back with a verdict (#227)
+
 def ocr_data(R):
     return {'mode': 'ocr', 'book': 'book.pdf', 'run': 'run', 'pages': 3, 'pdf': os.path.join(R, '_intake', 'intake.pdf'),
             'items': [], 'groups': {}, 'levels': [], 'add_kinds': {}, 'addable': {}, 'session': {'key': 'k:ocr', 'id': None}}
@@ -173,9 +176,11 @@ def test_ocr_only_page_serves_listed_pages_and_records(tmp_path):
     assert call(port, '/save', {})[0] == 404                                     # no decisions in OCR-only mode
     for p in ('/draft', '/draft.pdf'): assert call(port, p)[0] == 404, p        # and no draft PDF
     assert call(port, '/draft', {})[0] == 404
-    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'a | b'})
+    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'a | b', **seen(R)})
     assert st == 400 and '"|"' in json.loads(b)['error']
     st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'checked against the scan', 'pages': '1'})
+    assert st == 400 and 'Reload the page' in json.loads(b)['error']             # from a page that doesn't say what it showed (#227)
+    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'checked against the scan', 'pages': '1', **seen(R)})
     got = json.loads(b)
     assert st == 200 and got['recorded']['via'] == 'page' and 'session' not in got['recorded'] and got['ocr']['current']['verdict'] == 'approved'
     assert call(port, '/close', {})[0] == 200
@@ -232,7 +237,7 @@ def test_ctrl_c_during_a_verdict_write_waits_for_it(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('writing')
         p.send_signal(signal.SIGINT)                                           # Ctrl+C in the middle of the write
@@ -261,7 +266,7 @@ def test_ctrl_c_before_a_verdict_reaches_its_lock_waits_too(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('checking')
         p.send_signal(signal.SIGINT)                                           # Ctrl+C before the handler has taken the write lock
@@ -292,7 +297,7 @@ def test_ctrl_c_as_the_page_starts_closes_it_and_waits_for_a_verdict(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('writing', timeout=4)                                     # the main thread is still starting
         p.send_signal(signal.SIGINT)
@@ -305,7 +310,7 @@ def test_ctrl_c_as_the_page_starts_closes_it_and_waits_for_a_verdict(tmp_path):
         if p.poll() is None: p.kill()
 
 def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path):
-    """review_ocr.py --serve on a finished run never pinned: Finish OCR Review (close: true) records the verdict, dated the
+    """review_ocr.py --serve on a finished run never pinned: Finish OCR review (close: true) records the verdict, dated the
     day it is recorded, the page closes, and no empty reviews/ stays (review 07 L3). --date with --serve is refused
     (review 10 L4): a page verdict always takes the day it is recorded."""
     import datetime
@@ -319,7 +324,7 @@ def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path)
     try:
         assert 'review page:' in p.stdout.readline()
         assert os.path.exists(os.path.join(R, 'reviews', '.lock'))             # held while the page is open
-        st, b = call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', 'close': True})
+        st, b = call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', 'close': True, **seen(R)})
         got = json.loads(b)
         assert st == 200 and got['closed'] is True and got['recorded']['date'] == datetime.date.today().isoformat()
         out = p.communicate(timeout=20)[0]
@@ -343,20 +348,21 @@ def layer_intake(ocr_marks, layer_marks, flagged=True):
 
 def test_the_estimate_of_missing_marks_with_none_in_the_layer():
     m = G.marks_missing(layer_intake(222, 0))
-    assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'pages': [4, 7]}
-    assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 sample pages are missing from the OCR text '
+    assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'of': 4, 'pages': [4, 7]}
+    assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 of the 4 sample pages are missing from the OCR text '
                                    '(PDF 4, PDF 7): the spoken text drops their tone marks and accents there, and most likely on the '
                                    'other pages. Correct the text before approving it (the AI can be asked to read these pages whole; '
                                    'see the OCR documentation).')   # review 25 I
-    assert O.marks_words(m).startswith('On the 3 sample pages checked during intake, a new OCR reading found 222 letters with accent '
-                                       'marks (ex. ā, ǐ), and the book\'s OCR text has none of them.')
+    assert O.marks_words(m).startswith('On 3 of the 4 sample pages checked during intake, a new OCR scan found 222 letters with accent '
+                                       'marks (ex. ā, ǐ), and the book\'s existing OCR text has none of them.')
+    assert [G.marks_sample(dict(m, sample=n, of=of)) for n, of in ((3, 3), (1, 1), (3, None))] == ['the 3 sample pages', 'the one sample page', 'the 3 sample pages']
 
 def test_the_estimate_of_missing_marks_with_some_in_the_layer():
     m = G.marks_missing(layer_intake(60, 9))
     assert m['per_100'] == 85 and (m['ocr'], m['layer']) == (60, 9)
-    assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 sample pages are '
+    assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 of the 4 sample pages are '
                                           'missing from the OCR text (60 found, 9 in the text; PDF 4, PDF 7): ')
-    assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are missing from the book\'s OCR text (60 found, 9 in the text)' in O.marks_words(m)
+    assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR scan found are missing from the book\'s existing OCR text (60 found, 9 in the text)' in O.marks_words(m)
 
 def test_no_estimate_unless_intake_flagged_the_marks():
     assert G.marks_missing(layer_intake(60, 30, flagged=False)) is None
@@ -368,13 +374,55 @@ def test_the_ocr_section_names_the_pages_that_lack_marks_plainly(tmp_path):
     R = run_folder(tmp_path, it=layer_intake(222, 0), pdf=False)
     s = O.section(R)
     assert s['marks']['pages'] == [4, 7] and set(s['marks']['pages']) <= {p['page'] for p in s['pages']}
-    assert s['marks']['text'].endswith('Correct the text before approving it; until then, record Not Approved or Sent to a Language Reader. Pages:')
+    assert s['marks']['text'].endswith('Correct the text before approving it; until then, record Not Approved or Sent to a Language Reader. Pages with missing accent marks:')
     for word in ('OCR_LANG', 'PAGE_READS', 'tokens', 'layer', 'for example', 'Tesseract', '.json', 'diacritic', 'vowel'):
         assert word not in s['marks']['text'], word
     assert O.section(run_folder(tmp_path / 'b', it=layer_intake(60, 30, flagged=False), pdf=False)) is None   # a usable layer: no section
 
+def test_a_page_card_names_the_new_scan_and_the_existing_text(tmp_path):
+    """#224: one name for each of the two texts in every line of a card; nothing about which tool read them (docs/review-ocr.md says it)."""
+    it = layer_intake(222, 5); rows = it['ocr_layer_test']['pages']
+    rows[0].update(verdict='doubtful', cer=0.12, confident_words_missing=0.04, layer_read_with='pdfium'); rows[3]['marks'] = True
+    f = {p['page']: p['findings'] for p in O.section(run_folder(tmp_path, it=it, pdf=False))['pages']}
+    assert f[4] == ['the book\'s existing OCR text looks doubtful (12% of its characters differ from a new OCR scan)',
+                    '111 letters with accent marks (ex. ā, ō) in a new OCR scan, 5 in the book\'s existing OCR text',
+                    '4% of the words confidently recognized by a new OCR scan are missing from the book\'s existing OCR text']
+    assert f[2] == ['the book\'s existing OCR text could not be checked on this page: a new OCR scan missed the accent marks that the book\'s existing '
+                    'OCR text has, so the two cannot be compared fairly']
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as fh: page = fh.read().lower()
+    assert 'own ocr text' not in page and page.count('existing ocr text') >= 2           # the card's heading and the line under "Show Another Page"
+
+def test_the_pages_whose_marks_were_not_compared_are_named_with_the_reason(tmp_path):
+    """#224: only pages without a count of marks, each with the reason intake saved; a compared page is never named, whatever it lacks."""
+    it = layer_intake(222, 0); rows = it['ocr_layer_test']['pages']
+    assert O.section(run_folder(tmp_path, it=it, pdf=False))['marks']['not_compared'] == 'Accent marks were not compared on PDF 2 (too little text).'
+    far = {'script': 'latin', 'verdict': 'unusable', 'cer': 0.4}
+    rows += [dict(far, page=26), dict(far, page=44), {'page': 50, 'script': 'kana', 'verdict': 'usable', 'cer': 0.01},
+             {'page': 51, 'verdict': 'not scored', 'reason': 'math on the page (31 math symbols or Greek letters)'},
+             {'page': 52, 'verdict': 'not scored', 'reason': 'Tesseract model script/Latin is not installed'}]
+    assert O.marks_not_compared(it['ocr_layer_test']) == (
+        'Accent marks were not compared on PDF 2 (too little text), PDF 26 and 44 (the existing OCR text differs too much from the new OCR scan), '
+        'PDF 50 (text in Chinese, Japanese or Korean), PDF 51 (math on the page) and PDF 52 (the OCR language needed is not installed on this computer).')
+    assert O.marks_not_compared({'pages': [r for r in rows if 'marked_vowels_ocr' in r]}) is None          # every page compared
+    assert O.marks_not_compared({'pages': [{'page': 3, 'verdict': 'unusable'}]}) is None and O.marks_not_compared({}) is None   # an older run: no reason saved
+
+def test_the_page_draws_the_sentence_and_an_empty_verdict_as_named(tmp_path):
+    """#224: the verdicts' names in semi-bold, the pages not compared after the links; with no verdict, "Not Reviewed" as after every label."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as fh: page = fh.read()
+    a = page.index('function verdictText(v) {'); text = page[a:page.index('\n}\n', a) + 3]
+    a = page.index("(OCR.marks ? '<p class"); para = page[a:page.index(' +\n    checkList(', a)]
+    m = O.section(run_folder(tmp_path, it=layer_intake(222, 0), pdf=False))['marks']
+    code = ('let OCR = {marks: ' + json.dumps(m) + '}; const esc = s => String(s);\n' + text + 'const out = [verdictText(null), ' + para + '];\nOCR.marks.not_compared = null; out.push('
+            + para + ');\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
+    r = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60); assert r.returncode == 0, r.stderr
+    none, p, plain = json.loads(r.stdout)
+    links = 'Pages with missing accent marks: <a href="#ocr-page-4" class="ocr-jump">PDF 4</a>, <a href="#ocr-page-7" class="ocr-jump">PDF 7</a>.'
+    assert none == 'Not Reviewed' and 'until then, record <b>Not Approved</b> or <b>Sent to a Language Reader</b>. ' + links in p
+    assert p.endswith(links + ' Accent marks were not compared on PDF 2 (too little text).</p>') and plain.endswith(links + '</p>')
+
 def test_no_pages_label_when_no_affected_page_is_listed():
-    """#71: "Pages:" only comes before links; with no listed page to link to, the sentence ends at its last full stop."""
+    """#71: "Pages with missing accent marks:" only comes before links; with no listed page to link to, the sentence ends at its last full stop."""
     m = G.marks_missing(layer_intake(222, 0))
-    assert O.marks_words(m, [4, 7]).endswith('Sent to a Language Reader. Pages:')
+    assert O.marks_words(m, [4, 7]).endswith('Sent to a Language Reader. Pages with missing accent marks:')
     assert O.marks_words(m, []).endswith('Sent to a Language Reader.')

@@ -28,7 +28,7 @@ Rerun the same command with the same label. It picks up where it stopped: the au
 ## Next steps
 
 - **To have a reviewer check the AI's decisions before they are applied,** start with `REVIEW=1`. The run stops after the AI request, and `review_workorder.py --serve` opens a review page (see [Reviewing the work order](review-step.md)).
-- **To review a finished run again from the browser,** with no further commands, start the app: `python3 app.py ../runs/<name>/<label>` (see [The app](app.md)).
+- **To review a finished run again from the browser,** with no additional commands, start the app: `python3 app.py ../runs/<name>/<label>` (see [The app](app.md)).
 - **To change the PDF itself** (a better scan of an image, a fix only Acrobat can make), edit an exported copy and bring it back as a new run with `handedit.py` (see [Editing the PDF by hand](hand-edits.md)).
 
 ## Step by step (what `run_api.sh` does)

@@ -199,6 +199,8 @@ def scan(path):
     Deterministic: no random noise, so the same text and fonts give the same pages."""
     import pypdfium2 as pdfium
     from PIL import Image, ImageFilter
+    sys.path.insert(0, os.path.dirname(HERE))
+    from lib import pdfium_fix  # noqa: F401
     doc = pdfium.PdfDocument(path); imgs = []
     for i in range(len(doc)):
         im = doc[i].render(scale=DPI / 72, grayscale=True).to_pil().convert('L')

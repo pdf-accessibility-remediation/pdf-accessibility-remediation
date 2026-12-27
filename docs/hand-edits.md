@@ -12,7 +12,7 @@ Make the change in Acrobat or another tool, on an **exported copy**. Then bring 
 
 The original PDF and the run's own result are never changed.
 
-**Every PDF edited outside the pipeline must come back before it ships.** **Mark as Shipped** ships a run's own result, and an evaluation counts only for that exact file (see [Each check belongs to one file](evaluation.md#each-check-belongs-to-one-file)). An edited copy that never comes back has no audit, no review and no evaluation, and nothing records what changed in it. A result that nobody edited doesn't need to come back: evaluate and ship it as it is.
+**Every PDF edited outside the pipeline must come back before it ships.** **Mark as shipped** ships a run's own result, and an evaluation counts only for that exact file (see [Each check belongs to one file](evaluation.md#each-check-belongs-to-one-file)). An edited copy that never comes back has no audit, no review and no evaluation, and nothing records what changed in it. A result that nobody edited doesn't need to come back: evaluate and ship it as it is.
 
 ## Finding images that need a better copy
 
@@ -36,9 +36,9 @@ python3 handedit.py import ../runs/hawaii3/rv1 path/to/edited.pdf --by "Your Nam
     --note "replaced the low-resolution photo on PDF 12" --label rv1-edit
 ```
 
-**All from the app:** download the current version, edit it, then use **Bring Back an Edited PDF** on the run page and choose the edited file. It uploads the file and replaces steps 1 and 3 (see [The app](app-run-page.md#the-run-page)). It offers only the review path (no AI call).
+**All from the app:** download the current version, edit it, then use **Bring back an edited PDF** on the run page and choose the edited file. It uploads the file and replaces steps 1 and 3 (see [The app](app-run-page.md#the-run-page)). It offers only the review path (no AI call).
 
-**From the app instead of step 1:** **Download the Remediated PDF** (under **Available Downloads**) gives the same file for the **current** version. The app logs it under `exports` with `via: "app download"` and no name, because the app has no logins. Never edit a download of an earlier version: `import` compares the edited file with the run's current result, so the changes it reports would be wrong.
+**From the app instead of step 1:** **Download the remediated PDF** (under **Available Downloads**) gives the same file for the **current** version. The app logs it under `exports` with `via: "app download"` and no name, because the app has no logins. Never edit a download of an earlier version: `import` compares the edited file with the run's current result, so the changes it reports would be wrong.
 
 **Finish the work order first, and do the hand edit last.** The edited run starts from a file that already holds every earlier decision (see "What a review of an edited PDF shows" below).
 
@@ -47,12 +47,12 @@ Step 3 makes `runs/hawaii3/rv1-edit/` (by default the label is `handedit-<date>-
 1. Open the review page:
    - from the app: `python3 app.py ../runs/hawaii3/rv1-edit`;
    - or from the terminal: `python3 review_workorder.py ../runs/hawaii3/rv1-edit --serve`.
-2. Write the alt text the edit needs, then select **Finish Review**. The first section, **Edited by Hand**, has a card for each figure the edit touched: its page, what happened, the alt text it had, and an **Add Alt Text** button that opens the form for that figure. For a figure that lost its tag, the form starts with the alt text it had, as a suggestion to check. Once the alt text is added, the card says so.
-3. Apply the review: in the app, **Finish Review** applies it at once; from the terminal, run the command `handedit.py` printed. The result, `review.md`, `record.json` and the evaluation work as for any run.
+2. Write the alt text the edit needs, then select **Finish review**. The first section, **Edited by Hand**, has a card for each figure the edit touched: its page, what happened, the alt text it had, and an **Add alt text** button that opens the form for that figure. For a figure that lost its tag, the form starts with the alt text it had, as a suggestion to check. Once the alt text is added, the card says so. When a figure is only decoration, **Mark as decoration** hides it from screen readers (offered where the pipeline can do that). **Leave without alt text** records that it stays without a description: a screen reader then announces a figure and says nothing about it, and the report keeps it as open. The section list counts the figures with a choice ("2 of 3").
+3. Apply the review: in the app, **Finish review** applies it at once; from the terminal, run the command `handedit.py` printed. The result, `review.md`, `record.json` and the evaluation work as for any run.
 
 **Then evaluate the edited run.** The review lists what the edit changed, and the new audit and veraPDF show what is still wrong in the file. But nothing checks that the edit itself is right: for example, that a new reading order follows the print, or that a re-tagged table reads correctly. That is the job of the [accessibility evaluation](evaluation.md). The optional [AI check](#asking-the-ai-to-check-the-edit) only suggests, and doesn't replace it.
 
-Record PAC 2026 and the Screen-Reader Test again on the edited run, and look closely at the pages you edited. The earlier run's results don't count here, because the edited PDF is a different file. Its evaluation page still shows them, read-only: a line at the top names the Fails they noted, so you check those first, and **Start from These Notes** copies their versions, pages and notes into the form (see [On a run made from an edited PDF](evaluation.md#on-a-run-made-from-an-edited-pdf)).
+Record PAC 2026 and the Screen-Reader Test again on the edited run, and look closely at the pages you edited. The earlier run's results don't count here, because the edited PDF is a different file. Its evaluation page still shows them, read-only: a line at the top names the Fails they noted, so you check those first, and **Start from these notes** copies their versions, pages and notes into the form (see [On a run made from an edited PDF](evaluation.md#on-a-run-made-from-an-edited-pdf)).
 
 **Never edit the run's own PDF in place.** Its sha256 is what the [accessibility evaluation](evaluation.md#each-check-belongs-to-one-file) counts. An edited result is evaluated and shipped in its own run.
 
@@ -103,7 +103,7 @@ New images that no figure holds are listed too, so you can decide whether each i
 `import` also compares what it can of the rest of the file:
 
 - **A figure that lost its tag.** If a figure held an image in the exported file and no figure holds it in the edited one, it is listed with the alt text it had. The image is still drawn, but nothing tags it, so a screen reader skips it.
-  - A page left with no tags at all becomes a whole-page figure, and the review page asks for its alt text. Its card's **Add Alt Text** button opens the form with the old alt text already filled in, marked as a suggestion. It is usually right, because the image is the same picture.
+  - A page left with no tags at all becomes a whole-page figure, and the review page asks for its alt text. Its card's **Add alt text** button opens the form with the old alt text already filled in, marked as a suggestion. It is usually right, because the image is the same picture.
   - On a page that still has other tags, re-tag the image in Acrobat, or check that it is meant to be decoration.
 - **Text that changed.** Each page whose characters differ is listed:
   - **Read the same:** only space characters went. The page still reads the same with spaces taken from the gaps between words, as the pipeline reads it. `review.md` says so in one line.
@@ -150,12 +150,12 @@ At most 8 reading-order pages and 8 tables go along, and the check says how many
 
 **How to ask:**
 - **In the terminal:** add `--ai-check` to `handedit.py import … --to review`. It shows an estimate, usually a few cents, and asks y/N. `MAX_USD` and `BOOK_MAX_USD` apply, and `ESTIMATE=1` shows the estimate and sends nothing.
-- **In the app:** the run page of an edited copy that waits for its review has **Draft with the AI**. Select **Get an Estimate**, then **Draft with the AI** with the cost shown. Nothing is sent before that button.
+- **In the app:** the run page of an edited copy that waits for its review has **Draft with the AI**. Select **Get an estimate**, then **Draft with the AI** with the cost shown. Nothing is sent before that button.
 - **Later, for a copy already waiting:** `python3 handedit_check.py <run folder>`, with `--dry-run` for the estimate only.
 
 The answer is saved with the run, so asking again for the same edit costs nothing. A different model, set of figures or set of pages asks the AI again, and so does a check saved before the instructions last changed (#179). A request that fails or comes back unreadable is sent once more, as the other AI steps' requests are.
 
-Every charge counts toward the PDF's limit, an earlier check's included. A reply that was cut off is paid for but not used: the run page then offers **Get a New Estimate** to ask again. A figure whose image can't be found is not sent: the check says so, and its alt text is written by hand.
+Every charge counts toward the PDF's limit, an earlier check's included. A reply that was cut off is paid for but not used: the run page then offers **Get a new estimate** to ask again. A figure whose image can't be found is not sent: the check says so, and its alt text is written by hand.
 
 ### Asking the AI for more
 
@@ -165,7 +165,7 @@ The hint is one line, up to 300 characters, in your own words, for example "plac
 
 **Alt Text and Long Description** is for a chart, map or diagram: the alt text must end with "Long description: …". **Read Again** sends the page again as a sharper picture, and the AI says whether the change reads as a correction or as damage, and what the picture shows.
 
-Only what you picked is sent, and it never repeats the whole check. Select **Get an Estimate**, then **Ask the AI** with the cost shown. Changing a choice or a hint after the estimate hides the button until you get a new estimate.
+Only what you picked is sent, and it never repeats the whole check. Select **Get an estimate**, then **Ask the AI** with the cost shown. Changing a choice or a hint after the estimate hides the button until you get a new estimate.
 
 The answers are added to the saved check: other answers stay, and a figure's "left to you" line goes once it has a draft. The review page's card then shows the new draft as its default, with the AI's concern if it has one. A card the AI still left to you says why and points back to **Ask the AI for More**.
 
@@ -180,18 +180,29 @@ In the terminal, after a finished check: `python3 handedit_check.py <run folder>
 The edited PDF already holds every decision of the run it came from: alt text, heading levels, decoration and the rest. The AI isn't asked again, and those decisions aren't shown as cards again. Approving them a second time would apply them twice, for example moving a section that is already in place, or hiding text a rule already hid. So the review page shows:
 
 - **Edited by Hand:** the figures the edit touched (above), each with the AI's draft when you asked for one.
-- **A "Still to Review" list** at the top of Edited by Hand, kept up to date as you work. It shows the figures still without alt text, the cards under Check First not yet reviewed (by group), and any other decision not yet reviewed, each with a link. When nothing is left, it says to select **Finish Review**.
+- **A "Still to Review" list** at the top of Edited by Hand, kept up to date as you work. It shows the figures whose alt text is still to be decided ("Alt text to decide: 2 of 3 figures"), the cards under Check First not yet reviewed (by group), and how many other decisions are not yet reviewed. When nothing is left, it says to select **Finish review**.
 - **The decisions carried from the earlier run** (which pages are contents, notes and index, and fixes to contents link text) get no card: there is nothing to decide. They keep the contents links' descriptions, which `apply.py` writes again on every run. The summary names them ("Carried from the earlier run, no action needed: contents pages (PDF 6–11)"), and they are applied as written.
 - **What today's audit finds anywhere in the PDF.** These are not things the first run missed. Anything it fixed is in the file and doesn't come back. What comes back:
-  - findings the pipeline can't fix, such as text that jumps back up a column on one page;
+  - findings the pipeline can't fix, such as text that jumps back up a column on one page, or is read across the page's columns;
   - gaps across the whole PDF, such as no H1 or a figure with no alt text.
 
   When such a check card was marked seen with a note in the earlier review, the card shows that note ("Earlier Note") if the number of pages is unchanged. You still mark it seen yourself.
-- **Earlier Review (for reference)**, at the end of the page, read-only: the earlier run's decisions by kind, each with its page, value, status (approved, changed, applied as the AI wrote it, …) and the reviewer's note. It is there for reference; nothing in it is applied again.
+- **Record: Earlier Review**, at the end of the page, closed and read-only: the earlier run's decisions by kind, each with its page, value, status (approved, changed, applied as the AI wrote it, …) and the reviewer's note. It is there for reference; nothing in it is applied again.
 
-**To change an earlier decision after the edit**, add it in the edited run with **Add a Decision**: none of the earlier decisions is decided again there, so each one can be added.
+**To change an earlier decision after the edit**, add it in the edited run with **Add a decision**: none of the earlier decisions is decided again there, so each one can be added.
 
 Don't use `--reopen` on the earlier run for this: it rebuilds that run's PDF from the original and its work order, so the hand edit isn't in that result.
+
+### OCR text approvals
+
+When the PDF requires approval of its OCR text, an edited copy of the result requires it too (#224):
+
+- **The pages that require approval** are the earlier run's, with their new page numbers when pages were added or removed. An added page requires approval as well. When the earlier run has no OCR text, or none of its OCR pages is left, an added page requires it only when it is a scan with an OCR layer.
+- **An approval stays for each page whose text and picture the edit left alone,** with its name and day. "Not Approved" and "Sent to a Language Reader" stay in the same way.
+- **A page whose text the edit changed requires a new approval,** and the review page says so. So does a page whose picture was replaced, one whose tags got other spoken text (Acrobat's "Actual Text"), and one that can't be compared with the earlier one. A picture that the editing program only saved again, smaller or compressed, keeps its approval. One replaced letter in a picture can be too small a change to be noticed: after editing a page's picture yourself, compare that page again.
+- **An AI reading or a correction** counts as approved only when its page was approved in the earlier run and the edited PDF holds that text. A correction saved after the last Review again isn't in the PDF that was edited, so its page is open.
+
+An edited copy of an edited copy follows the same rules, and so does a copy that was brought back before they were added. When such an older copy's earlier run is no longer there, its approval can't be checked. The copy says so, and one approval of its pages on the review page closes the requirement. A copy made from **The original PDF** isn't affected when it has no tags: intake looks at its OCR text itself. One that was tagged by hand follows the rules above.
 
 ## Seeing the link in review.html and summary.html
 
@@ -215,7 +226,7 @@ To edit the original instead of the remediated result:
 
 The original is checked against `record.json` (`document.sha256`).
 
-**In the app,** select **Bring Back an Edited PDF** and, under **Made From**, choose **The Original PDF**. The app finds the original itself: the copy it keeps with the run, else a copy in the folder of original PDFs or of uploads. It uses a copy only when it is the file the run was made from.
+**In the app,** select **Bring back an edited PDF** and, under **Made From**, choose **The original PDF**. The app finds the original itself: the copy it keeps with the run, else a copy in the folder of original PDFs or of uploads. It uses a copy only when it is the file the run was made from.
 
 If no such copy is found, the app says so before anything runs: put a copy in one of those folders and try again. **Edited Copies** on the run page, and the summary on the review page, say which PDF the edit was made from.
 
@@ -252,6 +263,8 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 - **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`) and `--label` are terminal options. The app can start from the result or from the original, and it finds the original itself.
 - **Pages are matched by what they hold.** Two identical pages (blank ones, say) cannot be told apart when one of them was removed, and a page whose text was rewritten is paired only when it still reads about the same. A large block of pages that all changed is not guessed. These come back as cards or in the list, never applied quietly.
 - **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
+- **Tables on scans and text pages a person approved are never carried** (#227). Each approval holds for the PDF it was given on. They are listed under "Not carried from the earlier run", with their pages: check whether the edited PDF still has them, and approve them again if they are offered.
+- **Protected PDFs.** An edited file that is encrypted, with settings that restrict how it may be used, is refused (exit 3). Save it without the protection, then bring it back.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
 ## For developers
@@ -274,7 +287,7 @@ A replaced block of equal length pairs page by page when the texts read alike (r
 
 The same page count with every page keeping its number is the identity: every page is `same`, as before.
 
-`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`.
+`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`. `shift_rule` moves the pages of a hiding rule: a range as `shift_range` does, and a list page by page. When the edit removed a listed page, the others are kept as `place`; with fewer than three left the rule is not carried, because two numbers would be read as a range (#227).
 
 `carryover.carry` uses the map for the page keys (`sections`, `toc`, `page_figures`, `adopt_orphans`, `move_section`, `artifacts.text_rules` and `untagged`, and `links`, which follows `sections`) and for the repeat tie-break, which accepts `same` pages only. `decide.py` leaves `sections` and `links` quiet unless they are in `unsure_keys`.
 
@@ -302,6 +315,8 @@ On the app's run page, `webapp/panel.css` hides the notes (`.edits`, `.linked`) 
 In the app, `summary.html` is served at `/batch/<label>/summary.html`, so a copy's `../../<name>/<label>/review.html` lands on `/<name>/<label>/review.html`, which the app redirects to that run's page.
 
 **The app's batch page** gives each dashboard row an `edited` list (`webapp/batches.py` `dashboard`), taken from `runs.hand_edits` with the jobs the request already read, so its states and links match the run page. It is read on every check of the batch, outside the cache of the result columns: that cache is keyed on the PDF's own records, and neither `hand_edits.json` nor the copy's folder is among them (#145). `batch.js` escapes every value it prints.
+
+**The OCR text approval** is worked out by `review/editedocr.py` when intake runs for the copy, and kept in the copy's `_intake/intake.json`: `taken_over` (`run`, `pages` that require approval, `gone` when the earlier run is no longer there), the earlier run's `ocr`, `ocr_layer_test`, `cjk_probe` and `language` with the copy's page numbers, and the verdicts under `review`. A page's text counts as unchanged when every character a reader gets from it, spoken text included, is the same in both results. A copy without `taken_over` is worked out each time it is read, and the blocks are stored with its next verdict or re-apply.
 
 **`hand_edit.json`** holds:
 - `by`, `when`, `note`, `to`, `base` (`output` or `original`) and `base_sha256`
@@ -348,7 +363,7 @@ Figures under `LOW_PPI` (150) go into the digest as `low_resolution: [{obj, page
 **A run with no AI call** (`--to review`, no AI check):
 - The run line says "no AI call", the AI cost is $0, and the sections say "in this run" instead of "by the AI".
 - The Overview says "Decisions (no AI call)", and a review "started from an empty work order (no AI call)".
-- On the run page and the review page, "the AI's decisions" becomes "the beginning" (**Start Over from the Beginning**).
+- On the run page and the review page, "the AI's decisions" becomes "the beginning" (**Start over from the beginning**).
 - Before its first review, the run page says "The edited PDF is waiting for your review" instead of "The AI's decisions are waiting for your review" (#203).
 - `record.json` has `run.no_model` and `ai_call.no_model`, and `cost_total_usd` is 0.
 - The run page and the terminal say "AI Cost: none (no AI request: a PDF edited by hand)", and `run_api.sh` doesn't look up the credit left at OpenRouter.

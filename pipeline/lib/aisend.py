@@ -188,6 +188,7 @@ def stopped(entries, why='in flight when the run was interrupted; any charge is 
 # ------------------------------------------------------------------ one request with the retry rule
 def openrouter(api_key, timeout):
     """send(body) -> {'resp', 'code', 'message', 'timeout', 'seconds'}: one POST to OpenRouter's chat completions."""
+    from http.client import HTTPException
     def send(body):
         rq = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(),
                                     headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json',
@@ -196,16 +197,16 @@ def openrouter(api_key, timeout):
         try:
             with urllib.request.urlopen(rq, timeout=timeout) as r_: return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
         except urllib.error.HTTPError as e:
-            err = e.read().decode('utf-8', 'replace')
-            try: msg = (json.loads(err).get('error') or {}).get('message')
+            err = ''
+            try: err = e.read().decode('utf-8', 'replace'); msg = (json.loads(err).get('error') or {}).get('message')
             except Exception: msg = err[:300]
             return {'resp': None, 'code': e.code, 'message': msg, 'seconds': round(time.time() - t0, 1)}
         except (TimeoutError, socket.timeout): return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
         except urllib.error.URLError as e:
             if isinstance(e.reason, (TimeoutError, socket.timeout)): return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
             return {'resp': None, 'code': 'network', 'message': str(e.reason), 'seconds': round(time.time() - t0, 1)}
-        except (ValueError, OSError) as e:
-            return {'resp': None, 'code': 'network', 'message': str(e)[:300], 'seconds': round(time.time() - t0, 1)}
+        except (OSError, HTTPException, ValueError, RecursionError) as e:      # sent, but the reply broke off or isn't JSON: it may have been charged, so it counts like no reply in time
+            return {'resp': None, 'timeout': True, 'broke': type(e).__name__, 'seconds': round(time.time() - t0, 1)}
     return send
 
 def failed_reply(resp):
@@ -224,7 +225,8 @@ def _read_call(out, worst):
     resp = out.get('resp'); u = (resp or {}).get('usage') or {}
     c = {'seconds': out.get('seconds'), 'cost': u.get('cost'), 'input_tokens': u.get('prompt_tokens'), 'output_tokens': u.get('completion_tokens')}
     if out.get('timeout'):
-        c.update(error={'code': 'timeout', 'message': 'no reply in time; any charge is not known'}, worst_usd=round(worst, 4)); return c
+        why = f'the reply broke off or could not be read ({out["broke"]})' if out.get('broke') else 'no reply in time'
+        c.update(error={'code': 'timeout', 'message': f'{why}; any charge is not known'}, worst_usd=round(worst, 4)); return c
     if resp is None or not (resp.get('choices') or []) or failed_reply(resp):
         er = failed_reply(resp) or (resp or {}).get('error') or {}
         c['error'] = {'code': str(out.get('code') or er.get('code') or '?'), 'message': str(out.get('message') or er.get('message') or '')[:300]}
@@ -238,12 +240,15 @@ def call(send, body, key, worst, budget, *, label, say=print, sleep=None, readab
     """Send body (key: its reservation in budget, reserved before the call by the step's up-front check); once more after a
     failure or an unreadable reply (readable(text) False), after pause(), when budget.try_reserve has room for `worst`
     under every named limit. Each call settles its reservation once: its reported cost, or its worst case when its charge
-    is not known (no reply in time). Each call records sent_at and finished_at (epoch seconds). Returns {'calls': [...], 'final': the last call, 'cost_usd': known cost,
+    is not known (no reply in time, or one that broke off or could not be read). Each call records sent_at and finished_at (epoch seconds). Returns {'calls': [...], 'final': the last call, 'cost_usd': known cost,
     'worst_usd': unknown charges at their worst case}. retry=False: one call, never sent again (a doubled retry)."""
     sleep = sleep or time.sleep; calls = []; known = unknown = 0.0
     for attempt in ((1, 2) if retry else (1,)):
         t0 = time.time(); out = send(body); t1 = time.time()
-        c = _read_call(out, worst); c.update(attempt=attempt, sent_at=round(t0, 3), finished_at=round(t1, 3))   # wall clock (epoch s):
+        try: c = _read_call(out, worst)
+        except (AttributeError, TypeError, KeyError, IndexError) as e:   # JSON, but not a reply's form (a list, a text): it counts like one that broke off
+            c = _read_call({'timeout': True, 'broke': type(e).__name__, 'seconds': out.get('seconds')}, worst)
+        c.update(attempt=attempt, sent_at=round(t0, 3), finished_at=round(t1, 3))   # wall clock (epoch s):
         # comparable across processes, so the requests out at once can be counted over several PDFs run side by side
         if c.get('worst_usd'): unknown += worst; budget.settle(key, worst)
         else: known += float(c.get('cost') or 0); budget.settle(key, c.get('cost'))

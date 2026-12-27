@@ -49,7 +49,7 @@ def test_a_language_step_over_its_own_cap_never_counts(book, tmp_path, monkeypat
     A = small_audit(book, tmp_path, 3); R = tmp_path / 'r'
     w(R / 'language_estimate.json', {'worst_case_usd': 4.50, 'to_send': 3, 'refused': {'why': 'cap', 'words': 'over its limit'}})
     r = decide(A, R, '--dry-run')
-    assert r.returncode == 0 and 'language tags' not in r.stdout and 'more than the limit of $5.00 per PDF' not in r.stdout
+    assert r.returncode == 0 and 'for the language tags' not in r.stdout and 'LANGUAGE_MAX_USD=5' in r.stdout and 'more than the limit of $5.00 per PDF' not in r.stdout
     assert real_run_passed_the_book_check(decide(A, R))
 
 def test_a_language_step_that_fits_its_cap_but_not_the_book_is_the_one_left_out(book, tmp_path, monkeypatch):
@@ -117,7 +117,7 @@ def test_the_left_out_words_are_the_panels_with_no_names_in_quotes():
     """review 12, L1: no quoted names that appear on no screen, and no "app's settings" (a file, not a screen)."""
     le = {'worst_case_usd': 1.5}; pr = {'worst_case_usd': 1.0}
     out = {x['kind']: x['words'] for x in C.fit_optional(0, 4.5, [('page_reads', pr), ('language', le)], 5.0)[1]}
-    assert out['page_reads'].startswith('The AI reading of scanned pages is left out of this run: ')
+    assert out['page_reads'].startswith('The AI reading of scanned pages is left out of this run: with it, this PDF could cost up to ')
     assert out['page_reads'].endswith('To include it, raise the limit per PDF on the Settings page.')
     assert out['language'].startswith('Language tags from the AI are left out of this run: ')
     assert out['language'].endswith('The PDF is processed without language tags from the AI. To include them, raise the limit per PDF on the Settings page.')

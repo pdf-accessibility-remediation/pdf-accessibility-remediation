@@ -1,4 +1,4 @@
-"""review/addform.py: "Add a Word Form" in the review page's "Languages" section (#176 round 08, item 13; report 06 §10
+"""review/addform.py: "Add a word form" in the review page's "Languages" section (#176 round 08, item 13; report 06 §10
 with review 07 §2). A person types a word or phrase as the PDF prints it; Search.find() lists every place it occurs in
 the PDF's text, any word at all, not only the finder's candidates, and says which places can take a language tag. The
 person ticks places and picks a language; the addition is checked again when it is applied (core.add_entries) against
@@ -19,7 +19,7 @@ How places are found:
 """
 import os, re, threading, unicodedata, collections
 
-SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select All" takes every one
+SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select all" takes every one
 CONTEXT = 10                                           # words of context on each side (round 22, Patrick: 10, was 6); the row's own line is apart
 CONTEXT_PIECES = 25                                    # round 26 (Patrick): at most this many pieces on each side, words or not
 
@@ -111,6 +111,7 @@ class Search:
         self._texts, self._pdoc = None, None             # pdfium's text per page, read under pdfium_lock (which guards both)
         self._PL, self._pl_lock = None, threading.Lock()  # plpages.Lazy: each page read when first used
         self._pdf, self._struct, self._pk = None, None, threading.Lock()   # pikepdf and the tag tree: one user at a time
+        self._flat, self._flat_lock = None, threading.Lock()   # #227 (319): the PDF again, for read_parts, which needs no tag tree and so waits for none
         self._runs = {}                                  # round 30: page -> {run: its characters}, for row_italic
         lp = lp or {}
         from lib import langreq
@@ -137,6 +138,7 @@ class Search:
                 if self._closed: raise RuntimeError('closed')
                 if self._texts is not None and self._pdoc is None: return self._texts   # every object closed under it
                 import pypdfium2 as pdfium
+                from lib import pdfium_fix  # noqa: F401
                 if self._pdoc is None:
                     self._pdoc = pdfium.PdfDocument(self.pdf); self._texts = [None] * len(self._pdoc)
                 i = self._texts.index(None)
@@ -157,9 +159,27 @@ class Search:
         if self._closed: raise RuntimeError('closed')       # review 23 L2
         if self._pdf is None:
             import pikepdf
-            from lib import langjoin
+            from lib import langjoin, pikeloops  # noqa: F401
             self._pdf = pikepdf.open(self.pdf); self._struct = langjoin.Structure(self._pdf)
         return self._pdf, self._struct
+
+    def read_parts(self, objs):
+        """#227 (319): {object: {parts: [{page, text, box}] in the order they are read, vis: {page: its visible area}}} for tables and lists
+        (lib/flatgroups.Tree). One that can't be read has no parts."""
+        from lib import flatgroups
+        PL, out = self._pages(), {}
+        with self._flat_lock:
+            if self._closed: raise RuntimeError('closed')
+            if self._flat is None:
+                import pikepdf
+                from lib import pikeloops  # noqa: F401
+                pdf =pikepdf.open(self.pdf)
+                self._flat = flatgroups.Tree(pdf, PL.pages, {p.obj.objgen[0]: n for n, p in enumerate(pdf.pages, 1)})
+            for obj in objs:
+                try: parts = self._flat.parts(obj)
+                except Exception: parts = []
+                out[obj] = {'parts': parts, 'vis': {p: [round(v, 1) for v in PL.pages[p - 1].vis] for p in sorted({x['page'] for x in parts})}}
+        return out
 
     def _pause(self):
         if self._closed: raise RuntimeError('closed')
@@ -220,6 +240,8 @@ class Search:
             if self._pdoc is not None: self._pdoc.close(); self._pdoc = None   # under the lock, never by the garbage collector
         with self._pk:
             if self._pdf is not None: self._pdf.close(); self._pdf = None
+        with self._flat_lock:
+            if self._flat is not None: self._flat.pdf.close(); self._flat = None
         with self._pl_lock:                              # after _closed is set, _pages() opens no new handle
             if self._PL is not None: self._PL.close()
 

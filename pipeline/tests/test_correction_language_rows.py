@@ -1,8 +1,8 @@
 """test_correction_language_rows.py: #215 part 2. Words only a person's correction of the OCR text holds become rows of
-the review page's "Languages" section, under "Found in Corrections", when the correction is saved: no AI answer and no
-language-step request; a person decides them, and "Finish Review" tags what was decided. A form already in the work
-order is not listed again (it keeps its decision); editing or removing the correction finds the rows again. "Add a Word
-Form" finds words only a correction holds. A synthetic OCRmyPDF-shaped page (tests/test_cjk_page_readings.cjk_layer);
+the review page's "Languages" section, under "Found in OCR Corrections", when the correction is saved: no AI answer and no
+language-step request; a person decides them, and "Finish review" tags what was decided. A form already in the work
+order is not listed again (it keeps its decision); editing or removing the correction finds the rows again. "Add a word
+form" finds words only a correction holds. A synthetic OCRmyPDF-shaped page (tests/test_cjk_page_readings.cjk_layer);
 no book content, nothing sent.
 
     python -m pytest tests/test_correction_language_rows.py -q
@@ -12,11 +12,12 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 from review import core, addform  # noqa: E402
-from lib import langcands, langreq, plpages  # noqa: E402
+from lib import langcands, langreq, ocrfix, plpages  # noqa: E402
 from test_cjk_page_readings import cjk_layer  # noqa: E402
 
 LINES = [['The', 'temple', 'of', 'Onjoji'], ['and', 'mappō', 'and', 'cane']]
 BASE = 'The temple of Onjoji\nand mappō and cane'
+FLOW_ID = ocrfix.sha(BASE)                       # the text the page's box started from, sent with every save
 FIXED = 'The temple of Onjōji\nand mappō and kāne'          # two words only the correction holds; mappō is the OCR's own
 
 def page(tmp_path):
@@ -111,7 +112,7 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
     try:
         st, b, _ = call(port, '/ocr/text/1.json')
         assert st == 200 and json.loads(b)['flow'] == BASE
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         got = json.loads(b)
         assert st == 200, got
         g = {x['group']: x for x in got['languages']['groups']}
@@ -120,14 +121,14 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
         st, b, _ = call(port, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
         rs = json.loads(b)['rows']
         assert st == 200 and sorted(r['form'] for r in rs) == ['Onjōji', 'kāne'] and all(r['found_in'] == core.FOUND_IN for r in rs), rs
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('cane', 'kāne'), 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': BASE.replace('cane', 'kāne'), 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         assert {x['group']: x for x in json.loads(b)['languages']['groups']}[core.LANG_CORRECTED]['count'] == 1
         st, b, _ = call(port, '/lang-find', {'form': 'kāne'})
         r = json.loads(b)
         assert st == 200 and r['state'] in ('listed', 'found'), r                   # found by the search too
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {'language:hawaiian|kāne': {'status': 'changed', 'value': 'haw'}},
                                           'additions': [], 'accept_unreviewed': True,
-                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
         assert st == 200 and json.loads(b).get('finished'), b
     finally: t.join(15)
     wo = core.load(str(R / 'workorder.json'))
@@ -135,19 +136,39 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
     assert (f['kāne']['lang'], f['kāne']['tag'], f['kāne']['found_in']) == ('haw', True, core.FOUND_IN)
     assert {(p['form'], p['lang']) for p in langreq.expand(wo['language_parts'])} == {('mappō', 'ja-Latn'), ('kāne', 'haw')}
 
+def test_the_group_box_keeps_its_earlier_try_marks_after_a_saved_correction(R, monkeypatch):
+    """#227 F12: the page's first load and a saved correction's answer both say which of the group's suggestions are from an earlier try."""
+    from test_review_acrobat import call, start
+    wo = core.load(str(R / 'workorder.ai.json')); lp = wo['language_parts']
+    lp['forms'] += [{**lp['forms'][0], 'key': f'unknown|{w}', 'form': w, 'group': 'unknown', 'lang': 'aly', 'evidence': 'an Anindilyakwa word', 'places': 0} for w in ('emeba', 'yiraka')]
+    core.save(str(R / 'workorder.ai.json'), wo); core.prepare(str(R), str(R.parent / 'b.pdf'))
+    core.save(str(R / 'language_run.json'), {'older_answers': {'unknown|emeba': {'answer': {}, 'used': True}, 'unknown|yiraka': {'answer': {}}}})
+    marked = lambda d: [(x['form'], bool(x.get('older'))) for c in d['languages']['code_conflicts'] for x in c['rows']]
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        page = call(port, '/')[1].decode(); first = json.JSONDecoder().raw_decode(page, page.index('{"book"'))[0]
+        assert marked(first) == [('emeba', True), ('yiraka', False)]
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
+        assert st == 200 and marked(json.loads(b)) == marked(first), b
+    finally:
+        call(port, '/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'accept_unreviewed': True,
+                               'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
+        t.join(15)
+
 def test_the_page_shows_the_rows_and_counts_only_rows_listed_now():
     """The row's line; a saved correction's answer reloads the section; a choice for a row whose correction was removed
     stays saved but is not counted (the header's "Languages: n of m decided", the sidebar, the Finish dialog);
     progressLang() strips the Languages suffix when LANGS.total drops to 0 (review 03 L3)."""
     src = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
+    assert src.count(f"'{core.LANG_CORRECTED}'") == 1 and f'in "{core.LANG_CORRECTED}"' in src      # the fold's name as the server sends it (#224)
+    assert "'Found in the corrected OCR text of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
     assert "if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);" in src
     assert "return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());" in src and "const n = langDecided();" in src
     assert "else if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '');" in src
-    assert "tested in Chrome\\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested" in src
+    assert "tested in Chrome\\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA, JAWS and Adobe Acrobat on Windows not yet tested" in src
 
 def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup(tmp_path, monkeypatch):
-    """#215 review 03 M3: a "Found in Corrections" place on a run untag['runs'] knows can't be tagged (here inside a
+    """#215 review 03 M3: a "Found in OCR Corrections" place on a run untag['runs'] knows can't be tagged (here inside a
     Formula tag) is marked untaggable before Finish, both after POST /ocr-correction and when the server opens with the
     correction already saved."""
     import pikepdf, urllib.parse
@@ -170,7 +191,7 @@ def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup
     # 1. After POST /ocr-correction
     port, t, _ = start(run_dir, monkeypatch, 'mac')
     try:
-        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'flow_id': FLOW_ID})
         assert st == 200, b
         st, b, _ = call(port, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
         by = {r['form']: r for r in json.loads(b)['rows']}

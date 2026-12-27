@@ -59,7 +59,7 @@ def test_the_settings_accept_each_limit_up_to_its_ceiling(k):
 def test_an_estimate_job_gets_the_apps_language_and_page_limits():
     """#155: the dry runs of an estimate judge the optional steps by the app's limits; other jobs, and a job's own value, are left alone."""
     from webapp import config as CF
-    s = {'tools': {'path_prepend': [], 'VERAPDF': None}, 'runs': '.', 'limits': {'language_usd': 40, 'page_reads_usd': 31.5}}
+    s = {'tools': {'path_prepend': [], 'VERAPDF': None}, 'runs': '.', 'jobs': '.', 'limits': {'language_usd': 40, 'page_reads_usd': 31.5}}
     e = CF.child_env(s, {'ESTIMATE': '1'}, environ={})
     assert e['LANGUAGE_MAX_USD'] == '40.00' and e['PAGE_READS_MAX_USD'] == '31.50'
     assert CF.child_env({**s, 'limits': {}}, {'ESTIMATE': '1'}, environ={})['LANGUAGE_MAX_USD'] == '25.00'           # the default
@@ -135,6 +135,43 @@ def test_a_multi_request_book_adds_its_requests_and_needs_both_kinds():
     both = H.expected(q, MODEL, ceiling=9, history=wo + fig, **P)
     assert both['usd'] == pytest.approx(2 * ask(wo, ceiling=9)['usd'], abs=1e-3)
     assert H.expected(q, MODEL, ceiling=9, history=wo, **P)['none'] == 'too_few'
+
+def test_each_request_can_name_its_own_model_and_price():
+    """#227: page readings of both kinds in one estimate, each sent to its own model. The larger one had the other's history and price."""
+    of = lambda m, out: [row(f'b{i % 6}', i, kind='page', model=m, output=out) for i in range(12)]
+    q = {'kind': 'page', 'input_est': 60000, 'max_tokens': 32000}
+    x = H.expected([q, {**q, 'model': 'google/other', 'prices': (1e-6, 5e-6)}], MODEL, ceiling=9, history=of(MODEL, 3000) + of('google/other', 9000), **P)
+    assert x['usd'] == pytest.approx(60000 * 2e-6 + 3000 * 10e-6 + 60000 * 1e-6 + 9000 * 5e-6, abs=1e-3)
+    assert H.expected([{**q, 'model': 'google/other'}], MODEL, ceiling=9, history=of(MODEL, 3000), **P)['none'] == 'too_few'
+
+def test_a_new_default_learns_from_the_model_it_replaced_until_it_has_enough():
+    """#227: the move to Sonnet 5.6. Its figure requests had no history, so any PDF with one lost its Expected Cost."""
+    new, old = next(iter(H.EARLIER.items()))
+    of = lambda m, n, out, books=6: [row(f'b{i % books}', i, kind='figure', model=m, output=out) for i in range(n)]
+    go = lambda h, m=new: H.expected([{'kind': 'figure', 'input_est': 60000, 'max_tokens': 32000}], m, ceiling=9, history=h, **P)
+    usd = lambda out: pytest.approx(60000 * 2e-6 + out * 1e-5, abs=1e-3)
+    assert go(of(old, 19, 9000))['usd'] == usd(9000) and go(of(old, 19, 9000))['basis'] == {'calls': 19, 'books': 6}
+    assert go(of(old, 19, 9000) + of(new, 3, 9000))['basis'] == {'calls': 22, 'books': 6}      # its own few count too
+    assert go(of(old, 19, 9000) + of(new, 12, 4000))['usd'] == usd(4000)                        # enough of its own: the other's no longer count
+    x = go(of(old, 5, 9000) + of(new, 3, 9000)); assert (x['none'], x['calls']) == ('too_few', 3)   # both too few: its own count is named
+    assert go(of(new, 19, 9000), old)['none'] == 'too_few'                                      # never the other way round
+
+def test_the_default_model_has_a_figure_for_every_kind_on_a_new_computer():
+    import re as _re
+    m = _re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(os.path.dirname(H.SEED), '..', 'decide.py'), encoding='utf-8').read(), _re.M).group(1)
+    for kind, est, room in (('workorder', 60000, 48000), ('figure', 40000, 32000), ('page', 4500, 8000)):
+        assert 'none' not in H.expected([{'kind': kind, 'input_est': est, 'max_tokens': room}], m, ceiling=9, history=H.seed_rows(), **P), kind
+
+def test_a_request_that_names_its_prompt_learns_from_that_prompt_when_it_can():
+    """#227: Hawaiian and CJK page readings share the kind "page", and now the model."""
+    of = lambda prompt, n, out: [row(f'b{i % 6}', i, kind='page', input_est=4500, output=out, prompt=prompt) for i in range(n)]
+    go = lambda h, **q: H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000, **q}], MODEL, ceiling=9, history=h, **P)
+    usd = lambda out: pytest.approx(4500 * 2e-6 + out * 1e-5, abs=2e-4)
+    h = of('page_a.md', 20, 1200) + of('page_b.md', 20, 600)
+    assert go(h, prompt='page_a.md')['usd'] == usd(1200) and go(h, prompt='page_b.md')['usd'] == usd(600)
+    two = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000, 'prompt': p} for p in ('page_a.md', 'page_b.md')], MODEL, ceiling=9, history=h, **P)
+    assert two['usd'] == pytest.approx(2 * 4500 * 2e-6 + 1800 * 1e-5, abs=4e-4)
+    assert go(h, prompt='page_c.md') == go(h) and go(of('page_a.md', 20, 1200) + of('page_b.md', 4, 600), prompt='page_b.md')['basis']['calls'] == 24   # too few of it: every page
 
 def test_models_and_kinds_are_learned_apart():
     h = history(30, 6)
@@ -237,6 +274,13 @@ def test_a_rebuilt_seed_takes_the_language_steps_requests_once():
         assert len(cost_seed.collect(str(T))[0]) == 4                      # without --skip the stress run's two are in
         assert cost_seed.collect(str(T), only='workorder')[0] == []
 
+def test_a_rebuilt_seed_counts_each_language_request_for_the_model_that_answered_it(tmp_path):
+    """#227: a retry with another model keeps the finished requests, so one record can hold two models' calls."""
+    import cost_seed
+    lang_run(tmp_path / 'book', '2026-11-20T10:00:00'); p = tmp_path / 'book' / 'language_run.json'
+    j = json.loads(p.read_text()); j['requests'][0]['model'] = 'other/model'; p.write_text(json.dumps(j))       # the second: the record's own
+    assert [(r['model'], r['output']) for r in cost_seed.collect(str(tmp_path))[0]] == [('other/model', 301), (MODEL, 302)]
+
 def test_the_committed_seed_gives_the_language_step_a_figure():
     """#176 round 06, item 8: 6 books and 12 requests at least (41 and 392 when seeded), so a new computer has an expected
     cost for the language step; the backtest's forward check holds."""
@@ -254,6 +298,13 @@ def test_the_committed_seed_gives_cjk_page_readings_a_figure():
     assert len(G) >= H.MIN_CALLS and len({r['book'] for r in G}) >= H.MIN_BOOKS
     x = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000}], 'google/gemini-3.8-flash', 0.825e-6, 4.125e-6, ceiling=0.04, history=H.seed_rows())
     assert 'none' not in x and 0 < x['usd'] < 0.04 and x['basis'] == {'calls': 12, 'books': 6}
+    # #227: the model read_pages.py uses for them now, at its price: the test's real scans cost $0.015 a page
+    import re as _re
+    m = _re.search(r"^CJK_MODEL = '([^']+)'", open(os.path.join(os.path.dirname(H.SEED), '..', 'read_pages.py'), encoding='utf-8').read(), _re.M).group(1)
+    S = [r for r in H.seed_rows() if r['kind'] == 'page' and r['model'] == m and r['prompt'] == 'page_reading_cjk_v1.md']
+    assert len(S) >= H.MIN_CALLS and len({r['book'] for r in S}) >= H.MIN_BOOKS
+    x = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000}], m, ceiling=0.0912, history=H.seed_rows(), **P)
+    assert 'none' not in x and 0.01 < x['usd'] < 0.02
 
 def test_a_rebuilt_seed_takes_page_readings_from_the_ledger(tmp_path):
     """tools/cost_seed.py --only page: the ledger's page rows, their book id kept as it is (already sha-based, never hashed
@@ -265,6 +316,37 @@ def test_a_rebuilt_seed_takes_page_readings_from_the_ledger(tmp_path):
     rows, dropped, unproved = cost_seed.collect(str(tmp_path), only='page')
     assert [(x['kind'], x['_bid'], x['output']) for x in rows] == [('page', 'ab12cd34ab12cd34', 199)] and dropped == unproved == 0
     assert cost_seed.collect(str(tmp_path), only='language')[0] == []
+
+def test_the_seed_gives_the_language_steps_own_model_a_figure():
+    """#227: the default model changed, and history is kept per model: without the new one's calls in the seed, a new
+    computer showed "Not Available Yet" for every PDF until it had made 12 requests on 6 PDFs."""
+    import re as _re
+    src = open(os.path.join(os.path.dirname(H.SEED), '..', 'name_languages.py'), encoding='utf-8').read()
+    m = _re.search(r"^DEFAULT_MODEL = '([^']+)'", src, _re.M).group(1)
+    for kind, est, room, top in (('language', 14000, 24000, 0.27), ('workorder', 60000, 48000, 0.61)):
+        x = H.expected([{'kind': kind, 'input_est': est, 'max_tokens': room}], m, ceiling=top, history=H.seed_rows(), **P)
+        assert 'none' not in x and 0.04 < x['usd'] < top, (kind, x)
+
+def test_one_models_calls_are_added_from_the_ledger_alone(tmp_path, monkeypatch):
+    """tools/cost_seed.py --model: every other row stays, no run folder is read, a cut-off line and an older prompt are left out."""
+    import cost_seed
+    runs = tmp_path / 'runs'; runs.mkdir(); out = tmp_path / 'seed.json'; NEW = 'maker/new-model'; monkeypatch.delenv('COST_HISTORY', raising=False)
+    kept = [row('b01', 1), row('b02', 2, kind='language', prompt='language_v4.md')]; stale = row('b01', 3, model=NEW)
+    out.write_text(json.dumps({'format': 'cost-seed/1', 'rows': [*kept, stale]}))
+    a = row('ab12cd34ab12cd34', 5, model=NEW); b = row('ffffcd34ab12cd34', 6, model=NEW, kind='language', prompt='language_v4.md')
+    for r in (a, dict(a), b, row('ffffcd34ab12cd34', 7, model=NEW, kind='language', prompt='language_v2.md'), dict(b, output=0), row('ab12cd34ab12cd34', 8)):
+        H.append(r, str(runs / H.LEDGER_NAME))
+    seed_run(runs / 'book', '2026-11-09T10:00:00')
+    monkeypatch.setattr(cost_seed, 'calls_of', lambda *a: pytest.fail('a run folder was read'))
+    def go(*args): monkeypatch.setattr(sys, 'argv', ['cost_seed.py', '--runs', str(runs), '--out', str(out), *args]); cost_seed.main(); return H.seed_rows(str(out))
+    got = go('--model', NEW)
+    assert [r for r in got if r['model'] == MODEL] == kept and stale not in got
+    assert [(r['kind'], r['output'], r['date']) for r in got if r['model'] == NEW] == [('workorder', a['output'], a['date']), ('language', b['output'], b['date'])]
+    assert all(LABEL.match(r['book']) for r in got)
+    again = go('--model', NEW, '--only', 'language')                 # one kind of them: the model's other rows stay
+    assert again == got
+    with pytest.raises(SystemExit, match='no finished call of maker/other'): go('--model', 'maker/other')
+    assert H.seed_rows(str(out)) == got
 
 def test_the_committed_seed_alone_gives_a_figure():
     x = H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], MODEL, ceiling=0.61, history=H.seed_rows(), **P)
@@ -490,7 +572,7 @@ def test_the_extra_alt_text_requests_are_named_apart(tmp_path):     # round 24: 
 # ------------------------------------------------------------------ #155: the limits don't change the estimate (proposal 25 §3.5, review 26 §3)
 # Each step's own figures don't depend on the limits; the limit enters only cap_usd (and book_cap_usd), the refusal mark,
 # and, through fit_optional, which optional steps the PDF's total counts. The step files record cap_usd, so the estimate's
-# fingerprint changes with a limit: "Start Remediation" then asks for a new estimate, as wanted. Since #159 (the language
+# fingerprint changes with a limit: "Start remediation" then asks for a new estimate, as wanted. Since #159 (the language
 # step's dollar fill) the language step's own figures stay the same only while its limit doesn't bind, as here.
 OLD = {'per_call_usd': 2.0, 'language_usd': 6.0, 'page_reads_usd': 3.0, 'per_book_usd': 8.0, 'per_batch_usd': 10.0}   # the defaults before #155
 

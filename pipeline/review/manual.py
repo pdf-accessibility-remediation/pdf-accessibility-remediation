@@ -16,7 +16,7 @@ check, after checking it against the current session's own record of its PDF whe
 writing a check fails, the check is taken back (release/checks.json as it was) and the error raised.
 """
 import os, json, datetime, subprocess
-from lib import release as REL, runlock
+from lib import ocrpages as OP, release as REL, runlock
 from . import sessions as S
 from .ocr import put_json, put_text
 
@@ -27,6 +27,8 @@ CHANGED = 'The PDF changed since this page was opened. Check the new version, th
 NOT_DESCRIBED = 'The remediated PDF on disk is not the one this book\'s report describes, so nothing can be recorded for it.'
 OUT_OF_STEP = 'This book\'s record is out of step with its review sessions, so nothing can be recorded for it. Whoever looks after the app can check it.'
 NOT_LAST_REVIEW = 'The PDF on disk is not the one this book\'s last review produced, so nothing can be recorded for it.'
+DAMAGED = ('The record of Session {n} of this book can\'t be read, so it isn\'t known whether a newer version is waiting, and nothing can be recorded '
+           'for this one. Whoever looks after the app can check it.')                 # sessions.Damaged: a session newer than the current result
 
 def now(): return datetime.datetime.now().isoformat(timespec='seconds')
 
@@ -45,6 +47,9 @@ def ship_words(why):
     import re
     m = re.match(r'Session (\d+) is finished and not yet applied', why or '')
     if m: return f'Session {int(m.group(1))} is finished and not yet applied, so this version can\'t be marked as shipped now.'
+    m = re.match(r'The record of Session (\d+) of this book can\'t be read, so it isn\'t known', why or '')
+    if m: return (f'The record of Session {int(m.group(1))} of this book can\'t be read, so it isn\'t known whether a newer version is waiting, and this '
+                  'version can\'t be marked as shipped. Whoever looks after the app can check it.')
     return {PROMOTING: 'A new version was being put in place and did not finish, so this version can\'t be marked as shipped now. Whoever looks after the app can finish it.',
             MAKING: 'A new version of this book is being made, so this version can\'t be marked as shipped now.',
             OUT_OF_STEP: 'This book\'s record is out of step with its review sessions, so it can\'t be marked as shipped. Whoever looks after the app can check it.',
@@ -60,7 +65,9 @@ def being_made(R):
     if os.path.exists(p['promoting']): return PROMOTING
     rec = S.load(os.path.join(R, 'record.json')) or {}
     cur = S.sid_n(S.current_id(rec))                     # an applied session newer than the record's own: the record lags
-    if any(x and x.get('status') == 'applied' and S.sid_n(x.get('id')) > cur for x in S.sessions(R)): return OUT_OF_STEP
+    good, bad = S.read_all(R)
+    if any(x.get('status') == 'applied' and S.sid_n(x.get('id')) > cur for x in good): return OUT_OF_STEP
+    if any(S.sid_n(i) > cur for i in bad): return DAMAGED.format(n=int(min((i for i in bad if S.sid_n(i) > cur), key=S.sid_n)))   # it may be waiting, or applied
     fin = S.newer(R, rec)['finished']                         # newer than the current result: a replaced one never blocks
     if fin: return (f'Session {int(fin["id"])} is finished and not yet applied: its result will replace this version. '
                     'Check the new version once it is applied.')
@@ -70,20 +77,27 @@ def being_made(R):
 def write_run(R, rec, say=print, text=None):
     """For a caller holding R's record lock: record.json's mirror of release/, the glance recomputed (release/ read now),
     and record.json, review.md (its Overview) and review.html written whole. text: review.md's text already changed by
-    the caller (a run made before `sections`); otherwise it is read or drawn from record.json `sections`."""
+    the caller (a run made before `sections`); otherwise it is read or drawn from record.json `sections`. #227: an approval
+    of the OCR text from an earlier version is read for what it was given for (ocrcover.current); only the words that come
+    of it are written, never what was worked out."""
     from lib import glance as G
+    from . import ocr as O, ocrcover
     import report_html as H
     assert runlock.holding(R), 'write_run needs the record lock'
     rel = REL.load(R, rec); cur = (rec.get('document') or {}).get('output_sha256')
     rec['manual_checks'], rec['release'] = REL.mirror(rel, cur)
     md = os.path.join(R, 'review.md'); labels = None
     try:
-        labels = H.labels_of(R, rec)
-        if rec.get('sections_version') == 1: text = G.refresh(rec, labels, H.han_pages(R, rec), release=rel)
+        labels = H.labels_of(R, rec); now = ocrcover.current(R, rec)
+        if rec.get('sections_version') == 1:
+            again = now is not rec or isinstance(rec.get('intake'), dict) and (G.ocr_not_covered(rec['intake'], rec) or OP.left(rec['intake']))
+            if again: O.row_now(R, now, say=say)
+            text = G.refresh(now, labels, H.han_pages(R, rec), release=rel); rec['glance'] = now['glance']
         else:
             if text is None: text = open(md, encoding='utf-8').read() if os.path.exists(md) else None
             if text is not None:
-                rec['glance'] = G.glance(rec, text, labels, H.han_pages(R, rec), release=rel)
+                if now is not rec: text = O.row_now(R, now, text, say)
+                rec['glance'] = G.glance(now, text, labels, H.han_pages(R, rec), release=rel)
                 text = G.replace_block(text, G.glance_md(rec['glance']))
                 if REL.any_recorded(rel):                    # the evaluation section, in full once a result is recorded (13 §7.2)
                     text = REL.replace_section_md(text, REL.section_md(rel, cur, (rec.get('document') or {}).get('output') or 'the remediated PDF'))
@@ -212,7 +226,7 @@ def refresh(R, wait=runlock.COMMAND_WAIT, say=print):
     S.rebuild_batch(R, say)
     return rec
 
-# ------------------------------------------------------------------ Mark as Shipped and withdrawal (stage 4)
+# ------------------------------------------------------------------ Mark as shipped and withdrawal (stage 4)
 SHIPPED_BANNER = '<p class="replaced" role="note">Shipped copy (Shipment {n}, {day}). It is kept as it was shipped; the live dashboard is the run\'s own page.</p>'
 
 def _next_number(sd, entries):

@@ -35,6 +35,8 @@ WHY_WORDS = {
     "the child tag's text has its own spoken text": 'In text with its own spoken text',
     'the page could not be planned': 'The page could not be changed safely',
     'inside a link': 'Inside a link',
+    langreq.HIDDEN_WHY: 'Hidden from screen readers (a running head, page number or other decoration), so no tag is needed',
+    langreq.CODE_WHY: 'Waiting for a person to check the language: the AI\'s explanations name another one',
 }
 HEADING_WHY = 'In a heading with its own spoken text'
 RULE_WHY = 'Part of a run of {script} tagged {lang} by a fixed rule'

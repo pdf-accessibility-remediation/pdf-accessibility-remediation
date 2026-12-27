@@ -9,7 +9,7 @@
 #main .mc ul.mcfail {margin:0;padding:0;list-style:none}
 #main .mc ul.mcfail>li {padding:9px 0;border-top:1px solid var(--rule)}
 #main .mc .sc-part {margin-left:8px;font-size:14px;color:var(--muted)}
-/* "View Full Results": an outlined button, as the app's own. "Show All Details": its words beside a triangle, as an area's name */
+/* "View full results": an outlined button, as the app's own. "Show all details": its words beside a triangle, as an area's name */
 #main .mc button.mcopen {margin:0;min-height:32px;padding:6px 12px;border:1px solid var(--edge);border-radius:var(--r);background:none;color:var(--ink);font-size:14px;line-height:21px;text-decoration:none}
 #main .mc button.mcopen:hover {background:var(--btn-hover)}
 #main .mc button.sc-all:not([hidden]) {display:inline-flex;align-items:center;gap:9px;min-height:26px;margin:0;padding:0;border:0;background:none;color:var(--ink);font-size:14px}

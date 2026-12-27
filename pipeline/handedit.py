@@ -142,9 +142,11 @@ def bring_back(argv):
     ed_sha = sha_file(edited)
     if ed_sha == base_sha: die(f'{edited} is the same file as the {"remediated result" if base == "output" else "original"} (same sha256): nothing was edited')
     import pikepdf
+    from lib import pikeloops  # noqa: F401
     with pikepdf.open(edited) as pdf:
-        why = support.unsupported(pdf)
+        why, shut = support.unsupported(pdf), support.protected(pdf) or support.draft(pdf)
     if why: die(f'the edited PDF is not supported yet: {why}', 3)
+    if shut: die(f'the edited file can\'t be brought back: {shut}', 3)
 
     label = opt(argv, '--label') or 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M')
     C, name = child_dir(R, rec, label)
@@ -206,7 +208,8 @@ def bring_back(argv):
     if '--no-run' in argv: print(f'next (from {HERE}):\n  {shown}' + (f'\nthen, to ask the AI to check the edit:\n  {check}' if '--ai-check' in argv else '')); return 0
     print(f'▶ {shown}', flush=True)                                   # before run_api.sh's own output
     run_env = {**os.environ, **{k: v for k, v in env.items() if v}}
-    if '--ai-check' in argv: run_env.pop('ESTIMATE', None)             # ESTIMATE=1 stops run_api.sh before the review stop; it is the check's own estimate here
+    if os.path.isfile(os.path.join(R, '_intake', 'intake.json')): run_env.pop('INTAKE', None)      # #224: intake takes the OCR approval over from the earlier run
+    if '--ai-check' in argv: run_env.pop('ESTIMATE', None)            # ESTIMATE=1 stops run_api.sh before the review stop; it is the check's own estimate here
     rc = subprocess.call(cmd, cwd=HERE, env=run_env)
     from lib import editlinks
     if rc == 0 and '--ai-check' in argv and editlinks.waiting(C):

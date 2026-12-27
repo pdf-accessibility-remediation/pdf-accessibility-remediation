@@ -83,6 +83,9 @@ def test_cjk_script_names_kana_and_hangul_only_on_a_real_share():
     assert (p['kana'], p['han'], p['cn']) == (6, 3, 9) and intake.cjk_script(p) == 'han'     # 6 kana: under SCRIPT_MIN, not named
     hit, by_, rec = intake.layer_cjk_hits([1, 2, 3], None, set(), lambda i: S(kana=20, han=20) if i == 2 else S(cn=0, cd=0, ln2=0, n60=0, d60=0))
     assert hit == {2: (40, 30)} and rec['scripts'] == {'2': 'kana'}
+    assert rec['script_counts'] == {'2': {'han': 20, 'kana': 20, 'hangul': 0}}               # #227: listed pages only
+    few = intake.layer_cjk_hits([1], None, set(), lambda i: S(kana=3, han=37))[2]
+    assert few['scripts'] == {'1': 'han'} and few['script_counts']['1']['kana'] == 3       # "han" can stand beside a few kana
 
 
 def test_cjk_possible_does_not_gate_ocr_layer_flagged():
@@ -137,7 +140,7 @@ def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_engli
     all_langs = set(intake.CJK_PROBE_LANGS.split('+') + intake.VERT_PROBE_LANGS.split('+') + ['eng'])
     monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(all_langs)})
     monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: open(out, 'wb').write(b'PNG'))
-    monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: {'script': None, 'conf': 0.0})
 
     # Case 1: vertical Japanese page (cd < 3, n60 >= 5) -> triggers _vert, stops, suggests _vert
     def fake_probe_vert(img, langs, detail=False, env=None):   # env: TESSERACT_JOBS above 1 (#220)

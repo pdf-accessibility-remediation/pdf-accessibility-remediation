@@ -16,3 +16,4 @@ These pages explain what each part of the pipeline does, for readers who want mo
 - [Language tags](languages.md): how words in other languages are found, tagged and approved.
 - [Verification with veraPDF](verapdf.md): how the original and the result are checked.
 - [Output files](output-files.md): what a run leaves behind.
+- [What the audit tells the AI](digest.md): the evidence about tables, headings, lists, notes and pictures, and what a long book leaves out.

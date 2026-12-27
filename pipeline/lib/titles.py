@@ -1,5 +1,6 @@
 """lib/titles.py: Title Case for the labels the app and the dashboards show (headings, fold toggles, table column headers,
-card titles, buttons). Explanatory text stays in sentence case and is never passed here; neither is quoted book text.
+card titles). Explanatory text stays in sentence case and is never passed here; neither is quoted book text. What a person
+presses or ticks (buttons, links, ticks) is written like a sentence, "Finish review", and never passed here (Patrick, 2026-12-24).
 
     title_case("Review of the AI's decisions") == "Review of the AI's Decisions"
     title_case("Ready to ship? No")             == "Ready to Ship? No"

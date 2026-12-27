@@ -251,7 +251,7 @@ def start(R, monkeypatch, plat):
 
 def stop(port, t):
     call(port, '/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'accept_unreviewed': True,
-                           'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+                           'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later', 'title_kept': 'later'}})
     t.join(15)
 
 
@@ -291,7 +291,7 @@ def test_without_acrobat_the_browser_gets_the_copy_inline(R, monkeypatch):
 
 
 def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypatch):
-    """review 03 M6: "Show All" says "Preparing the boxes…" and asks again while the whole book's boxes are worked out;
+    """review 03 M6: "Show all" says "Preparing the boxes…" and asks again while the whole book's boxes are worked out;
     nothing is written meanwhile. Round 14 (review 13 M1): a page link doesn't wait: it boxes its own pages at once."""
     go = threading.Event(); real = LB.from_places
     monkeypatch.setattr(LB, 'from_places', lambda *a, **k: (k.get('pages') or go.wait(20), real(*a, **k))[1])   # the whole book waits
@@ -319,7 +319,7 @@ def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypat
 
 def test_a_copy_is_made_only_from_the_file_its_boxes_came_from(R, monkeypatch):
     """review 03 M6: the PDF changed after its boxes were worked out (a draft rebuilt in place): no copy from the old boxes.
-    "Show All" is told the boxes are being prepared again, and a later click gets a copy of the new file; a page link
+    "Show all" is told the boxes are being prepared again, and a later click gets a copy of the new file; a page link
     (round 14) boxes its pages from the new file at once."""
     port, t, calls = start(R, monkeypatch, 'mac')
     try:
@@ -336,7 +336,7 @@ def test_a_copy_is_made_only_from_the_file_its_boxes_came_from(R, monkeypatch):
 
 
 def test_review_again_takes_the_boxes_from_the_current_result(R, tmp_path, monkeypatch):
-    """"Review Again": the server runs on reviews/ with the run folder beside it; the boxes come from the run's current
+    """"Review again": the server runs on reviews/ with the run folder beside it; the boxes come from the run's current
     result (record.json's document.output), flagged against the record's own language parts, and the copy is made
     from that result, whose sha256 doesn't change."""
     run_dir = tmp_path / 'runfolder'; run_dir.mkdir()
@@ -385,7 +385,7 @@ def test_l5_empty_title_and_the_sweep_edges(tmp_path, monkeypatch):
 # ------------------------------------------------------------------ round 06: Patrick's notes
 def test_6a_a_page_links_copy_holds_three_pages_of_boxes(R, monkeypatch, tmp_path):
     """A page link's copy: boxes on the clicked page and the pages before and after it only (the whole book, its tags
-    intact); "Show All Word Forms in Acrobat" keeps every box. Only the newest copy is kept."""
+    intact); "Show all word forms in Acrobat" keeps every box. Only the newest copy is kept."""
     res = {'pages': {p: [{'form': K if p == 5 else None, 'lang': 'ja-Latn', 'kind': 'form', 'rects': [[72, 700, 120, 712]]}] for p in range(1, 9)},
            'flags': {}, 'not_shown': {}, 'skipped_pages': [], 'dashed': True, 'sha256': None}
     light = {p: bs for p, bs in res['pages'].items() if abs(p - 5) <= 1}
@@ -461,20 +461,20 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
     assert 'err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
-    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 4   # "Change Language", "Add a Word Form", an added row (round 14), and Dictionary Language Rule (#162)
+    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 4   # "Change Language", "Add a word form", an added row (round 14), and Dictionary Language Rule (#162)
     for code, msg in langtag.CUSTOM_MESSAGES.items():                                  # round 10: the page's own words, by the server's code
         if code != 'invalid': assert f"{code}: '{msg}'" in page, code
 
 
 def test_round08_gap_links_never_nest(tmp_path):
-    """Review 07 L1: gapHtml searches past the last link it inserted, so a link text given twice links its second
+    """Review 07 L1: gapHtml (withLinks) searches past the last link it inserted, so a link text given twice links its second
     appearance, never text inside the first link's markup."""
     import test_dates
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    a = page.index('  const gapHtml = g => {'); b = page.index('\n  };', a) + 4
-    code = ('const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");\n'
-            'const link = (c, t) => \'<a href="#\' + esc(c) + \'">\' + esc(t) + "</a>";\n' + page[a:b] + '\n'
-            'const g = {what: \'H2 "Part" then H4 "Deep"; H4 "Deep" then H6 "End".\', links: [{text: \'H2 "Part"\', card: "b"}, '
+    a = page.index('function withLinks('); b = page.index('\nfunction checkHtml(', a); g = page.index('  const gapHtml = g => ')
+    code = ('const byId = {}, addById = {}, esc =s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");\n'
+            'const link = (c, t) => \'<a href="#\' + esc(c) + \'">\' + esc(t) + "</a>";\n' + page[a:b] + '\n' + page[g:page.index('\n', g)] + '\n'
+            'const g = {what:\'H2 "Part" then H4 "Deep"; H4 "Deep" then H6 "End".\', links: [{text: \'H2 "Part"\', card: "b"}, '
             '{text: \'H4 "Deep"\', card: "c"}, {text: \'H4 "Deep"\', card: "c"}, {text: \'H6 "End"\', card: "e"}]};\n'
             '(typeof print === "function" ? print : console.log)(gapHtml(g));')
     cmd = test_dates.js_file_cmd(code, tmp_path)

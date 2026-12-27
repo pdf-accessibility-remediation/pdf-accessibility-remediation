@@ -83,7 +83,8 @@ def test_scan_sample_order_sizes_trim_and_spread():
 def test_scripts_seen_counts_only_readable_and_caps_picture_books(tmp_path, monkeypatch):
     """#91 + review 02 M1: picture/unreadable pages don't count toward the readable target and never feed osd/found_;
     all-picture books stop at max_tries (no Tesseract needed: CI-safe)."""
-    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, path: None)
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, path: open(path, 'wb').close())
+    monkeypatch.setenv('TESSERACT_JOBS', '1')        # the exact number of tries; several at once read ahead (test_tesseract_jobs.py)
     # 12 scanned pages: first pass has 2 unreadable noise hits (low-conf Japanese & Cyrillic) + 3 readable Latin,
     # fallback fills the remaining 2 readable Latin pages -> stops at 5 readable (7 tried total).
     noise = {5: {'script': 'Japanese', 'orient_conf': 0.5, 'script_conf': 0.1},   # under OSD_CJK_CONF (1.5)
@@ -241,8 +242,9 @@ def test_the_batch_page_keeps_a_language_chosen_but_not_sent():
     yet sent ("KTimes 1985 7 2", with nothing preselected, came back to "Choose a language"). Now a chosen value survives
     a redraw, no redraw happens while a language list has focus, and the lists are keyed by the PDF's name."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "if (bb && !busy_ && !(ae && ae.tagName === 'SELECT' && bb.contains(ae)))" in js
+    assert "if (bb && !(ae && (ae.tagName === 'SELECT' || (ae.closest && ae.closest('.pp-reread'))) && bb.contains(ae)))" in js   # #227: nor while pages are typed
+    assert """if (db && !db.querySelector('.hm-rename, .hm-more[aria-expanded="true"]'))""" in js   # the menu and the name box are in the dashboard now
     assert "bb.querySelectorAll('select[data-book][data-chosen]').forEach(x => { chosen[x.dataset.book] = x.value; });" in js
     assert "e.target.dataset.chosen = '1'" in js and "id = 'bt-lang-' + b.name" in js
-    assert 'Use for All Waiting PDFs' in js and "{ all: true, lang: v }" in js
+    assert 'Use for all waiting PDFs' in js and "{ all: true, lang: v }" in js
     assert 'Its estimate has started (free).' not in js and 'New estimates have started (free).' not in js   # R11

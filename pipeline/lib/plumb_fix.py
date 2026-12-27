@@ -35,12 +35,16 @@ import pdfminer.pdfinterp as _pi
 from pdfminer.psparser import PSLiteral as _Lit, literal_name as _lname
 from pdfminer.pdftypes import resolve1 as _res1
 DIRECT = 'direct'
-_pp.ALL_ATTRS.add('mcs')
+# #224: a character under spoken text (/Span <</ActualText …>>) also gets `spoken`, (the span's number on the page, its text): what a reader
+# gets in place of every character of that span (lib/ocrfix.finished). A character under none has no such key.
+_pp.ALL_ATTRS |= {'mcs', 'spoken'}
 _tag_item = _cls.tag_cur_item
 def _begin2(self, tag, props=None):
     st = self.__dict__.setdefault('_mc_stack', [])
     streams = self.__dict__.get('_mc_streams') or [None]
-    st.append((_dec(tag.name), props['MCID'] if isinstance(props, dict) and 'MCID' in props else None, streams[-1]))
+    p = props if isinstance(props, dict) else {}; sp = None
+    if isinstance(p.get('ActualText'), bytes): self._mc_spans = self.__dict__.get('_mc_spans', 0) + 1; sp = (self._mc_spans, _dec(p['ActualText']))
+    st.append((_dec(tag.name), p.get('MCID'), streams[-1], sp))
     self._sync()
 def _sync2(self):
     st = self.__dict__.get('_mc_stack', [])
@@ -49,9 +53,12 @@ def _sync2(self):
     self.cur_mcid = near[1] if near else None
     self.cur_mcs = near[2] if near else None
     self.cur_tag = 'Artifact' if art else (st[-1][0] if st else None)
+    self.cur_spoken = next((e[3] for e in st if e[3]), None)          # the outermost: it stands for all it holds
 def _tag_cur_item2(self):
     _tag_item(self)
-    if self.cur_item._objs: self.cur_item._objs[-1].mcs = getattr(self, 'cur_mcs', None)
+    if self.cur_item._objs:
+        self.cur_item._objs[-1].mcs = getattr(self, 'cur_mcs', None)
+        if getattr(self, 'cur_spoken', None): self.cur_item._objs[-1].spoken = self.cur_spoken
 _cls.begin_tag, _cls._sync, _cls.tag_cur_item = _begin2, _sync2, _tag_cur_item2
 _do_Do = _pi.PDFPageInterpreter.do_Do
 def _do_Do2(self, xobjid_arg):

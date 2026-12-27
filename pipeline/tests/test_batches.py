@@ -111,7 +111,7 @@ def test_side_column_markup(two):
     assert n.count('aria-current="page"') == 1 and 'href="/run/batches/bb/Book_One/" aria-current="page"' in n and 'Source PDF: Book One.pdf' in n
     assert 'Estimate Ready' in n
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "matchMedia('(max-width: 48em)')" in js and "setAttribute('aria-expanded'" in js and 'Show the PDF List (' in js
+    assert "matchMedia('(max-width: 48em)')" in js and "setAttribute('aria-expanded'" in js and 'Show the PDF list (' in js
 
 def test_again_estimates_only_the_unfinished(two):
     s = settings(two, test_batch_from='v8-p7a')
@@ -123,13 +123,13 @@ def test_again_estimates_only_the_unfinished(two):
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "house(o + '/', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page; a house (#223)
-    assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home Page'," in p and "icon(href, 'Back to the Run Page'," in p
-    # "Home Page" and right below it "Back to the Run Page" at the title's left, as on the evaluation page; a copy of both
-    # beside "Show Header" while the header is hidden; "Hide Header" at the header's bottom right, out of its rows
+    assert "a.title = name;" in p and """'</svg><span class="vh">' + name + '</span>';""" in p and "icon(href, 'Home page'," in p and "icon(href, 'Back to the run page'," in p
+    # "Home page" and right below it "Back to the run page" at the title's left, as on the evaluation page; a copy of both
+    # beside "Show header" while the header is hidden; "Hide header" at the header's bottom right, out of its rows
     assert "stack.append(house(o + '/', 'home'), runPage(back, 'backTop'));" in p and "getElementById('title').parentNode.insertAdjacentElement('beforebegin', stack)" in p
     line = p[p.index('<div class="hd-line">'):]; line = line[:line.index('</div>')]
     assert '<h1 id="title"' in line and 'id="hideHdr"' not in line and p.count('id="hideHdr"') == 1
-    assert re.search(r'<button type="button" id="hideHdr"[^\n]*</button>\s*</header>', p) and re.search(r'\.top > \.hdr-toggle \{[^}]*position: absolute;[^}]*right: 16px; bottom: 10px;', p)
+    assert re.search(r'<button type="button" id="hideHdr"[^\n]*</button>\s*</header>', p) and re.search(r'\.top > \.hdr-toggle \{[^}]*position: absolute;[^}]*right: 8px; bottom: 10px;', p)
     assert "document.getElementById('miniLinks').append(house(o + '/'), runPage(back));" in p
     assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
     assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p
@@ -185,19 +185,75 @@ def test_the_cost_line_while_estimating_never_says_zero():
     """R14 (Patrick's test, 2026-11-07): while a batch is estimating, the line says how far the estimates are, or nothing
     before the first one; never "Max Estimated Cost: $0.00"."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "if (T.estimated) h += '<p id=\"bt-cost\"><b>Max Estimated Cost So Far: '" in js and "' (estimating) · Batch Limit: '" in js
-    assert "} else if (before)" in js and "const before = s.phase === 'ready' || s.phase === 'missing';" in js
+    assert "if (T.estimated) F.push(['Max Estimated Cost So Far', usd(T.ceiling_usd) + ' for ' + T.estimated + ' of '" in js
+    assert "} else if (beforeSend(s)) {" in js and "const beforeSend = s => s.phase === 'ready' || s.phase === 'missing';" in js
 
-def test_the_batch_pages_expected_cost_is_not_bold():
+def facts(tmp_path, **s):
+    """batch.js's facts() for one state: [label, value] of each fact under the batch's name."""
+    import subprocess, test_dates
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "(exp ? exp + '<br>' : '')" in js and "'<b>' + exp" not in js
+    code = "const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), usd = v => '$' + Number(v).toFixed(2);\n" + \
+        js[js.index('const plural = '):js.index('function body(s) {')] + f'\n(typeof print === "function" ? print : console.log)(facts({json.dumps(s)}));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return re.findall(r'<div class="hd-f"><dt>(.*?)</dt><dd>(.*?)</dd></div>', r.stdout)
+
+@pytest.mark.parametrize('phase,totals,want', [
+    ('estimating', {'estimated': 0}, []),                                         # nothing yet: no cost, never "$0.00"
+    ('estimating', {'estimated': 1, 'to_estimate': 2, 'ceiling_usd': 0.3}, [('Max Estimated Cost So Far', '$0.30 for 1 of 2 PDFs'), ('Batch Limit', '$20.00')]),
+    ('ready', {'expected': {'usd': 0.2, 'books': 1, 'of': 2}, 'ceiling_usd': 0.6, 'books_to_send': 2, 'requests': 3, 'spent_usd': 0.7, 'credit_usd': None},
+     [('Expected Cost', '$0.20 for 1 of 2 PDFs (Not Available Yet for 1 PDF)'), ('Max Estimated Cost', '$0.60 for 2 PDFs (3 AI requests)'),
+      ('Batch Limit', '$20.00'), ('Already Spent in This Batch', '$0.70'), ('Credit', 'Not Checked')]),
+    ('ready', {'expected': {'usd': None, 'none': 'too_few'}, 'ceiling_usd': 0.6, 'books_to_send': 1, 'requests': 1, 'credit_usd': 9},
+     [('Expected Cost', 'Not Available Yet (not enough past runs to calculate it)'), ('Max Estimated Cost', '$0.60 for 1 PDF'), ('Batch Limit', '$20.00'), ('Credit', '$9.00')]),
+    ('finished', {'spent_usd': 1, 'cost_words': '$1.00 <b>'}, [('Total Cost', '$1.00 &lt;b>')])])      # every value is escaped
+def test_the_batchs_progress_and_costs_are_under_its_name(tmp_path, phase, totals, want):
+    """Patrick, 2026-12-22: under the title, as labeled facts, no longer inside the card; the words he decided are unchanged."""
+    got = facts(tmp_path, phase=phase, books=[{}, {}], totals={'finished': 1, 'limit_usd': 20, **totals})
+    assert got == [('Finished', '1 of 2 PDFs')] + want
+
+def body(tmp_path, st):
+    """batch.js's body() for one state, as the page draws it: the "This Batch" card's HTML."""
+    import subprocess, test_dates
+    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
+    code = "const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), usd = v => '$' + Number(v).toFixed(2);\n" + \
+        js[js.index('const PHASE = '):js.index('// Review 08 C4 (the run page')] + f'\n(typeof print === "function" ? print : console.log)(body({json.dumps(st)}));'
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+def test_a_reviewed_pdf_is_not_counted_as_ready_to_review(two, tmp_path):
+    """Reviewer A, 2026-12-24 (229r F1): a PDF whose review is finished, waiting to be applied, isn't counted, and the state
+    isn't "Ready to Review" when no other PDF is; it is still never sent to the AI again."""
+    s = settings(two); ready_batch(two, s)
+    names = [b['name'] for b in BT.books_of(s, 'bb')]; Rs = [two / 'runs' / 'batches' / 'bb' / n for n in names]
+    def reviewed(i):
+        (Rs[i] / 'review.json').write_text('{}')
+        return jobs.create(s['jobs'], 'apply', f'batches/bb/{names[i]}', ['true'], {}, R=str(Rs[i]))
+    for R in Rs: (R / 'workorder.ai.json').write_text('{}')
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == st['reviewing'] == names and '>Ready to Review</h3>' in h and '2 PDFs are ready to review.' in h
+    j = [reviewed(0)]
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['phase'] == 'review' and st['to_review'] == names[1:] and st['reviewing'] == names and st['again'] is False
+    assert st['books'][0]['tone'] == 'queued' and '>Ready to Review</h3>' in h and '1 PDF is ready to review.' in h
+    j.append(reviewed(1))
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == [] and st['reviewing'] == names and st['again'] is False and st['held'] == 0
+    assert '>Applying the Reviewed Decisions</h3>' in h and 'eady to' not in h and 'ready to review' not in h
+    for x in j: jobs.update(s['jobs'], x['id'], status='failed', exit=1)            # applying them failed: nothing to review, nothing sent
+    st = BT.state(s, 'bb'); h = body(tmp_path, st)
+    assert st['to_review'] == [] and st['reviewing'] == names and '>Stopped</h3>' in h and 'eady to' not in h and "Each PDF's page says what happened." in h
 
 def test_the_batch_pages_cost_wording():
-    """The wording Patrick decided, in batch.js's source: both lines, the partial and missing figure, and the note under the button."""
+    """The wording Patrick decided, in batch.js's source: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    for w in ("'Expected Cost: Not Available Yet'", "'Expected Cost: ' + usd(x.usd) + ' for '", "' (Not Available Yet for '", "'Max Estimated Cost: ' + usd(T.ceiling_usd) + ' for '",
-              "' AI requests)'", "' · Batch Limit: '", "' · Already Spent in This Batch: '", "' · Credit: Not Checked'", "'<p><b>Total Cost:</b> ' + esc(T.cost_words)", "esc(s.spend.advice)",
-              '"Start Remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
+    for w in ("esc(s.spend.advice)",
+              '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
     assert 'usually $' not in js and '(usually' not in js                        # no batch range on a page
 
@@ -227,6 +283,34 @@ def test_a_retry_over_the_limit_counts_what_was_spent(two):
                                   'To run the whole batch, the limit per batch must be at least $2. It can be raised on the Settings page.')
     with pytest.raises(ValueError): BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
 
+def test_the_summary_counts_every_ai_step_once(tmp_path):
+    """#227 (cov3's summary read $3.67 for $13.99): each PDF's AI cost and the total hold every AI step's money (lib/costs.py
+    actual()), a cut-off attempt once, whether the PDF finished or not; a saved reply from elsewhere costs nothing."""
+    import subprocess
+    from lib import costs
+    from test_webapp import stub_vera
+    runs = tmp_path / 'runs'; B = runs / 'batches' / 'bx'; m = 'anthropic/claude-sonnet-5.5'
+    lang = lambda c: {'model': m, 'cost_usd': c, 'requests': [{'cost_usd': c}]}
+    def record(name, run, **kw):
+        (B / name).mkdir(parents=True); (B / name / 'review.md').write_text('')
+        (B / name / 'record.json').write_text(json.dumps({'run': {'model': m, **run}, 'document': {'pages': 10, 'output': 'x.pdf'}, **kw}))
+    # finished: $0.20 cut off before, $0.30 decisions, $0.50 language tags, $0.10 page readings (cost_total_usd: report.py's sum)
+    record('all', {'usage': {'cost_usd': 0.3}}, earlier_attempts=[{'cost_usd': 0.2, 'finish_reason': 'length'}], language_run=lang(0.5),
+           page_reads={'cost_usd': 0.1, 'pages': [{'cost_usd': 0.1}]}, cost_total_usd=1.1)
+    record('free', {'usage': {'cost_usd': 0.3}, 'response_from': 'elsewhere'}, language_run={**lang(0.5), 'response_from': 'elsewhere'}, cost_total_usd=0)
+    R = B / 'stopped'; R.mkdir()                                            # its apply failed: a cut-off attempt, then the paid reply and its tags
+    (R / 'run.json').write_text(json.dumps({'model': m, 'usage': {'cost_usd': 0.3}, 'finish_reason': 'stop'}))
+    (R / 'attempts.json').write_text(json.dumps([{'cost_usd': 0.2, 'finish_reason': 'length'}])); (R / 'language_run.json').write_text(json.dumps(lang(0.4)))
+    (tmp_path / 'bin').mkdir()
+    env = dict(os.environ, RUNS_DIR=str(runs), VERAPDF=stub_vera(str(tmp_path / 'bin')), SUMMARY_ONLY='1',
+               PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
+    for k in ('AUTO', 'FROM', 'RETRY', 'REVIEW'): env.pop(k, None)
+    r = subprocess.run(['bash', 'batch_api.sh', 'bx'], cwd=HERE, env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    md = (B / 'summary.md').read_text(); cost = {l.split('|')[1].strip(): l.split('|')[5].strip() for l in md.splitlines() if l.startswith('| ')}
+    assert cost == {'Book': 'AI cost', 'all': '$1.100', 'free': '$0.000', 'stopped': '$0.900'}, md
+    assert ' · AI cost $2.000 (includes $0.400 for replies that were cut off)' in md and costs.batch_spent(str(B))['usd'] == 2.0
+
 def test_batch_api_refuses_on_the_same_money(two, tmp_path):
     """The terminal's own check: the whole batch's spent money, also what the to-do list leaves out."""
     import subprocess
@@ -245,7 +329,7 @@ def test_batch_api_refuses_on_the_same_money(two, tmp_path):
     tail = 'for previous attempts) · Max Estimated Cost: $'                     # nothing of this send has been paid for yet (the call can't reach OpenRouter)
     assert '· AI Cost: $0.00 · Total Cost: $0.37 so far ($0.37 ' + tail in r.stdout, r.stdout
     md = (B / 'summary.md').read_text()
-    assert 'Total Cost: $0.37 ($0.37 ' + tail in md and ', not including previous attempts' in md and 'API cost' not in md.split('books done')[1] and '$0.00 +' not in md
+    assert 'Total Cost: $0.37 ($0.37 ' + tail in md and ', not including previous attempts' in md and ' · AI cost $' not in md.split('books done')[1] and '$0.00 +' not in md
     assert '1 PDF moved to the Trash (AI cost $0.070), counted above' in md
 
 def test_a_reply_read_again_stays_spent_through_batch_api(two, tmp_path):
@@ -400,7 +484,7 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
     assert rows['high']['edited'] == []
 
 def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):
-    """#203: a row's "New Run of This PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
+    """#203: a row's "New run of this PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
     Trash; a row with neither is not offered it (the home page's own check, home.can_new_run)."""
     s = settings(setup); low = setup / 'runs' / 'batches' / 'fb' / 'low'
     (low / 'source').mkdir(); (low / 'source' / 'low.pdf').write_bytes(b'%PDF-1.7')
@@ -450,3 +534,55 @@ def test_batch_js_escapes_every_edited_copy_value():
     for m in fields:
         assert helper[:m.start()].endswith('esc(') or helper[m.end():].startswith(' ?'), f'c.{m.group(1)} is printed without esc()'
     assert "+ edited(r) + '</td>'" in js
+
+
+# ------------------------------------------------------------------ 114: the terminal's batch maximum counts the language step
+def estimate_step(tmp_path, books, cap, **env):
+    """batch_api.sh's own step-1 Python (cut from the script) on a batch folder of run.json and language_estimate.json files;
+    nothing else of the script runs. books: {name: (work order worst case, language estimate or None)}."""
+    import subprocess
+    src = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read(); i = src.index('STEP=estimate each')
+    a = src.index("<<'PY' || exit 1\n", i) + len("<<'PY' || exit 1\n"); block = src[a:src.index('\nPY\n', a)]
+    runs = tmp_path / 'runs'; B = runs / 'batches' / 'bx'; B.mkdir(parents=True)
+    for name, (wo, le) in books.items():
+        (B / name).mkdir()
+        (B / name / 'run.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5', 'estimate': {
+            'worst_case_total_usd': wo, 'input_tokens': 1000, 'images': 1, 'expected': {'usd': round(wo / 2, 2)}, 'credit_available_usd': 50.0}}))
+        if le is not None: (B / name / 'language_estimate.json').write_text(json.dumps(le))
+    (B / 'todo.tsv').write_text(''.join(f'{n}\t{n}.pdf\t-\n' for n in books))
+    e = {k: v for k, v in os.environ.items() if k not in ('LANGUAGE_MAX_USD', 'PAGE_READS', 'LANG_TAGS')}
+    return subprocess.run([sys.executable, '-', str(B / 'todo.tsv'), str(runs), 'bx', str(cap)], input=block, cwd=HERE,
+                          env={**e, 'PYTHONPATH': HERE, **env}, capture_output=True, text=True, timeout=60)
+
+LE = {'to_send': 3, 'worst_case_usd': 1.234, 'expected': {'usd': 0.4}}
+
+def test_the_batch_maximum_counts_each_books_language_bound(tmp_path):
+    """114 (113b): cov30r showed $26.85 for a batch that could spend $63.38. With LANG_TAGS on, each book adds its language step at
+    the bound step 2 holds it to (costs.own_language_bound: the worst case rounded up, never above LANGUAGE_MAX_USD or the default)."""
+    from lib import costs
+    books = {'a': (0.60, LE), 'b': (0.40, {**LE, 'refused': {'why': 'cap'}}), 'c': (0.50, {'to_send': 0, 'worst_case_usd': 0}), 'd': (0.30, None)}
+    r = estimate_step(tmp_path, books, 10, LANG_TAGS='on')
+    lb = float(costs.own_language_bound(str(tmp_path / 'runs' / 'batches' / 'bx' / 'a' / 'language_estimate.json')))
+    assert lb == costs.round_up(1.234) and r.returncode == 0, r.stderr
+    assert f'Max Estimated Cost: ${0.60 + 0.40 + 0.50 + 0.30 + lb:.2f} for 4 PDFs' in r.stdout, r.stdout   # only a's language step: b refused, c sends nothing, d has none
+    assert f'language tags up to ${lb:.2f}' in r.stdout.split('\n  b ')[0] and r.stdout.count('language tags up to') == 1
+    assert 'Expected Cost: $1.30 for 4 PDFs' in r.stdout                                                 # 0.30 + 0.20 + 0.25 + 0.15 + a's 0.40
+    shown = json.loads((tmp_path / 'runs' / 'batches' / 'bx' / '.shown.json').read_text())
+    assert shown['ceiling_usd'] == pytest.approx(1.80 + lb)
+
+
+def test_the_batch_limit_and_the_credit_count_the_language_step(tmp_path):
+    from lib import costs
+    over = estimate_step(tmp_path / 'x', {'a': (0.60, {**LE, 'worst_case_usd': 3.0})}, 2, LANG_TAGS='on')
+    want = f'could cost up to ${costs.up(0.60 + costs.round_up(3.0)):.2f}, more than the limit of $2.00 per batch'
+    assert over.returncode != 0 and want in over.stdout + over.stderr, over.stdout + over.stderr
+    capped = estimate_step(tmp_path / 'y', {'a': (0.60, {**LE, 'worst_case_usd': 3.0})}, 2, LANG_TAGS='on', LANGUAGE_MAX_USD='1')
+    assert capped.returncode == 0 and 'Max Estimated Cost: $1.60' in capped.stdout, capped.stdout + capped.stderr   # bound to the language limit, as step 2 is
+    credit = estimate_step(tmp_path / 'z', {'a': (0.60, {**LE, 'worst_case_usd': 60.0}), 'b': (0.5, None)}, 500, LANG_TAGS='on', LANGUAGE_MAX_USD='60')
+    assert credit.returncode != 0 and 'more than the $50.00 of credit left' in credit.stdout + credit.stderr
+
+
+def test_language_tags_off_leaves_the_maximum_as_before(tmp_path):
+    for env in ({}, {'LANG_TAGS': 'off'}):
+        r = estimate_step(tmp_path / str(len(env)), {'a': (0.60, LE)}, 10, **env)
+        assert r.returncode == 0 and 'Max Estimated Cost: $0.60 for 1 PDF' in r.stdout and 'language tags' not in r.stdout, r.stdout
