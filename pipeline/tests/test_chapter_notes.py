@@ -201,9 +201,9 @@ def test_a_publishers_pdf_and_the_switches_leave_it(tmp_path, k):
 
 
 def test_only_the_range_is_built_when_the_ai_gave_one(tmp_path):
-    """The limit docs/work-order.md states: the notes at the end of a chapter then stay as they were."""
+    """With the switch off: the notes at the end of a chapter then stay as they were (test_notes_reach.py has the rest)."""
     B, gb = lst(1, 6, 6, [3], 'b')
-    pdf, nl, _ = case(tmp_path, ONE + A8 + then(3) + [h('Notes', 6, 'H1')] + B, {'sections': {'notes_pages': [6, 6]}}, groups={**G8, **gb})
+    pdf, nl, _ = case(tmp_path, ONE + A8 + then(3) + [h('Notes', 6, 'H1')] + B, {'sections': {'notes_pages': [6, 6]}}, groups={**G8, **gb}, env={'APPLY_NOTES_REACH': 'off'})
     assert (nl['pages'], nl['notes']) == ([6, 6], 6) and 'sections' not in nl and len(tags(pdf)) == 6
 
 

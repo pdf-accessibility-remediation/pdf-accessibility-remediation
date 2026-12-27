@@ -534,13 +534,13 @@ and gives each one a `Note` tag (`lib/notelines.py`, `fix_note_lines()`, #227). 
 bibliography step.
 
 - **Which pages:** the range the work order names (`sections.notes_pages`), only in a PDF that intake tagged. A publisher's own tags
-  are left to `notes`. A page already built as contents is left out. When the work order names no range, the executor looks for
-  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) instead.
+  are left to `notes`. A page already built as contents is left out. The executor then [follows the count past the range](#notes-past-the-range), and looks for
+  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) on the other pages, or on all of them when there is no range.
 - **How a note is read:** a printed line opens with the note's number, one more than the last or 1 again for a new chapter, where the
   page's other note numbers stand. "9a." after note 9 is a note of its own. A number OCR misread ("I." for 1) is recognized as the one
   expected; the text stays as it is.
-- **The last note** is read past the end of the range, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
-  are counted for a person and not tagged.
+- **The last note** is read past the last page of notes, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
+  and could not be built are counted for a person and not tagged.
 - **What is written:** one `Note` for each printed note, with a `P` inside for each paragraph when it has several. Each gets a unique
   ID. The marked content is moved whole and never changed, so the text and the page look the same. A language on the old tags is
   kept. Subheadings and other lines stay outside the notes, as paragraphs. The note number in the book's text isn't linked to its note.
@@ -575,17 +575,45 @@ found. "Notes and References", "References and Notes", "Notes and Sources" and "
 printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A
 second count doesn't depend on the run of the numbers: a page where at least 3 more lines open with a number than notes start is listed.
 
-`APPLY_NOTE_LINES=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+#### Notes past the range
+
+The range the AI names can end a few pages early, or take in the bibliography that follows (`_nl_reach()` in `apply.py`, `reach()` in
+`lib/notelines.py`, #227). The named pages are read first, as above. Then the count is followed line by line, with no limit on pages:
+
+- **It goes on** while each number is one more than the last. A count that starts again at 1 goes on only under a chapter's name
+  ("Chapter 2", a title from the contents page, or a level 1 or 2 heading that stands once in the book). On a page with "Notes" as its
+  running head it also goes on under another title or none, when what follows stands, looks and cites like the notes: a numbered list
+  that begins there is no note. The start of the index the AI gave is no limit, since it can be too early.
+- **It ends** at a bibliography's or an index's heading, at the title of an appendix, a glossary, a list of abbreviations or a chronology, at any other heading, at text that belongs to no note, a count that starts again under
+  no such name, a page whose numbers stand or look different from the notes before, or more than a page without a note. Without any title it ends at five or more numbered pieces that cite nothing, when at least 80% of the notes do, or that open
+  with an author's name as a bibliography's entries do, when at most 20% of the notes do. What the last note took in after a gap is not its own. The notes can end in the
+  middle of a page. A note there that runs on over more than two more pages ends it too: it is a list that opens with a number.
+- **Inside the named range** only a bibliography's or an index's heading ends the notes, and not when a chapter's notes from 1 follow it there. Other headings and new
+  counts are common among a book's notes, so they end nothing on the pages the AI named.
+- **Nothing is lost:** the longer reading is used only when all the checks above hold for it, every note the named pages gave alone is still built, and at
+  most 10% of the added notes stay ordinary text. Otherwise the notes up to the last chapter's end before it are tried, and then the named
+  pages alone. The notes left are counted for a person, with their pages.
+- **Links** in the added notes, and links that lead to them, are described like those of the named pages ("Note 17: back to the reference in the
+  text"; `read_on.links` counts them).
+- **What is said:** review.md names the added pages, for a person to check that they hold the book's notes, or the heading the
+  notes were taken to end at. `apply.note_lines` holds the AI's range (`named`), the pages used (`pages`), what was added (`read_on`),
+  and where and why the notes end (`stopped`).
+
+What this doesn't do: a numbered list that stands under a chapter's name, in the place and size of the notes, looks like that chapter's notes and
+is tagged as such; its pages are among those review.md names. `APPLY_NOTES_REACH=off` turns this part off, with the search for notes at the ends of chapters outside the range.
+
+`APPLY_NOTE_LINES=off` turns the whole step off. The review page's previews are made before this step, so they don't show it.
 
 ### Endnotes at the ends of chapters
 
-Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. When
-`sections.notes_pages` is missing, the executor looks for these sections itself, in a PDF that intake tagged (`_nl_chapters()` in
+Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. The
+executor looks for these sections itself, on every page outside the range the work order names, if any, in a PDF that intake tagged (`_nl_chapters()` in
 `apply.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
 a section are those of the step above, with these differences.
 
 - **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to
-  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
+  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out,
+  and so are the pages of the range. Notes that run on into that range are left as they were and listed.
 - **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
   chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
   opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
@@ -615,8 +643,6 @@ sentence when a page it names is one of them. It still counts.
 
 What this doesn't do:
 
-- When the work order names a range, only that range is built. Notes at the ends of chapters elsewhere in the book then stay as they
-  were, and nothing is said about them.
 - A subsection in mid-chapter that was wrongly tagged as a level 2 heading looks like the next chapter, so a short numbered list under
   "Notes" just before it is built as notes. So is a list under "Notes" at the very end of a book.
 - A running head such as "Chapter 1" above a smaller heading can't be told from a chapter's own label when it stands on only one of the
@@ -842,11 +868,12 @@ under "Deferred by the Pipeline":
 - **"Endnotes built from their printed lines"** (topic "Tags and Structure"), one row a book (#227,
   [the step](#endnotes-built-from-their-printed-lines)), only when something is left for a person: no "Notes" heading was found where
   the notes begin, a note was left as ordinary text, verify.py could not confirm a place, text on a later page is tagged before the
-  first note, or more numbered notes follow the pages the AI named. An AI deferral about how those pages' notes are tagged then says
+  first note, or more numbered notes follow the last note tagged. An AI deferral about how those pages' notes are tagged then says
   "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
   than the tags. In a book with [notes at the ends of chapters](#endnotes-at-the-ends-of-chapters), the row also counts what is listed
   about a chapter's last note, and the sentence reads "The pipeline has since tagged 90 notes at the ends of 2 chapters, built from the
   printed lines. Of the pages this item names, they stand on PDF 60."
+  A book with both has a row for each.
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
   have one, or on fewer pages when it is sure (below). A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages

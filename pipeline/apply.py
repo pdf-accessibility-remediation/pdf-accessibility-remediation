@@ -4345,7 +4345,8 @@ def rect_chars(pno, a):
     H = float(PL.pages[pno - 1].height); r = [float(v) for v in a.Rect]
     x0, x1 = sorted((r[0], r[2])); y0, y1 = sorted((r[1], r[3]))
     return [c for c in PL.pages[pno - 1].chars if x0 <= (c['x0'] + c['x1']) / 2 <= x1 and y0 <= H - (c['top'] + c['bottom']) / 2 <= y1]
-def contents_for(pno, a, text, fix):
+LINK_SAID = []                                   # each link with the words its description was made from (_nl_links)
+def contents_for(pno, a, text, fix, notes=NOTES):
     t = re.sub(r'\s+', ' ', text).strip(); act = a.get('/A')
     if act is not None and str(act.get('/S')) == '/URI': return t or str(act.URI)
     dp = dest_page(a)
@@ -4364,10 +4365,10 @@ def contents_for(pno, a, text, fix):
         m = re.match(r'^(.*?)\s*([0-9]+|[ivxlc]+)$', full)
         if m and m.group(1): return f'{m.group(1)}, page {m.group(2)}'
         if full: return full
-    if pno in NOTES and dp is not None and dp not in NOTES:
+    if pno in notes and dp is not None and dp not in notes:
         n = re.search(r'(\d+)\.?\s*$', t)
         if n: return f'Note {n.group(1)}: back to the reference in the text'
-    if dp in NOTES and pno not in NOTES:
+    if dp in notes and pno not in notes:
         n = re.search(r'(\d+)\s*$', t)
         if n: return f'Note {n.group(1)}'
     if pno >= INDEX_FROM:
@@ -4427,7 +4428,7 @@ def op_links(spec):
         wholly = [r for r in under if whole_run(r)]
         if wholly: under = wholly; text = ''.join(c['text'] for c in pagechars if c.get('mcid') is not None and rk(c) in wholly)
         else: text = ''.join(c['text'] for c in chars)
-        a.Contents = pikepdf.String(contents_for(pno, a, text, fix)); ok('links: /Contents set')
+        a.Contents = pikepdf.String(contents_for(pno, a, text, fix)); ok('links: /Contents set'); LINK_SAID.append((pno, a, text, fix))
         W = wrapper.get(a.objgen)
         if '/StructParent' not in a: add_struct_parent(a)
         home = next((h for h in (link_ancestor(run_owner(pno, r)) for r in under) if h is not None), None)
@@ -10300,26 +10301,39 @@ def fix_backmatter():
 # line that reads only "Notes" to the next heading, a count that begins at 1 (APPLY_CHAPTER_NOTES=off turns only this off).
 NL_STEP = os.environ.get('APPLY_NOTE_LINES', '') != 'off'
 NL_CHAPTERS = NL_STEP and os.environ.get('APPLY_CHAPTER_NOTES', '') != 'off'
+NL_REACH = os.environ.get('APPLY_NOTES_REACH', '') != 'off'      # follow the count past the pages the AI named
+NL_TEXT = {}                                     # the endnotes are read two to four times (_nl_reach): each printed line's text once
+def _nl_text(cs):
+    k = tuple(map(id, cs))                           # the characters themselves are kept beside the text, so no other object can take their id
+    if k not in NL_TEXT: NL_TEXT[k] = (cs, GT(cs))
+    return NL_TEXT[k][1]
 NL_TRAIL_MAX = 200                               # characters after a chapter's last note: more is text of the chapter's, or the next one's
 def fix_note_lines():
     import time
     t0 = time.time()
     if ROLE != 'intake' or DOC is None: return
-    if not NOTES: return _nl_chapters() if NL_CHAPTERS else None
+    if not NOTES:
+        got = _nl_chapters() if NL_CHAPTERS else None
+        if got: log['note_lines'] = got
+        return
     if not NL_STEP: log['note_lines'] = {'off': True}; return
     res = log['note_lines'] = {'pages': [NOTES[0], NOTES[-1]], 'notes': 0}
     try: _note_lines(res)
-    finally: res['seconds'] = round(time.time() - t0, 2)
-def _nl_chapters():
+    finally: res['seconds'] = round(time.time() - t0, 2); NL_TEXT.clear()
+    if NL_CHAPTERS and NL_REACH:                     # the chapters whose notes stand outside those pages
+        got = _nl_chapters(set(range(min(NOTES[0], res['pages'][0]), max(NOTES[-1], res['pages'][1]) + 1)))
+        if got: res['chapter_notes'] = got
+def _nl_chapters(taken=frozenset()):
     """The notes at the end of each chapter, one section per "Notes" heading (notelines.chapter_end says where it ends). What
-    covers the whole book (the blocks, their characters, each page's lines, what points at what) is read once for them all."""
+    covers the whole book (the blocks, their characters, each page's lines, what points at what) is read once for them all.
+    taken: the pages of the range the AI named, whose notes _note_lines reads."""
     import time
     t0 = time.time()
     built_ct = {b['page'] for b in (log.get('contents') or {}).get('built') or []}
     blocks, belem, _, text = _bm_collect()
     heads = []
     for i, b in enumerate(blocks):
-        if not b['page'] or b['page'] >= INDEX_FROM or b['page'] in built_ct or _bm_type(belem[i]) not in ('P', *BM_HEADS): continue
+        if not b['page'] or b['page'] >= INDEX_FROM or b['page'] in built_ct or b['page'] in taken or _bm_type(belem[i]) not in ('P', *BM_HEADS): continue
         if len(elem_chars(belem[i])) <= 60 and notelines.section_head(text(i)): heads.append(i)
     if not heads: return
     chars, on_page = [elem_chars(e) for e in belem], collections.defaultdict(list)
@@ -10346,7 +10360,7 @@ def _nl_chapters():
         t1 = time.time(); p0 = p = blocks[h]['page']; rows = list(rows_of(p0))
         a = max((i for i, r in enumerate(rows) if h in r['blocks']), default=None)
         if a is None: continue
-        lim = min(q for q in (*built_ct, INDEX_FROM, len(pages) + 1) if q > p0)
+        lim = min(q for q in (*built_ct, *taken, INDEX_FROM, len(pages) + 1) if q > p0)
         def more(to):                                # the rows of the pages up to `to` too
             nonlocal p
             for q in range(p + 1, min(to, lim - 1) + 1): rows.extend(rows_of(q))
@@ -10363,8 +10377,10 @@ def _nl_chapters():
         last = rows[e] if e is not None else {'pg': p + 1, 'top': 0}
         at0, at1 = (p0, max(c['bottom'] for c in chars[h])), (last['pg'], last['top'])
         out_of = {b for r in rows[:a + 1] + rows[z:] for b in r['blocks']} | {b for b in on for c in chars[b] if not p0 <= c['pg'] <= p}
-        why = 'starts_inside_text' if on & out_of else 'table_inside' if any(at0 <= t < at1 for t in tables) else None
-        if why: res['refused'] = {'why': why}
+        why = 'runs_into_range' if e is None and lim in taken and rows[-1]['pg'] == lim - 1 else 'starts_inside_text' if on & out_of else 'table_inside' if any(at0 <= t < at1 for t in tables) else None
+        if why:
+            res['refused'] = {'why': why}; k = sum(1 for r in rows[a + 1:z] if notelines.number(r['text']))
+            if why == 'runs_into_range' and k: res['read'] = k
         else: n = _nl_chapter(res, h, on, repeats, n, blocks, belem, text, shared, e is None or notelines.ends_chapter(rows, z, e))
         if res['notes']:
             while True:
@@ -10376,7 +10392,7 @@ def _nl_chapters():
     if shared['created']:
         fix_notes()                                  # a unique /ID on each, and the IDTree
         reindex(); _bm_refresh_parents(shared['created'])
-    if secs: log['note_lines'] = {'chapters': True, 'notes': sum(s['notes'] for s in secs), 'sections': secs, 'seconds': round(time.time() - t0, 2)}
+    return {'chapters': True, 'notes': sum(s['notes'] for s in secs), 'sections': secs, 'seconds': round(time.time() - t0, 2)} if secs else None
 def _nl_chapter(res, h, on, repeats, n, blocks, belem, text, shared, ends):
     """One chapter's notes, from the blocks `on` between their heading h and what ends them (ends: that is a chapter's end),
     written when every check holds. Returns the number the count reached, for what goes on past them."""
@@ -10442,14 +10458,82 @@ def _nl_after(last, to, skip):
             if r and r[0] and last < r[0] <= to: out.append((r[0], RI.chars_at(*r), head))
     return [(cs, head) for _, cs, head in sorted(out, key=lambda x: x[0])]
 def _note_lines(res):
+    """The notes on the pages the AI named, then those that go on past them: its range can end a few pages early, or take in the
+    list that follows. The named pages are read as they were given; then the count is followed past them (notelines.reach), and
+    the furthest end where every check holds and no note of the first reading is lost is the one written."""
     built_ct = {b['page'] for b in (log.get('contents') or {}).get('built') or []}
-    last = NOTES[-1]; left_out = [p for p in NOTES if p in built_ct]
+    left_out = [p for p in NOTES if p in built_ct]
     if left_out: res['left_out'] = left_out
+    col = _bm_collect()
+    got = _nl_try(NOTES, built_ct, col)
+    if NL_REACH:
+        try: more = _nl_reach(got, built_ct, col, res)
+        except Exception as e: more = None; res['reach_failed'] = f'{type(e).__name__}: {e}'[:200]      # the named pages' notes don't depend on it
+        got = more or got
+    res.update(got['res'])
+    if 'plan' in got: _nl_write(res, got['units'], got['r'], got['plan'])
+    if res.get('read_on'): _nl_links(res)
+def _nl_links(res):
+    """The links in the notes added past the named pages, and those that lead to them, get the description links of notes have:
+    they were described before those pages were known to hold notes. One that says something else by now is left."""
+    end = res.get('ends_at'); notes = [*NOTES, *range(NOTES[-1] + 1, res['pages'][1] + 1)]; n = 0
+    for pno, a, text, fix in LINK_SAID:
+        if end and pno == end[0] and float(PL.pages[pno - 1].height) - max(float(a.Rect[1]), float(a.Rect[3])) >= end[2] - 2: continue      # below the last note
+        was, now = contents_for(pno, a, text, fix), contents_for(pno, a, text, fix, notes)
+        if now != was and str(a.get('/Contents', '')) == was: a.Contents = pikepdf.String(now); n += 1
+    if n: res['read_on']['links'] = n
+def _nl_reach(got, built_ct, col, res):
+    """_nl_try's result on the pages the notes really cover, or None when the named ones are kept."""
+    last = NOTES[-1]; lim = min((p for p in built_ct if p > last), default=len(pages) + 1)
+    blocks, belem, _, text = col; to, titles, noted, near = last, _nl_titles(blocks, text), set(), min(len(pages), last + notelines.TAIL_PAGES)
+    while True:                                      # read on while the notes go on, twice as far each time
+        a, to = to, min(lim - 1, max(near, to))
+        noted |= {p for p in range(a if a == last else a + 1, to + 1) if notelines.notes_head(_ct_top_line(p))} | ({p for p in NOTES if p not in built_ct and notelines.notes_head(_ct_top_line(p))} if a == last else set())
+        far = [(cs, h) for cs, h in _nl_after(NOTES[0] - 1, to, set()) if cs and cs[0]['pg'] not in built_ct]
+        r = notelines.read_notes([cs for cs, _ in far], {k for k, (_, h) in enumerate(far) if h}, _nl_text, last=last)
+        w = notelines.reach(r, last, titles, noted) if r['groups'] else None
+        if w is None or w['ends'][0]['page'] < to - 2 or to >= lim - 1: break
+        near = to + (to - last)
+    if w is None: return None
+    if w['stop']: res['stopped'] = w['stop']
+    def notes_in(t, upto): return {(l['pg'], round(l['top']), round(l['x'])) for g in t['plan']['built'] for l in [t['r']['read'][t['r']['groups'][g]['paras'][0][0]]] if (l['pg'], l['col'], l['top']) < upto}
+    for e in w['ends']:
+        if e['page'] == last and e['cut'] is None or e['page'] < NOTES[0]: break      # the named pages, as they were read
+        if e['page'] <= last and not (w['stop'] and w['stop']['why'] == 'back_matter' and w['stop']['page'] <= last): break      # nothing on them says that the notes end earlier
+        cut = e['cut']; rest = None
+        if cut:                                      # what is printed from the cut on
+            ls = r['read'] + r['not_read']; i0 = next((i for i, l in enumerate(ls) if (l['pg'], l['col'], l['top']) == cut), None)
+            if i0 is None: continue
+            rest = {(c['pg'], round(c['top'], 1), round(c['x0'], 1)) for l in ls[i0:] if l['pg'] == cut[0] for u, k in l['chars'] for c in [far[u][0][k]]}
+        t = _nl_try([*NOTES, *range(last + 1, e['page'] + 1)] if e['page'] >= last else [p for p in NOTES if p <= e['page']], built_ct, col, cut, rest)
+        if 'plan' not in t: continue
+        if 'plan' in got and notes_in(got, cut or (e['page'] + 1,)) - notes_in(t, cut or (e['page'] + 1,)): continue
+        G_, new = t['r']['groups'], [g for g in t['plan']['built'] if t['r']['groups'][g]['page'] > last]
+        left = [g for g in t['plan']['unsure'] if G_[g]['page'] > last]
+        if e['page'] > last and sum(1 + G_[g].get('gap', 0) for g in left) > notelines.spare(len(new) + len(left)): continue
+        t['res'] = {'pages': [NOTES[0], e['page']], 'named': [NOTES[0], last], **t['res'], **({'ends_at': list(cut)} if cut else {}),
+                    **({'read_on': {'pages': [min(G_[g]['page'] for g in new), max(G_[g]['page'] for g in new)], 'notes': len(new)}} if new else {})}
+        return t
+    return None
+def _nl_titles(blocks, text):
+    """The book's chapter titles, which its notes may repeat above each new count: the contents pages' entries and the headings
+    of levels 1 and 2 before the notes. One that comes twice in either ("Exercises") names no chapter."""
+    out = set()
+    for ts in ([str(x.get('text') or '') for x in CT_ITEMS], [text(i) for i, b in enumerate(blocks) if b['kind'] == 'head' and (b['level'] or 9) <= 2 and 0 < (b['page'] or 0) < NOTES[0]]):
+        n = collections.Counter(notelines.title_key(t) for t in ts if len(t) <= 160)
+        out |= {t for t, k in n.items() if k == 1 and len(t) >= 4}
+    return out
+def _nl_try(rng, built_ct, col, cut=None, rest=()):
+    """The notes on the pages rng, read and planned, nothing written: {'res': what the record says of them} with 'units', 'r' and
+    'plan' when every check holds. cut: the line on the last page that ends them there (read_notes' ends_at); rest: the places
+    of the characters printed from it on."""
+    res, last = {}, rng[-1]
+    def refuse(why, **kw): res['refused'] = {'why': why, **kw}; return {'res': res}
     to = res['read_to'] = min(len(pages), last + notelines.TAIL_PAGES, *(p - 1 for p in (*built_ct, INDEX_FROM) if p > last))
-    def refuse(why, **kw): res['refused'] = {'why': why, **kw}
-    blocks, belem, _, text = _bm_collect()
-    if any(mapped(S(e)) == 'Note' and eff_pg.get(e.objgen) in NOTES for e, _ in all_elems()): return refuse('has_note_tags')
-    on = [i for i, b in enumerate(blocks) if b['page'] in NOTES and b['page'] not in built_ct]
+    blocks, belem, _, text = col
+    if any(mapped(S(e)) == 'Note' and eff_pg.get(e.objgen) in rng for e, _ in all_elems()): return refuse('has_note_tags')
+    def follows(cs): return bool(cut) and any(c['pg'] > last or (c['pg'], round(c['top'], 1), round(c['x0'], 1)) in rest for c in cs[:1])
+    on = [i for i, b in enumerate(blocks) if b['page'] in rng and b['page'] not in built_ct and not (cut and b['page'] == last and follows([c for c in elem_chars(belem[i]) if str(c.get('text') or '').strip()]))]
     E = [i for i in on if _bm_type(belem[i]) not in BM_HEADS]
     if not E: return refuse('no_lines')
     lists, extra, why = _bm_lists(E, belem)
@@ -10457,16 +10541,16 @@ def _note_lines(res):
     if extra: return refuse('list_outside_section')  # a list that runs on past the last notes page
     if any(blocks[i].get('spoken') or '/E' in belem[i] for i in E): return refuse('spoken_text')
     # the paragraphs after the notes that the last note could take in whole; everything else there is only read
-    tail = [i for i, b in enumerate(blocks) if last < (b['page'] or 0) <= to and _bm_type(belem[i]) == 'P'
+    tail = [] if cut else [i for i, b in enumerate(blocks) if last < (b['page'] or 0) <= to and _bm_type(belem[i]) == 'P'
             and not b.get('spoken') and '/E' not in belem[i] and _bm_type(parent_of[belem[i].objgen]) in BM_HOLDERS]
     units = _bm_units(belem, on, lists); n_on = len(units); units += _bm_units(belem, tail)
-    more = _nl_after(last, to, {belem[i].objgen for i in on + tail} | {li['L'].objgen for li in lists.values()})
+    more = [(cs, h_) for cs, h_ in _nl_after(last - 1 if cut else last, to, {belem[i].objgen for i in on + tail} | {li['L'].objgen for li in lists.values()}) if not cut or follows(cs)]
     heads = {u for u, un in enumerate(units) if _bm_type(belem[un['block']]) in BM_HEADS} | {len(units) + k for k, (_, h_) in enumerate(more) if h_}
-    r = notelines.read_notes([un['chars'] for un in units] + [cs for cs, _ in more], heads, GT, last=last)
+    r = notelines.read_notes([un['chars'] for un in units] + [cs for cs, _ in more], heads, _nl_text, last=last, ends_at=cut)
     if r['why']: return refuse(r['why'], notes=r['notes'], unread=r['unread'])
     first = next(x['page'] for x in r['groups'] if x['kind'] in ('note', 'unsure'))
     res['headed'] = bool(r['headed'] or notelines.notes_head(_ct_top_line(first)) or any(     # tagged, hidden as a running head, or on the page before
-        b['kind'] == 'head' and 0 < NOTES[0] - (b['page'] or 0) <= 2 and notelines.notes_head(text(i)) for i, b in enumerate(blocks)))
+        b['kind'] == 'head' and 0 < rng[0] - (b['page'] or 0) <= 2 and notelines.notes_head(text(i)) for i, b in enumerate(blocks)))
     if r['after']: res['after'] = {**r['after'], **({'more': True} if r['after']['pages'][1] == to < len(pages) else {})}      # more: they may go on past the last page read
     # the last note runs on past the last page: it takes the paragraphs there that hold nothing else, or stays as it was
     z, joins = r['z'], set()
@@ -10479,7 +10563,7 @@ def _note_lines(res):
     p = _nl_plan(units, n_on, r, belem, lists, joins or set(), z if joins is None else None)
     if joins and ('why' in p or z not in p['built']): p = _nl_plan(units, n_on, r, belem, lists, set(), z)      # the notes before it don't depend on it
     if 'why' in p: return refuse(**p)
-    _nl_write(res, units, r, p)
+    return {'res': res, 'units': units, 'r': r, 'plan': p}
 def _nl_plan(units, n_on, r, belem, lists, joins, left, shared=None):
     """What becomes of each piece of content, or {'why': the reason nothing is written}. joins: the paragraphs after the last
     notes page that belong to the last note; left: a note that stays as it was; shared: what the chapters' sections have in
@@ -10639,7 +10723,7 @@ def _nl_write(res, units, r, p, shared=None):
                subheadings=named([g for g, x in enumerate(G_) if x['kind'] == 'head']))
     g0 = min(p['built'])                            # 196r: a later page tagged before the first note is read as text before the notes: say so
     early = {r['read'][i]['pg'] for x in G_[:g0] for q in x['paras'] for i in q}
-    early = sorted(n for n in early if G_[g0]['page'] < n <= (NOTES[-1] if NOTES else res['pages'][1]))
+    early = sorted(n for n in early if G_[g0]['page'] < n <= res['pages'][1])
     if early: res['tagged_early'] = early
     ok('notes: endnote read from its printed lines tagged Note', len(p['built']))
     if shared is not None: shared['created'] |= created; shared['gone'] |= p['going']; return      # the rest once, after the last chapter

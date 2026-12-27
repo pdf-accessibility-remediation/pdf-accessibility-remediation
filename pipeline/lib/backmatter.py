@@ -349,8 +349,15 @@ def chapter_title(text, next_text=None):
     return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
 _ORD = r'(?:\d{1,3}|[ivxlc]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
-CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))'
-                    r'|glossary\s*(?:$|[.:–—-]|of\s))', re.I)
+_AFTER = r'(?:appendix|appendices)(?:\s+(?:[a-z]|\d{1,2}|[ivx]{1,5})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))|glossary\s*(?:$|[.:–—-]|of\s)'
+CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|' + _AFTER + ')', re.I)
+LIST_TITLE = re.compile(r'^(?:' + _AFTER + r"|(?:(?:list|table)\s+of\s+|key\s+to\s+)?(?:the\s+)?(?:abbreviations|acronyms)(?:\s+(?:and|used|in)\b.{0,40})?\W*$"
+                        r'|(?:(?:a|brief|short|general|selected)\s+)*(?:chronology|time\s?line)(?:\s+of\b.{0,40})?\W*$)', re.I)
+def list_title(text):
+    """The title of a list at the back of a book that is no list of works ("Appendix A", "Glossary", "List of Abbreviations", "Chronology of
+    Events"): it ends the endnotes (lib/notelines.py reach(), #227). Without "Chapter 3" or "Part II", which are among a book's endnotes too."""
+    t = norm(text)
+    return bool(LIST_TITLE.match(t)) and len(t) <= SUBHEAD_MAX and not (CITE.search(t) or VOL_PAGES.search(t))
 LABEL_ALONE = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}}))?|glossary)\s?\.$', re.I)
 def closes_list(text, before=None):
     """A paragraph that is the title of what comes after a bibliography, whatever follows it (#227): a short "Chapter 3 …",

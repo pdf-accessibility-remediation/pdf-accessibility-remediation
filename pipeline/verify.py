@@ -61,10 +61,11 @@ _HYC = collections.defaultdict(list)
 _BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
 _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
 _NL = _alog.get('note_lines') or {}                         # #227: the endnotes apply built from their printed lines, and the pages it read them with
-_NLC = [s_ for s_ in _NL.get('sections') or [] if s_.get('notes')]      # the notes each chapter ends with: one section each, with its own pages
-_NLP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)} if _NL.get('chapters') else \
-    set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') else set()
-_BMP |= _NLP
+_NLE = _NL if _NL.get('chapters') else _NL.get('chapter_notes') or {}      # beside a range the AI named, or alone
+_NLC = [s_ for s_ in _NLE.get('sections') or [] if s_.get('notes')]      # the notes each chapter ends with: one section each, with its own pages
+_NLP = set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out') or []) if _NL.get('notes') and not _NL.get('chapters') else set()
+_NLCP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)}
+_BMP |= _NLP | _NLCP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
@@ -988,7 +989,7 @@ def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
         if r is None:
             problem(p0, 'its "Notes" heading was not found again')
             return {'pages': [p0, p1], 'printed_notes': 0, 'problems': probs}
-    else: r = notelines.read_notes(units, heads, said, last=p1)
+    else: r = notelines.read_notes(units, heads, said, last=p1, ends_at=_NL.get('ends_at'))
     if r['why']:
         problem(p0, f"the notes were not read again ({r['why']})")
         return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}
@@ -1045,8 +1046,8 @@ def _last_note(units, tag, said):
         if re.fullmatch(r'[^\W\d_]{4}|[A-Z]', m.group(1)) or m.group(1).isalpha() and m.group(2).isdigit(): continue      # a word, a person's initial, "c. 1920"
         if xs is None or min(abs(lines[b]['x'] - x) for x in xs) <= notelines.X_TOL: out_.append((lines[b]['pg'], text[b][:40]))
     return out_
-_nl = _note_lines_check() if not _NL.get('chapters') else \
-    {'chapters': [_note_lines_check(s_, set(range(s_['pages'][0], s_['pages'][1] + 1)), True) for s_ in _NLC]} if _NLC else None
+_nl = _note_lines_check()
+if _NLC: _nl = {**(_nl or {}), 'chapters': [_note_lines_check(s_, set(range(s_['pages'][0], s_['pages'][1] + 1)), True) for s_ in _NLC]}
 if _nl: out['note_lines'] = _nl
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
@@ -1292,7 +1293,7 @@ wc['tables_without_header'] = [{'page': _first_pg(n)} for n in W['Table'] if _ha
 #   Notes, figures and captions are skipped: they are placed where they are referred to, not where they are drawn.
 #   Endnotes built from their printed lines (#227) stand where they are printed: their pages stay checked.
 placed = set()
-for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note' and _NLP and _first_pg(x) in _NLP)): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
+for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t] if not (t == 'Note' and _first_pg(x) in _NLP | _NLCP)): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
 seq = collections.defaultdict(list)
 for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
     if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
@@ -1490,14 +1491,18 @@ _ctr = {x['page'] for x in _ctl.get('refused') or [] if x['why'] not in ('too_ma
 if _ctr: out['structure_rules']['contents'] = sorted(_ctr | set(out['structure_rules'].get('contents') or []))
 # #227: the endnotes apply.py built from their printed lines: how many, and what about them is left for a person
 #   the notes at chapters' ends: `on` is every page they stand on, never the chapters between them
-if _nl:
-    _nls, _nlr = (_NLC, _nl['chapters']) if _NL.get('chapters') else ([_NL], [_nl])
-    _nlu, _nlb = [x for s_ in _nls for x in s_.get('unsure') or []], [x for r_ in _nlr for x in r_['problems']]
-    out['structure_rules']['notes_built'] = {'pages': [_nlr[0]['pages'][0], _nlr[-1]['pages'][1]], **({'on': sorted(_NLP), 'chapters': len(_NLC)} if _NL.get('chapters') else {}),
-        'notes': _NL['notes'], 'tag_pages': sorted({p_ for r_ in _nlr for p_ in r_.get('tag_pages') or []}), 'headed': all(s_.get('headed') for s_ in _nls),
+#   (a range the AI named and chapters outside it: 'at_chapters' holds the second part, in the same form)
+def _notes_built(nl_, nls, nlr, at):
+    _nlu, _nlb = [x for s_ in nls for x in s_.get('unsure') or []], [x for r_ in nlr for x in r_['problems']]
+    return {'pages': [nlr[0]['pages'][0], nlr[-1]['pages'][1]], **({'on': sorted(_NLCP), 'chapters': len(nls)} if at else {}),
+        'notes': nl_['notes'], 'tag_pages': sorted({p_ for r_ in nlr for p_ in r_.get('tag_pages') or []}), 'headed': all(s_.get('headed') for s_ in nls),
         'left': sorted(x['page'] for x in _nlu if not x.get('maybe')), 'problems': len(_nlb), 'problem_pages': sorted({x['page'] for x in _nlb if x.get('page')}),
-        **{k: v for k, v in (('after', _NL.get('after')), ('tagged_early', sorted({p_ for s_ in _nls for p_ in s_.get('tagged_early') or []})), ('maybe', sorted(x['page'] for x in _nlu if x.get('maybe'))),
-                             ('goes_on', sorted({p_ for s_ in _nls for p_ in s_.get('goes_on') or []})), ('last_note', sorted(s_['last_note']['also_page'] for s_ in _nls if s_.get('last_note')))) if v}}
+        **{k: v for k, v in (('after', nl_.get('after')), ('named', nl_.get('named')), ('stopped', nl_.get('stopped')), ('not_followed', bool(nl_.get('reach_failed'))), ('tagged_early', sorted({p_ for s_ in nls for p_ in s_.get('tagged_early') or []})), ('maybe', sorted(x['page'] for x in _nlu if x.get('maybe'))),
+                             ('goes_on', sorted({p_ for s_ in nls for p_ in s_.get('goes_on') or []})), ('last_note', sorted(s_['last_note']['also_page'] for s_ in nls if s_.get('last_note')))) if v}}
+if _nl:
+    _nlb = [_notes_built(_NL, [_NL], [_nl], False)] if _NLP else []
+    if _NLC: _nlb.append(_notes_built(_NLE, _NLC, _nl['chapters'], True))
+    out['structure_rules']['notes_built'] = {**_nlb[0], **({'at_chapters': _nlb[1]} if _nlb[1:] else {})}
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item
 _have = {(x['page'], x['zone']) for x in _pn}

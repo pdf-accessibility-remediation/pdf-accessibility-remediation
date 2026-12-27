@@ -99,6 +99,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_chapter_notes.py` (#227, endnotes at the ends of chapters): where a section begins and ends, what stays exactly as it was (a
   "Notes" line in mid-chapter, a table inside, a count that doesn't begin at 1), the last note with a misread number or other text after
   it, a count that goes on, one number missing from the text, and what review.md and the row for a person say.
+- `test_notes_reach.py` (#227, [notes past the range](work-order.md#notes-past-the-range)): each thing that ends the count, a glossary, an appendix, abbreviations,
+  a chronology, exercises, a contents or a bibliography right after the last note (its title tagged, untagged or missing, also under a "Notes" running head), a bibliography on the same page
+  or inside the range, an index start given too early, an added part that can't be moved, and chapters' notes outside the range.
 - `test_notelines.py` (#227, endnotes built from their printed lines): lettered notes, the last note past the end of the range, a later
   line with a note's own number beside a date that only looks like one, misread numbers, the introduction, headings such as "Notes and
   References", how far the last note may run on, each refusal; then `apply.py`, `verify.py` and `report.py` on made-up PDFs: tables,

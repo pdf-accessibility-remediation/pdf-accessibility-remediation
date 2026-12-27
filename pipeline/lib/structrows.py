@@ -33,7 +33,9 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  'tagged_early' (pages printed after the first note, with text tagged before it)}. For the notes at the chapters' ends also
                  'on' (every page they stand on), 'chapters' (how many), 'maybe' (pages with a mark after a last note that may be a misread
                  number), 'goes_on' (pages where a count goes on past what was read), 'last_note' (pages where a last note took in text
-                 that had a tag of its own)
+                 that had a tag of its own). 'named' (the AI's range, when the notes were followed past it or ended before it),
+                 'stopped' (where they were taken to end, and why), 'at_chapters' (the notes at chapters' ends outside the AI's range,
+                 in the same form), 'not_followed' (the pages past the AI's range could not be read)
     starred      a page with a line that opens with *, ** or *** in its lower part, a gap above it and words after it, held by no Note:
                  a row when 5 pages have one
     footnotes    a page with such a line that is a footnote for sure (_footnote()), a gap above it or not: a row on any number of pages
@@ -646,15 +648,20 @@ def notes_on(built):
     return list(range(min(ps), max(ps) + 1))
 
 
+def notes_built(found):
+    """verify.py's 'notes_built' in its parts: the pages the AI named, and the chapters' ends outside them ('at_chapters')."""
+    x = (found or {}).get('notes_built') or {}
+    return [y for y in (x, x.get('at_chapters')) if y and y.get('notes')]
+
+
 def notes_said(found, deferrals):
     """The numbers (from 0) of the AI deferrals about how the endnotes are tagged, on pages whose notes apply.py has since built
     from their printed lines (verify.py's 'notes_built', #227). The deferral still counts: it can ask for more than the tags."""
-    x = (found or {}).get('notes_built') or {}
-    if not x.get('notes'): return []
-    on = set(notes_on(x))
-    def how(d): return str(d.get('what') or '') + (f' {d.get("why") or ""}' if x.get('chapters') else '')      # their pages are known one by one
-    return [i for i, d in enumerate(deferrals or []) if isinstance(d, dict) and d.get('topic') != 'OCR and Text'
-            and NOTES_SAID.search(str(d.get('what') or '')) and NOTES_HOW.search(how(d)) and _cited(d) & on]
+    def about(d, x):
+        what = str(d.get('what') or '')
+        return bool(NOTES_SAID.search(what) and NOTES_HOW.search(what + (f' {d.get("why") or ""}' if x.get('chapters') else ''))      # their pages are known one by one
+                    and _cited(d) & set(notes_on(x)))
+    return [i for i, d in enumerate(deferrals or []) if isinstance(d, dict) and d.get('topic') != 'OCR and Text' and any(about(d, x) for x in notes_built(found))]
 
 
 FIGURE = re.compile(r'\b(?:figures?|pictures?|images?|illustrations?|photo(?:graph)?s?|maps?|plates?|alt text)\b', re.I)
@@ -762,7 +769,7 @@ def page_notes(found, deferrals, labels=None, log=None):
                    + (f' Its check could not confirm every entry on {_pdfs(odd)}.' if odd else '')
                    + (' This answers the item, so it is listed here and not counted.' if i in full else '') + (f' {said[i]}' if i in said else ''))
     for i in notes_said(found, deferrals):
-        x = found['notes_built']; on, k = notes_on(x), x.get('chapters')
+        x = next((x for x in notes_built(found) if _cited(deferrals[i]) & set(notes_on(x))), None); on, k = notes_on(x), x.get('chapters')
         if k:                                        # the chapters between them are not named: only this item's own pages are
             ps = sorted(_cited(deferrals[i]) & set(on))
             now = (f"The pipeline has since tagged {x['notes']} {'note' if x['notes'] == 1 else 'notes'} at the {'end of 1 chapter' if k == 1 else f'ends of {k} chapters'}, "
@@ -917,40 +924,43 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
             on = first_pages(sorted({x['page'] for x in apart}), cite)
             why += f'. It was left there on {on} ({"; ".join(dict.fromkeys(x["why"] for x in apart))}): join it to its paragraph in the PDF'
         out.append({'what': PREFIXES[5] + f'{len(moved) + len(apart)} on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'drop_caps', 'why': why})
-    nb = found.get('notes_built') or {}
-    ps, whys = set(), []
-    if nb and not nb['headed']:
-        ps.add(notes_on(nb)[0]); whys.append('no "Notes" heading was found where they begin, so check on the page that these are the book\'s notes')
-    if nb.get('left'):
-        k = len(nb['left']); ps |= set(nb['left'])
-        whys.append(f'{k} {"note was" if k == 1 else "notes were"} left as ordinary text on {first_pages(nb["left"], cite)}, because where '
-                    f'{"it begins or ends" if k == 1 else "they begin or end"} could not be read clearly. Tag {"it as a note" if k == 1 else "each one as a note"}')
-    if nb.get('problems'):
-        k = nb['problems']; ps |= set(nb['problem_pages'])
-        whys.append(f'the check of the finished PDF could not confirm {k} {"place" if k == 1 else "places"}'
-                    + (f' on {first_pages(nb["problem_pages"], cite)}' if nb['problem_pages'] else '') + '. Compare the notes there with the page')
-    if nb.get('maybe'):
-        ps |= set(nb['maybe'])
-        whys.append(f'after the last note of a chapter, text on {first_pages(nb["maybe"], cite)} may be another note whose number was misread, and it was left as '
-                    'ordinary text. If it is one, tag it as a note')
-    if nb.get('goes_on'):
-        ps |= set(nb['goes_on'])
-        whys.append(f'the count of notes goes on after the end of a chapter\'s notes on {first_pages(nb["goes_on"], cite)}, and those notes were not tagged. '
-                    'Tag each one as a note')
-    if nb.get('last_note'):
-        ps |= set(nb['last_note'])
-        whys.append(f'the last note of a chapter took in text on {first_pages(nb["last_note"], cite)} that had a tag of its own. Check on the page that it belongs to the note')
-    if nb.get('tagged_early'):
-        ps |= set(nb['tagged_early'])
-        whys.append(f'text on {first_pages(nb["tagged_early"], cite)} comes before the first note in the tag order, although it is printed after it, '
-                    f'and any notes on {"that page" if len(nb["tagged_early"]) == 1 else "those pages"} were not tagged')
-    aft = nb.get('after')
-    if aft and not set(range(aft['pages'][0], aft['pages'][1] + 1)) <= set(found.get('notes') or []):      # else "Structure to check" counts them
-        ps |= set(range(aft['pages'][0], aft['pages'][1] + 1)); k = aft['notes']
-        whys.append(f'{"at least " if aft.get("more") else ""}{k} more numbered {"note follows" if k == 1 else "notes follow"} on {cite_range(*aft["pages"])}, '
-                    f'after the pages the AI named, and {"is" if k == 1 else "are"} not tagged as {"a note" if k == 1 else "notes"}')
-    if whys:
-        out.append({'what': PREFIXES[6] + f'{nb["notes"]} on {spans(notes_on(nb), cite, cite_range)}', 'pages': sorted(ps), 'structure_rule': 'notes_built', 'why': '; '.join(whys)})
+    for nb in notes_built(found):
+        ps, whys = set(), []
+        if not nb['headed']:
+            ps.add(notes_on(nb)[0]); whys.append('no "Notes" heading was found where they begin, so check on the page that these are the book\'s notes')
+        if nb.get('left'):
+            k = len(nb['left']); ps |= set(nb['left'])
+            whys.append(f'{k} {"note was" if k == 1 else "notes were"} left as ordinary text on {first_pages(nb["left"], cite)}, because where '
+                        f'{"it begins or ends" if k == 1 else "they begin or end"} could not be read clearly. Tag {"it as a note" if k == 1 else "each one as a note"}')
+        if nb.get('problems'):
+            k = nb['problems']; ps |= set(nb['problem_pages'])
+            whys.append(f'the check of the finished PDF could not confirm {k} {"place" if k == 1 else "places"}'
+                        + (f' on {first_pages(nb["problem_pages"], cite)}' if nb['problem_pages'] else '') + '. Compare the notes there with the page')
+        if nb.get('maybe'):
+            ps |= set(nb['maybe'])
+            whys.append(f'after the last note of a chapter, text on {first_pages(nb["maybe"], cite)} may be another note whose number was misread, and it was left as '
+                        'ordinary text. If it is one, tag it as a note')
+        if nb.get('goes_on'):
+            ps |= set(nb['goes_on'])
+            whys.append(f'the count of notes goes on after the end of a chapter\'s notes on {first_pages(nb["goes_on"], cite)}, and those notes were not tagged. '
+                        'Tag each one as a note')
+        if nb.get('last_note'):
+            ps |= set(nb['last_note'])
+            whys.append(f'the last note of a chapter took in text on {first_pages(nb["last_note"], cite)} that had a tag of its own. Check on the page that it belongs to the note')
+        if nb.get('tagged_early'):
+            ps |= set(nb['tagged_early'])
+            whys.append(f'text on {first_pages(nb["tagged_early"], cite)} comes before the first note in the tag order, although it is printed after it, '
+                        f'and any notes on {"that page" if len(nb["tagged_early"]) == 1 else "those pages"} were not tagged')
+        if nb.get('not_followed'):
+            ps.add(nb['pages'][1])
+            whys.append(f'the pages after {cite(nb["pages"][1])} could not be checked for more notes. If the notes go on there, tag each one as a note')
+        aft = nb.get('after')
+        if aft and not set(range(aft['pages'][0], aft['pages'][1] + 1)) <= set(found.get('notes') or []):      # else "Structure to check" counts them
+            ps |= set(range(aft['pages'][0], aft['pages'][1] + 1)); k = aft['notes']
+            whys.append(f'{"at least " if aft.get("more") else ""}{k} more numbered {"note follows" if k == 1 else "notes follow"} on {cite_range(*aft["pages"])}, '
+                        f'after {"the last note tagged" if nb.get("named") else "the pages the AI named"}, and {"is" if k == 1 else "are"} not tagged as {"a note" if k == 1 else "notes"}')
+        if whys:
+            out.append({'what': PREFIXES[6] + f'{nb["notes"]} on {spans(notes_on(nb), cite, cite_range)}', 'pages': sorted(ps), 'structure_rule': 'notes_built', 'why': '; '.join(whys)})
     stars = set(found.get('starred') or []) - set(apart_from)
     stars = sorted((stars if len(stars) >= STAR_PAGES else set()) | set(found.get('footnotes') or []) - set(apart_from))      # a sure one is listed on any number of pages
     if stars:

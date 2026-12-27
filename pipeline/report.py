@@ -2039,20 +2039,28 @@ if _en.get('pages') and not _en.get('off'):
                  + (' (it runs on past the last page the AI named)' if x.get('runs_on') else '') + f': "{X(x["starts"])}"', pages=[x['page']]) for x in by_page(_enu)]
         L += [line(f'- {pg(p_)}: text on this page comes before the first note in the tag order, although it is printed after it. Any notes on the page were not tagged',
                    pages=[p_]) for p_ in _en.get('tagged_early') or []]
+        if _en.get('read_on'):                    # past the AI's range: the pages a person has not seen named anywhere
+            _ero = _en['read_on']
+            L.append(line(f'- {pgr(*_ero["pages"])}: {_ero["notes"]} of these notes begin after {pg(_en["named"][1])}, the last page the AI named. The numbers went on there, so they '
+                          'were tagged too. Check on these pages that they are the book\'s notes', pages=[_ero['pages'][0]]))
+        elif _en.get('named') and _en.get('stopped'):
+            L.append(xl(lambda X: f'- {pg(_en["stopped"]["page"])}: the notes were taken to end here, before the last page the AI named, because {notelines.REACH_SAID[_en["stopped"]["why"]]}: '
+                        f'"{X(_en["stopped"]["text"])}"', pages=[_en['stopped']['page']]))
         if _ena: L.append(line(f'- {pgr(*_ena["pages"])}: {"at least " if _ena.get("more") else ""}{_ena["notes"]} more numbered {"note follows" if _ena["notes"] == 1 else "notes follow"} '
-                               f'after the pages the AI named, not tagged as {"a note" if _ena["notes"] == 1 else "notes"}', pages=[_ena['pages'][0]]))
+                               f'after {"the last note tagged here" if _en.get("named") else "the pages the AI named"}, not tagged as {"a note" if _ena["notes"] == 1 else "notes"}', pages=[_ena['pages'][0]]))
         L += [line(f'- {pg(x["page"])}: the check of the finished PDF found a place to compare with the page: {x["why"]}', pages=[x['page']] if x.get('page') else []) for x in by_page(_enp)]
     L.append('')
-_enc = [x for x in _en.get('sections') or [] if x['notes'] or x.get('read')]      # the notes at the chapters' ends; a "Notes" line with no notes read under it is only in the record
-if _enc:
+_enc = _en if _en.get('chapters') else _en.get('chapter_notes') or {}      # alone, or beside the pages the AI named
+_ens = [x for x in _enc.get('sections') or [] if x['notes'] or x.get('read')]      # the notes at the chapters' ends; a "Notes" line with no notes read under it is only in the record
+if _ens:
     _enr = {x['pages'][0]: x['problems'] for x in (ver.get('note_lines') or {}).get('chapters') or []}
-    n += 1; L += [f'### {n}. Endnotes at the ends of chapters read from their printed lines ({_en["notes"]} built)', '',
-                  *(['Under each "Notes" heading at the end of a chapter, each printed note was read from its lines and given one note tag. The text and '
+    n += 1; L += [f'### {n}. Endnotes at the ends of chapters read from their printed lines ({_enc["notes"]} built)', '',
+                  *([('Outside the pages the AI named as the book\'s notes: under' if _en.get('chapter_notes') else 'Under') + ' each "Notes" heading at the end of a chapter, each printed note was read from its lines and given one note tag. The text and '
                      'the page look the same. The number in the book\'s text is not linked to its note. This list is not counted: what is left for a '
-                     f'person is counted once, under "{G0.LEFT_NAME}".'] if _en['notes'] else
+                     f'person is counted once, under "{G0.LEFT_NAME}".'] if _enc['notes'] else
                     ['Under a "Notes" heading at the end of a chapter, the printed notes were read from their lines, but no note tags were made. Nothing there was changed. '
                      'This list is not counted.']), '']
-    for x in _enc:
+    for x in _ens:
         if not x['notes']:
             L.append(line(f'- {pgr(*x["pages"])}: left as they were, because {notelines.SAID.get(x["refused"]["why"], "they could not be read clearly")}', pages=[x['pages'][0]])); continue
         L.append(line(f'- {pgr(*x["pages"])}: {x["notes"]} {"note" if x["notes"] == 1 else "notes"} built', pages=[x['pages'][0]]))

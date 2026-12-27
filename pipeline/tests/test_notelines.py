@@ -180,6 +180,7 @@ def case(tmp_path, blocks, wo=SEC, groups=None, mod=None, n=8, env=None, role='i
     run('apply.py', src, w, out, *args, env=env); run('verify.py', src, out, *args)
     log, ver = json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
     assert ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == [] and not ver['index'].get('dangling') and not log['failed']
+    assert 'reach_failed' not in (log.get('note_lines') or {})      # an error past the named pages is caught in apply.py, so it would go unseen here
     pdf = pikepdf.open(out)
     if not form: check_tree(pdf)                     # it reads the page's own content and index entry
     return pdf, log.get('note_lines'), ver
@@ -240,16 +241,18 @@ def test_a_note_of_several_paragraphs_holds_a_p_for_each_and_the_subheading_stay
     assert [s['starts'] for s in nl['subheadings']] == ['Chapter 2'] and ver['note_lines']['problems'] == []
 
 
+NAMED = {'APPLY_NOTES_REACH': 'off'}
+
 def test_the_last_note_is_taken_whole_from_the_page_after(tmp_path):
     """189r C1: in the result, not only in the reading; the notes after it are reported, not built."""
     one = {'S': 'P', 'lines': twos(1, 7) + [(X, '8. See the long passage about the river that goes on and')], 'page': 2}
     rest = [{'S': 'P', 'lines': [(D, 'ends here on the next page of the book.')], 'page': 3}, {'S': 'P', 'lines': twos(9, 15), 'page': 3}]
-    pdf, nl, ver = case(tmp_path, [{'S': 'H1', 'text': 'Notes', 'page': 2}, one] + rest)
+    pdf, nl, ver = case(tmp_path, [{'S': 'H1', 'text': 'Notes', 'page': 2}, one] + rest, env=NAMED)
     assert said(pdf, tags(pdf)[-1]) == ['8. See the long passage about the river that goes on and', 'ends here on the next page of the book.']
     assert nl['notes'] == 8 and nl['after'] == {'notes': 7, 'pages': [3, 3]} and nl['unsure'] == [] and ver['note_lines']['problems'] == []
     # its last line shares a paragraph with the notes after it: left as it was
     (tmp_path / 'b').mkdir(); pdf, nl, ver = case(tmp_path / 'b', [{'S': 'H1', 'text': 'Notes', 'page': 2}, {**one, 'lines': twos(1, 14) + [(X, '15. See the long passage about the river that goes on and')]},
-                                                                  {'S': 'P', 'lines': [(D, 'ends here on the next page of the book.')] + twos(16, 20), 'page': 3}])
+                                                                  {'S': 'P', 'lines': [(D, 'ends here on the next page of the book.')] + twos(16, 20), 'page': 3}], env=NAMED)
     assert nl['notes'] == 14 and [(u['page'], u.get('runs_on')) for u in nl['unsure']] == [(2, True)] and ver['note_lines']['problems'] == []
     assert ver['structure_rules']['notes_built']['left'] == [2]
 
@@ -459,7 +462,7 @@ def test_a_note_in_two_languages_is_left_for_a_person(tmp_path, by):
 def test_the_last_note_is_left_when_the_page_after_the_range_is_in_another_language(tmp_path):
     blocks = [{**H1, 'in': 'a'}, {**LAST[0], 'in': 'a'}, {**LAST[1], 'in': 'b'}, {**LAST[2], 'in': 'b'}]
     k = dict(groups={'a': {'S': 'Art'}, 'b': {'S': 'Art'}}, mod=says(((1,), 'en'), ((2,), 'ja')))
-    pdf, nl, ver = case(tmp_path, [{'S': 'P', 'text': 'Body', 'page': 1}] + blocks, **k)
+    pdf, nl, ver = case(tmp_path, [{'S': 'P', 'text': 'Body', 'page': 1}] + blocks, env=NAMED, **k)
     assert nl['notes'] == 15 and [(u['page'], u.get('runs_on')) for u in nl['unsure']] == [(2, True)] and ver['note_lines']['problems'] == []
     assert [said(pdf, e) for e in els(els(doc(pdf))[2])] == [plain(LAST[1]['lines']), plain(LAST[2]['lines'])]
 

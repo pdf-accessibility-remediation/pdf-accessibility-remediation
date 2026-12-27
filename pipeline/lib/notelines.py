@@ -3,7 +3,7 @@ notes as lists whose items cut across the printed notes, or as paragraphs. This 
 lines are one note, told by the run of the numbers (each note one more than the last, or 1 again under a new subheading)
 and by where the numbers stand on the page. apply.py writes the tags, verify.py reads the result again with the same rules.
 Nothing here changes or repairs text: a number OCR misread ("I." for 1, "2 1" for 21) is only recognised as the one expected."""
-import collections, re, statistics
+import collections, difflib, math, re, statistics
 from lib import backmatter
 
 STRICT = re.compile(r'^[\[(]?\s?(\d(?:\s?\d){0,2})\s?([.,)\]:-]?)(?=\s|$|[^\d\s.,:)\]–—-]|(?<=\.)1\s[a-z])')
@@ -34,6 +34,10 @@ INTRO_MAX = 12                                   # lines of introduction between
 X_TOL = 7.0                                      # a note's number stands this close to the page's other note numbers (right-aligned ones shift)
 TAIL_PAGES = 12                                  # pages read past the last notes page: where its last note ends, and whether more notes follow
 NOT_READ = {'Figure', 'Formula', 'Table', 'TOC', 'TOCI', 'Caption', 'Form'}      # tags whose text is never a note's: neither side reads it
+READING = re.compile(r'^(?:(?:list\s+of\s+)?(?:works|sources|books)\s+(?:cited|consulted)|(?:selected|suggested|further|additional)\s+(?:readings?|sources|works))\W*$', re.I)      # a list of books by another name than backmatter.py's
+NOTE_PAGES = 2                                   # the pages a note past the named ones may run on
+CITES = re.compile(r'\b(?:ibid|idem|op\.\s?cit|loc\.\s?cit|see|cf|quoted|cited|pp?\.|ff?\.|fol|n\.\s?\d)', re.I)      # what a note says of its source, beside backmatter.bib_signal()
+LIST_MIN, LIST_LOOK = 5, 8                       # numbered pieces in a row that show another kind of list, and how many are looked at
 TAIL_NEXT = 2                                   # the next number closes the last note only this many pages past the range, or sooner
 # the notes a chapter ends with, under a "Notes" heading of their own (chapter=True)
 CHAPTER_MIN = 1                                  # the heading and a count from 1 tell them apart, so one note is enough
@@ -55,6 +59,7 @@ SAID = {'table_inside': 'a table stands between the heading and the next one', '
         'no_lines': 'no printed line could be read on them', 'has_note_tags': 'they already have note tags',
         'no_numbered_notes': 'no numbered notes were found', 'few_notes': f'fewer than {NOTES_MIN} numbered notes were found',
         'numbers_not_read': 'too many of the note numbers could not be read', 'starts_inside_text': 'other text stands before the first note',
+        'runs_into_range': 'they go on into the pages the AI named as the book\'s notes',
         'other_text_between': 'too much of the text between the notes does not belong to one', 'spoken_text': 'a tag there has spoken text or alt text',
         'list_spoken_text': 'a list there has spoken text or alt text', 'list_shape': 'a list there holds tags that must stay whole',
         'list_languages': 'a list there is in two languages', 'list_items': 'a list there could not be taken apart',
@@ -63,6 +68,12 @@ SAID = {'table_inside': 'a table stands between the heading and the next one', '
         'named_elsewhere': 'a bookmark, a link or another tag points at a tag there',
         'container_emptied': 'a part of the document would be left empty', 'containers_out_of_order': 'their tags do not follow the printed order',
         'stm_refusal': 'their text is drawn in a way that could not be moved safely'}
+
+# where reach() took the notes to end
+REACH_SAID = {'back_matter': 'a bibliography, an index or another part of the back matter begins there', 'heading': 'another heading stands there',
+              'text': 'text that belongs to no note stands there', 'restart': 'the numbers start again there, under no chapter title',
+              'layout': 'the numbers there stand or look different from those of the notes', 'unlike': 'the numbered list there does not read like the notes',
+              'entries': 'the numbered list there reads as a bibliography', 'apart': 'more than a page without a note follows'}
 
 def number(t):
     """(value, sure, has punctuation) of the number a line opens with, or None. sure: digits only."""
@@ -148,29 +159,31 @@ def _chain(lines, txt, xs, head, skip, near=None, chapter=False):
             starts.append((i, val, val - base - 1, base == 0)); n = val; fresh = False
     return starts, caps
 
-def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
+def read_notes(units, heads, text_of, last=None, chapter=False, repeats=(), ends_at=None):
     """units: each run's characters (dicts with pg, x0, x1, top, bottom, text); heads: the indexes of units inside a heading's
     own tag, which stays as it is. last: the last page of the notes; units after it are read only to see where the last note
-    ends and whether more notes follow. Returns {'groups': [{'kind', 'n', 'page', 'lines', 'paras': [[line, …], …]}],
+    ends and whether more notes follow. ends_at: (page, column, top) of a line on page `last` that ends the notes there; it and what
+    follows it are read as if past that page. Returns {'groups': [{'kind', 'n', 'page', 'lines', 'paras': [[line, …], …]}],
     'of': {(unit, char): (group, para)}, 'why': None or the reason the section is refused (SAID), 'notes', 'unread',
     'headed': a "Notes" heading stands where they begin, 'z': the last note's group when it runs on past `last`,
-    'after': the numbered notes that go on past `last`}. kind: 'note' one printed note; 'unsure' lines that hold a note whose
+    'after': the numbered notes that go on past `last`, 'not_read': the lines from a bibliography's or an index's heading past `last` on, 'ended_by': its text}. kind: 'note' one printed note; 'unsure' lines that hold a note whose
     number wasn't read (kept as paragraphs); 'head' a subheading; 'text' text before the first note or after the last;
     'running' a running head; 'beyond' what starts past `last`. chapter: the units are one chapter's own notes, from their
     "Notes" heading to what ends them (chapter_end); repeats: its units that repeat the heading on a later page. One note is then enough, and a mark after the last note that may be a misread number starts a group of its own ('unsure', 'maybe')."""
     lines = backmatter.read_lines(units, visual={c['pg'] for cs in units for c in cs if c.get('pg')})
     txt = [backmatter.norm(text_of(backmatter.line_chars(l, units))) for l in lines]
     if last is None: last = max((l['pg'] for l in lines), default=0)
-    def none(why): return {'groups': [], 'of': {}, 'why': why, 'notes': 0, 'unread': 0, 'headed': False, 'z': None, 'after': None}
+    def none(why): return {'groups': [], 'of': {}, 'why': why, 'notes': 0, 'unread': 0, 'headed': False, 'z': None, 'after': None, 'not_read': [], 'ended_by': None}
     if not any(l['pg'] <= last for l in lines): return none('no_lines')
     tagged = {i for i, l in enumerate(lines) if sum(1 for u, _ in l['chars'] if u in heads) * 2 > len(l['chars'])}
     over = {i for i, l in enumerate(lines) if any(u in repeats for u, _ in l['chars'])}
     tagged -= over; run = (_running(lines, txt) - tagged) | over
     stop = {i for i, t in enumerate(txt) if i not in run and backmatter.heading_kind(t)} if not chapter else set()   # "Bibliography", "Index": the notes end there
-    N = next((i for i in sorted(stop) if lines[i]['pg'] > last), len(lines))   # nothing past such a heading is read
-    lines, txt = lines[:N], txt[:N]
+    txt_, N = txt, next((i for i in sorted(stop) if lines[i]['pg'] > last), len(lines))   # nothing past such a heading is read
+    lines, txt, unread = lines[:N], txt[:N], lines[N:]; ends = txt_[N] if N < len(txt_) else None
     tagged, run, stop = ({i for i in s if i < N} for s in (tagged, run, stop))
-    past = [l['pg'] > last for l in lines]
+    at_cut = next((i for i, l in enumerate(lines) if ends_at and (l['pg'], l['col']) == tuple(ends_at[:2]) and abs(l['top'] - ends_at[2]) < 1.0), len(lines))
+    past = [l['pg'] > last or i >= at_cut for i, l in enumerate(lines)]
     xs = _xs(lines)
     first, _ = _chain(lines, txt, xs, tagged | stop, run)
     by = collections.defaultdict(list)
@@ -235,7 +248,7 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
             cur = None; prev = i; continue
         if i in at:
             v, gap, _ = at[i]
-            if past[i] and (cur is None or cur['page'] <= last): pass   # numbers not read past the range say nothing of the notes in it
+            if past[i] and (cur is None or not past[cur['paras'][0][0]]): pass   # numbers not read past the range say nothing of the notes in it
             elif gap and cur is not None: cur['kind'] = 'unsure' if cur['kind'] == 'note' else cur['kind']; cur['gap'] = gap
             elif gap: groups.append({'kind': 'gap', 'n': None, 'page': lines[i]['pg'], 'paras': [], 'gap': gap})
             m = LETTERED.match(txt[i]); before = cur['n'] if cur is not None else None
@@ -249,7 +262,7 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
         prev = i
     for g_ in groups:
         g_['lines'] = sum(len(p) for p in g_['paras'])
-        if g_['page'] > last: g_['was'], g_['kind'] = g_['kind'], 'beyond'
+        if g_['paras'] and past[g_['paras'][0][0]] or g_['page'] > last: g_['was'], g_['kind'] = g_['kind'], 'beyond'
     notes = [g_ for g_ in groups if g_['kind'] in ('note', 'unsure')]
     z = notes[-1]; zi = next(k for k, g_ in enumerate(groups) if g_ is z)
     nx = next((g_ for g_ in groups[zi + 1:] if g_['kind'] not in ('running', 'heading', 'head') and g_.get('was') not in ('running', 'heading', 'head')), None)
@@ -266,7 +279,7 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
             para = {i: k for k, p in enumerate(z['paras']) for i in p}
             if e_ - cut <= CARRIED_MAX and len({para[i] for i in ll[cut - 1:e_]}) == 1 and SENTENCE_END.search(txt[ll[e_ - 1]]):
                 cut = e_ if e_ < len(ll) else None
-        if cut and SENTENCE_END.search(txt[ll[cut - 1]]): _cut(groups, zi, z, ll[:cut], ll[cut:], lines, last)
+        if cut and SENTENCE_END.search(txt[ll[cut - 1]]): _cut(groups, zi, z, ll[:cut], ll[cut:], lines, past)
         elif cut: z['kind'] = 'unsure'
     for g_ in notes:
         if g_['lines'] > NOTE_LINES_MAX: g_['kind'] = 'unsure'; g_['long'] = True
@@ -293,7 +306,7 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
     for a, b in zip(groups, groups[1:]):
         if a['kind'] == 'note' and b['kind'] == 'note' and b['n'] == 1 and not b.get('letter') and not SENTENCE_END.search(txt[a['paras'][-1][-1]]): a['kind'] = 'unsure'
     ll = [i for p in z['paras'] for i in p]
-    if z['kind'] == 'unsure' and past[ll[-1]]: _cut(groups, zi, z, [i for i in ll if not past[i]], [i for i in ll if past[i]], lines, last)   # it stays as it was
+    if z['kind'] == 'unsure' and past[ll[-1]]: _cut(groups, zi, z, [i for i in ll if not past[i]], [i for i in ll if past[i]], lines, past)   # it stays as it was
     if chapter and z['kind'] == 'note':              # no next number shows that the last note is whole: a mark in it, or after it, where
         for g_ in groups[zi:]:                       #   the numbers stand may be the next one's, misread
             if g_['kind'] not in ('note', 'text'): continue
@@ -335,9 +348,134 @@ def read_notes(units, heads, text_of, last=None, chapter=False, repeats=()):
     while pgs and after.get(pgs[-1] + 1): pgs.append(pgs[-1] + 1)      # up to the first page where no note starts
     n_ = sum(after[p] for p in pgs)
     return {'groups': groups, 'of': of, 'why': why, 'notes': sure, 'unread': bad, 'lines': sum(1 for x in past if not x), 'loose': loose,
-            'line_text': txt, 'read': lines, 'usual': usual, 'counts': counts, 'least': least, 'chapter': chapter,
+            'line_text': txt, 'read': lines, 'not_read': unread, 'ended_by': ends, 'usual': usual, 'counts': counts, 'least': least, 'chapter': chapter,
             'headed': headed, 'z': next((k for k, g_ in enumerate(groups) if g_ is z), None) if any(past[i] for p in z['paras'] for i in p) else None,
             'after': {'notes': n_, 'pages': [pgs[0], pgs[-1]]} if n_ and (nx is not None or n_ >= NOTES_MIN) else None}
+
+def same_title(t, titles):
+    """Is t one of the book's chapter titles (letters only, lower case)? The notes repeat it, with or without its number, and an
+    OCR may read it a little differently each time."""
+    k = title_key(t)
+    return len(k) >= 4 and any(k == q or len(q) >= 8 and len(k) >= 8 and (q.endswith(k) or k.endswith(q) or difflib.SequenceMatcher(None, k, q).ratio() >= 0.88) for q in titles)
+
+def title_key(t): return re.sub(r'[\W\d_]', '', t).lower()
+
+def reach(r, last, titles=(), noted=()):
+    """How far the notes go, from a reading r (read_notes) of the pages the AI named and of those after them. titles: the
+    chapter titles of the contents page and of the book's headings, as title_key gives them; noted: the pages with a "Notes"
+    running head. The count is followed printed note by printed note: each number is one more than the last, or 1 again under a
+    chapter's name or on a page of `noted`. It ends for good at a bibliography's or an index's heading, on the named pages too
+    (unless a chapter's notes from 1 still follow there). Past them it also ends at any other heading, at a count that starts
+    again under no such heading, at an appendix's, a glossary's or a like title, where the numbers or the type no longer stand as the
+    notes' own do, and at a list that doesn't read like the notes: on the named pages such a line is no end, since many books begin each
+    chapter's notes with a title that no heading names. On a page of `noted` a new count or a heading that names no chapter goes on only when
+    what follows it looks and reads like the notes.
+    Returns {'ends': [{'page', 'cut': where what follows them begins, or None, 'notes': past `last`}, …], the furthest first,
+    then each chapter's end before it; 'stop': {'page', 'text', 'why'} or None}, or None when no note was read."""
+    G, txt, read = r['groups'], r['line_text'], r['read']
+    kind = lambda g: g.get('was') or ('text' if g['kind'] == 'beyond' else g['kind'])      # what the last note was cut from is text
+    first = next((k for k, g in enumerate(G) if kind(g) in ('note', 'unsure')), None)
+    if first is None: return None
+    marg = {}
+    for i, l in enumerate(read): marg.setdefault((l['pg'], l['col']), []).append(l['x'])
+    marg = {k: min((x for x in v if sum(1 for y in v if abs(x - y) <= 2.5) >= 2), default=min(v)) for k, v in marg.items()}
+    def l0(g): return read[g['paras'][0][0]]
+    def text(g): return ' '.join(txt[i] for i in g['paras'][0])
+    def off(l): return l['x'] - marg[l['pg'], l['col']]
+    def back(t):                                      # a mark an OCR reading put before the title ("^Bibliography") doesn't hide it
+        t = re.sub(r'^[\W_]+', '', t); return backmatter.heading_kind(t) or backmatter.end_matter(t) or READING.match(t)
+    def ends_(t, p): return back(t) or p > last and backmatter.list_title(re.sub(r'^[\W_]+', '', t))
+    def named(t): return bool(HEADING.match(t)) or notes_head(t) or same_title(t, titles)
+    def more_named(k):                               # a chapter's notes from 1 stand after G[k], still on the named pages
+        return any(kind(h) in ('head', 'heading') and h['paras'] and named(text(h)) and next((g['n'] for g in G[j + 1:] if kind(g) in ('note', 'unsure')), 0) == 1
+                   for j, h in enumerate(G) if j > k and h['page'] <= last)
+    def size(g): return statistics.median(read[i]['bottom'] - read[i]['top'] for p in g['paras'] for i in p)
+    own = [g for g in G if kind(g) == 'note' and g['page'] <= last]
+    offs, sizes = [off(l0(g)) for g in own], [size(g) for g in own]
+    def alike(gs):                                   # one page's notes stand and look as the notes of the named pages do
+        if not own: return True
+        o, z = statistics.median(off(l0(g)) for g in gs), statistics.median(size(g) for g in gs)
+        return any(abs(o - x) <= X_TOL for x in offs) and any(abs(z - x) <= 0.12 * x for x in sizes)
+    pages_ = collections.defaultdict(list)
+    for g in G:
+        if kind(g) in ('note', 'unsure') and g['page'] > last: pages_[g['page']].append(g)
+    odd = {p for p, gs in pages_.items() if p not in noted and not alike(gs)}
+    def words(g): return re.sub(r'^\W*\d[\d\s]*[.,)\]:]?\s*', '', text(g))
+    def cites(g): return bool(CITES.search(words(g)) or backmatter.bib_signal(words(g)))
+    def entry(g): return bool(backmatter.ENTRY_AUTHOR.match(words(g)))
+    def share(f, gs): return sum(map(f, gs)) / max(len(gs), 1)
+    cite_, entry_ = share(cites, own), share(entry, own)
+    def ahead(k):                                    # the numbered pieces from G[k] on, to the next title or new count
+        out, m = [], None
+        for g in G[k:]:
+            if kind(g) in ('running', 'gap') or not g['paras']: continue
+            if kind(g) not in ('note', 'unsure') or m is not None and g['n'] is not None and g['n'] < m or len(out) == LIST_LOOK: break
+            out.append(g); m = g['n'] if g['n'] is not None else m
+        return out
+    def other(k):                                    # the list from G[k] on is of another kind than the notes
+        gs = ahead(k)
+        if len(gs) < LIST_MIN or len(own) < NOTES_MIN: return None
+        if cite_ >= 0.8 and not any(map(cites, gs)): return 'unlike'
+        return 'entries' if entry_ <= 0.2 and entry(gs[0]) and share(entry, gs) >= 0.8 else None
+    def like(k): gs = ahead(k); return len(own) >= NOTES_MIN and cite_ >= 0.3 and alike(gs) and share(cites, gs) >= 0.5 * cite_
+    n, under, end, stop, marks, doubt = None, None, first, None, [], False
+    for k in range(first, len(G)):
+        g, q = G[k], kind(G[k])
+        if q in ('running', 'gap') or not g['paras']: continue
+        t, p = text(g), g['page']
+        if q in ('head', 'heading'):
+            if ends_(t, p) and not (p <= last and more_named(k)): stop = k, 'back_matter'; break
+            if p > last and not named(t):
+                if p not in noted: stop = k, 'heading'; break
+                doubt = True
+            if under is None: under = k
+            continue
+        if q == 'text':
+            if ends_(t, p) and not (p <= last and more_named(k)): stop = k, 'back_matter'; break
+            if p <= last or under is not None and sum(len(x) for x in g['paras']) <= INTRO_MAX: continue      # what a chapter's notes open with
+            stop = k, 'text'; break
+        again = n is not None and g['n'] is not None and g['n'] <= n and not g.get('letter') and g['n'] != n + 1
+        if p > last and doubt and not like(k): stop = under, 'heading'; break
+        if p > last and again and under is None and not (p in noted and like(k)): stop = k, 'restart'; break
+        if p > last and read[g['paras'][-1][-1]]['pg'] - p > NOTE_PAGES: stop = k, 'text'; break      # no note runs on for pages: a list that opens with a number does
+        if p in odd: stop = k, 'layout'; break
+        if p > max(last, read[G[end]['paras'][-1][-1]]['pg']) + TAIL_NEXT: stop = k, 'apart'; break
+        if again and under is not None and p > last: marks.append((under, end))      # a chapter's end past the named pages
+        last_ = G[end]['paras'][-1]                  # an untagged title the note before took in: a line of its own, set as no note's line is
+        if n is not None and not again and p > last and len(last_) + sum(map(len, G[end]['paras'][:-1])) > 1 and _title_line(read, txt, last_, marg): stop = (end, last_[-1]), 'heading'; break
+        if p > last and (why := other(k)): stop = k if under is None else under, why; break
+        n, end, under, doubt = g['n'] if g['n'] is not None else n, k, None, False
+    if stop is None and r['not_read']: stop = 'end', 'back_matter'
+    inner = _rest_line(read, txt, G[end], ends_) if G[end]['page'] > last else None      # no number shows where the last note ends: what it took in after a gap
+    if inner and not (stop and isinstance(stop[0], tuple) and stop[0][1] <= inner[0]): under, stop = None, ((end, inner[0]), inner[1])
+    def line(k): return r['not_read'][0] if k == 'end' else l0(G[k]) if isinstance(k, int) else read[k[1]]
+    def at(k): return tuple(line(k)[x] for x in ('pg', 'col', 'top'))
+    def count(k): return sum(1 for g in G[first:k + 1] if kind(g) in ('note', 'unsure') and g['page'] > last)
+    begins = under if stop is None or under is not None else stop[0]      # a heading with nothing of the notes under it ends them too
+    def one(k, b):
+        ii = [i for q in G[k]['paras'] for i in q]; ii = ii[:ii.index(b[1])] if isinstance(b, tuple) and b[0] == k else ii      # the lines it keeps
+        p = min(read[ii[-1]]['pg'], last if G[k]['page'] <= last else math.inf); b = at(b) if b is not None else None      # the page the last of them stands on
+        return {'page': p, 'cut': b if b and b[0] == p else None, 'notes': count(k)}
+    ends = [one(end, begins)] + [one(e, u) for u, e in reversed(marks)]
+    return {'ends': ends, 'stop': {'page': at(stop[0])[0], 'why': stop[1], 'text': (r['ended_by'] if stop[0] == 'end' else text(G[stop[0]]) if isinstance(stop[0], int) else txt[stop[0][1]])[:60]} if stop else None}
+
+def _rest_line(read, txt, g, ends_):
+    """(line, why) from which on the last note g holds what follows the notes, or None: a line that stands apart from a line that ends a
+    sentence, or opens the next page after one (read_notes() then tells what of that page is the note's). A note's own paragraphs are set
+    without such a gap."""
+    ii = [i for p in g['paras'] for i in p]
+    for a, b in zip(ii, ii[1:]):
+        A, B = read[a], read[b]
+        if CLOSED.search(txt[a]) and (A['pg'] != B['pg'] or B['top'] - A['top'] >= 1.8 * (A['bottom'] - A['top'])): return b, 'back_matter' if ends_(txt[b], B['pg']) else 'text'
+    return None
+
+def _title_line(read, txt, ii, marg):
+    """Is the last of the note's lines ii a title with no heading tag? It is short, ends no sentence, opens with a capital after a
+    line that ends one, and stands apart."""
+    if len(ii) < 2: return False
+    a, b = ii[-2], ii[-1]; t = txt[b]; A, B = read[a], read[b]
+    return len(t) <= 60 and t[:1].isupper() and not re.search(r'[.!?,;:)\]\d"”’]\s*$', t) and bool(CLOSED.search(txt[a])) and \
+        (B['pg'] != A['pg'] or B['top'] - A['top'] >= 1.35 * (A['bottom'] - A['top'])) and len(t.split()) <= 8
 
 def spare(n, chapter=False):
     """How many of n notes may be left as they were before the section is refused: in a chapter's own five or more, one; in
@@ -487,12 +625,12 @@ def _follows(a, b):
     """Note b is the one after note a: the next number, or a letter added to a's own."""
     return b['n'] == a['n'] + 1 or b['n'] == a['n'] and bool(b.get('letter'))
 
-def _cut(groups, zi, z, keep, rest, lines, last):
+def _cut(groups, zi, z, keep, rest, lines, past):
     """The last note keeps the lines `keep`; what follows becomes text of its own, the part past the last page apart."""
     ks = set(keep)
     z['paras'] = [p for p in ([i for i in p if i in ks] for p in z['paras']) if p]; z['lines'] = len(keep)
     new = [{'kind': kind, 'n': None, 'page': lines[ii[0]]['pg'], 'paras': [ii], 'lines': len(ii)} for kind, ii in
-           (('text', [i for i in rest if lines[i]['pg'] <= last]), ('beyond', [i for i in rest if lines[i]['pg'] > last])) if ii]
+           (('text', [i for i in rest if not past[i]]), ('beyond', [i for i in rest if past[i]])) if ii]
     groups[zi + 1:zi + 1] = new
 
 def _numbers_inside(texts, n, follows):
