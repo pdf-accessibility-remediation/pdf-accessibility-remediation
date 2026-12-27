@@ -52,7 +52,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           files=$(python tools/shard_tests.py "$PART")
-          bash tools/repotests.sh --full -n 4 --dist loadfile -q $files
+          bash tools/repotests.sh --full -n 4 --dist loadfile -q -rs $files    # -rs: names each skipped test
 
       - name: Say how to run this part again
         if: failure() && steps.tests.outcome == 'failure'
