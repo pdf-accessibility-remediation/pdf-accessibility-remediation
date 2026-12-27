@@ -1,19 +1,17 @@
 """#227: a link that only says "link object" gets a name: the printed words beside it go into the link, else its description or the alt text of its picture
 is its name, and a link whose target can't be read stays as it is and is listed. Made-up books (tests/hyphenpdf.py) with link areas added."""
-import json, os
-
 import pdfplumber
 import pikepdf
 import pytest
 
 import hyphenpdf, scanpages
+from lib import headlist
 from test_heading_spoken import lang_rows
 from test_hyphens import apply_verify, run
 from test_tablereview import offer_of
 
 N = pikepdf.Name
 OBJ = 'link object'
-A = ('H1', 'Opening words')                          # a first paragraph, so that the page never holds links alone
 
 
 def page(n): return lambda pdf: {'A': pikepdf.Dictionary(S=N.GoTo, D=pikepdf.Array([pdf.pages[n - 1].obj, N.Fit]))}
@@ -138,7 +136,8 @@ def test_a_word_joined_across_a_line_end_inside_the_link_is_still_joined(tmp_pat
 def test_a_heading_that_is_a_link_keeps_its_bookmark_and_its_place(tmp_path):
     pieces = [{'text': 'Chapter One', 'parent': 'H'}, 'NL', {'text': 'Plain words', 'parent': 'Q'}]
     got, _, log, out = book(tmp_path, pieces, [{'over': [0]}], {'H': {'S': 'H1'}, **Q})
-    assert got[0] == ['H1', ['Link', 0, 'area']] and [h['text'] for h in log['heading_list']['rows']] == ['Chapter One'] if 'heading_list' in log else True
+    assert got[0] == ['H1', ['Link', 0, 'area']]
+    assert [(h['text'], h['level'], h['page']) for h in log[headlist.KEY]] == [('Chapter One', 1, 1)]
     with pikepdf.open(out) as pdf, pdf.open_outline() as o: assert [x.title for x in o.root] == ['Chapter One']
 
 

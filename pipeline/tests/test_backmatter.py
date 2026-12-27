@@ -1120,6 +1120,15 @@ def test_a_single_work_over_the_limit_is_too_long(tmp_path):
     block = [(0, 'Zhang, Lee')] + _wrapped('1990 The Houses of the Coast. Honolulu: University Press. ' + 'It fills a little; it still will fit its title till all of it fits. ' * 18, 9, 36, 118)
     assert len(block) <= 13 and _long_ad(tmp_path, block)[:2] == (16, [('too_long', True)])
 
+def test_two_lists_are_each_measured_on_their_own_text(tmp_path):
+    """dwellings' index is rebuilt after its bibliography: the check mode compared each long author with the text of the last section."""
+    def part(names, page): return [{'S': 'P', 'lines': [l for n in names[k:k + 4] for l in ((0, f'{n}, Lee'), (9, f'1950 Tales of Village {n}. Honolulu: Coast'), (36, 'Press, second edition.'),
+                                    (9, f'1961 Songs of Village {n}. Honolulu: Coast'), (36, 'Press, third edition.'))], 'page': page} for k in range(0, len(names), 4)]
+    a, b = [[f'{w}{chr(65 + n)}' for n in range(12)] for w in ('Author', 'Writer')]
+    parts = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, *part(a[:8], 4), *part(a[8:], 5), {'S': 'H1', 'text': 'Works Cited', 'page': 6}, *part(b[:8], 6), *part(b[8:], 7)]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 7, parts))
+    assert ver['backmatter']['problems'] == 0 and [r['entries'] for r in log['backmatter']['rebuilt']] == [12, 12] and log['backmatter']['bib_entries'] == 24
+
 def test_how_long_an_authors_longest_work_is():
     L = BM.longest_work
     assert L(['Zhang, Lee', *WORKS]) == max(len(f'Zhang, Lee {WORKS[0]}'), *map(len, WORKS)) and L(WORKS[:2]) == max(map(len, WORKS[:2]))

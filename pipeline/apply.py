@@ -9918,8 +9918,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         why_f = stm_refusal([units[u]['kid'] for u in range(len(units)) if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
         if why_f: fail('stm_refusal', form=why_f, entries=n_ent); continue   # review 10 F2: a moved form run whose index entry
                                                      #   can't be set (a shared form, no /StructParents), checked before any write
-        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
-    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
+        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly, gchars))
+    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly, gchars in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
         for u in _bm_printed(units, ents, grp):          # a rebuilt paragraph's runs in printed order (an OCR layer may write a
