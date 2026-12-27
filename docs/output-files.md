@@ -47,6 +47,9 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   out because a person corrected its words has its own line. When the AI's
   contents entry was refused but the pipeline built those pages' contents from their printed lines, its line says so
 - lines for the words joined at a line-end hyphen and the words split inside a line
+- "Orphan Content Added to the Tag Tree": per page, how many untagged pieces of real text got a paragraph tag, and how the first begins. The text is
+  read after the text it follows on the page. Where the page didn't settle that, it is read last on its page and the line ends with "place not
+  clear" (or "place not clear for 1 of them"): listen to those pages first
 - "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
   why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
 - "Pages the Audit Marked for a Person" (#227), when the audit marked something: likely printed tables with no table tag,

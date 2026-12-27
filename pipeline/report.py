@@ -1880,8 +1880,10 @@ if uo.get('total'):
 ad = log.get('adopted') or []
 if ad:
     n += 1; L += [f'### {n}. Orphan content added to the tag tree ({sum(a["paragraphs"] for a in ad)} paragraphs)', '',
-                  'Real content that was marked but in no tag, now read in page order after the last tagged block on its page. Listen through these pages:', '']
-    L += [xl(lambda X: f'- {pg(a["page"])} ("{a["label"]}"): {a["runs"]} runs → {a["paragraphs"]} paragraphs, starting "{X(a["first"])}"') for a in by_page(ad)] + ['']
+                  'Real content that was marked but in no tag. It is now read after the text it follows on the page. Where that place was not clear, it is read last on its page. '
+                  'Listen to these pages:', '']
+    L += [xl(lambda X: f'- {pg(a["page"])} ("{a["label"]}"): {a["runs"]} runs → {a["paragraphs"]} paragraphs, starting "{X(a["first"])}"'
+             + ('' if not a.get('unclear') else '; place not clear' + ('' if a['unclear'] == a['paragraphs'] else f' for {a["unclear"]} of them'))) for a in by_page(ad)] + ['']
 if ofp.get('artifacted') or ofp.get('left') or ofp.get('rejected') or ofp.get('already'):
     art = ofp.get('artifacted') or []
     n += 1; L += [f'### {n}. Text outside the visible page area ({sum(a["chars"] for a in art)} characters marked as decoration)', '',

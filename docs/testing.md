@@ -54,6 +54,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 
   `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
   step turned off).
+- `test_adopt_orphans.py` (#227): text that no tag owns, on made-up pages: what is read after the text it follows (a footnote after its number), and what stays last on its page because the place isn't clear (columns, a sidebar, a caption after its picture, text in a form)
 - `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the
   headings, style runs, a stray index-styled line never joined to the index, chapter-end Works Cited in the front
   pages, the refusals, running heads); then `apply.py` and `verify.py` on made-up PDFs: `P > BibEntry` and

@@ -26,6 +26,7 @@ from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one pag
 from lib import edgelines, topheads    # #227: whether a line that a rule hides and the work order makes a heading is a running head
 from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib import contents, contentsheads  # #227: a contents page read from its printed lines (fix_contents), and the headings it names
+from lib import orphans                # #227: where on its page a text that no tag owns is read (op_adopt_orphans)
 from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
 from lib import headgroups             # #227: lines that a person made headings, many in one step (op_heading_groups)
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
@@ -2547,51 +2548,80 @@ def _ran_to_margin(prev_run, el):
 BLOCK_PARENTS = {'Document', 'Div', 'Sect', 'Art', 'Part', 'NonStruct', 'BlockQuote', 'Note'}
 def op_adopt_orphans(spec):
     """Marked content that no tag owns, on pages the work order names as real content (notes, bibliography, body text):
-    added to the tree as P elements, in the order it is drawn on the page, right after the last block on that page
-    (or on an earlier page) that already holds tagged content. Lines are joined into one P until a line ends short
-    of the right margin, which is where a paragraph ends."""
+    added to the tree as P elements. A text follows the tagged text drawn just before it when the page confirms that place
+    (#227, B1.4: lib/orphans.py, a footnote's text after its number); any other goes, in the order it is drawn on the page, right after
+    the last block on that page (or on an earlier page) that already holds tagged content. Lines are joined into one P until a line ends
+    short of the right margin, which is where a paragraph ends."""
     reindex()
     LAST = {}                                     # #167: the last element on each page, one walk for the step, not one per page
     def anchor_for(pno):
         if 'map' not in LAST: LAST['map'] = last_on_pages()
         if TREE_CHECK and _og(LAST['map'].get(pno)) != _og(last_on_pages().get(pno)): _stale(f'the kept last-on-page map differs (page {pno})')
         return block_of(LAST['map'].get(pno))
+    def held(e, anc):
+        """The place stands in a contents page, a table, an index, a picture or a list, whose own steps decide what they hold (a note in one
+        is a place like any other)."""
+        host, x, inside = parent_of[anc.objgen], e, True
+        while isinstance(x, pikepdf.Dictionary) and x.objgen in parent_of:
+            t = mapped(S(x))
+            if t in ('TOC', 'TOCI', 'Table', 'Index') or inside and t in ('L', 'LI', 'LBody', 'Figure', 'Formula') and S(host) != 'Note': return True
+            if x.objgen == host.objgen: inside = False
+            x = parent_of[x.objgen]
+        return False
+    def place(pno, a, ms, seq, by, tagged):
+        """The block the runs ms follow, or None: the page confirms it, and nothing the page prints before them is read after them."""
+        if a is None or not orphans.fits(a, ms, seq, by, tagged): return None
+        anc = block_of(owner[(pno, a)])
+        if anc is None or held(owner[(pno, a)], anc): return None
+        els = {n.objgen: i for i, (n, _) in enumerate(all_elems())}; end, stack, at = 0, [anc], {m: i for i, m in enumerate(seq)}
+        while stack:                              # the block's own text: none of it is drawn after ms, or on a later page
+            n = stack.pop(); end = max(end, els.get(n.objgen, 0))
+            if any(p_ > pno or p_ == pno and at.get(m_, -1) > at[ms[-1]] for p_, m_ in own_mcids(n, eff_pg.get(n.objgen)) if p_): return None
+            stack += [k for k in kids(n) if is_elem(k)]
+        return None if orphans.crossed(ms, [m for m in tagged if els.get(owner[(pno, m)].objgen, 0) > end], by) else anc
+    def adopt(pno, anc, paras):
+        host = parent_of[anc.objgen] if anc is not None else DOC
+        new = [new_elem('P', host, list(ms), pg=pno) for ms in paras]
+        ks = kids(host); j = next((i for i, k in enumerate(ks) if anc is not None and same(k, anc)), len(ks) - 1)
+        set_kids(host, ks[:j + 1] + new + ks[j + 1:])
+        for el, ms in zip(new, paras):
+            for m in ms: owner[(pno, m)] = el
+        for el in new: _index_add(el, host)               # #167: the new paragraphs indexed, not the whole tree walked again
+        index_fresh()
+        return new
     for rule in spec:
         label = rule.get('label', 'orphan content')
         for pno in pages_named(rule['pages']):
             pres = _inherited(pages[pno - 1], '/Resources') or {}     # only the page's own marked content, never a form XObject's
-            in_stream = {m_ for m_ in (tagfix.bdc_mcid(ins.operands, pres) for ins in pikepdf.parse_content_stream(pages[pno - 1], 'BDC')) if m_ is not None}
-            order, by = [], collections.defaultdict(list)
+            seq = list(dict.fromkeys(m_ for m_ in (tagfix.bdc_mcid(ins.operands, pres) for ins in pikepdf.parse_content_stream(pages[pno - 1], 'BDC')) if m_ is not None))
+            in_stream, order, by, forms = set(seq), [], collections.defaultdict(list), False
             for c in PL.pages[pno - 1].chars:
                 m = c.get('mcid')
-                if m is None or (pno, m) in owner or m not in in_stream: continue
-                if m not in by: order.append(m)
+                if m is None: continue
+                forms = forms or c.get('mcs') is not None              # marked text in a form: its place on the page isn't in seq
+                if m not in in_stream: continue
+                if m not in by and (pno, m) not in owner: order.append(m)
                 by[m].append(c)
             if not order: continue
             right = max(c['x1'] for m in order for c in by[m])
-            paras, cur, line_bottom, line_right = [], [], None, None
-            for m in order:
-                cs = by[m]; top = min(c['top'] for c in cs)
-                new_line = line_bottom is None or top > line_bottom - 2
-                if new_line and cur and line_right is not None and line_right < right - 15: paras.append(cur); cur = []
-                cur.append(m)
-                if new_line: line_bottom, line_right = max(c['bottom'] for c in cs), max(c['x1'] for c in cs)
-                else: line_bottom, line_right = max(line_bottom, max(c['bottom'] for c in cs)), max(line_right, max(c['x1'] for c in cs))
-            if cur: paras.append(cur)
-            anc = None; q = pno
-            while anc is None and q >= 1: anc = anchor_for(q); q -= 1
-            host = parent_of[anc.objgen] if anc is not None else DOC
-            new = [new_elem('P', host, list(ms), pg=pno) for ms in paras]
-            ks = kids(host); j = next((i for i, k in enumerate(ks) if anc is not None and same(k, anc)), len(ks) - 1)
-            set_kids(host, ks[:j + 1] + new + ks[j + 1:])
-            for el, ms in zip(new, paras):
-                for m in ms: owner[(pno, m)] = el
-            for el in new: _index_add(el, host)               # #167: the new paragraphs indexed, not the whole tree walked again
-            index_fresh()
-            if 'map' in LAST and new: LAST['map'][pno] = new[-1]  # they are the last on their page (inserted after its anchor)
-            ok(f'orphans: adopted as paragraphs ("{label}")', len(paras))
-            log.setdefault('adopted', []).append({'page': pno, 'label': label, 'runs': len(order), 'paragraphs': len(paras),
-                                                  'first': norm_ws(''.join(c['text'] for c in by[order[0]]))})
+            tagged = {m for m in seq if (pno, m) in owner}
+            placed, rest, n_in = [], [], 0
+            for a, ms in orphans.segments(seq, by, tagged) if tagged and not forms else []:
+                anc = place(pno, a, ms, seq, by, tagged)
+                (placed if anc is not None else rest).append((anc, ms))
+            for anc, ms in placed: n_in += len(adopt(pno, anc, orphans.paragraphs(ms, by, right)))
+            if placed: LAST.pop('map', None)
+            #   ^ a page with no confirmed place keeps all its text in the order it is drawn, joined over the tagged text between
+            paras = [x for _, ms in rest for x in orphans.paragraphs(ms, by, right)] if placed else orphans.paragraphs(order, by, right)
+            if paras:
+                anc = None; q = pno
+                while anc is None and q >= 1: anc = anchor_for(q); q -= 1
+                new = adopt(pno, anc, paras)
+                if 'map' in LAST: LAST['map'][pno] = new[-1]          # they are the last on their page (inserted after its anchor)
+            ok(f'orphans: adopted as paragraphs ("{label}")', n_in + len(paras))
+            log.setdefault('adopted', []).append({'page': pno, 'label': label, 'runs': len(order), 'paragraphs': n_in + len(paras),
+                                                  'first': norm_ws(''.join(c['text'] for c in by[order[0]])),
+                                                  **({'unclear': len(paras)} if paras and (tagged or forms) else {})})
 
 # ================================================================== 2. document properties
 def op_document(spec):

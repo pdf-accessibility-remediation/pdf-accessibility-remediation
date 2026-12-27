@@ -17,7 +17,12 @@ The work order is the JSON list of decisions the AI returns for one PDF. This pa
 - **Decoration:** running heads and page numbers to hide, including ones marked but outside the tag tree. Untagged blank-page notices, and untagged labels inside a Figure whose alt text covers them, are marked as decoration (`artifacts.untagged`, all or nothing per page).
 - **Structure by style:** lists, contents, notes and captions. Contents entries by a list of styles and the contents pages. The AI decides which paragraph styles become Notes; IDs are always handled by the executor.
 - **False lists and tables** to flatten into paragraphs.
-- **Orphan runs** that are real content (notes, bibliography), added to the tag tree in page order (`adopt_orphans`).
+- **Orphan runs** that are real content (notes, bibliography), added to the tag tree (`adopt_orphans`). A text is read after the tagged text
+  drawn just before it when the page confirms that place (`lib/orphans.py`): it starts on the same printed line, at most about one type size
+  to the right (a footnote's text after its number), or directly under it. Nothing tagged may stand between them or beside it, and nothing the
+  page prints above it may be read after it. No place is taken in a contents page, table, index, picture or list (a note in a list is fine), after a
+  tagged picture, before a text whose line it opens ("2." and its item), inside a paragraph, or on a page with tagged text in a form object. Everything
+  else is read last on its page, as drawn, and `review.md` says "place not clear".
 - **Reading-order moves.**
 
 - **Tables:** which rows and columns are headers, and how the rows are read (see [Tables](#tables)).
