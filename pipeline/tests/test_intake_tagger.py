@@ -1,6 +1,7 @@
 """intake's auto-tagger call (#129, tagger memory): the machine-wide slots, the heap option, and the out-of-memory stop.
 No Java here: the real convert path with a forced low heap is an intake_cases --full case."""
 import subprocess, threading, time
+import pytest
 import intake
 
 
@@ -28,20 +29,18 @@ def test_a_third_tagger_waits_for_a_free_slot(tmp_path, monkeypatch):
 
     def hold():
         with intake.tagger_slot() as s:
-            held.append(s['slot']); release.wait(5)
+            held.append(s['slot']); release.wait(60)
     ts = [threading.Thread(target=hold) for _ in range(2)]
     for t in ts: t.start()
-    for _ in range(100):
-        if len(held) == 2: break
-        time.sleep(0.02)
+    wait_for(lambda: len(held) == 2)
     assert sorted(held) == [0, 1]
 
     def third():
         with intake.tagger_slot() as s: got.update(s)
     t3 = threading.Thread(target=third); t3.start(); time.sleep(0.3)
     assert not got                                                 # both slots busy: still waiting
-    release.set(); t3.join(10)
-    for t in ts: t.join(5)
+    release.set(); t3.join(30)
+    for t in ts: t.join(30)
     assert got and got['waited'] > 0
 
 
@@ -51,14 +50,14 @@ def test_a_long_book_waits_until_it_can_run_alone(tmp_path, monkeypatch):
 
     def short():
         with intake.tagger_slot(300):
-            held.set(); release.wait(5)
-    t1 = threading.Thread(target=short); t1.start(); held.wait(5)
+            held.set(); release.wait(60)
+    t1 = threading.Thread(target=short); t1.start(); assert held.wait(30)
 
     def long_():
         with intake.tagger_slot(1467) as s: got.update(s)
     t2 = threading.Thread(target=long_); t2.start(); time.sleep(0.3)
     assert not got                                                 # one short book is tagging: the long one waits
-    release.set(); t2.join(10); t1.join(5)
+    release.set(); t2.join(30); t1.join(30)
     assert got['slot'] == 'all' and got['waited'] > 0
 
 
@@ -92,24 +91,35 @@ def test_a_tagger_that_outlives_its_intake_keeps_the_slot(tmp_path, monkeypatch)
             except ProcessLookupError: pass
 
 
-def wait_for(cond, limit=5.0):
+def wait_for(cond, limit=20.0):
     """Polls cond until it is true or limit seconds pass (a condition, not a fixed sleep); returns its last value."""
     t = time.time()
     while not (v := cond()) and time.time() - t < limit: time.sleep(0.02)
     return v
 
 
+class Waits(threading.Event):
+    """The watcher's stop signal; it writes down how long the watcher waited before each look."""
+    def __init__(self): super().__init__(); self.seconds = []
+    def wait(self, timeout=None): self.seconds.append(timeout); return super().wait(timeout)
+
+
 def test_the_watcher_records_the_taggers_process(tmp_path, monkeypatch):
+    """Review 06 M1, 08 L1: until the first process is recorded the watcher looks every 0.1 s, then once a second. Its waits
+    are compared, not the clock, which failed once under CI load (#164)."""
     monkeypatch.setattr(intake, 'TAGGER_LOCKS', str(tmp_path)); monkeypatch.setattr(intake, 'TAGGER_SLOTS', 1)
+    fast, slow = intake.WATCH_FAST, intake.WATCH_SLOW; assert fast <= 0.1 < slow
     with intake.tagger_slot() as s:
-        stop = threading.Event(); w = threading.Thread(target=intake._tagger_children, args=(stop, s), daemon=True); w.start()
-        kid = subprocess.Popen(['sleep', '5']); t0 = time.time()
+        stop = Waits(); w = threading.Thread(target=intake._tagger_children, args=(stop, s), daemon=True); w.start()
+        kid = subprocess.Popen(['sleep', '30'])
         assert wait_for(lambda: f'{kid.pid} sleep' in (tmp_path / 'slot0.lock').read_text())
-        assert time.time() - t0 < 0.9 * intake.WATCH_SLOW                         # review 06 M1, 08 L1: the fast polling (0.1 s) found it, not the slow (1 s); 0.3 s failed once under CI load (#164)
-        stop.set(); w.join(3); kid.kill(); kid.wait()
+        assert wait_for(lambda: slow in stop.seconds)
+        first = stop.seconds.index(slow); assert first >= 1 and set(stop.seconds[:first]) == {fast} and set(stop.seconds[first:]) == {slow}
+        stop.set(); w.join(30); kid.kill(); kid.wait()
     assert (tmp_path / 'slot0.lock').read_text() == ''                            # cleared when the slot is given back
 
 
+@pytest.mark.serial                                                               # the watcher has 0.3 s for its first look
 def test_a_kill_within_half_a_second_leaves_the_slot_busy(tmp_path, monkeypatch):
     """Review 06 M1 (W1): intake SIGKILLed 0.3 s after its tagger child started: the child was already recorded, so the slot
     stays busy while the child lives (before, the watcher recorded once a second and the slot was free)."""

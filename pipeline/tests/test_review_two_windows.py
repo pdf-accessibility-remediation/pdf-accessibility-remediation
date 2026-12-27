@@ -1,11 +1,12 @@
 """One review open in two windows (302): no choice, note, addition or tick made in one is lost because of the other, and a
 person is told where the two differ. The server refuses to write over a version the page didn't start from
 (review/server.py); the page joins the two, piece by piece, and sends the result (review/page.html, "two windows")."""
-import json, os, re, subprocess, threading, urllib.error, urllib.request
+import json, os, re, subprocess, urllib.error, urllib.request
 import pytest
-from review import core, sessions as S
+from ports import serving
+from review import core, server, sessions as S
 from test_dates import js_file_cmd, js_runner
-from test_review_sessions import free_port, run_folder, up
+from test_review_sessions import run_folder, up
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = open(os.path.join(HERE, '..', 'review', 'page.html'), encoding='utf-8').read()
@@ -20,9 +21,7 @@ def served(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
-    port = free_port()
-    t = threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-10-31', port, open_browser=False), daemon=True)
-    t.start(); up(port)
+    t = serving(lambda port: server.serve(p['dir'], '2026-10-31', port, open_browser=False)); port = t.port; up(port)
     def call(path, body=None):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode() if body is not None else None,
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -313,15 +312,14 @@ def test_one_window_saves_as_before_and_is_told_nothing(tmp_path):
 
 # ---------------------------------------------------------------- a page's OCR text corrected in both windows
 def test_a_second_correction_from_an_older_text_is_refused_and_the_first_stays(tmp_path):
-    from review import ocr as O, server
+    from review import ocr as O
     from lib import ocrfix
     from test_cjk_page_readings import cjk_layer
     from test_ocr_corrections import BASE, FIXED, LINES
     from test_ocr_verdict import call, intake, ocr_data, run_folder as ocr_run
     R = ocr_run(tmp_path, it=intake(pages=1), pdf=False); cjk_layer(os.path.join(R, '_intake', 'intake.pdf'), lines=LINES)
-    port = free_port(); img = tmp_path / 'img'; img.mkdir()
-    t = threading.Thread(target=lambda: server.serve(str(img), '2026-12-25', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1)), daemon=True)
-    t.start(); up(port)
+    img = tmp_path / 'img'; img.mkdir()
+    t = serving(lambda port: server.serve(str(img), '2026-12-25', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1))); port = t.port; up(port)
     box = lambda: json.loads(call(port, '/ocr/text/1.json')[1]).get('correction')                    # what an editor opened now starts from
     def save(text, *mark):
         st, b = call(port, '/ocr-correction', {'page': 1, 'text': text, 'reviewer': 'Kim', 'flow_id': ocrfix.sha(BASE), **({'mark': mark[0]} if mark else {})}); return st, json.loads(b)

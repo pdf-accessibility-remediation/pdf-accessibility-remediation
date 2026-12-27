@@ -9,9 +9,10 @@ when the rebuilt order gives exactly the recorded changes and counts; the basis 
 finished session waits to be applied; the server's /save and /finish in a reviews/ folder; and that two runs of the
 same input get different browser-draft keys.
 """
-import os, sys, json, copy, threading, time, urllib.request, urllib.error, socket, subprocess
+import os, sys, json, copy, threading, time, urllib.request, urllib.error, subprocess
 import pytest
-from review import core, sessions as S
+from ports import printed_port, serving
+from review import core, server, sessions as S
 
 def digest():
     return {'source': {'pages': 5, 'file': 'book.pdf', 'sha256': 'f' * 64},
@@ -257,9 +258,7 @@ def test_a_reopened_review_names_who_made_the_choices_it_carries(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'set_in': {'alt:20 0 R': '001'}, 'start': {}}})
-    port = free_port()
-    threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-12-24', port, open_browser=False, run_dir=R), daemon=True).start()
-    up(port)
+    port = serving(lambda port: server.serve(p['dir'], '2026-12-24', port, open_browser=False, run_dir=R)).port; up(port)
     with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=20) as r: html = r.read().decode('utf-8')
     assert '"set_by": {"001": "Pat"}' in html
 
@@ -363,9 +362,6 @@ def test_finished_but_not_applied_is_not_ready():
     assert G.glance(rec, None, {}, [], sections=[])['ship'][0]['ok'] is True
 
 # ------------------------------------------------------------------ the server in a reviews/ folder
-def free_port():
-    with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
-
 def up(port, timeout=15):
     """Wait until the server on port answers (any HTTP status): a cold start (code just edited) can take a second or more."""
     end = time.time() + timeout
@@ -383,10 +379,10 @@ def test_server_save_and_finish_in_a_reviews_folder(tmp_path):
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(p['draft'], {'reviewer': '', 'decisions': ALL, 'additions': []})
-    port = free_port(); out = {}
-    t = threading.Thread(target=lambda: out.update(v=__import__('review.server', fromlist=['serve']).serve(
-        p['dir'], '2026-10-27', port, open_browser=False, files={'/result/review.html': os.path.join(R, 'review.html')})), daemon=True)
-    t.start(); up(port)
+    out = {}
+    t = serving(lambda port: out.update(v=server.serve(p['dir'], '2026-10-27', port, open_browser=False,
+                                                       files={'/result/review.html': os.path.join(R, 'review.html')})))
+    port = t.port; up(port)
     def call(path, body=None):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=None if body is None else json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -557,7 +553,7 @@ def slow(path, obj):
     if path.endswith('review_decisions.json'): print('saving', flush=True); time.sleep(2); real(path, obj); print('saved', flush=True)
     else: real(path, obj)
 core.save = slow
-server.serve(sys.argv[2], '2026-10-31', int(sys.argv[3]), open_browser=False)
+server.serve(sys.argv[2], '2026-10-31', 0, open_browser=False)
 print('ended', flush=True)
 '''
 
@@ -571,11 +567,10 @@ def test_ctrl_c_during_an_auto_save_waits_for_it(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
-    port = free_port()
-    pr = subprocess.Popen([sys.executable, '-c', SLOW_KEEP, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p['dir'], str(port)],
+    pr = subprocess.Popen([sys.executable, '-c', SLOW_KEEP, os.path.dirname(os.path.dirname(os.path.abspath(__file__))), p['dir']],
                           stdout=subprocess.PIPE, text=True)
     try:
-        assert 'review page:' in pr.stdout.readline(); pr.stdout.readline()
+        port = printed_port(pr); pr.stdout.readline()
         res = {}
         def keep():
             req = urllib.request.Request(f'http://127.0.0.1:{port}/keep', data=json.dumps({'reviewer': 'Kim', 'decisions': ALL, 'additions': [],
@@ -599,9 +594,7 @@ def test_the_draft_keeps_the_acceptance_of_held_back_forms(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
-    port = free_port()
-    t = threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-10-31', port, open_browser=False), daemon=True)
-    t.start(); up(port)
+    t = serving(lambda port: server.serve(p['dir'], '2026-10-31', port, open_browser=False)); port = t.port; up(port)
     def call(path, body):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -629,9 +622,7 @@ def test_an_older_draft_never_overwrites_a_newer_one(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
-    port = free_port()
-    t = threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-10-31', port, open_browser=False), daemon=True)
-    t.start(); up(port)
+    t = serving(lambda port: server.serve(p['dir'], '2026-10-31', port, open_browser=False)); port = t.port; up(port)
     def call(path, body):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -654,10 +645,8 @@ def test_keep_and_save_together_never_cut_the_draft(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
-    port = free_port(); out = {}
-    t = threading.Thread(target=lambda: out.update(v=__import__('review.server', fromlist=['serve']).serve(
-        p['dir'], '2026-10-31', port, open_browser=False)), daemon=True)
-    t.start(); up(port)
+    out = {}
+    t = serving(lambda port: out.update(v=server.serve(p['dir'], '2026-10-31', port, open_browser=False))); port = t.port; up(port)
     def call(path, body):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -701,9 +690,7 @@ def test_the_draft_keeps_each_group_approvals_undo_across_a_restart(tmp_path):
                         'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
                         'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
     def serve():
-        port = free_port()
-        t = threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-10-31', port, open_browser=False), daemon=True)
-        t.start(); up(port); return port, t
+        t = serving(lambda port: server.serve(p['dir'], '2026-10-31', port, open_browser=False)); up(t.port); return t.port, t
     def call(port, path, body=None):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode() if body is not None else None,
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})

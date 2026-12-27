@@ -483,8 +483,10 @@ def test_langfilter_saves_full_excluded_forms_and_costs_forwards_catalog_mode(tm
 
 def test_review_server_dict_sample_misreads_excluded_and_custom_tag(tmp_path):
     """A.1–A.7 live HTTP test: /dict-sample, /ocr-misreads.json, /excluded.json, /dict-search, /lang-tag, /save."""
-    import socket, threading, time, urllib.error, urllib.request
+    import time, urllib.error, urllib.request
     import pikepdf
+    from ports import serving
+    from review import server
 
     R = tmp_path / 'run'
     rev = R / 'reviews'
@@ -532,17 +534,8 @@ def test_review_server_dict_sample_misreads_excluded_and_custom_tag(tmp_path):
     }), encoding='utf-8')
     (rev / 'review_decisions.json').write_text(json.dumps({'reviewer': '', 'decisions': {}, 'additions': []}), encoding='utf-8')
 
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        port = s.getsockname()[1]
-
     out = {}
-    t = threading.Thread(
-        target=lambda: out.update(v=__import__('review.server', fromlist=['serve']).serve(
-            str(rev), '2026-12-06', port, open_browser=False)),
-        daemon=True,
-    )
-    t.start()
+    t = serving(lambda port: out.update(v=server.serve(str(rev), '2026-12-06', port, open_browser=False))); port = t.port
     deadline = time.time() + 10
     while time.time() < deadline:
         try:

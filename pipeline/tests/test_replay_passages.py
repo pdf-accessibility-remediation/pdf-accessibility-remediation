@@ -36,8 +36,8 @@ def listing(A, passages, page=2):
 
 class Book:
     """A finished run whose page 2 was read for `then`, sealed and exported, and the audit of today."""
-    def __init__(self, t, then, how='sealed'):
-        self.t, self.src, self.A, self.n = t, t / 'a.pdf', T.audit(t / 'audit'), 0
+    def __init__(self, t, monkeypatch, then, how='sealed'):
+        self.monkeypatch = monkeypatch; self.t, self.src, self.A, self.n = t, t / 'a.pdf', T.audit(t / 'audit'), 0
         self.src.write_bytes(b'pdf a'); listing(self.A, then); self.rec = T.record(self.A, self.src)
         for x in [*self.rec['workorder']['page_readings'], *self.rec['page_reads']['pages']]:
             if x['page'] == 2 and then is not None: x['passages'] = then
@@ -50,9 +50,10 @@ class Book:
 
     def use(self, mode):
         """What run_api.sh does with the saved reply, in a fresh run folder -> the plan."""
-        for k in ('REPLAY_MODE', 'REPLAY_REQUIRED', 'LANG_REPLY', 'PAGES_REPLY', 'PAGE_READS', 'LANG_TAGS', *RP.OPTIONS): os.environ.pop(k, None)
-        self.n += 1; self.R = self.t / f'run{self.n}'; self.R.mkdir(); dump(self.R / 'workorder.json', {}); os.environ['REPLAY_MODE'] = mode
-        os.environ.update({k: v for k, v in RP.settings(str(self.reply), self.src, self.R) if v})
+        for k in ('REPLAY_MODE', 'REPLAY_REQUIRED', 'LANG_REPLY', 'PAGES_REPLY', 'PAGE_READS', 'LANG_TAGS', *RP.OPTIONS): self.monkeypatch.delenv(k, raising=False)
+        self.n += 1; self.R = self.t / f'run{self.n}'; self.R.mkdir(); dump(self.R / 'workorder.json', {}); self.monkeypatch.setenv('REPLAY_MODE', mode)
+        for k, v in RP.settings(str(self.reply), self.src, self.R):
+            if v: self.monkeypatch.setenv(k, v)
         RP.verify(str(self.reply), self.src, self.A, self.R); RP.restore_pages(os.environ['PAGES_REPLY'], self.R); return RP.plan(self.R)
 
     def refused(self, mode, *says):
@@ -73,8 +74,7 @@ class Book:
 
 @pytest.fixture
 def made(tmp_path, monkeypatch):
-    monkeypatch.setattr(os, 'environ', os.environ.copy())
-    return lambda then, how='sealed': Book(tmp_path, then, how)
+    return lambda then, how='sealed': Book(tmp_path, monkeypatch, then, how)
 
 
 CASES = [('whole page to a passage', WHOLE, [LINE], [5, 9], 'the whole page and is now for 1 passage'),

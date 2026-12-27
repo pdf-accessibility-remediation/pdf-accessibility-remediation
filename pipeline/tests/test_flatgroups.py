@@ -3,16 +3,17 @@ approved together. Each approval is the one a card would give, and none covers a
 
     python -m pytest tests/test_flatgroups.py -q
 """
-import json, os, shutil, subprocess, threading, time
+import json, os, shutil, subprocess, time
 
 import pikepdf
 import pytest
 
 from lib import flatgroups as F, plumb_fix, plpages  # noqa: F401
+from ports import serving
 from review import core, sessions as S
 from test_dates import js_file_cmd
 from test_hyphens import run
-from test_review_draft import call, free_port
+from test_review_draft import call
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
@@ -101,7 +102,7 @@ def reviewed(tmp_path, audited, decide):
     src, ad, ai = audited; R = tmp_path / 'run'; R.mkdir(parents=True); shutil.copytree(ad, R / '_audit'); shutil.copy(src, R / 'b.pdf')
     for f in ('workorder.ai.json', 'workorder.json'): (R / f).write_text(json.dumps(ai))
     core.prepare(str(R), str(R / 'b.pdf')); groups = F.groups(core.load(str(R / 'review_items.json'))['items'], core.load(str(R / '_audit' / 'digest.json')))
-    port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-25', port, open_browser=False), daemon=True); th.start()
+    th = serving(lambda port: server.serve(str(R), '2026-12-25', port, open_browser=False)); port = th.port
     for _ in range(300):
         try: html = call(port, '/')[1].decode(); break
         except OSError: time.sleep(.1)

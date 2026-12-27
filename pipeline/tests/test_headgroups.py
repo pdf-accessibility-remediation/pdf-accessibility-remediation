@@ -3,16 +3,17 @@ only a person's choice makes them headings. Made-up books throughout.
 
     python -m pytest tests/test_headgroups.py -q
 """
-import copy, json, os, re, shutil, subprocess, threading, time
+import copy, json, os, re, shutil, subprocess, time
 
 import pikepdf
 import pytest
 
 from lib import auditrows, headgroups as G, headlist, workorder_check
+from ports import serving
 from review import core, sessions as S
 from test_band_whole_lines import report
 from test_hyphens import run
-from test_review_draft import call, free_port
+from test_review_draft import call
 from test_ruleheads import levels
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -371,7 +372,7 @@ def test_the_page_gets_the_groups_and_finds_others(audited, tmp_path, monkeypatc
     src, ad, _ = audited; R = tmp_path / 'run'; R.mkdir(); shutil.copytree(ad, R / '_audit'); os.remove(R / '_audit' / G.FILE); shutil.copy(src, R / 'b.pdf')
     ai = {'schema': 'workorder/0.2', 'source': {'sha256': S.sha_file(src)}}; (R / 'workorder.ai.json').write_text(json.dumps(ai)); (R / 'workorder.json').write_text(json.dumps(ai))
     core.prepare(str(R), str(R / 'b.pdf'))
-    port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-24', port, open_browser=False), daemon=True); th.start(); got = {}
+    th = serving(lambda port: server.serve(str(R), '2026-12-24', port, open_browser=False)); port = th.port; got = {}
     for _ in range(600):
         try:
             got = json.loads(call(port, '/heading-groups')[1])

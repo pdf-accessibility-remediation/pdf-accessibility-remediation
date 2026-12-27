@@ -118,6 +118,7 @@ def test_a_killed_caller_leaves_no_helper(tmp_path):
     p.send_signal(signal.SIGKILL); p.communicate()
     assert opened(tmp_path) and gone(opened(tmp_path))
 
+@pytest.mark.serial                                                               # it counts processes that are ending: slow ones would be more
 def test_two_callers_share_the_places_and_both_finish(tmp_path, monkeypatch):
     monkeypatch.setattr(pagework, 'SLICE', 0.2)
     ps = []

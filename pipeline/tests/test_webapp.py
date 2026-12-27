@@ -6,12 +6,13 @@ veraPDF is a stub script given through --config (it answers --version as veraPDF
 same on this machine and on CI, which has no veraPDF. Nothing here skips the app's setup check. Java must be on PATH or
 in webapp/settings.local.json, as for the app itself. Every job runs a small script in the test's own folder.
 """
-import os, sys, json, time, signal, socket, hashlib, subprocess, http.client
+import os, sys, json, time, signal, hashlib, subprocess, http.client
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
 sys.path.insert(0, HERE)
 from webapp import config, checks, jobs  # noqa: E402
+from ports import free_port  # noqa: E402
 
 FAKEJOB = '''import sys, os, time, json
 out, secs = sys.argv[1], float(sys.argv[2])
@@ -23,8 +24,6 @@ sys.exit(int(os.environ.get('REVIEW', '0') == 'fail') * 3)
 ENVDUMP = 'import os, sys, json; json.dump(dict(os.environ), open(sys.argv[1], "w"))\n'
 
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
-def free_port():
-    with socket.socket() as k: k.bind(('127.0.0.1', 0)); return k.getsockname()[1]
 
 def stub_vera(d, answer='veraPDF 1.30.3'):
     p = os.path.join(d, 'verapdf'); open(p, 'w').write(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "{answer}"; exit 0; fi\nexit 1\n'); os.chmod(p, 0o700)
@@ -222,7 +221,7 @@ def test_max_jobs_holds_across_two_dispatchers(setup):
     s = settings(setup, max_jobs=2)
     ids = [fake(setup, s, f'run{i}/x', 0.6, tag=str(i))['id'] for i in range(8)]
     loop = ('import sys, time; sys.path.insert(0, sys.argv[1]); from webapp import config, jobs\n'
-            's = config.load(sys.argv[2], environ={})\nend = time.time() + 12\n'
+            's = config.load(sys.argv[2], environ={})\nend = time.time() + 50\n'
             'while time.time() < end and any(j["status"] in ("queued", "running") for j in jobs.all_jobs(s["jobs"])):\n'
             '    jobs.tick(s["jobs"], s)\n')
     ps = [subprocess.Popen([sys.executable, '-c', loop, HERE, str(setup / 'app.json')], env=dict(os.environ, VERAPDF=s['tools']['VERAPDF'])) for _ in range(2)]

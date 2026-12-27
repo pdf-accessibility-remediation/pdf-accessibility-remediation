@@ -9,9 +9,10 @@ other page's reading, and one a correction replaces; taking a choice back; a car
 To-Do step in the report and in the app; the marks that bind a verdict to the recorded choices and to the list of replaced words; two windows on
 one review; the review page's own functions.
 """
-import http.client, json, os, socket, subprocess, sys, threading, time
+import http.client, json, os, subprocess, sys, time
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
+from ports import serving  # noqa: E402
 from scanbook import PIPE, Book, G, O, S, core, quiet, sha  # noqa: E402
 from test_ocr_choices import (D1, D2, GOOD, LEFT, NAMED, NOISE, OTHER, READ, attached, cli, code, copy, correct, made, notice,  # noqa: E402,F401
                               review, said, waiting, words)
@@ -188,8 +189,7 @@ def test_a_list_not_shown_is_never_said_to_have_been(tmp_path):
     O.record(b.R, {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'compared', 'reads': ['Korean']}, via='page'); assert review(b)['ocr_text_approved']['covers']['replaced'] == {'from': 'none', 'pages': {}}      # no mark, no list
 
 def serve(b, **k):
-    with socket.socket() as x: x.bind(('127.0.0.1', 0)); port = x.getsockname()[1]                     # a free one: several test runs may share the machine
-    t =threading.Thread(target=lambda: server.serve(b.R, '2026-12-19', port, open_browser=False, run_dir=b.R, lock_held=True, **k), daemon=True); t.start()
+    t = serving(lambda port: server.serve(b.R, '2026-12-19', port, open_browser=False, run_dir=b.R, lock_held=True, **k)); port = t.port
     def post(path, body):
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=60); c.request('POST', path, json.dumps(body), {'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}', 'Origin': f'http://127.0.0.1:{port}'})
         r = c.getresponse(); out = r.status, json.loads(r.read()); c.close(); return out

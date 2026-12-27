@@ -9,9 +9,10 @@ choices that clash are one conflict naming every card; the origin (review, earli
 a drop no card holds is left out and never blocks Finish; every reason the check gives has a fix in plain words; /keep
 returns the problems and /finish refuses with needs "invalid" until they are fixed.
 """
-import os, re, json, inspect, threading, time, socket, urllib.request
+import os, re, json, inspect, urllib.request
 import pytest
-from review import core
+from ports import serving
+from review import core, server
 from lib import workorder_check, tablegrid
 from test_review_sessions import up  # noqa: E402  (waits for the server to answer)
 
@@ -205,16 +206,12 @@ def test_the_language_list_names_every_tag():
     assert ['en-US', 'English (US)'] in L and ['haw', 'Hawaiian'] in L and [x[1] for x in L] == sorted(x[1] for x in L)
 
 # ------------------------------------------------------------------ the server
-def free_port():
-    with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
-
 def test_keep_marks_and_finish_refuses_until_fixed(tmp_path):
     R, ai, items, adds = run(tmp_path)
     core.save(os.path.join(R, 'review_items.json'), {'book': 'book.pdf', 'run': 'run', 'pages': 80, 'pdf': '', 'groups': core.GROUPS,
                                                    'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS, 'items': items, 'addable': adds})
-    port = free_port(); out = {}
-    t = threading.Thread(target=lambda: out.update(v=__import__('review.server', fromlist=['serve']).serve(R, '2026-11-02', port, open_browser=False)), daemon=True)
-    t.start(); up(port)
+    out = {}
+    t = serving(lambda port: out.update(v=server.serve(R, '2026-11-02', port, open_browser=False))); port = t.port; up(port)
     def call(path, body=None):
         req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=None if body is None else json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
@@ -246,8 +243,7 @@ def test_the_document_language_card_and_the_languages_section_keep_their_own_dat
     assert any(it.get('edit') == 'lang' and it['kind'] != core.LANG_KIND for it in items)       # the document-language card
     core.save(os.path.join(R, 'review_items.json'), {'book': 'book.pdf', 'run': 'run', 'pages': 80, 'pdf': '', 'groups': core.GROUPS,
                                                    'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS, 'items': items, 'addable': adds})
-    port = free_port()
-    threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(R, '2026-11-14', port, open_browser=False), daemon=True).start(); up(port)
+    port = serving(lambda port: server.serve(R, '2026-11-14', port, open_browser=False)).port; up(port)
     req = urllib.request.Request(f'http://127.0.0.1:{port}/', headers={'Host': f'127.0.0.1:{port}'})
     with urllib.request.urlopen(req, timeout=20) as r: page = r.read().decode('utf-8')
     data = json.loads(re.search(r'const DATA = (.*?);\n', page, re.S).group(1))

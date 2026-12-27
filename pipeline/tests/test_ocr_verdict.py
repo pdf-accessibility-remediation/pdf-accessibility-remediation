@@ -11,9 +11,10 @@ whole, no reviews/ folder left behind) and its lock (review_ocr.py refused while
 the OCR-only page's routes (page text served only for the section's own pages; a verdict recorded; Close); and Ctrl+C
 during a verdict write waiting until it is written.
 """
-import os, sys, json, time, queue, signal, socket, threading, subprocess, urllib.request, urllib.error
+import os, sys, json, time, queue, signal, threading, subprocess, urllib.request, urllib.error
 import pytest
 import pikepdf
+from ports import port_in, printed_port, serving
 from review import core, ocr as O, sessions as S
 from lib import glance as G
 from test_dates import js_file_cmd, js_runner
@@ -143,9 +144,6 @@ def test_review_ocr_is_refused_while_a_review_page_holds_the_lock(tmp_path):
     assert core.load(os.path.join(R, '_intake', 'intake.json'))['review']['ocr_text_approved']['verdict'] == 'not approved'
 
 # ------------------------------------------------------------------ the OCR-only page
-def free_port():
-    with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
-
 def call(port, path, body=None):
     req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=None if body is None else json.dumps(body).encode(),
                                  headers={'Content-Type': 'application/json'})
@@ -162,11 +160,11 @@ def ocr_data(R):
 def test_ocr_only_page_serves_listed_pages_and_records(tmp_path):
     from review import server
     R = run_folder(tmp_path)
-    port = free_port(); out = {}
+    out = {}
     tmp = tmp_path / 'img'; tmp.mkdir()
-    t = threading.Thread(target=lambda: out.update(v=server.serve(str(tmp), '2026-10-31', port, open_browser=False, run_dir=R,
-                                                                   lock_held=True, data=ocr_data(R))), daemon=True)
-    t.start(); up(port)
+    t = serving(lambda port: out.update(v=server.serve(str(tmp), '2026-10-31', port, open_browser=False, run_dir=R,
+                                                       lock_held=True, data=ocr_data(R))))
+    port = t.port; up(port)
     st, b = call(port, '/')
     assert st == 200 and b'"mode": "ocr"' in b and b'"pages": [{"page": 1' in b
     st, b = call(port, '/ocr/text/1.json')
@@ -199,7 +197,7 @@ O.write = slow
 R = sys.argv[2]
 data = {'mode': 'ocr', 'book': 'b', 'run': 'r', 'pages': 3, 'pdf': R + '/_intake/intake.pdf', 'items': [], 'groups': {}, 'levels': [],
         'add_kinds': {}, 'addable': {}, 'session': {'key': 'k', 'id': None}}
-server.serve(sys.argv[3], '2026-10-31', int(sys.argv[4]), open_browser=False, run_dir=R, lock_held=True, data=data)
+server.serve(sys.argv[3], '2026-10-31', 0, open_browser=False, run_dir=R, lock_held=True, data=data)
 print('ended', flush=True)
 '''
 
@@ -222,7 +220,7 @@ class Output:
             line = self.next(max(0.01, end - time.monotonic()))
             assert line is not None, f'no "{word}" from the review page within {timeout} s: ' + ''.join(self.seen)
             assert line, f'the review page ended before it printed "{word}": ' + ''.join(self.seen)
-            if word in line: return
+            if word in line: return line
 
     def rest(self, timeout=20):
         """Everything the server prints until it ends (it must end within timeout)."""
@@ -232,10 +230,10 @@ class Output:
 
 def test_ctrl_c_during_a_verdict_write_waits_for_it(tmp_path):
     R = run_folder(tmp_path)
-    port = free_port(); img = tmp_path / 'img'; img.mkdir()
-    p = subprocess.Popen([sys.executable, '-c', SLOW_WRITE, HERE, R, str(img), str(port)], stdout=subprocess.PIPE, text=True)
+    img = tmp_path / 'img'; img.mkdir()
+    p = subprocess.Popen([sys.executable, '-c', SLOW_WRITE, HERE, R, str(img)], stdout=subprocess.PIPE, text=True)
     try:
-        out = Output(p); out.wait_for('review page:')
+        out = Output(p); port = port_in(out.wait_for('review page:'))
         res = {}
         th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
@@ -261,10 +259,10 @@ SLOW_CHECK = SLOW_WRITE.replace('real = O.write', 'import threading\nreal_sectio
 def test_ctrl_c_before_a_verdict_reaches_its_lock_waits_too(tmp_path):
     """Review 07 L2: a Ctrl+C that comes while the request is still being checked (before the write lock) waits for it too."""
     R = run_folder(tmp_path)
-    port = free_port(); img = tmp_path / 'img'; img.mkdir()
-    p = subprocess.Popen([sys.executable, '-c', SLOW_CHECK, HERE, R, str(img), str(port)], stdout=subprocess.PIPE, text=True)
+    img = tmp_path / 'img'; img.mkdir()
+    p = subprocess.Popen([sys.executable, '-c', SLOW_CHECK, HERE, R, str(img)], stdout=subprocess.PIPE, text=True)
     try:
-        out = Output(p); out.wait_for('review page:')
+        out = Output(p); port = port_in(out.wait_for('review page:'))
         res = {}
         th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
@@ -278,28 +276,28 @@ def test_ctrl_c_before_a_verdict_reaches_its_lock_waits_too(tmp_path):
     finally:
         if p.poll() is None: p.kill()
 
-# #147: the page's server thread is held for 5 s just after it starts, so the main thread is still starting when the
-# request is written and the test's Ctrl+C comes: the gap a busy CI runner once hit (server.py once started its threads
+# #147: the main thread is held for up to 30 s (Ctrl+C ends it) just after the server's thread starts, so it is still starting
+# when the request is written and the test's Ctrl+C comes: the gap a busy CI runner once hit (server.py once started its threads
 # before the try that handles Ctrl+C, and the page ended with a traceback, cutting off the request).
 SLOW_START = SLOW_WRITE.replace('real = O.write', """import threading
 real_start = threading.Thread.start
 def held_start(self):
     real_start(self)
-    if getattr(self, '_target', None) and self._target.__name__ in ('serve_loop', 'serve_forever'): time.sleep(5)
+    if getattr(self, '_target', None) and self._target.__name__ in ('serve_loop', 'serve_forever'): time.sleep(30)
 threading.Thread.start = held_start
 real = O.write""")
 
 def test_ctrl_c_as_the_page_starts_closes_it_and_waits_for_a_verdict(tmp_path):
     R = run_folder(tmp_path)
-    port = free_port(); img = tmp_path / 'img'; img.mkdir()
-    p = subprocess.Popen([sys.executable, '-c', SLOW_START, HERE, R, str(img), str(port)], stdout=subprocess.PIPE,
+    img = tmp_path / 'img'; img.mkdir()
+    p = subprocess.Popen([sys.executable, '-c', SLOW_START, HERE, R, str(img)], stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True)
     try:
-        out = Output(p); out.wait_for('review page:')
+        out = Output(p); port = port_in(out.wait_for('review page:'))
         res = {}
         th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
-        out.wait_for('writing', timeout=4)                                     # the main thread is still starting
+        out.wait_for('writing', timeout=25)                                    # the main thread is still starting
         p.send_signal(signal.SIGINT)
         th.join(10); rest = out.rest(15); err = p.stderr.read()
         assert not th.is_alive(), 'the verdict request did not end within 10 s'
@@ -318,11 +316,10 @@ def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path)
     core.save(os.path.join(R, 'record.json'), {'document': {'file': 'book.pdf', 'pages': 3}, 'intake': {}})
     r = subprocess.run([sys.executable, 'review_ocr.py', R, '--serve', '--no-browser', '--date', '2020-01-01'], cwd=HERE, capture_output=True, text=True)
     assert r.returncode == 1 and 'leave out --date' in r.stderr and not os.path.exists(os.path.join(R, 'reviews'))
-    port = free_port()
-    p = subprocess.Popen([sys.executable, 'review_ocr.py', R, '--serve', '--no-browser', '--port', str(port)],
+    p = subprocess.Popen([sys.executable, 'review_ocr.py', R, '--serve', '--no-browser', '--port', '0'],
                          cwd=HERE, stdout=subprocess.PIPE, text=True)
     try:
-        assert 'review page:' in p.stdout.readline()
+        port = printed_port(p)
         assert os.path.exists(os.path.join(R, 'reviews', '.lock'))             # held while the page is open
         st, b = call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', 'close': True, **seen(R)})
         got = json.loads(b)

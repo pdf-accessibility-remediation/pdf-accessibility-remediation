@@ -17,15 +17,16 @@ and section; Ready to Ship waiting for a correction the PDF does not carry; Revi
 the review page's routes (/ocr/text's flow, /ocr-correction). The language tags, headings, bookmarks, the verdict reset
 and the language step: test_ocr_correction_lang.py, _heading.py, _reset.py, _languages.py.
 """
-import os, sys, json, random, subprocess, threading
+import os, sys, json, random, subprocess
 import pytest
 import pikepdf
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 from lib import ocrfix, glance as G  # noqa: E402
 from review import core, ocr as O, sessions as S  # noqa: E402
+from ports import serving  # noqa: E402
 from test_cjk_page_readings import cjk_layer, page_text  # noqa: E402
-from test_ocr_verdict import intake, run_folder, free_port, call, ocr_data  # noqa: E402
+from test_ocr_verdict import intake, run_folder, call, ocr_data  # noqa: E402
 from test_review_sessions import up  # noqa: E402
 
 LINES = [['The', 'qnick', 'brown'], ['fox', 'jumpd', 'over'], ['the', 'lazy', 'dog.']]     # two words misread
@@ -507,11 +508,11 @@ def test_the_page_reads_the_text_in_drawing_order_and_saves_and_removes_a_correc
     from review import server
     R = run_folder(tmp_path, it=intake(pages=1), pdf=False)
     cjk_layer(os.path.join(R, '_intake', 'intake.pdf'), lines=LINES)
-    port = free_port(); out = {}
+    out = {}
     img = tmp_path / 'img'; img.mkdir()
-    t = threading.Thread(target=lambda: out.update(v=server.serve(str(img), '2026-12-03', port, open_browser=False, run_dir=R,
-                                                                   lock_held=True, data=dict(ocr_data(R), pages=1))), daemon=True)
-    t.start(); up(port)
+    t = serving(lambda port: out.update(v=server.serve(str(img), '2026-12-03', port, open_browser=False, run_dir=R,
+                                                       lock_held=True, data=dict(ocr_data(R), pages=1))))
+    port = t.port; up(port)
     try:
         st, b = call(port, '/ocr/text/1.json')
         assert st == 200 and json.loads(b)['flow'] == BASE

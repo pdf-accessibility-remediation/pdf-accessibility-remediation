@@ -8,9 +8,10 @@ What is tested: wording changed before, after, twice and back; Use this reading 
 choices; two pages that don't depend on each other; a correction on another page; approvals from before the wording was recorded; the trial
 run's list of replaced words and the notice; failed applies and saves; review_ocr.py; the review page's server.
 """
-import http.client, json, os, shutil, subprocess, sys, threading, time
+import http.client, json, os, shutil, subprocess, sys, time
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
+from ports import serving  # noqa: E402
 from scanbook import PIPE, Book, G, O, S, core, quiet, sha  # noqa: E402
 from lib import cjkocr, ocrtext  # noqa: E402
 from review import ocrcover as C, server  # noqa: E402
@@ -304,10 +305,10 @@ def test_the_command_line_asks_for_the_code_of_the_wording(waiting):
 
 # ------------------------------------------------------------------ the review page's server: what any client can send
 def test_the_server_refuses_what_the_page_would_not_send(attached):
-    b = attached; port = 8913; R = b.R; done = []
+    b = attached; R = b.R; done = []
     intake = core.load(b.ij); rec = b.rec; data = {'mode': 'ocr', 'book': 'book.pdf', 'run': 'run', 'pages': 3, 'pdf': b.pdf, 'items': [], 'groups': {}, 'levels': [], 'add_kinds': {}, 'addable': {}, 'session': {'key': 'run:ocr', 'id': None}}
     tmp = os.path.join(os.path.dirname(R), 'serve'); os.makedirs(tmp)
-    t = threading.Thread(target=lambda: done.append(server.serve(tmp, '2026-12-19', port, open_browser=False, run_dir=R, lock_held=True, data=data, wo=rec.get('workorder'))), daemon=True); t.start()
+    t = serving(lambda port: done.append(server.serve(tmp, '2026-12-19', port, open_browser=False, run_dir=R, lock_held=True, data=data, wo=rec.get('workorder')))); port = t.port
     def post(path, body):
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=30); c.request('POST', path, json.dumps(body), {'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}', 'Origin': f'http://127.0.0.1:{port}'})
         r = c.getresponse(); out = r.status, json.loads(r.read()); c.close(); return out

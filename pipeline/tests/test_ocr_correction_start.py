@@ -3,12 +3,13 @@ person changed there is the person's; the AI's reading keeps the page's other wo
 
     python -m pytest tests/test_ocr_correction_start.py -q
 """
-import hashlib, json, os, random, re, shutil, subprocess, sys, threading, time
+import hashlib, json, os, random, re, shutil, subprocess, sys, time
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(HERE), HERE]
 from lib import ocrfix, glance as G  # noqa: E402
+from ports import serving  # noqa: E402
 from review import core, ocr as O  # noqa: E402
-from test_ocr_verdict import intake, run_folder, free_port, call, ocr_data  # noqa: E402
+from test_ocr_verdict import intake, run_folder, call, ocr_data  # noqa: E402
 from test_review_sessions import up  # noqa: E402
 from test_cjk_page_readings import cjk_layer  # noqa: E402
 from test_ocr_corrections import corrected, run_texts  # noqa: E402
@@ -278,8 +279,8 @@ def test_the_executors_row_says_which_text_a_correction_started_from(tmp_path):
 
 def test_the_page_shows_the_finished_text_and_a_text_that_changed_meanwhile_is_not_guessed_at(tmp_path):
     from review import server
-    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); (tmp_path / 'img').mkdir(); port = free_port()
-    t = threading.Thread(target=lambda: server.serve(str(tmp_path / 'img'), '2026-12-24', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1)), daemon=True); t.start(); up(port)
+    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); (tmp_path / 'img').mkdir()
+    t = serving(lambda port: server.serve(str(tmp_path / 'img'), '2026-12-24', port, open_browser=False, run_dir=R, lock_held=True, data=dict(ocr_data(R), pages=1))); port = t.port; up(port)
     ask = lambda path, *a: (lambda s, b: (s, json.loads(b)))(*call(port, path, *a))
     try:
         s, b = ask('/ocr/text/1.json'); assert s == 200 and squeeze(b['flow']) == squeeze(READ) and b['flow_finished'] is True and b['flow_id'] == ocrfix.sha(b['flow'])
@@ -326,8 +327,8 @@ def first_review(tmp_path, monkeypatch, serve=True):
     monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off'); layer(tmp_path, 'ocrmypdf')
     R = run_folder(tmp_path, it=intake(pages=1), pdf=False); src = os.path.join(R, '_intake', 'intake.pdf'); shutil.copy(str(tmp_path / 'src.pdf'), src); run('audit.py', src, os.path.join(R, '_audit'))
     with open(src, 'rb') as f: sha = hashlib.sha256(f.read()).hexdigest()
-    core.save(os.path.join(R, 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, **WO}); core.prepare(R, src); port = free_port()
-    t = threading.Thread(target=lambda: server.serve(R, '2026-12-24', port, open_browser=False), daemon=True); t.start(); up(port)
+    core.save(os.path.join(R, 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, **WO}); core.prepare(R, src)
+    t = serving(lambda port: server.serve(R, '2026-12-24', port, open_browser=False)); port = t.port; up(port)
     ask = lambda path, *a: (lambda s, b: (s, json.loads(b)))(*call(port, path, *a))
     def build(saved_at):
         assert ask('/draft', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'saved_at': saved_at})[0] == 202

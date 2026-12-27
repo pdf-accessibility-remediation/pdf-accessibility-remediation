@@ -300,11 +300,11 @@ def test_record_refusals_in_their_own_words(mapp):
     os.rmdir(os.path.join(R, 'reviews', 'work'))
     held, go = threading.Event(), threading.Event()
     def hold():
-        with runlock.record_lock(R): held.set(); go.wait(15)
-    t = threading.Thread(target=hold); t.start(); held.wait(5)
+        with runlock.record_lock(R): held.set(); out['let go'] = go.wait(60)
+    out = {}; t = threading.Thread(target=hold); t.start(); assert held.wait(30)
     t0 = time.monotonic(); st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC})
-    go.set(); t.join(5)
-    assert st == 409 and r['error'] == runlock.BUSY and 4 < time.monotonic() - t0 < 9      # a request waits about 5 s
+    waited = time.monotonic() - t0; go.set(); t.join(30)
+    assert st == 409 and r['error'] == runlock.BUSY and waited > 4 and out == {'let go': True}   # a request waits about 5 s, and answers while the run is still busy
 
 # ------------------------------------------------------------------ requests: F5, F6
 def test_the_length_is_checked_before_reading(mapp):

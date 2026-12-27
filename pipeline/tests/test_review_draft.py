@@ -6,14 +6,14 @@ core.draft_pdf (the same check as Finish, then apply.py with APPLY_DRAFT=1) and 
 draft has the reviewer's changes and the draft mark, a build that fails leaves no file, nothing in the run folder is
 written but the auto-saved draft, and the draft's folder is gone once the server stops. No model; veraPDF is off.
 """
-import os, re, sys, json, time, glob, hashlib, tempfile, threading, subprocess, urllib.request
+import os, re, sys, json, time, hashlib, tempfile, threading, subprocess, urllib.request
 import pikepdf
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_synthetic import figure_pdf, run  # noqa: E402
-from test_review_sessions import free_port  # noqa: E402
+from ports import serving  # noqa: E402
 from test_dates import js_file_cmd, js_runner  # noqa: E402
 from lib import ocrfix  # noqa: E402
 from review import core, server  # noqa: E402
@@ -81,9 +81,8 @@ def call(port, path, body=None):
     except urllib.error.HTTPError as e: return e.code, e.read(), dict(e.headers)
 
 def start(R):
-    port = free_port(); out = {}
-    t = threading.Thread(target=lambda: out.update(v=server.serve(str(R), '2026-11-02', port, open_browser=False)), daemon=True)
-    t.start()
+    out = {}
+    t = serving(lambda port: out.update(v=server.serve(str(R), '2026-11-02', port, open_browser=False))); port = t.port
     for _ in range(100):
         try:
             if call(port, '/draft')[0] == 200: break
@@ -98,13 +97,17 @@ def built(port, body):
         if d['state'] != 'building': return d
         time.sleep(0.1)
 
-def drafts(): return set(glob.glob(os.path.join(tempfile.gettempdir(), server.DRAFT_PREFIX + '*')))
+@pytest.fixture
+def own_temp(tmp_path, monkeypatch):
+    """The test's own temporary folder: another test's server, or one on this computer, makes and sweeps its drafts elsewhere."""
+    d = tmp_path / 'temp'; d.mkdir(); monkeypatch.setattr(tempfile, 'tempdir', str(d)); return d
+
+def drafts(d): return sorted(p.name for p in d.glob(server.DRAFT_PREFIX + '*'))
 
 BODY = {'reviewer': 'Kim', 'decisions': {ALT: {'status': 'changed', 'value': 'A red square'}}, 'additions': []}
 FINISH = dict(BODY, gaps_ack={'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}, accept_unreviewed=True)
 
-def test_the_server_builds_serves_and_removes_the_draft(R):
-    had = drafts()
+def test_the_server_builds_serves_and_removes_the_draft(R, own_temp):
     port, t = start(R)
     assert call(port, '/draft.pdf')[0] == 404                                    # nothing built yet
     assert json.loads(call(port, '/draft')[1])['state'] == 'idle'
@@ -116,11 +119,12 @@ def test_the_server_builds_serves_and_removes_the_draft(R):
         time.sleep(0.1)
     assert d['state'] == 'ready' and d['result']['dropped'] == 0 and d['seconds'] >= 0, d
     assert d['result']['problems'] == {'fields': [], 'conflicts': [], 'unplaced': []}
+    assert len(drafts(own_temp)) == 1
     st, pdf, hd = call(port, '/draft.pdf?x=../../review_items.json')             # the query never picks the file
     assert st == 200 and pdf.startswith(b'%PDF') and hd['Content-Disposition'] == 'attachment; filename="book_draft.pdf"'
     assert core.load(str(R / 'review_decisions.json'))['decisions'] == BODY['decisions']   # kept, as auto-save does
     assert call(port, '/finish', FINISH)[0] == 200
-    t.join(10); assert not t.is_alive() and drafts() <= had                      # the server stopped, and the draft went with it
+    t.join(30); assert not t.is_alive() and drafts(own_temp) == []               # the server stopped, and the draft went with it
 
 def test_a_second_finish_says_that_the_review_is_finished(R, monkeypatch):
     """#227: two windows with one review. The second person reads what happened and where the result is, not only that Finish began."""
@@ -157,21 +161,20 @@ def test_the_drafts_line_says_which_page_and_what_to_do(tmp_path):
     assert '<b>2 pages whose corrections of the OCR text could not be attached</b>' in h
     assert '<a href="#ocr-page-3" class="ocr-jump">PDF 3</a>: no text. Select <b>Remove correction</b>.' in h and '<li>PDF 9: w. d</li>' in h
 
-def test_one_build_at_a_time_and_finish_does_not_wait_for_it(R, monkeypatch):
+def test_one_build_at_a_time_and_finish_does_not_wait_for_it(R, own_temp, monkeypatch):
     go = threading.Event()
-    def slow(*a, **k): go.wait(30); raise ValueError('stopped')
+    def slow(*a, **k): go.wait(120); raise ValueError('stopped')
     monkeypatch.setattr(core, 'draft_pdf', slow)
-    had = drafts()
     port, t = start(R)
     try:
         assert call(port, '/draft', BODY)[0] == 202
         st, b, _ = call(port, '/draft', BODY)
         assert st == 409 and 'already' in json.loads(b)['error']
         assert call(port, '/finish', FINISH)[0] == 200
-        t.join(10); assert not t.is_alive() and drafts() <= had                  # stopped while the draft was still building
+        t.join(30); assert not t.is_alive() and drafts(own_temp) == []           # stopped while the draft was still building
     finally: go.set()
 
-def test_a_dead_servers_draft_folder_is_swept(tmp_path):
+def test_a_dead_servers_draft_folder_is_swept(own_temp):
     dead = tempfile.mkdtemp(prefix=server.DRAFT_PREFIX); live = tempfile.mkdtemp(prefix=server.DRAFT_PREFIX)
     p = subprocess.Popen([sys.executable, '-c', 'pass']); p.wait()                # a pid that has ended
     open(os.path.join(dead, 'pid'), 'w').write(str(p.pid)); open(os.path.join(live, 'pid'), 'w').write(str(os.getpid()))

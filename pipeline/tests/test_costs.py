@@ -365,6 +365,7 @@ def test_append_never_raises(tmp_path, capsys):
 def _writer(a):
     for i in range(200): H.append({'w': a[1], 'i': i, 'pad': 'x' * 200}, a[0])
 
+@pytest.mark.serial                                                               # it forks: not in a pytest-xdist worker, which has threads
 def test_parallel_appends_do_not_mix_lines(tmp_path):
     p = str(tmp_path / 'p.jsonl')
     with multiprocessing.get_context('fork').Pool(4) as pool: pool.map(_writer, [(p, n) for n in range(4)])
