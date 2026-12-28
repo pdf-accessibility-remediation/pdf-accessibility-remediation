@@ -264,7 +264,7 @@ def _file_for(folder: str, run_id: str) -> str:
             if json.loads(_read_text(os.path.join(folder, f'stopped-{number}.txt.meta.json')))['resume']['run'] == run_id:
                 break
         except (OSError, ValueError, KeyError, TypeError):
-            pass
+            pass        # it doesn't say which run it is from: it stays, and the next number is tried
         number += 1
     return f'stopped-{number}.txt'
 

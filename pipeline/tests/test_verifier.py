@@ -524,7 +524,7 @@ def try_holds(path: str, name: str, count: int) -> int:
             campaign.reserve(f'{name}:{n}', 'x', 0.1)
             got += 1
         except verify_model.NoRoom:
-            pass
+            pass        # the limit is reached: this hold is not counted
     return got
 
 

@@ -73,7 +73,7 @@ def test_the_pages_route(tmp_path):
     s, r = keep('Kim')
     assert s == 200 and r['recorded'] == {'2': 'picture_only'} and now() == at and b.intake['review'][OP.DECISIONS_WERE] == were     # sent twice: recorded once
     s, r = keep('Lee')
-    assert now()['decision']['reviewer'] == 'Lee' and now()['mark'] != at['mark']      # another person's own choice
+    assert s == 200 and now()['decision']['reviewer'] == 'Lee' and now()['mark'] != at['mark']      # another person's own choice
     s, r = post('/no-text', {'pages': [2], 'remove': True, 'reviewer': 'Lee', 'marks': {'2': mark(2)}})
     assert s == 200
     s, r = post('/no-text', {'pages': [2, 3], 'choice': 'picture_only', 'sheet': True, 'reviewer': 'Kim', 'marks': {}}); assert s == 400 and 'Nothing was recorded.' in r['error'] and OP.undecided(b.intake) == [2, 3]
