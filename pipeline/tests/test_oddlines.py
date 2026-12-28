@@ -153,7 +153,7 @@ def test_a_kept_number_is_read_as_text_and_a_kept_title_as_its_heading(tmp_path,
     with pikepdf.open(plain) as p: el = next(e for e in p.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == '/P' and e.Pg.objgen == p.pages[5].objgen and list(e.K) == [0])
     o = f'{el.objgen[0]} {el.objgen[1]}'
     log, out = apply(tmp_path, plain, [rule], monkeypatch, 'made', keep_lines=keep[:1], retype=[{'obj': o, 'type': 'H2', 'from': 'P'}])
-    assert tags(out, 6)[0] == 'P' and artifacts(out, 6) == 0 and not log['failed']
+    assert tags(out, 6)[0] == 'P' and artifacts(out, 6) == 0 and not log['failed'] and [x['as'] for x in log['lines_kept']] == ['text']      # 283r2: logged as it is read
 
 
 def test_a_kept_line_that_a_person_made_a_heading_is_called_one(tmp_path, monkeypatch):

@@ -22,8 +22,10 @@ The rules (review 03 M3, L1, §2):
   into the page's user space. A page whose MediaBox doesn't start at 0 0 gets no boxes (counted).
 """
 import os, re, hashlib, collections, datetime
+from collections.abc import Callable
+from typing import Any
 import pikepdf
-from lib import pikeloops  # noqa: F401
+from lib import linkalts, pikeloops  # noqa: F401
 
 PAD = 1.0                       # points around each line's characters
 TOL = 0.25                      # points: a character found again in another file of the same page
@@ -98,8 +100,9 @@ def parent_tree(pdf):
     return out
 
 
-def _elements(pdf):
-    """{(page, stream objnum or None, MCID): element}, {element objgen: parent element or None}, from one walk of the tree."""
+def _elements(pdf, twice: set | None = None):
+    """{(page, stream objnum or None, MCID): element}, {element objgen: parent element or None}, from one walk of the tree.
+    twice: a set that gets the objgen of each element met again."""
     pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pdf.pages)}
     st = pdf.Root.get('/StructTreeRoot')
     own, par = {}, {}
@@ -109,7 +112,12 @@ def _elements(pdf):
     seen = set()
     while stack:
         n, p, pg = stack.pop()
-        if not isinstance(n, pikepdf.Dictionary) or '/S' not in n or n.objgen in seen: continue
+        if not isinstance(n, pikepdf.Dictionary) or '/S' not in n:
+            continue
+        if n.objgen in seen:
+            if twice is not None:
+                twice.add(n.objgen)
+            continue
         seen.add(n.objgen); par[n.objgen] = p
         if '/Pg' in n and n.Pg.objgen in pidx: pg = pidx[n.Pg.objgen]
         k = n.get('/K'); ks = list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])
@@ -125,6 +133,78 @@ def _elements(pdf):
 
 HEADINGS = {'/H1', '/H2', '/H3', '/H4', '/H5', '/H6'}
 
+
+def _links_to_ask(own: dict, par: dict, mapped: Callable[[str], str]) -> list[Any]:
+    """The Link tags above a run whose alt text has a form that can go (linkalts.suspect)."""
+    links, seen = {}, set()
+    for tag in own.values():
+        while tag is not None and tag.objgen not in seen:
+            seen.add(tag.objgen)
+            if '/Alt' in tag and mapped(str(tag.get('/S'))) == '/Link' and linkalts.suspect(str(tag.Alt)):
+                links[tag.objgen] = tag
+            tag = par.get(tag.objgen)
+    return list(links.values())
+
+
+def _page_above(tag: Any, par: dict, page_numbers: dict) -> int | None:
+    """The page a tag has from the tags above it."""
+    for _ in range(200):
+        tag = par.get(tag.objgen) if tag is not None else None
+        if tag is None:
+            return None
+        if '/Pg' in tag and tag.Pg.objgen in page_numbers:
+            return page_numbers[tag.Pg.objgen]
+    return None
+
+
+def _run_key(kid: Any, page: int | None, page_numbers: dict) -> tuple | None:
+    """(page, form or None, MCID) of a kid that is no tag, as _elements() and _chars() name it."""
+    if isinstance(kid, int):
+        return page, None, int(kid)
+    if not isinstance(kid, pikepdf.Dictionary) or str(kid.get('/Type')) != '/MCR' or '/MCID' not in kid:
+        return None
+    if '/Pg' in kid:
+        page = page_numbers.get(kid.Pg.objgen, page)
+    form = kid.get('/Stm')
+    return page, form.objgen[0] if isinstance(form, pikepdf.Stream) else None, int(kid.MCID)
+
+
+def _alts_that_go(pdf_path: str, pdf: pikepdf.Pdf, own: dict, par: dict, twice: set, mapped: Callable[[str], str]) -> set[tuple[int, int]]:
+    """The links (objgens) whose alt text apply.py takes away at the end of its run, so that their words are read and can get a language tag:
+    linkalts.why_it_goes(), as apply.py asks it (#227, 304r). The pages of the links it is asked about are read once, for their print, but not for
+    "link object": it goes whenever the link prints a word, and only runs with a word in them are asked about here. (A book can have such links on
+    every page, and reading them all took most of a minute.) twice: tags met more than once in the tag tree."""
+    links = [link for link in _links_to_ask(own, par, mapped) if link.objgen not in twice]
+    if not links:
+        return set()
+    page_numbers = {p.obj.objgen: i for i, p in enumerate(pdf.pages, 1)}
+    pages, text = set(), collections.defaultdict(str)
+
+    def page_of(tag: Any, above: int | None) -> int | None:
+        return page_numbers.get(tag.Pg.objgen, above) if '/Pg' in tag else above
+
+    def run_of(kid: Any, page: int | None) -> tuple | None:
+        return _run_key(kid, page, page_numbers)
+
+    def only_its_page(run: tuple) -> str:
+        pages.add(run[0])
+        return ''
+
+    asked = [(link, _page_above(link, par, page_numbers)) for link in links]
+    for link, page in asked:
+        if not linkalts.placeholder(str(link.Alt)):
+            linkalts.speech(link, page, linkalts.Reader(page_of, run_of, only_its_page))
+    runs = collections.defaultdict(list)
+    for page, chars in (_chars(pdf_path, pages) if pages else {}).items():
+        for char in chars:
+            runs[page, char.get('mcs'), char.get('mcid')].append(char)
+    text.update({run: linkalts.printed(chars) for run, chars in runs.items()})
+    reader = linkalts.Reader(page_of, run_of, text.__getitem__)
+    a_word = linkalts.Reader(page_of, run_of, lambda _run: 'word')
+    return {link.objgen for link, page in asked
+            if linkalts.why_it_goes(link, page, a_word if linkalts.placeholder(str(link.Alt)) else reader)}
+
+
 def untaggable_runs(pdf_path, add_spoken=None):
     """Review 25 E: {(page, MCID): (why, heading)} for every run of pdf_path that a language tag can't reach: under an element
     with its own spoken (or alt) text (apply.py's SPOKEN_WHY; heading True when that element is H1-H6 or a role mapped to
@@ -137,13 +217,15 @@ def untaggable_runs(pdf_path, add_spoken=None):
     add = {tuple(int(x) for x in str(k).split()): v for k, v in (add_spoken or {}).items() if len(str(k).split()) == 2}
     out = {}
     with pikepdf.open(pdf_path) as pdf:
-        own, par = _elements(pdf)
+        twice = set()
+        own, par = _elements(pdf, twice)
         st = pdf.Root.get('/StructTreeRoot'); rm = st.get('/RoleMap') if st is not None else None
         def mapped(s):
             for _ in range(10):
                 if s in HEADINGS or s in ('/Figure', '/Formula') or not isinstance(rm, pikepdf.Dictionary) or s not in rm: return s
                 s = str(rm[s])
             return s
+        goes = _alts_that_go(pdf_path, pdf, own, par, twice, mapped)      # links whose words are read once apply.py is done
         owner = {}                                        # element objgen -> (why, heading), or None (nothing above it hides a tag)
         for (pg, stm, m), e in own.items():
             if pg is None or (pg, m) in out: continue
@@ -153,7 +235,9 @@ def untaggable_runs(pdf_path, add_spoken=None):
                 if n.objgen in owner: hit = owner[n.objgen]; break
                 path.append(n.objgen); role = mapped(str(n.get('/S')))
                 if n.objgen in add: hit = (langreq.SPOKEN_WHY, (mapped(add[n.objgen]) if add[n.objgen] else role) in HEADINGS); break
-                if ('/ActualText' in n or '/Alt' in n) and role != '/Span': hit = (langreq.SPOKEN_WHY, role in HEADINGS); break
+                if ('/ActualText' in n or '/Alt' in n and n.objgen not in goes) and role != '/Span':
+                    hit = (langreq.SPOKEN_WHY, role in HEADINGS)
+                    break
                 if role in ('/Figure', '/Formula'): hit = (f'inside a {role[1:]}', False); break
                 n = par.get(n.objgen)
             for og in path: owner[og] = hit

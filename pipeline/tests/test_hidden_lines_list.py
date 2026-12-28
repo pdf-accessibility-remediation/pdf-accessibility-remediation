@@ -5,7 +5,7 @@ as odd. The list needs no choice. Made-up pages, no book content.
 """
 import copy, hashlib, inspect, json, os, re, subprocess
 import pikepdf, pytest
-from lib import keeplines as K, morenumbers as M
+from lib import keeplines as K, morenumbers as M, ruleowners
 from review import core
 from test_band_rules import BODY, apply, artifacts, book
 from test_band_whole_lines import report
@@ -76,6 +76,39 @@ def test_a_head_the_pipeline_hid_stands_with_the_rule_of_the_same_head(tmp_path,
     x, = [x for x in log['hidden_lines'] if x['page'] == 15]; assert x['card'] == 2 and x['added']
 
 
+@pytest.mark.parametrize('role', [None, 'handedit'])
+def test_a_kept_head_on_a_page_the_rule_does_not_name_stays_on_its_card(tmp_path, monkeypatch, role):
+    """296r: the same page, after a person kept the line readable. It is listed as the pipeline's, and nothing else changes."""
+    n = 30; src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750); rules = [dict(NUM, regex=r'\d+', band='bottom', pages=[1, n]), dict(TOWN, pages=[1, 14, 16, n])]
+    log, out = apply(tmp_path, src, rules, monkeypatch); assert artifacts(out, 15) == 1; keep = chosen(offered(log), press(on(offered(log), 15)))[K.KEY]
+    if role: _, src = apply(tmp_path, src, rules, monkeypatch, 'first', keep_lines=keep)      # the edited copy of the result: every other head is hidden in it already
+    log, out = apply(tmp_path, src, rules, monkeypatch, 'kept', role=role, keep_lines=keep); x, = [x for x in log['hidden_lines'] if x['page'] == 15]
+    assert (x['card'], x['added'], artifacts(out, 15), artifacts(out, 14)) == (2, True, 0, 1) and log['lines_kept'][0]['found']
+
+
+@pytest.mark.parametrize('pages', [(1, 14), (1, 30)], ids=['a page neither rule names', 'both rules name the page'])
+def test_a_kept_head_that_two_rules_fit_gets_no_card_in_an_edited_copy(tmp_path, monkeypatch, pages):
+    """Nothing says whose line it is. The person's choice still stands, by itself, and the line is still read. In the PDF the rules were written for,
+    the line stays on the card where it stood while it was hidden."""
+    n = 30; src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750)
+    rules = [dict(TOWN, pages=list(pages)), dict(TOWN, label='the same again', pages=list(pages))]
+    log, out = apply(tmp_path, src, rules, monkeypatch)
+    keep = chosen(offered(log), press(on(offered(log), 15)))[K.KEY]
+    first, copy_ = apply(tmp_path, src, rules, monkeypatch, 'first', keep_lines=keep)
+    assert [x['card'] for y in (log, first) for x in y['hidden_lines'] if x['page'] == 15] == [2, 2]
+    log, out = apply(tmp_path, copy_, rules, monkeypatch, 'kept', role='handedit', keep_lines=keep)
+    assert [x for x in log['hidden_lines'] if x['page'] == 15] == [] and artifacts(out, 15) == 0 and log['lines_kept'][0]['found']
+    t = on(offered(log, {'keep_lines': keep}), 15)
+    assert (t['earlier']['choice'], t['earlier']['by'], 'card' in t['offer']) == ('keep', 'Kim', False)
+
+
+@pytest.mark.parametrize('named, alike, taking, edited, card', [
+    ([2], [], [], True, 2), ([1, 2], [], [], False, 2), ([1, 2], [], [], True, None), ([], [3], [1, 3], True, 3), ([], [1, 3], [3], True, None),
+    ([], [], [2], True, 2), ([], [], [1, 2], True, None), ([], [], [1, 2], False, None), ([], [], [], True, None)])
+def test_the_card_of_a_kept_line(named, alike, taking, edited, card):
+    assert ruleowners.card_of_kept(named, alike, taking, edited) == card
+
+
 # ------------------------------------------------------------------ the choice
 def test_a_named_line_is_one_offer_for_both_places(tmp_path, monkeypatch):
     src = made(tmp_path, numbers(p6='1946')); rule = dict(NUM, regex=r'\d+', band='bottom', pages=EVERY); log, _ = apply(tmp_path, src, [rule], monkeypatch)
@@ -92,10 +125,12 @@ def test_a_second_person_and_an_edited_pdf_start_with_the_choice(tmp_path, monke
 
 
 def test_a_choice_that_no_longer_fits_is_listed_as_not_applied(tmp_path, monkeypatch):
-    """The rule was rejected, or its pages were changed, after the choice: nothing hides the line, and the choice does no harm. A line that is gone is named."""
+    """The rule was rejected, or its pages were changed, after the choice: the line is read, and the choice does no harm. With other pages the pipeline would hide
+    the line as the same running head, so it stays on the rule's card (296r). A line that is gone is named."""
     src = made(tmp_path, HEADS, 750); log, _ = apply(tmp_path, src, [TOWN], monkeypatch); keep = chosen(offered(log), press(on(offered(log), 6)))[K.KEY]
-    for i, rules in enumerate(([], [dict(TOWN, pages=[8, 11])])):
-        log, out = apply(tmp_path, src, rules, monkeypatch, f'o{i}', keep_lines=keep); assert artifacts(out, 6) == 0 and not log['failed'] and not any(x['page'] == 6 for x in log.get('hidden_lines') or [])
+    for i, (rules, hides) in enumerate((([], 0), ([dict(TOWN, pages=[8, 11])], 1))):
+        _, out = apply(tmp_path, src, rules, monkeypatch, f'n{i}'); assert artifacts(out, 6) == hides
+        log, out = apply(tmp_path, src, rules, monkeypatch, f'o{i}', keep_lines=keep); assert artifacts(out, 6) == 0 and not log['failed'] and [x['added'] for x in log.get('hidden_lines') or [] if x['page'] == 6] == [True] * hides
     log, _ = apply(tmp_path, src, [TOWN], monkeypatch, 'gone', keep_lines=[{**keep[0], 'text': 'Other Words'}]); assert [d['what'] for d in log['deferred']] == ['PDF 6: line chosen to be read by screen readers not found']
 
 

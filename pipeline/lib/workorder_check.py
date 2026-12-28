@@ -18,6 +18,7 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import json, re, unicodedata
+from typing import Any
 from lib import readorder, langtag, langreq, ocrwords, tablegrid, latefig
 from lib import topics
 
@@ -57,6 +58,28 @@ FORM = {**dict.fromkeys(('artifacts', 'rolemap', 'document', 'captions', 'notes'
         **dict.fromkeys(('actual_text', 'retype', 'alt', 'deferrals', 'page_figures', 'flatten', 'tables', 'keep_lists', 'merges', 'move_to_document_start', 'adopt_orphans', 'lists'), list)}
 LISTS_IN = (('artifacts', 'elements'), ('artifacts', 'text_rules'), ('artifacts', 'untagged'), ('notes', 'styles'), ('sections', 'toc_pages'), ('links', 'toc_text_fixes'),
             ('language', 'runs'))
+
+def lists_to_keep(wo: dict[str, Any], digest: dict[str, Any]) -> set[int | str]:
+    """The lists `keep_lists` can name: those the one-item rule would make paragraphs, and those inside a list that `flatten` names (#227, 295r).
+    Lists that the digest had no room to show count too (lib/digestfit.py). A list that `flatten` names itself can't be kept as well."""
+    flattened = {it.get('obj') for it in wo.get('flatten') or [] if isinstance(it, dict) and isinstance(it.get('obj'), (int, str))}
+    known = [*(digest.get('lists') or []), *(digest.get('lists_not_shown') or [])]
+    outer = {row['obj']: row.get('inside') for row in known}
+    settled = {row['obj'] for row in known if row.get('flattened_by_rule')} | {*((digest.get('not_shown_objects') or {}).get('settled_lists') or ())}
+    return (settled | {obj for obj in outer if flattened_around(obj, outer, flattened)}) - flattened
+
+
+def flattened_around(obj: int | str, outer: dict[int | str, int | str | None], flattened: set[int | str]) -> bool:
+    """A list around this one, at any depth, is named in `flatten`. outer: {list: the list it stands in}."""
+    seen = {obj}
+    around = outer.get(obj)
+    while around is not None and around not in seen:
+        if around in flattened:
+            return True
+        seen.add(around)
+        around = outer.get(around)
+    return False
+
 
 def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None):
     N = digest['source']['pages']
@@ -247,9 +270,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'runs' in (wo.get('language') or {}):
         wo['language']['runs'] = keep('language.runs', wo['language']['runs'], lambda r: None if page_ok(r['page']) and isinstance(r['mcid'], int) and isinstance(r['lang'], str) else WRONG_KIND)
     if 'keep_lists' in wo:
-        rule_objs = {l['obj'] for l in digest.get('lists') or [] if l.get('flattened_by_rule')} | {*hid.get('settled_lists', ())}
-        wo['keep_lists'] = keep('keep_lists', wo['keep_lists'], lambda it: None if isinstance(it, dict) and it.get('obj') in rule_objs
-                                else 'not a list the one-item rule would flatten')
+        may_keep = lists_to_keep(wo, digest)
+        wo['keep_lists'] = keep('keep_lists', wo['keep_lists'], lambda it: None if it['obj'] in may_keep else 'not a list the one-item rule would flatten')
     if 'merges' in wo:
         wo['merges'] = keep('merges', wo['merges'], lambda r: None if r.get('style') in styles and r.get('direction') in ('next', 'prev')
                             and all(w in styles for w in r.get('with', [])) else 'unknown style or direction')

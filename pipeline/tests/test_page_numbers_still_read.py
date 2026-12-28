@@ -61,6 +61,29 @@ def test_a_rejected_rule_hands_over_the_numbers_that_nothing_confirms_too(tmp_pa
     wo, _ = added(adds, press(back), wo=copy.deepcopy(ai)); checked(wo, adds); assert M.KEY not in wo      # the rule wasn't rejected after all
 
 
+def groups_of(log, ai): return {t['target']: [n['page'] for n in t['offer']['numbers']] for t in offers(log, ai)[M.KIND] if t['offer'].get('group')}
+
+
+def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
+    """288r2: with one of the two rejected the other still hides it, so its row names both and what they are. It stays in one group, that of the rule that
+    hides it (the last), so that it can be offered once both are rejected."""
+    src = numbered(tmp_path); two = [dict(NUM), dict(NUM, label='numbers again', pages=[6, 6])]; ai = {**BARE, 'artifacts': {'text_rules': two}}; log, _ = log_of(src, tmp_path, monkeypatch, two)
+    by = {x['page']: x for x in log['page_numbers']['by_rule']}
+    assert (by[5]['rule'], by[6]['rule'], by[6]['rules']) == (1, 2, [1, 2]) and 'rules' not in by[5]
+    assert log['page_numbers']['rule_specs'] == {str(i): {k: r[k] for k in ('regex', 'band', 'pages')} for i, r in enumerate(two, 1)}
+    assert groups_of(log, ai) == {'r1': [5, *OPEN], 'r2': [6]}
+    for i, r in enumerate(two):      # the other rule hides it
+        log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee'); assert artifacts(out, 6)
+    log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee'); assert not artifacts(out, 6) and 6 in said(log)['offered']
+
+
+def test_one_number_that_only_two_rules_together_hide_is_not_lost(tmp_path, monkeypatch):
+    src = numbered(tmp_path, {6: 'P'})
+    two = [dict(NUM, pages=[6, 6]), dict(NUM, label='numbers again', pages=[6, 6])]
+    log, _ = log_of(src, tmp_path, monkeypatch, two)
+    assert groups_of(log, {**BARE, 'artifacts': {'text_rules': two}}) == {'r2': [6]}
+
+
 def test_a_group_of_a_rejected_rule_says_what_confirms_it(tmp_path, monkeypatch):
     """The rule missed no number, so it has no card of its own numbers. Its group still names what was hidden before."""
     src = numbered(tmp_path, {5: 'P', 6: 'P'}); log, _ = log_of(src, tmp_path, monkeypatch, [NUM]); t, = offers(log, {**BARE, 'artifacts': {'text_rules': [dict(NUM)]}})[M.KIND]

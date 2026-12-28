@@ -6,6 +6,7 @@ The expected results follow docs/work-order.md and docs/ocr-words.md, not the co
 """
 import copy, json
 import pytest
+from lib import morepasses
 from lib import workorder_check as wc
 
 def digest():
@@ -141,6 +142,42 @@ def test_tables():
 def test_keep_lists():
     wo = {'keep_lists': [{'obj': 30}, {'obj': 31}]}
     assert whys(check(wo)) == ['not a list the one-item rule would flatten'] and wo['keep_lists'] == [{'obj': 30}]
+def test_keep_lists_names_a_list_inside_a_flattened_one():
+    """#227 (295r): at any depth, unless it is flattened itself or the list around it stays."""
+    dg = {**digest(), 'lists': [{'obj': 31}, {'obj': 32, 'inside': 31}, {'obj': 33, 'inside': 32}, {'obj': 40}, {'obj': 41, 'inside': 40}]}
+    wo = {'flatten': [{'obj': 31}, {'obj': 32}], 'keep_lists': [{'obj': o} for o in (31, 32, 33, 41)]}
+    assert whys(wc.check(wo, dg, set(), set())) == ['not a list the one-item rule would flatten'] * 3 and wo['keep_lists'] == [{'obj': 33}] and len(wo['flatten']) == 2
+
+
+@pytest.mark.parametrize('first', ['flatten', 'keep_lists'])
+@pytest.mark.parametrize('cut', [(), (32,), (33,), (31, 32, 33)], ids=str)
+def test_keep_lists_and_flatten_from_two_requests(first, cut):
+    """The digest had no room for some of the lists, so one request decides the outer list and another the one inside."""
+    rows = [{'obj': 31}, {'obj': 32, 'inside': 31}, {'obj': 33, 'inside': 32}]
+    dg = {**digest(), 'lists': [row for row in rows if row['obj'] not in cut], 'lists_not_shown': [row for row in rows if row['obj'] in cut],
+          'not_shown_objects': {'lists': list(cut)}}
+    parts = {'flatten': [{'obj': 31}], 'keep_lists': [{'obj': 33}]}
+    second = 'keep_lists' if first == 'flatten' else 'flatten'
+    wo = {first: parts[first]}
+    morepasses.merge(wo, [{'outcome': 'done', 'kept': {second: parts[second]}}])
+    assert wc.check(wo, dg, set(), set()) == [] and wo == parts
+
+
+@pytest.mark.parametrize('dg', [{'lists': [{'obj': 30, 'flattened_by_rule': True}]}, {'lists': [], 'not_shown_objects': {'settled_lists': [30]}},
+                                {'lists': [{'obj': 30, 'inside': 31}, {'obj': 31}]}, {'lists': [], 'lists_not_shown': [{'obj': 30, 'inside': 31}, {'obj': 31}],
+                                                                                    'not_shown_objects': {'lists': [30, 31]}}],
+                         ids=['settled', 'settled and not shown', 'inside', 'inside and not shown'])
+def test_a_list_cannot_be_kept_and_flattened(dg):
+    """The list is flattened: `flatten` names it, and keeping it would say the opposite."""
+    around = [{'obj': 31}] if any('inside' in row for row in dg['lists'] + dg.get('lists_not_shown', [])) else []
+    wo = {'flatten': [*around, {'obj': 30}], 'keep_lists': [{'obj': 30}]}
+    dropped = wc.check(wo, {**digest(), **dg}, set(), set())
+    assert [(x['where'], x['item']) for x in dropped] == [('keep_lists', {'obj': 30})] and wo == {'flatten': [*around, {'obj': 30}], 'keep_lists': []}
+
+
+def test_keep_lists_with_lists_that_name_each_other():
+    dg = {**digest(), 'lists': [{'obj': 31, 'inside': 32}, {'obj': 32, 'inside': 31}, {'obj': 33}]}
+    assert len(wc.check({'flatten': [{'obj': 33}], 'keep_lists': [{'obj': 31}, {'obj': [31]}, 7]}, dg, set(), set())) == 3
 
 def test_language_tidied_or_dropped():
     wo = {'document': {'lang': 'en_US'}}

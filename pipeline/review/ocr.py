@@ -573,6 +573,20 @@ def finished_flow(pdf, n):
     st = os.stat(pdf); k = (pdf, st.st_mtime_ns, st.st_size, n)
     if k not in _FLOWS: _FLOWS[k] = ocrfix.finished(_chars(pdf, n))
     return _FLOWS[k]
+
+
+
+def box_flow(R: str, pdf: str, n: int) -> str:
+    """finished_flow() as the correction box starts from it (268r F4): in text down the page, without the spaces that a longer word written into a
+    line left between two of its letters. The page's own OCR text, in the PDF intake made, tells them from a gap on the page; without that PDF they stay."""
+    text = finished_flow(pdf, n)
+    source = os.path.join(R, '_intake', 'intake.pdf')
+    if not ocrfix.parted(text) or not os.path.isfile(source):
+        return text
+    chars = _chars(source, n)
+    return ocrfix.closed(text, ocrfix.flow(chars)) if ocrfix.down(chars) else text
+
+
 def without_numbers(n, later, pdf=None, text=None):
     """Page n's text in an earlier PDF of the book (or an earlier text of the page) without the page numbers that `later` hides, so that a comparison
     of the two doesn't take them for words that were taken out."""
@@ -597,14 +611,16 @@ def opening(R, n, draft=None):
     if not mine: cur = held
     if cur is not None:
         start, text = cur.get('start') or None, cur.get('text') if mine else None
-        gone = next((x.get('readings_gone') for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if x.get('page') == n), None) if held else None
-        if gone and not draft and cur.get('text_sha256') == sha: start, text, held = gone['start'], gone['text'] if mine else None, gone      # apply wrote it without the readings rejected since
-        if start and pdf and (held is None or held.get('start') == start) and (now := finished_flow(pdf, n)):
+        applied = (core.load(draft['pdf'] + '.log.json') if draft else (rec or {}).get('apply')) or {}                                 # 268r (a): a draft's log says it too
+        gone = next((x.get('readings_gone') for x in (applied.get('ocr_corrections') or {}).get('pages') or [] if x.get('page') == n), None) if held else None
+        if gone and cur.get('text_sha256') == sha:                # apply wrote it without the readings rejected since
+            start, text, held = gone['start'], gone['text'] if mine else None, gone
+        if start and pdf and (held is None or held.get('start') == start) and (now := box_flow(R, pdf, n)):
             start, text = (lambda s, t: (s, t if mine else None))(*ocrfix.moved(start, text or start, now, held and held['text']))
         return start, text
     whole = draft['whole'] if draft else [x.get('page') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('checked_draft')]
     if not pdf or n in whole: return None, None
-    return finished_flow(pdf, n) or None, None
+    return box_flow(R, pdf, n) or None, None
 def starting(R, n): return opening(R, n)[0]
 def words_since(R, n, got, base):
     """#224: ocrcover.words_since of the page's text as it stands: what the finished PDF holds, with a correction saved or removed since as the next

@@ -165,6 +165,18 @@ def test_a_link_with_its_text_in_an_artifact(tmp_path):
     assert got['par'] == ('/Link', 'link object', None)
 
 
+# ------------------------------------------------------------------ other alt texts that say less than the link prints (301q; the rule: test_link_alts.py)
+SITE = 'http://www.example.org/first/book.pdf#page=27'
+
+
+def test_an_alt_text_that_is_a_producers_scrap_goes_and_others_stay(tmp_path):
+    tree = [link('Map of the World', '1\0'), link('2 again', 'http\0', 140, 2), link('Page', 'Page 12', 180, 2), link('here', SITE, 220, 2), link('drawn arrow', '1', 100, 3),
+            E('P', 'no link', at=(3, 140, 72), Alt='1'), E('Link', 'par', E('Span', '12', at=(3, 180, 72)), Alt='1', ActualText='Note 12')]
+    got, log = after(tmp_path, tree, {}); assert [got[x][1] for x in ('Map of the World', '2 again', 'Page', 'here', 'drawn arrow', 'no link', 'par')] == [None, None, 'Page 12', SITE, '1', '1', '1']
+    assert log['link_alts'] == [{'page': 1, 'alt': '1', 'why': 'number'}, {'page': 2, 'alt': 'http', 'why': 'scheme'}] and 'link_placeholders' not in log
+    assert log['applied']['link: alt text that said less than the printed words taken away'] == 2
+
+
 # ------------------------------------------------------------------ review.md
 def report(d, tree, wo):
     R = d / 'run'; R.mkdir(parents=True); src = str(d / 'b.pdf'); at = tk.make(src, tree)

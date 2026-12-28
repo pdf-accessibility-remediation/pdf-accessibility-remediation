@@ -106,10 +106,11 @@ def test_one_item_list_kept_when_the_work_order_says_so(tmp_path):
     src = list_pdf(tmp_path / 'lists.pdf')
     run('audit.py', src, tmp_path / 'audit')
     digest = json.load(open(tmp_path / 'audit' / 'digest.json', encoding='utf-8')); false_list = digest['not_shown_objects']['settled_lists'][0]
-    order = {'schema': 'workorder/0.1', 'keep_lists': [{'obj': false_list}], 'flatten': [{'obj': false_list}, {'obj': '999 0'}]}
     from lib import workorder_check
-    dropped = workorder_check.check(checked := json.loads(json.dumps(order)), digest, set(), set())     # #227: not shown, still known
-    assert checked['keep_lists'] == [{'obj': false_list}] and [d['item'] for d in dropped] == [{'obj': '999 0'}]
+    for key in ('keep_lists', 'flatten'):                    # #227: not shown, still known
+        checked = {'schema': 'workorder/0.1', key: [{'obj': false_list}, {'obj': '999 0'}]}
+        dropped = workorder_check.check(checked, digest, set(), set())
+        assert checked[key] == [{'obj': false_list}] and [d['item'] for d in dropped] == [{'obj': '999 0'}]
     wo = tmp_path / 'workorder.json'; wo.write_text(json.dumps({'schema': 'workorder/0.1', 'keep_lists': [{'obj': false_list}]}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, wo, out)

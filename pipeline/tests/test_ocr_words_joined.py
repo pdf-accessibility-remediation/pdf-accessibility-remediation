@@ -45,6 +45,20 @@ def test_verify_lists_words_that_ran_together_although_every_character_is_right(
     v = verified(src, out); r, = v['ocr_words_joined_or_split']
     assert v['text_pages_changed'] == [] and r['page'] == 1 and any('loʻi' in b and len(b.split()) < len(a.split()) for a, b in r['words']), r
 
+WIDE = '8 Tc ({}) Tj 0 Tc 60 0 Td (nui loa) Tj'
+@pytest.mark.parametrize('ocr, was, text, logged, listed', [
+    ('The', 'T h e', 'T h o', ['T h e', 'Tho'], None),                                          # typed as the box shows it: one word, set letter by letter
+    ('The', 'T h e', 'Tho', ['T h e', 'Tho'], None),
+    ('The', 'T h e', 'T ho', ['T h e', 'T ho'], ['T h e', 'Tho']),                              # typed as two words, read as one: a person looks
+    ('ia', 'i a', 'i o', ['i a', 'i o'], None),                                                 # two letters can be two words: logged as typed
+], ids=['spaced', 'closed', 'two words', 'two letters'])
+def test_a_word_set_letter_by_letter_is_not_listed_as_words_run_together(tmp_path, ocr, was, text, logged, listed):
+    """268r F2."""
+    from test_ocr_corrections import corrected
+    src = page(tmp_path / 'src.pdf', line(WIDE.format(ocr)))
+    _src, _out, log, v = corrected(tmp_path, text=f'{text} nui loa', base=f'{was} nui loa'); r, = log['ocr_corrections']['pages']
+    assert r['changes'] == [logged] and v['text_pages_changed'] == [] and [x['words'] for x in v.get('ocr_words_joined_or_split') or []] == ([[listed]] if listed else [])
+
 def test_the_row_has_its_words_on_the_report_page():
     name = 'OCR words: none joined or split by a rewrite'
     assert G.FAIL_LABEL[name] == 'OCR words joined or split' and topics.CHECK_ROWS[name] == 'OCR and Text' and name not in dict(G.SAFETY)

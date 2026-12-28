@@ -138,6 +138,31 @@ def test_a_page_that_still_looks_different_takes_its_whole_run_tags_back(tmp_pat
     assert [e.K if not isinstance(e.K, pikepdf.Array) else [int(k) for k in e.K] for e in els] in ([0, 1], [[0], [1]])
     assert v['language']['all_match'] and v['index']['dangling'] == 0
 
+
+@pytest.mark.parametrize('restored', [False, True])
+def test_a_page_that_keeps_its_content_counts_no_language_tag(tmp_path, restored):
+    """Three whole runs: one tagged by a new Span, one on its own Span, and one whose tag a person removed. When the page's content is kept, all
+    three are taken back, so the log counts none of them."""
+    runs = [{'text': 'velunka', 'lang': 'en-US'}, {'text': 'Heiankyo', 'span_lang': 'fr'}, {'text': 'oui', 'span_lang': 'fr'}, {'text': 'And more plain text.'}]
+    src = langpdf.build(str(tmp_path / 'src.pdf'), runs)
+    new = {'group': 'unknown', 'class': ['unknown'], 'confidence': 'high', 'why': 'language', 'tag': True, 'places': 1}
+    forms = [{'key': 'unknown|velunka', 'form': 'velunka', 'lang': 'haw', **new}, {'key': 'unknown|Heiankyo', 'form': 'Heiankyo', 'lang': 'ja-Latn', **new},
+             {'key': 'existing|oui|fr', 'form': 'oui', 'group': 'existing', 'class': ['existing'], 'current': 'fr', 'lang': None, 'tag': False,
+              'decided': 'remove', 'places': 1}]
+    order = tmp_path / 'wo.json'
+    order.write_text(json.dumps({'language_parts': {'version': 2, 'forms': forms, 'parts': [[1, 0, 0, 6, 0], [1, 1, 0, 7, 1], [1, 2, 0, 2, 2]]}}))
+    out = str(tmp_path / 'out.pdf')
+    env = dict(os.environ, VERAPDF='off', **({'APPLY_TEST_PIXEL_FAIL_PAGE': '1'} if restored else {}))
+    process = subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), src, str(order), out], env=env, capture_output=True, text=True, cwd=PIPE)
+    assert process.returncode == 0, process.stderr[-2000:]
+    log = json.load(open(out + '.log.json'))
+    counted = {line: n for line, n in log['applied'].items() if line.startswith('language: ')}
+    written = {'language: haw Span': 1, 'language: ja-Latn on existing Span': 1, 'language: a tag in the PDF removed': 1}
+    assert not log['failed'] and counted == ({} if restored else written), log['language_parts']
+    with pikepdf.open(out) as pdf:
+        langs = sorted(str(o.Lang) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Span' and '/Lang' in o)
+    assert langs == (['fr', 'fr'] if restored else ['haw', 'ja-Latn'])
+
 def test_a_persons_decision_wins_over_an_explicit_run(tmp_path):
     """review 08, L2: a v10 work order's explicit run (language.runs) does not tag a run whose form a person decided to leave
     untagged on the review page."""

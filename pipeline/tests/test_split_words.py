@@ -3,10 +3,11 @@ space inside them (a space glyph under spoken text U+00AD, often each piece in a
 over their pieces with the joined word as spoken text (apply.py op_split_words, plan_split_word; verify.py's
 split_words section). Tiny made-up pages (tests/hyphenpdf.py), no book content, veraPDF off."""
 import os, sys, json
-import pikepdf
+import pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hyphenpdf  # noqa: E402
+from lib import langboxes  # noqa: E402
 from test_hyphens import apply_verify, spans  # noqa: E402
 from test_heading_spoken import lang_rows  # noqa: E402
 
@@ -64,6 +65,47 @@ def test_word_inside_a_form(tmp_path):
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Japanese']
     check(log, ver, 1)
+
+
+def in_a_link(tmp_path, alt):
+    """JAPA in a tag inside a link with this alt text."""
+    src = hyphenpdf.build(str(tmp_path / 'l.pdf'), [{**JAPA, 'parent': 'T'}] + TAIL, parents={'L': {'S': 'Link', 'in': None}, 'T': {'S': 'P', 'in': 'L'}})
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        doc = pdf.Root.StructTreeRoot.K; doc = doc[0] if isinstance(doc, pikepdf.Array) else doc; ln = next(k for k in doc.K if k.S == '/Link')
+        if alt is not None: ln.Alt = pikepdf.String(alt)
+        pdf.save(src)
+    return src
+def link_alt(path):
+    with pikepdf.open(path) as pdf: return [str(o.get('/Alt', '')) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link']
+
+
+@pytest.mark.parametrize('alt,joined,left', [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 0, 'link')])
+def test_a_link_whose_alt_text_goes_has_its_words_joined(tmp_path, alt, joined, left):
+    """304r: the alt text goes at the end of the run, so the words are read. Any other alt text hides them, and in a link without one they stay as they were."""
+    out, log, ver = apply_verify(tmp_path, in_a_link(tmp_path, alt)); check(log, ver, joined, words=1)
+    assert [s[0] for s in spans(out)] == ['Japanese'] * joined and link_alt(out) == ['' if joined or alt is None else alt] and (log['split_words'].get('left') or {}) == ({left: 1} if left else {})
+
+
+@pytest.mark.parametrize('parents', [{'L': {'S': 'Link', 'in': 'P0'}}, {'L': {'S': 'Link', 'in': 'P0'}, 'T': {'S': 'Span', 'in': 'L'}}], ids=['the link', 'a tag inside it'])
+@pytest.mark.parametrize('alt,joined,left', [('link object', 1, None), ('1\0', 1, None), ('The hall, page 7', 0, 'spoken_owner'), (None, 0, 'link')])
+def test_a_link_whose_alt_text_goes_has_its_line_end_words_joined(tmp_path, parents, alt, joined, left):
+    """The same for a word broken at a line's end: with the alt text gone, a reader would say it in two pieces."""
+    at = 'T' if 'T' in parents else 'L'
+    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'text': 'See the inaugu-', 'parent': at}, 'NL', {'text': 'rated hall.', 'parent': at}], parents=parents)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        ln = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link')
+        if alt is not None: ln.Alt = pikepdf.String(alt)
+        pdf.save(src)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['inaugurated'] * joined and link_alt(out) == ['' if joined or alt is None else alt] and (log['hyphens'].get('left') or {}) == ({left: 1} if left else {})
+    assert ver['hyphens']['joined'] == joined and not ver['hyphens'].get('problems'), ver['hyphens']
+
+
+@pytest.mark.parametrize('alt,tagged', [('link object', True), ('1\0', True), ('The poets, page 7', False)])
+def test_a_foreign_word_in_such_a_link_gets_its_language(tmp_path, alt, tagged):
+    src = in_a_link(tmp_path, alt); out, log, ver = apply_verify(tmp_path, src, {'language_parts': lang_rows([[1, 0, 14, 18, 0]], 'poets')})
+    with pikepdf.open(out) as pdf: langs = [str(o.Lang) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Span' and '/Lang' in o]
+    assert langs == ['ja-Latn'] * tagged and (langboxes.untaggable_runs(src) == {}) is tagged
 
 
 def test_word_tagged_whole_by_the_language_step_keeps_its_language(tmp_path):
