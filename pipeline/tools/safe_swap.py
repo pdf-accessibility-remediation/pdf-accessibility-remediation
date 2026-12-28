@@ -9,6 +9,7 @@ A plain rename over the file would delete what was there, and with it a change m
 two change back.
 """
 import ctypes
+import errno
 import functools
 import hashlib
 import json
@@ -16,9 +17,10 @@ import os
 import sys
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 RENAME_SWAP = 0x2                    # sys/stdio.h
+ACL_EXTENDED = 0x100                 # sys/acl.h: ACL_TYPE_EXTENDED
 NO_LINK = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
 PLAIN = ('st_size', 'st_mtime_ns', 'st_mode', 'st_uid', 'st_gid', 'st_flags')
 
@@ -46,19 +48,100 @@ def same_file(a: os.stat_result, b: os.stat_result) -> bool:
 
 
 @functools.cache
-def _rename() -> Any:
+def _system() -> ctypes.CDLL:
+    """macOS's C library, with the calls that Python has no function for."""
     lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
     lib.renameatx_np.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    return lib.renameatx_np
+    lib.flistxattr.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+    lib.flistxattr.restype = ctypes.c_ssize_t
+    lib.fgetxattr.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    lib.fgetxattr.restype = ctypes.c_ssize_t
+    lib.acl_get_fd_np.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.acl_get_fd_np.restype = ctypes.c_void_p
+    lib.acl_to_text.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    lib.acl_to_text.restype = ctypes.c_void_p
+    lib.acl_free.argtypes = [ctypes.c_void_p]
+    return lib
+
+
+def _failed(name: str | None = None) -> OSError:
+    """The error of the last macOS call."""
+    code = ctypes.get_errno()
+    return OSError(code, os.strerror(code), name)
 
 
 def exchange(folder: int, one: str, other: str) -> None:
     """Two files of an open folder change places in one step."""
     if sys.platform != 'darwin':
         raise OSError(0, 'two files can change places in one step only on macOS', other)
-    if _rename()(folder, os.fsencode(one), folder, os.fsencode(other), RENAME_SWAP):
-        code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code), other)
+    if _system().renameatx_np(folder, os.fsencode(one), folder, os.fsencode(other), RENAME_SWAP):
+        raise _failed(other)
+
+
+def _whole(call: Callable[[Any, int], int]) -> bytes:
+    """What a call writes into a buffer (buffer, its size) that first has to be asked how large it must be. A value that grows in between is an error."""
+    size = call(None, 0)
+    if size < 0:
+        raise _failed()
+    if size == 0:
+        return b''
+    buffer = ctypes.create_string_buffer(size)
+    size = call(buffer, size)
+    if size < 0:
+        raise _failed()
+    return buffer.raw[:size]
+
+
+def attributes(descriptor: int) -> dict[bytes, bytes]:
+    """The extended attributes of an open file, each with its value. OSError when one can't be read."""
+    if sys.platform != 'darwin':                           # Python has these two on Linux only
+        return {os.fsencode(name): os.getxattr(descriptor, name) for name in os.listxattr(descriptor)}
+    lib = _system()
+    names = _whole(lambda buffer, size: lib.flistxattr(descriptor, buffer, size, 0)).split(b'\0')
+    return {name: _whole(functools.partial(_value, descriptor, name)) for name in names if name}
+
+
+def _value(descriptor: int, name: bytes, buffer: Any, size: int) -> int:
+    return _system().fgetxattr(descriptor, name, buffer, size, 0, 0)
+
+
+def access_list(descriptor: int) -> bytes:
+    """The access list of an open file as text, b'' without one. On Linux it is one of the attributes."""
+    if sys.platform != 'darwin':
+        return b''
+    lib = _system()
+    entries = lib.acl_get_fd_np(descriptor, ACL_EXTENDED)
+    if not entries:
+        if ctypes.get_errno() == errno.ENOENT:
+            return b''
+        raise _failed()
+    try:
+        text = lib.acl_to_text(entries, None)
+        if not text:
+            raise _failed()
+        try:
+            return ctypes.string_at(text)
+        finally:
+            lib.acl_free(text)
+    finally:
+        lib.acl_free(entries)
+
+
+class Snapshot(NamedTuple):
+    """An open file as it was: all that a change can touch without changing its content."""
+    info: os.stat_result
+    attributes: dict[bytes, bytes]
+    access: bytes
+
+
+def snapshot(descriptor: int) -> Snapshot:
+    """The state is read last: a change during the reading shows in it. OSError when something can't be read."""
+    named, access = attributes(descriptor), access_list(descriptor)
+    return Snapshot(os.fstat(descriptor), named, access)
+
+
+def same_snapshot(a: Snapshot, b: Snapshot) -> bool:
+    return same_file(a.info, b.info) and same_state(a.info, b.info) and a.attributes == b.attributes and a.access == b.access
 
 
 def digest(descriptor: int) -> str:
@@ -179,16 +262,17 @@ def rows(path: str) -> list[dict[str, Any]]:
     return list(kept.values())
 
 
-def _untouched(folder: Folder, name: str, held: int, before: os.stat_result, sha256: str) -> bool:
-    """Is the open file still the one of this name, with the state, the content and the single name it had? The state is read last: a write during the reading shows."""
+def _untouched(folder: Folder, name: str, held: int, was: Snapshot, sha256: str) -> bool:
+    """Is the open file still the one of this name, with the content, the state, the attributes with their values, the access list and the single name it had?
+    The content is read first, which takes longest: a change during the reading shows."""
     try:
         if digest(held) != sha256:
             return False
         named = folder.info(name)
-        now = os.fstat(held)
+        now = snapshot(held)
     except OSError:                                        # what can't be read is not known to be the same
         return False
-    return same_file(named, now) and same_file(now, before) and now.st_nlink == 1 and same_state(now, before)
+    return same_file(named, now.info) and now.info.st_nlink == 1 and same_snapshot(now, was)
 
 
 def replace(folder: Folder, name: str, copy: str, held: int, before: os.stat_result, sha256: str, log: Log, row: dict[str, Any],
@@ -197,8 +281,9 @@ def replace(folder: Folder, name: str, copy: str, held: int, before: os.stat_res
     Raises Changed when the file is not as it was: it is then where it was, with whatever another program wrote to it."""
     ours = folder.open(copy)
     try:
-        made = os.fstat(ours)
-        if not folder.still_there() or os.fstat(held).st_ctime_ns != before.st_ctime_ns or not _untouched(folder, name, held, before, sha256):
+        made, was = snapshot(ours), snapshot(held)
+        # `before` is older than the copy. With the same ctime nothing was changed since, not even an attribute, so `was` is what the copy was made from
+        if not folder.still_there() or was.info.st_ctime_ns != before.st_ctime_ns or not _untouched(folder, name, held, was, sha256):
             raise Changed('changed since the plan')
         log.write({**row, 'original_kept_as': copy})
         try:
@@ -206,7 +291,7 @@ def replace(folder: Folder, name: str, copy: str, held: int, before: os.stat_res
         except OSError:
             log.write({'put_back': row['path']})
             raise
-        if _original_removed(folder, copy, held, before, made, ours, sha256):
+        if _original_removed(folder, copy, held, was, made, ours, sha256):
             return
         _put_back(folder, name, copy, made, ours, sha256, swap)
         log.write({'put_back': row['path']})
@@ -215,12 +300,12 @@ def replace(folder: Folder, name: str, copy: str, held: int, before: os.stat_res
         os.close(ours)
 
 
-def _original_removed(folder: Folder, copy: str, held: int, before: os.stat_result, made: os.stat_result, ours: int, sha256: str) -> bool:
+def _original_removed(folder: Folder, copy: str, held: int, was: Snapshot, made: Snapshot, ours: int, sha256: str) -> bool:
     """After the change of places: removes the original, now called `copy`, when it is as it was and the copy reads well. What another program writes to the file
     from here on goes to the copy, as it should."""
     try:
-        damaged = digest(ours) != sha256 and same_state(os.fstat(ours), made)
-        if damaged or not folder.still_there() or not _untouched(folder, copy, held, before, sha256):
+        damaged = digest(ours) != sha256 and same_state(os.fstat(ours), made.info)
+        if damaged or not folder.still_there() or not _untouched(folder, copy, held, was, sha256):
             return False
         folder.remove(copy)
     except OSError:
@@ -228,7 +313,7 @@ def _original_removed(folder: Folder, copy: str, held: int, before: os.stat_resu
     return True
 
 
-def _put_back(folder: Folder, name: str, copy: str, made: os.stat_result, ours: int, sha256: str, swap: Callable[[int, str, str], None]) -> None:
+def _put_back(folder: Folder, name: str, copy: str, made: Snapshot, ours: int, sha256: str, swap: Callable[[int, str, str], None]) -> None:
     """The original is `copy` now. It takes its name again, whatever was written to it. Something else that got the name meanwhile is not lost either: it stays under
     the other name, and the command stops and says so."""
     both = f'{os.path.join(folder.path, name)} and {copy} beside it'

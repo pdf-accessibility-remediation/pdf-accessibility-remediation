@@ -522,7 +522,7 @@ A replaced file keeps its bytes, modification date, permissions and attributes. 
 
 When another program writes to a file while it is replaced, the change isn't lost (`tools/safe_swap.py`):
 
-- The copy and the file change places in one step, so the file is still there under the copy's name. It is read again, and removed only when it is as it was. Otherwise the two change back, and the file counts as left.
+- The copy and the file change places in one step, so the file is still there under the copy's name. It is read again, and removed only when it is as it was: its content, dates, permissions, access list, and every extended attribute with its value. Otherwise, or when one of these can't be read, the two change back, and the file counts as left.
 - When two changes were made, or the file can't be put back, both versions stay and the command stops and names them.
 - The log is written before each replacement. After a power cut, `verify` names an original that is still there under another name (`.cleanup-….tmp`).
 - **What it can't see:** a program that opened the file after the list of open files was made, and writes to it after the last check. Close the programs that use the folder first.

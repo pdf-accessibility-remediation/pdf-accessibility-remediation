@@ -275,6 +275,113 @@ def test_two_changes_around_the_swap_are_both_kept_and_the_command_stops(tmp_pat
     assert len(other) == 1 and (target.parent / other[0]).read_bytes().endswith(b'Z')
 
 
+NOTE = 'org.example.audit'
+
+
+def set_note(path, value):
+    """Another program sets an attribute of the file. Neither its content nor its date changes."""
+    if sys.platform == 'darwin':
+        subprocess.run(['xattr', '-w', NOTE, value, str(path)], check=True)
+    else:
+        os.setxattr(path, f'user.{NOTE}', value.encode())
+
+
+def notes(path):
+    """The attributes of a file, without those that macOS adds by itself."""
+    held = os.open(path, os.O_RDONLY)
+    try:
+        return {name.removeprefix(b'user.').decode(): value.decode() for name, value in safe_swap.attributes(held).items() if name.endswith(NOTE.encode())}
+    finally:
+        os.close(held)
+
+
+@pytest.mark.parametrize('real', [False, True])
+def test_an_attribute_that_gets_another_value_before_the_swap_is_put_back(tmp_path, real):
+    """The log is written, then the value changes. The date and the content don't show it."""
+    if real and not can_clone(tmp_path):
+        pytest.skip('this disk can\'t share files')
+    swaps, target = two_files(tmp_path)
+    set_note(target, 'old')
+    inode, before, calls = target.stat().st_ino, state(target), []
+
+    def note_then_swap(folder, one, other):
+        if not calls:
+            assert (tmp_path / 'log.jsonl').read_text()
+            set_note(target, 'new author edits')
+            assert notes(target) == {NOTE: 'new author edits'}
+        calls.append(other)
+        (safe_swap.exchange if real else by_names)(folder, one, other)
+
+    means = {'clone': D.clone_file, 'metadata': D.copy_metadata} if real else {}
+    assert carry_out(tmp_path, swaps, exchange=note_then_swap, **means) == {'left: changed while it was replaced': 1}
+    assert notes(target) == {NOTE: 'new author edits'} and target.stat().st_ino == inode and state(target) == before
+    assert os.listdir(target.parent) == ['2.bin'] and len(calls) == 2
+    assert D.verify(str(tmp_path / 'log.jsonl'))['files'] == 0
+
+
+def test_an_attribute_that_changes_after_it_was_copied_is_left(tmp_path):
+    swaps, target = two_files(tmp_path)
+    set_note(target, 'old')
+
+    def copy_then_note(path, copy):
+        shutil.copystat(path, copy)
+        set_note(target, 'new author edits')
+
+    assert carry_out(tmp_path, swaps, metadata=copy_then_note) == {'left: changed since the plan': 1}
+    assert notes(target) == {NOTE: 'new author edits'} and not (tmp_path / 'log.jsonl').exists()
+
+
+def test_attributes_that_change_on_both_sides_of_the_swap_are_both_kept(tmp_path):
+    swaps, target = two_files(tmp_path)
+    calls = []
+
+    def note_swap_note(folder, one, other):
+        if not calls:
+            set_note(target, 'first')
+        by_names(folder, one, other)
+        if not calls:
+            set_note(target, 'second')
+        calls.append(other)
+
+    with pytest.raises(D.CleanupError, match='Both versions are kept'):
+        carry_out(tmp_path, swaps, exchange=note_swap_note)
+    other, = [name for name in os.listdir(target.parent) if name != '2.bin']
+    assert notes(target) == {NOTE: 'first'} and notes(target.parent / other) == {NOTE: 'second'}
+
+
+@pytest.mark.parametrize('call, counted', [(1, 'left: Input/output error'), (4, 'left: changed while it was replaced')])
+def test_attributes_that_cannot_be_read_leave_the_file(tmp_path, monkeypatch, call, counted):
+    """At the first look (nothing is touched), and after the swap (it is put back)."""
+    swaps, target = two_files(tmp_path)
+    inode, calls, real = target.stat().st_ino, [], safe_swap.attributes
+
+    def unreadable(descriptor):
+        calls.append(descriptor)
+        if len(calls) == call:
+            raise OSError(5, 'Input/output error')
+        return real(descriptor)
+
+    monkeypatch.setattr(safe_swap, 'attributes', unreadable)
+    assert carry_out(tmp_path, swaps) == {counted: 1}
+    assert target.stat().st_ino == inode and target.read_bytes() == BLOCK and os.listdir(target.parent) == ['2.bin']
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='on Linux the access list is one of the attributes')
+def test_an_access_list_that_changes_before_the_swap_is_put_back(tmp_path):
+    swaps, target = two_files(tmp_path)
+    inode, calls = target.stat().st_ino, []
+
+    def restrict_then_swap(folder, one, other):
+        if not calls:
+            subprocess.run(['chmod', '+a', 'everyone deny execute', str(target)], check=True)
+        calls.append(other)
+        by_names(folder, one, other)
+
+    assert carry_out(tmp_path, swaps, exchange=restrict_then_swap) == {'left: changed while it was replaced': 1}
+    listed = subprocess.run(['ls', '-le', str(target)], capture_output=True, text=True).stdout
+    assert 'deny execute' in listed and target.stat().st_ino == inode
+
+
 def test_an_original_that_cannot_be_put_back_is_named_and_kept(tmp_path):
     swaps, target = two_files(tmp_path)
     calls = []
