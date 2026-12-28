@@ -151,7 +151,7 @@ def save(name, obj):
     with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
         f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))
 sys.path.insert(0, HERE)
-from lib import figpasses, headcover, morepasses, aisend, resumepass
+from lib import captionlevels, figpasses, headcover, morepasses, aisend, resumepass
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
 # it refuses rather than read the reply as an older single one.
@@ -1395,6 +1395,7 @@ if v20_reply:
     gone_, blanks_lost = blankpics.settle(wo, digest['figures'], blanks_unseen, blankpics.RECORD in run)
     fig_dropped += gone_
     checked += checked_order()                     # first, so that an entry that can't be used neither names a heading nor stands in the way of a second answer
+    captionlevels.align(digest, wo, more_results)      # before anything is asked: a caption's stray level is no fault of the outline to ask about
     if not args.response_file and (x_ := ask_headings(open_headings())):
         asked_again.append(x_)
     for x in asked_again:
@@ -1403,6 +1404,8 @@ if v20_reply:
 morepasses.merge(wo, asked_again)
 checked += checked_order(again=v20_reply)
 if v20_reply:
+    if aligned := captionlevels.align(digest, wo, more_results):
+        run['more_passes']['caption_levels'] = aligned      # listed in review.md: the AI gave these another level
     run['headings_left'] = [h['obj'] for h in open_headings()]
 if blanks_lost:
     wo.setdefault('deferrals', []).append(blankpics.deferral(blanks_lost))

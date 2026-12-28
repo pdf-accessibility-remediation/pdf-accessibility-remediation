@@ -1571,6 +1571,11 @@ if rt:
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
     L.append('')
+    types_ = {str(r['obj']): r['type'] for r in rt}      # a caption that a person decided since isn't named here
+    if same_ := [x for x in mpr.get('caption_levels') or [] if types_.get(x['obj']) == x['now']]:
+        L += ['The AI gave these captions another level. The pipeline set the level that most headings with the same words have:', '']
+        L += [xl(lambda X, x=x: f'- {pg(x["page"])}: "{X(x["text"])}", {x["was"]} from the AI, now {x["now"]} like at least {x["same"]} other headings', pages=[x['page']])
+              for x in by_page(same_, key=lambda x: x['page'])] + ['']
 if fsp: L += [figures_made_text(fsp), '']
 if tk := (log.get('table_kids') or {}).get('moved'):      # #227: a caption that became another type leaves its table
     n += 1; L += [f'### {n}. Tags moved out of a table ({len(tk)})', '', 'Each was directly inside a table, and is no longer its caption. '

@@ -6,6 +6,7 @@ head. What is open after that is listed in review.md, also the headings that wer
 so nothing is listed for it (topics.names_every_heading).
 
     omitted(digest, wo)          the headings no decision names, in the book's order
+    outline, read_outline        the headings after the order, and those of them that no rule hides
     ask(digest, wo, left)        those of them to ask about again, at most MOST
     refused(rejected)            the headings whose only decision apply.py could not carry out: they are open too
     deferral(left, page_words)   the entry for review.md about those still open
@@ -118,6 +119,13 @@ def outline(digest: dict[str, Any], wo: dict[str, Any]) -> list[dict[str, Any]]:
     whole = {**digest, 'headings': [*(digest.get('headings') or []), *(digest.get('headings_not_shown') or [])]}
     folded = _merged(digest, wo)
     return [x for x in rankgroups.outline(None, whole, wo) if x['now'] and x['obj'] not in folded]
+
+
+def read_outline(digest: dict[str, Any], wo: dict[str, Any]) -> list[dict[str, Any]]:
+    """outline() without the lines that a rule hides by their words, such as a running head tagged as a heading."""
+    artifacts = wo.get('artifacts')
+    rules = _rows(artifacts.get('text_rules')) if isinstance(artifacts, dict) else []
+    return [row for row in outline(digest, wo) if not _hidden(row, rules)]
 
 
 def unsound(rows: list[dict[str, Any]], left: set[str]) -> set[str]:
