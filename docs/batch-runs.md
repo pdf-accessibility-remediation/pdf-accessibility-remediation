@@ -210,7 +210,12 @@ A comparison judges each saved answer separately:
 - **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
 - **Rescoped:** a Hawaiian page reading whose picture is the same, but which is now for another part of the page (the whole page or some of its passages). The AI always reads the whole picture, so the reading is used, for the words today's audit names and no others, and `review.md` names the page. An exact replay stops instead and names the page. A reading made for a passage is left out when the saved run doesn't say which passage it was.
 
-In both modes, figure crops, word sheets and page pictures are compared by their decoded pixels, not by the bytes of their PNG files. Another computer, or another version of Pillow or zlib, can write the same picture in other bytes, and an exact replay still accepts it. A picture with a single changed pixel is another picture: `exact` stops, and `compare` leaves its answer out. Only page readings saved without a record of what the AI was shown are still matched by the file's bytes, because nothing else was kept.
+In both modes, figure crops, word sheets and page pictures are compared by their decoded pixels, not by the bytes of their PNG files. Another computer, or another version of Pillow or zlib, can write the same picture in other bytes, and an exact replay still accepts it. A picture with a single changed pixel is another picture, also when only its transparency or a palette color changed: `exact` stops, and `compare` leaves its answer out. When the evidence is incomplete:
+
+- **No pixel hash on record:** a page picture is matched by its file's bytes instead. This is so for every page reading saved without a record of what the AI was shown.
+- **A picture's file is missing, now or when the answers were saved:** it never counts as the same. `exact` stops, and `compare` leaves out that picture's answer alone.
+- **A page reading that names no picture, saved without a record of what the AI was shown:** nothing shows which picture was read. `exact` stops, and `compare` leaves the reading out.
+- **A page chosen for reading that is not recorded in full:** the saved reply is damaged, and both modes stop.
 
 The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
 

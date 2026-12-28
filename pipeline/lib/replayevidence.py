@@ -26,11 +26,21 @@ def load(path):
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
 
 
-def pixels(path):
-    """The picture itself, so the same picture saved by another zlib or Pillow still counts as the same."""
+def pixels(path: str | Path) -> str:
+    """The picture itself, so the same picture saved by another zlib or Pillow still counts as the same. A palette or a transparent
+    color stands outside the pixel data, so such a picture is hashed as it looks: in RGBA."""
     from PIL import Image
     with Image.open(path) as im:
+        if im.mode in ('P', 'PA') or 'transparency' in im.info:
+            im = im.convert('RGBA')
         return hashlib.sha256(repr((im.mode, im.size)).encode() + im.tobytes()).hexdigest()[:16]
+
+
+def file_hashes(path: Path) -> tuple[str | None, str | None]:
+    """(hash of the file, hash of its pixels), or two Nones when the audit names a picture that isn't there."""
+    if not path.is_file():
+        return None, None
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16], pixels(path)
 
 
 def key_of(item, n):
@@ -86,16 +96,15 @@ def audit(folder):
     for group in GROUPS:
         for n, item in enumerate(digest.get(group) or []):
             if isinstance(item, dict) and item.get('image'):
-                path = folder / item['image']
-                pictures.append([group, key_of(item, n), item.get('page'),
-                                 hashlib.sha256(path.read_bytes()).hexdigest()[:16], pixels(path)])
+                pictures.append([group, key_of(item, n), item.get('page'), *file_hashes(folder / item['image'])])
     return {'digest': digest_parts(digest), 'images': pictures,
             'candidates': short({k: v for k, v in candidates.items() if k != 'stats'}), 'fulltext': short(text)}
 
 
 def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     """Empty when nothing differs. Order counts: the same items in another order are listed as `order`. Pictures are compared by page
-    and pixels, never by the file's bytes, which another computer writes differently for the same picture."""
+    and pixels, never by the file's bytes, which another computer writes differently for the same picture. A missing picture is always
+    a change, also when it was missing then: nothing shows what it was."""
     out = {}
 
     def part(name, a, b):
@@ -112,22 +121,25 @@ def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
 
     for name in dict.fromkeys([*old['digest'], *new['digest']]):
         part(name, old['digest'].get(name, {}), new['digest'].get(name, {}))
-    part('images', {f'{g} {k}': [p, px] for g, k, p, _, px in old['images']}, {f'{g} {k}': [p, px] for g, k, p, _, px in new['images']})
+    part('images', {f'{g} {k}': [p, px or 'missing then'] for g, k, p, _, px in old['images']},
+         {f'{g} {k}': [p, px or 'missing now'] for g, k, p, _, px in new['images']})
     part('language candidates', old['candidates'], new['candidates'])
     part('full text', old['fulltext'], new['fulltext'])
     return out
 
 
-def images(old, new):
-    """Each picture of either audit: same, skipped (another picture stands there now), unmatched (gone) or uncovered (new)."""
+def images(old: dict[str, Any], new: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each picture of either audit: same, skipped (another picture stands there now, or its file is missing), unmatched (gone) or
+    uncovered (new)."""
     a = {(g, k): (p, px) for g, k, p, _, px in old['images']}
     b = {(g, k): (p, px) for g, k, p, _, px in new['images']}
     out = {}
     for (group, key) in dict.fromkeys([*a, *b]):
         x, y = a.get((group, key)), b.get((group, key))
-        status = ({'status': 'same'} if x == y else
-                  {'status': 'unmatched', 'why': 'no longer in the audit'} if y is None else
+        status = ({'status': 'unmatched', 'why': 'no longer in the audit'} if y is None else
                   {'status': 'uncovered', 'why': 'not shown to the AI when its answers were saved'} if x is None else
+                  {'status': 'skipped', 'why': 'the picture is missing'} if not (x[1] and y[1]) else
+                  {'status': 'same'} if x == y else
                   {'status': 'skipped', 'why': 'on another page' if x[0] != y[0] else 'the picture changed'})
         out[key] = {'group': group, **status}
     return out

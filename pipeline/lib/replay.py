@@ -122,18 +122,26 @@ def unscoped(selected):
     return {k: selected.get(k) for k in ('mode', 'targets')}
 
 
+def checked_targets(targets: Any) -> list[Any]:
+    """The pages chosen for reading, each [page, kind, hash of the file, hash of the pixels]. The last may be left out; no other form passes."""
+    check(isinstance(targets, (list, tuple)) and all(isinstance(t, (list, tuple)) and len(t) in (3, 4) for t in targets),
+          'damaged metadata: a page chosen for reading is not recorded in full')
+    return list(targets)
+
+
 def same_picture(was: list[Any], now: list[Any]) -> bool:
-    """Do two targets [page, kind, hash of the file, hash of the pixels] hold the same picture? The pixels decide: another computer
-    writes the same picture in other bytes. The file's own hash counts only when one of them has no pixels on record."""
+    """Do two targets hold the same picture? The pixels decide: another computer writes the same picture in other bytes. The file's own
+    hash counts only when one of them has no pixels on record. Two missing pictures are never the same: nothing shows what they were."""
     then_pixels, now_pixels = [target[3] if len(target) > 3 else None for target in (was, now)]
     if then_pixels and now_pixels:
         return then_pixels == now_pixels
-    return was[2] == now[2]
+    return bool(was[2]) and was[2] == now[2]
 
 
-def same_targets(was: list[Any] | None, now: list[Any]) -> bool:
+def same_targets(was: list[Any], now: list[Any]) -> bool:
     """Are the same pages chosen, in the same order, for the same kind of text and with the same pictures?"""
-    return was is not None and len(was) == len(now) and all(a[:2] == b[:2] and same_picture(a, b) for a, b in zip(was, now))
+    was, now = checked_targets(was), checked_targets(now)
+    return len(was) == len(now) and all(list(a[:2]) == list(b[:2]) and same_picture(a, b) for a, b in zip(was, now))
 
 
 def part_now(then, now):
@@ -251,8 +259,8 @@ def page_units(rows: dict[int, dict[str, Any]], saved: list[Any] | None, today: 
                now_for: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
     """One reading stands for one page picture of one kind. `saved`: the seal's targets, or None for an older reply.
     then: {page: mark} in the seal (None: an older one); now_for: {page: scope} today."""
-    old = {t[0]: t for t in saved or []}
-    new = {t[0]: t for t in today}
+    old = {t[0]: t for t in checked_targets(saved or [])}
+    new = {t[0]: t for t in checked_targets(today)}
     units = {}
     for page, row in rows.items():
         now, was = new.get(page), old.get(page)
@@ -261,11 +269,11 @@ def page_units(rows: dict[int, dict[str, Any]], saved: list[Any] | None, today: 
             unit = {'status': 'unmatched', 'why': 'the page is no longer selected for reading'}
         elif now[1] != row.get('kind', 'haw'):
             unit = {'status': 'skipped', 'why': 'the page is now read for another kind of text'}
-        elif (now[2] and same_picture(was, now)) if was else (digest and (now[2] or '').startswith(digest)):
+        elif same_picture(was, now) if was else (digest and (now[2] or '').startswith(digest)):
             unit = {'status': 'same'} if now[1] == 'cjk' else \
                 scope_unit(row, False if then is None else then.get(str(page)), (now_for or {}).get(str(page)))
-        elif not was and not digest:
-            unit = {'status': 'unbound', 'why': 'the reading does not name its page picture'}
+        elif not was and not digest:                 # nothing shows which picture was read; a page that failed has no reading to hold back
+            unit = {'status': 'skipped' if row.get('finish') == 'stop' else 'unbound', 'why': 'the reading does not name its page picture'}
         else:
             unit = {'status': 'skipped', 'why': 'the page picture changed'}
         units[str(page)] = unit
@@ -619,8 +627,9 @@ def validate_pages(data, selected, bound):
     page afterwards (page_units)."""
     rows = page_map(data['pages'])
     if selected is not None:
-        expected = {p: (kind, image) for p, kind, image, *_ in selected['targets']}
-        check(len(expected) == len(selected['targets']), 'duplicate listed page')
+        targets = checked_targets(selected['targets'])
+        expected = {t[0]: (t[1], t[2]) for t in targets}
+        check(len(expected) == len(targets), 'duplicate listed page')
         check(list(rows) == [p for p in expected if p in rows], 'unexpected or out-of-order pages')
         if not bound or not data.get('partial'):
             check(rows and set(rows) == set(expected), 'incomplete page file')
