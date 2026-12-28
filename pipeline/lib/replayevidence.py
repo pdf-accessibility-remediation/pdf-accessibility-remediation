@@ -5,7 +5,9 @@ which figure, page, heading or list changed instead of only that something did (
 
     audit(folder)          the hashes of an audit folder: its digest item by item, its images, language candidates, full text
     diff(old, new)         {part: {changed, gone, new}}: what differs between two of them
-    images(old, new)       {image key: {status, why}}: which pictures are the same picture, pixel by pixel
+    images(old, new)       {image key: {status, why}}: which pictures are the same picture
+
+Both compare pictures pixel by pixel with by_pixels, which only a seal of today's PIXEL_VERSION allows, else byte for byte.
 """
 import hashlib
 import json
@@ -15,6 +17,7 @@ from typing import Any
 from lib import captionplaces
 
 GROUPS = ('figures', 'page_figures', 'ocr_word_sheets', 'ocr_place_sheets')
+PIXEL_VERSION = 2            # which pixels() a seal was made with. The first left out a PNG's transparent color and palette and was not recorded
 
 
 def short(data):
@@ -101,10 +104,15 @@ def audit(folder):
             'candidates': short({k: v for k, v in candidates.items() if k != 'stats'}), 'fulltext': short(text)}
 
 
-def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+def picture_hash(row: list[Any], by_pixels: bool) -> str | None:
+    """What one of audit()'s pictures is compared by: its pixels, or its file's bytes when the seal's pixel hashes can't be trusted."""
+    return row[4] if by_pixels else row[3]
+
+
+def diff(old: dict[str, Any], new: dict[str, Any], by_pixels: bool = False) -> dict[str, Any]:
     """Empty when nothing differs. Order counts: the same items in another order are listed as `order`. Pictures are compared by page
-    and pixels, never by the file's bytes, which another computer writes differently for the same picture. A missing picture is always
-    a change, also when it was missing then: nothing shows what it was."""
+    and pixels (by_pixels: the seal has today's PIXEL_VERSION), since another computer writes the same picture in other bytes, or else
+    by the file's bytes. A missing picture is always a change, also when it was missing then: nothing shows what it was."""
     out = {}
 
     def part(name, a, b):
@@ -121,18 +129,18 @@ def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
 
     for name in dict.fromkeys([*old['digest'], *new['digest']]):
         part(name, old['digest'].get(name, {}), new['digest'].get(name, {}))
-    part('images', {f'{g} {k}': [p, px or 'missing then'] for g, k, p, _, px in old['images']},
-         {f'{g} {k}': [p, px or 'missing now'] for g, k, p, _, px in new['images']})
+    part('images', {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing then'] for row in old['images']},
+         {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing now'] for row in new['images']})
     part('language candidates', old['candidates'], new['candidates'])
     part('full text', old['fulltext'], new['fulltext'])
     return out
 
 
-def images(old: dict[str, Any], new: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def images(old: dict[str, Any], new: dict[str, Any], by_pixels: bool = False) -> dict[str, dict[str, Any]]:
     """Each picture of either audit: same, skipped (another picture stands there now, or its file is missing), unmatched (gone) or
-    uncovered (new)."""
-    a = {(g, k): (p, px) for g, k, p, _, px in old['images']}
-    b = {(g, k): (p, px) for g, k, p, _, px in new['images']}
+    uncovered (new). by_pixels: as in diff()."""
+    a = {(row[0], row[1]): (row[2], picture_hash(row, by_pixels)) for row in old['images']}
+    b = {(row[0], row[1]): (row[2], picture_hash(row, by_pixels)) for row in new['images']}
     out = {}
     for (group, key) in dict.fromkeys([*a, *b]):
         x, y = a.get((group, key)), b.get((group, key))

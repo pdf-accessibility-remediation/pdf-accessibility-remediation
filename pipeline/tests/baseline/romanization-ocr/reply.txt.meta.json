@@ -48,6 +48,7 @@
   "date": "2026-12-28T05:55:37"
  },
  "saved_steps": {
+  "pixel_version": 2,
   "selection": {
    "mode": "normal",
    "targets": [],
@@ -925,5 +926,5 @@
   "files": {},
   "reply": "c8338bed5c16929c12146705ca761d557c6087efd5e2f5540f360c06cfeffe4b"
  },
- "checksum": "e4d49a18dc96e3c7865801c25e099632e47073e86acca8c32b8993547087da7b"
+ "checksum": "a1162f05aa0a29049aaaa4ac0153e55f6de7183ff3af947029dcc5fc3262f170"
 }

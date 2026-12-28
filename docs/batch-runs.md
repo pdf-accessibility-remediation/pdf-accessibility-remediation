@@ -212,8 +212,9 @@ A comparison judges each saved answer separately:
 
 In both modes, figure crops, word sheets and page pictures are compared by their decoded pixels, not by the bytes of their PNG files. Another computer, or another version of Pillow or zlib, can write the same picture in other bytes, and an exact replay still accepts it. A picture with a single changed pixel is another picture, also when only its transparency or a palette color changed: `exact` stops, and `compare` leaves its answer out. When the evidence is incomplete:
 
-- **No pixel hash on record:** a page picture is matched by its file's bytes instead. This is so for every page reading saved without a record of what the AI was shown.
-- **A picture's file is missing, now or when the answers were saved:** it never counts as the same. `exact` stops, and `compare` leaves out that picture's answer alone.
+- **An older record, without `pixel_version: 2`:** its pixel hashes left out transparency and palette colors, so every picture is matched by its file's bytes instead, in both modes. The same picture written by another computer, or by another version of Pillow or zlib, then no longer matches: `exact` stops, and `compare` leaves its answer out.
+- **No pixel hash on record:** a page picture is matched by its file's bytes too. This is so for every page reading saved without a record of what the AI was shown.
+- **A picture's file is missing, now or when the answers were saved:** it never counts as the same. `exact` stops, and `compare` leaves out that picture's answer alone. The exception is a page picture that was already missing when its reading was saved: both modes stop, `compare` with "wrong or unbound page image", even if the file is there again later.
 - **A page reading that names no picture, saved without a record of what the AI was shown:** nothing shows which picture was read. `exact` stops, and `compare` leaves the reading out.
 - **A page chosen for reading that is not recorded in full:** the saved reply is damaged, and both modes stop.
 
