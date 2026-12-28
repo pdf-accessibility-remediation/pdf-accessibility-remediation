@@ -1293,7 +1293,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         while not done.wait(0.5): pass                 # a short wait, so Ctrl+C is seen
     except KeyboardInterrupt:
         close_gate()                                   # a Finish or a verdict under way is written whole first
-        if launched and serving.wait(5): srv.shutdown()   # never when serve_forever didn't start: shutdown() would wait forever
+        if launched and serving.wait(5):               # never when serve_forever didn't start: shutdown() would wait forever
+            srv.shutdown()
+            srv.server_close()
         close_down()                                   # a draft being built is stopped, never waited for
         if page_text: page_text.close()
         if not done.is_set() or ocr_only:
@@ -1303,6 +1305,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         return result
     close_gate()                                       # a request that came in as the page closed: let it end
     srv.shutdown()
+    srv.server_close()                                 # a window that asks from now on is refused at once; it would wait for an answer that never comes
     close_down()
     if page_text: page_text.close()
     return result

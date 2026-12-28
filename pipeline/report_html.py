@@ -786,16 +786,21 @@ def auto_html(rv, ds, printed):
     approved, rejected = c2groups.approved_of(rv), c2groups.rejected_of(rv)
     if approved or rejected:
         reviewer = rv.get('reviewer') or 'The reviewer'
-        def row(e, several):
-            got = [by.get(i) or {} for i in [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]]
-            name = (e.get('name') or 'Suggested Group') + (f' ({c2groups.people([e], reviewer)[0]})' if several else '')
-            return E(name), f'{len(got):,}', '<br>'.join(E(d['label']) for d in got if d.get('label')), E(pages(d.get('page') for d in got))
         for word, presses in (('Approved', approved), ('Rejected', rejected)):
-            if presses:
-                who = c2groups.people(presses, reviewer)
-                table(f'{word} in a Group', f'{c2groups.count(presses):,}', E(f'{" and ".join(who)} {word.lower()} these together in "Suggested Groups", after they were shown side by side. '
-                                                                              f'They are also counted and listed under "{word}".'),
-                      ('Group', 'Decisions', f'What Was {word}', 'Page'), [row(e, len(who) > 1) for e in presses])
+            if not presses:
+                continue
+            who, rows = c2groups.people(presses, reviewer), []
+            for press in presses:
+                ids = [r['id'] for r in press.get('rows') or []] + [f'add:retype:{obj}' for obj in press.get('more') or []]
+                got = [by.get(id_) or {} for id_ in ids]
+                name = press.get('name') or 'Suggested Group'
+                if len(who) > 1:
+                    name += f' ({c2groups.people([press], reviewer)[0]})'
+                labels = '<br>'.join(E(d['label']) for d in got if d.get('label'))
+                rows.append((E(name), f'{len(got):,}', labels, E(pages(d.get('page') for d in got))))
+            intro = (f'{" and ".join(who)} {word.lower()} these together in "Suggested Groups", after they were shown side by side. '
+                     f'They are also counted and listed under "{word}".')
+            table(f'{word} in a Group', f'{c2groups.count(presses):,}', E(intro), ('Group', 'Decisions', f'What Was {word}', 'Page'), rows)
     return B
 
 def edit_links_html(R, rec, today=None):

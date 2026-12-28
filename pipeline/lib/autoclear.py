@@ -16,6 +16,7 @@ beside what a person approved and what was accepted without review.
     draft(x, rows, decisions)   the cards a person took over ("Decide this yourself"), as review_decisions.json keeps them
     records(rows, ids, ai)      for review.json
     of(review) / count(review) / words(n)          for the report, "At a Glance" and the release gate
+    check_numbers(pdf, path, log)                  for verify.py: whether the finished PDF really skips the page numbers without a rule
     reconcile(records, apply, verify, order)       what the finished PDF hides, against what was proven, both ways: [(card, why)]
     unproven(review) / unproven_words(review)      what report.py found so, for the same readers: such a review isn't approved
 
@@ -515,12 +516,45 @@ def unproven(review): return _rows((review or {}).get(OPEN)) if isinstance(revie
 def unproven_words(review):
     n = len(unproven(review)); return f'{n} automatic {"decision" if n == 1 else "decisions"} not confirmed in the finished PDF' if n else ''
 
-def _still_read(row: dict, apply: dict | None) -> str:
-    """Why the finished PDF doesn't bear out page numbers that no rule names, or ''. A rule may hide them too, when a person changed one."""
-    log = (apply or {}).get('page_numbers') or {}
-    hidden = {(x.get('page'), x.get('edge'), _bare(x.get('text'))) for x in _rows(log.get('added')) + _rows(log.get('by_rule'))}
-    left = {(x.get('page'), x.get('edge'), _bare(x.get('text'))) for x in row.get('lines') or []} - hidden
-    return f'{len(left)} of its lines {"is" if len(left) == 1 else "are"} still read' if left else ''
+def _hidden_numbers(log: dict | None) -> list[dict]:
+    """The page numbers without a rule that apply.py's log says are hidden. A rule may hide them too, when a person changed one."""
+    said = (log or {}).get('page_numbers') or {}
+    return _rows(said.get('added')) + _rows(said.get('by_rule'))
+
+
+def _state(page: Any, row: dict) -> str:
+    """What the finished PDF does with a page number: 'hidden', 'read' or 'lost' (not found on its page). Found as _optional() found it. page: lib/plpages.py's."""
+    page = _upright(page)
+    seen = pagenums.edge_lines(page, row['page'], lambda p, stream, mcid: None if mcid is None else ('tagged',))
+    half = seen['height'] / 2
+    lines = [line for line in seen['lines'] if _bare(line['text']) == _bare(row['text']) and (line['bottom'] <= half) == (row['edge'] == 'top')]
+    if not lines:
+        return 'lost'
+    return 'hidden' if all(line['state'] == 'hidden' for line in lines) else 'read'
+
+
+def check_numbers(pdf: Any, path: str, log: dict | None) -> dict[str, Any] | None:
+    """For verify.py: the book's proven page numbers that apply.py hid, looked at in the finished PDF itself. {'checked': how many, 'problems': [{page, text,
+    edge, state}]}, or None when there is none. pdf: the finished PDF, open; path: its file."""
+    rows = [x for x in _hidden_numbers(log) if x.get('auto') or x.get('group') == 'sure']
+    if not rows:
+        return None
+    pages = _read(pdf, path, sorted({x['page'] for x in rows}))
+    states = [(x, _state(pages[x['page']], x)) for x in rows]
+    return {'checked': len(rows), 'problems': [{**_shown(x), 'state': state} for x, state in states if state != 'hidden']}
+
+
+def _still_read(row: dict, apply: dict | None, verify: dict | None = None) -> str:
+    """Why the finished PDF doesn't bear out page numbers that no rule names, or ''. verify: with what check_numbers() found in the finished PDF. A result
+    from before that check has only apply.py's log to ask."""
+    wanted = {_where(x) for x in row.get('lines') or []}
+    found = (verify or {}).get('hidden_numbers') or {}
+    if found.get('error'):
+        return 'unknown: its lines could not be looked for in the finished PDF'
+    lost = wanted & {_where(x) for x in found.get('problems') or [] if x['state'] == 'lost'}
+    read = wanted - {_where(x) for x in _hidden_numbers(apply)} | wanted & {_where(x) for x in found.get('problems') or [] if x['state'] == 'read'}
+    said = [(read, 'still read'), (lost, 'not found in the finished PDF')]
+    return ' and '.join(f'{len(lines)} of its lines {"is" if len(lines) == 1 else "are"} {what}' for lines, what in said if lines)
 
 
 def reconcile(rows, apply=None, verify=None, order=None):
@@ -533,7 +567,7 @@ def reconcile(rows, apply=None, verify=None, order=None):
     for r in rows:
         if r['rule'] == TITLE and ((verify or {}).get('doc') or {}).get('DisplayDocTitle') is not True: out.append((r['id'], 'the finished PDF does not show the title'))
         elif r['rule'] == OPTIONAL:
-            why = _still_read(r, apply)
+            why = _still_read(r, apply, verify)
             if why:
                 out.append((r['id'], why))
         elif r['rule'] == NUMBERS:

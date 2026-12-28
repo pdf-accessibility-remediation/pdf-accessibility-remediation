@@ -26,6 +26,7 @@ page is open or an apply runs); a flock on _intake/.verdict.lock in every mode (
 interleave); and for a finished run the record lock (lib/runlock.py), from the read of record.json to the last write.
 """
 import os, re, sys, json, fcntl, datetime, contextlib, secrets, threading, collections
+from collections.abc import Callable
 from typing import Any
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
@@ -777,7 +778,8 @@ def _same_choice(new: dict[str, Any] | None, had: dict[str, Any] | None) -> bool
     return all(had.get(key) == value for key, value in new.items() if key != 'date')
 
 
-def record_no_text(R, fields,via, held=False, session=None, date=None, say=print, wait=None):
+def record_no_text(R: str, fields: dict[str, Any], via: str, held: bool = False, session: str | None = None, date: str | None = None,
+                   say: Callable[..., Any] = print, wait: float | None = None) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Record one decision for each page in fields['pages'], or take theirs back (fields['remove']). fields['marks'] {page: no_text()'s mark}: refused when a page's
     decision is another one by now. The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
     R = os.path.abspath(R)

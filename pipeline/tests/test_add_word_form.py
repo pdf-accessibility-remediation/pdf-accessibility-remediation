@@ -1131,7 +1131,8 @@ def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
     assert "with fg: self.get()" in src and "with fg: self.post()" in src and "with fg: _boxes_work(src, key)" in src
     down = src[src.index('def close_down('):]
     assert down.index('jobs.close()') < down.index('stop_preload()') < down.index('jobs.join(CLOSE_WAIT)') < down.index('shutil.rmtree(draft_dir')
-    assert src.count('        close_down()  ') == 1 and '    srv.shutdown()\n    close_down()\n' in src
+    for end in src.split('close_gate()  ')[-2:]:                    # after Ctrl+C, and after Finish
+        assert end.index('srv.shutdown()\n') < end.index('srv.server_close()') < end.index('close_down()') < end.index('page_text.close()')
     from review import server
     fg = server.Foreground()
     with fg:

@@ -9,6 +9,8 @@ import time
 import urllib.error
 import urllib.request
 
+import ports
+import pytest
 from ports import serving
 from test_review_acrobat import R, stop  # noqa: F401
 from test_review_ahead import get, jobs, until  # noqa: F401
@@ -57,7 +59,34 @@ def ask(port: int, path: str, host: str | None = None, whole: bool = True) -> in
         return error.code
 
 
-def test_a_page_that_was_refused_or_cut_off_is_no_first_page(R, jobs, monkeypatch):  # noqa: F811
+@pytest.fixture
+def long_page(tmp_path, monkeypatch) -> None:
+    """A page longer than what the system keeps for a slow reader, so that a browser that goes away always cuts it off."""
+    page = tmp_path / 'long.html'
+    with open(server.PAGE, encoding='utf-8') as f:
+        page.write_text(f.read() + f'<!--{"x" * 20_000_000}-->', encoding='utf-8')
+    monkeypatch.setattr(server, 'PAGE', str(page))
+
+
+def test_a_server_that_a_test_leaves_running_is_ended_with_it(R, jobs):  # noqa: F811
+    """Left alone, it would start its heavy jobs 20 seconds later, in the middle of another test."""
+    before = ports.running()
+    t = serving(lambda port: server.serve(str(R), '2026-12-27', port, open_browser=False))
+    assert t in ports.running() and ports.stop_left([*before, t]) == [] and t.is_alive()      # one that was there before the test stays
+    assert ports.stop_left(before) == [] and not t.is_alive() and t not in ports.running() and jobs == []
+
+
+def test_a_closed_review_refuses_a_late_request_at_once(R, jobs):  # noqa: F811
+    """Its port was still open after Finish, so another window's request waited for an answer that never came."""
+    t = serving(lambda port: server.serve(str(R), '2026-12-27', port, open_browser=False))
+    kept = [srv for thread, srv in ports._served if thread is t]           # held here, so that no cleaning up of memory closes it
+    stop(t.port, t)
+    assert kept and not t.is_alive()
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection(('127.0.0.1', t.port), timeout=5)
+
+
+def test_a_page_that_was_refused_or_cut_off_is_no_first_page(R, jobs, long_page, monkeypatch):  # noqa: F811
     monkeypatch.setattr(server, 'FIRST_PAGE_WAIT', 60)
     monkeypatch.setattr(server, 'QUIET', .1)
     t = serving(lambda port: server.serve(str(R), '2026-12-27', port, open_browser=False))

@@ -45,7 +45,8 @@ def test_a_decision_reaches_the_trial_run_the_draft_the_result_and_the_gate(tmp_
 
 def test_the_pages_route(tmp_path):
     b = Scans(tmp_path, [FULL, TITLE, TITLE, FULL], [2, 3], blank=(3,), wo={'alt': []}); t, post = serve(b); import http.client
-    def text(n): return got(f'/ocr/text/{n}.json')
+    def text(n):
+        return got(f'/ocr/text/{n}.json')
     def got(path):
         c = http.client.HTTPConnection('127.0.0.1', t.port, timeout=60)
         c.request('GET', path, headers={'Host': f'127.0.0.1:{t.port}'})

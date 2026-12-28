@@ -333,7 +333,7 @@ The other options go to pytest:
 
 When you write a test, keep it independent of the ones that run at the same time:
 
-- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`).
+- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`). A page that a test starts with `serving()` and leaves open is closed when the test ends (`tests/conftest.py`), so its background work never runs into the next test.
 - **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
 - **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
 

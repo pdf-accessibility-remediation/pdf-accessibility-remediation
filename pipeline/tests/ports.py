@@ -6,26 +6,52 @@ then takes the next one without a word: the test talks to somebody else's page. 
     t = serving(lambda port: server.serve(R, day, port, open_browser=False)); t.port     the review page in this process: the system picks the port
     port = printed_port(p)                                                              the same in a process of its own, started with port 0
     port = free_port()                                                                  app.py, whose settings take no 0: one of this process's own ports
+
+A server that a test leaves running is ended with the test (tests/conftest.py calls stop_left()): 20 seconds later it would begin its heavy jobs in
+the middle of another test, with that test's stand-ins.
 """
 import fcntl, os, queue, re, socket, tempfile, threading
 
 FIRST, LAST, EACH = 20000, 32000, 500        # below the ports that the system gives to programs that ask for any (Linux from 32768, macOS from 49152)
 _block = {}
+_served = []                                 # (thread, server) of every review page that serving() started and nobody has seen end
+
+def running() -> list[threading.Thread]:
+    """The review pages started here that still run."""
+    _served[:] = [(thread, srv) for thread, srv in _served if thread.is_alive()]
+    return [thread for thread, _ in _served]
+
+def stop_left(before: list[threading.Thread], seconds: float = 30) -> list[int]:
+    """Ends the review pages that were started after `before` (running()'s) and still run. Returns the ports of those that don't end in time."""
+    left = [(thread, srv) for thread, srv in _served if thread.is_alive() and thread not in before]
+    for _, srv in left:
+        post = srv.RequestHandlerClass.post  # the server waits for its own `done`, which only its requests can reach
+        dict(zip(post.__code__.co_freevars, post.__closure__))['done'].cell_contents.set()
+    for thread, _ in left:
+        thread.join(seconds)
+    return [thread.port for thread, _ in left if thread.is_alive()]
 
 def serving(run, seconds=60):
     """run(0) in a thread, once its review server has a port: the thread, with .port. An error before that is raised here."""
     from review import server
     real, got = server.Server, queue.Queue()
     class Bound(real):
-        def __init__(self, *a, **k): super().__init__(*a, **k); got.put(self.server_address[1])
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            got.put(self)
     def go():
         try: run(0)
         except BaseException as e: got.put(e); raise
     t = threading.Thread(target=go, daemon=True); server.Server = Bound
-    try: t.start(); port = got.get(timeout=seconds)
+    try:
+        t.start()
+        srv = got.get(timeout=seconds)
     finally: server.Server = real
-    if isinstance(port, BaseException): raise port
-    t.port = port; return t
+    if isinstance(srv, BaseException):
+        raise srv
+    t.port = srv.server_address[1]
+    _served.append((t, srv))
+    return t
 
 def port_in(line):
     """The port in the line "review page: http://localhost:N/", or None."""

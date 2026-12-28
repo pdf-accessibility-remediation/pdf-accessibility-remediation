@@ -8,7 +8,9 @@
 
 The server closes, joins, and only then removes the folder that the workers write to.
 """
-import subprocess, threading, time
+import subprocess
+import threading
+import time
 from collections.abc import Callable
 from typing import Any
 

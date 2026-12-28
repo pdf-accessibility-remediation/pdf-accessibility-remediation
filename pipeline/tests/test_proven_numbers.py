@@ -101,6 +101,20 @@ def test_the_finished_pdf_is_held_against_the_record():
         assert card == CARD and 'still read' in why
 
 
+@pytest.mark.parametrize('found, why', [
+    ({'checked': 2, 'problems': []}, ''),
+    ({'checked': 2, 'problems': [{**number(12), 'state': 'read'}]}, '1 of its lines is still read'),
+    ({'checked': 2, 'problems': [{**number(12), 'state': 'lost'}, {**number(13), 'state': 'lost'}]}, '2 of its lines are not found in the finished PDF'),
+    ({'checked': 2, 'problems': [{**number(12), 'state': 'read'}, {**number(13), 'state': 'lost'}]},
+     '1 of its lines is still read and 1 of its lines is not found in the finished PDF'),
+    ({'checked': 2, 'problems': [{**number(20), 'state': 'read'}]}, ''),                      # another number than those of the record
+    ({'checked': 0, 'problems': [], 'error': 'x'}, 'unknown: its lines could not be looked for in the finished PDF')])
+def test_the_finished_pdf_counts_whatever_the_log_says(found, why):
+    row = {**provennumbers.cards(M.addable(trial(), {}, {}))[CARD], 'id': CARD}
+    log = {'page_numbers': {'added': [number(12), number(13)]}}
+    assert autoclear.reconcile([row], log, {'hidden_numbers': found}) == ([(CARD, why)] if why else [])
+
+
 def test_a_choice_marks_the_offer_as_taken_over_for_good():
     rows = provennumbers.cards(M.addable(trial(), {}, {}))
     assert autoclear.draft({}, rows, {}, [{'kind': M.KIND, 'target': M.PROVEN, 'value': {}}]) == {CARD: True} == autoclear.draft({CARD: True}, rows)
@@ -195,6 +209,23 @@ def test_finish_hides_what_is_proven_and_leaves_the_rest_to_a_person(finished):
     assert f'{len(PROVEN)} page numbers hidden automatically, without an individual review' in md and '**Applied Automatically (1).**' in md
     assert f'{len(PROVEN)} page numbers hidden, approved by' not in md
     assert f'1 page number still read aloud: offered under "Page Numbers Still Read Aloud" in "Review again", not hidden, on PDF {OPEN}.' in md
+
+
+def test_verify_looks_at_the_numbers_in_the_finished_pdf_itself(finished):
+    b = finished
+    log = b.rec['apply']
+    assert b.rec['verify']['hidden_numbers'] == {'checked': len(PROVEN), 'problems': []}
+
+    def states(path, log):
+        with pikepdf.open(path) as pdf:
+            return {x['page']: x['state'] for x in autoclear.check_numbers(pdf, path, log)['problems']}
+    assert states(b.pdf_out, log) == {}
+    assert states(b.pdf, log) == dict.fromkeys(PROVEN, 'read')              # the same log beside a PDF that still reads them
+    rows = [{**x, 'text': '999'} if x['page'] == 12 else x for x in log['page_numbers']['added']]
+    assert states(b.pdf_out, {'page_numbers': {'added': rows}}) == {12: 'lost'}
+    assert states(b.pdf_out, {'page_numbers': {'added': [{**rows[0], 'edge': 'top'}]}}) == {rows[0]['page']: 'lost'}
+    with pikepdf.open(b.pdf_out) as pdf:
+        assert autoclear.check_numbers(pdf, b.pdf_out, {}) is None is autoclear.check_numbers(pdf, b.pdf_out, None)
 
 
 def test_only_this_pdf_and_an_undecided_group_are_divided(finished):

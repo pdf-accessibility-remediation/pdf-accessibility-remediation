@@ -8,6 +8,7 @@ from lib import keeplines  # noqa: E402  #227: the lines among them that a perso
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import restorecheck, restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
+from lib import autoclear  # noqa: E402  #227: the page numbers that were hidden automatically
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -1491,6 +1492,11 @@ if _alog.get(restoreline.LOG):
         out['restored_lines'] = {'checked': sum(bool(r.get('done')) for r in _alog[restoreline.LOG]), 'problems': restorecheck.misread(B, _alog)}
     except Exception as e:
         out['restored_lines'] = {'checked': 0, 'problems': [], 'error': f'{type(e).__name__}: {e}'[:300]}
+try:
+    if (_hidden := autoclear.check_numbers(pdf, B, _alog)):      # #227: the page numbers hidden without a rule, for report.py (autoclear.reconcile())
+        out['hidden_numbers'] = _hidden
+except Exception as e:
+    out['hidden_numbers'] = {'checked': 0, 'problems': [], 'error': f'{type(e).__name__}: {e}'[:300]}
 # #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
 # Light grey counts here (200 of 255), since a faint picture must not be called blank
 out['structure_rules']['page_state'] = structrows.page_states(
