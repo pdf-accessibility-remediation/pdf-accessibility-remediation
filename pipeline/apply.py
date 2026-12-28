@@ -1798,12 +1798,15 @@ def op_artifacts(spec):
             if want is None and group: x['offered'] = True
             if want is not None:
                 hit = next(((n, e, how) for how in morenumbers.CHOICES for n, e in want[how] if morenumbers.same(n, x['row']) and not (group and e.get('rule'))), None)      # approved with a rule that is gone: they went with it
-                if hit: x['row'].update(by=hit[1]['by'], on=hit[1].get('on'), **({'rejected': True} if morenumbers.of_rejected(hit[1]) else {}))
+                if hit:
+                    x['row'].update(**morenumbers.chosen(hit[1]), **({'rejected': True} if morenumbers.of_rejected(hit[1]) else {}))
                 if not hit or hit[2] == 'leave': x['offered'] = True
             x['why'] = ('its line was not found' if L is None else 'it is set like the title of a section' if not titles.keys().isdisjoint(ks) else 'it is in a heading' if heading_after(ks) else None)
             out.append(x)
         for n, e in (want or {}).get('hide', ()):
-            if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out): out.append({'why': morenumbers.KEPT if any(morenumbers.same(n, x) for x in kept) else morenumbers.CHANGED, 'row': {**morenumbers.spec(n), 'by': e['by'], 'on': e.get('on')}})
+            if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out):
+                why = morenumbers.KEPT if any(morenumbers.same(n, x) for x in kept) else morenumbers.CHANGED
+                out.append({'why': why, 'row': {**morenumbers.spec(n), **morenumbers.chosen(e)}})
         return out
     def naming(pno, L):
         """The numbers of the work order's rules that match everything printed on line L."""
@@ -6558,7 +6561,7 @@ def restore_hidden_lines() -> None:
     if not rows:
         return
     log[restoreline.LOG] = rows
-    lines = restoreline.apply_restores(pdf, rows, tree_set)
+    lines = restoreline.apply_restores(pdf, rows, tree_set, pt_new_key)
     reindex()
     heading = False
     for line in lines:

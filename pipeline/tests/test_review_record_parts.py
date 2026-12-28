@@ -80,6 +80,21 @@ def test_rejections_made_in_a_group_have_their_own_table(R):  # noqa: F811
     assert 'rejected these together' in md and 'among the rejections counted above' in md
 
 
+def test_the_dashboard_counts_the_two_kinds_of_group_apart():
+    """Different numbers on purpose: with equal ones, two lists that were swapped or added together would look right."""
+    review = {'reviewer': 'Kim', 'suggested_groups': [
+        pressed(['a', 'b', 'c'], id='p1'),
+        pressed(['d'], id='p2', more=['7 0']),
+        pressed(['e'], id='p3', action='reject'),
+        pressed(['f'], id='p4', action='reject'),
+    ]}
+    html = '\n'.join(H.auto_html(review, [], {}))
+    assert re.findall(r'<summary>(.*?)</summary>', html) == ['Approved in a Group: 5', 'Rejected in a Group: 2']
+    approved, rejected = html.split('Rejected in a Group')
+    assert approved.count('<tr><td>') == 2 and rejected.count('<tr><td>') == 2
+    assert 'What Was Approved' in approved and 'What Was Rejected' in rejected
+
+
 def test_a_review_that_only_rejected_in_a_group_names_no_group_approval(R):  # noqa: F811
     finished(R)
 

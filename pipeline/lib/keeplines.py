@@ -84,8 +84,8 @@ def _kept_line(entry: dict[str, Any], lines: list[list[dict[str, Any]]], visible
 
 def kept_units(log_rows: list[dict[str, Any]], units: list[list[dict[str, Any]]], in_note: set[int],
                pages: dict[int, list[dict[str, Any]]], visible: dict[int, tuple[float, float]]) -> set[int]:
-    """verify.py: which units (each the characters of one run) are lines a person kept readable (log_rows: the log's `lines_kept`), so no part of the
-    note they stand in. A line counts only whole: its words and its height are the entry's, its runs hold nothing else, each of them is one of
+    """verify.py: which units (each the characters of one run) are lines that screen readers still read because a person chose it (log_rows: the log's
+    `lines_kept`), so no part of the note they stand in. A line counts only whole: its words and its height are the entry's, its runs hold nothing else, each of them is one of
     the units, once, and none is in a Note (in_note). "1" is never the kept line "Chapter 10". pages: {page: its characters}; visible: {page: top and bottom of its visible area}."""
     kept, lines_on = set(), {}
     for entry in log_rows:

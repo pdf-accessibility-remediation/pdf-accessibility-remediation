@@ -154,7 +154,8 @@ def test_the_page_keeps_what_was_taken_out_and_gives_each_line_one_choice(tmp_pa
     group = {'id': 'add:page_numbers:r1', 'target': 'r1', 'sha': 'abc', 'offer': {'group': 'sure', 'rejected': 1, 'numbers': [{'page': p, 'text': str(p), 'edge': 'bottom', 'at': 28} for p in range(1, 5)]}}
     lines = [{'id': f'l{p}{at}', 'page': p, 'offer': {'text': str(p), 'edge': e, 'at': at}} for p in range(1, 5) for e, at in (('bottom', 38), ('top', 28))]
     start = '''const ADDABLE = %s, state = {decisions: {'artifacts.text_rules:0': {status: 'rejected'}}, additions: [], pn_out: %%s}, made = {}, kept = new Set(%%s);
-        const added = t => made[t.id], moreValue = t => (made[t.id] || {value: {}}).value.choice || null, hlChoice = l => kept.has(l.id) ? {choice: 'keep'} : null;
+        const added = t => made[t.id], moreValue = t => (made[t.id] || {value: {}}).value.choice || null, hlChoice = l => kept.has(l.id) ? {choice: 'keep'} : null,
+              autoNow = () => new Set();
         const moreSet = (t, choice, out) => { made[t.id] = {value: {choice, except: out}}; };''' % json.dumps({'page_numbers': [group], 'keep_line': lines})
     tail = '''const g = PNG[0], said = [pnGoneList(g)]; pnOut(g).add(3); pnHold(); said.push(state.pn_out); moreSet(g, 'hide', pnGoneList(g)); pnHold(); said.push(state.pn_out);
         kept.add('l138'); pnSync(); said.push(made[g.id].value,ADDABLE.keep_line.filter(pnHides).map(l => l.id)); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));'''

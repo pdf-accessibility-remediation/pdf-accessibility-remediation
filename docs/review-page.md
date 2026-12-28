@@ -128,9 +128,11 @@ A few decisions follow from the PDF itself, so they need no individual review (#
 | The title in the window's title bar | the AI's order says so. Every finished PDF has this setting, whatever is chosen |
 | A picture marked as decoration | every pixel of it is white, and nothing else is on its page: no text, no other picture, no link and no description |
 | A rule that hides page numbers | every line it hides is a page number alone at the edge of its page, counts with the pages, and stands apart from the text. No heading, list, table or picture is near it, and no other decision is about it |
+| Page numbers that no rule names | the book confirms the number, and its line passes the same test. The page label stored in the PDF shows the same number, or at least 10 pages of the book count the same way |
 
 - Each one shows its page, what changes, the evidence, the version of the rule, the status "Applied Automatically" and, as "Review", "No individual review". A page-number rule lists every line it hides.
 - **"Decide this yourself"** turns one into a card with a choice of its own. It then has to be decided like any other card, also after "Clear choice", a reload or **Review again**. Any choice or note on such a card does the same.
+- For page numbers that no rule names, "Decide this yourself" brings back their group under ["Page Numbers Still Read Aloud"](#page-numbers-still-read-aloud). Screen readers read these numbers until the group is decided. In a PDF edited by hand, and in a review whose group was decided before, a person decides about all of them.
 - What can't be proven stays a card. So does a decision that the check questions, that an addition of the reviewer is about, or that differs between two windows.
 - The record never calls these approved or accepted without review. `review.json` lists them under `local_auto` and counts them as `applied_automatically`; `review_decisions.json` keeps the ones a person took over under `auto_out`.
 - After the PDF is made, each one is held against it: the title setting, the lines the rule hides, the picture that is skipped. When the finished PDF doesn't confirm one, "Work Order Approval" is **Not Approved** and the PDF is not Ready. The report says which one and why (`local_auto_unproven` in `record.json`). Review the PDF again and choose "Decide this yourself" on it.
@@ -1005,7 +1007,8 @@ each with its page, its words and the reason. Lines that intake left hidden for 
 ### Page numbers still read aloud
 
 Some books get no rule for page numbers from the AI, and sometimes a person rejects the rule. "Page Numbers Still Read Aloud (1 Group)"
-then offers the numbers that a screen reader still reads (#227). Nothing is hidden until a person decides, and the review can be finished
+then offers the numbers that a screen reader still reads (#227). Those that the PDF itself proves are hidden without a choice and stand under
+["Applied Automatically"](#decisions-applied-automatically). The others are not hidden until a person decides, and the review can be finished
 without a choice.
 
 - **What a group shows:** how many numbers, on which pages, what confirms them, what stands at the other end of these pages, and the edges

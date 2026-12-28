@@ -792,15 +792,21 @@ const pg = (p, lab) => p == null ? '' : 'PDF p. ' + p + ((lab = printedNo(p, lab
 const show = v => v == null || v === '' ? '—' : typeof v === 'string' ? v : valueWords(v, '');
 // The choices applied without an individual review (lib/autoclear.py): DATA.auto = {card id: its proof}. A card stays automatic until a person takes it over
 // ("Decide this yourself", or any choice or note on it); state.auto_out holds those, so clearing the choice later leaves a card to decide. The same test
-// as autoclear.current(): the server makes the record.
+// as autoclear.current(): the server makes the record. Page numbers without a rule are an offer (addById), not a card (lib/provennumbers.py).
 const AUTO = DATA.auto || {};
 function autoNow() {
-  const out = state.auto_out || {}, ids = Object.keys(AUTO).filter(id => { const d = state.decisions[id] || {}; return byId[id] && !out[id] && !d.status && !String(d.note || '').trim(); });
+  const out = state.auto_out || {}, ids = Object.keys(AUTO).filter(id => { const d = state.decisions[id] || {}; return (byId[id] || addById[id]) && !out[id] && !d.status && !String(d.note || '').trim(); });
   if (!ids.length) return new Set();
   const made = new Set(state.additions.map(aid)), P = PROBS || {}, bad = new Set([...(P.fields || []).map(p => p.card), ...(P.conflicts || []).flatMap(x => x.cards || []), ...twDiffs(state).map(o => o.key.slice(o.key.indexOf(':') + 1))]);
   return new Set(ids.filter(id => !bad.has(id) && !(AUTO[id].adds || []).some(a => made.has(a))));
 }
-const autoTidy = () => { for (const id of Object.keys(AUTO)) { const d = state.decisions[id] || {}; if (d.status || String(d.note || '').trim()) (state.auto_out || (state.auto_out = {}))[id] = true; } };
+const autoTidy = () => {
+  const made = new Set(state.additions.map(aid));
+  for (const id of Object.keys(AUTO)) {
+    const d = state.decisions[id] || {};
+    if (d.status || String(d.note || '').trim() || made.has(id)) (state.auto_out || (state.auto_out = {}))[id] = true;
+  }
+};
 let autoDrawn = '';                                      // the ones that the page shows as automatic
 function persist() { leftTidy(); autoTidy(); state.saved_at = new Date().toISOString(); if (twBase) twStore(); else try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} saveSoon(); draftCheckStale(); }
 
@@ -3092,7 +3098,7 @@ function onlyAll() {
   return n && '<b>' + fmtN(n) + (n === 1 ? ' additional card needs' : ' additional cards need') + ' a choice.</b> ' + (n === 1 ? 'It is' : 'They are') + ' only under "All Decisions": ' +
     Object.keys(by).map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all">' + esc(k) + ' (' + fmtN(by[k]) + ')</a>').join(' · ') || '';
 }
-const AUTO_NAMES = { title_bar: 'Title Bar', blank_picture: 'Blank White Pictures', page_numbers: 'Page Numbers' };
+const AUTO_NAMES = { title_bar: 'Title Bar', blank_picture: 'Blank White Pictures', page_numbers: 'Page Numbers', optional_numbers: 'Page Numbers without a Rule' };
 function renderAuto() {                                  // "Applied Automatically": every one with its proof, and a way back to a card of its own
   const box = document.getElementById('auto-applied'), ids = [...autoNow()]; autoDrawn = ids.join('\n');
   box.hidden = OCR_ONLY || !ids.length; if (box.hidden) { box.innerHTML = ''; return; }
@@ -3112,7 +3118,9 @@ function renderAuto() {                                  // "Applied Automatical
 document.getElementById('auto-applied').addEventListener('click', e => {
   const b = e.target.closest('button[data-auto-out]'); if (!b || finished) return;
   const id = b.dataset.autoOut; (state.auto_out || (state.auto_out = {}))[id] = true;
-  persist(); setView(byId[id].priority ? 'priority' : 'all'); render(); goCard('card-' + id);
+  persist();
+  if (byId[id]) setView(byId[id].priority ? 'priority' : 'all');
+  render(); goCard('card-' + id);                          // page numbers without a rule: their group stands under "Page Numbers Still Read Aloud" in every view
 });
 // #227: tables read from where a scan's words stand (DATA.addable.scan_table), each beside its page. A table is built only when a person selects
 // "Build this table" on that table; there is no button for several. Changing the headers takes an approval back. The server checks every choice again.
@@ -3707,7 +3715,7 @@ function pnHeld(t) {                                    // the places in the gro
   return new Set(!o.rejected ? [] : o.numbers.map((x, i) => (x.rules || []).some(hides) ? i : -1).filter(i => i >= 0));
 }
 const pnFree = t => { const held = pnHeld(t); return t.offer.numbers.filter((_x, i) => !held.has(i)); };
-const pnShown = () => PNG.filter(t => !t.offer.rejected || pnRejected(t.offer.rejected) && pnFree(t).length), pnLeft = () => pnShown().filter(t => !moreValue(t)).length;
+const pnShown = () => { const auto = autoNow(); return PNG.filter(t => !auto.has(t.id) && (!t.offer.rejected || pnRejected(t.offer.rejected) && pnFree(t).length)); }, pnLeft = () => pnShown().filter(t => !moreValue(t)).length;
 const pnTaken = t => { const k = (state.pn_out || {})[t.target]; return k && k.sha === t.sha ? k.except.filter(i => i < t.offer.numbers.length) : null; };
 const pnOut = t => pnExcept[t.id] || (pnExcept[t.id] = new Set(added(t) ? [...(added(t).value.except || []), ...(pnTaken(t) || [])] : pnTaken(t) || (t.earlier || {}).same && t.earlier.except || []));      // both: two windows, one hid the group while a page was taken out in the other
 function pnHold() { const all = {}; PNG.forEach(t => { const out = pnOut(t); if (out.size && !added(t)) all[t.target] = { sha: t.sha, except: [...out].sort((a, b) => a - b) }; }); state.pn_out = all; }
@@ -4691,7 +4699,7 @@ function navPlace() {
 
 function progress() {
   const td = document.getElementById('heTodo'); if (td) td.innerHTML = todoHtml();     // an edited PDF's "Still to Review"
-  const n = items.filter(it => (state.decisions[it.id] || {}).status).length, auto = autoNow().size, all = items.length - auto, al = document.getElementById('autoLine');
+  const now = autoNow(), n = items.filter(it => (state.decisions[it.id] || {}).status).length, auto = now.size, all = items.filter(it => !now.has(it.id)).length, al = document.getElementById('autoLine');
   if (al) { al.hidden = !auto; al.textContent = fmtN(auto) + ' applied automatically'; }
   const oa = document.getElementById('onlyAll'); if (oa) { const t = onlyAll(); oa.hidden = !t; if (oa.innerHTML !== t) oa.innerHTML = t; }
   document.getElementById('progress').textContent = n + ' of ' + all + ' cards reviewed' + (state.additions.length ? ' · ' + state.additions.length + ' added' : '');

@@ -7,8 +7,9 @@ beside what a person approved and what was accepted without review.
     title_bar       the title in the window's title bar. Every PDF gets this setting, so there is nothing to choose
     blank_picture   a picture that is white in every one of its pixels and stands alone on its page
     page_numbers    a rule that hides page numbers and nothing else, each proven by the book's own count
+    optional_numbers   page numbers that no rule of the AI names, proven the same way: an offer of the page, not a card (lib/provennumbers.py)
 
-    optional_numbers(...)       the page numbers that no rule hides and the file proves, for lib/morenumbers.py's offers; no card, nothing is hidden by it
+    optional_numbers(...)       the page numbers that no rule hides and the file proves, for lib/provennumbers.py; nothing is hidden by the list itself
     evidence(...)               {card: row}: what the PDF, the AI's order and its trial run prove. Nothing a person chose is read here
     kept(...)                   the same, read once and kept in _audit/autoclear.json until the PDF, the order, the trial or a rule here changes
     current(rows, ...)          the cards applied automatically now: proven, and touched by no choice, note, addition, problem or open difference
@@ -20,13 +21,14 @@ beside what a person approved and what was accepted without review.
 
 Every test fails closed: what can't be read, isn't proven or is contradicted anywhere stays a card. Tests: tests/test_autoclear.py."""
 import collections, hashlib, json, os, re, statistics, tempfile
+from typing import Any
 from lib import bands, gaptext, pagenums
 from lib.workorder_check import pages_named
 
 VERSION = 1                                                   # of the rules below: a new number reads every book again
 KEY, OUT, COUNT, FILE, OPEN = 'local_auto', 'auto_out', 'applied_automatically', 'autoclear.json', 'local_auto_unproven'
-TITLE, BLANK, NUMBERS = 'title_bar', 'blank_picture', 'page_numbers'
-NAMES = {TITLE: 'Title Shown in the Window', BLANK: 'Blank Picture', NUMBERS: 'Page Numbers'}
+TITLE, BLANK, NUMBERS, OPTIONAL = 'title_bar', 'blank_picture', 'page_numbers', 'optional_numbers'
+NAMES = {TITLE: 'Title Shown in the Window', BLANK: 'Blank Picture', NUMBERS: 'Page Numbers', OPTIONAL: 'Page Numbers without a Rule'}
 OUTER, APART, SAME_AT, SAME_SIZE, IN_A_ROW = .15, 10.0, 3.0, .1, 3      # the page's outer part, pt from the text, pt of height, share of the type size, pages that count alike
 MANY = 10                                                      # pages that count alike confirm a number that the PDF's labels don't
 MOST_PIXELS = 80_000_000                                      # a larger picture isn't read
@@ -297,8 +299,8 @@ def optional_numbers(path: str, trial: dict | None, digest: dict, labels: dict |
     (`page_numbers.offered`) without a rule of the AI: proven when the number stands alone at the edge of its page, as page_numbers() asks of a rule's
     lines, in the type size of the book's other numbers there, and the book confirms it. Every other one stays with the person.
 
-    path: the PDF the trial run read. labels: {page: its label}, None for a PDF without any. Nothing is hidden because of this list, and evidence() does not
-    hold it: a card "applied automatically" has to be hidden by the work order too, and the page writes these numbers into it (lib/morenumbers.py)."""
+    path: the PDF the trial run read. labels: {page: its label}, None for a PDF without any. This list hides nothing, and evidence() does
+    not hold it: lib/provennumbers.py makes the offer that is applied automatically, and lib/morenumbers.py writes its numbers into the work order."""
     offered = _rows(((trial or {}).get('page_numbers') or {}).get('offered'))
     out = {'proven': [], 'left': []}
     if not offered:
@@ -441,9 +443,11 @@ def _file(path):
     return h.hexdigest()
 
 # ------------------------------------------------------------------ with what a person chose
-def draft(x, rows, decisions=None):
-    """The cards a person took over: those the page says, and every one that holds a choice, so that clearing the choice leaves a card to decide."""
+def draft(x: Any, rows: dict | None, decisions: dict | None = None, additions: Any = ()) -> dict[str, bool]:
+    """The cards a person took over: those the page says, and every one that holds a choice (also one among the additions), so that clearing the choice
+    leaves a card to decide."""
     on = {k for k, v in x.items() if v is True} if isinstance(x, dict) else set()
+    on |= {f'add:{a.get("kind")}:{a.get("target")}' for a in _rows(additions)}
     return {k: True for k in sorted(rows or {}) if k in on or ((decisions or {}).get(k) or {}).get('status')}
 
 def current(rows, decisions=None, additions=(), out=None, problems=None, differs=None):
@@ -472,6 +476,14 @@ def unproven(review): return _rows((review or {}).get(OPEN)) if isinstance(revie
 def unproven_words(review):
     n = len(unproven(review)); return f'{n} automatic {"decision" if n == 1 else "decisions"} not confirmed in the finished PDF' if n else ''
 
+def _still_read(row: dict, apply: dict | None) -> str:
+    """Why the finished PDF doesn't bear out page numbers that no rule names, or ''. A rule may hide them too, when a person changed one."""
+    log = (apply or {}).get('page_numbers') or {}
+    hidden = {(x.get('page'), x.get('edge'), _bare(x.get('text'))) for x in _rows(log.get('added')) + _rows(log.get('by_rule'))}
+    left = {(x.get('page'), x.get('edge'), _bare(x.get('text'))) for x in row.get('lines') or []} - hidden
+    return f'{len(left)} of its lines {"is" if len(left) == 1 else "are"} still read' if left else ''
+
+
 def reconcile(rows, apply=None, verify=None, order=None):
     """[(card, why)]: the records that the finished PDF doesn't bear out. apply: apply.py's log; verify: verify.py's; order: the work order that was applied,
     whose own numbers the log gives the hiding rules. A log that doesn't list the hidden lines says nothing about them, and nothing is claimed: `unknown` in
@@ -481,6 +493,10 @@ def reconcile(rows, apply=None, verify=None, order=None):
     rules = [_same(r) for r in ((order or {}).get('artifacts') or {}).get('text_rules') or []]
     for r in rows:
         if r['rule'] == TITLE and ((verify or {}).get('doc') or {}).get('DisplayDocTitle') is not True: out.append((r['id'], 'the finished PDF does not show the title'))
+        elif r['rule'] == OPTIONAL:
+            why = _still_read(r, apply)
+            if why:
+                out.append((r['id'], why))
         elif r['rule'] == NUMBERS:
             if not isinstance(lines, list): out.append((r['id'], 'unknown: the finished PDF does not list its hidden lines')); continue
             n = int(r['id'].rsplit(':', 1)[1]) + 1

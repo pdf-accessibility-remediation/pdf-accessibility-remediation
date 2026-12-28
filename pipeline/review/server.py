@@ -951,7 +951,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             bu = core.bulk_undo_record(body.get('bulk_undo'))   # round 34: each group approval's Undo, kept with the draft
             pn_out = morenumbers.draft(body.get('pn_out'))      # #227: page numbers taken out of a group that has no choice yet
             as_is = leftasis.draft(body[leftasis.KEY] if leftasis.KEY in body else saved_now()[0].get(leftasis.KEY), additions)   # #227: a page that was open before this choice existed doesn't send it: what is saved stays
-            out = autoclear.draft(body[autoclear.OUT] if autoclear.OUT in body else saved_now()[0].get(autoclear.OUT), auto, decisions)   # the same for a page from before "Decide this yourself"
+            taken = body[autoclear.OUT] if autoclear.OUT in body else saved_now()[0].get(autoclear.OUT)      # the same for a page from before "Decide this yourself"
+            out = autoclear.draft(taken, auto, decisions, additions)
             restored = () if ocr_only else restorelines.draft(body[restorelines.KEY] if restorelines.KEY in body else saved_now()[0].get(restorelines.KEY), hidden_offers, saved_now()[0].get(restorelines.KEY))
             dr_draft = core.dict_rule_record(body.get('dictionary_rule'))   # #162: book-level Dictionary Language Rule state
             if self.path == '/ocr-verdict':                # on its own, at once; never during or after Finish
@@ -1113,7 +1114,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 wo = core.apply_decisions(ai, items, decisions, reviewer, was)
                 if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
                     core.apply_dictionary_rule(wo, dr_draft, reviewer=reviewer, date=date)
-                return wo, core.add_entries(wo, additions, adds, reviewer, forms=forms)
+                refused = core.add_entries(wo, additions, adds, reviewer, forms=forms)
+                morenumbers.add_proven(wo, adds.get(morenumbers.KIND), alone(None))      # the draft hides them as Finish does
+                return wo, refused
             def checked():                              # the check's verdict card by card, and the gaps left after it
                 return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms, dict_state=dr_draft, earlier=was)
             def alone(probs): return autoclear.current(auto, decisions, additions, out, probs, differ)      # the cards applied automatically, with the choices of this request

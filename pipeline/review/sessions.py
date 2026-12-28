@@ -105,7 +105,7 @@ def ai_order(rec):
     if rv and rv.get('changes'): return None              # changed in review, and the AI's version was not kept
     wo = copy.deepcopy(rec.get('workorder') or {}); wo.pop('reviewed_by', None); wo.pop('figure_review', None)
     wo.pop(restorelines.KEY, None)
-    return wo
+    return morenumbers.without_auto(wo)
 
 def input_of(R, rec, pdf=None):
     """The file the pipeline worked on: _intake/intake.pdf when intake made one, else the original (pdf). Its sha256 must be
@@ -824,7 +824,8 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     ai = core.load(p['ai']) or {}; trial = (data.get('reading_order') or {}).get('dryrun') or {}      # #227: the lines that hiding rules name, in the AI's own order and in the current result, and all that they hide in the AI's own
     data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)
     data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd'), keeplines.renumber((rec.get('apply') or {}).get('hidden_odd'), rec.get('workorder'), ai)], order or ai, trial.get('hidden_lines')), core._index(digest)[0], ai)
-    data['addable'][morenumbers.KIND] = morenumbers.addable(((data.get('reading_order') or {}).get('dryrun') or {}).get('page_numbers'), ai, core._index(digest)[0])      # #227: always for the AI's own rules, which the cards show
+    chosen = (load(p['draft']) or {}).get('additions')
+    data['addable'][morenumbers.KIND] = core.number_offers(trial, ai, digest, inp, chosen, bool(data.get('hand_edit')))      # #227: always for the AI's own rules, which the cards show
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))
     lp, lv = os.path.join(p['dir'], headlist.FILE), headlist.basis(rec.get('apply'), rec.get('workorder'), offered)      # #227 (283): the result's headings, for the check of their levels
     if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj')), *headgroups.retypes(was), *(x['obj'] for x in (core.group_lines(p['dir']) or {}).get('lines') or [])})})

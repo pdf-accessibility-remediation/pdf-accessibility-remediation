@@ -9,6 +9,7 @@ import pytest
 from ports import serving
 from test_review_sessions import run_folder, up
 
+from lib import hiddenlines, restoreline
 from review import core, restorelines as RL, server, sessions as S
 
 EDGE, WORDS = {'page': 3, 'text': 'A line near the edge', 'why': 'edge'}, {'page': 5, 'text': 'ʻŌlelo Hawaiʻi', 'why': 'words'}
@@ -25,6 +26,15 @@ def choice(row, action='restore', role='H2'):
 def test_the_id_is_the_page_and_the_words():
     assert RL.row_id(3, 'abc') == 'hl:3:a9993e36'                 # the first 8 digits of the published SHA-1 of "abc"
     assert RL.row_id(3, 'a') != RL.row_id(4, 'a') and RL.row_id(3, 'a ') != RL.row_id(3, 'a')
+
+
+def test_the_page_and_the_executor_share_one_source():
+    """An id or a reason that the page and apply.py worked out differently would refuse a person's choice."""
+    for name in ('row_id', 'reason', 'KEY', 'ROLES', 'RESTORE', 'KEEP'):
+        assert getattr(RL, name) is getattr(restoreline, name), name
+    assert set(RL.SAY) == set(restoreline.OFFERED)
+    rows = [{'page': n, 'text': f'line {n}', 'why': why} for n, why in enumerate((*hiddenlines.WHY, *hiddenlines.WHY.values(), *restoreline.SAID, 'x', None), 1)]
+    assert [r['page'] for r in RL.offers(intake(*rows))] == [r['page'] for r in rows if restoreline.offerable(r)]
 
 
 def test_only_the_two_reasons_a_person_can_judge_are_offered():

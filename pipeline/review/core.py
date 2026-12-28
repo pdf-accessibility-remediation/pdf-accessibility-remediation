@@ -22,10 +22,11 @@ The formats a front end needs (also in docs/review-page.md):
                  flat, detail, page_jumps, read_across}
 """
 import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, threading, unicodedata, collections
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
+from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, provennumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
 
 from review import approvals, leftasis, restorelines  # noqa: E402  #227
 
@@ -1623,6 +1624,13 @@ def group_lines_file(R, pdf, want, folder, on_start=None):
     at = os.path.join(R, '_audit', headgroups.FILE); shutil.copyfile(made, at + '.part'); os.replace(at + '.part', at)
     return True
 
+def number_offers(trial: dict, ai: dict, digest: dict, pdf: str | None, additions: Any = (), edited: bool = False) -> list[dict]:
+    """The page numbers that no rule hides, or that a rule missed (lib/morenumbers.py), in groups. Those that the PDF itself proves are an offer of their
+    own, which is applied automatically (lib/provennumbers.py); in a PDF edited by hand a person decides about each. additions: the choices saved so far."""
+    said = trial.get('page_numbers') if edited else provennumbers.marked(trial, additions, pdf, digest, ai)
+    return morenumbers.addable(said, ai, _index(digest)[0])
+
+
 def prepare(R, pdf):
     """Write review_items.json, and render the pages of the first group so the page opens with them. Runs when run_api.sh
     stops for review. Every other page image is rendered by the server as the reviewer scrolls to it."""
@@ -1647,9 +1655,11 @@ def prepare(R, pdf):
             'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
     trial = (ro or {}).get('dryrun') or {}; data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)      # #227: whether every line that a rule hides is known
     data['addable'][keeplines.KIND] = keeplines.addable(keeplines.offers([trial.get('hidden_odd')], ai, trial.get('hidden_lines')), _index(digest)[0], ai)      # the lines that the hiding rules hide in the trial run, and those they name
-    data['addable'][morenumbers.KIND] = morenumbers.addable(((ro or {}).get('dryrun') or {}).get('page_numbers'), ai, _index(digest)[0])      # #227: the page numbers a rule missed and the book confirms
+    raw = hand_edit_raw(R)
+    saved = load(os.path.join(R, 'review_decisions.json')) or {}
+    data['addable'][morenumbers.KIND] = number_offers(trial, ai, digest, pdf, saved.get('additions'), bool(raw))
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))      # #227: text read far after the page it is printed on
-    raw = hand_edit_raw(R); he = hand_edit(R, raw)
+    he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
         # the earlier run's page-based decisions carried only so apply.py keeps its link descriptions (decide.py --no-model):
@@ -2351,8 +2361,11 @@ def auto_rows(R, data, ai, digest, run_dir=None):
     if (data or {}).get('hand_edit'): return {}
     adds = [t for k, ts in (data.get('addable') or {}).items() if k not in (headgroups.KIND, ruleheads.KIND) for t in ts or []]
     last = load(os.path.join(run_dir, 'record.json')) if run_dir and os.path.realpath(run_dir) != os.path.realpath(R) else None
-    try: return autoclear.kept(os.path.join(R, '_audit'), [it for it in data['items'] if it.get('kind') != LANG_KIND], digest, ai, (data.get('reading_order') or {}).get('dryrun') or {}, data.get('pdf'), adds, _index(digest)[0], last)
-    except Exception: return {}                        # nothing is proven: every card waits for a person
+    try:
+        rows = autoclear.kept(os.path.join(R, '_audit'), [it for it in data['items'] if it.get('kind') != LANG_KIND], digest, ai, (data.get('reading_order') or {}).get('dryrun') or {}, data.get('pdf'), adds, _index(digest)[0], last)
+        return {**rows, **provennumbers.cards(adds)}
+    except Exception:                                  # nothing is proven: every card waits for a person
+        return {}
 
 def suggested_job(R, data, ai, digest, auto=()):
     """What lib/c2groups.py kept() needs for "Suggested Groups". auto: the cards that are applied automatically, which stand in no group."""
@@ -2954,7 +2967,9 @@ def diff(ai, final, where=''):
                 if final.get('fix_figure_order') is not False: out += [{'where': k, 'change': 'added', 'person': {f: x[f] for f in ('page', 'name') if x.get(f)}} for x in final[k]]
                 continue
             if not where and k == keeplines.KEY: out += [{'where': k, 'change': 'added', 'person': keeplines.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
-            if not where and k == morenumbers.KEY: out += [{'where': k, 'change': 'added', 'person': morenumbers.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
+            if not where and k == morenumbers.KEY:         # those applied automatically are nobody's change: review.json lists them under autoclear.KEY
+                out += [{'where': k, 'change': 'added', 'person': morenumbers.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or []) and not morenumbers.automatic(x)]
+                continue
             if not where and k == latetext.KEY: out += [{'where': k, 'change': 'added', 'person': latetext.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if not where and k == headgroups.KEY: out += [{'where': k, 'change': 'added', 'person': headgroups.short(x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
@@ -3420,7 +3435,8 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     mine = {x['id'] for x in auto or []}
     counted = [it for it in items or [] if it.get('kind') != LANG_KIND]; statuses = [_status(it, decisions.get(it['id']), mine) for it in counted]
     counts ={s: statuses.count(s) for s in ('approved', 'changed', 'rejected', 'seen', 'accepted_unreviewed')} if items else None
-    if counts is not None and mine: counts[autoclear.COUNT] = statuses.count(autoclear.COUNT)
+    if counts is not None and mine:                    # with the page numbers that no rule names: they have no card
+        counts[autoclear.COUNT] = statuses.count(autoclear.COUNT) + len(mine - {it['id'] for it in counted})
     if counts is not None and additions: counts['added'] = len(additions)
     if counts is not None and groups:
         pressed = {r['id'] for e in groups for r in e.get('rows') or []}; got = collections.Counter(s for it, s in zip(counted, statuses) if it['id'] in pressed); got['added'] = sum(len(e.get('more') or []) for e in groups)

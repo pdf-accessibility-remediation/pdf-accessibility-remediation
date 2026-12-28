@@ -29,11 +29,11 @@ def choice(page, text, role='P', action='restore', **more):
     return {'id': restoreline.row_id(page, text), 'page': page, 'text': text, 'action': action, 'role': role, **more}
 
 
-def applied(tmp_path, pages, rec, choices=None, role='intake', change=None, **order):
+def applied(tmp_path, pages, rec, choices=None, role='intake', change=None, form=True, **order):
     """(the log, the result, the input) of apply.py and verify.py on a made-up book with intake's record beside it."""
     folder = tmp_path / '_intake'
     folder.mkdir()
-    src = book(str(folder / 'intake.pdf'), pages)
+    src = book(str(folder / 'intake.pdf'), pages, form=form)
     if change:
         with pikepdf.open(src, allow_overwriting_input=True) as pdf:
             change(pdf)
@@ -183,6 +183,91 @@ def test_one_bad_line_does_not_keep_the_others_hidden(tmp_path, monkeypatch):
         pdf.save(str(tmp_path / 'out.pdf'))
     assert [r['done'] for r in rows] == [True, False, True] and rows[1]['why'] == 'check'
     assert [t for _, t in heard(str(tmp_path / 'out.pdf')) if t.startswith(TITLE)] == [f'{TITLE} One', f'{TITLE} Three']
+
+
+# ------------------------------------------------------------------ a page without any tag
+def without_entry(pdf):
+    """Page 2 as the auto-tagger leaves a page on which it hid everything: no entry in the tag-tree index."""
+    pdf.Root.StructTreeRoot.ParentTreeNextKey = 3
+    del pdf.pages[1].obj.StructParents
+    del pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)[1]
+
+
+def tagged_page(path):
+    """(whether page 2 has an entry in the tag-tree index, the types of the tags it names)."""
+    with pikepdf.open(path) as pdf:
+        key = pdf.pages[1].obj.get('/StructParents')
+        entry = None if key is None else pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree).get(int(key))
+        return key is not None, [str(tag.S) for tag in entry or []]
+
+
+HIDDEN_PAGE = [BODY, [T(TITLE, 60, tag=None, size=14)], BODY]
+
+
+def test_a_line_on_a_page_without_any_tag_gets_the_first_one_when_a_person_chose_it(tmp_path):
+    log, out, src = applied(tmp_path, HIDDEN_PAGE, record((2, TITLE, 'edge')), [choice(2, TITLE, 'H2')], change=without_entry, form=False)
+    row, = log[restoreline.LOG]
+    assert row['done'] and row['by'] == 'person' and tagged_page(src) == (False, [])
+    assert tagged_page(out) == (True, ['/H2'] * len(TITLE.split())) and heard(out)[1] == ('H2', TITLE)      # between the text of the pages around it
+    with pikepdf.open(out) as pdf:
+        root = pdf.Root.StructTreeRoot
+        keys = [int(k) for k in pikepdf.NumberTree(root.ParentTree)]
+        assert len(keys) == len(set(keys)) and int(root.ParentTreeNextKey) > max(keys)
+
+
+def test_by_the_rule_alone_no_page_gets_its_first_tag(tmp_path):
+    log, out, src = applied(tmp_path, HIDDEN_PAGE, record((2, TITLE, 'reused')), change=without_entry, form=False)
+    assert [r['why'] for r in log[restoreline.LOG]] == ['no entry'] and tagged_page(out) == (False, []) and heard(out) == heard(src)
+
+
+def test_a_refused_line_leaves_the_page_as_it_was(tmp_path, monkeypatch):
+    src = book(str(tmp_path / 'b.pdf'), HIDDEN_PAGE, form=False)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        without_entry(pdf)
+        pdf.save(src)
+    monkeypatch.setattr(hiddenlines, 'right', lambda *a: 'wrong')
+    rows = restoreline.wanted(record((2, TITLE, 'edge')), [choice(2, TITLE)], lambda *a: False)
+    out = str(tmp_path / 'out.pdf')
+    with pikepdf.open(src) as pdf:
+        assert restoreline.apply_restores(pdf, rows, None) == []
+        pdf.save(out)
+    assert rows[0]['why'] == 'check' and not rows[0]['done'] and tagged_page(out) == (False, [])
+
+
+SECOND = 'Drawn by the pilot'
+
+
+def mixed(tmp_path, monkeypatch, pages, rec, refused):
+    """apply_restores() where the line with these words fails its check: (its rows, the result). Page 2 has no entry in the index."""
+    src, out = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf')
+    book(src, pages, form=False)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        without_entry(pdf)
+        pdf.save(src)
+    real = hiddenlines.right
+    monkeypatch.setattr(hiddenlines, 'right', lambda a, b, done: 'wrong' if refused in str(heard(b)) else real(a, b, done))
+
+    def set_key(tag, key, value):
+        tag[key] = value
+    rows = restoreline.wanted(rec, [choice(2, TITLE)], lambda *a: False)
+    with pikepdf.open(src) as pdf:
+        restoreline.apply_restores(pdf, rows, set_key)
+        pdf.save(out)
+    for row in rows:
+        assert row['done'] == (row['text'] in str(heard(out))) == (row['text'] != refused), row
+    return rows, out
+
+
+def test_a_refused_choice_and_a_line_of_the_rule_on_the_same_untagged_page(tmp_path, monkeypatch):
+    pages = [BODY, [T(TITLE, 60, tag=None, size=14), T(SECOND, 300, tag=None)], BODY]
+    _, out = mixed(tmp_path, monkeypatch, pages, record((2, TITLE, 'edge'), (2, SECOND, 'reused')), TITLE)
+    assert tagged_page(out) == (True, ['/P'] * len(SECOND.split()))
+
+
+def test_a_refused_choice_does_not_change_its_page_when_another_page_gets_its_line(tmp_path, monkeypatch):
+    pages = [BODY, [T(TITLE, 60, tag=None, size=14)], [T(SECOND, 60, tag=None, size=14), *BODY]]
+    _, out = mixed(tmp_path, monkeypatch, pages, record((2, TITLE, 'edge'), (3, SECOND, 'reused')), TITLE)
+    assert tagged_page(out) == (False, [])
 
 
 # ------------------------------------------------------------------ what the report says

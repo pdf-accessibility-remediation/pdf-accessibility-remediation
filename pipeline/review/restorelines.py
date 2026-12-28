@@ -8,26 +8,19 @@ The auto-tagger hides some lines from screen readers. Intake gives back those it
 can't be read, can't be told apart, or was already handled, so it is never offered here.
 
 A choice names the line by its page and its words. Two lines with the same page and the same words can't be told apart: neither is offered.
+
+What a line's id is, which reasons are offered and what a choice can say come from lib/restoreline.py, which carries the choices out in apply.py.
 """
 import collections
-import hashlib
 from typing import Any
 
-KEY = 'restore_hidden_lines'           # in review_decisions.json, the session's record, review.json and the reviewed work order
-RESTORE, KEEP = 'restore', 'keep_hidden'
-ROLES = ('P', 'H2', 'H3', 'H4', 'H5', 'H6')
+# KEY: in review_decisions.json, the session's record, review.json and the reviewed work order
+from lib.restoreline import KEEP, KEY, RESTORE, ROLES, reason, row_id
+
 SAY = {
     'edge': 'It stands near the edge of the page, but it does not look like a running head or a page number.',
     'words': 'The same words are hidden on other pages too.',
 }
-SENTENCES = {                          # the same two reasons, for a record that holds them as sentences
-    'near the edge, but not like a running head or page number': 'edge',
-    'the same words are hidden on other pages too': 'words',
-}
-
-
-def row_id(page: int, text: str) -> str:
-    return f'hl:{page}:{hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]}'
 
 
 def offers(intake: dict | None) -> list[dict[str, Any]]:
@@ -37,8 +30,8 @@ def offers(intake: dict | None) -> list[dict[str, Any]]:
     times = collections.Counter(ids)
     out = []
     for i, r in zip(ids, rows):
-        why = SENTENCES.get(str(r.get('why')), r.get('why'))
-        if why in SAY and times[i] == 1:
+        why = reason(r)
+        if why and times[i] == 1:
             out.append({'id': i, 'page': r['page'], 'text': r['text'], 'why': why, 'say': SAY[why]})
     return sorted(out, key=lambda r: r['page'])
 

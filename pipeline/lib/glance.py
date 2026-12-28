@@ -28,7 +28,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import collections, re
-from lib import auditrows, autoclear, cjkocr, contrast, dates as D, intakerows, langreq, ocrfix, ocrpages as OP, plainwhy, samerows, structrows, topics, verarules
+from lib import auditrows, autoclear, cjkocr, contrast, dates as D, intakerows, langreq, morenumbers, ocrfix, ocrpages as OP, plainwhy, samerows, structrows, topics, verarules
 from lib.titles import title_case
 
 SCHEMA = 'glance/0.8'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
@@ -884,8 +884,9 @@ def page_range_text(a, b, labels=None):
     return f'PDF {a}–{b}{pr}'
 
 def n_decisions(wo):
+    """The entries of a work order, without the page numbers that were hidden automatically: those are neither the AI's nor a person's."""
     n = 0
-    for k, v in (wo or {}).items():
+    for k, v in morenumbers.without_auto(wo or {}).items():
         if k in META or k == 'language_parts' or v in (None, False, {}, []): continue
         if isinstance(v, list): n += len(v)
         elif isinstance(v, dict): n += sum(len(x) if isinstance(x, (list, dict)) else 1 for x in v.values() if x not in (None, False, {}, []))

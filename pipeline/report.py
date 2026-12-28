@@ -1768,7 +1768,7 @@ if uc:
           + {'input': f': not met by {UWHO}; nothing was damaged.', 'failed': f': failed ({UWHY}).', 'not checked': f': not checked ({UWHY}).'}.get(UST, '.'), '', line('Pages: ' + page_ranges([x['page'] if isinstance(x, dict) else int(x.split('|')[0]) for x in uc]),
                pages=[x['page'] if isinstance(x, dict) else int(x.split('|')[0]) for x in uc]), '']
 art = wo.get('artifacts', {})
-if art.get('elements') or art.get('text_rules') or art.get('untagged'):
+if art.get('elements') or art.get('text_rules') or art.get('untagged') or (log.get('page_numbers') or {}).get('added'):      # #227: page numbers can be hidden without any rule
     n += 1; L += [f'### {n}. Hidden from screen readers (artifacts)', '']
     if art.get('elements'):
         art_labels = ', '.join(sorted({chr(34) + str(e.get('label') or '(no label given)') + chr(34) for e in art['elements']}))     # the AI's own labels, quoted
