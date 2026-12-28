@@ -17,6 +17,7 @@ import makes a new run of the same book, beside RUN_DIR (runs/<name>/<LABEL>/; d
                               the note, the figures whose alt was removed, the figures that lost their tag and the pages
                               whose text changed (Acrobat's Edit PDF can do both to pages nobody touched), and the tag
                               changes (lib/tagdiff.py, #101): pages read in a new order, tables, headings, tags removed;
+                              for a copy of a reviewed result, the proof that only alt text changed, or why not (lib/altonly.py);
                               record.json keeps it as `hand_edit`
 Then it runs run_api.sh on it:
     --to review    (default) no AI call (DECIDE=none) and stops for review (REVIEW=1): a person writes the new alt text on
@@ -196,7 +197,8 @@ def bring_back(argv):
               'alt_changed': ch['alt_changed'], 'alt_unpaired': ch['alt_unpaired'], 'pages_matched': [match['matched'], match['of']] if 'of' in match else None,
               **({'confirmed_different': True} if match['different'] else {}),
               'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
-              **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')}}
+              **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')},
+              **handedit.alt_only(base_pdf, copy, base, rec)}
         with open(os.path.join(H, 'hand_edit.json'), 'w', encoding='utf-8') as f: json.dump(he, f, ensure_ascii=False, indent=1)
         log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'base': base, 'edited_sha256': ed_sha})
         import report_html

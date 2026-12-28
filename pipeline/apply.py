@@ -42,7 +42,9 @@ from lib import latetext               # #227: text read far after its page, and
 from lib import plainwhy  # #227: why a section was not moved, in words
 from lib import affixes                # #227: an affix the book cites with its hyphen, at a line's end (_op_hyphens)
 from lib import linkalts               # #227: a link's alt text that says less than its printed words (links_as_they_were)
+from lib import linknames              # #227: what a link in a contents entry says (name_contents_links)
 from lib import listkids               # #227: tags directly in a list that need an item of their own (fix_list_kids)
+from lib import restoreline            # #227: lines that intake left hidden, read aloud again (restore_hidden_lines)
 from lib import licencelinks          # the printed name of a Creative Commons licence, for a link that says only its address (describe_url_links)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib import prepinput              # #227: the OCR text a person asked for on a page that intake kept as a picture, put back before anything reads the input
@@ -3145,6 +3147,73 @@ def name_links():
     if NAMED_LINKS: log['links_named'] = sorted((r for _, r in NAMED_LINKS.values()), key=lambda r: r['page'] or 0); ok('link: given a name', len(NAMED_LINKS))
     if unnamed: log['links_unnamed'] = unnamed
     if any(unsaid): log['link_descriptions'] = [x for x in log['link_descriptions'] if not any(x is y for y in unsaid)]      # what a link no longer says isn't listed
+
+
+def _entry_words(entry: pikepdf.Dictionary) -> str | None:
+    """A contents entry's own words in tag order, with spaces from gaps, without those of an entry inside it. A part with spoken text reads as
+    that; None when such a part stands in an entry without space characters, where the gap beside it can't be told."""
+    parts, chars = [], []
+
+    def close() -> None:
+        if chars:
+            parts.append(GT(list(chars)))
+            chars.clear()
+
+    def read(tag: pikepdf.Dictionary, depth: int) -> None:
+        for kid in kids(tag):
+            if not is_elem(kid):
+                run = run_of(kid, eff_pg.get(tag.objgen))
+                if run and run[0]:
+                    chars.extend(c for c in RI.chars_at(*run) if readable(c))
+            elif _bm_type(kid) in ('TOC', 'TOCI') or depth > 30:
+                continue
+            elif '/ActualText' in kid:
+                close()
+                parts.append(str(kid.ActualText))
+            else:
+                read(kid, depth + 1)
+    if '/ActualText' in entry or '/Alt' in entry:
+        return None
+    read(entry, 0)
+    close()
+    return ''.join(parts) if len(parts) < 2 or ' ' in ''.join(parts) else None
+
+
+def name_contents_links() -> None:
+    """#227: a link in a contents entry says that entry and its page, where the entry proves the page itself (lib/linknames.py). After name_links()
+    and after the steps that build the entries: until now a link says the words under its area, which can be parts of the lines around it."""
+    now = live_types()
+    entries = [e for e, _parent in all_elems() if now(S(e)) == 'TOCI']
+    found = [(e, linknames.links_of(e, kids, is_elem, is_objr, lambda tag: now(S(tag)))) for e in entries]
+    times = collections.Counter(a.objgen for _entry, areas in found for _tag, a in areas)
+    fixes = (wo.get('links') or {}).get('toc_text_fixes') or []
+    changed = []
+    for entry, areas in found:
+        leads = {link_target(a) if times[a.objgen] == 1 else None for _tag, a in areas}
+        to = leads.pop() if len(leads) == 1 else None
+        words = _entry_words(entry) if isinstance(to, int) else None
+        if words is None:
+            continue
+        for wrong, right in fixes:
+            words = re.sub(wrong, right, words)
+        new = linknames.said(words, CITED.get(to, labels.get(to)))
+        if new is None:
+            continue
+        for tag, area in areas:
+            was = str(area.get('/Contents', ''))
+            name = linknames.with_own_words(was, new)
+            if name == was:
+                continue
+            area.Contents = pikepdf.String(name)
+            if '/Alt' in tag and str(tag.Alt) == was:          # name_links() gave it the same words
+                tag.Alt = pikepdf.String(name)
+                if tag.objgen in NAMED_LINKS:
+                    NAMED_LINKS[tag.objgen][1]['name'] = name
+            changed.append({'page': eff_pg.get(tag.objgen), 'was': was, 'now': name})
+    if changed:
+        log['links_by_entry'] = changed
+        ok('links: named by their own contents entry', len(changed))
+
 
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
@@ -6440,6 +6509,69 @@ def fix_outline():
             (stack[-1][1].children if stack else outline.root).append(item)
             stack.append((lvl, item))
     ok('bookmarks: built from heading tags', len(heads) - (log['bookmarks'] or {}).get('items', 0)); log['bookmarks'] = {'built': True, 'items': len(heads)}
+
+
+# ================================================================== #227: lines that intake left hidden, read aloud again (lib/restoreline.py)
+def _hidden_by_order(pno: int, text: str) -> bool:
+    """Whether a hiding rule of the work order names this printed line on this page."""
+    for rule in (wo.get('artifacts') or {}).get('text_rules') or []:
+        if pno in pages_named(rule.get('pages') or []) and any(rx.fullmatch(text) for rx in gaptext.rule_patterns(rule.get('regex', '.*'))):
+            return True
+    return False
+
+
+def _characters_follow(line: restoreline.Restored, pno: int) -> None:
+    """The characters of a line given back get its tag and numbers in the kept reading of the page too, for the steps after this one."""
+    for c in PL.pages[pno - 1].chars:
+        mcid = line.chars.get(restoreline.spot(c))
+        if mcid is not None and c.get('tag') == 'Artifact':
+            c['mcid'], c['tag'], c['mcs'] = mcid, S(line.tag), None if line.form is None else skey(line.form)
+    RI.touch(pno)
+
+
+def _give_role(line: restoreline.Restored) -> bool:
+    """The heading level that a person chose for a line, where the line has a tag of its own and the level skips none. Returns whether it has it."""
+    row = line.rows[0]
+    if all(r['role'] == 'P' for r in line.rows):
+        return False
+    if line.joined or len(line.rows) > 1:
+        for r in line.rows:
+            r['role'], r['note'] = 'P', restoreline.PART
+        return False
+    order = [(e.objgen, HEADING_LEVEL.get(mapped(S(e)))) for e, _parent in all_elems()]
+    at = next(i for i, (og, _level) in enumerate(order) if og == line.tag.objgen)
+    before = next((level for _og, level in reversed(order[:at]) if level), None)
+    after = next((level for _og, level in order[at + 1:] if level), None)
+    if restoreline.skips(before, HEADING_LEVEL[row['role']], after):
+        row['role'], row['note'] = 'P', restoreline.SKIPS
+        return False
+    line.tag.S = pikepdf.Name('/' + row['role'])
+    return True
+
+
+def restore_hidden_lines() -> None:
+    """The lines that intake would have given back had it not used an earlier intake again, and those that a person chose to have read aloud. After every
+    step that changes tags and before the links get their last names; the bookmarks are made again when one of the lines is a heading."""
+    record = keptscans._record(SRC) if ROLE == 'intake' else None
+    listed = record.get('hidden_lines') if record and keptscans._this_file(SRC, record) else None
+    rows = restoreline.wanted(listed if isinstance(listed, dict) else None, wo.get(restoreline.KEY), _hidden_by_order)
+    if not rows:
+        return
+    log[restoreline.LOG] = rows
+    lines = restoreline.apply_restores(pdf, rows, tree_set)
+    reindex()
+    heading = False
+    for line in lines:
+        _characters_follow(line, line.runs[0][0])
+        heading = _give_role(line) or heading
+    if heading:
+        reindex()
+        fix_outline()
+    if lines:
+        ok('hidden line read aloud again', sum(len(line.rows) for line in lines))
+    for row in rows:
+        if row['why'] and row['by'] == 'person':
+            reject(f'{restoreline.KEY} {row["id"]}', restoreline.words(row['why']))
 
 # ================================================================== always: a page with no tags at all that holds a drawing becomes one Figure
 def _page_inventory(page):
@@ -11492,7 +11624,7 @@ try:
     fix_list_kids()                       # #227: after the last step that reads or changes lists
 except Exception as e:
     log['failed'].append({'op': 'fix_list_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
-for fn in (drop_link_alts, name_links):
+for fn in (restore_hidden_lines, drop_link_alts, name_links, name_contents_links):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)

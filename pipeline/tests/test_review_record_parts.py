@@ -63,6 +63,32 @@ def test_rejections_made_in_a_group_have_a_list_of_their_own(R):  # noqa: F811
     assert '<summary>Approved in a Group: 1</summary>' in html and '<summary>Rejected in a Group: 1</summary>' in html and 'What Was Rejected' in html
     assert '1 approved (1 of them in a group) · 1 rejected (1 of them in a group) · 0 accepted without review' in html
 
+
+def pressed(ids, **more):
+    rows = [{'id': i, 'status': 'approved'} for i in ids]
+    return {'kind': 'picture', 'name': 'One Picture in Many Places', 'rows': rows, 'by_hand_since': 0, **more}
+
+
+def test_rejections_made_in_a_group_have_their_own_table(R):  # noqa: F811
+    finished(R)
+
+    def both(v, rv):
+        rv['suggested_groups'] = [pressed(['alt:16 0'], id='p1'), pressed(['reading_order:figures', BAR], id='p2', action='reject')]
+    md, _, _ = report(R, both)
+    assert '**Approved in a Group (1).**' in md and '**Rejected in a Group (2).**' in md
+    assert md.index('Approved in a Group') < md.index('Rejected in a Group')
+    assert 'rejected these together' in md and 'among the rejections counted above' in md
+
+
+def test_a_review_that_only_rejected_in_a_group_names_no_group_approval(R):  # noqa: F811
+    finished(R)
+
+    def only_rejected(v, rv):
+        rv['suggested_groups'] = [pressed(['alt:16 0'], id='p1', action='reject')]
+    md, _, _ = report(R, only_rejected)
+    assert '**Rejected in a Group (1).**' in md and 'Approved in a Group' not in md
+
+
 def test_the_counts_are_worded_the_same_everywhere():
     c = {'approved': 5, 'approved_in_group': 3, 'accepted_unreviewed': 1, 'applied_automatically': 2, 'added': 1, 'rejected': 0}
     want = '5 approved (3 of them in a group), 1 accepted without review, 2 applied automatically, 1 added by the reviewer'

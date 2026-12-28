@@ -118,6 +118,62 @@ def test_another_choice_about_the_same_text_keeps_the_card(tmp_path, monkeypatch
     got, why, k = numbers(tmp_path, monkeypatch, src=src, retype=[{'obj': tag, 'type': 'H2'}]); assert not got and why[k]
 
 
+# ------------------------------------------------------------------ the page numbers no rule of the AI hides
+SIXTEEN = tuple(range(4, 20))                    # enough pages that count alike
+
+
+def optional(tmp_path, monkeypatch, src=None, change=None, labels=None, ai=None, digest=None):
+    """optional_numbers() on the numbers that a trial run without any rule offers. change(trial): what the trial run found instead."""
+    src = src or numbered(tmp_path, dict.fromkeys(SIXTEEN, 'P'))
+    trial, _ = apply(tmp_path, src, [], monkeypatch, name='trial')
+    if change:
+        change(trial)
+    got = A.optional_numbers(str(src), trial, digest or {}, labels, ai)
+    return [x['page'] for x in got['proven']], {x['page']: x['why'] for x in got['left']}
+
+
+def test_a_number_that_the_book_confirms_is_proven_without_a_rule(tmp_path, monkeypatch):
+    proven, left = optional(tmp_path, monkeypatch)
+    assert proven == [*SIXTEEN] and left == {}
+    assert A.optional_numbers('no such file', {}, {}) == {'proven': [], 'left': []} == A.optional_numbers('x', None, {})
+
+
+@pytest.mark.parametrize('kind', ['H2', 'item', 'list'])
+def test_an_optional_number_in_other_text_is_not_proven(tmp_path, monkeypatch, kind):
+    src = numbered(tmp_path, {**dict.fromkeys(SIXTEEN, 'P'), 12: kind})
+    offered = [{'page': p, 'text': str(p + 40), 'edge': 'bottom', 'at': 750} for p in SIXTEEN]
+    proven, left = optional(tmp_path, monkeypatch, src, lambda trial: trial['page_numbers'].update(offered=offered))
+    assert proven == [p for p in SIXTEEN if p != 12] and list(left) == [12]
+
+
+def test_ten_pages_or_the_pages_own_label_have_to_confirm_it(tmp_path, monkeypatch):
+    def few(trial):
+        trial['hidden_lines'] = []
+        assert len(trial['page_numbers']['offered']) < A.MANY
+    src = numbered(tmp_path)
+    assert optional(tmp_path, monkeypatch, src, few)[0] == []
+    assert optional(tmp_path, monkeypatch, src, few, labels={p: str(p + 40) for p in range(1, 31)})[0] == [5, 6, 12, 13, 20]
+    proven, left = optional(tmp_path, monkeypatch, src, few, labels={12: '52', 13: '7'})
+    assert proven == [12] and left[13] == 'the PDF names the page differently' and left[5] == 'nothing confirms the number'
+
+
+def test_a_number_beside_a_picture_or_named_by_the_order_is_not_proven(tmp_path, monkeypatch):
+    src = numbered(tmp_path, dict.fromkeys(SIXTEEN, 'P'))
+    with pikepdf.open(src) as pdf:
+        tag = '%d %d' % pdf.Root.StructTreeRoot.ParentTree.Nums[2 * 5 - 1][0].objgen
+    proven, left = optional(tmp_path, monkeypatch, src, ai={'retype': [{'obj': tag, 'type': 'H2'}]})
+    assert proven == [p for p in SIXTEEN if p != 5] and list(left) == [5]
+    proven, left = optional(tmp_path, monkeypatch, src, digest={'figures': [{'obj': '99 0', 'page': 7, 'bbox_pt': [250, 700, 360, 770]}]})
+    assert proven == [p for p in SIXTEEN if p != 7] and list(left) == [7]
+
+
+def test_a_file_that_cannot_be_read_proves_nothing(tmp_path, monkeypatch):
+    trial, _ = apply(tmp_path, numbered(tmp_path), [], monkeypatch, name='trial')
+    (tmp_path / 'bad.pdf').write_bytes(b'%PDF-1.7 damaged')
+    got = A.optional_numbers(str(tmp_path / 'bad.pdf'), trial, {})
+    assert got['proven'] == [] and len(got['left']) == 5 and all(x['why'].startswith('could not be read') for x in got['left'])
+
+
 # ------------------------------------------------------------------ with what a person chose
 ROW = {'rule': A.TITLE, 'version': A.VERSION, 'label': 'x', 'page': None, 'was': 'a', 'now': 'b', 'evidence': ['c.'], 'adds': ['add:alt:9 0']}
 @pytest.mark.parametrize('more', [{'decisions': {'k': {'status': 'approved'}}}, {'decisions': {'k': {'note': 'look'}}}, {'out': {'k': True}}, {'additions': [{'kind': 'alt', 'target': '9 0'}]},

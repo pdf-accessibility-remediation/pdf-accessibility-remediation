@@ -26,6 +26,8 @@ from typing import Any, NamedTuple
 
 import pikepdf
 
+from lib import pikeloops  # noqa: F401  quick loops over pikepdf's lists
+
 SCHEMES = {'http', 'https', 'www', 'ftp', 'mailto'}
 LONG_NAME = 8                                    # a host's name of so many letters shows that the link prints the address, also without "http" or "www"
 MORE = 6                                         # so many letters in words beside the address are words of the link's own

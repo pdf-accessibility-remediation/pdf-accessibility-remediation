@@ -8,6 +8,7 @@
                                                    # compared with the earlier page it is, lib/pagemap.py #195), and the tag changes
                                                    # of lib/tagdiff.py (reading order, tables, headings, tags removed)
     left = handedit.strip_stale_alt(edited_path, out_path, objs)   # a copy with /Alt and /ActualText removed from those figures
+    more = handedit.alt_only(base_path, edited_path, base, record)  # the proof that only alt text changed (lib/altonly.py)
     m    = handedit.matched(base_path, edited_path) # {'matched', 'of', 'different'}: whether the PDF is an edited copy at all (quick)
 
 An image is the same when its stream's raw bytes are the same (sha256), compared page by page, so an Acrobat save that
@@ -30,7 +31,7 @@ comparison, so each such pair counts only when it has the same pictures or looks
 """
 import re, hashlib, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber first, so each image carries the nearest enclosing MCID
-from lib import gaptext, plpages, tagdiff, pagemap, pikeloops  # noqa: F401
+from lib import altonly, gaptext, plpages, tagdiff, pagemap, pikeloops  # noqa: F401
 import pdfplumber, pikepdf
 
 def _sha(img):
@@ -297,6 +298,15 @@ def changed(base, edited):
             'removed_images': gone, 'figures': figs, 'outside_figures': outside, 'figures_lost': lost, 'text_pages': text,
             'alt_changed': alts, 'alt_unpaired': unpaired, 'page_map': pagemap.summary(pm),
             **tagdiff.compare(base, edited, bc, ec, bi, ei)}
+
+def alt_only(base_pdf: str, edited: str, base: str, record: dict) -> dict:
+    """hand_edit.json's `alt_only_proof`: whether the copy differs from its parent in alt text only (lib/altonly.py). Nothing for a copy made from
+    the original, or from a result that no person reviewed: there is no approval that could still hold."""
+    reviewed = ((record.get('review') or {}).get('workorder') or {}).get('reviewer')
+    if base != 'output' or not reviewed:
+        return {}
+    return {'alt_only_proof': altonly.prove_alt_only(base_pdf, edited)}
+
 
 def strip_stale_alt(edited, out, objs):
     """Write a copy of `edited` to `out` with /Alt and /ActualText removed from the Figure elements `objs` ("N G" in the edited

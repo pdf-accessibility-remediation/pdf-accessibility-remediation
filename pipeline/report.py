@@ -58,6 +58,7 @@ from lib import topics  # 124b: a band rule's label as staff read it
 from lib import headgroups  # #227: who made lines that look alike headings, in words
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
+from lib import restoreline  # #227: those of them that apply.py gave back
 from lib import linkalts  # #227: the alt texts taken from links that say less than their print
 from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
@@ -281,6 +282,11 @@ if intake and he:                                      # #224: an edited copy ma
 if intake and isinstance(intake.get('hidden_lines'), dict):     # #227: a row on the "Deferred" list; a record made before intake kept it is completed from intake's PDF
     try: intake['hidden_lines']['to_check'] = hiddenlines.recorded(intake['hidden_lines'], os.path.join(INTAKE_DIR or os.path.join(R, '_intake'), 'intake.pdf'))
     except Exception as e_: print(f'WARNING: the hidden lines of the earlier intake could not be read again ({type(e_).__name__}); intake\'s own note lists them')
+    _hidden_now = restoreline.still_listed(intake['hidden_lines'], log)       # the record keeps intake's full list; what is still to check is without the lines given back
+    if 'to_check' in _hidden_now:
+        intake['hidden_lines']['to_check'] = _hidden_now['to_check']
+else:
+    _hidden_now = {}
 in_src = dict(src)                                     # the file the pipeline worked on (the intake result, when there is one)
 if intake and (intake.get('result') or {}).get('pdf'):
     src = {**src, 'file': intake['original']['file'], 'sha256': intake['original']['sha256']}
@@ -430,7 +436,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves') if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
               **({'link_alts': log['link_alts']} if log.get('link_alts') else {}),      # each alt text taken from a link: page, text, reason
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
@@ -1216,7 +1222,7 @@ if intake and intake.get('status') == 'done':
               'it is the page itself, not a figure (checklist 5.1).' + (f' {more_} such pages kept their figure: their image holds more than text.' if more_ else '')]
     said_ = intakerows.said(intake)                    # #227: listed page by page under "OCR Text to Check", so not twice
     fine_ = ((wc or {}).get('reading_order') or {}).get('in_order')   # #227: pages in columns that verify.py found in order since
-    for f in hiddenlines.notes([x for x in colorder.notes(intake, fine_) if x not in said_], intake.get('hidden_lines') or {}):
+    for f in hiddenlines.notes([x for x in colorder.notes(intake, fine_) if x not in said_], _hidden_now):
         L.append(line(f'- **{f["what"]}**: ', nolink(f['why']), f' ({pgs(f["pages"])})' if f.get('pages') else '', pages=f.get('pages')))   # why: general text
     L.append('')
 if he:                                                # handedit.py import: what the person changed, and what it needs now
@@ -1365,12 +1371,19 @@ if rv:
         L += [line('| ', nolink(cell(r.get('label') or autoclear.NAMES.get(r.get('rule')) or 'Decision')), f' | {(page_ranges(r["pages"]) if r.get("pages") else pg(r["page"]) if r.get("page") else "Whole PDF")} | {cell(r.get("was"))} → {cell(r.get("now"))} | ', nolink(cell(' '.join(r.get('evidence') or []))),
                    ' | No individual review' + (f'. **Not confirmed in the finished PDF: {cell("; ".join(_no[r["id"]]))}**' if r['id'] in _no else '') + ' |',
                    key=f'auto:{r["id"]}', pages=r.get('pages') or ([r['page']] if r.get('page') else [])) for r in autoclear.of(rv)]
-    if c2groups.of(rv):                              # wave C2: approvals, counted above; here is how they were made
+    _pressed = {'approve': [], 'reject': []}         # wave C2: these are counted above; here is how they were made
+    for _press in c2groups.of(rv):                   # a press without an `action` is an approval
+        _pressed['reject' if _press.get('action') == 'reject' else 'approve'].append(_press)
+    for _action, _word, _among in (('approve', 'Approved', 'approvals'), ('reject', 'Rejected', 'rejections')):
+        if not _pressed[_action]:
+            continue
         _d = {d.get('id'): d for d in (rv_session or {}).get('decisions') or []}
-        L += ['', f'**Approved in a Group ({c2groups.count(rv)}).** {rv["reviewer"]} approved these together, in "Suggested Groups", after they were shown side by side. They are among the approvals counted above.', '',
+        _n = sum(len(e.get('rows') or []) + len(e.get('more') or []) for e in _pressed[_action])
+        L += ['', f'**{_word} in a Group ({_n}).** {rv["reviewer"]} {_word.lower()} these together, in "Suggested Groups", after they were shown side by side. They are among the {_among} counted above.', '',
               '| Group | Decisions | Pages |', '|---|---|---|']
-        for e in c2groups.of(rv):
-            ids = [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]; ds_ = [_d.get(i) or {} for i in ids]
+        for e in _pressed[_action]:
+            ids = [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]
+            ds_ = [_d.get(i) or {} for i in ids]
             names = [excerpt(d['label'], n=60) for d in ds_ if d.get('label')]
             L.append(line(f'| {cell(e.get("name") or "Suggested Group")} | {len(ids)}' + (': ' if names else ''), nolink('; '.join(cell(t) for t in names)), f' | {pgs([d["page"] for d in ds_ if d.get("page")]) or "—"} |',
                           key=f'group:{e.get("id")}', pages=[d['page'] for d in ds_ if d.get('page')]))
@@ -1913,6 +1926,22 @@ if _mv:
         return (f'- "{X(m["text"])}" on {pg(m["page"])} was read ' + (f'after {pg(m["was_after_page"])}' if m.get('was_after_page') else 'first') + f'. {said}' + ('' if said.endswith(('."', '?"', '!"')) else '.')
                 + f' {keptscans.signed("Moved", m.get("by"), m.get("session"))}' + (f' on {DT.day(m["on"])}' if m.get('on') else '') + '.' + (f' **Check this place:** {bad_[(m["page"], m["text"])]}.' if (m['page'], m['text']) in bad_ else ''))
     L += [xl(lambda X: mv_(m, X), pages=[m['page']]) for m in _mv] + ['']
+_back = log.get(restoreline.LOG) or []               # #227: lines that intake left hidden
+
+
+def _back_line(row, X):
+    page = f'{pg(row["page"])} ' if isinstance(row.get('page'), int) else ''
+    by = f' (chosen by {row["reviewer"]})' if row.get('reviewer') else ''
+    return f'- {page}"{X(str(row.get("text") or "a line with no text"))}"{restoreline.outcome(row)}{by}.'
+
+
+if _back:
+    n += 1
+    L += [f'### {n}. Hidden lines read aloud again ({sum(bool(r.get("done")) for r in _back):,} of {len(_back):,})', '',
+          'The words and the look of each page are the same. Only what a screen reader reads changed.', '']
+    for said_back, rows_back in restoreline.groups(_back):
+        L += [f'{said_back} ({len(rows_back):,}):', '']
+        L += [xl(lambda X, row=row: _back_line(row, X), pages=[row['page']] if isinstance(row.get('page'), int) else None) for row in rows_back] + ['']
 if moves:
     n += 1; L += [f'### {n}. Reading order changes', '', 'Listen through these spots with a screen reader.', ''] + [f'- {m}' for m in moves] + ['']
 fx = fo.get('only_notdef') or []; ocr = log.get('ocr_fonts') or {}

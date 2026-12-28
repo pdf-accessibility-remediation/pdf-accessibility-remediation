@@ -364,6 +364,8 @@ In the app, `summary.html` is served at `/batch/<label>/summary.html`, so a copy
 
 **The title and the language approval** are carried by `lib/carryover.py`. `title_part()` returns the title with `carry.title` (`title`, `reviewer`, `date`, `session`, and `source`: the earlier run and its result's sha256), which `run.json` keeps. `review/core.py` puts it on the card (`approved_before`), and the first review of the copy starts with that choice, marked `carried`. The mark counts only on the card the run's own record proves, whatever a page sends. `review.json` lists the approval under `carried_approvals` with its reviewer, date, session and run. `language_takeover()` runs between `verify.py` and `report.py`: in `run_api.sh` for the first apply, and in `review_workorder.py` for each "Review again". It removes an approval taken over before, proves it again on the new PDF, and only then writes it. In the work order it leaves only a mark (`language_parts.taken_over_from`), in `workorder.json` and never in `workorder.ai.json`.
 
+**The alt-text-only proof** comes from `lib/altonly.py`: `prove_alt_only(parent_pdf, child_pdf)` reads both PDFs from the root and compares everything a reader can use. That is the content of every page, the tags with all their entries, the index, links, forms, bookmarks, page labels, the title and the settings. It ignores only the alt text of Figure tags, the dates, the file's ID, and how the file is stored (object numbers, compression). A file that is encrypted, damaged or saved as another major PDF version is not proven. `same` is true only when `reasons` is empty. The proof changes nothing by itself, and nothing in the import depends on it yet.
+
 **`hand_edit.json`** holds:
 - `by`, `when`, `note`, `to`, `base` (`output` or `original`) and `base_sha256`
 - `parent`: the run, its result and original, with their sha256s
@@ -373,6 +375,7 @@ In the app, `summary.html` is served at `/batch/<label>/summary.html`, so a copy
 - `figures_changed`: page and the alt text removed
 - `alt_changed`: figures with the same image and another alt text (page, object, `before`, `after`, and `paired_by`: `image`, `order`, or `new` for a new tag on something the page already had), with `spoken_before` and `spoken_after` when its spoken text changed; `alt_unpaired`: pages where it isn't certain which figure changed, with every alt text before and after
 - `alt_not_removed`: a figure that could not be found again, left as it was
+- `alt_only_proof` (`same`, `reasons`, `checked`): whether nothing but the alt text of figures differs from the reviewed result (see below). Only for a copy of a result (`base: output`) whose review was finished
 - `outside_figures`; `images_new`, `images_removed`
 - `figures_lost`: page and the alt text the figure had
 - `text_pages`: page, characters before and after, `heard_same`

@@ -7,6 +7,7 @@ from lib import notelines  # noqa: E402  #227: verify's own reading of the endno
 from lib import keeplines  # noqa: E402  #227: the lines among them that a person kept readable
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
+from lib import restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -127,7 +128,34 @@ def _ranges(counter):
 out['no_unicode_chars'] = {'count': sum(nouni.values()), 'pages': sorted(nouni)}
 out['private_use_chars'] = {'count': sum(pua.values()), 'pages': sorted(pua_pages), 'ranges': _ranges(pua)}
 # 3 tree
+def number_inline_tags(pdf_: pikepdf.Pdf, root: pikepdf.Object) -> int:
+    """Gives every tag stored inside its parent an object number of its own, in memory only, and returns how many there were.
+    Such tags all carry the number (0, 0), so the checks below, which find a tag again by its number, found none. This file is
+    never saved. An index entry can't point at such a tag: its text still counts as missing from the index, or as mismatched."""
+    count, stack_ = 0, [(root, False)]
+    while stack_:
+        par, par_was_inline = stack_.pop()
+        k = par.get('/K')
+        is_list = isinstance(k, pikepdf.Array)
+        for at, kid in enumerate(list(k) if is_list else [k]):
+            if not isinstance(kid, pikepdf.Dictionary) or '/S' not in kid:
+                continue
+            inline = not kid.is_indirect
+            if inline:
+                kid = pdf_.make_indirect(kid)
+                if is_list:
+                    k[at] = kid
+                else:
+                    par['/K'] = kid
+                count += 1
+            if (inline or par_was_inline) and (kid.get('/P') is None or not kid.P.is_indirect):
+                kid['/P'] = par                    # a tag inside such a tag can't name it: the way up follows the way down
+            stack_.append((kid, inline))
+    return count
+
+
 pdf = pikepdf.open(B); st = pdf.Root.StructTreeRoot
+_inline = number_inline_tags(pdf, st)
 pages = list(pdf.pages); pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
 def nt_all(node, acc):
     if '/Nums' in node:
@@ -229,6 +257,8 @@ out['tree'] = {'root_children': dict(collections.Counter(root_kids)), 'types': d
                'parenttree_missing': missing, 'parenttree_mismatched': mism,
                'stale_OBJRs': stale, 'annotations_unresolved': len(annot_bad), 'annotations_without_Contents': no_contents,
                'nested_Link_in_Link': nested_links}
+if _inline:
+    out['tree']['tags_stored_inline'] = _inline
 out['tree'].update(strays.counts(pdf))            # #168: kids pointing at no drawn number, and drawn runs two kids name (lib/strays.py)
 lv = [l for l, _ in seq]
 out['headings'] = {'first': seq[0] if seq else None, 'counts': dict(collections.Counter(f'H{l}' for l in lv)),
@@ -1451,6 +1481,7 @@ def _ink(p_, dark=128, boxes=()):
     return sum(hist[:dark]) / max(1, sum(hist))
 _sr_own = lambda pg, sk, m: own_of((pg, m))
 out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on, skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+restoreline.without_given_back(out['structure_rules'], _alog)      # #227: a line given back is text, not a running head to hide
 # #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
 # Light grey counts here (200 of 255), since a faint picture must not be called blank
 out['structure_rules']['page_state'] = structrows.page_states(

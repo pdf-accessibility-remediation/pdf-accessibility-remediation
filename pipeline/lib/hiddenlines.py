@@ -6,6 +6,7 @@ intake.py therefore looks at every line the tagger hid, and gives a line that st
 
     find(path, own)               -> {'lines', 'crowded', 'own'}: the hidden lines that are no running head or foot (own: the PDF before tagging)
     restore(path, dst, lines)     -> writes dst: path with those lines tagged; [what was done], and sets 'why' on a line it leaves
+    restore_open(pdf, path, lines, set_key) -> the same in a PDF that is open, for lib/restoreline.py
     right(path, dst, done)        -> what is wrong in dst beside path, or None: the reading order, the tag-tree index, the text read aloud
     flags(record)                 -> what intake.md and the report say about it: [(what, why, pages, check)]
 
@@ -24,6 +25,7 @@ hidden piece of the line gets the next free number of its own stream (the page's
 Nothing that is drawn changes.
 """
 import collections, contextlib, os, re, tempfile
+from collections.abc import Callable
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
@@ -269,8 +271,8 @@ def _look(path, xs):
 
 # ------------------------------------------------------------------ giving a line its tag back
 def tree_set(n, key, value):
-    """The one write of a tag-tree key here (tests/test_apply_tree_writes.py's rule 1). Only intake.py calls it, on a file it opens
-    and saves itself, so apply.py's kept tag-tree index is never concerned."""
+    """The one write of a tag-tree key here (tests/test_apply_tree_writes.py's rule 1), for intake.py, on a file it opens and saves
+    itself. apply.py gives restore_open() its own tree_set, which its kept tag-tree index relies on."""
     n[key] = value
 
 
@@ -346,32 +348,90 @@ def _streams(page, index, known):
 def restore(path, dst, lines):
     """See the top. lines: find()'s; those with why '' are given back. Returns [{'page', 'text', 'tag', 'joined', 'runs': [content key], 'after': the key
     of what is read just before it, or 'before': of what is read just after it}] (keys: _key()); nothing is written when it is empty."""
-    want = [x for x in lines if not x['why']]; done = []
-    if not want: return done
-    pages = sorted({x['page'] for x in want})
+    if all(x['why'] for x in lines):
+        return []
     with pikepdf.open(path) as pdf, pdfplumber.open(path) as pl:
-        doc = colorder.document(pdf)
-        if doc is None:
-            for x in want: x['why'] = 'place'
+        doc, done = _plan(pdf, pl, path, lines)
+        if not done:
             return done
-        index, known, draws = strays._pt(pdf), {}, []
-        def drawn():
-            if not draws: draws.append(tagfix.form_draws(pdf.pages, lambda f: f.read_bytes()))
-            return draws[0]
-        pieces = [(s, i) for s in {id(s): s for n in pages for s in _streams(pdf.pages[n - 1], index, known)}.values() for i in s.blocks]
-        walked = _walk(pdf, doc); numbered = _numbered(path, pieces, pages)
+        out = _write(pdf, doc, done)
+        pdf.save(dst)
+        return out
+
+
+def _plan(pdf: pikepdf.Pdf, pl, path: str, lines: list[dict]) -> tuple:
+    """(the document's tag, [what _write() is to do]) for the lines with why ''. pdf, pl: path, opened. Sets 'why' on a line that can't be given back."""
+    want = [x for x in lines if not x['why']]
+    pages, done = sorted({x['page'] for x in want}), []
+    doc = colorder.document(pdf)
+    if doc is None:
         for x in want:
-            got = [pieces[k] for k in _pieces(x, numbered[x['page']])]; st = got[0][0] if got else None; starts = [i for _, i in got]
-            if not got or any(s is not st for s, _ in got): x['why'] = 'mixed'; continue
-            why = tagfix.form_run_why(st.form, lambda f: st.entry, drawn) if st.form is not None else None
-            if st.entry is None or why: x['why'] = 'shared' if why == tagfix.WHY_SHARED else 'no entry'; continue
-            d = next((d for d in done if d['page'] == x['page'] and d['stream'] is st and _follows(x, d['lines'][-1])), None)
-            if d: d['lines'].append(x); d['starts'] += starts; continue      # the second line of the same credit
-            spot = _place(x, pl.pages[x['page'] - 1], walked)
-            if spot is None: x['why'] = 'place'; continue
-            done.append({'page': x['page'], 'lines': [x], 'stream': st, 'starts': starts, **spot})
-        if done: out = _write(pdf, doc, done); pdf.save(dst); return out
-    return done
+            x['why'] = 'place'
+        return doc, done
+    index, known, draws = strays._pt(pdf), {}, []
+
+    def drawn():
+        if not draws:
+            draws.append(tagfix.form_draws(pdf.pages, lambda f: f.read_bytes()))
+        return draws[0]
+    streams = {id(s): s for n in pages for s in _streams(pdf.pages[n - 1], index, known)}
+    pieces = [(s, i) for s in streams.values() for i in s.blocks]
+    walked, numbered = _walk(pdf, doc), _numbered(path, pieces, pages)
+    for x in want:
+        got = [pieces[k] for k in _pieces(x, numbered[x['page']])]
+        st = got[0][0] if got else None
+        starts = [i for _, i in got]
+        if not got or any(s is not st for s, _ in got):
+            x['why'] = 'mixed'
+            continue
+        why = tagfix.form_run_why(st.form, lambda f, entry=st.entry: entry, drawn) if st.form is not None else None
+        if st.entry is None or why:
+            x['why'] = 'shared' if why == tagfix.WHY_SHARED else 'no entry'
+            continue
+        d = next((d for d in done if d['page'] == x['page'] and d['stream'] is st and _follows(x, d['lines'][-1])), None)
+        if d:                                                    # the second line of the same credit
+            d['lines'].append(x)
+            d['starts'] += starts
+            continue
+        spot = _place(x, pl.pages[x['page'] - 1], walked)
+        if spot is None:
+            x['why'] = 'place'
+            continue
+        done.append({'page': x['page'], 'lines': [x], 'stream': st, 'starts': starts, **spot})
+    return doc, done
+
+
+def restore_open(pdf: pikepdf.Pdf, path: str, lines: list[dict], set_key: Callable) -> list[tuple]:
+    """restore() in a PDF that is open, for a later step than intake (lib/restoreline.py): path is a copy of it, saved just before. The plan is made on
+    the copy and carried over by place in the reading order, never by object number, since saving gives new ones; so the numbers in the open PDF, which a
+    work order names, stay as they are. set_key(tag, key, value) writes a tag-tree key. Returns [(what restore() says, the line's tag, its form or None, its
+    entries of `lines`)]."""
+    with pikepdf.open(path) as copy, pdfplumber.open(path) as pl:
+        doc_, done = _plan(copy, pl, path, lines)
+        if not done:
+            return []
+        doc = colorder.document(pdf)
+        there, here = _walk(copy, doc_), _walk(pdf, doc)
+        names = [[(_key(f, w), str(w[3].get('/S')), *w[4:]) for w in walk] for f, walk in ((copy, there), (pdf, here))]
+        if names[0] != names[1]:
+            raise ValueError('the open PDF and its copy do not read the same')
+        tag = {w[3].objgen: mine[3] for w, mine in zip(there, here)}
+        run = {w[:3]: mine[:3] for w, mine in zip(there, here)}
+        index, known, on = strays._pt(pdf), {}, {}
+        for d in done:
+            if d['page'] not in on:
+                on[d['page']] = _streams(pdf.pages[d['page'] - 1], index, known)
+            theirs = d['stream']
+            drawing = pikepdf.unparse_content_stream(theirs.ops)
+            mine = [s for s in on[d['page']] if s.key == theirs.key and (s.form is None) == (theirs.form is None) and pikepdf.unparse_content_stream(s.ops) == drawing]
+            if len(mine) != 1:
+                raise ValueError('the drawing that holds a line is not found again in the open PDF')
+            d['stream'] = mine[0]
+            if 'el' in d:
+                d['el'] = tag[d['el'].objgen]
+            d.update({k: run[d[k]] for k in ('after', 'before') if k in d})
+        out = _write(pdf, doc, done, set_key)
+    return [(row, d['el'], d['stream'].form, d['lines']) for row, d in zip(out, done)]
 
 
 def _follows(x, a):
@@ -441,9 +501,10 @@ def _between(n, walked):
     return {'slot': a + 1, 'after': [w for w in walked if w[4] == a][-1][:3]}
 
 
-def _write(pdf, doc, done):
+def _write(pdf, doc, done, set_key=None):
     """Number the pieces of each line, tag them and enter them in the index. The last places first, so that the places found stay right."""
     out = []
+    set_key = set_key or tree_set
     for d in done:
         st, page, joined = d['stream'], pdf.pages[d['page'] - 1].obj, 'el' in d; d['tag'] = str(d['el'].S) if joined else '/P'; runs = []
         if not joined: d['el'] = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=page, K=pikepdf.Array([])))
@@ -456,10 +517,14 @@ def _write(pdf, doc, done):
                     'runs': [(d['page'], st.key if st.form is not None else None, m) for m in runs], **{k: _key(pdf, d[k]) for k in ('after', 'before') if k in d}})
     for st in {id(d['stream']): d['stream'] for d in done}.values(): st.write(pdf, st.ops)
     last_first = lambda k: sorted((d for d in done if k in d), key=lambda d: (d[k], d['page'], d['lines'][0]['top']), reverse=True)
-    for d in last_first('at'): ks = _kids(d['el']); tree_set(d['el'], '/K', pikepdf.Array(ks[:d['at']] + d['kids'] + ks[d['at']:]))
+    for d in last_first('at'):
+        ks = _kids(d['el'])
+        set_key(d['el'], '/K', pikepdf.Array(ks[:d['at']] + d['kids'] + ks[d['at']:]))
     ks = list(doc.K)
-    for d in last_first('slot'): tree_set(d['el'], '/K', pikepdf.Array(d['kids'])); ks.insert(d['slot'], d['el'])
-    tree_set(doc, '/K', pikepdf.Array(ks))
+    for d in last_first('slot'):
+        set_key(d['el'], '/K', pikepdf.Array(d['kids']))
+        ks.insert(d['slot'], d['el'])
+    set_key(doc, '/K', pikepdf.Array(ks))
     return out
 
 
@@ -536,8 +601,10 @@ def recorded(rec, path):
 def notes(notes_, rec):
     """intake's own notes for the report, without the lines and pages that the row on the "Deferred" list names (rec: `hidden_lines`, with `to_check`)."""
     tc = rec.get('to_check') or {}
-    if not tc.get('lines') and not tc.get('many'): return notes_
-    said, on = {(x['page'], x['text']) for x in tc['lines']}, {str(x['page']) for x in tc['lines']} | set(tc['many'])
+    if not tc.get('lines') and not tc.get('many') and not rec.get('given_back'):       # given_back: lib/restoreline.py, lines that apply.py gave back
+        return notes_
+    lines = tc.get('lines') or []
+    said, on = {(x['page'], x['text']) for x in lines}, {str(x['page']) for x in lines} | set(tc.get('many') or {})
     less = flags({'left': [x for x in rec.get('left') or [] if (x['page'], x['text']) not in said], 'crowded': {n: k for n, k in (rec.get('crowded') or {}).items() if str(n) not in on}})
     out = []
     for f in notes_:
