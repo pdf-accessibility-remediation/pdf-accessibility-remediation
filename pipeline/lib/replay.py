@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+from typing import Any
 
 from lib import aistatus, blankpics, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
 
@@ -119,6 +120,20 @@ def selection(audit):
 def unscoped(selected):
     """The selection as seals held it before scopes were recorded."""
     return {k: selected.get(k) for k in ('mode', 'targets')}
+
+
+def same_picture(was: list[Any], now: list[Any]) -> bool:
+    """Do two targets [page, kind, hash of the file, hash of the pixels] hold the same picture? The pixels decide: another computer
+    writes the same picture in other bytes. The file's own hash counts only when one of them has no pixels on record."""
+    then_pixels, now_pixels = [target[3] if len(target) > 3 else None for target in (was, now)]
+    if then_pixels and now_pixels:
+        return then_pixels == now_pixels
+    return was[2] == now[2]
+
+
+def same_targets(was: list[Any] | None, now: list[Any]) -> bool:
+    """Are the same pages chosen, in the same order, for the same kind of text and with the same pictures?"""
+    return was is not None and len(was) == len(now) and all(a[:2] == b[:2] and same_picture(a, b) for a, b in zip(was, now))
 
 
 def part_now(then, now):
@@ -232,7 +247,8 @@ def scope_unit(row, then, now):
     return {'status': 'rescoped', 'scope': now, 'why': f'for {part(mark(mine))} then, {part_now(mark(mine), mark(now))} now'}
 
 
-def page_units(rows, saved, today, then=None, now_for=None):
+def page_units(rows: dict[int, dict[str, Any]], saved: list[Any] | None, today: list[Any], then: dict[str, Any] | None = None,
+               now_for: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
     """One reading stands for one page picture of one kind. `saved`: the seal's targets, or None for an older reply.
     then: {page: mark} in the seal (None: an older one); now_for: {page: scope} today."""
     old = {t[0]: t for t in saved or []}
@@ -245,7 +261,7 @@ def page_units(rows, saved, today, then=None, now_for=None):
             unit = {'status': 'unmatched', 'why': 'the page is no longer selected for reading'}
         elif now[1] != row.get('kind', 'haw'):
             unit = {'status': 'skipped', 'why': 'the page is now read for another kind of text'}
-        elif (was[3] == now[3] and now[3]) if was else (digest and (now[2] or '').startswith(digest)):
+        elif (now[2] and same_picture(was, now)) if was else (digest and (now[2] or '').startswith(digest)):
             unit = {'status': 'same'} if now[1] == 'cjk' else \
                 scope_unit(row, False if then is None else then.get(str(page)), (now_for or {}).get(str(page)))
         elif not was and not digest:
@@ -260,7 +276,7 @@ def page_units(rows, saved, today, then=None, now_for=None):
     return units
 
 
-def verify(reply, src, audit, run):
+def verify(reply: str, src: str | Path, audit: str | Path, run: str | Path) -> None:
     if reply and os.path.realpath(reply) == os.path.realpath(Path(run) / 'response.json'):
         return                                     # this run's own recovery
     info, how = bundle(reply), mode()
@@ -273,7 +289,7 @@ def verify(reply, src, audit, run):
     if sealed:
         now = ev.audit(audit)
         changes = ev.diff(info['audit'], now)
-        if unscoped(info['selection']) != unscoped(today):
+        if info['selection'].get('mode') != today['mode'] or not same_targets(info['selection'].get('targets'), today['targets']):
             changes['page selection'] = {'changed': ['all']}
         pictures = ev.images(info['audit'], now)
         parts = moved(then, today['scopes'])
@@ -603,7 +619,7 @@ def validate_pages(data, selected, bound):
     page afterwards (page_units)."""
     rows = page_map(data['pages'])
     if selected is not None:
-        expected = {p: (kind, image) for p, kind, image, _ in selected['targets']}
+        expected = {p: (kind, image) for p, kind, image, *_ in selected['targets']}
         check(len(expected) == len(selected['targets']), 'duplicate listed page')
         check(list(rows) == [p for p in expected if p in rows], 'unexpected or out-of-order pages')
         if not bound or not data.get('partial'):

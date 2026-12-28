@@ -389,6 +389,8 @@ python3 tools/regression.py --compare --jobs 3
 
 Each saved answer that still fits is used, and each book prints what changed, what was left out and what has no answer. A book with anything left out or missing prints `NOT A FULL CHECK` and never counts as identical, even when nothing else differs, so the test exits with 1. When everything was used, the book reads "identical result, with the saved answers used as a comparison". `--update --seed` refuses a comparison as a baseline. Re-seed when the changed evidence is final.
 
+Pictures are compared by their decoded pixels, so a baseline seeded on macOS also passes on Linux, where the PNG files have other bytes. One changed pixel still stops the book. `test_replay.py` and `test_replay_passages.py` test both, for figure crops, word sheets and page pictures.
+
 The baselines seeded earlier have no such record (`legacy: true` in `reply.txt.meta.json`, or no `saved_steps`). They run without `--compare`, as before.
 
 ### How it compares

@@ -10,6 +10,7 @@ which figure, page, heading or list changed instead of only that something did (
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from lib import captionplaces
 
@@ -92,8 +93,9 @@ def audit(folder):
             'candidates': short({k: v for k, v in candidates.items() if k != 'stats'}), 'fulltext': short(text)}
 
 
-def diff(old, new):
-    """Empty when nothing differs. Order counts: the same items in another order are listed as `order`."""
+def diff(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Empty when nothing differs. Order counts: the same items in another order are listed as `order`. Pictures are compared by page
+    and pixels, never by the file's bytes, which another computer writes differently for the same picture."""
     out = {}
 
     def part(name, a, b):
@@ -110,7 +112,7 @@ def diff(old, new):
 
     for name in dict.fromkeys([*old['digest'], *new['digest']]):
         part(name, old['digest'].get(name, {}), new['digest'].get(name, {}))
-    part('images', {f'{g} {k}': [p, b] for g, k, p, b, _ in old['images']}, {f'{g} {k}': [p, b] for g, k, p, b, _ in new['images']})
+    part('images', {f'{g} {k}': [p, px] for g, k, p, _, px in old['images']}, {f'{g} {k}': [p, px] for g, k, p, _, px in new['images']})
     part('language candidates', old['candidates'], new['candidates'])
     part('full text', old['fulltext'], new['fulltext'])
     return out

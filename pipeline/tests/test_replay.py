@@ -193,11 +193,60 @@ def test_the_validators_version_and_order_are_not_evidence(saved, monkeypatch):
     d = load(saved[2] / 'digest.json'); d['pdfua_check']['tool'] = 'veraPDF 2'; d['pdfua_check']['rules'].reverse(); d['source']['file'] = 'clone.pdf'
     dump(saved[2] / 'digest.json', d); assert use(saved, monkeypatch)['changes'] == {}
 
-def test_the_same_picture_saved_another_way_is_the_same_picture_in_a_comparison(saved, monkeypatch):
-    p = saved[2] / 'figures/x.png'; Image.open(p).save(p, compress_level=0)
-    assert use(saved, monkeypatch, 'compare')['images'] == {}
-    monkeypatch.setenv('REPLAY_MODE', 'exact')
-    with pytest.raises(ValueError, match='images: 1 changed'): RP.verify(str(saved[0]), saved[1], saved[2], saved[3])
+PICTURES = pytest.mark.parametrize('names', [['figures/x.png'], ['ocr_words/s.png'], ['page_reads/2.png'], ['page_reads/5.png'],
+                                             ['figures/x.png', 'figures/y.png', 'ocr_words/s.png', 'page_reads/2.png', 'page_reads/5.png']], ids='+'.join)
+
+def saved_another_way(path):
+    """The same picture in other bytes, as another zlib or Pillow (Linux for macOS) writes it."""
+    before, seen = path.read_bytes(), RP.ev.pixels(path)
+    with Image.open(path) as im:
+        im.load()
+        im.save(path, compress_level=0)
+    assert path.read_bytes() != before and RP.ev.pixels(path) == seen
+
+def one_pixel(path):
+    with Image.open(path) as im:
+        im.load()
+        r, g, b = im.getpixel((3, 2))
+        im.putpixel((3, 2), (r, g, b ^ 1))
+        im.save(path)
+
+@BOTH
+@PICTURES
+def test_the_same_picture_saved_another_way_is_the_same_picture(saved, monkeypatch, mode, names):
+    """Figure crops, word sheets and page readings (Hawaiian and CJK), one kind at a time and all together."""
+    for name in names:
+        saved_another_way(saved[2] / name)
+    p = use(saved, monkeypatch, mode)
+    assert p['changes'] == {} and p['images'] == {} and {u['status'] for u in p['pages'].values()} == {'same'}
+    RP.restore_pages(os.environ['PAGES_REPLY'], saved[3])
+    assert [x['text'] for x in load(saved[3] / 'workorder.json')['page_readings']] == ['page 2 text', 'page 5 text']
+
+@pytest.mark.parametrize('name, says', [('figures/x.png', 'images: 1 changed (figures 1 0)'), ('ocr_words/s.png', 'images: 1 changed (ocr_word_sheets words w1-w9)'),
+                                        ('page_reads/2.png', 'page selection: changed'), ('page_reads/5.png', 'page selection: changed')])
+def test_one_changed_pixel_is_another_picture(saved, monkeypatch, name, says):
+    one_pixel(saved[2] / name)
+    refuses(saved, monkeypatch, says)
+    assert RP.plan(saved[3]) == {}
+    p = use(saved, monkeypatch, 'compare')
+    RP.restore_pages(os.environ['PAGES_REPLY'], saved[3])
+    skipped = [*(k for k, v in p['images'].items() if v['status'] == 'skipped'), *(k for k, v in p['pages'].items() if v['status'] == 'skipped')]
+    assert skipped == [{'figures/x.png': '1 0', 'ocr_words/s.png': 'words w1-w9', 'page_reads/2.png': '2', 'page_reads/5.png': '5'}[name]]
+    assert [str(x['page']) for x in load(saved[3] / 'workorder.json')['page_readings']] == [q for q in ('2', '5') if q not in skipped]
+
+def test_a_missing_page_picture_is_refused(saved, monkeypatch):
+    (saved[2] / 'page_reads/2.png').unlink()
+    refuses(saved, monkeypatch, 'page selection: changed')
+    assert use(saved, monkeypatch, 'compare')['pages']['2']['status'] == 'skipped'
+
+def test_page_pictures_are_compared_by_their_bytes_only_when_a_seal_holds_no_pixels():
+    same = RP.same_targets
+    now = [[2, 'haw', 'bytes', 'pixels']]
+    assert same([[2, 'haw', 'other bytes', 'pixels']], now) and not same([[2, 'haw', 'bytes', 'other pixels']], now)
+    for old in ([2, 'haw', 'bytes', None], [2, 'haw', 'bytes']):
+        assert same([old], now) and not same([[*old[:2], 'other bytes', *old[3:]]], now)
+    assert not same([[3, 'haw', 'bytes', 'pixels']], now) and not same([[2, 'cjk', 'bytes', 'pixels']], now) and not same([], now) and not same(None, now)
+    assert not same([[2, 'haw', None, None]], now) and not same(now, [[2, 'haw', None, None]])
 
 # ------------------------------------------------------------------ compare: figures, sheets, pages
 @pytest.mark.parametrize('what, key, status', [('a crop, same size', '1 0', 'skipped'), ('a figure gone', '2 0', 'unmatched'), ('a new figure', '3 0', 'uncovered'),

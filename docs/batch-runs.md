@@ -210,6 +210,8 @@ A comparison judges each saved answer separately:
 - **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
 - **Rescoped:** a Hawaiian page reading whose picture is the same, but which is now for another part of the page (the whole page or some of its passages). The AI always reads the whole picture, so the reading is used, for the words today's audit names and no others, and `review.md` names the page. An exact replay stops instead and names the page. A reading made for a passage is left out when the saved run doesn't say which passage it was.
 
+In both modes, figure crops, word sheets and page pictures are compared by their decoded pixels, not by the bytes of their PNG files. Another computer, or another version of Pillow or zlib, can write the same picture in other bytes, and an exact replay still accepts it. A picture with a single changed pixel is another picture: `exact` stops, and `compare` leaves its answer out. Only page readings saved without a record of what the AI was shown are still matched by the file's bytes, because nothing else was kept.
+
 The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
 
 `review.md` says "Comparison of changed code, not an exact replay", and `record.json` holds the full list under [`replay`](output-files.md#recordjson). A comparison with anything skipped, unmatched or uncovered is marked incomplete. It can't be used to seed the regression test. Its own saved reply still holds the original answers and what the AI was first shown, so rerunning a rerun never makes an old answer look newer.

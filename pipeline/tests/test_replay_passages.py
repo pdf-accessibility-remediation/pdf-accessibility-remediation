@@ -116,6 +116,20 @@ def test_a_changed_picture_is_never_used_whatever_the_part(made):
     assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
 
 
+@pytest.mark.parametrize('then', [WHOLE, [LINE]], ids=['whole page', 'passage'])
+@pytest.mark.parametrize('how', ['sealed', 'before scopes'])
+def test_a_page_picture_saved_another_way_keeps_its_reading(made, then, how):
+    b = made(then, how)
+    page = b.A / 'page_reads/2.png'
+    T.saved_another_way(page)
+    for mode in ('exact', 'compare'):
+        assert b.use(mode)['pages']['2']['status'] == ('same' if how == 'sealed' else 'unbound')
+        assert b.changed() == (ALL if then is WHOLE else [5, 9])
+    T.one_pixel(page)
+    b.refused('exact', 'page selection')
+    assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
+
+
 def test_two_pages_with_one_picture_keep_their_own_parts(made, tmp_path):
     """The same picture on pages 2 and 3, each read for other words: a part is bound to its page, never to its picture."""
     b = made([LINE]); d = load(b.A / 'page_reads.json'); d['pages'].insert(1, {'page': 3, 'kind': 'haw', 'image': 'page_reads/2.png', 'passages': [LATE]}); dump(b.A / 'page_reads.json', d)
