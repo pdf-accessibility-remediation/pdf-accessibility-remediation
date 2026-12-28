@@ -121,15 +121,23 @@ def test_the_pages_of_a_long_table_all_count():
     assert level_after(*placed('H2', 'H4', *others, pages=[3, 4])) == 'H2'
 
 
-def test_the_caption_of_a_list_can_stand_on_any_page_after_its_start():
-    """The digest gives the first page of a list only, unless the caption is among its `elements`, with a page of its own."""
-    others = [('H1', 1, 'Book'), ('H3', 2, 'Chapter')]
-    book_digest, result = placed('H2', 'H4', *others, ('H1', 9, 'Part'))
+@pytest.mark.parametrize('next_heading, now', [('H3', 'H4'), ('H1', 'H2')])
+def test_the_caption_of_a_list_stands_up_to_the_page_of_the_next_heading(next_heading, now):
+    """The digest gives the first page of a list only: the caption can stand right after the heading of PDF 4 too. Among its `elements` it has a page of its own."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'), (next_heading, 4, 'Next'), ('H1', 9, 'Part'))
     book_digest['lists'] = book_digest.pop('tables_not_shown')
     del book_digest['lists'][0]['pages']
-    assert level_after(book_digest, result) == 'H2'
+    assert level_after(book_digest, result) == now
     book_digest['elements'] = [{'obj': CAPTION, 'style': 'Caption', 'page': 3, 'text': 'NOTES'}]
     assert level_after(book_digest, result) == 'H4'
+
+
+@pytest.mark.parametrize('page, now', [(2, 'H4'), (7, 'H2')], ids=['far before it', 'right before it'])
+def test_the_caption_of_a_list_counts_only_near_its_list(page, now):
+    """A list's caption that became an H2. Before the chapter's H3 it says nothing about a table many pages later; right before the table, H4 would skip a level."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 3, 'Chapter'), page=8)
+    book_digest['lists'] = [{'obj': '101 0', 'page': page, 'caption': {'obj': OTHER, 'text': 'A list'}}]
+    assert level_after(book_digest, result, flatten=[{'obj': '101 0'}], retype=[{'obj': OTHER, 'type': 'H2'}]) == now
 
 
 def test_a_book_read_in_another_order_than_its_pages():

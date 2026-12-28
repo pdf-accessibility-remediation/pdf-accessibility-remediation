@@ -24,7 +24,6 @@ from lib import headcover, headlist, rankgroups
 
 LEAST = 2                  # other headings with the same words that say which level the words have
 IN_ORDER = ('headings', 'headings_not_shown', 'heading_candidates', 'not_shown_lines')      # lists of the digest that each keep the order of the tags within a page
-END = 10 ** 9              # a page after every other one
 
 
 @dataclass(frozen=True)
@@ -69,8 +68,8 @@ def _usual(levels: Counter[str]) -> str | None:
 
 
 # ------------------------------------------------------------------ the headings that can stand next to a caption
-def _pages_of_captions(digest: dict[str, Any]) -> dict[str, tuple[int, int]]:
-    """{caption: (the first page, the last page) where it can stand}. The digest gives the first page of a list only."""
+def _pages_of_captions(digest: dict[str, Any]) -> dict[str, tuple[int, int | None]]:
+    """{caption: (the first page, the last page) where it can stand}. The digest gives the first page of a list only, so there the last page is None."""
     own = {str(row.get('obj')): row.get('page') for row in digest.get('elements') or []}
     out = {}
     for key in ('tables', 'tables_not_shown', 'lists', 'lists_not_shown'):
@@ -81,28 +80,33 @@ def _pages_of_captions(digest: dict[str, Any]) -> dict[str, tuple[int, int]]:
             if isinstance(own.get(obj), int):
                 out[obj] = (own[obj], own[obj])
             elif key.startswith('lists'):
-                out[obj] = (group['page'], END)
+                out[obj] = (group['page'], None)
             else:
                 first, last = group.get('pages') or (group['page'], group['page'])
                 out[obj] = (first, last)
     return out
 
 
-def _outline(digest: dict[str, Any], wo: dict[str, Any], captions: dict[str, dict[str, Any]], pages: dict[str, tuple[int, int]]) -> tuple[list[_Row], dict[str, str]]:
+def _outline(digest: dict[str, Any], wo: dict[str, Any], captions: dict[str, dict[str, Any]], pages: dict[str, tuple[int, int | None]]) -> tuple[list[_Row], dict[str, str]]:
     """The headings once the order is carried out, by their pages, and {heading: its level}. The digest's list of headings lacks most captions, and the
-    lines it only counted: here they are among the others when the order makes them headings."""
+    lines it only counted: here they are among the others when the order makes them headings. The caption of a list whose last page isn't known can stand up to
+    the page of the next heading: a heading that is no caption stands outside the list, and ends it."""
     listed = {str(row.get('obj')) for row in digest.get('elements') or []}
     more = [{'obj': obj, 'page': caption.get('page'), 'style': 'Caption', 'text': caption['caption'].get('text')} for obj, caption in captions.items() if obj not in listed]
     whole = {**digest, 'elements': [*(digest.get('elements') or []), *more],
              'heading_candidates': [*(digest.get('heading_candidates') or []), *(digest.get('not_shown_lines') or [])]}
     named = {str(row.get('obj')) for row in wo.get('retype') or []}
     apart = {str(row.get('obj')) for row in wo.get('flatten') or []}
+    outline = headcover.read_outline(whole, wo)
+    others = [row['page'] for row in outline if row['page'] and str(row['obj']) not in captions]
     rows, levels = [], {}
-    for row in headcover.read_outline(whole, wo):
+    for row in outline:
         obj = str(row['obj'])
         if obj in captions and obj not in named and str(captions[obj]['obj']) not in apart:      # its table stays, and so does the caption
             continue
         first, last = pages.get(obj) or (row['page'] or 0, row['page'] or 0)
+        if last is None:
+            last = min((page for page in others if page > first), default=first)
         rows.append(_Row(obj, first, last))
         levels[obj] = row['now']
     return rows, levels
