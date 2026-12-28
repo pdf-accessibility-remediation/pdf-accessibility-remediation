@@ -484,6 +484,45 @@ def test_the_only_h1_of_the_book_stays_when_the_heading_below_it_is_lowered(tmp_
     assert 'joined' not in log
 
 
+ENTRY = {'toc': {'item_styles': ['H1'], 'pages': [2, 2]}}
+
+
+def titled(at, more, title=None):
+    """Book joined into Title, whose level is right as it is, or which gets the level title; more: the rest of the work order."""
+    level = {'headings_kept': [at['Title']]} if title is None else {'retype': [{'obj': at['Title'], 'type': title}]}
+    return {'join': [{'obj': at['Book'], 'into': at['Title']}], **level, **more}
+
+
+@pytest.mark.parametrize('was, title', [('H2', None), ('H1', 'H2')], ids=['title kept as H2', 'title retyped to H2'])
+@pytest.mark.parametrize('more, end', [
+    (ENTRY, 'H2 Title, TOC'),
+    ({'notes': {'styles': ['H1']}}, 'Note Entry'),
+], ids=['contents entry', 'note'])
+def test_an_h1_that_a_later_step_takes_does_not_count_as_one_that_stays(tmp_path, was, title, more, end):
+    """The H1 on page 2 becomes a contents entry or a note, so the book's title would leave no H1 at all."""
+    tree = [line('H1', 'Book', 40), line(was, 'Title', 60), line('H1', 'Entry', 80, 2)]
+    if 'notes' in more:
+        tree[0]['kind'] = 'BookTitle'
+    got, log, _ = case(tmp_path, tree, lambda at: titled(at, more, title), {'BookTitle': 'H1'} if 'notes' in more else None)
+    assert [r['why'] for r in log['rejected'] if r['op'].startswith('join ')] == [joinheads.HIGHER]
+    assert 'joined' not in log
+    assert end in got
+
+
+def test_an_h1_outside_the_contents_pages_still_counts(tmp_path):
+    tree = [line('H1', 'Book', 40), line('H2', 'Title', 60), line('H1', 'Entry', 80, 2), line('H1', 'Part', 80, 3)]
+    got, log, _ = case(tmp_path, tree, lambda at: titled(at, ENTRY))
+    assert got.startswith('H2 Title') and got.endswith('H1 Part')
+    assert not log['rejected']
+
+
+def test_the_last_h1_never_goes_into_a_title_that_becomes_a_contents_entry(tmp_path):
+    tree = [line('H1', 'Book', 40), line('EntryHead', 'Title', 60), line('H2', 'Section', 100)]
+    got, log, _ = case(tmp_path, tree, lambda at: titled(at, {'toc': {'item_styles': ['EntryHead'], 'pages': [1, 1]}}), {'EntryHead': 'H1'})
+    assert got.startswith('H1 Book')
+    assert [r['why'] for r in log['rejected'] if r['op'].startswith('join ')] == [joinheads.HIGHER]
+
+
 # ------------------------------------------------------------------ the check, the review page, an edited PDF
 PAIR = {'obj': '2 0', 'into': '1 0'}
 

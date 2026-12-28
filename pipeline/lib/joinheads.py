@@ -216,11 +216,10 @@ def _above(line: Piece, head: Piece) -> bool:
     return bool(level) and level[1] < HEADING.fullmatch(head.kind)[1]
 
 
-def _only_h1(line: Piece, head: Piece, levels: Iterable[tuple[Any, int]], named: set[Any]) -> bool:
-    """Whether the book would lose its last H1 to a lower heading. named: the tags that `join` folds in, none of which counts as an H1 that stays."""
-    if line.kind != 'H1' or not _above(line, head):
-        return False
-    return not any(level == 1 and tag not in named for tag, level in levels)
+def _only_h1(line: Piece, levels: Iterable[tuple[Any, int]], named: set[Any]) -> bool:
+    """Whether the book would lose its last H1 with this line: no other one, the title it goes into included, is an H1 in the end. named: the tags that
+    `join` folds in, none of which counts as an H1 that stays."""
+    return line.kind == 'H1' and not any(level == 1 and tag not in named for tag, level in levels)
 
 
 def _printed(pieces: Sequence[Piece]) -> list[Piece]:
@@ -252,7 +251,7 @@ def _reaches(line: Piece, head: Piece, taken: dict[int, Piece], quiet: Callable[
 def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, int], bool], levels: Sequence[tuple[Any, int]],
          was: dict[Any, int] | None = None) -> tuple[list[Join], list[tuple[Any, str]]]:
     """rows: the work order's `join`. pieces: {obj: Piece} of the tags that are still in the tree. quiet(parent, i): whether the child in that place has nothing a
-    screen reader says. levels: [(tag, level)] of the book's headings in reading order, with their levels in the end, 0 for one that is none then. was: {tag: the
+    screen reader says. levels: [(tag, level)] of the book's headings in reading order, with their levels in the end, 0 for one that is none then (text, a contents entry, a note). was: {tag: the
     level it has before this order}. Returns (the joins, [(row, why not)])."""
     refused: list[tuple[Any, str]] = []
     wanted: dict[str, list[tuple[Any, str]]] = {}
@@ -274,7 +273,7 @@ def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, in
         for row, name in lines:
             piece = pieces.get(name)
             why = CHAIN if head_name in folded else GONE if piece is None or head is None else _why_not(piece, head)
-            if not why and _only_h1(piece, head, levels, named):
+            if not why and _only_h1(piece, levels, named):
                 why = HIGHER
             if why:
                 refused.append((row, why))

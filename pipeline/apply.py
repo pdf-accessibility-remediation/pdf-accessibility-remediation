@@ -3346,6 +3346,17 @@ def _type_in_the_end(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) ->
     return mapped(new.get(el.objgen) or PENDING_STD.get(S(el)) or _style_becomes(S(el)) or S(el))
 
 
+def _leaves_outline(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> bool:
+    """Whether a step after the headings makes a tag a contents entry, a note or a list item (op_toc, op_notes, op_lists): then it is no heading in the end."""
+    style = new.get(el.objgen) or PENDING_STD.get(S(el)) or S(el)
+    if style in ((wo.get('notes') or {}).get('styles') or []) or any(rule.get('first_style') == style for rule in wo.get('lists') or []):
+        return True
+    spec = wo.get('toc')
+    if not spec or not toc_range_fits(spec) or (not spec.get('pages') and style in STANDARD_TYPES):      # op_toc refuses these
+        return False
+    return is_toc_entry(el, style, spec)
+
+
 def _style_becomes(style: str) -> str | None:
     """The type that this order gives a style of the publisher's own (op_rolemap has written it into the RoleMap; mapped() still says what it was)."""
     target = (wo.get('rolemap') or {}).get(style)
@@ -3442,6 +3453,8 @@ def op_join(spec: list[dict]) -> None:
     levels, was = [], {}
     for el, _parent in all_elems():
         then, now = HEADING_LEVEL.get(mapped(S(el)), 0), HEADING_LEVEL.get(_type_in_the_end(el, new), 0)
+        if now and _leaves_outline(el, new):
+            now = 0
         if then:
             was[el.objgen] = then
         if then or now:
@@ -4064,6 +4077,27 @@ def op_lists(spec):
             build_list(el, rule)
     kept_caption('list', settle_tables('lists'))
 
+
+def toc_range_fits(spec: dict) -> bool:
+    """Whether the `toc` decision names no page range, or one of this book."""
+    if 'pages' not in spec:
+        return True
+    pr = spec['pages']
+    return (isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pr)
+            and 1 <= pr[0] <= pr[1] <= len(pages))
+
+
+def is_toc_entry(el: pikepdf.Dictionary, style: str, spec: dict) -> bool:
+    """Whether the `toc` decision chooses a tag with this style as a contents entry. The page range must fit (toc_range_fits)."""
+    prefix = spec.get('item_prefix')
+    if not (style in (spec.get('item_styles') or []) or (prefix and style.startswith(prefix))) or has_its_group(el):
+        return False
+    if not spec.get('pages'):
+        return True
+    on = pp(el)
+    return bool(on) and spec['pages'][0] <= min(on) and max(on) <= spec['pages'][1]
+
+
 TOC_MADE = set()                              # the contents lists op_toc makes: fix_contents() may write these again, never another tool's
 @guarded('toc')
 def op_toc(spec):
@@ -4073,18 +4107,12 @@ def op_toc(spec):
     (#227: `P` with no page range made a book's paragraphs contents entries): a bad page range, a standard tag with no
     page range, or entries on more pages than a contents has."""
     pr = spec.get('pages')
-    if 'pages' in spec and not (isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pr)
-                                and 1 <= pr[0] <= pr[1] <= len(pages)): reject('toc', 'bad page range'); return
+    if not toc_range_fits(spec):
+        reject('toc', 'bad page range')
+        return
     reindex()
-    styles = set(spec.get('item_styles') or []); prefix = spec.get('item_prefix')
-    def is_entry(e):
-        if not (S(e) in styles or (prefix and S(e).startswith(prefix))) or has_its_group(e):
-            return False
-        if pr:
-            pgs = pp(e)
-            if not pgs or min(pgs) < pr[0] or max(pgs) > pr[1]: return False
-        return True
-    entries = [e for e, _ in all_elems() if is_entry(e)]
+    styles = set(spec.get('item_styles') or [])
+    entries = [e for e, _ in all_elems() if is_toc_entry(e, S(e), spec)]
     if not pr and (styles & STANDARD_TYPES or any(S(e) in STANDARD_TYPES for e in entries)):
         reject('toc', 'standard tag style requires a page range'); return
     if not entries: reject('toc', 'no entries with those styles on those pages'); return
