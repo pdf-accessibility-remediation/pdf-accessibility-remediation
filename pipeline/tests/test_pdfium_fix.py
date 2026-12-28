@@ -108,6 +108,13 @@ def test_twice_changes_nothing():
     doc.close()
 
 
+def _outside(nodes):
+    """Every node that runs as the file is imported: inside a try: or an if: too, but not in a function."""
+    for n in nodes:
+        yield n
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)): yield from _outside(ast.iter_child_nodes(n))
+
+
 def _imports(nodes, pkg):
     out = set()
     for n in nodes:
@@ -128,10 +135,10 @@ def test_every_file_that_uses_pdfium_imports_it():
             name = os.path.relpath(f, PIPE).replace(os.sep, '/')
             with open(f, encoding='utf-8') as h: tree = ast.parse(h.read())
             if name == 'lib/pdfium_fix.py': continue
-            pkg = os.path.dirname(name).replace('/', '.'); top = 'lib.pdfium_fix' in _imports(tree.body, pkg)
+            pkg = os.path.dirname(name).replace('/', '.'); top = 'lib.pdfium_fix' in _imports(_outside(tree.body), pkg)
             if name in STARTS and not top: without.append(name)
             for scope in [tree] + [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-                got = _imports(tree.body if scope is tree else ast.walk(scope), pkg)
+                got = _imports(_outside(tree.body) if scope is tree else ast.walk(scope), pkg)
                 if not any(x.split('.')[0] == 'pypdfium2' for x in got): continue
                 uses.append(name)
                 if not top and 'lib.pdfium_fix' not in got: without.append(name)

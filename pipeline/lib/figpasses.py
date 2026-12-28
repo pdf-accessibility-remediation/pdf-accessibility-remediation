@@ -17,7 +17,7 @@ Figure requests are numbered after the first: request 2, 3, …; ids are strings
 ("3a") without a new format. Nothing here reads the API key or opens a connection: decide.py passes `send`.
 """
 import re, copy, http.client, json, time, hashlib, threading
-from lib import aisend
+from lib import aisend, costs
 
 FORMAT = 'figure-passes/1'
 NOTE_VERSION = 'later-figures/1'
@@ -302,7 +302,7 @@ def one(send, req, budget, sleep, say):
         resp = out.get('resp') if isinstance(out.get('resp'), dict) else None
         u = resp['usage'] if resp and isinstance(resp.get('usage'), dict) else {}
         if resp and not isinstance(resp.get('choices'), list): resp.pop('choices', None)
-        cost = u.get('cost')
+        cost = costs.reply_cost(u)
         call = {'attempt': attempt, 'seconds': out.get('seconds'), 'max_tokens': max_tokens}
         if doubled: call['doubled'] = True
         if cost is not None or u.get('prompt_tokens') is not None:

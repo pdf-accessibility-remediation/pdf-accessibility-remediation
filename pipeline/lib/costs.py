@@ -401,9 +401,43 @@ def _later(passes):
 
 class KeyLimit(float):
     """A credit figure that is only what the key's own limit leaves: OpenRouter gives the account's balance to some keys only, and
-    the account may hold less. The checks use it as any other figure; the pages say what it is (credit_note)."""
+    an own-provider key (BYOK) isn't paid from that balance. The account that pays may hold less. The checks use it as any other
+    figure; the pages say what it is (credit_note)."""
 
-KEY_LIMIT_NOTE = 'the limit of the app\'s key; the account\'s balance couldn\'t be read'
+KEY_LIMIT_NOTE = 'the limit of the app\'s key; the account may hold less'
+
+def _amount(x): return x if isinstance(x, (int, float)) and not isinstance(x, bool) else 0
+
+def credit_left(vals, data):
+    """The credit left, for decide.py and webapp/credit.py: the smaller of the key's remaining limit (vals['key']) and the prepaid
+    balance (vals['credits']), never below 0; None when neither was read. data: OpenRouter's answers, by the same names (also one
+    without a limit). A key that bills an AI provider's own account (BYOK) isn't paid from the prepaid balance:
+    - with a limit, the limit is all that counts once it has billed the provider, or when no prepaid credit was ever bought (a KeyLimit, as
+      when the balance wasn't read). The setting alone, on a key with prepaid credit, changes nothing
+    - without a limit, an empty prepaid balance says nothing about what it can still pay: None, never "$0.00"."""
+    if not vals: return None
+    limit, k, a = vals.get('key'), data.get('key') or {}, data.get('credits') or {}
+    used, none_bought = _amount(k.get('byok_usage')) > 0, _amount(a.get('total_credits')) <= 0
+    if limit is None: return None if own_provider(k) and (none_bought or (used and vals['credits'] <= 0)) else max(vals['credits'], 0.0) + 0.0      # + 0.0: never "-0.00"
+    if 'credits' not in vals or used or (own_provider(k) and none_bought): return KeyLimit(max(limit, 0.0) + 0.0)
+    return max(min(vals.values()), 0.0) + 0.0
+
+def own_provider(k):
+    """Whether a key bills an AI provider's own account (BYOK), by any sign in OpenRouter's answer about it."""
+    budget = k.get('effective_budget')
+    return _amount(k.get('byok_usage')) > 0 or k.get('include_byok_in_limit') is True or (isinstance(budget, dict) and budget.get('include_byok') is True)
+
+def reply_cost(usage):
+    """What an AI request cost, from the `usage` of OpenRouter's reply; None when it doesn't say. Every reader of a reply uses this.
+    A key that bills an AI provider's own account (BYOK): `cost` is OpenRouter's fee alone, and the provider's charge is
+    cost_details.upstream_inference_cost, so both count. Any other key: `cost` is the whole charge, and the provider's charge
+    may be stated beside it, so it is never added."""
+    if not isinstance(usage, dict): return None
+    if usage.get('is_byok') is not True: return usage.get('cost')
+    more = usage.get('cost_details')
+    parts = [x for x in (usage.get('cost'), more.get('upstream_inference_cost') if isinstance(more, dict) else None)
+             if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    return round(sum(parts), 9) if parts else None
 
 def credit_note(usd):
     """{'credit_note': words} for a figure shown as "Up to $X (words)", or {} for a credit that was read whole."""

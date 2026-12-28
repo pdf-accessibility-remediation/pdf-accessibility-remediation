@@ -108,3 +108,27 @@ def test_no_other_place_compiles_a_running_head_rule():
     pipe = pathlib.Path(gaptext.__file__).parent.parent; rule = re.compile(r"\bre\.(?:compile|search|fullmatch|match)\(.*'regex'|loosen\(")
     files = [*pipe.glob('*.py'), *(pipe / 'lib').glob('*.py'), *(pipe / 'review').glob('*.py')]
     assert {f.name for f in files if rule.search(f.read_text(encoding='utf-8'))} == {'gaptext.py', 'auditrows.py', 'workorder_check.py'}
+
+# ---- an accent drawn as a mark of its own, with no width, over the middle of its letter (blind QA row 50: "hæ̀ w")
+def mark(text, over, at=0.5, **kw): return ch(text, over['x0'] + at * (over['x1'] - over['x0']), width=0, **kw)
+def accented(marks='\u0300', gap=0, then='w', at=0.5, wide=10):
+    """h, a wide æ with marks over it, then the next characters gap points after the æ."""
+    ae = ch('æ', 5, width=wide); return [ch('h', 0), ae, *(mark(m, ae, at) for m in marks), *run(then, start=5 + wide + gap)]
+
+def test_no_space_after_a_zero_width_accent_inside_a_word():
+    assert gaptext.gap_text(accented()) == 'hæ\u0300w'                              # 5 points from the mark, none from the letter
+    assert gaptext.gap_text(accented('\u0304\u0300')) == 'hæ\u0304\u0300w'         # stacked
+    assert gaptext.gap_text(accented(then='')) == 'hæ\u0300'
+
+def test_a_real_space_after_an_accented_letter_stays():
+    assert gaptext.gap_text(accented(gap=3)) == 'hæ\u0300 w' and gaptext.gap_text(accented('\u0304\u0300', gap=3)) == 'hæ\u0304\u0300 w'
+    ae = ch('æ', 5, width=10); assert gaptext.gap_text([ch('h', 0), ae, mark('\u0300', ae), ch(' ', 15), ch('w', 18)]) == 'hæ\u0300 w'       # a space of its own
+
+def test_what_is_not_such_an_accent_is_read_as_before():
+    assert gaptext.gap_text(accented(then='2')) == 'hæ\u0300 2'                     # a number after it
+    ae = ch('æ', 5, width=10); assert gaptext.gap_text([ch('h', 0), ae, ch('\u0300', 8, width=2), ch('w', 15)]) == 'hæ\u0300 w'              # a mark with a width
+    assert gaptext.gap_text(run('aloh') + [ch('æ', 20), ch('\u0300', 29, width=0), ch('w', 33)]) == 'alohæ \u0300 w'      # it stands beside the letter, not over it
+    assert gaptext.gap_text(run('1902') + [ch('5', 20, width=10), ch('\u0300', 25, width=0), ch('w', 30)]) == '19025\u0300 w'          # no letter under it
+
+def test_the_hole_after_an_accented_letter_may_still_be_another_glyph():
+    cs = [dict(c, pg=1) for c in accented(gap=4)]; assert gaptext.gap_text(cs, page_chars=lambda pg: cs + [ch('i', 15, width=4, pg=1)]) == 'hæ\u0300w'

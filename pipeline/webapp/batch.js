@@ -96,12 +96,13 @@ function facts(s) {
   if (s.ocr_name) F.push(['OCR Language', s.ocr_name]);
   const x = T.expected;                                          // no key on any estimate (made before #65): no line
   const NONE_WHY = { too_few: 'not enough past runs to calculate it', cut_off: "an earlier answer was cut off, so it can't be calculated" };   // as panel.js
+  const EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.';   // as panel.js; lib/costhistory.py
   const limit = ['Batch Limit', usd(T.limit_usd)];
   if (s.phase === 'estimating' || s.phase === 'language') {      // R14: never "$0.00" while the estimates come in
     if (T.estimated) F.push(['Max Estimated Cost So Far', usd(T.ceiling_usd) + ' for ' + T.estimated + ' of ' + T.to_estimate + ' PDF' + plural(T.to_estimate)], limit);
   } else if (beforeSend(s)) {
     if (x) F.push(['Expected Cost', x.usd == null ? 'Not Available Yet' + (NONE_WHY[x.none] ? ' (' + NONE_WHY[x.none] + ')' : '') :
-      usd(x.usd) + ' for ' + (x.books === x.of ? '' : x.books + ' of ') + x.of + ' PDF' + plural(x.of) + (x.books === x.of ? '' : ' (Not Available Yet for ' + (x.of - x.books) + ' PDF' + plural(x.of - x.books) + ')')]);
+      usd(x.usd) + ' for ' + (x.books === x.of ? '' : x.books + ' of ') + x.of + ' PDF' + plural(x.of) + (x.books === x.of ? '' : ' (Not Available Yet for ' + (x.of - x.books) + ' PDF' + plural(x.of - x.books) + ')') + (x.earlier_model ? '. ' + EARLIER_NOTE : '')]);
     F.push(['Max Estimated Cost', usd(T.ceiling_usd) + ' for ' + T.books_to_send + ' PDF' + plural(T.books_to_send) + (T.requests > T.books_to_send ? ' (' + T.requests + ' AI requests)' : '')], limit);
     if (T.spent_usd) F.push(['Already Spent in This Batch', usd(T.spent_usd)]);
     F.push(['Credit', T.credit_usd != null ? credit(T.credit_usd, T) : 'Not Checked']);

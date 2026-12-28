@@ -17,7 +17,8 @@ How places are found:
   apply.py refuses for language (a run not in the tag tree, part of a word on a page rewritten from OCR); a place overlapping a row's place
   (mcsplit refuses overlaps, which would cost that row's tag too, review 07 §2.1).
 """
-import os, re, threading, unicodedata, collections
+import re, threading, unicodedata, collections
+from contextlib import closing
 
 SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select all" takes every one
 CONTEXT = 10                                           # words of context on each side (round 22, Patrick: 10, was 6); the row's own line is apart
@@ -27,12 +28,9 @@ def norm(text):
     """The form as recorded: NFC, single spaces."""
     return ' '.join(unicodedata.normalize('NFC', str(text or '')).split())
 
-APOSTROPHES = "'\u2019\u2018\u02bc"                  # round 28 (Patrick): ' ’ ‘ ʼ, dropped when matching; the ʻokina
-_APOS = str.maketrans('', '', APOSTROPHES)             #   (U+02BB) is a letter and stays ("paʻu" is not "pau")
-
 def unapos(text):
-    """The text without apostrophes (APOSTROPHES): "Ton'ishō", "Ton’ishō" and "Tonishō" match. Review 25 L2: a mark inside a
-    word of Hawaiian shape is an ʻokina printed as a quote (langcands.apos_drop), kept: "pa‘u" is not "pau"."""
+    """The text without apostrophes (' ’ ‘ ʼ, round 28, Patrick; the ʻokina, U+02BB, is a letter and stays): "Ton'ishō",
+    "Ton’ishō" and "Tonishō" match. Review 25 L2: a mark inside a word of Hawaiian shape is an ʻokina printed as a quote (langcands.apos_drop), kept: "pa‘u" is not "pau"."""
     from lib import langcands
     return ''.join(langcands.apos_drop(w) for w in re.split(r'(\s+)', str(text or '')))
 
@@ -142,8 +140,8 @@ class Search:
                 if self._pdoc is None:
                     self._pdoc = pdfium.PdfDocument(self.pdf); self._texts = [None] * len(self._pdoc)
                 i = self._texts.index(None)
-                pg = self._pdoc[i]; tp = pg.get_textpage()
-                self._texts[i] = _page_fold(tp.get_text_range()); tp.close(); pg.close()
+                with closing(self._pdoc[i]) as pg, closing(pg.get_textpage()) as tp:      # #227: closed under the lock after an error too
+                    self._texts[i] = _page_fold(tp.get_text_range())
                 if None not in self._texts: self._pdoc.close(); self._pdoc = None
 
     def _pages(self):

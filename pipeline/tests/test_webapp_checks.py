@@ -153,6 +153,27 @@ def test_the_strip_says_the_live_status_when_the_card_is_older(tmp_path):
     assert s['card_status'] == 'Ready' and s['status'] == 'Not Ready'                   # F10: the strip carries both
 
 # ------------------------------------------------------------------ drafts, F2, F3
+def test_a_pass_the_automated_check_could_not_confirm_is_the_persons_own(mapp, monkeypatch):
+    """Blind QA #8, Option A: recorded without a note, marked with what the automated check said; what the browser claims is dropped."""
+    port, R = mapp['port'], mapp['R']; rp = os.path.join(R, 'record.json'); rec = core.load(rp)
+    rec['verify']['language'] = {'mismatches': 2}; core.save(rp, rec)                       # the language check asks for a person
+    _, s = js(port, 'GET', f'/api/run/{RUN}/checks'); ev = {i['key']: i['evidence'] for i in s['sections']['screen_reader']['items']}
+    own = {k for k, v in ev.items() if v == 'Requires a Person'}; assert 'languages' in own and len(own) < len(ev), ev
+    data = {'by': 'Kim', 'fields': {'screen_reader': 'NVDA 2026.1'}, 'items': {k: {'result': 'pass', 'evidence_at_save': 'Requires a Person'} for k in ev}}
+    st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'screen_reader', 'data': data, 'shown_sha256': s.get('sha')}); assert st == 200, r
+    items = core.load(os.path.join(R, 'release', 'checks.json'))['screen_reader'][-1]['items']
+    assert {k for k, v in items.items() if v.get('evidence_at_save')} == own and all(v['result'] == 'pass' for v in items.values())
+    page = req(port, 'GET', f'/run/{RUN}/checks')[1].decode()
+    assert page.count('class="mc-hint mc-own"') >= len(own)
+    table = MP._result_table('screen_reader', core.load(os.path.join(R, 'release', 'checks.json'))['screen_reader'][-1])      # "Previous Results" on the page
+    assert table.count(REL.OWN_CHECK_SAVED.replace("'", '&#x27;')) == len(own)
+    assert REL.OWN_CHECK == 'The automated check could not confirm this. Your "Pass" is recorded as your own check.'
+    md = open(os.path.join(R, 'review.md'), encoding='utf-8').read(); assert md.count("Pass (the person's own check: the automated check could not confirm this)") == len(own)
+    d = MP.with_evidence(R, 'screen_reader', {'items': {k: {'result': 'fail'} for k in own}}); assert not any('evidence_at_save' in v for v in d['items'].values())
+    monkeypatch.setattr(MP, 'evidence_of', lambda *a: 1 / 0)                     # review 10a L5: what the check said can't be read: no Pass is saved as confirmed
+    d = MP.with_evidence(R, 'screen_reader', {'items': {'a': {'result': 'pass'}, 'b': {'result': 'fail'}}})['items']; assert d['a']['evidence_at_save'] == REL.UNCONFIRMED and 'evidence_at_save' not in d['b']
+    old = REL.validate('screen_reader', {**data, 'items': {k: {'result': 'pass'} for k in ev}}); assert not any('evidence_at_save' in v for v in old['items'].values())   # as before
+
 def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
     port, path = mapp['port'], f'/api/run/{RUN}/checks/draft'
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks'); sha = s['sha']
@@ -277,7 +298,7 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
     assert 'mc-review' not in mj and 'Review again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete evaluation</a>' in js_src
+    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and "' + evalLabel(m) + '</a>" in js_src
     assert "const hx = inPanel ? 'h3' : 'h2';" in js_src                          # the panel fallback: an h3 (G2)
     # G1: the panel's nowrap last column does not reach Notes
     assert '.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }' in css and '.mc-tw { overflow-x: auto; }' not in css
@@ -300,11 +321,11 @@ def test_record_refusals_in_their_own_words(mapp):
     os.rmdir(os.path.join(R, 'reviews', 'work'))
     held, go = threading.Event(), threading.Event()
     def hold():
-        with runlock.record_lock(R): held.set(); go.wait(15)
-    t = threading.Thread(target=hold); t.start(); held.wait(5)
+        with runlock.record_lock(R): held.set(); out['let go'] = go.wait(60)
+    out = {}; t = threading.Thread(target=hold); t.start(); assert held.wait(30)
     t0 = time.monotonic(); st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC})
-    go.set(); t.join(5)
-    assert st == 409 and r['error'] == runlock.BUSY and 4 < time.monotonic() - t0 < 9      # a request waits about 5 s
+    waited = time.monotonic() - t0; go.set(); t.join(30)
+    assert st == 409 and r['error'] == runlock.BUSY and waited > 4 and out == {'let go': True}   # a request waits about 5 s, and answers while the run is still busy
 
 # ------------------------------------------------------------------ requests: F5, F6
 def test_the_length_is_checked_before_reading(mapp):
@@ -359,7 +380,7 @@ def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     p = os.path.join(R, 'record.json'); rec = S.load(p)
     core.save(p, dict(rec, workorder={'deferrals': []}))                             # with no list of what the AI deferred, nothing is "none"
     page = html.unescape(MP.page(R, 'r'))
-    for kind, words in (('ocr_pages', 'No pages in this book have text from character recognition (OCR)'),
+    for kind, words in (('ocr_pages', 'No page of this book has OCR text'),
                         ('tables', 'No tables were found in this book'),
                         ('links', 'No links were found in this book'), ('figures', 'No figures were found in this book'),
                         ('lists', 'No lists were found in this book')):
@@ -369,6 +390,19 @@ def test_the_hints_when_the_pipeline_found_nothing(tmp_path):
     assert 'so this check may be marked "Not Applicable."' in page and 'usually Not Applicable' not in page
     used = {x['found'] for s in REL.CHECKLIST.values() for x in s if x.get('found')}
     assert used <= set(MP.NONE_FOUND), used - set(MP.NONE_FOUND)                     # every item with such a hint has its words
+
+def test_a_pdf_that_was_never_scanned_says_so(tmp_path):
+    """Blind QA #15: a PDF that came tagged counts no OCR pages, so the form said "was not recorded" beside a report that says Not Applicable."""
+    R = make_run(str(tmp_path / 'r'), record_sha=True); p = os.path.join(R, 'record.json'); rec = S.load(p)
+    core.save(p, dict(rec, intake={'status': 'skipped', 'summary': 'none (already tagged)'}))
+    hint = lambda: next(x for x in MP.state(R, 'r')['sections']['screen_reader']['items'] if x['key'] == 'ocr_pages')
+    def digest(**tq):
+        os.makedirs(os.path.join(R, '_audit'), exist_ok=True)
+        core.save(os.path.join(R, '_audit', 'digest.json'), {'text_quality': {'producer_says_ocr': False, 'pages_with_full_page_image': 0, **tq}})
+    assert hint()['evidence'] == 'Not Checked' and 'was not recorded' in hint()['hint']           # no audit to read: nothing is claimed
+    digest(pages_with_full_page_image=1); assert hint()['evidence'] == 'Not Checked'                # one page that is an image may be a scan
+    digest(producer_says_ocr=True); assert hint()['evidence'] == 'Not Checked'
+    digest(); assert hint()['hint'] == 'None Found: No page of this book has OCR text, so this check may be marked "Not Applicable."' and hint()['none'] is True
 
 # ------------------------------------------------------------------ #99: a run made from a hand-edited PDF
 def edited_pair(tmp_path, base='output'):

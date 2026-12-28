@@ -17,7 +17,14 @@ The work order is the JSON list of decisions the AI returns for one PDF. This pa
 - **Decoration:** running heads and page numbers to hide, including ones marked but outside the tag tree. Untagged blank-page notices, and untagged labels inside a Figure whose alt text covers them, are marked as decoration (`artifacts.untagged`, all or nothing per page).
 - **Structure by style:** lists, contents, notes and captions. Contents entries by a list of styles and the contents pages. The AI decides which paragraph styles become Notes; IDs are always handled by the executor.
 - **False lists and tables** to flatten into paragraphs.
-- **Orphan runs** that are real content (notes, bibliography), added to the tag tree in page order (`adopt_orphans`).
+- **Orphan runs** that are real content (notes, bibliography), added to the tag tree (`adopt_orphans`). A text is read after the tagged text
+  drawn just before it when the page confirms that place (`lib/orphans.py`): it starts on the same printed line, at most about one type size
+  to the right (a footnote's text after its number), or directly under it. Nothing tagged may stand between them or beside it, and nothing the
+  page prints above it may be read after it. A tagged picture or drawing counts too, wherever it is drawn: a caption is never placed before the
+  picture printed above it. Where the place of a tagged mark can't be told (it draws nothing), no text is placed under another on that page; a
+  footnote's text still goes to its number. No place is taken in a contents page, table, index, picture or list (a note in a list is fine), after a
+  tagged picture, before a text whose line it opens ("2." and its item), inside a paragraph, or on a page with tagged text in a form object. Everything
+  else is read last on its page, as drawn, and `review.md` says "place not clear".
 - **Reading-order moves.**
 
 - **Tables:** which rows and columns are headers, and how the rows are read (see [Tables](#tables)).
@@ -48,6 +55,14 @@ These steps are mechanical, so they never wait for the AI.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
 **Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+
+**A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
+- the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
+- the paragraph around the link prints the full name, the version and the code together (with the paragraph before it, when the link's own starts in the middle of a sentence)
+- nothing on the page names or links to another licence
+- the tag has no alt text, or only the address or "link object"
+
+No word is added ("License" is said only where it is printed), and the address, the visible text and the order stay as they are. Any other such link stays listed for a reviewer.
 
 ### Language of Chinese, Japanese and Korean runs
 
@@ -297,7 +312,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   index's heading, and repeats of it continue the section; a turnover line of page references that holds the word
   ("442, 444; index, 342, 387") is not. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
   "Consumer Price Index" is none) is found like any other. Inside a bibliography, a heading at the top of a page that reads as the book's running head with its
-  page number ("444 Mental Health Research in …") doesn't end the list when citations led by an author follow it. A
+  page number ("444 Harbor Light and …") doesn't end the list when citations led by an author follow it. A
   colophon or "Production Notes" whose title an OCR layer prefixed with a stray digit or ornament ("0 Production Notes")
   still ends an index. A heading between an index's own heading and its first entry, on the same page, with entries
   below that read as index entries, is a credit line or subtitle ("PREPARED BY …" tagged `H2` under an "Index" set as a
@@ -315,7 +330,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
   paragraph is checked against that: it must
   begin at the margin, hold no additional line at the margin, and the next paragraph must begin at the margin too. Only such
-  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
+  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. An entry over 1,200 characters is read as
+  prose and gets none. In an author-date list an author's works are one entry, so there the longest work is measured, not the whole
+  block, when every line that starts a work begins with a year and every work reads as a citation; otherwise the whole block is. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
   section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
   contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section; when that leaves fewer than
@@ -368,7 +385,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
-  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `too_long` (over 1,200 characters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree (the page's own content and every form XObject's, as most collection books
   and OCRmyPDF's layer draw their text in one), from the first entry tag to the last: every printed entry must sit wholly in
@@ -509,11 +526,24 @@ order (`page`, `text`, `level`, and for a rule's own `row` and `rule`). The AI c
 "Lines That Look Like Headings" on the review page (#227) lets a person make a whole group of lines headings in one step. The choice goes
 into the work order's `heading_groups`, one entry per group: `id`, `level` (H1 to H6), `lines` and `left`, the lines of the group that
 the person did not choose. Every line has `obj`, `page`, `text`, `y` (its height on the page), `of` (how often its words stand on that page), and the name and the day of the
-person who decided it (`by`, `on`).
+person who decided it (`by`, `on`). A heading in the same paragraph as its text also has `cut: "between"`; its `obj` is the paragraph's.
 
 The executor changes the type of each line's tag after `retype` and before the headings added by rule, so those rules see the new
 headings. It changes nothing else: no text, no page and no order. A line whose tag is gone by then, whose words, height or
-number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason. The log and the record have `heading_groups` (`done`, with what each line was before when it was a
+number on the page are not those of the line that was chosen, or that stands in a table that a person approved, is left as it is and listed with its reason.
+
+**A heading in the same paragraph as its text** gets a tag of its own, directly before the paragraph. The first of the paragraph's parts move
+into it (runs of text, and tags such as Span or Link whole), with the paragraph's language. The paragraph keeps its number and the rest. The
+executor tests at that moment, after merged paragraphs and corrections, that these parts still are the first ones and hold the same
+printed words at the same height, and that text follows. It refuses, and lists the line with its reason, when:
+- the paragraph stands in a table, a list, a note, the contents list, a caption, a link, a bibliography entry or the index
+- spoken text covers the heading and the text together, or another decision gave the paragraph another tag
+- the text is drawn in a form object whose index entry can't be changed
+
+Later steps see the new heading: the levels, the bookmarks, the notes and the bibliography. The list of headings (`headings` in the log) names it
+by the paragraph's number, so that a later review finds it.
+
+The log and the record have `heading_groups` (`done`, with what each line was before when it was a
 heading, and `left`). review.md names the number of lines, the level, the first and the last line, and who decided.
 
 A level that the AI gave to such a line gives way to the person's. A level that a person gave on a card, or under "Headings Set by a Rule",
@@ -527,13 +557,13 @@ and gives each one a `Note` tag (`lib/notelines.py`, `fix_note_lines()`, #227). 
 bibliography step.
 
 - **Which pages:** the range the work order names (`sections.notes_pages`), only in a PDF that intake tagged. A publisher's own tags
-  are left to `notes`. A page already built as contents is left out. When the work order names no range, the executor looks for
-  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) instead.
+  are left to `notes`. A page already built as contents is left out. The executor then [follows the count past the range](#notes-past-the-range), and looks for
+  [the notes at the ends of chapters](#endnotes-at-the-ends-of-chapters) on the other pages, or on all of them when there is no range.
 - **How a note is read:** a printed line opens with the note's number, one more than the last or 1 again for a new chapter, where the
   page's other note numbers stand. "9a." after note 9 is a note of its own. A number OCR misread ("I." for 1) is recognized as the one
   expected; the text stays as it is.
-- **The last note** is read past the end of the range, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
-  are counted for a person and not tagged.
+- **The last note** is read past the last page of notes, up to 12 pages, so that it isn't cut off. Numbered notes that start after it
+  and could not be built are counted for a person and not tagged.
 - **What is written:** one `Note` for each printed note, with a `P` inside for each paragraph when it has several. Each gets a unique
   ID. The marked content is moved whole and never changed, so the text and the page look the same. A language on the old tags is
   kept. Subheadings and other lines stay outside the notes, as paragraphs. The note number in the book's text isn't linked to its note.
@@ -564,21 +594,52 @@ counted. What is left for a person is counted once, in the row
 ["Endnotes built from their printed lines"](#the-pipelines-own-structure-checks). One reason for that row is that no "Notes" heading was
 found. "Notes and References", "References and Notes", "Notes and Sources" and "Chapter Notes" count as one.
 
+A note left as text is named by the first 80 characters of the paragraph it stands in (`whole` in `unsure`), so that a next chapter's
+title in the same paragraph can be seen in the report. `starts` holds the first characters of the note's own first line.
+
 `verify.py` reads the notes again from the finished PDF: each printed note must stand in one `Note`, and each `Note` must hold one
 printed note (`note_lines`). It uses the same reader, so this shows the tags were written as planned, not that the reading is right. A
 second count doesn't depend on the run of the numbers: a page where at least 3 more lines open with a number than notes start is listed.
 
-`APPLY_NOTE_LINES=off` turns the step off. The review page's previews are made before this step, so they don't show it.
+#### Notes past the range
+
+The range the AI names can end a few pages early, or take in the bibliography that follows (`_nl_reach()` in `apply.py`, `reach()` in
+`lib/notelines.py`, #227). The named pages are read first, as above. Then the count is followed line by line, with no limit on pages:
+
+- **It goes on** while each number is one more than the last. A count that starts again at 1 goes on only under a chapter's name
+  ("Chapter 2", a title from the contents page, or a level 1 or 2 heading that stands once in the book). On a page with "Notes" as its
+  running head it also goes on under another title or none, when what follows stands, looks and cites like the notes: a numbered list
+  that begins there is no note. The start of the index the AI gave is no limit, since it can be too early.
+- **It ends** at a bibliography's or an index's heading, at the title of an appendix, a glossary, a list of abbreviations or a chronology, at any other heading, at text that belongs to no note, a count that starts again under
+  no such name, a page whose numbers stand or look different from the notes before, or more than a page without a note. Without any title it ends at five or more numbered pieces that cite nothing, when at least 80% of the notes do, or that open
+  with an author's name as a bibliography's entries do, when at most 20% of the notes do. What the last note took in after a gap is not its own. The notes can end in the
+  middle of a page. A note there that runs on over more than two more pages ends it too: it is a list that opens with a number.
+- **Inside the named range** only a bibliography's or an index's heading ends the notes, and not when a chapter's notes from 1 follow it there. Other headings and new
+  counts are common among a book's notes, so they end nothing on the pages the AI named.
+- **Nothing is lost:** the longer reading is used only when all the checks above hold for it, every note the named pages gave alone is still built, and at
+  most 10% of the added notes stay ordinary text. Otherwise the notes up to the last chapter's end before it are tried, and then the named
+  pages alone. The notes left are counted for a person, with their pages.
+- **Links** in the added notes, and links that lead to them, are described like those of the named pages ("Note 17: back to the reference in the
+  text"; `read_on.links` counts them).
+- **What is said:** review.md names the added pages, for a person to check that they hold the book's notes, or the heading the
+  notes were taken to end at. `apply.note_lines` holds the AI's range (`named`), the pages used (`pages`), what was added (`read_on`),
+  and where and why the notes end (`stopped`).
+
+What this doesn't do: a numbered list that stands under a chapter's name, in the place and size of the notes, looks like that chapter's notes and
+is tagged as such; its pages are among those review.md names. `APPLY_NOTES_REACH=off` turns this part off, with the search for notes at the ends of chapters outside the range.
+
+`APPLY_NOTE_LINES=off` turns the whole step off. The review page's previews are made before this step, so they don't show it.
 
 ### Endnotes at the ends of chapters
 
-Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. When
-`sections.notes_pages` is missing, the executor looks for these sections itself, in a PDF that intake tagged (`_nl_chapters()` in
+Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. The
+executor looks for these sections itself, on every page outside the range the work order names, if any, in a PDF that intake tagged (`_nl_chapters()` in
 `apply.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
 a section are those of the step above, with these differences.
 
 - **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to
-  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out.
+  Chapter 3", "Notes and References" or the like. A table's "Note: …" isn't one. Contents and index pages are left out,
+  and so are the pages of the range. Notes that run on into that range are left as they were and listed.
 - **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
   chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
   opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
@@ -608,8 +669,6 @@ sentence when a page it names is one of them. It still counts.
 
 What this doesn't do:
 
-- When the work order names a range, only that range is built. Notes at the ends of chapters elsewhere in the book then stay as they
-  were, and nothing is said about them.
 - A subsection in mid-chapter that was wrongly tagged as a level 2 heading looks like the next chapter, so a short numbered list under
   "Notes" just before it is built as notes. So is a list under "Notes" at the very end of a book.
 - A running head such as "Chapter 1" above a smaller heading can't be told from a chapter's own label when it stands on only one of the
@@ -664,7 +723,7 @@ What this doesn't do:
   - **a heading** in a PDF that its publisher tagged, unless the same words are hidden as a heading on two other pages. In a PDF that intake tagged this sign isn't used, since the auto-tagger makes headings of many running heads.
 
   A chapter's or part's label with its own number ("Chapter 10", "PART II") that stands alone on its line, and whose number doesn't come back there, isn't hidden unless a person chooses that. Every other named line stays hidden until a person decides. Both kinds are one row each in review.md and on the "Deferred" list, and "Review again" shows them under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check). In the log and the record, `hidden_odd` holds them: `page`, `text`, `edge`, `at` (the height on the page), `why` (`number`, `words` or `heading`), `rule`, `as` (how the line is read when it is kept: `text` or `heading`), `kept` for a label, and `part` when only a part of the line was hidden.
-- **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Matches"](review-page.md#all-lines-a-rule-matches)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
+- **`keep_lines`:** a person's choices about such lines, or about any other line a rule hides (each is on the rule's card, under ["All Lines This Rule Matches"](review-page.md#all-lines-a-rule-matches)), in the work order: `id`, `page`, `text` (the whole line), `edge`, `at`, `choice` (`keep` or `hide`), `by`, `on`. The line has to stand at that height with those words, so a second line with the same words on the page isn't touched. A kept line gets the tag it had, except that a line that is only a number becomes a paragraph, never a heading. A faulty entry is refused and logged and the others are carried out. `lines_kept` in the log and the record says what each entry did (`read`: a line chosen to be hidden that no rule names any more, so it is still read aloud), and `rules_kept` names a rule that hid nothing because its only lines were kept. When one drawing puts a kept line on other pages too, the line is read on those pages as well: they are listed under the rule (`drawing_lines` in the log and the record), not as lines that could not be hidden. The AI can't give `keep_lines`: they are dropped from its answer. A PDF edited by hand brings the entries back with their pages, and one whose page is gone is listed.
 - **Additional page numbers** (#227, 288): a page-number rule of the AI often leaves out some pages. `lib/pagenums.py` (`proof()`) then finds the page numbers that the book itself confirms, and `apply.py` hides them with the rule. The comparison reads the PDF as it comes in, before any rule has hidden a line, so the AI's own hiding never confirms a number. A number counts only when it stands alone on the first or last line of its page, in no list, table, note or other structure, and is the only number of its page there. The same place has to hold a page number on pages nearby. Then one of these has to confirm it:
   - **hidden numbers:** at least 3 page numbers that were already hidden in the PDF, within 12 pages, count the same (the printed number less the PDF page). A number beside a word such as "Art.", "Psalm" or "Chapter" confirms nothing;
   - **the page label:** the PDF's own label of the page is this number, and at least 3 hidden page numbers agree with the labels;
@@ -755,7 +814,8 @@ under "Deferred by the Pipeline":
   - **Misses:** a head on fewer than 4 pages whose page number was lost or misread by OCR, unless the digest calls it `unclear`.
 - **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); contents
   entries that appear to hold several entries (below); the pages of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
-  (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
+  (BibEntry); bibliography entries without a tag on the other pages, from `apply.py`'s record (`apply.backmatter.untagged_entries`: page and
+  opening words, and `pieces` when the entry stands in several paragraphs); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
   heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
   ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
 
@@ -834,11 +894,12 @@ under "Deferred by the Pipeline":
 - **"Endnotes built from their printed lines"** (topic "Tags and Structure"), one row a book (#227,
   [the step](#endnotes-built-from-their-printed-lines)), only when something is left for a person: no "Notes" heading was found where
   the notes begin, a note was left as ordinary text, verify.py could not confirm a place, text on a later page is tagged before the
-  first note, or more numbered notes follow the pages the AI named. An AI deferral about how those pages' notes are tagged then says
+  first note, or more numbered notes follow the last note tagged. An AI deferral about how those pages' notes are tagged then says
   "The pipeline has since tagged 83 notes on PDF 280–289, built from the printed lines." It still counts, since it can ask for more
   than the tags. In a book with [notes at the ends of chapters](#endnotes-at-the-ends-of-chapters), the row also counts what is listed
   about a chapter's last note, and the sentence reads "The pipeline has since tagged 90 notes at the ends of 2 chapters, built from the
   printed lines. Of the pages this item names, they stand on PDF 60."
+  A book with both has a row for each.
 - **"Notes marked \* on N pages are not tagged as notes"** (topic "Tags and Structure"), one row a book (#227), when at least 5 pages
   have one, or on fewer pages when it is sure (below). A page is listed when a line in its lower 60% opens with \*, \*\* or \*\*\*, stands apart from the line above it, isn't
   the page's last line, has at least three words after the mark, and is in no `Note`. Contents, notes, index and bibliography pages
@@ -875,7 +936,8 @@ only when nothing else is left in them, as the contents pages above do. Any doub
   listed here and not counted." It stops counting when the pipeline's rows for running heads list every page it names. When it
   mentions page numbers too, the line listed on each page must carry one, or the page must be in the row for page numbers.
 - **A bibliography or an index:** "The pipeline has since tagged 365 bibliography entries on PDF …, built from the printed lines."
-  It still counts, since it can ask for more than the tags.
+  The number is of entries that got their tag; those left without one are in "Structure to check". It still counts, since it can ask
+  for more than the tags.
 - A run reported before this comparison keeps its count and its sentences.
 
 Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
@@ -1033,7 +1095,23 @@ The executor (`apply.py`):
 
 ### Links that say "link object"
 
-Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". A link without such text keeps it, so that it has a name. That covers a picture, spaces, invisible characters, a lone dot or dash, text that is hidden as a page number, and text with a blank spoken text over it. Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". Any other alt text of a link stays as it is. `review.md` gives the number and the pages, only when it happened.
+
+A link without such text (none, spaces, invisible characters, a lone dot or dash, text hidden as a page number, or a blank spoken text over it) gets a name of its own:
+
+1. **Its printed words, when they stand right beside it.** Some files keep the words of a contents entry or a heading next to the link and leave only the clickable area inside it. Those words are put into the link, in the same order, and the tag index names the link for them. All of this must hold:
+   - the link holds nothing but its area;
+   - the words are whole runs beside it in the same tag, or a Span around one such run (a space between two of them goes along);
+   - at least 90% of each run's letters lie in the link's area, and no other letters do;
+   - no other link lies over them, and neither they nor a tag above them has a spoken text or alt text.
+
+   This runs before the language step (`link_text` in `STEPS`), so language tags, line-end hyphens and split words are planned with the words already in the link. A note number that leads to the notes also gets a Reference tag around its link.
+2. **The alt text of the picture in it**, when that has one: the placeholder is taken away, so the picture's own text is read.
+3. **Its web address**, when it leads to one and its description doesn't hold that address as it is. The words under the areas of such a link are often parts of other lines or of a broken address. Each of its areas gets the address as its description too. These links aren't counted by the check "No link whose only text is a URL": its row says how many there are.
+4. **Its description** (`/Contents`, see [Links and tab order](#links-and-tab-order)), such as "Go to page 12" or "Note 17", so that the name and the description agree. In a contents page, words of the entry above are left out when the description ends with the whole entry (`TOCI`) that the link stands in.
+5. **Nothing, when its target can't be read:** a named place that doesn't exist, a page outside the book, a script or a file, or two areas that lead to different places. The link stays as it was.
+
+Steps 2 to 5 run at the end, when every tag is final. `review.md` lists each link under "Links Given a Name" with its page and its name, and each link of the last kind with "This link has no name, because its target could not be read." (`links_named` and `links_unnamed` in the log). A second run finds no such link. It describes a web link named by its address from the printed words again, as it does any link with a name; the name stays.
 
 ### Captions and figure order
 
@@ -1060,6 +1138,36 @@ The rule for the place (`lib/latefig.py`, #227):
 - `placed`: the section moves whose page a person chose. They keep that place.
 
 A run without a review has no such key, and every figure the rule finds a place for is moved. A review prepared before the rows existed has no `shown`.
+
+### Text that a person moves
+
+Some text is read long after the page it is printed on: a publisher's name from the title page after the first chapter, a line about the index after its last page. No rule moves such a text by itself. A person can give it a place (#227, `lib/latetext.py`), and `apply.py` puts it there.
+
+**What is offered.** `apply.py` lists these texts in its log under `late_texts`, in every run. The review page takes them from the trial run's result (`dryrun.json`) and shows them under ["Text Read Late"](review-page.md#text-read-late):
+
+- A text is listed when it is read more than 5 pages after its own page. The text that reads in page order is the measure. Captions and notes are never listed, and neither is a late stretch over more than 4 pages: that is a section, for the section move.
+- Tags that stand next to each other are one offer, with one offer for each printed page. When all of a section is late, a table in it included, the offer is the section.
+- Each offer has `id`, `page`, `label`, `after_page`, `text` and `ends` (its first and last words), `paragraphs`, `tags`, `box`, `places` and `suggested`.
+- The places are those between two whole paragraphs of the text's own page: `id`, `side` (`before` or `after`), `page`, `kind`, `words` and `next_to`. On a page with nothing else on it, there is one place, between the pages before and after it.
+- `suggested` is the place where the text is printed. It is empty when that isn't clear.
+- The offers are the same whatever a person has chosen already.
+
+**`move_text`** holds the choices, one entry for each text: `id`, `page`, `text`, `tags`, `to` (`side` and `next_to`), `by`, `on` and, for a choice from an earlier session, `session`. The AI can't give this key: it is dropped from its answer.
+
+**How a tag is found again.** A tag that came with the PDF is known by its number, and must still hold the same words at the same height of the same page. A tag that the pipeline made gets a new number in each run, so its type, words and place must fit exactly one tag.
+
+**The step** runs after `move_section` and before `fix_figure_order`. The text moves whole and in its own order; two texts for one place keep the order in which they were read. It keeps its page and its language when it had them from its old section. A move is refused, with the reason under "Decisions Not Applied" and the tags left as they were, when:
+
+- the text or its new neighbour is gone or has changed;
+- either one is inside a list, a table, a note or a figure;
+- the text would be read inside a sentence;
+- the place is in the text itself, or beside another text that moves too.
+
+**Afterwards:**
+
+- The figure step places the figures of that page as if the moved text weren't there. A figure may be read between the text and its neighbour. The report then says what is read in between: figures, tables, captions and other moved text.
+- The back matter step never takes a moved text for an entry of a bibliography or an index.
+- `verify.py` finds each moved text in the finished PDF, after every other step, and checks that it is in one piece and still read next to the same text (`text_moves` in `verify.json`). `review.md` lists the moves under "Text Moved by a Person" (`text_moves` in the log) and says so when one is not in its place.
 
 ## How it carries out the AI's decisions
 
@@ -1243,7 +1351,7 @@ one too many stays, and the check "Headings: exactly one H1 (the title)" names t
 - empty tags (an empty table cell is not counted)
 - a paragraph holding nothing but figures
 - a caption not grouped with a figure
-- a link whose description is only a URL
+- a link whose description is only a URL, except one that said "link object" and was [named by its address](#links-that-say-link-object)
 - a table whose every cell is empty
 - a tag-tree index entry (ParentTree or IDTree) that points at a tag no longer in the tree (dangling). Stale entries (marked content no longer drawn) are counted beside it.
 
@@ -1306,7 +1414,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
 
   The longest real contents measured covers 9 pages and 85 entries. These limits stop a contents that takes in the whole book, not a page range that is a few pages too wide.
 
-### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
+### Deferral topics (`workorder_v14.md` and later)
 
 Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`). On the report page, `"Page Furniture"` displays as **Running Heads and Page Numbers** (`lib/topics.py::DISPLAY`), while the stored topic string and work order keep `"Page Furniture"`. What each topic holds (under its shown name):
 

@@ -118,4 +118,4 @@ def test_the_doctype_is_found_with_plain_string_steps():
               ' <!doctype x>y', '<!-- c --><!doctype html>'):
         m = old.match(c)
         assert W.doctype_end(c) == (m.end() if m else 0), c
-    t = time.perf_counter(); W.doctype_end(' ' * 200000 + '<!doctype' * 20000); assert time.perf_counter() - t < 0.5
+    t = time.thread_time(); W.doctype_end(' ' * 200000 + '<!doctype' * 20000); assert time.thread_time() - t < 0.5   # its own work, whatever else the computer does

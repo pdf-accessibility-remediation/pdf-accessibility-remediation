@@ -123,7 +123,7 @@ class Sender:
             with self.lock: self.now -= 1
         row['finished'] = round(time.time() - self.t0, 2); out['seconds'] = round(row['finished'] - row['sent'], 1)
         u = ((out.get('resp') or {}).get('usage') or {}); ch = ((out.get('resp') or {}).get('choices') or [{}])[0]
-        row.update(input_tokens=u.get('prompt_tokens'), output_tokens=u.get('completion_tokens'), cost=u.get('cost'), finish=ch.get('finish_reason'))
+        row.update(input_tokens=u.get('prompt_tokens'), output_tokens=u.get('completion_tokens'), cost=costs.reply_cost(u), finish=ch.get('finish_reason'))
         if out.get('message'): row['error'] = str(out['message'])[:300]
         log.append(row)
         return out

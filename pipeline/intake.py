@@ -23,8 +23,9 @@ What it does, in order, and only where needed:
               An "unusable" text layer from a born-digital producer or with math stops for a person, without
               suggesting FORCE_OCR
   3. OCR      OCRmyPDF + Tesseract, only on pages with no text (--mode skip: pages with text are copied untouched).
-              An image-only page whose OCR text is not text-like (a cover, a Part-opener picture) gets no OCR text:
-              it is left for the figure step.
+              An image-only page whose OCR text is not text-like (a cover, a Part-opener picture) gets no OCR text: it is left for
+              the figure step. What was read there is saved beside intake.pdf (lib/prepinput.py: no_text_kept.pdf, no_text_kept.json), and a
+              person decides page by page on the review page whether it goes back (lib/ocrpages.py)
               If the 1.2 test says the text layer is unusable, the book STOPS (flagged) unless FORCE_OCR=1 is set;
               then every page is OCR'd with --mode force (page images + new invisible text; the old text is replaced).
   4. tag      OpenDataLoader adds a tag tree to a still-untagged file (--format tagged-pdf); the ActualText spans it drops are put
@@ -56,7 +57,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places, pagework
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder, hiddenlines, plpages, ocrpages, formcopies, places, pagework, prepinput
 from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
 
@@ -862,9 +863,6 @@ def osd_detail(img, env=None):
     num = lambda k: (lambda m: float(m.group(1)) if m else None)(re.search(k + r':\s*([-\d.]+)', r.stdout))
     m = re.search(r'Script:\s*(\S+)', r.stdout)
     return {'script': m.group(1) if m else None, 'orient_conf': num('Orientation confidence'), 'script_conf': num('Script confidence')}
-
-def osd_script(img):
-    return osd_detail(img)['script']
 
 QUOTES = str.maketrans({'‘': "'", '’': "'", '‚': "'", '‛': "'", '“': '"', '”': '"',
                         '„': '"', '–': '-', '—': '-', '−': '-', '‐': '-', '‑': '-',
@@ -1849,6 +1847,25 @@ def hidden_lines(path, src, tmp):
     out['left'] = [{'page': x['page'], 'text': x['text'], 'why': x['why']} for x in lines if x['why']]; out['seconds'] = round(time.time() - t0, 1)
     out['to_check'] = hiddenlines.to_check([x for x in lines if x['why']], held)
     return out
+def hidden_lines_of_earlier(rec, path, src):
+    """An intake made before that step, used again: its record (rec) gets the same search, read only, so that these lines are listed. path: its PDF,
+    which the saved AI reply was written for, so nothing is given back; src: the original. Returns whether rec was completed."""
+    if 'hidden_lines' in rec or not (rec.get('result') or {}).get('pdf') or not os.path.exists(path): return False
+    t0 = time.time(); out = {'restored': [], 'left': [], 'crowded': {}, 'reused': True}; lines, held = [], {}
+    try:
+        with pikepdf.open(src) as a, pikepdf.open(path) as b: same = len(a.pages) == len(b.pages)      # split spreads: the original's pages are others
+        found = hiddenlines.find(path, src if same else None); lines, held = found['lines'], found['held']; out['crowded'] = {str(n): k for n, k in found['crowded'].items()}
+        if found['own']: out['decoration_in_the_original'] = found['own']
+        for x in lines: x['why'] = x['why'] or 'reused'
+    except Exception as e: out['error'] = f'{type(e).__name__}: {e}'[-600:]
+    out['left'] = [{'page': x['page'], 'text': x['text'], 'why': x['why']} for x in lines]; out['seconds'] = round(time.time() - t0, 1)
+    out['to_check'] = hiddenlines.to_check(lines, held); rec['hidden_lines'] = out; pages = set()
+    for what, why, ps, check in hiddenlines.flags(out):
+        rec.setdefault('flags', []).append({'what': what, 'why': why, **({'pages': ps} if ps else {}), 'check': check}); pages |= set(ps or [])
+    try:                                                 # the printed page numbers of the pages it names, for intake.md
+        with pikepdf.open(path) as p_: rec['cited_labels'] = {**{str(n): str(p_.pages[n - 1].label) for n in sorted(pages)}, **(rec.get('cited_labels') or {})}
+    except Exception: pass                               # no page labels, or malformed ones: PDF pages only
+    return True
 
 # ------------------------------------------------------------------ intake.md: the record for a person
 def _pages(ps, labels):
@@ -1876,6 +1893,7 @@ def intake_glance(rec):
     v = (rec.get('review') or {}).get('ocr_text_approved')
     flagged = ocr_layer_flagged(rec)                   # an existing OCR layer the test flagged needs the same approval
     ocr_open = bool(ocr_pages or flagged) and not (isinstance(v, dict) and v.get('verdict') == 'approved' and not ocrpages.left(rec))      # #227: an approval counts for the pages it names
+    ocr_open = ocr_open or bool(ocrpages.no_text_words(rec))      # B1.1: and none answers for the scanned pages without text
     sc = [p for p in tt.get('pages') or [] if p.get('cer') is not None]
     return {'schema': 'intake-glance/0.1', 'status': rec.get('status'),
             'needs_person': sum(1 for f in fl if f.get('check')) + (1 if ocr_open else 0), 'notes': sum(1 for f in fl if not f.get('check')),
@@ -1895,7 +1913,7 @@ def glance_lines(rec, labels):
     if st == 'done':
         parts = ['auto-tagged']
         if g['ocr_pages']: parts.append(f'OCR text added on {pl(len(g["ocr_pages"]), "page")} ({P(g["ocr_pages"])})')
-        if g['picture_pages']: parts.append(f'{pl(len(g["picture_pages"]), "picture page")} left for alt text ({P(g["picture_pages"])})')
+        if g['picture_pages']: parts.append(f'{pl(len(g["picture_pages"]), "scanned page")} without OCR text ({P(g["picture_pages"])})')
         ph = g.get('placeholder_alt_removed') or {}
         if ph.get('figures') or ph.get('links'):
             parts.append(f'placeholder alt text removed from {ph.get("figures", 0):,} figures and {ph.get("links", 0):,} links')
@@ -1939,6 +1957,8 @@ def glance_lines(rec, labels):
     if (g['ocr_pages'] or g.get('ocr_layer_flagged')) and (not (isinstance(v, dict) and v.get('verdict') == 'approved') or ocrpages.left(rec)):
         what, open_ = ocr_finding(rec)                               # #227: with some pages approved, the others only
         items.append(what + (f': {P(open_)}' if open_ else ' (the existing OCR layer was flagged)'))
+    none = sorted({*ocrpages.undecided(rec), *ocrpages.with_choice(rec, ocrpages.REPAIR)})      # B1.1
+    if none: items.append(f'Scanned pages without OCR text need a decision: {P(none)}')
     if items: L += ['**Needs a person**'] + [f'{i}. {x}' for i, x in enumerate(items, 1)] + ['']
     return L
 
@@ -1985,7 +2005,7 @@ def write_md(rec, path):
                      + ('; then auto-tagging' if pl.get('autotag') else '')))
     if o:
         rows.append(('OCR text added', _pages(o.get('pages_with_ocr_text'), labels)))
-        rows.append(('Picture pages (no OCR text kept)', _pages(o.get('image_pages_without_text'), labels)))
+        rows.append(('Scanned pages without OCR text', _pages(o.get('image_pages_without_text'), labels)))
     co = rec.get('column_order')
     if co: rows.append(column_row(co, labels))
     cov = c.get('coverage')
@@ -2222,7 +2242,8 @@ def main():
             with pikepdf.open(SRC) as p_: same = tagged(p_)
         if same and old.get('status') == 'skipped' or same and old.get('status') == 'done' and (not old.get('result', {}).get('pdf') or
                 (os.path.exists(PDF_OUT) and sha256(PDF_OUT) == old['result'].get('sha256'))):
-            if old.get('status') == 'done':             # derived only: the glance and intake.md follow the current code
+            if old.get('status') == 'done':             # derived only: the glance and intake.md follow the current code, and lines never looked for are listed
+                hidden_lines_of_earlier(old, PDF_OUT, SRC)
                 old['glance'] = intake_glance(old); json.dump(old, open(J, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
             elif (more := editedocr.take_over(run_dir, old)) is not old:      # one made before it did
                 old = more; old['glance'] = intake_glance(old); json.dump(old, open(J, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
@@ -2704,7 +2725,7 @@ def main():
             if settings['OCR'] == 'off':
                 flag('OCR off', 'OCR=off: these image-only pages have no text for a screen reader', scan_pages)
             else: plan['ocr_mode'] = 'skip'; plan['ocr_pages'] = scan_pages
-        olt = rec.get('ocr_layer_test') or {}; kept_ = settings['KEEP_CJK_PAGES']; redo = settings['REOCR'] or bool(only_); seen_chars = {}
+        olt = rec.get('ocr_layer_test') or {}; kept_ = settings['KEEP_CJK_PAGES']; redo = settings['REOCR'] or bool(only_); seen_chars, cjk_seen = {}, {}
         if redo and not force:                           # #121: read the existing OCR layer's pages again (redo mode)
             rp = reocr_pages(kinds, scan_pages, settings['OCR'], only=None if settings['REOCR'] else only_, keep=kept_)
             if not rp['reocr']:
@@ -2758,6 +2779,7 @@ def main():
                 if plan['ocr_mode'] == 'redo' and not PLAN_ONLY:   # #227: the pages a check named and the pages next to them, whatever the sample was: what they show, to compare
                     details.update(probe_each([p for p in sorted(set(named) | {p_ for p_, y_ in prop.items() if y_ != reread.NO_TEXT}) if p in plan['reocr_pages'] and p not in details], cjk_img, '+'.join(have), tesseract_jobs()))
                     seen_chars = dict(details)
+                cjk_seen = {p: max(d_['cn'], d_['n60']) for p, d_ in details.items()}      # #227: any such character at all, below the check's own limit too (lib/ocrpages.py)
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
                 vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
                 weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
@@ -2855,14 +2877,16 @@ def main():
             if r.returncode != 0: return stop('failed', f'OCRmyPDF failed (exit {r.returncode}): see intake.json', 1)
             # image-only pages whose OCR text is not text-like keep no OCR text (they are pictures)
             if plan['ocr_mode'] in ('skip', 'redo'):
-                od = pdfium.PdfDocument(out); kept, dropped = [], []
+                od = pdfium.PdfDocument(out); kept, dropped, off_, saved_ = [], [], {}, None
                 for i in [p_ for p_ in plan['ocr_pages'] if p_ not in (plan.get('reocr_pages') or [])]:   # image-only pages only
-                    ok, good, toks = textlike(od[i - 1].get_textpage().get_text_range())
+                    text = od[i - 1].get_textpage().get_text_range(); ok, good, toks = textlike(text)
                     (kept if ok else dropped).append({'page': i, 'words': good, 'tokens': toks})
+                    if not ok: off_[i] = {'words': good, 'tokens': toks, 'text': text}
                 od.close()
-                if dropped: strip_ocr_layer(out, [d['page'] for d in dropped])
+                if dropped:                              # #227, B1.1: saved first, for the person who looks at the page (lib/ocrpages.py)
+                    saved_ = prepinput.save(out, OUTD, off_, cjk_seen); strip_ocr_layer(out, [d['page'] for d in dropped])
                 rec['ocr'] = {'mode': plan['ocr_mode'], 'pages_with_ocr_text': sorted([k['page'] for k in kept] + (plan.get('reocr_pages') or [])),
-                              'image_pages_without_text': [d['page'] for d in dropped], 'per_page': kept + dropped}
+                              'image_pages_without_text': [d['page'] for d in dropped], 'per_page': kept + dropped, **({prepinput.KEY: saved_} if saved_ else {})}
                 if plan['ocr_mode'] == 'redo':
                     rec['ocr']['reocr_pages'] = plan['reocr_pages']
                     import gzip                              # a page that came back with under half the characters it had (any
@@ -2887,8 +2911,10 @@ def main():
                          'text is kept in old_ocr_layer.json.gz. The new text is machine output: a person compares it with the page images '
                          'and approves it before the book ships' + (f'. {rr["unchecked"]}' if rr.get('unchecked') else ''), plan['reocr_pages'] if only_ else plan['reocr_pages'][:20])
                 if dropped:
-                    flag('Image pages with no text', 'image-only pages where OCR found no readable text: left as pictures '
-                         'for the figure step (alt text). Check none is a page of text', [d['page'] for d in dropped], check=False)
+                    few_ = [d['page'] for d in dropped if d['tokens']]
+                    flag('Image pages with no text', 'image-only pages where OCR found no text, or too little that reads as words: left as pictures for the figure step (alt text). '
+                         + (f'Something was read on {_pages(few_, rec.get("cited_labels") or {})}, and is kept for the review page. ' if few_ else '')
+                         + 'A person decides about each on the review page: a picture only, or text a reader needs', [d['page'] for d in dropped], check=False)
             else:
                 rec['ocr'] = {'mode': 'force', 'pages_with_ocr_text': plan['ocr_pages']}
             ocr_pages = rec['ocr']['pages_with_ocr_text']
@@ -3083,7 +3109,7 @@ def describe(rec):
     if plan.get('ocr_mode') in ('skip', 'redo') and o:
         n, m = len(set(o.get('pages_with_ocr_text', [])) - set(o.get('reocr_pages') or [])), len(o.get('image_pages_without_text', []))
         if n: parts.append(f'OCR {n} page{"s" if n != 1 else ""}')
-        if m: parts.append(f'{m} picture page{"s" if m != 1 else ""} without OCR text')
+        if m: parts.append(f'{m} scanned page{"s" if m != 1 else ""} without OCR text')
     off = next((f for f in rec.get('flags') or [] if f['what'] == 'OCR off'), None)
     if off: parts.append(f'OCR off: {len(off.get("pages") or [])} image-only pages without text')
     parts.append('auto-tagged' if rec.get('status') == 'done' else 'auto-tag planned')

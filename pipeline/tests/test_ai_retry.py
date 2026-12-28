@@ -500,11 +500,12 @@ def test_a_run_asked_again_can_be_reviewed_again(tmp_path):
 
 def page_rows(R, how):
     """{form: its row} of the review page's "Languages" section, from its own server (how: '--serve' or, a finished run, '--reopen')."""
-    from test_review_sessions import free_port, up
-    port = free_port(); url = f'http://127.0.0.1:{port}'; rows = {}
-    p = subprocess.Popen([sys.executable, 'review_workorder.py', str(R), how, '--no-browser', '--port', str(port)], cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    from ports import printed_port
+    from test_review_sessions import up
+    rows = {}
+    p = subprocess.Popen([sys.executable, 'review_workorder.py', str(R), how, '--no-browser', '--port', '0'], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
-        up(port, 60); page = urllib.request.urlopen(url, timeout=60).read().decode()
+        port = printed_port(p); url = f'http://127.0.0.1:{port}'; up(port, 60); page = urllib.request.urlopen(url, timeout=60).read().decode()
         data = json.JSONDecoder().raw_decode(page, page.index('{"book"'))[0]
         for g in data['languages']['groups']:
             for at in range(0, g['count'], data['languages']['page']):
@@ -612,7 +613,8 @@ def test_a_retry_is_estimated_under_the_current_limit_and_can_be_asked_again(tmp
     assert r2.returncode == 0 and aistatus.status(str(R))['held'], r2.stdout[-3000:]
     # prices rise by half, then "Get a new estimate" (the stop's estimate again, with the job's bound still in its env)
     cfg.write_text(json.dumps({'log': str(tmp_path / 'calls.jsonl'), 'price_mult': 1.5}))
-    env = dict(os.environ, FAKE_OR=str(cfg), PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), OPENROUTER_API_KEY='test-not-a-key', LANGUAGE_MAX_USD=bound)
+    env = dict(os.environ, FAKE_OR=str(cfg), PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), OPENROUTER_API_KEY='test-not-a-key', LANGUAGE_MAX_USD=bound,
+               PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))      # python3 below: this one, as for run_api.sh
     p = subprocess.run(['bash', '-c', 'env -u LANGUAGE_MAX_USD python3 name_languages.py "$1" "$2" --pdf "$3" --dry-run --estimate-to "$2/language_retry_estimate.json"',
                         '_', str(R / '_audit'), str(R), src], cwd=HERE, env=env, capture_output=True, text=True)
     est = json.load(open(R / 'language_retry_estimate.json'))

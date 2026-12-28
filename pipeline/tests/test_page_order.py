@@ -9,32 +9,33 @@ from test_review_views import PAGE, cut, run_js
 GROUPS = {1: 'H1 and title', 3: 'Heading-level changes', 5: 'Reading order', 6: 'Page-Specific Notes', 7: 'Book-Wide Notes', 8: 'Misread OCR words'}
 FULL = """
   DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, not_offered: {} };
-  ADDABLE = { scan_table: [{ id: 't1' }], text_page: [{ id: 'p1' }, { id: 'p2' }] }; OCR = { current: null }; HAW = {}; hand = true;
-  FT = [1]; RULEH = [{ id: 'r1' }]; HG = [{ id: 'g1' }]; HIDDENL = [1, 2]; pns = [1];
+  ADDABLE = { scan_table: [{ id: 't1' }], text_page: [{ id: 'p1' }, { id: 'p2' }], move_text: [{ id: 'm1' }] };
+  OCR = { current: null, no_text: { pages: [{ page: 1 }, { page: 2, decision: { choice: 'none' } }] } }; HAW = {}; hand = true;
+  FT = [1]; RULEH = [{ id: 'r1' }]; HG = [{ id: 'g1' }]; HIDDENL = [1, 2]; pns = [1]; SG = { groups: [{}] };
 """ % {k: v for k, v in GROUPS.items()}
 BARE = """
   DATA = { groups: %s, not_offered: { tables: [1], text_pages: [1, 2, 3] } };
-  ADDABLE = {}; OCR = null; HAW = null; hand = false; FT = []; RULEH = []; HG = []; HIDDENL = []; pns = [];
+  ADDABLE = {}; OCR = null; HAW = null; hand = false; FT = []; RULEH = []; HG = []; HIDDENL = []; pns = []; SG = { groups: [] };
 """ % {k: v for k, v in GROUPS.items()}
 STUBS = """
 const P = typeof print === 'function' ? print : console.log, esc = String, tc = String, fmtN = String, view = 'priority', isFilter = () => false, OCR_ONLY = false, RO_GROUP = 5;
 let DATA, ADDABLE, OCR, HAW, hand, FT, RULEH, HG, HIDDENL, pns, hgState = 'none', html = '', moved = [];
 const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } } }, handDone = () => false, added = () => null, verdictName = () => 'Not Reviewed', fixOf = () => null, ocrCardPages = () => [];
-const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
+const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading'], ['a1', 1, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
 const countOf = ts => navOf(0, ts.length), ftCount = () => navOf(0, 9), ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
 const langSectionShown = () => hand, langNavCount = () => navOf(1, 3), handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
-const navNow = '', navMark = () => {};
+const autoNow = () => new Set(hand ? ['a1'] : []), navNow = '', navMark = () => {}, sgNav = () => navOf(1, 6); let SG;
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };
 """
 
 def nav(book, folder):
-    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + cut('const navOf = ', ';\n') + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
+    code = STUBS + book + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n' + cut('const LATE = ', ';\n') + cut('const ntAll = ', ';\n') + cut('const navOf = ', ';\n') + cut('const navCount = ', ';\n') + cut('const navDone = ', ';\n') + cut('function nav() {') + 'nav(); P(JSON.stringify([html, moved]));'
     return run_js(code, folder)
 
 def right():
-    """The ids of the right side in the order of the page; the two boxes of cards are written out as render() fills them."""
+    """The ids of the right side in the order of the page; the two boxes of cards, and the OCR section, are written out as their code fills them."""
     col = PAGE[PAGE.index('<section id="this-session"'):PAGE.index('</main>', PAGE.index('<section id="this-session"'))]
-    boxes = {'cards': ['hand', 'added', 'grp-1', 'grp-3', 'grp-5', 'grp-8'], 'cardsEnd': ['grp-6', 'grp-7', 'earlier']}
+    boxes = {'ocr-text': ['ocr-text', 'no-text'], 'cards': ['hand', 'added', 'grp-1', 'grp-3', 'grp-5', 'grp-8'], 'cardsEnd': ['grp-6', 'grp-7', 'earlier']}
     return [x for i in re.findall(r'<(?:section|div) id="([\w-]+)"', col) for x in boxes.get(i, [i])]
 
 def links(html): return [x for x in re.findall(r'href="#([\w-]+)"', html) if not x.startswith(('kind-', 'card-'))]
@@ -42,9 +43,10 @@ def links(html): return [x for x in re.findall(r'href="#([\w-]+)"', html) if not
 def test_the_left_list_and_the_page_have_the_same_order(tmp_path):
     html, moved = nav(FULL, tmp_path)
     left = links(html)
-    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 20, left
-    assert left[:3] == ['ocr-text', 'scan-tables', 'text-pages'], 'scanned pages stand right after the OCR text'
-    assert left[-3:] == ['grp-6', 'grp-7', 'earlier']
+    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 24, left
+    assert left[:4] == ['ocr-text', 'no-text', 'scan-tables', 'text-pages'],'scanned pages stand right after the OCR text'
+    assert left[left.index('suggested') + 1] == 'hand', 'the groups stand above every card'
+    assert left[-4:] == ['grp-6', 'grp-7', 'earlier', 'auto-applied']
     heads = re.findall(r'<h2>(.*?)</h2>', html)
     assert heads[-4:] == ['All Decisions', 'Notes from the AI', 'Records', 'Page Index']
 
@@ -59,9 +61,9 @@ def test_every_section_with_a_choice_shows_how_many_are_decided(tmp_path):
     entries = dict(re.findall(r'href="#([\w-]+)"[^>]*><span>[^<]*</span>(.*?)</a>', html))
     seen = {h: re.sub('<[^>]+>', '', re.sub(r'<span class="vh">.*?</span>', '', n)) for h, n in entries.items()}
     heard = {h: re.sub('<[^>]+>', '', re.sub(r'<span aria-hidden="true">.*?</span>', '', n)) for h, n in entries.items()}
-    for h in ('scan-tables', 'text-pages', 'grp-1', 'grp-3', 'grp-8', 'symbols', 'flat-groups', 'rule-heads', 'head-groups', 'hidden-lines', 'page-numbers', 'languages', 'grp-6', 'grp-7', 'kind-heading'):
+    for h in ('no-text', 'late-text', 'scan-tables', 'text-pages', 'suggested', 'grp-1', 'grp-3', 'grp-8', 'symbols', 'flat-groups', 'rule-heads', 'head-groups', 'hidden-lines', 'page-numbers', 'languages', 'grp-6', 'grp-7', 'kind-heading'):
         assert re.fullmatch(r'\d+/\d+', seen[h]) and heard[h] == seen[h].replace('/', ' of '), (h, seen[h], heard[h])
-    assert (seen['grp-1'], seen['grp-6'], seen['kind-heading'], seen['kind-deferral']) == ('1/2', '1/2', '1/3', '1/3')
+    assert (seen['grp-1'], seen['grp-6'], seen['kind-heading'], seen['kind-deferral'], seen['no-text']) == ('1/2', '1/2', '1/3', '1/3', '1/2')
     assert " of ' +" not in cut('function nav() {'), 'one function makes every count of the list'
     assert "querySelectorAll('#navList [data-done]')" in cut('function progress() {'), 'the counts follow each choice'
 

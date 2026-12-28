@@ -109,11 +109,14 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     $(b.getAttribute('aria-controls')).hidden = !open; b.hidden = false; b.setAttribute('aria-expanded', String(open));
     b.firstElementChild.textContent = open ? 'Hide the note' : text ? 'Show the note' : 'Add a note';
   }
+  // "Pass" on a check the automated check could not confirm: the line saying it is recorded as the person's own check
+  function ownLine(tr) { const p = tr.querySelector('.mc-own'); if (p) p.hidden = chosen(tr) !== 'pass'; }
   const openNote = tr => { opened.set(tr, true); noteBox(tr); };
 
   // ---------------------------------------------------------------- how far it is (the bar, the areas' counts)
   const dock = form.querySelector('.mc-dock');
   function progress() {
+    rows.forEach(ownLine);
     const done = rows.filter(chosen).length, issues = rows.filter(tr => chosen(tr) === 'fail').length;
     dock.querySelector('.mc-count').textContent = done + ' of ' + rows.length + ' Checked' + (issues ? ' · ' + many(issues, 'Issue') + ' Noted' : '');
     dock.querySelector('.mc-meter i').style.width = 100 * done / rows.length + '%';

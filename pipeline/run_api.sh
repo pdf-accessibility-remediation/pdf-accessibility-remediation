@@ -157,6 +157,15 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
           + '; the run starts over')
     if stopped: print(f'  its answers so far are kept: REPLY="{os.path.join(R, stopped)}" uses them at no cost, and what has no answer goes to a person')
     sys.exit(0)
+unknown = (run.get('charge_not_known') or {}).get('worst_usd')
+if unknown and not run.get('response_from'):                         # the first request, stopped or with no usable reply: decide.py counts it at its worst case
+    p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
+    att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
+                'note': (run.get('error') or {}).get('message') or 'in flight when the run stopped; any charge is not known', 'logged': now})
+    json.dump(att, open(p, 'w'), indent=1)
+    os.remove(os.path.join(R, 'run.json'))
+    print(f'▶ the previous AI request got no usable reply: its charge is not known, so up to ${unknown:.2f} counts toward this PDF\'s limit; making a new request')
+    sys.exit(0)
 cost = (run.get('usage') or {}).get('cost_usd')
 if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid call whose reply could not be used (a reply from elsewhere was not paid for here)
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
@@ -585,6 +594,9 @@ fi
 OCRFIX=; [[ -f $R/_intake/intake.json ]] && OCRFIX=$R/_intake/intake.json   # #210: a person's corrections of the OCR text (review/ocr.py), kept there; none: nothing
 stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT" "--role=$ROLE"
 stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" "--role=$3" > /dev/null' _ "$PSRC" "$R/$OUT" "$ROLE"
+if [[ -n $REVIEWED && -f $R/_handedit/hand_edit.json ]]; then   # a copy edited by hand: the earlier version's language review counts when no language tag changed
+  python3 -m lib.carryover "$R" "$R/$OUT" || echo "note: whether the earlier version's language approval still holds could not be checked, so it is not taken over"
+fi
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}
 free_run
@@ -599,4 +611,5 @@ if python3 -c "import json,sys; sys.exit(0 if (json.load(open(sys.argv[1])).get(
   exit 0                                                  # DECIDE=none: no AI request, so no credit used and nothing to look up at OpenRouter
 fi
 CREDIT=$(python3 decide.py --credit "$R/record.json" 2>/dev/null || true)
-if [[ -n $CREDIT ]]; then echo; echo "credit left: \$$CREDIT"; else echo; echo "credit left: could not check (no key, or OpenRouter unreachable)"; fi
+UPTO=; [[ $CREDIT == *"app's key"* ]] && UPTO="up to "       # the key's limit alone: the account may hold less
+if [[ -n $CREDIT ]]; then echo; echo "credit left: $UPTO\$$CREDIT"; else echo; echo "credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)"; fi

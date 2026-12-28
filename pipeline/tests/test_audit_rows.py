@@ -34,6 +34,12 @@ def test_symbols_are_grouped_by_drawing_and_counted_until_a_person_gives_the_tex
     some = {'actual_text': [{'obj': '41 0', 'text': 'ə'}], 'artifacts': {'elements': [{'obj': '40 0', 'label': 'glyph'}]}}              # the AI's decoration never settles one
     assert rows(some)['detail'].startswith('4 symbols') and rows({'actual_text': [{'obj': f'4{i} 0', 'text': 'x'} for i in range(5)]}) is None
 
+def test_a_reused_answers_run_does_not_say_what_the_ai_did_not_see():
+    """#227: the lists are cut by today's limits, and the answer was written to another list."""
+    d = {'left_out': {'lists': {'total': 900, 'shown': 700}}}
+    f, = A.findings(d, {}, {}, pages, run={'answer_saved': True}); assert f['intro'].startswith("by today's limits, not all of these would be shown to the AI. ") and 'may have been shown another selection then' in f['intro'] and 'did not see' not in f['intro']
+    f, = A.findings(d, {}, {}, pages); assert f['intro'].startswith('the AI did not see all of these, so nothing was decided about the rest.')
+
 def test_a_printed_table_says_whether_the_review_page_can_build_it_and_if_not_why():
     """#227 (332): the review page no longer lists the ones it can't build, so the report says how many there are and why."""
     st = [{'page': p, 'kind': 'table', 'rows': r, 'cols': 2, 'why': ['a table title'], 'caption': c} for p, r, c in ((5, 4, 'Table 1'), (5, 9, 'Table 1'), (6, 3, None), (8, 3, None))]
@@ -192,7 +198,7 @@ def test_a_table_with_no_column_names_is_all_data(tmp_path):
 def intake_rows(intake):
     import ast
     src = open(os.path.join(HERE, 'report.py'), encoding='utf-8').read(); fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ('ocr_approval_rows', 'intake_rows')]
-    ns = {'intake': intake, 'ok': lambda b: 'OK' if b else '**CHECK**', 'pgs': pages, 'G0': glance}
+    ns = {'intake': intake, 'ok': lambda b: 'OK' if b else '**CHECK**', 'pgs': pages, 'G0': glance, 'record': {'intake': intake}}
     for fn in fns: exec(ast.get_source_segment(src, fn), ns)
     return {r[0].split(' (')[0]: r[1:] for r in ns['intake_rows']()}
 def book(scope, verdict='usable', n=10, scored=0):

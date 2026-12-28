@@ -2,7 +2,8 @@
 
 Many PDFs (Prince, TeX) mark word breaks only by a gap between glyphs. Joining their characters gives "aswellasowning".
 gap_text() puts a space where a line holds a gap wider than GAP_EM of the type size and wider than GAP_TYPICAL times
-the typical gap on that line (so letter-spaced type stays one word), and between lines (except after a hyphen).
+the typical gap on that line (so letter-spaced type stays one word), and between lines (except after a hyphen). After an
+accent drawn as a mark of its own, with no width, the gap is measured from the letter under it.
 Used for the digest and review.md, and by apply.py to match text rules whitespace-insensitively. It never changes
 the PDF.
 """
@@ -50,6 +51,17 @@ def _filled(p, c, page_chars):
             if abs(o['bottom'] - c['bottom']) <= 0.5 * size and min(o['x1'], hi) - max(o['x0'], lo) > 0.5 * (hi - lo): return True
     return False
 
+ZERO_WIDTH = re.compile('[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+')      # combining marks
+def _under(cs, i):
+    """The letter under the mark cs[i], through marks stacked on it, when cs[i] is a combining mark without a width of its own that stands over
+    that letter (some fonts draw an accent so, at the letter's middle); else None. What follows the mark stands beside the letter, so the gap
+    is measured from the letter's right edge: from the mark, half a wide letter ("hæ̀w") looked like a space."""
+    m = cs[i]; size = max(float(m.get('size') or 0), 1.0); j = i
+    while j >= 0 and ZERO_WIDTH.fullmatch(cs[j]['text']) and abs(cs[j]['x1'] - cs[j]['x0']) < 0.01 * size: j -= 1
+    b = cs[j] if 0 <= j < i else None
+    if b is None or not b['text'][-1:].isalpha() or not (_upright(m) and _upright(b)) or not _same_line(b, m): return None
+    return b if all(b['x0'] <= c['x0'] < b['x1'] for c in cs[j + 1:i + 1]) else None
+
 def breaks(chars, page_chars=None):
     """The characters gap_text() reads (those with text), and for each one whether a word break comes before it: a gap
     wider than GAP_EM of the type size and GAP_TYPICAL times the line's typical gap, or a new line (except after a hyphen).
@@ -69,6 +81,8 @@ def breaks(chars, page_chars=None):
             if _same_line(p, c):
                 g = _gap(p, c); size = max(float(c.get('size') or 0), 1.0)
                 brk[i] = g > GAP_EM * size and g > GAP_TYPICAL * typical[i] and not _filled(p, c, page_chars)
+                if brk[i] and t[0].isalpha() and (b := _under(cs, i - 1)) is not None:
+                    g = _gap(b, c); brk[i] = g > GAP_EM * size and g > GAP_TYPICAL * typical[i] and not _filled(b, c, page_chars)
             else: brk[i] = last[-1] not in HYPHENS
         last = t
     if any('_join' in c for c in cs):                  # langjoin (#150, #161): no break before a letter joined back to its word

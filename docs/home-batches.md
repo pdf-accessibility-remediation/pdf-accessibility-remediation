@@ -54,7 +54,7 @@ The batch dashboard is a card of its own, "Batch Dashboard", under "This Batch":
 
 ### The side list
 
-The side column ("PDFs in This Batch") is on the batch page and on every PDF's page in the batch. It lists each PDF with its display name, "Source PDF:" and its status in words. Its left border shows the PDF's state:
+The side column ("PDFs in This Batch") is on the batch page and on every PDF's page in the batch. It lists each PDF with its display name, "Source PDF:" and its status in words. The page of a PDF that stopped says at which step and why. Its left border shows the PDF's state:
 
 - **gray:** its review isn't opened yet, or it is processing. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
 - **steel blue:** Queued

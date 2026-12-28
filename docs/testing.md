@@ -12,19 +12,19 @@ There are five kinds of tests. None of them makes an AI request, and none costs 
 
 | Test | What it checks | Run it (from `pipeline/`) | Time |
 |---|---|---|---|
-| **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `python -m pytest tests -q` | a few seconds |
+| **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `bash tools/repotests.sh <test files>` ([more](#run-some-test-files-or-several-at-a-time)) | seconds to a few minutes per file; the whole suite takes over an hour in one process |
 | **Regression test** | That whole books still come out the same, using saved AI replies | `python3 tools/regression.py --jobs 3` | about 10 minutes for all twelve books (21 one at a time; `--books northkorea` about 2, ko-essay, ja-tategaki and ko-hanja-scan about 5 seconds each) |
 | **Reorder case** | That `move_section` works on a real book's tag tree, from a hand-written reply (one move, or `--moves 2`: two, made in turn) | `python3 tools/reorder_case.py [--moves 2]` | about 3 minutes each |
 | **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced, or with `--case reorder` / `--case table` a section moved or a table header changed) and brought back for review, is applied again safely: the change is found, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
 | **Intake cases** | That intake sorts pages and tag trees correctly, using small synthetic PDFs | `python3 tools/intake_cases.py <out_dir>` | under a minute |
 
-Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest).
+Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest and pytest-xdist).
 
 ## Unit tests
 
 The tests in `pipeline/tests/` call one function at a time with hand-made inputs. The list below names the main ones; every test file opens with a docstring that says what it covers.
 
-- `test_gaptext.py`: where word breaks go in text that has no space characters. This covers a wide gap, letter-spaced type, a gap filled by another glyph, line ends with and without a hyphen, and vertical text.
+- `test_gaptext.py`: where word breaks go in text that has no space characters. This covers a wide gap, letter-spaced type, a gap filled by another glyph, accents drawn as marks of their own, line ends with and without a hyphen, and vertical text.
 - `test_listrule.py`: real list markers (`•`, `1.`, `(a)`, `iv)`), and the false one-item list made from a paragraph's first word.
 - `test_one_item_lists.py`: the one-item list rule on lists that hold tags of their own (links, lists, tables, figures), through `audit.py` and `apply.py`: the tags it leaves, each reason to leave a list alone, the language that moves to the pieces, and that the audit hides exactly the lists the executor handles.
 - `test_dropcaps.py` (#227): a paragraph's large first letter in a tag of its own, through `apply.py`, `verify.py` and `report.py`: the letters that move, the look-alikes and the tags that keep one where it is, the tag tree and its index after the move, the unchanged page, and the row that lists the pages.
@@ -54,6 +54,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 
   `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
   step turned off).
+- `test_compare_tags.py` (#227): the comparison of two results on tiny made-up PDFs: what must differ (a text in the wrong note, a moved text or picture, each value of a tag, spoken text and language in the page's content, the document's language and title, links with and without a tag, bookmarks), what must not, and the `--expect` file
+- `test_adopt_orphans.py` (#227): text that no tag owns, on made-up pages: what is read after the text it follows (a footnote after its number), and what stays last on its page because the place isn't clear (columns, a sidebar, a caption whose picture is drawn before it, first or last on the page or in a form, a picture beside it, a tagged mark that draws nothing, text in a form); a footnote's text stays at its number wherever a picture is
 - `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the
   headings, style runs, a stray index-styled line never joined to the index, chapter-end Works Cited in the front
   pages, the refusals, running heads); then `apply.py` and `verify.py` on made-up PDFs: `P > BibEntry` and
@@ -86,6 +88,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   read; a spoken text the run itself wrote; a new alt text over an equal and over a different spoken text; the alt text "link object"
   on links with printed text, without it, with invisible, hidden or blank text, and beside a real alt text; the lines in review.md,
   only when it happened.
+- `test_link_names.py` (#227): links that say only "link object", on made-up pages: the words beside a link go into it (on the page, in a form, two runs, a Span, two lines, a heading, a note number), with their language, joined hyphens and bookmark kept; words that also belong to something else stay outside; names from the description, a picture or the link's web address (every area of it, no row left about the old description, not counted as open work); a contents link without the entry above; targets that can't be read; links left alone; a table built from a scan; a second run; the list in review.md.
 - `test_contents_in_lists.py` (#227, contents entries that stand in a list): the whole list, a part of it, lists inside lists,
   captions; the ID, numbering, language, spoken text and references afterwards; links; the list that is refused; the pages named in review.md. Each result is
   checked against the rules on what a list and a contents list may hold.
@@ -98,6 +101,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_chapter_notes.py` (#227, endnotes at the ends of chapters): where a section begins and ends, what stays exactly as it was (a
   "Notes" line in mid-chapter, a table inside, a count that doesn't begin at 1), the last note with a misread number or other text after
   it, a count that goes on, one number missing from the text, and what review.md and the row for a person say.
+- `test_notes_reach.py` (#227, [notes past the range](work-order.md#notes-past-the-range)): each thing that ends the count, a glossary, an appendix, abbreviations,
+  a chronology, exercises, a contents or a bibliography right after the last note (its title tagged, untagged or missing, also under a "Notes" running head), a bibliography on the same page
+  or inside the range, an index start given too early, an added part that can't be moved, and chapters' notes outside the range.
 - `test_notelines.py` (#227, endnotes built from their printed lines): lettered notes, the last note past the end of the range, a later
   line with a note's own number beside a date that only looks like one, misread numbers, the introduction, headings such as "Notes and
   References", how far the last note may run on, each refusal; then `apply.py`, `verify.py` and `report.py` on made-up PDFs: tables,
@@ -110,7 +116,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   drawing, in decoration and in a described formula; the number at the edge of the page or of a column; what is no equation,
   with the table rows "Total (N = 120) 45.0 (46)" and "≥ 65 years 120 (12.3)"; the known misses and the known false alarm; an
   equation already described left out by verify.py; the row, and the AI's deferral about math counted once; the evaluation's
-  "Formulas" item, whose "Not Applicable" requires a note then.
+  "Formulas" item, which can be marked "Not Applicable" without a note.
 - `test_visible_area.py` (#227, a page whose crop box cuts more on one side than on the other): at every `/Rotate`, the visible area
   against what PDFium draws, also with the sheet's corner away from 0, 0; verify.py's count of text outside the page, audit.py's
   figure crop and repeated top and bottom lines, and apply.py's off-page step, leftover-text step and top and bottom rules, each
@@ -130,12 +136,14 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_hidden_lines_list.py` (#227, all lines a rule matches): a title with exactly the running head's words, place and size kept by its button, two alike lines on a page, a line that is not fully tagged, a rule that hides nothing, a second review, a choice whose rule was rejected, a request for a line that wasn't shown, and the order of the list.
 - `test_card_words.py` (#227, the words of the review page's cards): what each kind of entry holds in words, without a raw entry or an object number on any card, a long entry as a closed list, a pattern of plain words told from a real one, and a value of an earlier run.
 - `test_page_number_proof.py` (#227, page numbers the book confirms): `lib/pagenums.py`'s `proof()` on made-up books: a catalogue whose entries look like page numbers, a law book with article numbers, a hymn book, roman pages, page labels, and each reason a number is left out.
+- `test_licence_links.py` (227-deferrals-audit): a link to a Creative Commons licence says the printed name, in its description and its tag, however the page breaks it; other addresses, a second licence on the page, another link to the licence site in any form (no "https://", an archive's copy, a redirect encoded once or more) and incomplete names are left alone; a second run changes nothing.
+- `test_label_citations.py` (227-deferrals-audit): a book whose front matter is labelled one ahead, through apply.py, verify.py, the report and the review page: each page is cited by the number it prints or by none, and the PDF's labels and the automatic decisions stay as they were.
 - `test_page_numbers_added.py` (#227, page numbers a rule missed): `apply.py` on made-up PDFs. Without a review they are hidden with the rule, after one only those that were approved; a page that changed since, a number in a heading, a PDF edited by hand, the AI's answer, and the words of the report.
 - `test_page_numbers_card.py` (#227, the card for them): which numbers are shown first, what "Approve", the tick and "Reject" write, a list that changed, a request for a number that wasn't shown, and two reviews one after the other.
 - `test_page_numbers_still_read.py` (#227, page numbers no rule names): `apply.py` offers them in groups and hides nothing. Hiding a group, leaving one number out of it, a group nothing confirms, the numbers of a rejected rule, a request for a number that wasn't offered, a PDF edited by hand, and the words of the report and the page.
 - `test_hiddenlines.py` (#227, lines hidden by mistake): `lib/hiddenlines.py` and `intake.py`'s step on made-up tagged PDFs. A
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
-  hidden; each reason a line is listed; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
+  hidden; numbered labels ("APPENDIX 1") that come back or are listed; each reason a line is listed; an earlier intake used again, whose PDF stays as it is; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
   earlier file; and what the report's row names. No OCRmyPDF or Java is needed.
 - `test_ocrcheck.py` (#227, OCRmyPDF's check beside the next steps): a made-up `ocrmypdf` whose Python is found or not, a check that passes, fails, or is ended early, an
   intake that is killed or interrupted, and `intake.py`'s stop. No OCRmyPDF or Java is needed.
@@ -209,6 +217,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the filtered parse gives the same operators, operands and order as the unfiltered one, on a page with inline images, text and paths and on three broken streams (pikepdf stops silently on those, in both modes)
   - `verify.py`'s second pass (`_mc`, on PDFs whose form XObjects carry their own `/StructParents`, as an auto-tagged OCR layer does) asks only for `BDC` and `Do` (`MC_FILTER`, inline images kept whole, #220): the names `_mc` compares against are read from its code, and the filtered parse gives the same `BDC` and `Do` as a full one on an OCR text layer, a page with inline images and two broken streams
 - `test_audit_text_cache.py`: `audit.py` works out each element's text once (#220): its code fills the characters by run before the tree walk and never after, and sets an element's runs and kids in the walk alone; an audit with the uncached text (a copy of `audit.py` in a temporary folder) writes byte-identical files on a synthetic tagged PDF
+- `test_text_quality.py`: the figures about badly recognized words are sent to the AI only for a PDF with a sign of OCR, and a page whose words are set apart by gaps is counted by word, and a typeset PDF with some pages of OCR text is judged by those pages (only they are read for it); the original program's name stands beside the one intake wrote (#227)
 - `test_langjoin_words.py`: `lib/langjoin.py` builds a page's word list once when nothing between its two readings drops a character, puts in a space or changes a `_join` or `_soft` flag (#220); on the pages of `test_langjoin.py`'s cases the finder's result is the same as when the list is always built twice
 - `test_verify_inline.py`: `verify.py` counts an untagged inline image as untagged content, exactly as an image XObject.
   - Built with each in turn: untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count.
@@ -237,6 +246,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the move preview leaves out what the text rules remove: a move onto or of a removed block is refused and names the rule, and the preview on Save follows the reviewed rules, so rejecting the rule brings the block back. The move card carries the trial run's outcome.
   - several moves: one card each (`move_section`, `move_section:1`), each previewed on the order the earlier ones leave. Changing or rejecting one touches only it; an added move goes after the AI's, up to 3.
   - the Figures and Tables Moved card is the `fix_figure_order` decision: 78 moves are all listed, a figure left out goes into `figures_stay` with the person's name, all of them left turns the step off, and a choice from before the rows keeps its meaning (`test_review_views.py`: the ticks, the two buttons and the words of a row)
+- `test_move_text.py` (#227): text read far after its page goes where a person puts it, on made-up PDFs: paragraphs next to each other, a section with its table, two texts for one place, a page with nothing else on it, a title page. Every refusal leaves the tags as they were. A figure may stand between, a moved text never keeps a figure from its page, the index never takes one for an entry, and `verify.py` reports a text that is read somewhere else.
+- `test_review_page_cards.py` (227-deferrals-audit): the review page's cards for scanned pages without OCR text and for text read late, in the page itself: what each button saves, "Select all on this sheet" and "Undo", a second window's choice, and one intro for heading groups that share it. The decision on a page reaches the trial run, the draft and the finished PDF.
 - `test_latefig.py` (#227): figures and tables read far from their page go back between two whole paragraphs of it, on made-up PDFs. Not after "Dr." or an initial, not inside a list item, a quotation or a poem; captions and notes that come along and those that don't; a cover read first; the moves the AI asks for; a figure a person left; the report's words. Each caption stays beside its own figure, with several figures on a page or in one section, and beside a figure that a person left. After a review only the moves listed on the page are made, a rejected move of the AI stays rejected, and a page that a person chose is followed or refused with the reason.
 - `test_run_dirs.py`: a relative `RUNS_DIR`, `RUN_DIR`, `REPLY` or `LANG_REPLY` is taken from the folder the command runs in, for `run_api.sh` and `batch_api.sh` (#144). A `LANG_REPLY` read from the wrong folder was skipped with only a note, so the PDF had no language tags. `test_handedit.py` applies a reviewed hand edit with a relative `RUN_DIR` and checks that it works on `_handedit/input.pdf`.
 - `test_support.py`: the files the pipeline must refuse (#69), on one-page PDFs the test makes:
@@ -261,7 +272,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_ocr_partial_approval.py`: an approval of the OCR text that names pages is for those pages only (#227), on invented books: which pages require approval, approvals that add up, "Not Approved" and "Sent to a Language Reader" between them, "Approve every page. I compared PDF 6-8.", a correction that ends the approval of its own page only, "I can read …" for the named pages, a one-page book, and an approval recorded before this rule
 - `test_ocr_partial_pages.py`: more on an approval of some pages (#227), on the same invented books: which pages require approval, every place that shows the approval compared in three states (one refused, one with a language reader, one changed since), and an approval that comes back when its page holds the approved text again
 - `test_handedit_ocr.py`: what an edited copy takes over about the OCR text from the run it came from (#224), on invented books through the real import: nothing approved, some pages, all pages with one page's text changed, "Not Approved" and "Sent to a Language Reader", a page removed and one added, a doubted layer, a copy of a copy, a PDF without OCR text, a correction and an AI reading, the first review's verdict, and a copy brought back before the rule, with its earlier run and without it.
-- `test_ocr_pages_field.py`: the "Pages" field of the review page (#227), run as JavaScript: read as the server reads it, the printed page numbers, the words of the tick and what clears it, and one line for each part of the current verdict
+- `test_ocr_pages_field.py`: the "Pages" field of the review page (#227), run as JavaScript: read as the server reads it, the printed page numbers (what the page prints before the PDF's own label), the words of the tick and what clears it, and one line for each part of the current verdict
 - `test_ocr_approval_evidence.py`: what an approval of the OCR text rests on when part of it is missing (#227), on the same invented books: an approved result whose record, PDF or session is gone or damaged, before and after the next Finish; approved words and page readings that another run's AI answer doesn't have; the home page's saved list after an update of the pipeline and after a restart; and that no place says "Approved" while the PDF holds text the approval doesn't cover
 - `test_ocr_older_approvals.py`: approvals of the OCR text recorded by an earlier version (#227), on the same invented books: the same text stays approved and other text (an AI reading of a page, or one OCR word) is open, the same in the report, "To-Do", the home, run, evaluation and review pages and `manual_checks.py`, before and after the report is written again; a choice that can't be proved is asked for again, before and after Finish, on the page and with `review_ocr.py`; and a correction is removed only by a page that shows that very correction
 - `test_ocr_corrections.py`: a reviewer's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
@@ -295,6 +306,39 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_app_start.py`: the home list at the app's start (one pass at a time, a page that waits for it, a run that changes meanwhile, a pass or a process that fails, a refused start). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
+### Run some test files, or several at a time
+
+`tools/repotests.sh` starts the test files you name, and never the whole suite by mistake. While you work on a change, run the files you touched and the ones that import them:
+
+- `bash tools/repotests.sh tests/test_places.py tests/test_costs.py`: these files, one after the other.
+- `bash tools/repotests.sh -n 4 --dist loadfile tests/test_ocr*.py`: four files at a time (pytest-xdist). The tests of one file stay together.
+- `bash tools/repotests.sh --full -n 4 --dist loadfile tests`: the whole suite.
+
+It first says how many tests in how many files will run. Without a test file it stops, because pytest would then run everything. More than 70 files need `--full`. Its exit code is pytest's own, or 64 when it refused to start.
+
+The other options go to pytest:
+
+- Write an option that takes a value with `=`, for example `--log-cli-level=INFO`. The script knows only the common ones, such as `-k` and `--tb`, and takes any other value for a test file.
+- `-m` and `--junitxml` can't be used with `-n`, which runs pytest twice: first the tests that can run side by side, then the ones marked `serial`. For a report, leave `-n` out.
+
+When you write a test, keep it independent of the ones that run at the same time:
+
+- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`).
+- **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
+- **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
+
+`tests/conftest.py` gives the workers one shared folder for page work and the auto-tagger's slots, and collects what each worker found. `test_conftest.py` and `test_repotests.py` test all this.
+
+### Run a PDF or a batch from saved answers, without any cost
+
+`tools/free_replay.sh` starts `run_api.sh` or `batch_api.sh` so that nothing can be paid for:
+
+- `bash tools/free_replay.sh REPLY=<a saved reply> RUN_DIR=<folder> run_api.sh book.pdf book again`: one PDF.
+- `bash tools/free_replay.sh FROM=<the label of a finished batch> JOBS=6 batch_api.sh <new label> <folder of PDFs>`: a batch.
+- `bash tools/free_replay.sh DECIDE=none run_api.sh book.pdf book empty`: no AI decisions at all.
+
+The settings (see [Options](options.md)) stand before the script's name. It stops with exit code 64, and runs nothing, when neither saved answers nor `DECIDE=none` is given, or for a setting it doesn't take. The OpenRouter key is always "none", whatever the environment or a `.env` file says, and requests to other computers are blocked. A step without a saved answer is therefore left out, and the report says so. No question is asked (`AUTO=1`). `test_free_replay.py` tests all this.
+
 ### apply.py's kept tag-tree index and its check mode
 
 For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of every tag) and `all_elems()` (every tag in order) keep their result and walk the tag tree again only after `TREE_V` has gone up, which `tree_set()` does before every write. So:
@@ -302,7 +346,7 @@ For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of eve
 - **Write `/K`, `/P`, `/Pg`, `/Type`, `/MCID` and `/Stm` only through `tree_set(n, key, value)`** (or `set_kids()`, which uses it), and read `/K` only through `kids()`. `test_apply_tree_writes.py` fails on any other write of those keys it can read in the code of `apply.py` and every `lib/*.py`. It can't read a write with a computed key (`n[key] = …`) or an `.update(` on an object built elsewhere: those are the check mode's job.
 - **The check mode, `APPLY_TREE_CHECK=1`:** wherever a kept result is about to be used, `apply.py` walks the tree again anyway and compares (by object number). On any difference, or a tag stored as a direct object, it prints one line starting with **`TREE INDEX STALE:`** (what differed, and which step used it), and stops with `TreeIndexStale` (a `BaseException`, so no `except Exception` in `apply.py` can swallow it).
   - It returns the kept result, so what runs is the production path. A run made in the check mode says so in its apply log (`"tree_check": true` in `<output>.log.json`; the key is absent otherwise, and never reaches record.json).
-- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF).
+- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session, in a pytest-xdist worker too) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF).
   - `review/core.py`'s `run_apply()` raises `TreeIndexStale` when it sees the marker, so a stop inside a trial run is never turned into "the trial run stopped". The review page's draft build reports one as a failed draft; the log is the backstop there.
   - Production runs never set it: there, a kept index is used as it is.
 - If you see the marker: a write reached one of the keys above without `tree_set()`. Route it through `tree_set()`.
@@ -406,6 +450,8 @@ FROM=v10-open AUTO=1 bash batch_api.sh after ../samples/tagged    # on your bran
 python3 tools/compare_runs.py before after
 ```
 
+`compare_runs.py` compares the reports. For the tags in the PDFs, use [compare_tags.py](files.md#toolscompare_tagspy) on the same two folders.
+
 ### When to update the baseline
 
 The baseline is never updated automatically. A person updates it on purpose:
@@ -429,7 +475,7 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 
 **After a failed CI run:** each failed regression job uploads its run folder as the `regression-runs-<book>-py<version>` artifact. To adopt it without rerunning, download the artifact and run `python3 tools/regression.py --update --books <book> --from-dir <downloaded folder> --reason "…"` (CI runs it on Python 3.14, the baseline's version).
 
-**After a prompt change:** the saved replies were written for one prompt version (`meta.json` → `prompt`). When `decide.py` uses a new prompt, the test stops and asks for a re-seed instead of showing a diff. To re-seed:
+**After a prompt change:** the saved replies were written for one prompt version (`meta.json` → `prompt`). When `decide.py` uses a new prompt, the test replays them under the prompt they were made with (`WORKORDER_PROMPT`) and prints a note. It still checks everything the code does with an answer, but nothing the new prompt changes in the AI's answers. It stops only when that prompt's file is gone from `prompts/`. A re-seed brings the baseline up to the new prompt:
 
 1. Run the baseline books with the new prompt. This is a paid request, about $2 for the twelve (the `workorder_v13.md` re-seed of 2026-12-02 cost $2.01); ask first. ko-hanja-scan is a single run with `OCR_LANG=kor`. ilokano and romanization-ocr are single runs (`bash run_api.sh ../samples/untagged/ilokano.pdf ilokano <label>`), the others a batch.
 2. Run `python3 tools/regression.py --update --seed ../runs/batches/<label> --reason "prompt vN"` for the tagged books, and `--update --books ilokano --seed ../runs/ilokano/<label>` for ilokano (a single run folder; its `_intake/` is copied too), and the same for romanization-ocr.
@@ -516,23 +562,25 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 |---|---|---|---|
 | New rule or check in `lib/` | Add tests | Maybe update the baseline | — |
 | Changes the output for a baseline book | — | Update the baseline (free) | — |
-| New prompt version | — | Re-seed (a small paid run) | — |
+| New prompt version | The tests that read the current prompt | Runs as before, under the baseline's own prompt; a re-seed (a small paid run) is needed to cover the new one | — |
 | Intake change, or a new OpenDataLoader version | — | Re-seed ilokano, romanization-ocr and ko-hanja-scan (small paid runs), since their frozen intake no longer matches | Update or add cases |
 | Refactor with no change in behaviour | Must pass unchanged | Must pass unchanged | Must pass unchanged |
 
 ## In CI
 
-- **`ci.yml`, on every push and PR:**
-  - compile check, shell syntax and `pip-audit` (`pip-audit` on Python 3.14 only)
-  - the unit tests, on Python 3.13 and 3.14 (one job each)
-  - a second job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
-- **`pdf-validation.yml`, when `pipeline/`, `prompts/` or `samples/` change:**
+`ci.yml`, `pdf-validation.yml` and `codeql.yml` run on every PR and on every push to main. A new push to a PR stops the run of the one before; a run on main is never stopped. For a branch without a PR, start them by hand under Actions.
+
+- **`ci.yml`:**
+  - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails names the failed tests and prints the command that runs it again; one that hangs is stopped after 45 minutes
+  - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version
+  - a job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
+- **`pdf-validation.yml`, only when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample
   - a `regression` job per book on Python 3.14 (12 jobs in parallel, with Java 17 and veraPDF 1.30.3) that runs `tools/regression.py --books <book>`, and uploads the run folders when it fails (`regression-runs-<book>-py<version>`)
   - a `reorder-case` job on Python 3.14 (no Java, no veraPDF) that runs `tools/reorder_case.py` on hawaii3, once with one move and once with `--moves 2` (about 3 minutes each), and uploads both folders when either fails (`reorder-case`)
 - **`docs.yml`, on every PR:** `docs-check` (a change to `pipeline/` or `prompts/` needs a change to `docs/`, unless the PR has the `no-docs-needed` label) and `link-check` (lychee over `README.md`, `docs/` and `notes/`, anchors included).
 - **`docs-dispatch.yml`, on a push to `docs/` on main:** asks the site repository to build and deploy the docs again.
-- **`codeql.yml`** (every push and PR, and weekly) and **`dependency-review.yml`** (every PR): GitHub's code scanning and its check of new dependencies.
+- **`codeql.yml`** (also weekly) and **`dependency-review.yml`** (every PR): GitHub's code scanning and its check of new dependencies.
 
 ## Writing the docs
 
@@ -553,6 +601,6 @@ When you write or change a page:
 - Add a term the pages use without explaining it to the [Glossary](glossary.md).
 - Give a new page a `parent:` in its front matter: one of `Get started`, `Review and ship`, `How it works` or `For developers` (#112). Its `nav_order` is a whole number within that group. Add it to the group page's list and to "Where to go next" in [Overview](index.md#where-to-go-next) too. A page without a parent shows at the top level of the sidebar, beside Troubleshooting and Glossary.
 - A page can also sit one level lower, under a page in a group, as the parts of [Reviewing the work order](review-step.md) do (#115). Its `parent:` is that page's title and its `grand_parent:` the group, and its `nav_order` is a whole number among its siblings. List it on its parent page only, not on the group page or in "Where to go next". The parent page has `has_children: true` and `has_toc: false`, and opens with its own list of its parts.
-- `test_docs_rules.py` checks the diagram, the parents, the group lists, the checklist numbers and the links between pages, so `python -m pytest tests -q` catches them before CI does.
+- `test_docs_rules.py` checks the diagram, the parents, the group lists, the checklist numbers and the links between pages, so `bash tools/repotests.sh tests/test_docs_rules.py` catches them before CI does.
 - Moving a section to another page breaks every `page.md#section` link to it, because the site cannot redirect an anchor. Update the links in the same pull request; the link check follows anchors. A link to the docs site from the code (such as the review page's "How to fix it by hand") is pinned by `test_links_to_the_docs_site_land_on_a_section`.
 - The pipeline diagram is a short text diagram in a code block: each step with a few words beside it, and lines of 46 characters or less so it fits a phone screen. The full explanations belong on the docs pages, not in the diagram. It is in both `README.md` and [Overview](index.md#how-it-works): change the two together so they stay identical.

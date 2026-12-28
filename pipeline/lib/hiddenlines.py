@@ -15,7 +15,8 @@ smaller don't count: a part's title is repeated in the running heads of its page
 are given back; more of them are a map or a diagram, whose labels only a person can judge, so the page is listed. A line that may still be
 a running head is listed too, never given back, unless a hidden page number stands beside it: then it is one. A single letter (a stray mark
 that OCR read as one) stays in intake.json only. A line that was passed over because of its height, but looks like no running head, is listed
-too (_no_heads).
+too (_no_heads). The number at the end of "APPENDIX 1" is no page number: such a label is given back when it is much larger than the running
+heads, wherever it stands, and listed when a running head stands nearer the edge (_labels).
 
 A line that directly follows a paragraph (one line below it, at the same left edge) goes into that paragraph's tag, at its place there; any
 other becomes a paragraph of its own after what stands above it, or, on a page where nothing else is read, between the pages around it. Each
@@ -33,6 +34,7 @@ HEADS = 5                   # lines hidden at one height (within bandlines.HEIGH
 ALONE = 2                   # hidden lines on a page that may be given back; more of them are listed
 WORDS = 3                   # the same words hidden on this many pages may be a running head
 LARGER = 1.5                # a line this many times as large as the same words on another page is no running head like them
+SHARE = .25                 # of the pages: numbers that rise with them on so many are page numbers, also in a book with no others to compare them with
 LETTERS = 3                 # letters a line needs to be told from a stray mark
 SECOND = 2.2                # times its height: a line this far below a running head is not the head's second line
 APART = 3                   # em: a wider space parts two columns, so a line hidden beside other text is found too
@@ -53,7 +55,8 @@ WHY = {'number': 'a number at one end may be a page number',
        'no entry': 'the page has no entry in the tag-tree index',
        'mixed': 'the hidden text cannot be told apart from other content',
        'place': 'its place in the reading order is not clear',
-       'check': 'the result did not pass its own check'}
+       'check': 'the result did not pass its own check',
+       'reused': 'found in an earlier intake used again, whose PDF stays as it is'}
 BACK, TO_CHECK = 'Hidden lines read aloud again', 'Hidden lines to check'
 CUT = 80                    # letters of a line quoted in a note
 GOES_ON = {'continued', 'cont', 'contd'}      # a line of nothing else stands at the edge of a table that runs over two pages
@@ -152,10 +155,12 @@ def find(path, own=None):
     lines that the PDF itself marks as decoration, which stay so."""
     every, pages = hidden(path); by, said = collections.defaultdict(list), _said(every)
     heads, near = _heads(every, said, pages); edge = collections.defaultdict(list)
+    usual, below = _beside_heads(every, heads, near, pages); labels = _labels(every, usual, below, pages)
     for i, x in enumerate(every):
-        x['near'] = i in near
-        if x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
-    for x in _no_heads(path, every, heads, near, said, pages): edge[x['page']].append(x)
+        x['near'], x['label'] = i in near, labels.get(i)
+        if x['label'] == '' or x['at'] >= bands.TOP and x['foot'] >= bands.BOTTOM and i not in heads: by[x['page']].append(x)
+        elif i in labels: edge[x['page']].append(x)
+    for x in _no_heads(path, every, heads, near, said, pages, usual, below, labels): edge[x['page']].append(x)
     out = {'lines': [], 'crowded': {}, 'held': {}, 'own': []}
     if own and (by or edge):
         with pdfplumber.open(own) as pl:
@@ -179,33 +184,71 @@ def find(path, own=None):
     return out
 
 
-def _no_heads(path, every, heads, near, said, pages):
-    """The lines passed over as running heads or feet that look like none. One in the margins, at no height of theirs and with no words of theirs, that
-    follows the text of the page directly (the last line of a table or a caption), has a running head more than a line nearer the edge, or is LARGER
-    than the running heads (the title of a chapter). And one taken for a running head although another stands so much nearer the edge of its page (the
-    title of a figure or a table, repeated on its pages)."""
-    on, out, ask = collections.defaultdict(list), [], collections.defaultdict(list); tall = lambda x: x['bottom'] - x['top']
+def _tall(x): return x['bottom'] - x['top']
+
+
+def _beside_heads(every, heads, near, pages):
+    """(The usual type size of the running heads, of those without a number if there are any, 0 when there are none; a test whether one stands more than a line nearer the edge of a line's page.)"""
+    on = collections.defaultdict(list)
     for i in heads | near: on[every[i]['page']].append(every[i])
-    below = lambda x, k: any(y[k] + SECOND * max(tall(x), tall(y)) < x[k] for y in on[x['page']])
-    sizes = sorted(every[i]['size'] for i in heads if every[i]['size']); usual = sizes[len(sizes) // 2] if sizes else 0
+    def below(x):
+        k = 'at' if x['at'] < x['foot'] else 'foot'
+        return any(y[k] + SECOND * max(_tall(x), _tall(y)) < x[k] for y in on[x['page']])
+    sizes = sorted(every[i]['size'] for i in heads if every[i]['size'] and not _page_number(every[i], pages)) or sorted(every[i]['size'] for i in heads if every[i]['size'])
+    return sizes[len(sizes) // 2] if sizes else 0, below       # the labels ("APPENDIX 1") must not set the size they are measured against
+
+
+def _labels(every, usual, below, pages):
+    """{the place in `every` of a line whose number is a label's ("APPENDIX 1", "TEST 2"), not a page's: '' to be given back, or 'edge' to be listed}.
+    It has words beside the number, and is LARGER than the running heads (given back) or has one more than a line nearer the edge (listed). It is a
+    running head after all, and not here, when its number rises with the pages: WORDS such lines or more stand as far from their page's place in the
+    PDF as the page numbers of the other hidden lines do. When those have none, it takes a SHARE of the pages; fewer such lines are listed. A larger one is no label either when the very same line is hidden on
+    WORDS pages, or a page number stands beside it."""
+    off = lambda x: {x['page'] - n['value'] for n in x['numbers'] if n['end'] and n['value'] <= max(999, 2 * pages)}
+    ask = {i for i, x in enumerate(every) if len(x['letters']) >= LETTERS and _page_number(x, pages) and (_larger(x, usual) or below(x))}
+    if not ask: return {}
+    of, mine, same = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(set); line = lambda x: ' '.join(x['text'].casefold().split())
     for i, x in enumerate(every):
-        if len(x['letters']) < LETTERS: continue
+        for o in off(x): (mine if i in ask else of)[o].add(x['page'])
+        same[line(x)].add(x['page'])
+    folios = {o for o, ps in of.items() if len(ps) >= HEADS}; out = {}
+    for i in sorted(ask):
+        x = every[i]; rises = [o for o in off(x) if len(mine[o]) >= WORDS and (not folios or o in folios)]
+        if any(folios or len(mine[o]) >= SHARE * pages for o in rises): continue
+        if rises: out[i] = 'edge'                                                           # one-page appendices, or a running head: a person looks
+        elif _larger(x, usual) and len(same[line(x)]) < WORDS and not _numbered_head(x, every, pages): out[i] = ''
+        elif below(x): out[i] = 'edge'
+    return out
+
+
+def _larger(x, usual): return bool(usual) and (x['size'] or 0) >= LARGER * usual
+
+
+def _no_heads(path, every, heads, near, said, pages, usual, below, labels):
+    """The lines passed over as running heads or feet that look like none, besides the numbered ones (_labels). One in the margins, at no height of theirs
+    and with no words of theirs, that follows the text of the page directly (the last line of a table or a caption), has a running head more than a line
+    nearer the edge, or is LARGER than the running heads (the title of a chapter). And one taken for a running head although another stands so much nearer
+    the edge of its page (the title of a figure or a table, repeated on its pages)."""
+    out, ask = [], collections.defaultdict(list)
+    for i, x in enumerate(every):
+        if len(x['letters']) < LETTERS or i in labels: continue
         k = 'at' if x['at'] < x['foot'] else 'foot'
         if i in heads:
-            if _like_head(x, said, pages) == 'words' and below(x, k): out.append(x)
+            if _like_head(x, said, pages) == 'words' and below(x): out.append(x)
         elif (x['at'] < bands.TOP or x['foot'] < bands.BOTTOM) and i not in near and not _like_head(x, said, pages):
-            if below(x, k) or usual and (x['size'] or 0) >= LARGER * usual: out.append(x)
+            if below(x) or _larger(x, usual): out.append(x)
             else: ask[x['page']].append((x, k))
     if ask:
         with pdfplumber.open(path) as pl:
             for n, xs in ask.items():
                 cs = _seen(pl.pages[n - 1])[0]; pl.pages[n - 1].close()
-                out += [x for x, k in xs if any(-1 < (c['top'] - x['bottom'] if k == 'at' else x['top'] - c['bottom']) < tall(x) for c in cs)]
+                out += [x for x, k in xs if any(-1 < (c['top'] - x['bottom'] if k == 'at' else x['top'] - c['bottom']) < _tall(x) for c in cs)]
     return out
 
 
 def _doubt(x, said, pages):
     if not x['upright']: return 'turned'
+    if x.get('label') is not None: return x['label']
     like = _like_head(x, said, pages)
     if like == 'number': return like
     if len(x['letters']) < LETTERS: return 'short'

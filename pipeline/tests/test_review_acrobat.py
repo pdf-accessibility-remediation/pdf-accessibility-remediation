@@ -10,6 +10,7 @@ import pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
+from ports import serving  # noqa: E402
 from lib import langboxes as LB  # noqa: E402
 from review import acrobat as AC, core, server  # noqa: E402
 
@@ -233,13 +234,11 @@ def call(port, path, body=None, headers=None):
 
 
 def start(R, monkeypatch, plat):
-    from test_review_sessions import free_port
     calls = Fake({'open': ''})
     monkeypatch.setattr(AC, 'RUN', calls); monkeypatch.setattr(AC, 'platform', lambda: plat)
     monkeypatch.setattr(AC, 'POPEN', lambda *a, **k: None)
-    port = free_port(); out = {}
-    t = threading.Thread(target=lambda: out.update(v=server.serve(str(R), '2026-11-24', port, open_browser=False)), daemon=True)
-    t.start()
+    out = {}
+    t = serving(lambda port: out.update(v=server.serve(str(R), '2026-11-24', port, open_browser=False))); port = t.port
     for _ in range(200):
         try:
             st, b, _ = call(port, '/boxes')
@@ -295,10 +294,8 @@ def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypat
     nothing is written meanwhile. Round 14 (review 13 M1): a page link doesn't wait: it boxes its own pages at once."""
     go = threading.Event(); real = LB.from_places
     monkeypatch.setattr(LB, 'from_places', lambda *a, **k: (k.get('pages') or go.wait(20), real(*a, **k))[1])   # the whole book waits
-    from test_review_sessions import free_port
     monkeypatch.setattr(AC, 'RUN', Fake({'open': ''})); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
-    port = free_port()
-    t = threading.Thread(target=lambda: server.serve(str(R), '2026-11-24', port, open_browser=False), daemon=True); t.start()
+    t = serving(lambda port: server.serve(str(R), '2026-11-24', port, open_browser=False)); port = t.port
     try:
         for _ in range(100):
             try:
@@ -345,11 +342,8 @@ def test_review_again_takes_the_boxes_from_the_current_result(R, tmp_path, monke
     ai = core.load(str(R / 'workorder.ai.json'))
     core.save(str(run_dir / 'record.json'), {'document': {'output': 'book_remediated.pdf'}, 'workorder': ai})
     sha = LB.sha256(result)
-    from test_review_sessions import free_port
     calls = Fake({'open': ''}); monkeypatch.setattr(AC, 'RUN', calls); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
-    port = free_port()
-    t = threading.Thread(target=lambda: server.serve(str(R), '2026-11-24', port, open_browser=False, run_dir=str(run_dir)), daemon=True)
-    t.start()
+    t = serving(lambda port: server.serve(str(R), '2026-11-24', port, open_browser=False, run_dir=str(run_dir))); port = t.port
     try:
         for _ in range(200):
             try:
@@ -445,7 +439,7 @@ def test_6f_a_refused_answer_is_named_on_its_row(tmp_path):
 
 def test_6l_gaps_link_their_cards():
     figs = {'16 0': {'page': 1}}
-    gaps = core._gaps_59({'alt': [{'obj': '16 0', 'alt': 'x' * 400}], 'document': {'title': 'T'}}, {'document': {'title': 'T'}}, {}, {}, figs)
+    gaps = core._gaps_59({'alt': [{'obj': '16 0', 'alt': 'image'}], 'document': {'title': 'T'}}, {'document': {'title': 'T'}}, {}, {}, figs)
     g = next(x for x in gaps if x['id'] == 'weak_alt')
     assert g['links'] and g['links'][0]['card'] == 'alt:16 0' and g['links'][0]['text'] in g['what']
 

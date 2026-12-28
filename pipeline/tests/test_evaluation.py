@@ -116,7 +116,7 @@ def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
     assert pac['name'] == 'PAC 2026' and re.fullmatch(r'Completed by Kim on \w+ \d+, \d{4}', pac['words'])   # no counts (Patrick, 2026-12-23)
     assert 'two &lt;b&gt; left' in pac['full'] and '<b> left' not in pac['full'] and '<table>' in pac['full']   # the note, escaped
     assert pac['for'] == 'for PAC 2026'                                              # review 13 L1: each button names its part
-    assert sr == {'key': 'screen_reader', 'name': 'Screen-Reader Test', 'for': 'for the Screen-Reader Test', 'words': 'Not completed for this version', 'full': None}
+    assert sr == {'key': 'screen_reader', 'name': 'Screen-Reader Test', 'for': 'for the Screen-Reader Test', 'words': 'Not completed for this version', 'full': None, 'done': False}
     assert r['ships'] == []
     shipped = [{'n': 1, 'shipped': '2026-11-02T09:00:00', 'by': 'Lee', 'pdf': {'sha256': 'a' * 64}},
                {'n': 2, 'shipped': '2026-11-03T09:00:00', 'by': 'Kim', 'pdf': {'sha256': 'b' * 64}, 'withdrawn': {'by': 'Ann', 'date': '2026-11-04T09:00:00', 'reason': 'wrong file'}}]
@@ -134,7 +134,7 @@ def test_the_app_box_sums_up_the_evaluation_section(tmp_path):
     assert '<div id="pdfrem-checks" data-run="r"></div>' in W.with_strip(old, 'r')
     js =_read(os.path.join(os.path.dirname(MP.__file__), 'panel.js'))
     assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as shipped" under the downloads
-    assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
+    assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">\' + evalLabel(m) + \'</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
     assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
 
 def status_now(tmp_path, m, page, ready_state='complete'):

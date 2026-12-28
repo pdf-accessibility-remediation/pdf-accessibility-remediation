@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 26, 2026, at 5:23 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 27, 2026, at 10:09 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 6.3s · reuse saved reply 1.4s · apply 6.5s · verify 4.5s · total 19.0s
+Time: intake 0.8s · audit 4.1s · reuse saved reply 0.2s · apply 6.1s · verify 3.7s · total 14.9s
 
 ## Overview
 
@@ -18,13 +18,13 @@ Time: intake 0.3s · audit 6.3s · reuse saved reply 1.4s · apply 6.5s · verif
 
 **Ready to ship?**
 - Work Order Approval: Not Approved (applied without a review)
-- ✓ OCR Text Approval: Not Applicable
+- OCR Text Approval: Not Completed (PDF 1 has no OCR text and still needs a decision)
 - ✓ Safety Checks: Passed
 - Language Tags: Not Done (the language step was not run)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 6 (4 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row)  
+**Needs a person:** 7 (4 deferred by the AI · 1 deferred by the pipeline · 2 CHECK rows)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
@@ -33,12 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 1 link whose only text is a web address (PDF 4) | PDF 4 | [§8](#8-links-whose-description-was-only-a-url-2) |
+| Scanned pages without OCR text need a decision | PDF 1 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Lines hidden by the automatic tagging that may be part of the text: 2 pages | PDF 8, PDF 9 | [§5](#5-pages-the-audit-marked-for-a-person) |
 | Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§12](#12-deferred-by-the-pipeline) |
 | The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§11](#11-deferred-by-the-ai) |
 | Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§11](#11-deferred-by-the-ai) |
-| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§11](#11-deferred-by-the-ai) |
-| … and 1 more | | §11 |
+| … and 2 more | | §11 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 1: PDF 4 |
+| No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -71,6 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Running heads: no other printed line hidden like one | **CHECK** | 2 pages |
 | Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -78,6 +79,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Text layer agrees with OCR of the page (checklist 1.2) | OK | usable: about 3 in 100 characters differ on a typical page (18 sample pages) |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | OK | no image-only page held text |
+| OCR text reviewed by a person | **CHECK** | PDF 1 has no OCR text and still needs a decision (on the review page's OCR Text section) |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 49 pages (OCR'd pages: text added) |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 3 pages with annotations lack /Tabs /S (log: 3 set by this run) |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
@@ -127,6 +129,7 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 | PDF 46 | — | not scored: OCR did not read the diacritics (28 marked letters in the text layer, 0 in OCR; 6% with them, 2% without) |
 | PDF 49 | 4.6% | usable (reading order differs) |
 
+- Scanned pages without OCR text, not decided yet: PDF 1. A person compares each with its image on the review page's OCR Text section.
 - **Word breaks rely on gaps**: 92% of text pages (44 of 48) mark most word breaks only by a gap between letters, with no space character (checklist 3.4). A note: readers infer such gaps differently; narrow ones are checked separately
 - **Narrow word gaps**: 0.1 narrow word breaks per text page on average (6 in all): gaps narrower than 19% of the type size with no space character (checklist 3.4), where readers such as Acrobat may run words together (e.g. "concernedwithChinese" on bringing PDF 86). Below 10 per page: a note
 - **Text layer: diacritics**: on these sample pages OCR read the letters but not the diacritics (tone marks, accents) that the born-digital text layer has, so the page was not scored (the OCR missed them, not the text layer) (PDF 23, PDF 46)
@@ -177,7 +180,16 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 43: "9.1.3. Adjectival complex sentences. An adjectival complex sentence is one whose predicate is an…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 45: "10.2.2. Suppletive questions. A suppletive question is a sen-tence whose subject is an interrogative…" (numbered section paragraphs, not a list)
 
-### 5. Possible Page Numbers Still Read as Text (2)
+### 5. Pages the Audit Marked for a Person
+
+This is a record of what the automated checks found. Nothing was changed because of it.
+
+**Lines hidden by the automatic tagging that may be part of the text:** the auto-tagger marked them as decoration before the AI saw the book, and no decision of the AI hid them. They don't look like running heads or page numbers, so they may be part of the text. Compare each with its page. A line that belongs to the text requires a tag.
+
+- "CHAPTER 1": PDF 8
+- "CHAPTER 2": PDF 9
+
+### 6. Possible Page Numbers Still Read as Text (2)
 
 These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Pipeline".
 
@@ -185,13 +197,13 @@ These lines hold only a number and stand where page numbers usually stand, at th
   - PDF 6: "v"
   - PDF 7: "vi"
 
-### 6. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
+### 7. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
 
 The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside it, such as an author's name or a second line. Compare those items with the page. This list is not counted. A page left as it was that should have contents tags is counted once: under "Deferred by the Pipeline", or in the AI's own item when it names the page.
 
 - PDF 6: 12 entries built, each with a page number that could be read
 
-### 7. One-item Lists Turned Into Paragraphs by Rule (15)
+### 8. One-item Lists Turned Into Paragraphs by Rule (15)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
 
@@ -211,18 +223,14 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 48: label "11.2.": "11.2. Coordination. A coordination construction consists of"
 - PDF 49: label "11.3.": "11.3. Comparison. A structure of comparison consists of an"
 
-### 8. Links Whose Description Was Only a URL (2)
+### 9. Links Whose Description Was Only a URL (2)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
 | Page | URL | Description now |
 |---|---|---|
-| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
+| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) |
 | PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
-
-### 9. Structure Left for a Person
-
-- PDF 4: a link's description is only its URL (https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
 ### 10. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -265,6 +273,7 @@ Reviewer note from the AI: The book title is the only H1; the contents, preface,
 | figure: alt text | 4 |
 | links: /Contents set | 17 |
 | links: joined existing Link | 17 |
+| links: named by the licence printed beside them | 1 |
 | links: URL-only description replaced by the sentence around it | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
 | contents: entries built from the printed lines | 12 |

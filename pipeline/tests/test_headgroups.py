@@ -3,16 +3,17 @@ only a person's choice makes them headings. Made-up books throughout.
 
     python -m pytest tests/test_headgroups.py -q
 """
-import copy, json, os, re, shutil, subprocess, threading, time
+import copy, json, os, re, shutil, subprocess, time
 
 import pikepdf
 import pytest
 
 from lib import auditrows, headgroups as G, headlist, workorder_check
+from ports import serving
 from review import core, sessions as S
 from test_band_whole_lines import report
 from test_hyphens import run
-from test_review_draft import call, free_port
+from test_review_draft import call
 from test_ruleheads import levels
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -371,7 +372,7 @@ def test_the_page_gets_the_groups_and_finds_others(audited, tmp_path, monkeypatc
     src, ad, _ = audited; R = tmp_path / 'run'; R.mkdir(); shutil.copytree(ad, R / '_audit'); os.remove(R / '_audit' / G.FILE); shutil.copy(src, R / 'b.pdf')
     ai = {'schema': 'workorder/0.2', 'source': {'sha256': S.sha_file(src)}}; (R / 'workorder.ai.json').write_text(json.dumps(ai)); (R / 'workorder.json').write_text(json.dumps(ai))
     core.prepare(str(R), str(R / 'b.pdf'))
-    port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-24', port, open_browser=False), daemon=True); th.start(); got = {}
+    th = serving(lambda port: server.serve(str(R), '2026-12-24', port, open_browser=False)); port = th.port; got = {}
     for _ in range(600):
         try:
             got = json.loads(call(port, '/heading-groups')[1])
@@ -407,7 +408,7 @@ def test_the_words_on_the_page():
     assert '<h3 id="hgFindTitle" tabindex="-1">Find Similar Headings</h3>' in part and 'Start from One Line' not in page
     for w in ('Lines That Look Like Headings', 'Find lines that look like this one', 'Select all lines', 'Clear selection', 'Select at least one line in the list.',
               'Unusual lines appear first and are unselected by default. No changes are made until you confirm your selection.'): assert w in page, w
-    assert 'candidate' not in part.lower() and 'joined' not in part.lower() and 'needName()' in part
+    assert 'candidate' not in part.lower() and 'joined' not in part.lower().replace('.joined', '') and 'needName()' in part
     assert '<details' not in part and part.index('hgList(t) +') < part.index('hgActs(t) +'), 'every line of a group stands open above its button'
     status = page[page.index('function hgStatus'):][:1400]; assert 'Choice from a previous session: ' in status and '.by' not in status and 'fmtDay' not in status, 'no name on the page'
     assert 'id="hgLive" class="sr-only" aria-live="polite"' in page and 'role="status"' not in part

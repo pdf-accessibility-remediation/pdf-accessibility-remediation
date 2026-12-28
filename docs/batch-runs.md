@@ -96,6 +96,8 @@ Only Claude models count against the limit and the credit check (see [Choosing t
 
 A PDF with no figure yet reads "Expected Cost: Not Available Yet" on its row. The total then says how many PDFs it covers: "$0.31 for 1 of 2 PDFs (Not Available Yet for 1 PDF)".
 
+When figure costs are based on the earlier model's results, the total ends with "Figure costs use earlier model results. The actual cost may be higher than the estimate."
+
 There is no range on the batch's total: the rule tried for one held on about 95% of the earlier PDFs and 80% of the later ones. Each PDF's row keeps its own range.
 
 ### 2. Run
@@ -131,7 +133,7 @@ A failed PDF's status says why: `reply cut off at 48,000 tokens`, `OpenRouter 42
 
 `summary.md` is written however the batch is started: no folder, one folder, several folders or a list. It is also written when a batch stops early or is interrupted; PDFs that did not run show as "not finished", and the terminal says where it stopped.
 
-The summary's AI cost includes calls whose reply was cut off, because they are paid for, each counted once. Credit left is OpenRouter's balance. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
+The summary's AI cost includes calls whose reply was cut off, because they are paid for, each counted once. Credit left is OpenRouter's balance. When the key can only read its own limit, the line says "up to" and why, as the account may hold less. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
 
 ## Finishing a batch that failed partway
 
@@ -216,7 +218,7 @@ These are set by the app's batches (#45). With none of them set, `batch_api.sh` 
 
 - **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
 - **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>` ("1" or "-", then two page lists or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6, #227). A row with fewer columns is read as before. The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
-- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v17.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
+- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v19.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
 - **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 

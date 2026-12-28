@@ -131,6 +131,8 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 /* the evaluation strip, after "Ready to Ship?" (#38) */
 #pdfrem-checks { max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
 /* the strip's heading: the panel's own section-heading size (.pp h2, as "Run Actions"; .pp h3 when it falls back into the panel) */
+.pp-step-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; } #main .steps .pp-step-row p.do { margin: 0; }
+#main .steps .pp-step-b { min-height: 32px; margin: 0; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 8px; background: none; color: var(--ink); font-size: 14px; text-align: left; } #main .steps .pp-step-b:hover { background: var(--btn-hover); }   /* a "To-Do" step's own button (panel.js stepButton) */
 .pp-warn-t { border-left: 4px solid var(--reject); padding-left: 8px; }
 /* the Manual Checks page */
 .pp a.pp-btn { box-sizing: border-box; }   /* a full-width button on a narrow screen stays inside its box */

@@ -47,8 +47,8 @@ def test_the_shipped_files_match_the_readme_and_load_quickly():
         sec = readme[readme.index('## ' + name):]
         assert sha in sec[:sec.find('\n## ', 4) if '\n## ' in sec[4:] else len(sec)], name
     assert os.path.exists(os.path.join(HERE, 'data', 'latin-whitaker.LICENCE'))
-    latinlist._W.clear(); t = time.time(); latinlist.in_latin('dicta')
-    assert time.time() - t < 1.0
+    latinlist._W.clear(); t = time.thread_time(); latinlist.in_latin('dicta')
+    assert time.thread_time() - t < 1.0                                                  # its own work, whatever else the computer does
     ps = [l.strip() for l in open(latinlist.PHRASES, encoding='utf-8') if l.strip() and not l.startswith('#')]
     assert len(ps) == 83 and len(set(ps)) == 83 and 'raison d' not in ps and 'prima facie' in ps and 'materia medica' in ps
 

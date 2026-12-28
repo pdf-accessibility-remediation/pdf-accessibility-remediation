@@ -294,3 +294,205 @@ def test_an_approval_on_a_scan_is_listed_and_never_carried(tmp_path):
     assert wo == {} and [(x['key'], x['page'], x['label']) for x in c['not_carried']] == [
         ('tables_from_scans', 3, 'a table approved on a scanned page'), ('text_pages', 5, 'a scanned page treated as text')]
     assert all('earlier version of this PDF only' in x['why'] for x in c['not_carried'])
+
+# ------------------------------------------------------------------ the language approval of an edited result (blind QA #13)
+WORDS = [('H1', 'A Short History'), ('P', 'aloha kakou'), ('P', 'The second paragraph follows it.'), ('P', 'mahalo')]
+
+def tagged(path, langs, blocks=WORDS, renumber=False):
+    """page_pdf with /Lang on the paragraphs of langs ({text: language})."""
+    import pikepdf
+    page_pdf(str(path) + '.0', blocks=blocks, renumber=renumber)
+    with pikepdf.open(str(path) + '.0') as pdf:
+        for (_role, text), el in zip(blocks, pdf.Root.StructTreeRoot.K.K):
+            if text in langs: el.Lang = pikepdf.String(langs[text])
+        pdf.save(path)
+    return str(path)
+
+HAW = {'aloha kakou': 'haw', 'mahalo': 'haw'}
+
+def language_case(tmp_path, langs=HAW, blocks=WORDS, he=None, lr=None, review=None):
+    """An earlier version whose two tags Kim reviewed, and the finished review of its edited copy: (run folder, its PDF)."""
+    import json
+    P, R = tmp_path / 'rv1', tmp_path / 'rv1-edit'; (R / '_handedit').mkdir(parents=True); P.mkdir()
+    base = tagged(P / 'out.pdf', HAW); out = tagged(R / 'out.pdf', langs, blocks, renumber=True); sha = carryover._sha(base)
+    form = lambda w: {'form': w, 'tag': 'haw', 'cls': ['italic'], 'n': 1, 'pages': [1]}
+    parts = {'version': 2, 'forms': [form(w) for w in HAW], 'parts': []}
+    json.dump({'document': {'output': 'out.pdf', 'output_sha256': sha}, 'workorder': {'language_parts': parts}, 'language_status': {'candidates': 2},
+               'language_review': {'forms': [{'form': w, 'status': 'approved'} for w in HAW], 'not_reviewed': 0, 'reviewer': 'Kim', 'date': '2026-12-20', **(lr or {})}},
+              open(P / 'record.json', 'w'))
+    json.dump({'base': 'output', 'base_sha256': sha, 'parent': {'run': str(P)}, 'pages_matched': [1, 1], 'text_pages': [],
+               'page_map': {'before': 1, 'after': 1, 'added': [], 'removed': [], 'place': []}, **(he or {})}, open(R / '_handedit' / 'hand_edit.json', 'w'))
+    json.dump({'reviewer': 'Lee', 'date': '2026-12-26', **(review or {})}, open(R / 'review.json', 'w'))
+    for n in ('workorder.json', 'workorder.ai.json'): json.dump({'alt': []}, open(R / n, 'w'))
+    return str(R), out
+
+def written(R):
+    import json, os
+    return {n: json.load(open(os.path.join(R, n))) for n in ('review.json', 'workorder.json', 'workorder.ai.json')}
+
+def test_the_language_approval_of_the_earlier_version_is_kept_when_no_language_tag_changed(tmp_path):
+    from lib import glance
+    R, out = language_case(tmp_path)
+    assert 'taken over from rv1 (Kim)' in carryover.language_takeover(R, out)
+    now = written(R); lr = now['review.json']['language']
+    assert lr['reviewer'] == 'Kim' and lr['date'] == '2026-12-20' and lr['taken_over_from']['run'] == 'rv1' and now['review.json']['reviewer'] == 'Lee'
+    assert now['workorder.json']['language_parts']['forms'] == [] and 'language_parts' not in now['workorder.ai.json']      # a later review starts without it
+    ok, text = glance.language_line({'workorder': now['workorder.json'], 'language_status': {'candidates': 2}, 'language_review': lr})
+    assert ok and 'Kim' in text
+    assert 'taken over from rv1 (Kim)' in carryover.language_takeover(R, out) and written(R) == now       # a second time is proved again, to the same end
+
+def test_the_earlier_version_is_read_once_and_the_answer_stays_the_same(tmp_path, monkeypatch):
+    """Fable R1 (#227): both PDFs were read in full at every apply; the earlier one never changes, so what was read of it is kept by its hash."""
+    import json, os, pikepdf
+    R, out = language_case(tmp_path); real, read = carryover.language_tags, []
+    monkeypatch.setattr(carryover, 'language_tags', lambda p: read.append(os.path.basename(os.path.dirname(p))) or real(p))
+    said = carryover.language_takeover(R, out); assert read == ['rv1', 'rv1-edit'] and 'taken over from' in said
+    kept = os.path.join(R, '_handedit', carryover.BASE_MARKS); first = open(kept).read(); assert not any(w in first for w in ('aloha', 'mahalo', 'Kim'))      # hashes only
+    assert carryover.language_takeover(R, out) == said and read[2:] == ['rv1-edit'] and open(kept).read() == first
+    struct(out, lambda pdf, doc: doc.K[1].__setattr__('Lang', pikepdf.String('tl')))                       # the new version is read anew each time
+    assert 'not taken over' in carryover.language_takeover(R, out) and read[3:] == ['rv1-edit']
+
+@pytest.mark.parametrize('spoil', [lambda d: d.update(pdf_sha256='0' * 64), lambda d: d.update(reader='0' * 64), lambda d: d.update(pages={}), lambda d: d.pop('language'), None])
+def test_a_kept_reading_of_another_file_or_reader_is_made_again(tmp_path, monkeypatch, spoil):
+    import json, os
+    R, out = language_case(tmp_path); assert 'taken over from' in carryover.language_takeover(R, out)
+    p = os.path.join(R, '_handedit', carryover.BASE_MARKS); good = open(p).read(); d = json.loads(good); spoil and spoil(d)
+    with open(p, 'w') as f: f.write(json.dumps(d) if spoil else good[:40])
+    real, read = carryover.language_tags, []; monkeypatch.setattr(carryover, 'language_tags', lambda x: read.append(x) or real(x))
+    assert 'taken over from' in carryover.language_takeover(R, out) and len(read) == 2 and open(p).read() == good
+
+def struct(out, change):
+    """The PDF with its tag tree changed in place: change(pdf, the tag above every paragraph)."""
+    import pikepdf
+    with pikepdf.open(out, allow_overwriting_input=True) as pdf: change(pdf, pdf.Root.StructTreeRoot.K); pdf.save(out)
+
+def section_in_french(pdf, doc):
+    import pikepdf
+    kids = list(doc.K)
+    sect = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=doc, Lang=pikepdf.String('fr'), K=pikepdf.Array(kids[2:3])))
+    kids[2].P = sect; doc.K = pikepdf.Array(kids[:2] + [sect] + kids[3:])
+
+def put(n, key, value):
+    import pikepdf
+    return lambda pdf, doc: doc.K[n].__setitem__(key, pikepdf.String(value))
+
+@pytest.mark.parametrize('change', [
+    lambda pdf, doc: doc.__setitem__('/Lang', __import__('pikepdf').String('fr')),                       # on the tag above every paragraph
+    section_in_french,                                                                                     # on a new section around an English paragraph
+    lambda pdf, doc: pdf.Root.__setitem__('/Lang', __import__('pikepdf').String('fr')),                  # the document's own
+    put(1, '/ActualText', 'bonjour tout le monde'), put(2, '/ActualText', 'bonjour'),                      # spoken in place of a tagged, and of an untagged, text
+    put(1, '/Alt', 'bonjour'), put(1, '/E', 'bonjour'), put(3, '/Lang', 'not a tag'), put(3, '/Lang', '')])
+def test_a_language_above_the_text_or_a_spoken_text_ends_the_carried_approval(tmp_path, change):
+    R, out = language_case(tmp_path); assert 'taken over from' in carryover.language_takeover(R, out)
+    struct(out, change); said = carryover.language_takeover(R, out); now = written(R)                      # proved again on the changed PDF: no longer
+    assert 'not taken over' in said and 'not the same' in said, said
+    assert 'language' not in now['review.json'] and not any('language_parts' in now[n] for n in ('workorder.json', 'workorder.ai.json'))
+    struct(out, lambda pdf, doc: None); assert 'not taken over' in carryover.language_takeover(R, out)
+
+def test_a_section_that_says_the_language_its_text_already_has_changes_nothing(tmp_path):
+    import pikepdf
+    R, out = language_case(tmp_path); struct(out, lambda pdf, doc: doc.__setitem__('/Lang', pikepdf.String('en')))
+    assert 'taken over from' in carryover.language_takeover(R, out)
+
+def marked(path, inner):
+    """One paragraph whose content holds a mark of its own (inner: its property list), or none."""
+    import pikepdf
+    page_pdf(str(path), blocks=[('P', 'aloha kakou')])
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        s = pdf.pages[0].Contents.read_bytes(); a, b = s.index(b'BT'), s.index(b'ET') + 2
+        if inner: pdf.pages[0].Contents = pdf.make_stream(s[:a] + b'/Span ' + inner + b' BDC ' + s[a:b] + b' EMC' + s[b:])
+        pdf.save(path)
+    return str(path)
+
+@pytest.mark.parametrize('inner', [b'<</Lang (fr)>>', b'<</ActualText (bonjour)>>', b'<</E (bonjour)>>', b'<</Alt (bonjour)>>'])
+def test_a_mark_inside_a_paragraph_counts_too(tmp_path, inner):
+    pm = {'before': 1, 'after': 1, 'removed': []}; a, b = marked(tmp_path / 'a.pdf', None), marked(tmp_path / 'b.pdf', inner)
+    assert carryover.same_language_tags(a, a, pm) and carryover.same_language_tags(b, b, pm) and not carryover.same_language_tags(a, b, pm)
+
+def test_a_word_joined_over_its_hyphen_is_no_change_and_another_word_is(tmp_path):
+    """apply.py writes such spoken texts itself, and may write more of them when it works on the edited copy."""
+    import pikepdf
+    pm = {'before': 1, 'after': 1, 'removed': []}; words = [('P', 'aloha ka-kou')]; a = page_pdf(tmp_path / 'a.pdf', blocks=words)
+    for n, (inner, same) in enumerate([(b'<</ActualText (aloha kakou)>>', True), (b'<</ActualText (aloha kokou)>>', False), (b'<</ActualText ()>>', False)]):
+        b = str(tmp_path / f'{n}.pdf'); page_pdf(b, blocks=words)
+        with pikepdf.open(b, allow_overwriting_input=True) as pdf:
+            s = pdf.pages[0].Contents.read_bytes(); i, j = s.index(b'BT'), s.index(b'ET') + 2
+            pdf.pages[0].Contents = pdf.make_stream(s[:i] + b'/Span ' + inner + b' BDC ' + s[i:j] + b' EMC' + s[j:]); pdf.save(b)
+        assert carryover.same_language_tags(str(a), b, pm) is same, inner
+        t = str(tmp_path / f't{n}.pdf')
+        with pikepdf.open(a) as pdf: pdf.Root.StructTreeRoot.K.K[0].ActualText = pikepdf.String(inner[15:-3].decode()); pdf.save(t)
+        assert carryover.same_language_tags(str(a), t, pm) is same, inner
+
+def test_a_spoken_text_on_a_space_or_on_a_picture_counts(tmp_path):
+    import pikepdf
+    pm = {'before': 1, 'after': 1, 'removed': []}; a = str(page_pdf(tmp_path / 'a.pdf', blocks=[('P', 'aloha kakou')]))
+    soft = b' /Span <</ActualText <FEFF00AD>>> BDC BT /F1 11 Tf 72 40 Td (-) Tj ET EMC'; hyphen = b' BT /F1 11 Tf 72 40 Td (-) Tj ET'      # the hyphen of a broken word, said by nobody
+    two = []
+    for n, tail in enumerate((soft, hyphen)):
+        two.append(str(tmp_path / f'h{n}.pdf'))
+        with pikepdf.open(a) as pdf: pdf.pages[0].Contents = pdf.make_stream(pdf.pages[0].Contents.read_bytes() + tail); pdf.save(two[n])
+    assert carryover.same_language_tags(*two, pm)
+    for n, tail in enumerate((b' /Span <</ActualText (bonjour)>> BDC BT /F1 11 Tf 72 40 Td ( ) Tj ET EMC', b' /Span <</ActualText (bonjour)>> BDC 9 9 9 9 re f EMC')):
+        b = str(tmp_path / f'{n}.pdf')
+        with pikepdf.open(a) as pdf: pdf.pages[0].Contents = pdf.make_stream(pdf.pages[0].Contents.read_bytes() + tail); pdf.save(b)
+        assert not carryover.same_language_tags(a, b, pm)
+
+def test_a_comparison_that_fails_takes_the_old_approval_back(tmp_path, monkeypatch):
+    R, out = language_case(tmp_path); assert 'taken over from' in carryover.language_takeover(R, out)
+    monkeypatch.setattr(carryover, 'language_tags', lambda p: 1 / 0); said = carryover.language_takeover(R, out)
+    assert 'could not be compared' in said and 'language' not in written(R)['review.json']
+
+@pytest.mark.parametrize('change, kept', [(None, True), (put(1, '/Lang', 'mi'), False)])
+def test_review_again_proves_the_carried_language_approval_on_the_new_pdf(tmp_path, monkeypatch, change, kept):
+    """The real steps: an edited copy applied and reported, "Review again", and the page's own apply of that review (review_workorder.apply_now)."""
+    import json, os, shutil, types, scanbook, review_workorder
+    from review import sessions as S
+    from lib import glance
+    _, edited = language_case(tmp_path / 'case'); P = tmp_path / 'case' / 'rv1'
+    monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.setattr(scanbook, 'layer', lambda path, pages: shutil.copy(edited, path))
+    b = scanbook.Book(tmp_path / 'child', [1], {}, lang='eng'); shutil.copytree(tmp_path / 'case' / 'rv1-edit' / '_handedit', os.path.join(b.R, '_handedit'))
+    b.finish(b.R); wo = os.path.join(b.R, 'workorder.json')
+    b.run('apply.py', b.pdf, wo, b.pdf_out); b.run('verify.py', b.pdf, b.pdf_out)
+    assert 'taken over from rv1 (Kim)' in carryover.language_takeover(b.R, b.pdf_out)
+    b.run('report.py', b.R, os.path.join(b.R, '_audit'), f'--pdf={b.out}', f'--input={b.pdf}')
+    line = lambda: glance.language_line(b.rec); assert line()[0] and 'Kim' in line()[1]
+    if change:                                                 # the review changed a language: the new PDF differs
+        real = S._run
+        def run(args, say, what, **k):
+            t = real(args, say, what, **k)
+            if args[0] == 'apply.py': struct(args[3], change)
+            return t
+        monkeypatch.setattr(S, '_run', run)
+    for _ in range(2):                                         # as often as it is reviewed again
+        s = S.open_session(b.R, b.rec, None, None, False, say=scanbook.quiet); b.finish(b.desk); s = S.finish_session(b.R, s, b.rec)
+        review_workorder.apply_now(b.R, s, types.SimpleNamespace(pdf=None))
+        assert b.rec['review']['session'] == s['id'] and line()[0] is kept, line()
+        assert ('Kim' in line()[1]) if kept else line()[1].startswith('Not Done'), line()
+
+@pytest.mark.parametrize('kw, why', [
+    ({'langs': {**HAW, 'mahalo': 'mi'}}, 'not the same'),                                               # another language
+    ({'langs': {'mahalo': 'haw'}}, 'not the same'),                                                     # a tag gone
+    ({'langs': {**HAW, 'The second paragraph follows it.': 'fr'}}, 'not the same'),                     # a tag more
+    ({'blocks': WORDS[:3] + [('P', 'mahalo nui')], 'langs': {'aloha kakou': 'haw', 'mahalo nui': 'haw'}}, 'not the same'),
+    ({'he': {'text_pages': [{'page': 1, 'heard_same': False}]}}, 'changed text'),
+    ({'he': {'page_map': {'before': 1, 'after': 2, 'added': [2], 'removed': []}}}, 'changed text'),
+    ({'he': {'confirmed_different': True}}, 'not edited from the earlier result'),
+    ({'he': {'pages_matched': None}}, 'not edited from the earlier result'),                             # brought back before the check
+    ({'he': {'base': 'original'}}, 'not edited from the earlier result'),
+    ({'he': {'base_sha256': '0' * 64}}, 'no longer the file'),
+    ({'lr': {'not_reviewed': 1}}, 'were not reviewed'),
+    ({'review': {'language': {'forms': []}}}, 'decisions of its own'),
+    ({'review': {'reviewer': ''}}, 'not a reviewed copy')])
+def test_the_language_approval_is_not_kept_when_anything_it_rests_on_differs(tmp_path, kw, why):
+    R, out = language_case(tmp_path, **kw); before = written(R)
+    said = carryover.language_takeover(R, out)
+    assert 'not taken over' in said and why in said, said
+    assert written(R) == before
+
+def test_language_tags_follow_their_pages_when_a_page_was_removed(tmp_path, monkeypatch):
+    fr, haw = ([('fr', None, None, 'x')], {}), ([('haw', None, None, 'aloha')], {}); en = ([('', None, None, 'a')], {})
+    tags = {'b': ('en', {1: fr, 2: en, 3: haw}), 'c': ('en', {1: en, 2: haw})}
+    monkeypatch.setattr(carryover, 'language_tags', lambda p: tags[p])
+    assert carryover.same_language_tags('b', 'c', {'before': 3, 'after': 2, 'removed': [1]})
+    assert not carryover.same_language_tags('b', 'c', {'before': 3, 'after': 2, 'removed': [2]})
+    assert not carryover.same_language_tags('b', 'c', {'before': 2, 'after': 2, 'removed': []})            # a map that doesn't know the page

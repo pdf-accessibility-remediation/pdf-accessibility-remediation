@@ -13,7 +13,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # 
 sys.path.insert(0, HERE)
 from webapp import config, jobs, logs, runs, server as W, home as HM  # noqa: E402
 from review import sessions as S, server as RS  # noqa: E402
-from test_webapp import setup, settings, fake, wait, get, free_port, sha, app, unver  # noqa: E402,F401  (fixtures)
+from ports import free_port, printed, printed_port, serving  # noqa: E402
+from test_webapp import setup, settings, fake, wait, get, sha, app, unver  # noqa: E402,F401  (fixtures)
 from test_review_sessions import run_folder, ALL, digest, ai_order  # noqa: E402,F401
 import app as APP  # noqa: E402
 
@@ -69,8 +70,8 @@ def test_the_review_page_gets_return_to(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg), 'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
-    port = free_port(); back = 'http://127.0.0.1:8760/run/book/r1/?after=finish'
-    t = threading.Thread(target=lambda: RS.serve(p['dir'], '2026-10-29', port, open_browser=False, return_to=back), daemon=True); t.start()
+    back = 'http://127.0.0.1:8760/run/book/r1/?after=finish'
+    t = serving(lambda port: RS.serve(p['dir'], '2026-10-29', port, open_browser=False, return_to=back)); port = t.port
     assert wait(lambda: get(port, '/')[0] == 200, 10)
     page = get(port, '/')[1].decode()
     assert '"return_to": "http://127.0.0.1:8760/run/book/r1/?after=finish"' in page and 'id="back"' in page and 'location.assign(RETURN_TO)' in page
@@ -306,6 +307,12 @@ def test_the_first_review_and_the_first_apply_are_the_terminal_commands(setup):
     assert v['title'] == 'Review the AI\'s decisions → closed without "Finish review" (4:20 PM)'
     (W / 'review.json').write_text(json.dumps({'reviewer': 'Kim', 'date': '2026-11-01'}))
     assert runs.job_view(s, jobs.load(s['jobs'], j['id']))['result'] == 'review finished (Kim, 4:20 PM), applied next'
+    (W / 'review.json').rename(W / 'kept.json')                                      # blind QA #9: the report took it into Session 1
+    jobs.update(s['jobs'], j['id'], then_job='20261101-162001-2-apply'); go = lambda: runs.job_view(s, jobs.load(s['jobs'], j['id']))['result']
+    assert go() == 'review finished (reviewer not recorded, 4:20 PM); its apply started'
+    (W / 'reviews' / 'sessions').mkdir(parents=True); (W / 'reviews' / 'sessions' / '001.json').write_text(json.dumps({'id': '001', 'status': 'applied', 'reviewer': 'Kim'}))
+    assert go() == 'review finished (Kim, 4:20 PM); its apply started'
+    (W / 'reviews' / 'sessions' / '001.json').unlink(); (W / 'kept.json').rename(W / 'review.json'); jobs.update(s['jobs'], j['id'], then_job=None)
     with pytest.raises(ValueError, match='The review is finished'): runs.start_first_review(s, 'book/rv', str(W), 8123)
     a = runs.start_first_apply(s, 'book/rv', str(W))
     assert a['kind'] == 'apply' and a['argv'] == ['bash', 'run_api.sh', str(src), 'book', 'rv']
@@ -394,8 +401,7 @@ def test_the_review_page_refuses_framing(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg), 'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
-    port = free_port()
-    threading.Thread(target=lambda: RS.serve(p['dir'], '2026-10-29', port, open_browser=False), daemon=True).start()
+    port = serving(lambda port: RS.serve(p['dir'], '2026-10-29', port, open_browser=False)).port
     assert wait(lambda: get(port, '/')[0] == 200, 10)
     for path in ('/', '/nope'):
         hd = get(port, path)[2]
@@ -463,13 +469,13 @@ def test_core_save_never_leaves_a_cut_short_file(tmp_path):
 
 CTRL_C_AT_FINISH = r'''
 import sys, os, time, json, threading, signal
-sys.path.insert(0, sys.argv[1]); R, port = sys.argv[2], int(sys.argv[3])
+sys.path.insert(0, sys.argv[1]); R = sys.argv[2]
 from review import core, server
 real = core.finish
 def slow(*a, **k):
     print('finish started', flush=True); time.sleep(1.5); return real(*a, **k)
 core.finish = slow
-v = server.serve(R, '2026-10-29', port, open_browser=False)
+v = server.serve(R, '2026-10-29', 0, open_browser=False)
 print('RESULT', 'recorded' if v else 'none', flush=True)
 '''
 
@@ -480,15 +486,15 @@ def test_ctrl_c_during_finish_waits_for_the_record(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg), 'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
-    port = free_port(); script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
-    pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir'], str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
+    pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir']], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
-        assert wait(lambda: get(port, '/')[0] == 200, 20)
+        port = printed_port(pr); assert wait(lambda: get(port, '/')[0] == 200, 20)
         body = json.dumps({'reviewer': 'Kim', 'decisions': ALL, 'additions': [], 'gaps_ack': {'figures_without_alt': 'later', 'h1': 'later'}})
         th = threading.Thread(target=lambda: get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=body), daemon=True); th.start()
-        time.sleep(0.6); pr.send_signal(signal.SIGINT)                               # Ctrl+C while core.finish is running
+        printed(pr, lambda line: 'finish started' in line, 'a started Finish'); pr.send_signal(signal.SIGINT)      # Ctrl+C while core.finish is running
         out = pr.communicate(timeout=30)[0]
-        assert 'finish started' in out and 'review is recorded' in out and 'RESULT recorded' in out, out
+        assert 'review is recorded' in out and 'RESULT recorded' in out, out
     finally:
         if pr.poll() is None: pr.kill()
     assert json.load(open(os.path.join(p['dir'], 'review.json')))['reviewer'] == 'Kim'          # whole, not cut short
@@ -500,10 +506,10 @@ def test_ctrl_c_before_finish_still_stops(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg), 'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
-    port = free_port(); script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
-    pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir'], str(port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    script = tmp_path / 'c.py'; script.write_text(CTRL_C_AT_FINISH)
+    pr = subprocess.Popen([sys.executable, str(script), HERE, p['dir']], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
-        assert wait(lambda: get(port, '/')[0] == 200, 20)
+        port = printed_port(pr); assert wait(lambda: get(port, '/')[0] == 200, 20)
         st, b, _ = get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=json.dumps({'reviewer': 'Kim', 'decisions': {}, 'additions': []}))
         b = json.loads(b)
         assert st == 200 and b['finished'] is False and b['needs'] == 'unreviewed'      # not finished, before core.finish: Ctrl+C must not wait
@@ -840,8 +846,7 @@ def test_finish_not_yet_is_200_with_needs(tmp_path):
     S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                         'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg), 'session': {'key': 'abc:002', 'id': '002', 'reopened': True}})
     S.save(os.path.join(p['dir'], 'workorder.ai.json'), ai)
-    port = free_port()
-    th = threading.Thread(target=lambda: RS.serve(p['dir'], '2026-10-30', port, open_browser=False), daemon=True); th.start()
+    th = serving(lambda port: RS.serve(p['dir'], '2026-10-30', port, open_browser=False)); port = th.port
     assert wait(lambda: get(port, '/')[0] == 200, 10)
     def fin(body):
         st, b, _ = get(port, '/finish', method='POST', headers={'Content-Type': 'application/json'}, body=json.dumps(body)); return st, json.loads(b)
@@ -899,8 +904,8 @@ def test_csp_finds_a_script_closed_with_a_space_and_never_hangs():
     assert W.csp(f'<p>x</p><script>{body}</script >tail') == f"frame-ancestors 'none'; script-src 'self' 'sha256-{h}'"   # "</script >"
     assert W.csp(f'<SCRIPT>{body}</SCRIPT>') == f"frame-ancestors 'none'; script-src 'self' 'sha256-{h}'"
     assert W.csp('<script type="application/json">{}</script><script src="/app/panel.js"></script>') == "frame-ancestors 'none'; script-src 'self'"
-    t = time.time(); W.csp('<script ' * 50000); W.csp('<body ' * 50000); W.with_panel('<body ' * 50000, 'r')
-    assert time.time() - t < 2                                                               # linear: no polynomial regex left
+    t = time.thread_time(); W.csp('<script ' * 50000); W.csp('<body ' * 50000); W.with_panel('<body ' * 50000, 'r')
+    assert time.thread_time() - t < 2                                                        # linear: no polynomial regex left (its own work, whatever else the computer does)
 
 def test_after_body_finds_the_tag_without_a_regex():
     assert W.after_body('<html><BODY class="x">t', '[B]') == '<html><BODY class="x">[B]t'

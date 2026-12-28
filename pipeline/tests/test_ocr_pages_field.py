@@ -10,7 +10,7 @@ from test_ocr_staff_words import PAGE, func, js, line  # noqa: E402
 from lib import ocrpages as OP  # noqa: E402
 
 WORDS = PAGE[PAGE.index('const verdictWho = '):PAGE.index('const verdictName = ')]
-HEAD = 'const esc = s => String(s), VERDICT_LABEL = {approved: "Approved", "not approved": "Not Approved", "sent to a language reader": "Sent to a Language Reader"}, fmtDay = v => "DAY " + v;\n'
+HEAD = 'const esc = s => String(s), VERDICT_LABEL = {approved: "Approved", "not approved": "Not Approved", "sent to a language reader": "Sent to a Language Reader"}, fmtDay = v => "DAY " + v; let DATA = {};\n'
 
 TYPED = ['', '  ', '1-5, 9', '3', '1–2', '１-２', 'abc', '8-6', 'i-v', '2,2,1', '1 - 3']
 def test_the_field_is_read_as_the_server_reads_it(tmp_path):
@@ -20,6 +20,10 @@ def test_the_field_is_read_as_the_server_reads_it(tmp_path):
 def test_the_printed_number_is_added_where_it_differs(tmp_path):
     got = js(HEAD + 'let OCR = {labels: {6: "iv", 7: "v", 8: "vi", 12: "2"}};\n' + WORDS, ['pageSpanPrinted([6, 7, 8])', 'pageSpanPrinted([6])', 'pageSpanPrinted([1, 2, 12])', '(OCR = {labels: {1: "i", 2: "ii", 3: "1", 4: "2"}}, pageSpanPrinted([1, 2, 3, 4]))', '(OCR = {}, pageSpanPrinted([1, 2, 4]))'], tmp_path)
     assert got == ['6-8 (printed iv-vi)', '6 (printed iv)', '1-2, 12 (printed 2)', '1-4 (printed i-ii, 1-2)', '1-2, 4']   # a book that starts to count anew: never "printed i-2"
+
+def test_the_number_the_page_prints_stands_before_the_pdfs_own_label(tmp_path):
+    got = js(HEAD + 'let OCR = {labels: {6: "6a", 7: "7a"}}; DATA = {label_says: {6: "iv", 9: "vii"}};\n' + WORDS, ['pageSpanPrinted([6])', 'pageSpanPrinted([7])', 'pageSpanPrinted([9])', '(DATA = {}, pageSpanPrinted([6]))'], tmp_path)
+    assert got == ['6 (printed iv)', '7 (printed 7a)', '9 (printed vii)', '6 (printed 6a)']
 
 DOM = '''let OCR = {requires: [1, 2, 3, 4], stands: [4], labels: {2: "ii"}}, V = "approved"; const at = {}, DRAFTS = () => [], draftPick = {}, draftKey = d => d.page, readsLabel = () => "";
 for (const k of ["ocrPagesSaid", "ocrPagesIn", "ocrEvery", "ocrEveryRow", "ocrReadsRow", "ocrEveryWords", "ocrReadsName"]) at[k] = {dataset: {}, value: "", checked: false, hidden: true, textContent: "", innerHTML: ""};

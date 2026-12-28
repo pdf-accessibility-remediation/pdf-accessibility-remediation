@@ -29,7 +29,7 @@ def test_a_run_goes_to_the_trash_and_is_logged(setup):
     s = S(setup); R = finished_run(setup)
     NM.set_run_name(s, 'bk/r1', 'Spring pass')
     p = TR.plan_run(s, 'bk/r1')
-    assert p['name'] == 'Spring pass' and p['words'] == [TR.CONFIRM_RUN] and not p['refused']
+    assert p['name'] == 'Spring pass' and p['words'] == ['The remediated PDF goes with it.'] and not p['refused']
     r = TR.move_run(s, 'bk/r1')
     assert not R.exists() and (setup / 'Trash' / 'bk - r1' / 'bk_remediated.pdf').read_bytes() == b'%PDF-1.7 result'
     log = json.load(open(os.path.join(s['jobs'], 'trash-log.json')))
@@ -38,9 +38,25 @@ def test_a_run_goes_to_the_trash_and_is_logged(setup):
     R2 = finished_run(setup); TR.move_run(s, 'bk/r1')
     assert not R2.exists() and (setup / 'Trash' / 'bk - r1 2').is_dir()         # a name taken in the Trash: "… 2"
 
+def test_the_question_names_only_what_the_run_has(setup):
+    """Blind QA #25: a run that never started was said to have a remediated PDF, a report and a review."""
+    s = S(setup); words = lambda run: TR.plan_run(s, run)['words']
+    E = setup / 'runs' / 'bk' / 'new'; (E / '_intake').mkdir(parents=True); (E / '_intake' / 'intake.json').write_text('{}')
+    assert words('bk/new') == [TR.CONFIRM_NONE]
+    R = finished_run(setup); (R / 'review.html').write_text('x')
+    assert words('bk/r1') == ['The remediated PDF and its report go with it.']
+    (R / 'review.json').write_text('{}')
+    assert words('bk/r1') == ['The remediated PDF, its report and its review go with it.']
+    W = finished_run(setup, name='bk', label='w'); (W / 'record.json').unlink(); (W / 'bk_remediated.pdf').unlink(); (W / 'review_decisions.json').write_text('{}')
+    (W / 'workorder.ai.json').write_text('{}')
+    assert words('bk/w') == ['The review goes with it.']
+    assert TR.batch_words([str(R), str(R)], False) == "Each one's remediated PDF, report and review go with it."
+    assert TR.batch_words([str(R), str(E)], True) == "Each one's remediated PDF, report and review go with it, if it has them. The batch's dashboard goes too."
+    assert TR.batch_words([str(E), str(E)], False) == 'They have no remediated PDF, report or review yet.' and TR.batch_words([str(E)], False) == TR.CONFIRM_NONE
+
 def test_a_shipped_run_is_warned_about(setup):
     s = S(setup); finished_run(setup, shipped=True)
-    assert TR.plan_run(s, 'bk/r1')['words'] == [TR.CONFIRM_RUN, TR.CONFIRM_SHIPPED]
+    assert TR.plan_run(s, 'bk/r1')['words'] == ['The remediated PDF goes with it.', TR.CONFIRM_SHIPPED]
 
 @pytest.mark.parametrize('state', ['queued', 'running', 'needs-spend', 'finish-gap'])
 def test_a_refused_move_moves_nothing(setup, state):
@@ -125,7 +141,7 @@ def test_the_routes(app):
     from test_webapp_panel import post
     t = app['t']; c = json.loads((t / 'app.json').read_text()); c['trash_dir'] = str(t / 'Trash'); (t / 'app.json').write_text(json.dumps(c))
     st, b = post(app['port'], '/api/trash/plan', {'what': 'run', 'run': 'old/r0'})
-    assert st == 200 and b['what'] == 'run' and b['words'] == [TR.CONFIRM_RUN]
+    assert st == 200 and b['what'] == 'run' and b['words'] == [TR.CONFIRM_NONE]
     for bad in ('../x', '.app/jobs', 'old/../.app', 'old'):                       # never the app's own folders, never outside
         assert post(app['port'], '/api/trash/plan', {'what': 'run', 'run': bad})[0] == 409, bad
         assert post(app['port'], '/api/trash/move', {'what': 'run', 'run': bad})[0] == 409, bad

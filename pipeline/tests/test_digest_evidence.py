@@ -99,6 +99,20 @@ def test_continuations_are_only_likely():
     again = st.find(table(90, caption='Table 3 (continued)'), W, H)
     assert st.book([(10, '2', p1, H), (11, '3', again, H)])[1]['continues'] == {'page': 10, 'why': 'the same table number'}
 
+def test_a_continued_line_of_its_own_above_the_column_names_is_the_reason():
+    """08a, section 4: the auto-tagger hid "(continued)" and the column names as a page header, so the list gave only the columns as the reason."""
+    p1 = st.find(prose(30, 25) + table(380, caption='Table 3. Houses'), W, H)
+    chars = lambda text, y, x=60, **kw: [{'text': c, 'x0': x + 5 * i, 'x1': x + 5 * i + 5, 'top': y, 'bottom': y + 10, **kw} for i, c in enumerate(text)]
+    body = [c for w in table(70, head=False) for c in chars(w[4], w[1], w[0])]
+    def why(*above): p2 = st.says_continued(st.find(table(70, head=False), W, H), [c for x in above for c in x] + body); return st.book([(10, '2', p1, H), (11, '3', p2, H)])[1]['continues']['why']
+    names = chars('Place Wells Depth', 57, tag='Artifact'); plain = 'the same columns, no title of its own'
+    for said in ('(continued)', '( continued)', 'Ccontinued)', "(cont'd)", '(Continued)'): assert why(chars(said, 44, tag='Artifact'), names) == 'the page says continued', said
+    assert why(chars('(continued)', 57)) == 'the page says continued'
+    assert why() == plain and why(names) == plain and why(chars('The work was continued', 44), names) == plain and why(chars('Discontinued', 44), names) == plain
+    assert why(chars('(continued)', 5), chars('One line', 18), chars('Another line', 31), names) == plain                                    # it belongs to something else
+    p2 = st.says_continued(st.find(table(70), W, H), chars('(continued)', 44) + body)                                                        # the line alone adds no entry: only the words change
+    assert 'continues' not in st.book([(20, '12', p2, H)])[0] and st.says_continued([], []) == []
+
 # ---- running heads on a scan
 def book_tops(tops):
     """tops: {page: (words of the top line, height, y)}"""

@@ -20,7 +20,7 @@ Results of 2026-11-22: docs/cjk-ocr.md.
 import sys, os, json, re, io, csv, random, glob, subprocess, collections, hashlib, base64, time, urllib.request, urllib.error
 from io import BytesIO
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import cjkocr as C, pdfium_fix  # noqa: E402,F401
+from lib import cjkocr as C, costs, pdfium_fix  # noqa: E402,F401
 import pypdfium2  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps  # noqa: E402
 
@@ -271,7 +271,7 @@ def call(out, model, content, max_tokens, run=1):
     with urllib.request.urlopen(req, timeout=600) as resp: d = json.load(resp)
     u = d.get('usage') or {}; ch = (d.get('choices') or [{}])[0]
     r = {'text': (ch.get('message') or {}).get('content') or '', 'finish': ch.get('finish_reason'), 'in': u.get('prompt_tokens'),
-         'out': u.get('completion_tokens'), 'cost': u.get('cost'), 'seconds': round(time.time() - t0, 1)}
+         'out': u.get('completion_tokens'), 'cost': costs.reply_cost(u), 'seconds': round(time.time() - t0, 1)}
     if r['text']: os.makedirs(os.path.dirname(cp), exist_ok=True); json.dump(r, open(cp, 'w'))
     return r
 

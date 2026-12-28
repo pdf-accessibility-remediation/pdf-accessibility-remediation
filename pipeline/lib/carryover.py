@@ -3,6 +3,7 @@
     from lib import carryover
     base, child, why = carryover.pick_files(parent_run, child_run, child_digest)  # the two files the decisions are matched between
     part, carry = carryover.carry(parent_wo, base, child)                         # the work order's carried part + what was left out
+    part, carry = carryover.title_part(hand_edit, parent_record, digest, run)     # an edited RESULT: the approved title, still in the file
 
 `handedit.py import … --base original` starts from the ORIGINAL, whose object numbers an editor renumbers, so the earlier work
 order's `"12 0"` names mean nothing in the edited file. Each object-keyed decision is moved to the element of the edited file
@@ -21,11 +22,17 @@ text page a person approved (#227) is listed, never carried: the approval holds 
 `carry` returns the part of a work order that goes through lib/workorder_check.check() like any other, and a dict
 {'items': {item id: {'how', 'page_before', 'page'}}, 'keys': [...], 'unsure_keys': [...], 'pages': pagemap.summary,
 'not_carried': [{'key', 'obj', 'page', 'label', 'why'}]}.
-Nothing is sent anywhere and no file is written.
+Nothing is sent anywhere, and only language_takeover() writes files.
+
+The language approval of an edited RESULT (blind QA #13): `python3 -m lib.carryover RUN OUT`, called by run_api.sh between verify and report once
+the edited copy's review is finished. Such a run makes no language request, so its languages would always read "Not Done". When the
+earlier version's language tags were all reviewed and every one of them is in the new PDF, on the same text and with the same language, and none
+was added, that review counts for the new PDF too, under its reviewer's name and date. Any difference, changed text or an added page:
+nothing is taken over.
 """
-import os, json, re, copy, unicodedata
+import os, json, re, copy, collections, contextlib, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, headgroups, tagdiff, pagemap, keeplines, morenumbers
+from lib import handedit, headgroups, tagdiff, pagemap, keeplines, latetext, morenumbers
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
@@ -291,6 +298,9 @@ def carry(parent_wo, base, child, pm=None):
     for it in parent_wo.get('figures_stay') or []:     # the trial run on the edited PDF finds the moves anew
         it = it if isinstance(it, dict) else {}
         skip('figures_stay', None, 'a person chose it for the earlier version of this PDF only: untick the figure again under "Figures and Tables Moved" if it is listed there', page=it.get('page'), label='a figure or table left where it is read', by=it.get('by'))
+    for it in parent_wo.get(latetext.KEY) or []:       # the result has the text in its new place, and the trial run on the edited PDF looks for late text anew
+        it = it if isinstance(it, dict) else {}
+        skip(latetext.KEY, None, 'a person chose its place in the earlier version of this PDF: check where the edited PDF reads it, and choose again if "Text Read Late" lists it', page=it.get('page'), label='text moved to where it is printed', by=it.get('by'))
     out = []                                         # #227 (287): what a person chose for a line that a hiding rule named goes with its page
     for it in parent_wo.get(keeplines.KEY) or []:
         n, how, why = (None, None, keeplines.faulty(it)) if keeplines.faulty(it) else pagemap.shift(pm, it['page'])
@@ -304,6 +314,62 @@ def carry(parent_wo, base, child, pm=None):
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 
+def _titles(path):
+    """The document titles a PDF gives a reader (its Info entry and its XMP), those that are set."""
+    import pikepdf
+    with pikepdf.open(path) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as m: x = m.get('dc:title')
+        return [str(t) for t in (pdf.docinfo.get('/Title'), x) if t is not None and str(t).strip()]
+
+def title_part(he, parent_rec, digest, run):
+    """(work order part, carry) for a PDF edited from the RESULT: the document's title, when the edited PDF still has the one a person approved in the
+    earlier run. It comes back as a review card holding that title, so the page doesn't ask for it to be typed again. carry['title'] says whose
+    approval it was: {'title', 'reviewer', 'date', 'session', 'source': {'run', 'output_sha256'}}. ({}, None), so the page asks as for any title, when
+    one of these can't be shown: the digest is of the edited file in `run`; that file was edited from the result the earlier run still has;
+    the earlier review is applied, and its last choice for the title is a person's; the title went into that result, and is the only one in
+    both files."""
+    try: got = _title_carried(he, parent_rec, digest, run)
+    except Exception: got = None                       # a file that can't be read proves nothing
+    if not got: return {}, None
+    return {'document': {'title': got['title']}}, {'items': {'document.title': {'how': 'text', 'page_before': None, 'page': None}}, 'title': got,
+                                                   'keys': [], 'unsure_keys': [], 'not_carried': []}
+
+def _title_carried(he, rec, digest, run):
+    clean = lambda t: unicodedata.normalize('NFC', str(t or '')).strip()
+    if not isinstance(he, dict) or not isinstance(rec, dict) or he.get('base') != 'output' or he.get('confirmed_different') or not he.get('pages_matched'): return None
+    # the files: the digest's is the edited copy (as brought back, or with its old alt text removed, or as the intake made it of one of these)
+    H, ed, inp = os.path.join(run, '_handedit'), he.get('edited') or {}, he.get('input') or {}
+    own = [(os.path.join(H, os.path.basename(str(x.get('file') or ''))), x.get('sha256')) for x in (ed, inp) if x.get('sha256')]
+    if not own or any(not os.path.isfile(p) or _sha(p) != h for p, h in own): return None
+    now = (digest.get('source') or {}).get('sha256'); shas = {h for _, h in own}
+    if now not in shas:
+        it = _load(os.path.join(run, '_intake', 'intake.json')) or {}; made = os.path.join(run, '_intake', 'intake.pdf')
+        if (it.get('original') or {}).get('sha256') not in shas or not os.path.isfile(made) or not now or _sha(made) != now: return None
+    # the earlier result: one file, the same in the link, in the record and on the disk
+    par, doc = he.get('parent') or {}, rec.get('document') or {}; sha = he.get('base_sha256')
+    base = os.path.join(par.get('run') or '', doc.get('output') or '')
+    if not sha or not doc.get('output') or not (sha == par.get('output_sha256') == doc.get('output_sha256')) or not os.path.isfile(base) or _sha(base) != sha: return None
+    # the choice: the applied review's, by a person whose session is on record
+    rv = rec.get('review') or {}; ss = {x.get('id'): x for x in rv.get('sessions') or [] if isinstance(x, dict)}
+    rows = [d for d in rv.get('decisions') or [] if isinstance(d, dict) and d.get('id') in ('document.title', 'add:document:title')]
+    if rv.get('pending') or (ss.get(rv.get('session')) or {}).get('status') != 'applied': return None
+    if len(rows) != 1 or rows[0].get('status') not in ('approved', 'changed', 'added') or rows[0].get('inferred'): return None
+    who = ss.get(rows[0].get('set_in') or rv['session']) or {}
+    if who.get('status') not in ('applied', 'finished') or not str(who.get('reviewer') or '').strip(): return None
+    # the title: applied, dropped by no check, and the only one in both files
+    was = (rec.get('workorder') or {}).get('document'); title = was.get('title') if isinstance(was, dict) else None
+    if not isinstance(title, str) or not clean(title): return None
+    if any(str(d.get('where') or '').startswith('document') and 'title' in json.dumps([d.get('where'), d.get('item')], default=str)
+           for d in rec.get('validation_dropped') or [] if isinstance(d, dict)): return None
+    dd = digest.get('document') or {}; has = [t for t in (dd.get('title'), dd.get('xmp_title')) if clean(t)]
+    for ts in (has, _titles(base)):
+        if not ts or any(clean(t) != clean(title) for t in ts): return None
+    first = rows[0].get('approved_before')            # the earlier run is an edited copy too, and only kept the approval of the one before it: that person's
+    if isinstance(first, dict) and str(first.get('reviewer') or '').strip():
+        return {'title': title, 'reviewer': first['reviewer'], 'date': first.get('date'), 'session': first.get('session'), 'source': {'run': first.get('run'), 'output_sha256': sha}}
+    return {'title': title, 'reviewer': who['reviewer'], 'date': who.get('date'), 'session': who['id'],
+            'source': {'run': os.path.basename(os.path.normpath(par['run'])), 'output_sha256': sha}}
+
 def apply_dropped(carry_info, dropped):
     """Move what lib/workorder_check.check() dropped from the carried part (its `dropped` list) into `not_carried`, in words."""
     for d in dropped:
@@ -313,3 +379,225 @@ def apply_dropped(carry_info, dropped):
         carry_info['not_carried'].append({'key': key, 'obj': obj, 'page': None, 'label': WORDS.get(key) or 'a carried decision',
                                           'why': f'the checks refused it on the edited PDF ({d.get("why")})'})
     return carry_info
+
+# ------------------------------------------------------------------ the language approval of an edited result (blind QA #13)
+@contextlib.contextmanager
+def reading(path):
+    """For lib/pagework.py: a page number's characters that aren't white space (or have a spoken text), as (text, form, MCID, that spoken text of its
+    marked content)."""
+    import pdfplumber
+    with pdfplumber.open(path) as pl:
+        def one(n):
+            p = pl.pages[n - 1]
+            out = [(t, c.get('mcs'), c.get('mcid'), c.get('spoken')) for c in p.chars if (t := _key(c.get('text'))) or c.get('spoken')]
+            p.close(); return out
+        yield one
+
+def _tag_runs(pdf, eff):
+    """What the tag tree says of each run and page: ({(page, form or None, MCID): (language, (tag number, spoken text) or None)}, {page: Counter of
+    the other texts tags carry for a reader}, {tag number: (page, language, spoken text)}). A tag without a /Lang has its nearest ancestor's; the
+    outermost /ActualText is the one that is read."""
+    import pikepdf
+    runs, said, spoke = {}, collections.defaultdict(collections.Counter), {}
+    st = pdf.Root.get('/StructTreeRoot')
+    if st is None: return runs, said, spoke
+    pidx = {p.obj.objgen: i for i, p in enumerate(pdf.pages, 1)}
+    rm = {str(k): str(v) for k, v in (st.get('/RoleMap') or {}).items()}
+    def role(s):
+        seen = set()
+        while s in rm and s not in seen: seen.add(s); s = rm[s]
+        return s
+    stack, seen, n = [(k, None, '', None) for k in reversed(handedit._kids(st))], set(), 0
+    while stack:
+        e, pg, lang, spoken = stack.pop()
+        if not isinstance(e, pikepdf.Dictionary): continue
+        if e.is_indirect:
+            if e.objgen in seen: continue
+            seen.add(e.objgen)
+        n += 1; pg = pidx.get(e.Pg.objgen) if '/Pg' in e else pg
+        if '/Lang' in e: lang = eff(e.Lang)
+        for k in ('/E', '/Phoneme'):
+            if k in e: said[pg][(k, lang, str(e[k]))] += 1
+        if '/ActualText' in e and spoken is None: spoken = (n, str(e.ActualText)); spoke[n] = (pg, lang, spoken[1])
+        # alt text in the document's language is no part of the language review; on a tag that isn't a picture it is read in place of the text
+        if '/Alt' in e and (lang or role(str(e.get('/S', ''))) not in ('/Figure', '/Formula')): said[pg][('/Alt', lang, str(e.Alt))] += 1
+        for kid in reversed(handedit._kids(e)):
+            if isinstance(kid, int): runs.setdefault((pg, None, kid), (lang, spoken)); continue
+            if not isinstance(kid, pikepdf.Dictionary): continue
+            t, at = str(kid.get('/Type')), pidx.get(kid.Pg.objgen) if '/Pg' in kid else pg
+            if t == '/MCR': runs.setdefault((at, kid.Stm.objgen[0] if '/Stm' in kid else None, int(kid.MCID)), (lang, spoken))
+            elif t == '/OBJR':
+                if lang: said[at][('object', lang, '')] += 1
+            else: stack.append((kid, pg, lang, spoken))
+    return runs, said, spoke
+
+def _mark_runs(page, eff):
+    """What one page's own marked content says, forms it draws included: ({(form or None, MCID): language}, Counter of what a mark gives
+    the text inside it, a spoken text only when there is none: reading() has the others). A stream that can't be read raises: nothing is then taken over."""
+    import pikepdf
+    from lib import tagfix, strays
+    langs, said, seen = {}, collections.Counter(), set()
+    todo = [(page, None, strays._res(page))]
+    while todo:
+        obj, key, res = todo.pop(); open_ = []
+        for x in pikepdf.parse_content_stream(obj, 'BDC BMC EMC Tj TJ \' "'):
+            op = str(x.operator); a = x.operands
+            if op in ('BDC', 'BMC'):
+                pr = tagfix.bdc_props(a, res) if op == 'BDC' else None; own = []
+                if pr is not None:
+                    if '/Lang' in pr:
+                        if '/MCID' in pr: langs.setdefault((key, int(pr.MCID)), eff(pr.Lang))
+                        else: own.append(('/Lang', eff(pr.Lang)))
+                    own += [(k, str(pr[k])) for k in ('/ActualText', '/E', '/Alt') if k in pr]
+                open_.append((own, []))
+            elif op == 'EMC':
+                if open_:
+                    own, text = open_.pop(); t = b''.join(text)
+                    for k, v in own:
+                        if k != '/ActualText' or not t: said[(k, v, t)] += 1
+                    if open_: open_[-1][1].append(t)
+            elif open_:
+                last = a[len(a) - 1] if len(a) else None
+                for v in (last if isinstance(last, pikepdf.Array) else [last]):
+                    if isinstance(v, pikepdf.String): open_[-1][1].append(bytes(v))
+        for f in ((res or {}).get('/XObject') or {}).values():
+            if not isinstance(f, pikepdf.Stream) or str(f.get('/Subtype')) != '/Form' or (f.is_indirect and f.objgen in seen): continue
+            if f.is_indirect: seen.add(f.objgen)
+            todo.append((f, f.objgen[0] if f.is_indirect else plumb_fix.DIRECT, f.get('/Resources', res)))
+    return langs, said
+
+HYPHENS = re.compile('[-\u00ad\u2010\u2011]')
+def _as_printed(spoken, text):
+    """A spoken text that says what is printed, but for a hyphen or a space (apply.py joins words so at line ends): its language is the printed word's."""
+    return HYPHENS.sub('', _key(spoken)) == HYPHENS.sub('', text)
+
+def language_tags(path):
+    """(the document's language, {page: (its text in the order it is drawn, as pieces (language, a tag's spoken text, a mark's spoken text, text),
+    Counter of the other texts tags and marks give a reader)}). A piece's language is what a reader takes for it: its own mark's, else that of the
+    nearest tag above it with one, '' for the document's own. So a /Lang on a section is seen on every paragraph in it, and a spoken text on the
+    words it replaces."""
+    import pikepdf
+    from lib import langtag, pagework, carryover as me            # me: the helper processes import the reader by its module's name
+    norm = lambda v: langtag.norm(v) or str(v).strip() or '?'     # a value that is no language tag stays as written; an empty one says "unknown"
+    with pikepdf.open(path) as pdf:
+        doc = norm(pdf.Root.Lang) if '/Lang' in pdf.Root else ''
+        eff = lambda v: '' if norm(v) == doc else norm(v)
+        runs, said, spoke = _tag_runs(pdf, eff)
+        marks = {n: _mark_runs(p, eff) for n, p in enumerate(pdf.pages, 1)}
+    drawn, under, pages = {}, collections.defaultdict(list), range(1, len(marks) + 1)      # under: the text a spoken text stands for
+    for n, chars in zip(pages, pagework.each(me.reading, (path,), pages)):
+        drawn[n] = out = []
+        for t, form, m, mark in chars:
+            lang, tag = ('', None) if m is None else runs.get((n, form, m)) or runs.get((n, None, m)) or ('', None)
+            if m is not None: lang = marks[n][0].get((form, m), lang)
+            tag, mark = tag and tag[0], mark and (n, *mark)
+            for k in (tag, mark):
+                if k: under[k].append(t)
+            if not t and not tag and not mark: continue
+            if out and out[-1][:3] == [lang, tag, mark]: out[-1][3].append(t)
+            else: out.append([lang, tag, mark, [t]])
+    text = {k: ''.join(ts) for k, ts in under.items()}
+    plain = {k for k, t in text.items() if _as_printed(k[2] if isinstance(k, tuple) else spoke[k][2], t)}
+    for k, (pg, lang, v) in spoke.items():
+        if k not in plain: said[pg][('/ActualText', lang, v)] += 1
+    out = {}
+    for n in pages:
+        got = []
+        for lang, tag, mark, ts in drawn[n]:                # only what is read is compared: a paragraph tagged in two pieces reads as one
+            x = (lang, None if tag is None or tag in plain else spoke[tag][2], None if mark is None or mark in plain else mark[2])
+            if x[1:] == (None, None) and not any(ts): continue
+            if got and x[1:] == (None, None) and got[-1][:3] == x: got[-1][3].extend(ts)
+            else: got.append((*x, list(ts)))
+        out[n] = ([(*x[:3], ''.join(x[3])) for x in got], said.get(n, collections.Counter()) + marks[n][1])
+    if said.get(None): out[0] = ([], said[None])            # tags that name no page
+    return doc, out
+
+def _reader():
+    """Names the code that reads a PDF's language tags: a reading kept by another version of it is not used."""
+    import hashlib, pdfplumber, pikepdf
+    from lib import langtag, pagework, strays, tagfix
+    h = hashlib.sha256(f'{pdfplumber.__version__} {pikepdf.__version__} {unicodedata.unidata_version}'.encode())
+    for p in (__file__, *(m.__file__ for m in (handedit, langtag, pagework, plumb_fix, strays, tagfix)), os.path.join(os.path.dirname(langtag.__file__), 'langtag_registry.json')): h.update(_sha(p).encode())
+    return h.hexdigest()
+
+def language_marks(path, kept=None):
+    """language_tags() with each page as one hash of what it holds: two pages with the same one are read alike. kept: (a JSON file, the PDF's
+    sha256): the marks are taken from that file when they are of that PDF and this code made them, and written there when not."""
+    import hashlib
+    name = kept and {'schema': 'language_marks/1', 'pdf_sha256': kept[1], 'reader': _reader()}
+    d = _load(kept[0]) if kept else None
+    if isinstance(d, dict) and all(d.get(k) == v for k, v in name.items()) and isinstance(d.get('pages'), dict) and d['pages'] and isinstance(d.get('language'), str):
+        return d['language'], {int(p): v for p, v in d['pages'].items()}
+    doc, pages = language_tags(path)
+    out = {p: hashlib.sha256(repr((said, sorted((repr(k), n) for k, n in more.items()))).encode('utf-8', 'surrogatepass')).hexdigest() for p, (said, more) in pages.items()}
+    if kept:
+        try:
+            with open(kept[0] + '.tmp', 'w', encoding='utf-8') as f: json.dump({**name, 'language': doc, 'pages': out}, f)
+            os.replace(kept[0] + '.tmp', kept[0])
+        except OSError: pass                           # nothing is kept: the next time takes as long again
+    return doc, out
+
+def same_language_tags(base, child, page_map, kept=None):
+    """True when every text of the child PDF is read in the same language and with the same spoken text as in the base, on the pages the edit left.
+    page_map: pagemap.summary. kept: language_marks() of the base, which never changes: a long scan takes half as long from the second time on."""
+    (bd, b), (cd, c) = language_marks(base, kept), language_marks(child)
+    gone = set(page_map.get('removed') or []); to = {p: i for i, p in enumerate((p for p in range(1, (page_map.get('before') or 0) + 1) if p not in gone), 1)}
+    to[0] = 0
+    if any(p not in to and p not in gone for p in b): return False
+    return bd == cd and {to[p]: x for p, x in b.items() if p not in gone} == c
+
+BASE_MARKS = 'language_base.json'                  # in _handedit/, beside the record of the edit: hashes only, no text of the book
+def _taken(d):
+    """A language record that only says it was taken over: no decision of this run's own is in it."""
+    return isinstance(d, dict) and isinstance(d.get('taken_over_from'), dict)
+
+def _takeover(run, out, home):
+    """({the language review as review.json holds it}, None), or (None, why not, in words)."""
+    from lib import glance
+    he, rv, wo = (_load(p) for p in (os.path.join(home, '_handedit', 'hand_edit.json'), os.path.join(run, 'review.json'), os.path.join(run, 'workorder.json')))
+    if not all(isinstance(x, dict) for x in (he, rv, wo)) or not rv.get('reviewer'): return None, 'this is not a reviewed copy of an earlier version'
+    if he.get('base') != 'output' or he.get('confirmed_different') or not he.get('pages_matched'): return None, 'the PDF was not edited from the earlier result'
+    if wo.get('language_parts') or rv.get('language'): return None, 'this run has language decisions of its own'
+    pm = he.get('page_map') or {}
+    if pm.get('added') or any(not x.get('heard_same') for x in he.get('text_pages') or []): return None, 'the edit added or changed text, which may hold other languages'
+    P = (he.get('parent') or {}).get('run') or ''; rec = _load(os.path.join(P, 'record.json'))
+    doc = (rec or {}).get('document') or {}; base = os.path.join(P, doc.get('output') or '')
+    if not doc.get('output') or doc.get('output_sha256') != he.get('base_sha256') or not os.path.isfile(base) or _sha(base) != he['base_sha256']:
+        return None, 'the earlier version is no longer the file that was edited'
+    lr = rec.get('language_review') or {}
+    if not glance.language_line(rec)[0] or not lr.get('forms') or lr.get('not_reviewed') != 0 or not lr.get('reviewer'): return None, 'the earlier version\'s languages were not reviewed'
+    if not same_language_tags(base, out, pm, (os.path.join(home, '_handedit', BASE_MARKS), he['base_sha256'])): return None, 'the languages or the spoken texts are not the same as in the earlier version'
+    return {'forms': lr['forms'], 'not_reviewed': 0, 'reviewer': lr['reviewer'], 'date': lr.get('date'),
+            'taken_over_from': {'run': os.path.basename(os.path.normpath(P)), 'output_sha256': he['base_sha256']}}, None
+
+def language_takeover(run, out, home=None):
+    """Writes the earlier version's language review into this run's review.json and marks its work order, or leaves the languages undecided. Returns a
+    sentence for the terminal. An approval taken over before is taken back first and proved again, so it never outlives the PDF it was proved
+    on. home: the run folder with _handedit, when `run` is the folder a new version is made in (review/sessions.py reapply)."""
+    def put(name, change):
+        p = os.path.join(run, name); d = _load(p)
+        if not isinstance(d, dict) or change(d) is False: return
+        tmp = p + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    def clear(key):
+        def go(d):
+            x = d.get(key)
+            if not _taken(x) or (key == 'language_parts' and (x.get('forms') or x.get('parts'))): return False
+            del d[key]
+        return go
+    for name in ('workorder.json', 'workorder.ai.json'): put(name, clear('language_parts'))
+    put('review.json', clear('language'))
+    try: got, why = _takeover(run, out, home or run)
+    except Exception as e: got, why = None, f'the two versions could not be compared ({type(e).__name__}: {e})'
+    if not got: return f'language approval not taken over: {why}'
+    # no form and no part: apply.py has nothing to write from it. In the applied work order only: a later review starts from the AI's, without it
+    mark = {'version': 2, 'forms': [], 'parts': [], 'taken_over_from': {**got['taken_over_from'], 'reviewer': got['reviewer'], 'date': got['date']}}
+    put('review.json', lambda d: d.update(language=got))
+    put('workorder.json', lambda d: d.update(language_parts=mark))
+    return f'language approval taken over from {got["taken_over_from"]["run"]} ({got["reviewer"]}): the edit changed no language and no spoken text'
+
+if __name__ == '__main__':
+    import sys
+    from lib import carryover
+    print('  ' + carryover.language_takeover(sys.argv[1], sys.argv[2]))

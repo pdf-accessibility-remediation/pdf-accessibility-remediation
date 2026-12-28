@@ -316,3 +316,68 @@ def proof(pages, labels, last_page=None, ask=None):
             may = None if chapter else x['way'] if x['way'] else None if few(x) else 'front' if front(x) else 'unsure' if why in ('proof', 'run') else None
             if may: ask.append(row(x, may))
     return sorted(confirmed, key=lambda x: (x['page'], x['zone'])), left
+
+
+# ---- the page's own number against the PDF's page label (227-deferrals-audit) ----------------------------------------------------------------
+# For what a person reads only ("PDF 10 (printed ix)"). The labels in the file, and every step that finds pages by them, stay as they are.
+def edge_numbers(lines, vt, vh):
+    """The numbers at the page's edges, alone on their line or at an end of it: [[zone, text]]. lines: [[top, bottom, characters]] in the page's order,
+    hidden and visible ones together, since page numbers are often hidden from screen readers."""
+    out = []
+    for i, (top, bottom, cs) in enumerate(lines):
+        zones = [z for z, d in (('top', top - vt), ('bottom', vt + vh - bottom)) if d <= EDGE_PART * vh]
+        if not zones: continue
+        cs = sorted(cs, key=lambda c: c['x0']); words = [cs[0]['text']]; last = cs[0]
+        for c in cs[1:]:
+            if c['x0'] - last['x1'] > .2 * max(last.get('size') or 0, 1): words.append('')
+            words[-1] += c['text']; last = c
+        out += _at_ends(i, len(lines), zones, words)
+    return out
+
+
+def _at_ends(i, rows, zones, words):
+    if 1 < i < rows - 2: return []                           # a page number is one of the two outermost lines
+    whole = ''.join(words)
+    found = [whole] if len(whole) < 20 and alone(whole) else [w for w in dict.fromkeys((words[0], words[-1])) if alone(w) and not _named({'words': words}, alone(w))]
+    return [[z, w] for z in zones for w in found]
+
+
+def edge_numbers_of(pg):
+    """The same from a page of edge_lines(), which apply.py has read already."""
+    return [x for ln in pg['lines'] for x in _at_ends(ln['i'], pg['rows'], [z for z, _d in _zones(pg, ln)], ln['words'])]
+
+
+def disputed(seen, labels):
+    """{page: the number that the page prints, or '' when it can't be told}, only for pages whose page label isn't to be cited as printed.
+    seen: {page: edge_numbers()}; labels: {page: label} from /PageLabels, or None. A printed number counts against a label only when CONFIRM pages
+    or more, NEAR_PAGES apart at most, print one at the same edge that counts the same: a chapter number or a year never does. A page that prints
+    no number keeps its label, unless the nearest page of its own run of labels that does print one contradicts it; then nothing is cited, since
+    the number is never worked out from other pages."""
+    lab = {p: v for p, t in (labels or {}).items() if (v := alone(str(t)))}
+    at = collections.defaultdict(set); says = {}
+    for p, xs in seen.items():
+        for z, t in xs: v = alone(t); at[z, v[0], v[1] - p].add(p)
+    for p, own in lab.items():
+        xs = [(z, t, alone(t)) for z, t in seen.get(p) or []]
+        if any(v == own for _z, _t, v in xs): says[p] = None; continue
+        sure = {v: t.strip() for z, t, v in xs if sum(abs(q - p) <= NEAR_PAGES for q in at[z, v[0], v[1] - p]) >= CONFIRM}
+        if sure: says[p] = next(iter(sure.values())) if len(sure) == 1 else ''
+    out = {p: t for p, t in says.items() if t is not None}
+    for p, own in lab.items():
+        if p in says: continue
+        for step in (-1, 1):
+            q = p + step
+            while q in lab and lab[q] == (own[0], own[1] + q - p) and q not in says: q += step
+            if q in lab and lab[q] == (own[0], own[1] + q - p) and says.get(q) is not None: out[p] = ''; break
+    return out
+
+
+def says(record):
+    """{page: the number to cite, or '' for none} that disputed() found: verify.py's `page_numbers`, or `label_says` of apply.py's log or a trial run."""
+    d = ((record or {}).get('page_numbers') or {}).get('disputed') if isinstance((record or {}).get('page_numbers'), dict) else None
+    return {int(p): t for p, t in ((record or {}).get('label_says') or d or {}).items()}
+
+
+def cited(labels, record):
+    """The labels to cite beside a page in a report: the PDF's own, but for the pages that print another number."""
+    return {**(labels or {}), **says(record)}

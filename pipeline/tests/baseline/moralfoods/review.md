@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 26, 2026, at 5:21 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 27, 2026, at 10:07 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 48.8s · reuse saved reply 1.5s · apply 92.5s · verify 42.2s · total 185.6s
+Time: intake 0.6s · audit 42.3s · reuse saved reply 0.2s · apply 79.2s · verify 36.6s · total 158.9s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.6s · audit 48.8s · reuse saved reply 1.5s · apply 92.5s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 5 (2 deferred by the AI · 1 deferred by the pipeline · 2 CHECK rows) · 1 more says the same as one counted here  
+**Needs a person:** 4 (2 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
 **AI decisions:** 63 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 8 · empty tags removed 8 · figures moved to their page 7 · tag-tree index entries 2 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · pages given tab order 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 places) → 1 after (2 places) · 0 newly failing · 11 rules not checked
@@ -34,10 +34,9 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
-| 1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 43 pages, PDF 253 (printed 240) to PDF 343 (printed 330) | [§17](#17-deferred-by-the-pipeline) |
-| The copyright and cataloguing-in-publication page has no tagging, so its text is not available to screen rea… | 6 pages, PDF 5 (printed iv) to PDF 361 (printed 348) | [§16](#16-deferred-by-the-ai) |
-| The two-column index appears to be read straight across the columns instead of down each column. | PDF 351–356 (printed 338–343) | [§16](#16-deferred-by-the-ai) |
+| 1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 43 pages, PDF 253 (printed 240) to PDF 343 (printed 330) | [§16](#16-deferred-by-the-pipeline) |
+| The copyright and cataloguing-in-publication page has no tagging, so its text is not available to screen rea… | 6 pages, PDF 5 (printed iv) to PDF 361 (printed 348) | [§15](#15-deferred-by-the-ai) |
+| The two-column index appears to be read straight across the columns instead of down each column. | PDF 351–356 (printed 338–343) | [§15](#15-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -57,7 +56,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
+| No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -226,12 +225,12 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 ### 11. Links Whose Description Was Only a URL (9, and 1 address that looks broken)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
 | Page | URL | Description now |
 |---|---|---|
 | PDF 5 (printed iv) | http://www.knowledgeunlatched.org | More information about the initiative and links to the open-access version can be found at. |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: no words around the URL in its sentence; a person must write the description** |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0) |
 | PDF 101 (printed 88) | http://www.mhlw.go.jp. | Ministry of Health, Labour, and Welfare, accessed April 1, 2017,4 Eating Well for SurvivalChinese Nutrition Experiments during World War IIMichael Shiyung LiuWar has an enormous impact on human health. |
 | PDF 231 (printed 218) | http://www.telegraph.co.uk | For example, see Luisa Dillner, “Is Drinking Tea Bad for You?” Guardian, April 1, 2013, “Tea: Is It Good or Bad for You?” Telegraph, June 18, 2010,5. |
 | PDF 233 (printed 220) | http://www.cbc.ca | Megan Griffith-Greene, “Pesticide Traces in Some Tea Exceed Allowable Limits,” CBC News, March 8, 2014,10 To Build or to Transform Vegetarian ChinaTwo Republican ProjectsAngela Ki Che LeungMeat avoidance had an important place in Chinese dietary prac-tices, not only as a Buddhist food taboo but also as a popular food ritual.1 It was ambiguous in the dietetic tradition of the literati elite, often called “life-nurturing” (yangsheng) practices, for the maintenance of the individual’s somatic vitality, intellectual acuity, and spiritual fulfilment. |
@@ -257,11 +256,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 
 - IDTree: "note-0838" (Note)
 
-### 14. Structure Left for a Person
-
-- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/)
-
-### 15. veraPDF (WCAG 2.2 machine profile), Before and After
+### 14. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Pages are from the first places veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 1.
 
@@ -274,18 +269,18 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.18.3-1 | 2.4.3 | Every page on which there is an annotation shall contain in its page dictionary the key Tabs, and its value shall be S | the pipeline (1 changed) | 1 | 0 | fixed | PDF 5 (printed iv) |
 
-### 16. Deferred by the AI
+### 15. Deferred by the AI
 
 - **The copyright and cataloguing-in-publication page has no tagging, so its text is not available to screen readers. Pages 357–361 also show no tagged text and should be confirmed blank.**: Real text cannot be tagged by this work order; a person must tag the copyright page (or check the trailing pages). The pipeline's check found almost no ink on PDF 357–361, so they are probably blank. PDF 5 has tagged text. [PDF 5 (printed iv), PDF 357 (printed 344), PDF 358 (printed 345), PDF 359 (printed 346), PDF 360 (printed 347), PDF 361 (printed 348)]
 - **The two-column index appears to be read straight across the columns instead of down each column.**: The first lines of these pages run entries from both columns together. A person should check the reading order in Acrobat. In the finished PDF, the pipeline's check found these pages printed in columns and read down one column, then the next. [PDF 351–356 (printed 338–343)]
 
 Reviewer note from the AI: Heading plan: the book title is the only H1. Parts, chapters and front/back-matter titles are H2 (Part numbers are merged into part names, and chapter numbers and titles into their subtitles). Sections are H3, subsections H4, and 'Notes' headings H3. The half-title and subtitle lines are demoted to paragraphs. The running heads and folios still tagged on a few pages are made artifacts; the other pages' running heads were not tagged. Endnote paragraphs are typed as notes. The Chinese-language figure labels and the CJK glossary and bibliography text are left to the language step.
 
-### 17. Deferred by the Pipeline
+### 16. Deferred by the Pipeline
 
 - **1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 
-### 18. Language Tags
+### 17. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -323,6 +318,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | links: joined existing Link | 69 |
 | links: placed after shared text | 2038 |
 | links: URL-only description replaced by the sentence around it | 8 |
+| links: named by the licence printed beside them | 1 |
 | order: figure moved to its page | 7 |
 | order: caption moved to its figure | 1 |
 | contents: entry wrapped in Reference | 34 |

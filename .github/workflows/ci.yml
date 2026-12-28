@@ -2,52 +2,58 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]                            # a branch is tested through its PR, once per push
   pull_request:
+  workflow_dispatch:                            # a branch without a PR: start it by hand
 
 permissions:
   contents: read
 
+concurrency:                                    # a new push to a PR ends the run of the one before; every other run has a group of its own
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  validate:
+  tests-313:                                    # the versions docs/setup.md supports
+    name: unit tests (Python 3.13)
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.13"
+
+  tests-314:
+    name: unit tests (Python 3.14)
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.14"
+
+  validate:                                     # the two checks a PR needs, under the names that main's branch protection asks for
+    needs: [tests-313, tests-314]
+    if: always()                                # without it, this job is skipped when a part fails, and a skipped check counts as passed
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.13", "3.14"]                # the versions docs/setup.md supports
+        include:
+          - python: "3.13"
+            tests: tests-313
+          - python: "3.14"
+            tests: tests-314
     name: validate (Python ${{ matrix.python }})
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: |
-            pipeline/requirements.txt
-            pipeline/requirements-dev.txt
-
-      - name: Install dependencies
-        run: python -m pip install -r pipeline/requirements-dev.txt
-
-      - name: Compile Python sources
-        run: python -m compileall -q pipeline
-
-      - name: Check shell scripts
+      - name: Both parts of the unit tests passed
+        env:
+          RESULT: ${{ needs[matrix.tests].result }}
+          PYTHON: ${{ matrix.python }}
+          RUN: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
-          bash -n pipeline/run_api.sh
-          bash -n pipeline/batch_api.sh
-          bash -n pipeline/verapdf/install.sh
-
-      - name: Unit tests
-        run: python -m pytest pipeline/tests -q
-
-      - name: Audit dependencies
-        if: matrix.python == '3.14'            # pip-audit reads the pinned files, the same on both versions: once is enough
-        # CVE-2026-137940 is in pillow's ImageMath, which the pipeline does not use; 13.0.0 is the latest pillow. Drop the ignore once a fixed pillow ships.
-        run: python -m pip install pip-audit && pip-audit -r pipeline/requirements.txt --ignore-vuln CVE-2026-137940 && pip-audit -r pipeline/requirements-dev.txt --ignore-vuln CVE-2026-137940
+          echo "unit tests (Python $PYTHON): $RESULT"
+          if [ "$RESULT" = success ]; then exit 0; fi
+          echo "The failed part's own job names the tests. To run them again in CI:"
+          echo "  gh run rerun $RUN --failed --repo $REPO"
+          echo "On a computer with Python $PYTHON, from pipeline/:"
+          for part in 1/2 2/2; do echo "  bash tools/repotests.sh --full -n 4 --dist loadfile \$(python3 tools/shard_tests.py $part)"; done
+          exit 1
 
   intake-cases:
     runs-on: ubuntu-latest

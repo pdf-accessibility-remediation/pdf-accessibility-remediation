@@ -37,7 +37,7 @@ A word form whose places were ticked one by one in "Languages" opens with the sa
 
 An alt text that a reviewer kept with "Keep this text as my choice" (see [Checks as you go](review-page.md#checks-as-you-go)) keeps that reviewer's name and session in the record and the report ("kept by Kim in Session 2") while its choice stays as it was preloaded; a note added later doesn't change the name. The same holds for an alt text approved with its quoted words. Pressing the button again records the present reviewer. When the earlier session can't be read, the report says "kept in an earlier review". The card says that the text was kept, not by whom.
 
-An approval made before 20 December 2026 doesn't count as a decision on the quoted words, because the card didn't mark them then. The report still lists such a text as one to check, and its card says how to confirm it: **Clear**, then **Approve**.
+An approval made before 20 December 2026 doesn't count as a decision on the quoted words, because the card didn't mark them then. The report still lists such a text as one to check, and its card says how to confirm it: **Clear choice**, then **Approve**.
 
 A finished run whose report lists an alt text refused for copied words shows the same message and button on its card.
 

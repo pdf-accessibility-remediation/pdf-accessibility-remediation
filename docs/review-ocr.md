@@ -124,6 +124,32 @@ During a first review (`REVIEW=1`, before the run is applied), only intake's rec
 
 In the section's gray helper lines, the names of buttons, choices and sections are in semi-bold, without quotes (elsewhere on the pages such names are in quotes). Each radio button is centred on its choice's name.
 
+### Scanned pages without OCR text
+
+Intake keeps no OCR text on a scanned page whose text looks like noise: fewer than 15 words, or fewer than 60% of its tokens are words ([Intake](intake.md#4-ocr)). Most are pictures. Some are title pages, part openers or short pages with real text. A screen reader reads only the picture's description there, so a person decides about each page (#227). "Scanned Pages without OCR Text", above the verdict in the OCR Text section, lists them, and the side list says how many have a decision. Each decision is recorded at once, like a verdict.
+
+**The three answers:**
+- **"Keep as a picture":** the page holds no text that has to be read. The description stands for the page.
+- **"Restore OCR text":** the page has text. What OCR read is shown on the card, and goes back into the PDF at the next "Finish review", behind the picture. Nothing on the page looks different. The button is there only when the text was saved and can be put back. Two more things are asked, with nothing chosen beforehand, and "Restore this text" records them:
+  - **What the picture shows.** "Only this text": the picture is hidden from screen readers, so that nothing is read twice. "More than this text": the picture keeps its description, also when the description repeats some of the text. That repetition is then listed to shorten; a figure is never left without a description.
+  - **How it is read:** as paragraphs, or as a heading of a level. A heading takes all the text of the page, so the levels are offered only for a page with at most 15 words, such as a title page.
+- **"To add by hand":** the text cannot be put back (OCR read nothing usable, or the text could not be saved when the PDF was prepared; the page says which). The page is listed for a repair outside the app, and stays open.
+
+**What does not answer.** A verdict with an empty "Pages" field and "Approve every page" cover the pages with OCR text only. An approval of certain pages that names a page without text is not recorded, and the message gives the pages to enter instead. With "Approve every page", the field only says which pages were checked. Each page without text requires a decision of its own.
+
+**Text that is put back requires approval** like any other OCR text. The page joins "Pages" in the same section at once, where its text can be compared and corrected first.
+
+**"Clear choice"** takes a decision back. It is refused, like any other change, when another window changed the decision meanwhile: the page says so, and nothing is recorded until it is loaded again.
+
+**Several pages at once.** Pages where OCR read no text at all, and nothing else points to text, stand on sheets of 20 small pictures. "Select all on this sheet" selects them, single pages can be taken out, and "Keep selected pages as pictures" records them. "Undo" takes back what was kept together on the sheet. The server checks each page again, whatever the browser sends. These stand on cards of their own and have to be looked at one by one, each with its reason:
+- the first and the last page of the book
+- a page that the contents list or one of the PDF's bookmarks names, the page after it (a bookmark can lead to the page before a part's title), or one that could not be compared with them
+- a page where the check for Chinese, Japanese and Korean text saw any character, or that the check did not read
+- a page whose description quotes words, or that has no description
+- a page on which OCR read any text, or from a run that did not save what OCR read
+
+**Runs from before this check.** Their text was not saved, so it cannot be put back: "Keep as a picture" and "To add by hand" are the answers, or a new run. A PDF that was already Ready or Shipped keeps its status, and "OCR Text Approval" shows a notice that names the pages. One that is evaluated from now on is asked about these pages like any other.
+
 ### Correcting a page's text
 
 **Correct the text**, under each page's text, opens a box beside the page image, filled with the page's text one printed line to a line. The reviewer types the words as the page image prints them, keeps the order they have in the box, even where the page shows another, and selects **Save correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
@@ -337,6 +363,14 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 - `ended` (#227): what ended the approval of some pages of `earlier` while a verdict other than "approved" was in force: `{event, pages, parts, covers}`. `covers` is the fingerprint of the approval that ended, so that the pages can get it back. Pages that did are an entry of their own, with `returned` (when, by whom or "same text") and without `covers`
 
 `lib/ocrpages.py` answers every question about pages: `required(intake)` (the pages that require approval), `parts(v)` (the verdict and its `earlier`), `approved(v)`, and `left(intake)` (the pages without approval). `lib/glance.py`'s `pages_left` writes the words. A verdict without `earlier` counts for its own pages only: `history` is never added up. `ocrcover.carry` decides at the moment of a new verdict which pages of the earlier parts go along: not the ones the new verdict names, and an approved one only when its text is proved to be the approved text (the same readings, corrections, words and code, or else the text of both PDFs compared page by page). A part with `covers_note` or without `covers` is not carried.
+
+**Scanned pages without OCR text (#227)** have their decisions beside it, in `no_text_pages`: `{page: {choice, picture, heading, reviewer, date, recorded, via, session, sheet, flags, rev}}`.
+- `choice` is `picture_only`, `text` or `repair`. `picture` (`only_text` or `more`) and `heading` (1 to 6, or null for paragraphs) belong to `text`.
+- A decision that was replaced or taken back goes to `no_text_history`.
+- `review/ocr.py`'s `record_no_text` writes them. It refuses a decision for several pages at once when one of them is flagged and was not opened, whatever the page sends. `no_text` gives the pages with their text, flags and decisions; `lib/notextflags.py` finds the flags. The page sends them to `POST /no-text`, each with the `rev` it showed.
+- The trial run's key (`core.dryrun_key`) holds the pages whose text was asked for, with `picture` and `heading`: after such a decision the saved trial run is not used again. A page kept as a picture changes nothing there.
+- `lib/ocrpages.py`: `undecided(intake)` are the pages without an answer; `required(intake)` includes the pages whose text was asked for.
+- `review/manual.py` writes `asks_no_text` on each evaluation result since. A run whose two results lack it, and whose intake saved no text, keeps its status. The field decides this, not a date.
 
 The check of the pages in Hawaiian (`review/hawaiian.py`) is beside it, in `hawaiian_checked`: `reviewer`, `date`, `recorded`, `via`, `session`, and `pages`, each with the fingerprint of the text it was given for. One that ended or was taken back goes to `hawaiian_history`, with `why` and `ended`.
 

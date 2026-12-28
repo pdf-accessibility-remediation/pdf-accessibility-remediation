@@ -485,12 +485,12 @@ def test_no_document_title_is_a_gap():
     assert g['add'] == {'kind': 'document', 'target': 'title'} and 'WCAG 2.4.2' in g['what']
     assert 'no_title' not in gap_ids({'document': {'title': 'Set in Review'}}, gap_digest(document={}))
 
-def test_placeholder_file_name_caption_and_long_alt_are_gaps():
+def test_placeholder_file_name_and_caption_are_gaps_and_a_long_alt_text_is_none():
     for alt, said in (('Image', 'placeholder'), ('figure 3', 'placeholder'), ('IMG_2041.JPG', 'file name'), ('scan_0012', 'file name'),
-                      ('Figure 1. The harbor at dawn, seen from the old pier.', 'caption'), ('A' * 301, '301 characters')):
+                      ('Figure 1. The harbor at dawn, seen from the old pier.', 'caption')):
         g = gap_ids({'alt': [{'obj': 'f1', 'alt': alt}]})
         assert said in g['weak_alt']['what'] and 'PDF 3' in g['weak_alt']['what'], alt
-    assert 'weak_alt' not in gap_ids({'alt': [{'obj': 'f1', 'alt': 'Fishing boats moored at a wooden pier at sunrise'}, {'obj': 'f2', 'alt': 'A' * 300}]})
+    assert 'weak_alt' not in gap_ids({'alt': [{'obj': 'f1', 'alt': 'Fishing boats moored at a wooden pier at sunrise'}, {'obj': 'f2', 'alt': 'A' * 1200}]})
     assert 'placeholder' in gap_ids({'page_figures': [{'page': 7, 'alt': 'picture'}]})['weak_alt']['what']
 
 def test_heading_levels_that_skip_are_a_gap():

@@ -9,9 +9,10 @@ other page's reading, and one a correction replaces; taking a choice back; a car
 To-Do step in the report and in the app; the marks that bind a verdict to the recorded choices and to the list of replaced words; two windows on
 one review; the review page's own functions.
 """
-import http.client, json, os, socket, subprocess, sys, threading, time
+import http.client, json, os, subprocess, sys, time
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
+from ports import serving  # noqa: E402
 from scanbook import PIPE, Book, G, O, S, core, quiet, sha  # noqa: E402
 from test_ocr_choices import (D1, D2, GOOD, LEFT, NAMED, NOISE, OTHER, READ, attached, cli, code, copy, correct, made, notice,  # noqa: E402,F401
                               review, said, waiting, words)
@@ -32,9 +33,18 @@ def held(b, *parts):
     return s['text']
 
 # ------------------------------------------------------------------ a choice that waits for the next apply
+def test_the_step_names_what_waits_and_nothing_it_does_not_know(monkeypatch):
+    """Review 10a L9: something else that waits for the next apply (a page's text put back, say) was called an AI reading."""
+    g = {'ship': [{'what': 'OCR text approved', 'ok': False, 'text': 'Approved (by Kim)'}]}; ds = {'stuck': {}, 'waiting': [], 'unconfirmed': [], 'leaving': [], 'asked': []}
+    monkeypatch.setattr(todo, 'ocr_missing', lambda *a: ('ocr:finish', {'pages': 'PDF 2'})); value = lambda: todo.steps(g, {})[0]['value']
+    monkeypatch.setattr(G, 'corrections_waiting', lambda *a: ([], [])); monkeypatch.setattr(G, 'draft_state', lambda *a: ds); assert value() == 'Approved, Change Not in the PDF Yet'
+    ds['waiting'] = [2]; assert value() == 'Approved, AI Reading Not in the PDF Yet'
+    monkeypatch.setattr(G, 'corrections_waiting', lambda *a: ([2], [])); assert value() == 'Approved, Correction Not in the PDF Yet'
+
 def test_a_chosen_reading_holds_the_approval_open_until_the_pdf_has_it(waiting):
     b = waiting; v = b.verdict(drafts=[1]); assert v['verdict'] == 'approved' and 'Kaldrin' in b.spoken(1)
     text = held(b, 'an approved AI reading is not in this PDF yet: PDF 1 (finish a review of this book to attach it)'); assert 'PDF 3' not in text and text.startswith('Approved (Kim')
+    assert next(x for x in todo.steps(G.with_release(b.rec['glance'], b.rec), b.rec) if x['key'] == 'ocr:finish')['value'].startswith('Approved, ')   # blind QA #20
     key, _, words_ = step(b); assert key == 'ocr:finish' and 'for PDF 1,' in words_ and '"Finish review"' in words_ and 'PDF 3' not in words_
     b.again(); assert b.spoken(1) == said(D1) and 'Kaldrin' in b.spoken(3); s = b.status()
     assert s['ship'] is True and '| OK | approved by Kim' in s['row'] and step(b) is None and O.section(b.R)['missing'] == []
@@ -188,8 +198,7 @@ def test_a_list_not_shown_is_never_said_to_have_been(tmp_path):
     O.record(b.R, {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'compared', 'reads': ['Korean']}, via='page'); assert review(b)['ocr_text_approved']['covers']['replaced'] == {'from': 'none', 'pages': {}}      # no mark, no list
 
 def serve(b, **k):
-    with socket.socket() as x: x.bind(('127.0.0.1', 0)); port = x.getsockname()[1]                     # a free one: several test runs may share the machine
-    t =threading.Thread(target=lambda: server.serve(b.R, '2026-12-19', port, open_browser=False, run_dir=b.R, lock_held=True, **k), daemon=True); t.start()
+    t = serving(lambda port: server.serve(b.R, '2026-12-19', port, open_browser=False, run_dir=b.R, lock_held=True, **k)); port = t.port
     def post(path, body):
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=60); c.request('POST', path, json.dumps(body), {'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}', 'Origin': f'http://127.0.0.1:{port}'})
         r = c.getresponse(); out = r.status, json.loads(r.read()); c.close(); return out
@@ -250,3 +259,28 @@ def test_the_app_names_the_button_it_shows(tmp_path, key, fill, session, shown, 
     own = todo.standalone({'key': key, 'session': session, 'fill': fill}); assert own and '{' not in own
     got = js('const SHOWN = ' + json.dumps(shown) + ', $ = id => SHOWN[id] ? {closest: () => null, textContent: SHOWN[id]} : null;\n' + part, [f'appSentence({json.dumps(key)}, {json.dumps(own)}, [])'], tmp_path)[0]
     assert (got or None) == want
+
+def test_the_work_orders_step_has_its_button(tmp_path):
+    """Blind QA #21: the step said the same thing three times and pointed to a button in another card."""
+    panel = open(os.path.join(PIPE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    part = panel[panel.index('const STEP_LABELS = {'):panel.index('// the panel is drawn while the page is still read')] + panel[panel.index('const STEP_BUTTON = {'):panel.index('// ---------------------------------------------------------------- what the person does')]
+    fake = """let SHOWN = {}; const pressed = []; const $ = id => SHOWN[id] ? {closest: () => null, textContent: SHOWN[id], click: () => pressed.push(id)} : null;
+const node = () => ({kids: [], append(...x) { this.kids.push(...x); }, addEventListener(k, f) { this.press = f; }, remove() { this.gone = true; }});
+const document = {createElement: node}; let made = null; const finding = {hidden: false};
+const li = {querySelector: () => made && !made.gone ? made.kids[0] : null, querySelectorAll: () => [finding]};
+const step = key => ({dataset: {step: key}, textContent: 'long sentence', closest: () => li, after(x) { made = x; x.kids = []; }});
+function run(key, shownNow) { SHOWN = shownNow; made = null; finding.hidden = false; const p = step(key); stepButton(p, []);
+  if (made) { made.kids[0].closest = () => made; made.kids[0].press(); } const out = [p.textContent, made && made.kids[0].textContent, finding.hidden, pressed.splice(0)];
+  if (made) { SHOWN = {}; stepButton(p, []); out.push(made.gone, finding.hidden); } return out; }
+"""
+    call = lambda k, s: f'run({json.dumps(k)}, {json.dumps(s)})'
+    got = js(fake + part, [call('wo:review', {'pp-review': 'Review again from Session 1'}), call('wo:apply', {'pp-apply': 'Apply Session 2'}),
+                           call('wo:review', {}), call('eval:do', {'pp-review': 'Review again from Session 1'})], tmp_path)
+    assert got == [['Then select "Finish review" on the review page.', 'Review again from Session 1', True, ['pp-review'], True, False],
+                   ['', 'Apply Session 2', True, ['pp-apply'], True, False], ['long sentence', None, False, []], ['long sentence', None, False, []]]
+
+@pytest.mark.parametrize('results, want', [(None, 'Complete evaluation'), ({'parts': []}, 'Complete evaluation'), ({'parts': [{'done': True}, {'done': False}]}, 'Complete evaluation'),
+                                           ({'parts': [{'done': True}, {'done': True}]}, 'View or update evaluation')])
+def test_the_evaluation_button_says_when_nothing_is_left(tmp_path, results, want):
+    panel = open(os.path.join(PIPE, 'webapp', 'panel.js'), encoding='utf-8').read(); part = panel[panel.index('function evalLabel('):panel.index('function stripBlock(')]
+    assert js(part, [f'evalLabel({json.dumps({"results": results})})'], tmp_path) == [want]

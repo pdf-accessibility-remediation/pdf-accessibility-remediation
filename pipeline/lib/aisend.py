@@ -27,6 +27,7 @@ already sent (the workers are daemon threads): run() hands the requests in fligh
 worst case (their charge is not known), and raises the exception again (review 02, H3).
 """
 import os, json, time, queue, socket, threading, urllib.request, urllib.error
+from lib import costs
 
 DEFAULT_CAP = 16                      # set from the cap sweep, the batch test and the ceiling test (handoff/137-language-answers-parallel/14, 16, 18)
 LANGUAGE_DEFAULT_CAP = 32             # #220 (report 08 §5): 32 beat 16 in two pairs of paid runs, identical requests; the language
@@ -223,7 +224,7 @@ def failed_reply(resp):
 def _read_call(out, worst):
     """One call's outcome: {usage, cost, finish, text, error?, worst_usd?} from a send() result."""
     resp = out.get('resp'); u = (resp or {}).get('usage') or {}
-    c = {'seconds': out.get('seconds'), 'cost': u.get('cost'), 'input_tokens': u.get('prompt_tokens'), 'output_tokens': u.get('completion_tokens')}
+    c = {'seconds': out.get('seconds'), 'cost': costs.reply_cost(u), 'input_tokens': u.get('prompt_tokens'), 'output_tokens': u.get('completion_tokens')}
     if out.get('timeout'):
         why = f'the reply broke off or could not be read ({out["broke"]})' if out.get('broke') else 'no reply in time'
         c.update(error={'code': 'timeout', 'message': f'{why}; any charge is not known'}, worst_usd=round(worst, 4)); return c

@@ -7,6 +7,8 @@ OCR text (#215; the page image never changes), so a correction saved after an ap
     record(R, fields, via, held=False)  writes it: the one writer for the review page and review_ocr.py
     record_correction(R, fields, base, via, held=False, start=None)   #210: a person's corrected text of one page, or taking it back
     opening(R, n)                       #224: the finished PDF's text a correction starts from, when there is one (starting), and the correction's text as it stands there
+    record_no_text(R, fields, via, held=False)   B1.1: a person's decision about scanned pages that intake left without text, or taking one back
+    no_text(R, intake, digest, wo)      those pages for the section: what was read on each, why it needs a look of its own, its decision
     section(R)                          the page's OCR Text section: the pages, intake's findings, the verdicts, the corrections
     Text(pdf)                           a page's text, read once with pdfplumber (the PDF the run worked on); .flow(n) in drawing order
 
@@ -26,7 +28,7 @@ interleave); and for a finished run the record lock (lib/runlock.py), from the r
 import os, re, sys, json, fcntl, datetime, contextlib, secrets, threading, collections
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP
+from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, prepinput
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -56,7 +58,7 @@ def languages(intake, pages):
     cjk = set(((intake.get('cjk_probe') or {}).get('cjk_pages')) or [])
     tested = {p.get('page'): p for p in (intake.get('ocr_layer_test') or {}).get('pages') or []}
     scripts = {str(tested[p].get('script')) for p in pages if p in tested and tested[p].get('script') not in (None, 'latin')}
-    codes = [c for c in ocr_codes(intake) if c in NAMES] if set((intake.get('ocr') or {}).get('pages_with_ocr_text') or []) & set(pages) else []
+    codes = [c for c in ocr_codes(intake) if c in NAMES] if set(G.with_ocr_text(intake)) & set(pages) else []
     non_latin = bool(cjk & set(pages)) or bool(scripts) or bool(codes)
     names = [NAMES[c] for c in codes] or [SCRIPT_NAMES[s] for s in sorted(scripts) if s in SCRIPT_NAMES]
     return {'non_latin': non_latin, 'names': names,
@@ -70,7 +72,7 @@ def language_names(intake):
 def text_lang(intake):
     """The lang attribute for the OCR text: only when OCR_LANG names one language; (tag or None, why not, in plain words)."""
     codes = ocr_codes(intake)
-    if not (intake.get('ocr') or {}).get('pages_with_ocr_text'): return None, 'the book\'s existing OCR text does not record its language'
+    if not G.with_ocr_text(intake): return None, 'the book\'s existing OCR text does not record its language'
     if len(codes) == 1 and codes[0] in BCP: return BCP[codes[0]], None
     return None, ('it was read as more than one language' if len(codes) > 1 else 'no OCR language was set for this book')
 
@@ -114,6 +116,14 @@ def check_pages(s, n):
             raise refusal(f'pages "{part.strip()}": the book has PDF pages 1 to {n}' + (' and a range goes up' if a > b else ''),
                           f'Pages {part.strip()}: ' + ('a range goes from the lower page to the higher one, ex. 5-9.' if a > b else f'this book has PDF pages 1 to {n:,}.'))
     return s
+
+def check_have_text(s, intake):
+    """An approval may name only pages that have OCR text, or get the text back that a person asked for: it answers nothing about a page without any."""
+    ps, asked = OP.listed(s) or set(), set(OP.with_choice(intake, OP.TEXT)); none = [p for p in OP.dropped(intake) if p in ps and p not in asked]
+    if not none: return
+    rest, wait = sorted(ps - set(none)), [p for p in OP.undecided(intake) if p in none]
+    raise refusal(f'pages "{s}": PDF {OP.span(none)} without OCR text', f'PDF {OP.span(none)} {"has" if len(none) == 1 else "have"} no OCR text to approve.'
+                  + (f' Enter these pages instead: {OP.span(rest)}.' if rest else '') + (f' PDF {OP.span(wait)} still {"requires" if len(wait) == 1 else "require"} a decision of {"its" if len(wait) == 1 else "their"} own.' if wait else ''))
 
 def cjk_drafts(rec):
     """#119 4b: the CJK pages whose AI reading matched too few of the OCR's lines to be attached (apply.py: draft), or
@@ -308,6 +318,7 @@ def check(fields, intake, n_pages, date=None, drafts=()):
     if fields.get('every_page') and verdict != APPROVED: raise refusal('--every-page goes with the verdict approved', '"Approve every page" goes with "Approved" only.')
     if pages: v['checked_on' if fields.get('every_page') else 'pages'] = pages
     named = OP.listed(v.get('pages'))
+    if verdict == APPROVED: check_have_text(v.get('pages'), intake)
     if verdict == SENT:
         to = one_line('who it is sent to', fields.get('to'), TO_MAX)
         if to: v['to'] = to
@@ -325,8 +336,8 @@ def check(fields, intake, n_pages, date=None, drafts=()):
     return v
 
 def listed_pages(intake):
-    """The pages the section lists: OCR text intake added, and the pages the OCR-layer test scored when it flagged the layer."""
-    added = ((intake.get('ocr') or {}).get('pages_with_ocr_text')) or []
+    """The pages the section lists: OCR text intake added (and the text a person asked for, B1.1), and the pages the OCR-layer test scored when it flagged the layer."""
+    added = G.with_ocr_text(intake)
     tested = [p.get('page') for p in (intake.get('ocr_layer_test') or {}).get('pages') or [] if p.get('page')]
     kept = [p for p in ((intake.get('ocr_layer_test') or {}).get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int)]   # review 09 M-A
     return sorted(set(added) | set(kept) | (set(tested) if ocr_layer_flagged(intake) else set()))
@@ -404,7 +415,7 @@ def _locked(R, held, wait, what, fn, always=False):
         with verdict_lock(R):
             intake = editedocr.take_over(R, json.load(open(ij, encoding='utf-8')))
             if not always and not needed(intake):
-                raise ValueError('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
+                raise ValueError('this book has no OCR text to review (intake added none, left no scanned page without text, and its existing OCR layer was checked and not flagged)')
             with (runlock.record_lock(R, runlock.COMMAND_WAIT if wait is None else wait) if finished else contextlib.nullcontext()):
                 return fn(intake, json.load(open(rj, encoding='utf-8')) if finished else None)
     except runlock.Busy as e: raise S.Refused(str(e))
@@ -425,6 +436,8 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
     words the person had; one without it (a terminal) is recorded as given without the list."""
     R = os.path.abspath(R)
     def go(intake, rec):
+        if not OP.required(intake) and not ocr_layer_flagged(intake):      # B1.1: a verdict never answers for the pages without text
+            raise refusal('this book has no OCR text to approve: its scanned pages without text need a decision each', 'This book has no OCR text to approve. Decide about each scanned page without text instead.')
         order = ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, order); cards = draft_cards(R, intake, rec, order) if rec else []
         if 'seen' in fields and fields['seen'] != state_token(intake, rec, gone, cards):
             raise refusal('the OCR text, a choice or the list of replaced words changed since it was shown',
@@ -437,7 +450,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
         if out:
             hit = ocrcover.note_change(rv, {'date': now, 'action': ocrcover.LEFT_OUT, 'reviewer': v['reviewer'], **({'session': session} if session else {})}, out)
             why = G.reset_row(intake)
-            _store(R, intake, rec, lambda r: None, say, (lambda rec: _md_row(R, rec, False, why, say)) if why else (lambda rec: _md_row(R, rec, *G.ocr_row(intake, rec), say)) if hit else None, lambda r: mirror(intake, r))
+            _store(R, intake, rec, lambda r: None, say, (lambda rec: _md_row(R, rec, *G.approval_row(intake, rec), say)) if why else (lambda rec: _md_row(R, rec, *G.ocr_row(intake, rec), say)) if hit else None, lambda r: mirror(intake, r))
             return {'left_out': out, 'used': v.get('cjk_drafts') or [], 'reviewer': v['reviewer'], 'date': v['date']}, rec
         if v['verdict'] != APPROVED: ocrcover.close_readings(rv, OP.listed(v.get('pages')), 'verdict', now, ended_by=v['reviewer'])
         if v['verdict'] == APPROVED or v.get('pages'):
@@ -451,7 +464,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
 def mirror(intake, r):
     """The review's state in record.json's copy of the intake (r), as intake.json has it now."""
     editedocr.share(intake, r); rv = r.setdefault('review', {})
-    for k in ('ocr_text_approved', 'history', RESET, CORRECTIONS, CORR_HISTORY, G.READ_OK, G.READ_LEFT, G.READ_HISTORY, G.HAW_OK, G.HAW_HISTORY):
+    for k in ('ocr_text_approved', 'history', RESET, CORRECTIONS, CORR_HISTORY, G.READ_OK, G.READ_LEFT, G.READ_HISTORY, G.HAW_OK, G.HAW_HISTORY, OP.DECISIONS, OP.DECISIONS_WERE):
         if k in intake['review']: rv[k] = json.loads(json.dumps(intake['review'][k]))
         else: rv.pop(k, None)
 
@@ -669,9 +682,106 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
         back = None if cur or reset else ocrcover.give_back(rv, rec, page, gone['removed_by'], now)      # #224: never written into a PDF, so the approved text is what it was
         _store(R, intake, rec, lambda r: None, say, mirror=lambda r: mirror(intake, r),
                md=(lambda rec: _md_row(R, rec, *G.ocr_row(intake, rec), say)) if back in ('approved', 'part') or reset and rv.get('ocr_text_approved') else
-                  (lambda rec: _md_row(R, rec, False, G.reset_row(intake), say)) if reset or back else None)
+                  (lambda rec: _md_row(R, rec, *G.approval_row(intake, rec), say)) if reset or back else None)
         return (cur or gone), rec
     return _locked(R, held, wait, 'ocr correction', go)
+
+# ------------------------------------------------------------------ scanned pages that intake left without text (B1.1)
+# Each needs a decision of its own (lib/ocrpages.py), which no verdict gives. Written like a verdict, under the same locks: intake.json's
+# review.no_text_pages {page: {choice, picture, heading, reviewer, date, recorded, session, via, sheet, flags, rev}}, one that is changed or taken back goes to
+# review.no_text_history. The text itself goes back on the page at the next apply (lib/prepinput.py), and is approved like any OCR text.
+PICTURE_ONLY, TEXT_HERE, REPAIR = OP.CHOICES
+OLDER = 'To correct this page, start a new run of the PDF.'
+def can_restore(intake, page): return 'at' in prepinput.saved(intake, page) and editedocr.KEY not in intake
+def no_text_flags(R, intake, digest=None, wo=None):
+    from lib import notextflags
+    if digest is None or wo is None:
+        order, d = ocrcover.current_order(R, core.load(os.path.join(R, 'record.json'))); digest, wo = digest or d, wo or order
+    return notextflags.flags(intake, digest, wo, ocrcover.source_of(R))
+def _unsaved(intake, page):
+    """Why intake could not save the text it read on this page, or None."""
+    return (prepinput.record(intake) or {}).get('failed') if prepinput.saved(intake, page).get('text') else None
+def no_text(R, intake, digest=None, wo=None):
+    """{pages: [{page, label, text, words, pieces, saved, problem, heading_ok, flags, sheet, decision, mark}], undecided, older} for the section; None without such a page.
+    text: what OCR read on the page, None when it was not kept (an older run). saved: it can be put back. problem: why intake could not save it, or None.
+    heading_ok: it is short enough to be read as one heading. flags: why the page has to be selected by itself.
+    in_pdf: the current result has the text already. sheet: "Select all on this sheet" may select it. mark: sent back with a new decision, so that one made in another window meanwhile is never overwritten."""
+    pages = OP.dropped(intake)
+    if not pages: return None
+    back = {x.get('page') for x in (((core.load(os.path.join(R, 'record.json')) or {}).get('apply') or {}).get('restored_text') or {}).get('pages') or [] if isinstance(x, dict)}
+    why, had, labels = no_text_flags(R, intake, digest, wo), OP.decisions(intake), printed(R)
+    per = {x.get('page'): x for x in (intake.get('ocr') or {}).get('per_page') or [] if isinstance(x, dict)}; out = []
+    for p in pages:
+        r, d = prepinput.saved(intake, p), had.get(p); n = r or per.get(p) or {}
+        out.append({'page': p, 'label': labels.get(p), 'text': r.get('text') if r else None, 'words': n.get('words'), 'pieces': n.get('tokens'), 'saved': can_restore(intake, p),
+                    'problem': _unsaved(intake, p), 'heading_ok': bool(r.get('text')) and not prepinput.too_long(r['text']),
+                    'in_pdf': p in back, 'flags': why[p], 'sheet': not why[p], 'decision': {k: d.get(k) for k in ('choice', 'picture', 'heading', 'reviewer', 'date', 'sheet')} if d else None, 'mark': (d or {}).get('rev') or ''})
+    return {'pages': out, 'undecided': OP.undecided(intake), 'by_hand': OP.with_choice(intake, REPAIR), 'older': prepinput.record(intake) is None}
+
+def _page_list(v):
+    ps = v if isinstance(v, list) else [v]
+    if not ps or any(not isinstance(p, int) or isinstance(p, bool) for p in ps): raise refusal('pages: a list of PDF page numbers', 'Select a page first.')
+    return sorted(set(ps))
+
+def check_no_text(fields, intake, flags, date=None):
+    """({page: decision}, the pages) as they will be recorded; raises ValueError with `page`. fields: {pages, choice, picture, heading, reviewer, sheet, one_by_one}.
+    flags: no_text_flags(), worked out here on the server. A page with a reason in it is accepted only when the request names it in one_by_one: the person
+    selected that page itself, with the reason shown. `sheet`: selected with "Select all on this sheet", which takes no such page at all."""
+    pages = _page_list(fields.get('pages')); known = set(OP.dropped(intake)); other = [p for p in pages if p not in known]
+    if other: raise refusal(f'PDF {OP.span(other)}: not a page without OCR text', f'PDF {OP.span(other)} {"is" if len(other) == 1 else "are"} not in this list. Reload the page.')
+    choice = fields.get('choice')
+    if choice not in OP.CHOICES: raise refusal(f'the choice is one of: {", ".join(OP.CHOICES)}', 'Choose what the page shows first.')
+    who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True); base = {'choice': choice, 'reviewer': who, 'date': date or datetime.date.today().isoformat()}
+    if choice == PICTURE_ONLY:
+        marked = [p for p in pages if flags.get(p, ['?'])]
+        if fields.get('sheet') and marked:
+            raise refusal(f'PDF {OP.span(marked)} cannot be selected with a sheet', f'PDF {OP.span(marked)} may show text. Compare {"it with its" if len(marked) == 1 else "each with its"} image and select {"it" if len(marked) == 1 else "each"} by itself. Nothing was recorded.')
+        alone = fields.get('one_by_one') if isinstance(fields.get('one_by_one'), list) else []; left = [p for p in marked if p not in alone]
+        if left: raise refusal(f'PDF {OP.span(left)} may show text and was not selected by itself', f'PDF {OP.span(left)} may show text. Compare {"it with its" if len(left) == 1 else "each with its"} image and select {"it" if len(left) == 1 else "each"} by itself. Nothing was recorded.')
+        return {p: {**base, 'sheet': bool(fields.get('sheet')), 'flags': list(flags.get(p) or [])} for p in pages}, pages
+    if len(pages) != 1: raise refusal('one page at a time', 'Choose this for one page at a time.')
+    p = pages[0]
+    if choice == REPAIR: return {p: base}, pages
+    if not can_restore(intake, p):
+        if _unsaved(intake, p): raise refusal(f'PDF {p}: {_unsaved(intake, p)}', f'The text read on PDF {p} can\'t be put back: {_unsaved(intake, p)}. Choose "To add by hand".')
+        raise refusal(f'PDF {p}: no saved text to put back', f'No text was read on PDF {p}, so there is none to put back. Choose "To add by hand".' if prepinput.record(intake) and not prepinput.saved(intake, p).get('text')
+                      else f'The text read on PDF {p} is not in this copy. Add the text to the PDF by hand, then upload the edited copy.' if editedocr.KEY in intake else f'The text read on PDF {p} was not saved. {OLDER}')
+    if fields.get('picture') not in (OP.ONLY_TEXT, OP.MORE): raise refusal('picture: only_text or more', 'Say what the page image shows: only this text, or more than this text.')
+    h = fields.get('heading', '')
+    if h is not None and (isinstance(h, bool) or not isinstance(h, int) or not 1 <= h <= 6): raise refusal('heading: 1 to 6, or null for paragraphs', 'Say how this text should be read: as a heading, or as a paragraph.')
+    if h and prepinput.too_long(prepinput.saved(intake, p).get('text')):
+        raise refusal(f'PDF {p}: {prepinput.LONG_HEADING}', f'The text on PDF {p} is too long for a heading: a heading holds at most {prepinput.PLAIN_WORDS} words. Choose paragraphs.')
+    return {p: {**base, 'picture': fields['picture'], 'heading': h}}, pages
+
+def record_no_text(R, fields, via, held=False, session=None, date=None, say=print, wait=None):
+    """Record one decision for each page in fields['pages'], or take theirs back (fields['remove']). fields['marks'] {page: no_text()'s mark}: refused when a page's
+    decision is another one by now. The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
+    R = os.path.abspath(R)
+    def go(intake, rec):
+        now = datetime.datetime.now().isoformat(timespec='seconds'); rv = intake.setdefault('review', {}); had = OP.decisions(intake)
+        if fields.get('remove'):
+            ps = _page_list(fields.get('pages')); who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True); new = dict.fromkeys(ps)
+            none = [p for p in ps if p not in had]
+            if none: raise refusal(f'PDF {OP.span(none)}: no decision to take back', f'PDF {OP.span(none)} {"has" if len(none) == 1 else "have"} no decision to undo. Reload the page.')
+        else:
+            new, ps = check_no_text(fields, intake, no_text_flags(R, intake), date); who = next(iter(new.values()))['reviewer']
+        marks = fields.get('marks') if isinstance(fields.get('marks'), dict) else {}
+        late = [p for p in ps if str(p) in marks and marks[str(p)] != ((had.get(p) or {}).get('rev') or '')]
+        if late: raise refusal(f'the decision about PDF {OP.span(late)} changed since it was shown', f'The decision about PDF {OP.span(late)} changed since this page was loaded. Nothing was recorded. Reload the page to see it.')
+        fixed = [c['page'] for c in corrections(intake) if c['page'] in new and (had.get(c['page']) or {}).get('choice') == TEXT_HERE and (new[c['page']] or {}).get('choice') != TEXT_HERE]
+        if fixed: raise refusal(f'PDF {OP.span(fixed)} has a correction', f'PDF {OP.span(fixed)} has a correction of this text. Select Remove correction first.')
+        ocrcover.recover(R, rv); store = rv.setdefault(OP.DECISIONS, {}); changed = []
+        for p, d in new.items():
+            old = store.pop(str(p), None)
+            if old: rv.setdefault(OP.DECISIONS_WERE, []).append({'page': p, **old, **({'replaced': now} if d else {'removed': now, 'removed_by': who})})
+            if d: store[str(p)] = {**{k: v for k, v in d.items() if v is not None}, 'recorded': now, 'via': via, **({'session': session} if session else {}), 'rev': secrets.token_hex(8)}
+            if (old or {}).get('choice') == TEXT_HERE or (d or {}).get('choice') == TEXT_HERE: changed.append(p)
+        if not store: rv.pop(OP.DECISIONS)
+        # the page has text now that no one approved, or no longer has it: an approval of every page, or one that names this page, ends for it
+        if changed: ocrcover.note_change(rv, {'date': now, 'action': 'text asked for' if any((new[p] or {}).get('choice') == TEXT_HERE for p in changed) else 'text no longer asked for', 'reviewer': who, **({'session': session} if session else {})}, changed)
+        _store(R, intake, rec, lambda r: None, say, mirror=lambda r: mirror(intake, r), md=lambda rec: _md_row(R, rec, *(G.approval_row(intake, rec) or (True, 'no OCR text to approve')), say))
+        return {p: (rv.get(OP.DECISIONS) or {}).get(str(p)) for p in ps}, rec
+    return _locked(R, held, wait, 'ocr page decision', go)
 
 def attached(rec):
     """{page: the corrected text's fingerprint} of the corrections the current result carries (record.json
@@ -817,7 +927,7 @@ def section(R, digest=None, wo=None):
     if not intake or not needed(intake): return None
     rec = core.load(os.path.join(R, 'record.json'))
     o = intake.get('ocr') or {}; ol = intake.get('ocr_layer_test') or {}; cj = intake.get('cjk_probe') or {}
-    added = o.get('pages_with_ocr_text') or []; flagged = ocr_layer_flagged(intake)
+    added = G.with_ocr_text(intake); flagged = ocr_layer_flagged(intake); asked = OP.with_choice(intake, TEXT_HERE)
     words = {p['page']: p for p in o.get('per_page') or [] if isinstance(p, dict)}
     junk = o.get('junk') or {}
     tested = {p.get('page'): p for p in ol.get('pages') or []}
@@ -861,16 +971,17 @@ def section(R, digest=None, wo=None):
     lang, lang_why = text_lang(intake)
     av = (intake.get('review') or {}).get('ocr_text_approved')
     what = []
-    if added:
-        names = language_names(intake)
-        what.append(f'During intake, OCR added text to {len(added)} page{"s" if len(added) != 1 else ""}'
+    if len(added) > len(asked):
+        names = language_names(intake); n_ = len(added) - len(asked)
+        what.append(f'During intake, OCR added text to {n_} page{"s" if n_ != 1 else ""}'
                     + (f', read as {and_list(names)}' if names else '') + '.')
     if flagged: what.append(layer_words(ol))
     if choice_words(intake): what.append(choice_words(intake))   # review 08 C5
     pics = o.get('image_pages_without_text') or []
     if pics:
         shown = pics[:12] + ([f'{len(pics) - 12} more'] if len(pics) > 12 else [])
-        what.append(f'PDF {and_list(shown)} {"is a picture" if len(pics) == 1 else "are pictures"} with no text.')
+        what.append(f'PDF {and_list(shown)} {"is a scanned page" if len(pics) == 1 else "are scanned pages"} without OCR text: a person decides about {"it" if len(pics) == 1 else "each"}.')
+    if asked: what.append(f'The OCR text read on PDF {and_list(asked)} was asked for by a person.')
     snaps = [{'session': s['id'], 'verdict': s.get('ocr_verdict')} for s in S.read_all(R)[0] if 'ocr_verdict' in s] if rec else []   # one that can't be read: its snapshot isn't shown
     mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
     linked = [p for p in mm['pages'] if p in pages] if mm else []
@@ -888,6 +999,7 @@ def section(R, digest=None, wo=None):
     past = G.ocr_not_covered(now['intake'], rec) if rec else None; note = None if past else G.ocr_note_words(((now['intake'].get('review') or {}) if rec else {}).get('ocr_text_approved') or av)
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),
                                      'words': by_page.get(p, []), **({'ai_reading': True} if p in read else {})} for p in pages],
+            'no_text': no_text(R, intake, digest, wo),    # B1.1
             'corrections': fixes, 'ai_read': sorted(p for p in read if isinstance(p, int)),
             'showable': showable_pages(intake), 'flagged': flagged,
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
@@ -931,12 +1043,26 @@ class Text:
         p = self.doc.pages[n - 1]
         try: self.cache[n], self.flows[n] = p.extract_text() or '', ocrfix.flow(p.chars)
         finally: p.close()
+    def _saved(self, n):
+        """B1.1: (text, flow) of a page without text whose saved text a person asked for: what the next apply puts back. Looked up each time, as the decision can
+        change while this is open; None for every other page."""
+        d = os.path.dirname(os.path.abspath(self.pdf)); p = os.path.join(d, 'intake.json')
+        if os.path.basename(self.pdf) != 'intake.pdf' or not os.path.isfile(p): return None
+        j = core.load(p)
+        if n not in prepinput.chosen(j) or n not in OP.dropped(j): return None
+        sha = (prepinput.record(j) or {}).get('sha256')
+        if (n, sha) not in self.cache: self.cache[(n, sha)] = prepinput.page_text(self.pdf, j, n)
+        return self.cache[(n, sha)]
     def __call__(self, n):
         with self.lock:
+            got = self._saved(n)
+            if got: return got[0]
             if n not in self.cache: self._read(n)
             return self.cache[n]
     def flow(self, n):
         with self.lock:
+            got = self._saved(n)
+            if got: return got[1]
             if n not in self.flows: self._read(n)
             return self.flows[n]
     def close(self):

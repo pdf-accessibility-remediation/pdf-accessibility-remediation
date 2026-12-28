@@ -232,7 +232,7 @@ def _from_first(kind, items, keys, pages, digest, wo, sent):
         if pages:
             mid = [h for h in rows if min(pages) <= (h.get('page') or 0) <= max(pages)]
             before = [h for h in rows if (h.get('page') or 0) < min(pages)][-8:]; after = [h for h in rows if (h.get('page') or 0) > max(pages)][:8]
-            show = lambda hs: [{k: h.get(k) for k in ('level', 'page', 'text', 'size')} for h in hs]
+            show = lambda hs: [{k: h.get(k) for k in ('level', 'page', 'text', 'size', *(k for k in ('bold', 'font', 'italic', 'caps') if 'font' in h))} for h in hs]
             room = EXTRA_ROOM * 2 // 3; ends = show(before + after); step = 1
             while (rows_ := show(before + mid[::step] + after)) and len(json.dumps(rows_, ensure_ascii=False)) > room and step < len(mid): step += 1
             out['headings_around'] = rows_ if len(json.dumps(rows_, ensure_ascii=False)) <= room else _within(ends, room)

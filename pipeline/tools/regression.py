@@ -29,7 +29,8 @@ Exit 0 when every book matches, 1 otherwise. Needs veraPDF (vera.py --check); wi
 review.md and expect.json as the new baseline, adding the reason to tests/baseline/UPDATES.md. Use it only when every
 difference is one the change meant to make. --seed DIR copies each book's reply from DIR/<book>/record.json first
 (DIR is a batch folder such as ../runs/batches/all9-v8, or one run folder such as ../runs/ilokano/base1 for a single
---books entry; an untagged book's _intake/ is copied too): needed once, and again whenever the prompt version changes.
+--books entry; an untagged book's _intake/ is copied too): needed once. After a
+new prompt version the saved replies are replayed under the prompt they were made with (a note says so) until they are seeded again.
 """
 import sys, os, re, json, shutil, hashlib, argparse, datetime, subprocess, tempfile, difflib, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -89,15 +90,26 @@ def diff(a, b, path=''):
 
 STALE_MARK = 'TREE INDEX STALE:'                 # printed by apply.py's check mode (APPLY_TREE_CHECK=1)
 
-def run_book(book, run_dir, compare=False):
+def own_prompt(meta):
+    """(the prompt file the baseline's replies were made with, or None for decide.py's own, a note to print). A saved reply is replayed under its own
+    prompt, never as an answer to a newer one: what today's prompt changes in the AI's answers shows only after a re-seed."""
+    was, now = os.path.basename(meta.get('prompt') or ''), prompt_name()
+    if not was or was == now: return None, None
+    path = os.path.join(ROOT, 'prompts', was)
+    if not os.path.isfile(path): sys.exit(f'the baseline replies were made with {was}, which is not in prompts/, and decide.py uses {now}: re-seed the baseline (a paid run, then --update --seed; see docs/testing.md)')
+    return path, f'note: the baseline replies were made with {was} and are replayed under it; decide.py now uses {now}, which this test does not cover until a re-seed (docs/testing.md)'
+
+
+def run_book(book, run_dir, compare=False, prompt=None):
     """run_api.sh on the sample with the saved reply: None when it finished, else why not (with the end of its log).
-    compare: REPLAY_MODE=compare, for code that changed what the AI would be shown (lib/replay.py).
+    compare: REPLAY_MODE=compare, for code that changed what the AI would be shown (lib/replay.py). prompt: own_prompt()'s file.
     Runs in a worker thread with --jobs, so it reports instead of exiting."""
     env = dict(os.environ, REPLY=os.path.join(BASE, book, 'reply.txt'), RUN_DIR=run_dir, AUTO='1',
                APPLY_TREE_CHECK='1')     # always: apply.py checks its kept tag-tree index against a new walk (#93 C2, review 12 M3)
     for k in ('REPLY_OVERRIDE', 'LANG_REPLY', 'PAGES_REPLY', 'AI_RETRY', 'DECIDE', 'ESTIMATE', 'REVIEW',
-              'REPLAY_REQUIRED', 'REPLAY_MODE', 'INTAKE', 'FROM', 'PAGE_READS', 'LANG_TAGS', *replay.OPTIONS):
+              'REPLAY_REQUIRED', 'REPLAY_MODE', 'INTAKE', 'FROM', 'PAGE_READS', 'LANG_TAGS', 'WORKORDER_PROMPT', *replay.OPTIONS):
         env.pop(k, None)
+    if prompt: env['WORKORDER_PROMPT'] = prompt
     if compare: env['REPLAY_MODE'] = 'compare'
     if not os.path.isfile(env['REPLY'] + '.meta.json'):
         return 'missing baseline metadata'
@@ -171,9 +183,8 @@ def main():
     meta = json.load(open(meta_p)) if os.path.exists(meta_p) else {}
     books = a.books.split(',') if a.books else meta.get('books') or BOOKS
     if a.seed: seed(a.seed, books); meta['prompt'] = prompt_name()
-    if meta.get('prompt') and meta['prompt'] != prompt_name():
-        sys.exit(f'the baseline replies were made with {meta["prompt"]}, but decide.py now uses {prompt_name()}: re-seed the baseline '
-                 f'(a paid run of {", ".join(books)}, then --update --seed; see docs/testing.md)')
+    prompt, old_prompt = own_prompt(meta)
+    if old_prompt: print(old_prompt, flush=True)
     missing = [b for b in books if not os.path.exists(os.path.join(BASE, b, 'reply.txt'))]
     if missing: sys.exit(f'no saved reply for {", ".join(missing)}: run --update --seed RUNS_BATCH_DIR first')
     py = '.'.join(map(str, sys.version_info[:2]))
@@ -189,7 +200,7 @@ def main():
         def one(b):
             R = os.path.join(out, b)
             if os.path.exists(R): shutil.rmtree(R)
-            t = time.time(); err = run_book(b, R, a.compare); return b, err, time.time() - t
+            t = time.time(); err = run_book(b, R, a.compare, prompt); return b, err, time.time() - t
         jobs = max(1, min(a.jobs, len(books)))
         print(f'running {len(books)} book{"" if len(books) == 1 else "s"} from saved replies (no AI request), {jobs} at a time …', flush=True)
         with ThreadPoolExecutor(max_workers=jobs) as pool:

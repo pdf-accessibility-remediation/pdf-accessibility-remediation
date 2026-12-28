@@ -350,18 +350,46 @@ function bringBlock(s) {
        '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
 }
 
+// The alt text the edit changed, before and after (runs.alt_changes): the review page lists only figures whose image or tag changed.
+// Folded from 6 lines on. Pages where it isn't certain which figure changed come last, with all their alt texts.
+function altChanges(a) {
+  if (!a) return '';
+  const q = v => v ? '“' + esc(v) + '”' : 'No alt text', all = vs => (vs || []).map(q).join(', ') || 'No figure', sp = v => v ? q(v) : 'None';
+  const n = a.changed.length, li = a.changed.map(x => '<li>PDF ' + esc(x.page) + ('spoken_after' in x && x.before === x.after ? '' : ' · Before: ' + q(x.before) + ' · Now: ' + q(x.after)) +
+    ('spoken_after' in x ? ' · Spoken text before: ' + sp(x.spoken_before) + ' · Spoken text now: ' + sp(x.spoken_after) : '') + '</li>').join('');
+  const only = a.changed.filter(x => 'spoken_after' in x && x.before === x.after).length;      // another spoken text, the same alt text
+  const head = (!only ? 'Alt text' : only === n ? 'Spoken text' : 'Alt text or spoken text') + ' changed on ' + n + (n === 1 ? ' figure' : ' figures');
+  return (!n ? '' : n > 5 ? '<details id="pp-alt-changed"><summary>' + esc(tc(head)) + '</summary><ul>' + li + '</ul></details>' : '<p>' + head + ':</p><ul>' + li + '</ul>') +
+    (!a.unpaired.length ? '' : '<p>Alt text changed on these pages, but it is not certain on which figure. Check every figure on them:</p><ul>' +
+      a.unpaired.map(x => '<li>PDF ' + esc(x.page) + ' · Before: ' + all(x.before) + ' · Now: ' + all(x.after) + '</li>').join('') + '</ul>');
+}
 // a PDF edited by hand (handedit.py, docs/hand-edits.md): the run it was made from, and the runs made from edited copies of it
 function handEditBlock(s) {
   const he = s.hand_edits; if (!he) return '';
   let h = '';
-  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">' + esc('Open run ' + he.parent.label) + '</a>' : ' (its folder is gone)') + '.</p>';
+  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.shown || he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">' + esc('Open run ' + (he.parent.shown || he.parent.label)) + '</a>' : ' (its folder is gone)') + '.</p>';
+  h += altChanges(he.alt);
   if ((he.children || []).length)
-    h += '<ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
+    h += '<ul>' + he.children.map(c => '<li><b>' + esc(c.shown || c.label) + '</b> · ' + esc(c.state) +
       (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
       (c.state === 'not started' ? (s.cleared ? ' · this PDF\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start this copy</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
   return h;
+}
+// The question for a PDF that doesn't look like a copy of this book, in the same dialog: its form is hidden while it is asked
+function askDifferent(d, title, words) {
+  return new Promise(ok => {
+    const form = [...d.children], q = document.createElement('div');
+    q.innerHTML = '<h2 id="pp-ask-h" tabindex="-1">' + esc(title) + '</h2><p>' + esc(words) + '</p>' +
+      '<div><button type="button" value="anyway">Bring it back anyway</button><button type="button" class="pp-primary" value="stop">Cancel</button></div>';
+    form.forEach(x => { x.hidden = true; }); d.appendChild(q); d.setAttribute('aria-labelledby', 'pp-ask-h');
+    const esc1 = () => end(false);                                 // Escape is "Cancel"
+    const end = v => { d.removeEventListener('cancel', esc1); q.remove(); form.forEach(x => { x.hidden = false; }); d.setAttribute('aria-labelledby', 'pp-dlg-h'); ok(v); };
+    q.querySelector('button[value=anyway]').addEventListener('click', () => end(true));
+    q.querySelector('button[value=stop]').addEventListener('click', () => end(false));
+    d.addEventListener('cancel', esc1); $('pp-ask-h').focus();
+  });
 }
 // Bring back an edited PDF: the edited file (chosen here and uploaded), a name (never prefilled) and what was changed. The
 // upload and the request are sent from the dialog, so a refusal is shown in it, in the app's words; Escape or Cancel closes it
@@ -390,7 +418,7 @@ function bringDlg(s, opener) {
     const now = (t, say) => { $('pp-bring-now').textContent = t; if (say !== false) $('pp-bring-live').textContent = t; };
     const err = t => { now(''); $('pp-bring-err').textContent = t; };
     let half = 0;
-    const done = v => { if (xhr) xhr.abort(); d.close(); ($(id) || opener).focus(); res(v); };
+    const done = v => { if (xhr) xhr.abort(); d.setAttribute('aria-labelledby', 'pp-dlg-h'); d.close(); ($(id) || opener).focus(); res(v); };
     const send = file => new Promise(ok => {                    // the PDF's own bytes; its name in a header (percent-encoded)
       xhr = new XMLHttpRequest();
       xhr.open('POST', API + '/upload');
@@ -418,11 +446,20 @@ function bringDlg(s, opener) {
       const [c, u] = await send(file); xhr = null;
       if (c === -1) return;                                        // cancelled
       if (c !== 200) { err(u.error || 'The PDF was not uploaded.'); ev.target.disabled = false; return; }
-      now('Uploaded. Starting…');
+      now('Uploaded. Checking the pages…');
+      const drop = () => { if (u.new) api(API + '/bring-back', { file: u.file, discard: true }).catch(() => {}); };   // not brought back: the upload is not kept
       try {
-        const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note, base });
+        const body = { file: u.file, by, note, base };
+        let [c2, r] = await api(API + '/bring-back', body);
+        if (c2 === 409 && r.needs === 'confirm') {                 // another book's PDF, most likely: nothing is made unless they say so
+          now('');
+          if (!d.open) return drop();
+          if (!await askDifferent(d, r.title, r.error)) { drop(); return done(null); }
+          now('Starting…');
+          [c2, r] = await api(API + '/bring-back', Object.assign({ confirmed: true }, body));
+        }
         if (c2 === 202) return done(r.job);
-        err(r.error || 'The app refused this.'); ev.target.disabled = false;
+        drop(); err(r.error || 'The app refused this.'); ev.target.disabled = false;
       } catch (e) { err('The app is not running. ' + START); ev.target.disabled = false; }
     });
     d.oncancel = ev => { ev.preventDefault(); done(null); };
@@ -521,6 +558,8 @@ function historyBlock(s) {
 // says each requirement, so the strip has no line per part (Patrick, 2026-11-01); it says the live status when it differs
 // from the card the page shows (review 13 M1: cardShown), so the page never shows two answers without saying which is current.
 // `card`: the page shows the scorecard (server.py with_strip marks the box), so the box says nothing of the results.
+// blind QA #19: with both parts recorded for this version there is nothing left to complete
+function evalLabel(m) { const p = (m.results || {}).parts || []; return p.length && p.every(x => x.done) ? 'View or update evaluation' : 'Complete evaluation'; }
 function stripBlock(s, inPanel, card) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
@@ -534,7 +573,7 @@ function stripBlock(s, inPanel, card) {
   else if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
   h += resultsBlock(m.results, card);
-  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
+  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">' + evalLabel(m) + '</a></div>';   // 11 (Patrick): always the main (filled) one
   h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as shipped" under the downloads
   return h;
 }
@@ -577,8 +616,42 @@ function boxMsg(text, ok, focus) {
 function shipBlock(sp) {
   if (!sp) return '';
   if (sp.ok) return '<div class="pp-row pp-ship-row"><button type="button" id="pp-ship" data-ship="1">Mark as shipped</button>' +
-    '<span class="pp-note">Records that this version was reviewed and shipped.</span></div>';
-  return sp.why ? '<p class="pp-note pp-ship-why">' + esc(sp.why) + '</p>' : '';
+    '<span class="pp-note">Records that this version was reviewed and shipped.</span></div>' + withdrawRow(sp);
+  return (sp.why ? '<p class="pp-note pp-ship-why">' + esc(sp.why) + '</p>' : '') + withdrawRow(sp);
+}
+function withdrawRow(sp) {                                        // the newest shipment not withdrawn yet
+  return sp.shipped ? '<div class="pp-row pp-ship-row"><button type="button" id="pp-withdraw" data-withdraw="1">Withdraw this shipment</button>' +
+    '<span class="pp-note">Shipment ' + esc(sp.shipped.n) + ', shipped on ' + esc(sp.shipped.day) + '.</span></div>' : '';
+}
+function withdrawDlg(x, opener) {                                 // a name and a reason, both required; Escape or Cancel closes it
+  return new Promise(res => {
+    const d = $('pp-dlg');
+    d.innerHTML = '<h2 id="pp-dlg-h">Withdraw Shipment ' + esc(x.n) + '</h2>' +
+      '<p>The shipped file stays on record and is marked withdrawn. This book can be shipped again afterward.</p>' +
+      '<p><label for="pp-wd-by">Withdrawn By</label><br><input type="text" id="pp-wd-by" maxlength="80" autocomplete="name" aria-required="true" aria-describedby="pp-wd-err"></p>' +
+      '<p><label for="pp-wd-why">Reason</label><br><textarea id="pp-wd-why" rows="3" maxlength="1000" aria-required="true" aria-describedby="pp-wd-err"></textarea></p>' +
+      '<p id="pp-wd-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Withdraw this shipment</button>' +
+      '<button type="button" value="no">Cancel</button></div>';
+    const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
+    d.querySelector('button[value=no]').addEventListener('click', () => done(null));
+    d.querySelector('button[value=yes]').addEventListener('click', () => {
+      const by = $('pp-wd-by'), why = $('pp-wd-why'), miss = !by.value.trim() ? by : !why.value.trim() ? why : null;
+      if (miss) { $('pp-wd-err').textContent = miss === by ? 'Enter your name in "Withdrawn By."' : 'Say why in "Reason."'; miss.focus(); return; }
+      done({ n: x.n, by: by.value.trim(), reason: why.value.trim() });
+    });
+    d.oncancel = ev => { ev.preventDefault(); done(null); };
+    d.showModal(); $('pp-wd-by').focus();
+  });
+}
+async function withdrawNow(b) {
+  const x = st.manual && st.manual.ship && st.manual.ship.shipped; if (!x) return;
+  const v = await withdrawDlg(x, b); if (!v) return;
+  try {
+    const [c, r] = await api(API + '/withdraw', v);
+    if (c !== 200) return boxMsg(r.error || 'The shipment was not withdrawn.', false, true);
+    boxMsg('Shipment ' + r.withdrawn.n + ' is withdrawn.', true, true);
+    return poll(true);
+  } catch (e) { return boxMsg('The app is not running. ' + START, false, true); }
 }
 function shipDlg(sp, opener) {                                    // a name (never prefilled) and a note; Escape or Cancel closes it
   return new Promise(res => {
@@ -639,6 +712,7 @@ function renderStrip(s) {
   }
   if (!sb.dataset.shipWired) { sb.dataset.shipWired = '1'; sb.addEventListener('click', e => {
     const b = e.target.closest('button[data-ship]'); if (b) shipNow(b);
+    const w = e.target.closest('button[data-withdraw]'); if (w) withdrawNow(w);
     if (e.target.closest('#pp-mc-msg button[data-act="dismiss"]')) {   // 11: as Run Actions' message: it goes, focus to the heading
       e.stopPropagation(); boxMsg(''); $('pp-mc-h').focus(); return;    // (inside the panel, its own handler would take Run Actions')
     }
@@ -892,11 +966,13 @@ function pageKind(p) {                                          // #119: Hawaiia
   const c = Number(p.cjk || 0);
   return !c ? ' Hawaiian' : c >= p.pages ? ' CJK' : ' Hawaiian and CJK';
 }
+const EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.';   // as batch.js; lib/costhistory.py
 function costLines(e) {                                          // #65 (costs in dollars and an expected cost): the figure people read first, then the ceiling
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
     'Max Estimated Cost: ' + usd(e.ceiling_usd) + (e.requests > 1 ? ' for ' + esc(e.requests) + ' AI requests' : '') + including(e) +
     (e.credit_usd != null ? ' · Credit: ' + esc(credit(e.credit_usd, e)) : ' · Credit: Not Checked') +
+    (x && x.usd != null && x.earlier_model ? '<br>' + EARLIER_NOTE : '') +
     // review 08, H1: an optional step that doesn't fit is left out, never the PDF; 240: one over its own limit too, a warning as below
     ((e.left_out || []).length ? '</p><p class="pp-warn-t" id="pp-left-out">' + e.left_out.map(x => esc(x.words)).join('<br>') : '') +
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
@@ -912,7 +988,7 @@ function failureCard(f) {
   const d = f.details || {};
   const nx = (f.next || []).filter(n => NEXT[n]);                // #203: the first way on is the main button
   const btns = nx.map((n, i) => '<button type="button"' + (i === 0 && n !== 'dismiss' ? ' class="pp-primary"' : '') + ' id="pp-next-' + n + '" data-act="' + NEXT[n][0] + '">' + esc(NEXT[n][1]) + '</button>').join('');
-  return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc('Stopped: ' + f.headline) + '</h4>' +
+  return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc(f.heading || 'Stopped: ' + f.headline) + '</h4>' +
     (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') +
     '<h4>What You Can Do</h4>' + (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
     '<details id="pp-fail-d"><summary>Details</summary><ul class="pp-note">' +
@@ -965,7 +1041,7 @@ function pendingBlock(s) {
   if (s.phase === 'outside') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This run was started outside the app, so it can\'t be sent or started again from here. To send this book, start a new run of it from the home page.</p>';
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
-    '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start remediation" and what to do next are on the batch page.</p>' +
+    '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '".' + (s.failure ? '' : ' Its estimate, "Start remediation" and what to do next are on the batch page.') + '</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>';
   if (s.phase === 'active') return h + '<p>You can leave this page while processing continues in the background.</p>';
   if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start remediation" again.</p>' +   // #203: the job card says the app restarted
@@ -1257,7 +1333,7 @@ function render() {
 // shown (a job running, a lock, a cleared run), the standalone sentence stays, as written.
 const STEP_LABELS = {
   apply: /^Apply Session \d+$/, review: /^(Continue review|Review again from) /, ocr: /^Review OCR text$/,
-  bring: /^Bring back an edited PDF$/, eval: /^Complete evaluation$/,
+  bring: /^Bring back an edited PDF$/, eval: /^(Complete|View or update) evaluation$/,
 };
 function shown(id, re) { const b = $(id); const t = b && !b.closest('[hidden]') ? b.textContent.trim() : ''; return re.test(t) ? t : ''; }
 function appSentence(key, orig, all) {
@@ -1300,11 +1376,11 @@ function appSentence(key, orig, all) {
     case 'eval:do': {
       if (!shown('pp-mc-open', STEP_LABELS.eval)) return '';
       const ap = all.find(p => p.dataset.step === 'wo:apply' && p.dataset.n);
-      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "Complete evaluation" at the top of the page ' +
+      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "' + shown('pp-mc-open', STEP_LABELS.eval) + '" at the top of the page ' +
         'and record PAC 2026 and the screen-reader test. Their results count only for the exact file that was checked.';
     }
   }
-  return '';                                                       // 'lang:notdone', 'safety:notchecked': the same words in the app
+  return '';                                                       // 'lang:notdone', 'lang:notdone-edit', 'safety:notchecked': the same words in the app
 }
 // the panel is drawn while the page is still read, before the report's steps: once more when the whole page is read
 document.addEventListener('DOMContentLoaded', () => { appSteps(); if (st && !WAITING) renderStrip(st); });
@@ -1314,7 +1390,27 @@ function appSteps() {
     if (p.dataset.orig === undefined) p.dataset.orig = p.textContent;
     const t = appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig;
     if (p.textContent !== t) p.textContent = t;
+    stepButton(p, all);
   });
+}
+
+// Blind QA #21: the work order's step said the same thing three times and pointed to a button in another card. Here it has the button
+// itself, which presses the one under "Run Actions"; of the finding that only repeats the step, its "Details" link stays.
+const STEP_BUTTON = { 'wo:review': ['pp-review', 'review'], 'wo:apply': ['pp-apply', 'apply'] };
+function stepButton(p, all) {
+  const at = STEP_BUTTON[p.dataset.step], li = p.closest('li'); if (!at || !li) return;
+  const name = shown(at[0], STEP_LABELS[at[1]]); let b = li.querySelector('.pp-step-b');
+  li.querySelectorAll('ul.tied > li[data-kind="ship"] > div:not(.refs)').forEach(x => { x.hidden = !!name; });
+  if (!name) { if (b) b.closest('div').remove(); return; }
+  if (!b) {
+    const row = document.createElement('div'); row.className = 'pp-step-row';
+    b = document.createElement('button'); b.type = 'button'; b.className = 'ftb pp-step-b';
+    b.addEventListener('click', () => { const r = $(at[0]); if (r) r.click(); });
+    p.after(row); row.append(b, p);
+  }
+  if (b.textContent !== name) b.textContent = name;
+  const t = p.dataset.step === 'wo:review' ? 'Then select "Finish review" on the review page.' : '';
+  if (p.textContent !== t) p.textContent = t;
 }
 
 // ---------------------------------------------------------------- what the person does

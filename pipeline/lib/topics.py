@@ -131,6 +131,7 @@ CHECK_ROWS = {
     'Reading order: no page jumps back up a column (1.3.2)': 'Reading Order',
     'Reading order: no page in columns is read across them (1.3.2)': 'Reading Order',
     'Reading order: no section moved away from its printed place by this run (1.3.2)': 'Reading Order',
+    'Text moved by a person is read where it was put': 'Reading Order',
     # Figures and Alt Text
     'Figure requests: every figure seen by the AI': 'Figures and Alt Text',
     'Page-level figure wrap': 'Figures and Alt Text',

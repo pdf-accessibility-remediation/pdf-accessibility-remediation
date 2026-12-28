@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 26, 2026, at 5:19 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 27, 2026, at 10:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 40.3s · reuse saved reply 1.5s · apply 38.7s · verify 30.1s · total 111.2s
+Time: intake 0.5s · audit 34.4s · reuse saved reply 0.2s · apply 33.4s · verify 25.1s · total 93.6s
 
 ## Overview
 
@@ -251,19 +251,19 @@ The pipeline changes no other font: it never embeds one, replaces a visible one,
 
 - **Not embedded** (1): Times-Roman. PDF/UA requires embedded fonts (7.21.4.1); a person must embed them with a PDF tool (e.g. Acrobat Preflight) and check that no page changes.
 
-### 9. Orphan Content Added to the Tag Tree (28 paragraphs)
+### 9. Orphan Content Added to the Tag Tree (34 paragraphs)
 
-Real content that was marked but in no tag, now read in page order after the last tagged block on its page. Listen through these pages:
+Real content that was marked but in no tag. It is now read after the text it follows on the page. Where that place was not clear, it is read last on its page. Listen to these pages:
 
-- PDF 8 (printed vii) ("contents entry number"): 1 runs → 1 paragraphs, starting "1."
+- PDF 8 (printed vii) ("contents entry number"): 1 runs → 1 paragraphs, starting "1."; place not clear
 - PDF 18 (printed xvii) ("glossary terms and definitions"): 30 runs → 16 paragraphs, starting "và Du Lịch"
 - PDF 19 (printed xviii) ("glossary terms and definitions"): 8 runs → 3 paragraphs, starting "Giáo Hội Phật Giáo Việt"
-- PDF 54 (printed 29) ("footnotes"): 2 runs → 1 paragraphs, starting "In 1909, the French scholar M. Vinet identified jar burials, pottery, and other objects with…"
-- PDF 86 (printed 61) ("footnotes"): 4 runs → 1 paragraphs, starting "Scott speaks of any state, not just authoritarian or socialist ones, and his argument thus remains…"
-- PDF 94 (printed 69) ("footnotes"): 2 runs → 1 paragraphs, starting "According to the Ministry of Culture, by 1996 a total of 1,860 ‘historical and cultural monuments’…"
-- PDF 112 (printed 87) ("footnotes"): 2 runs → 1 paragraphs, starting "In many cases, villages founded by northern migrants in central Vietnam were named after their…"
-- PDF 178 (printed 153) ("footnotes"): 2 runs → 1 paragraphs, starting "According to Murray (1987), piracy emerged in the South China Sea only in the late eighteenth…"
-- PDF 198 (printed 173) ("footnotes"): 2 runs → 1 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
+- PDF 54 (printed 29) ("footnotes"): 2 runs → 2 paragraphs, starting "In 1909, the French scholar M. Vinet identified jar burials, pottery, and other objects with…"
+- PDF 86 (printed 61) ("footnotes"): 4 runs → 2 paragraphs, starting "Scott speaks of any state, not just authoritarian or socialist ones, and his argument thus remains…"
+- PDF 94 (printed 69) ("footnotes"): 2 runs → 2 paragraphs, starting "According to the Ministry of Culture, by 1996 a total of 1,860 ‘historical and cultural monuments’…"
+- PDF 112 (printed 87) ("footnotes"): 2 runs → 2 paragraphs, starting "In many cases, villages founded by northern migrants in central Vietnam were named after their…"
+- PDF 178 (printed 153) ("footnotes"): 2 runs → 2 paragraphs, starting "According to Murray (1987), piracy emerged in the South China Sea only in the late eighteenth…"
+- PDF 198 (printed 173) ("footnotes"): 2 runs → 2 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
 - PDF 209 (printed 184) ("footnotes"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
 ### 10. Possible Page Numbers Still Read as Text (1)
@@ -369,7 +369,7 @@ Reviewer note from the AI: The tagger gave almost all headings as plain paragrap
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
 - Possible page numbers still read as text: 1 line on 1 page: 1 equal to the page's printed label, probably page numbers. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
-- Structure to check: index pages not tagged as an index (PDF 270–283 (printed 245–258)); chapter labels read apart from their titles (6: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
+- Structure to check: index pages not tagged as an index (PDF 270–283 (printed 245–258)); bibliography entries without a tag (13 on PDF 242 (printed 217), PDF 246 (printed 221), PDF 247 (printed 222), PDF 252 (printed 227), PDF 254 (printed 229), PDF 258 (printed 233), PDF 259 (printed 234), PDF 260 (printed 235), PDF 261 (printed 236), PDF 264 (printed 239), the first starting "UBND Tỉnh Quảng Ngãi and Sở văn Hoá Thôn", in 2 pieces); chapter labels read apart from their titles (6: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ### 20. Language Tags
 
@@ -388,7 +388,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: /Lang | 1 |
 | orphans: adopted as paragraphs ("contents entry number") | 1 |
 | orphans: adopted as paragraphs ("glossary terms and definitions") | 19 |
-| orphans: adopted as paragraphs ("footnotes") | 8 |
+| orphans: adopted as paragraphs ("footnotes") | 14 |
 | role map: style with no mapping mapped | 1 |
 | retype → P | 1 |
 | retype → H2 | 18 |

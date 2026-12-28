@@ -4,7 +4,7 @@ a start that is refused. Synthetic folders only: no book, no model.
 
     python -m pytest tests/test_app_start.py -q
 """
-import os, sys, json, time, socket, builtins, threading, subprocess, collections
+import os, sys, json, signal, socket, builtins, threading, subprocess, collections
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
@@ -124,16 +124,19 @@ def test_processes_that_fail_only_leave_the_work_to_the_pass(s, setup, drawn, mo
     if how == 'one core': monkeypatch.setattr(A.os, 'cpu_count', lambda: None)
     else: monkeypatch.setattr(A.sys, 'executable', str(p) if how != 'cannot start' else str(setup / 'none'))
     if how == 'never ends': monkeypatch.setattr(A, 'WAIT', 0.3)
-    t0 = time.time(); HM.start_ahead(s); a = HM._ahead; assert rows(s) == want and len(drawn) == len(want) and time.time() - t0 < 20
+    HM.start_ahead(s); a = HM._ahead; assert rows(s) == want and len(drawn) == len(want)
     assert wait(lambda: all(q.poll() is not None for q in a.procs), 10) and len(a.procs) == {'cannot start': 0, 'one core': 0}.get(how, 4)
+    if how == 'never ends': assert {q.returncode for q in a.procs} == {-signal.SIGKILL}                    # ended by the app: the page didn't wait for their minute
 
+@pytest.mark.serial                                                          # each process has 5 s for its first row
 def test_a_process_that_stops_answering_keeps_the_rows_it_gave(s, setup, drawn, monkeypatch):
     """The page waits only while rows still come, and works out the others."""
     want = rows(s); os.remove(os.path.join(s['jobs'], 'home-index.json')); drawn.clear(); real = sys.executable
     code = 'import sys, json, time; from webapp import ahead as A; d = json.load(sys.stdin); print(json.dumps(next(A.work(d["s"], d["runs"]))), flush=True); time.sleep(60)'
     p = setup / 'bin' / 'py'; p.write_text(f"#!/bin/sh\nexec {real} -c '{code}'\n"); p.chmod(0o700)
-    monkeypatch.setattr(A.sys, 'executable', str(p)); monkeypatch.setattr(A, 'WAIT', 5); t0 = time.time(); HM.start_ahead(s); a = HM._ahead
-    assert rows(s) == want and time.time() - t0 < 25 and len(a.got) == 4 and len(drawn) == len(want) - 4
+    monkeypatch.setattr(A.sys, 'executable', str(p)); monkeypatch.setattr(A, 'WAIT', 5); HM.start_ahead(s); a = HM._ahead
+    assert rows(s) == want and len(a.got) == 4 and len(drawn) == len(want) - 4
+    assert wait(lambda: all(q.poll() is not None for q in a.procs), 10) and {q.returncode for q in a.procs} == {-signal.SIGKILL}   # ended by the app, not after their minute
 
 def test_no_process_for_a_few_rows_and_no_folder_read_for_a_kept_list(s, setup, monkeypatch):
     HM.index(s); assert A.missing(s) == []
@@ -163,6 +166,7 @@ def start(t, **kw):
     env = {k: v for k, v in os.environ.items() if k != 'VERAPDF'}
     return subprocess.run([sys.executable, 'app.py', '--config', str(t / 'app.json'), '--no-browser'], cwd=HERE, env=env, capture_output=True, text=True, timeout=60)
 
+@pytest.mark.serial                                                          # it looks for the app's processes on the whole computer
 @pytest.mark.parametrize('why', ['a tool is missing', 'the port is taken'])
 def test_a_refused_start_says_the_same_and_leaves_nothing(setup, why):
     """Once without runs, once with enough for several processes."""

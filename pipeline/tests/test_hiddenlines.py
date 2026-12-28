@@ -4,7 +4,7 @@ line taken for one in /Artifact pieces). No Java, no OCR, no book content.
 
     python -m pytest tests/test_hiddenlines.py -q
 """
-import os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import pikepdf
@@ -147,6 +147,55 @@ def test_a_title_repeated_below_the_running_head_is_listed(tmp_path):
     assert rec['to_check']['lines'] == [{'page': 3, 'text': 'Boats that came late'}, {'page': 5, 'text': 'The Harbor'}]       # inside the margin
     rec, *_ = step(tmp_path, [[T('Island Seasons', 66, tag=None), T('Boats and Harbors', 77, tag=None), *BODY] for _ in range(6)])
     assert rec['to_check'] == {'lines': [], 'many': {}} and not rec['restored']
+
+
+def paged(n, *more, top=40):
+    """Page n + 1 of a book: its running head in 9 pt, its text, its page number (PDF 1 is printed 11)."""
+    return [T('Island Seasons', top, tag=None), *more, *BODY, T(str(n + 11), 610, tag=None)]
+
+
+def test_a_numbered_label_larger_than_the_running_heads_comes_back(tmp_path):
+    """The auto-tagger hides "APPENDIX 1", "APPENDIX 2" … at one height as running heads with a page number. Also in the margin, and with the label's number
+    equal to its page's (Chapter 1 on page 1)."""
+    pages = [paged(n) for n in range(8)] + [[T(f'APPENDIX {k}', 68, size=16, tag=None), *BODY, T(str(18 + k), 610, tag=None)] for k in range(1, 8)]
+    pages += [[T('CHAPTER 26', 60, size=20, tag=None), *BODY, T('26', 610, tag=None)]]
+    rec, path, was = step(tmp_path, pages)
+    assert [(x['page'], x['text']) for x in rec['restored']] == [(8 + k, f'APPENDIX {k}') for k in range(1, 8)] + [(16, 'CHAPTER 26')] and not rec['left'] and not rec['crowded'] and 'error' not in rec
+    assert [t for _, t in heard(path)][8:10] == ['APPENDIX 1', heard(was)[8][1]]                                         # read before the text of its page
+    cmp = intake.compare(was, path); assert not cmp['pixels'] and not cmp['text'] and not cmp['page_count']
+
+
+@pytest.mark.parametrize('top', [62, 85])
+def test_a_numbered_label_below_the_running_head_is_listed(tmp_path, top):
+    """Inside the margin and below it."""
+    rec, path, was = step(tmp_path, [paged(n, *([T(f'TEST {n}', top, tag=None)] if n in (2, 4) else []), top=30) for n in range(7)])
+    assert rec['left'] == [{'page': n + 1, 'text': f'TEST {n}', 'why': 'edge'} for n in (2, 4)] and not rec['restored'] and heard(path) == heard(was)
+    assert rec['to_check'] == {'lines': [{'page': 3, 'text': 'TEST 2'}, {'page': 5, 'text': 'TEST 4'}], 'many': {}}
+
+
+@pytest.mark.parametrize('line', [
+    lambda n: T(f'Island Seasons {n + 11}', 40, tag=None), lambda n: T(f'{n + 11} Chapter {n // 4 + 1}', 40, size=16, tag=None),              # a page number at one end, small or large
+    lambda n: T(str(n + 11), 40, size=24, tag=None), lambda n: T(f'CHAPTER {n // 4 + 1}', 40, size=16, tag=None),                            # a large page number; the same label on four pages
+    lambda n: T(f'Island Seasons {n + 11}', 66, tag=None)])                                                                                 # below another running head
+def test_real_running_heads_with_a_number_stay_hidden(tmp_path, line):
+    rec, path, was = step(tmp_path, [[line(n), T('Notes of a Pilot', 30 if line(n)['top'] == 66 else 594, tag=None), *BODY, T(str(n + 11), 610, tag=None)] for n in range(8)])
+    assert {k: rec[k] for k in ('restored', 'left', 'crowded')} == {'restored': [], 'left': [], 'crowded': {}} and rec['to_check'] == {'lines': [], 'many': {}} and heard(path) == heard(was)
+
+
+def test_labels_that_rise_with_the_pages_are_listed_when_no_page_number_tells(tmp_path):
+    """Four appendices of one page each, in a book whose page numbers aren't hidden: neither given back nor passed over in silence. With such numbers on
+    a quarter of the pages they are page numbers."""
+    head = lambda: [T('Island Seasons', 40, tag=None), *BODY]; label = lambda k: [T(f'APPENDIX {k}', 68, size=16, tag=None), *BODY]
+    rec, path, was = step(tmp_path, [head() for _ in range(16)] + [label(k) for k in range(1, 5)])
+    assert rec['left'] == [{'page': 16 + k, 'text': f'APPENDIX {k}', 'why': 'edge'} for k in range(1, 5)] and not rec['restored'] and len(rec['to_check']['lines']) == 4 and heard(path) == heard(was)
+    rec, *_ = step(tmp_path, [head() for _ in range(6)] + [label(k) for k in range(7, 13)]); assert not rec['left'] and not rec['restored']
+    rec, *_ = step(tmp_path, [head() for _ in range(16)] + [x for k in (1, 2, 3) for x in (label(k), head())])                     # two pages each: they rise by themselves
+    assert [x['text'] for x in rec['restored']] == ['APPENDIX 1', 'APPENDIX 2', 'APPENDIX 3'] and not rec['left']
+
+
+def test_a_large_label_beside_its_page_number_is_a_running_head(tmp_path):
+    rec, *_ = step(tmp_path, [paged(n) for n in range(6)] + [[T('CHAPTER 3', 40, size=16, tag=None), T('17', 44, x=350, tag=None), *BODY]])
+    assert not rec['restored'] and not rec['left']
 
 
 @pytest.mark.parametrize('n', [5, 8])
@@ -362,6 +411,47 @@ def test_an_older_record_is_completed_from_the_file(tmp_path):
     rec, path, _ = step(tmp_path, [[T('Island Seasons', 30, tag=None), *BODY, *names], BODY + [T('Sideways', 300, tag=None, tm='0 1 -1 0')]])
     new = rec.pop('to_check'); assert hiddenlines.recorded(rec, path) == new == {'lines': [{'page': 2, 'text': 'Sideways'}], 'many': {'1': 3}}       # not the running head
     assert hiddenlines.recorded({'left': [], 'crowded': {}}, str(tmp_path / 'no-file.pdf')) == {'lines': [], 'many': {}}
+
+
+def reused(tmp_path, monkeypatch, pages, more=None, own=None):
+    """intake.py run on a run folder with a finished intake of an older version: (exit code, its record after it, the PDF's bytes before and after)."""
+    src, out = tmp_path / 'src.pdf', tmp_path / '_intake'; out.mkdir(exist_ok=True)
+    if not src.exists(): pdf = pikepdf.new(); [pdf.add_blank_page(page_size=(W, H)) for _ in range(own or len(pages))]; pdf.save(src)
+    p = out / 'intake.pdf'
+    if not p.exists():
+        book(str(p), pages); (out / 'intake.json').write_text(json.dumps({'status': 'done', 'summary': 'auto-tagged', 'original': {'file': 'src.pdf', 'sha256': intake.sha256(str(src))}, 'settings': {}, 'flags': [],
+                                                                          'steps': [], 'checks': {}, 'result': {'pdf': 'intake.pdf', 'sha256': intake.sha256(str(p))}, **(more or {})}), encoding='utf-8')
+    was = p.read_bytes(); monkeypatch.setenv('INTAKE_REUSE', '1'); monkeypatch.setattr(sys, 'argv', ['intake.py', str(src), str(out)]); code = intake.main()
+    return code, json.loads((out / 'intake.json').read_text(encoding='utf-8')), was, p.read_bytes()
+
+
+def test_an_earlier_intake_used_again_gets_its_hidden_lines_listed(tmp_path, monkeypatch):
+    """It was made before intake looked for them: nothing said so. The saved AI reply fits its PDF, which stays byte for byte as it is."""
+    pages = [paged(0), paged(1, T('Drawn by the pilot', 300, tag=None)), paged(2, T('Sideways', 300, tag=None, tm='0 1 -1 0'))] + [paged(n) for n in range(3, 7)]
+    code, rec, was, now = reused(tmp_path, monkeypatch, pages); h = rec['hidden_lines']
+    assert code == 0 and was == now and h['restored'] == [] and h['left'] == [{'page': 2, 'text': 'Drawn by the pilot', 'why': 'reused'}, {'page': 3, 'text': 'Sideways', 'why': 'turned'}]
+    assert h['to_check']['lines'] == [{'page': 2, 'text': 'Drawn by the pilot'}, {'page': 3, 'text': 'Sideways'}] and [f['what'] for f in rec['flags']] == [hiddenlines.TO_CHECK]
+    assert hiddenlines.WHY['reused'] in rec['flags'][0]['why'] and rec['glance']['needs_person'] == 1 and rec['cited_labels'] == {'2': '2', '3': '3'}
+    md = (tmp_path / '_intake' / 'intake.md').read_text(encoding='utf-8'); assert 'Drawn by the pilot' in md and 'whose PDF stays as it is' in md
+    monkeypatch.setattr(hiddenlines, 'find', lambda *a: 1 / 0)                              # once: the next run uses the record
+    assert reused(tmp_path, monkeypatch, pages)[1] == rec
+
+
+def test_an_earlier_intake_that_looked_for_them_is_left_as_it_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(hiddenlines, 'find', lambda *a: 1 / 0); had = {'restored': [], 'left': [], 'crowded': {}, 'to_check': {'lines': [], 'many': {}}}
+    code, rec, *_ = reused(tmp_path, monkeypatch, [BODY], more={'hidden_lines': had}); assert code == 0 and rec['hidden_lines'] == had and rec['flags'] == []
+
+
+def test_a_search_that_fails_on_an_earlier_intake_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(hiddenlines, 'find', lambda *a: 1 / 0); code, rec, was, now = reused(tmp_path, monkeypatch, [BODY])
+    assert code == 0 and was == now and rec['hidden_lines']['error'].startswith('ZeroDivisionError') and [f['what'] for f in rec['flags']] == ['Hidden lines not checked']
+
+
+@pytest.mark.parametrize('own, asked', [(None, True), (1, False)])
+def test_the_original_is_asked_only_when_its_pages_are_the_same(tmp_path, monkeypatch, own, asked):
+    """Split spreads: page 5 of the original is another page."""
+    seen = []; real = hiddenlines.find; monkeypatch.setattr(hiddenlines, 'find', lambda p, s=None: seen.append(s) or real(p, s))
+    reused(tmp_path, monkeypatch, [BODY, BODY], own=own); assert [bool(s) for s in seen] == [asked]
 
 
 def test_intakes_own_note_leaves_out_what_the_row_names(tmp_path):

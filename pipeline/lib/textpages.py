@@ -47,5 +47,5 @@ def sha(offer): return hashlib.sha256(json.dumps(offer, ensure_ascii=False, sort
 
 def still_text(reached_now, offer):
     """reached_now: the first number of reached() on the page as it is now."""
-    if reached_now >= max(WORDS_MIN, SHARE * offer['text_words']): return ''
+    if reached_now >= max(1 if offer.get('restored') else WORDS_MIN, SHARE * offer['text_words']): return ''      # restored: a person asked for this page's text (lib/prepinput.py), which may be a title of 4 words
     return f'Only {reached_now} of the {offer["text_words"]} words on this page can still be read by a screen reader, so its picture was kept.'

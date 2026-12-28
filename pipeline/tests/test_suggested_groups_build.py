@@ -1,0 +1,69 @@
+"""#227 (wave C2): the groups of a small tagged PDF, from the file to the pictures of the rows: headings by their print, and one picture that a page draws
+itself, through a form, and as an artifact."""
+import hashlib, json, os
+import pikepdf
+from pikepdf import Array, Dictionary, Name
+from lib import c2groups as c2
+
+
+def book(path, words_in_figure=False, tree=True):
+    """Six pages, each with a heading; the odd ones in 20 points, the others in 12. The picture stands on pages 2 (drawn by the page), 4 (by a form, turned) and
+    6 (as an artifact). {'heads': [objects], 'figures': [objects], 'sha': …}"""
+    pdf = pikepdf.new(); font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name('/Helvetica-Bold'), Encoding=Name.WinAnsiEncoding))
+    img = pdf.make_stream(bytes([200, 30, 30] * 16), Type=Name.XObject, Subtype=Name.Image, Width=4, Height=4, ColorSpace=Name.DeviceRGB, BitsPerComponent=8)
+    copy = pdf.make_stream(bytes([200, 30, 30] * 16), Type=Name.XObject, Subtype=Name.Image, Width=4, Height=4, ColorSpace=Name.DeviceRGB, BitsPerComponent=8)      # the same picture, saved twice
+    form = pdf.make_stream(b'q 0 40 -40 0 40 0 cm /I Do Q', Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 40, 40]), Resources=Dictionary(XObject=Dictionary(I=copy)))
+    root = pdf.make_indirect(Dictionary(Type=Name.StructTreeRoot)); doc = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Document, P=root)); kids = []
+    for n in range(1, 7):
+        big = n % 2; page = pdf.add_blank_page(page_size=(400, 400)); art = {2: b'q 40 0 0 40 100 200 cm /I Do Q', 4: b'q 1 0 0 1 100 200 cm /F1x Do Q', 6: b'q 40 0 0 40 100 200 cm /I Do Q'}.get(n)
+        text = b'/H <</MCID 0>> BDC BT /F %d Tf 50 340 Td (%s) Tj ET EMC\n' % (20 if big else 12, b'Chapter of page %d' % n if big else b'Section on page %d' % n)
+        if art: text += (b'/Artifact BMC ' if n == 6 else b'/Figure <</MCID 1>> BDC ') + (b'BT /F 9 Tf 100 180 Td (words) Tj ET ' if words_in_figure and n == 2 else b'') + art + b' EMC\n'
+        page.obj.Contents = pdf.make_stream(text); page.obj.Resources = Dictionary(Font=Dictionary(F=font), XObject=Dictionary(I=img, F1x=form))
+        def tag(kind, mcid):
+            e = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name(kind), P=doc, Pg=page.obj, K=mcid)); kids.append(e)
+        tag('/H2', 0)
+        if n in (2, 4): tag('/Figure', 1)
+    doc.K = Array(kids); root.K = Array([doc]); nums = []
+    for i, page in enumerate(pdf.pages): page.obj.StructParents = i; nums += [i, Array([k for k in kids if k.Pg.objgen == page.obj.objgen])]
+    if tree: root.ParentTree = pdf.make_indirect(Dictionary(Nums=Array(nums)))
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = Dictionary(Marked=True); pdf.save(path); pdf.close()
+    with pikepdf.open(path) as pdf: at = lambda kind: ['%d %d' % e.objgen for e in pdf.Root.StructTreeRoot.K[0].K if e.S == kind]; heads, figures = at('/H2'), at('/Figure')      # numbered as they were saved
+    return {'heads': heads, 'figures': figures, 'sha': hashlib.sha256(open(path, 'rb').read()).hexdigest()}
+
+
+def order(b, **more):
+    text = lambda n: ('Chapter of page %d' if n % 2 else 'Section on page %d') % n; small = b['heads'][1::2]
+    ai = {'source': {'sha256': b['sha']}, 'retype': [{'obj': o, 'type': 'H3'} for o in small], 'artifacts': {'elements': [{'obj': o, 'type': 'Layout', 'label': 'ornament'} for o in b['figures']]}, **more}
+    lines = {'lines': [{'obj': o, 'page': n, 'text': text(n), 'style': 'H2', 'level': 'H2'} for n, o in enumerate(b['heads'], 1)]}
+    items = [{'id': f'retype:{o}', 'key': 'retype', 'loc': ['retype', i], 'before': 'H2', 'ai': 'H3', 'label': text(2 * i + 2), 'page': 2 * i + 2, 'context': {'obj': o}} for i, o in enumerate(small)]
+    items += [{'id': f'artifacts.elements:{o}', 'key': 'artifacts', 'loc': ['artifacts', 'elements', i], 'before': None, 'ai': ai['artifacts']['elements'][i], 'label': 'ornament', 'page': (2, 4)[i], 'context': {}} for i, o in enumerate(b['figures'])]
+    return {'items': items, 'digest': {'source': {'pages': 6}, 'figures': [{'obj': o, 'page': (2, 4)[i], 'prev': {'style': 'P', 'text': 'before'}, 'next': {'style': 'P', 'text': 'after'}} for i, o in enumerate(b['figures'])]}, 'ai': ai, 'trial': {}, 'lines': lines, 'addable': b['heads']}
+
+
+def test_a_book_from_the_file_to_the_pictures_of_the_rows(tmp_path):
+    b = book(tmp_path / 'a.pdf'); job = {'folder': str(tmp_path / 'audit'), 'path': str(tmp_path / 'a.pdf'), **order(b)}; os.makedirs(job['folder']); f = tmp_path / 'job.json'; f.write_text(json.dumps(job)); held = []
+    got = c2.apart(str(f), job['folder'], held.append); assert held and [g['kind'] for g in got['groups']] == ['headings', 'picture'], got['left']      # in a process of its own, as the server does it
+    h, p = got['groups']; assert h['look'] == 'bold, 12 points (Helvetica Bold)' and h['notes'] == [] and [r['page'] for r in h['rows']] == [2, 4, 6] and [n['title'] for n in h['levels']['H2']] == ['Different Printed Look']
+    assert [(r['page'], r['before'], r['after']) for r in p['rows']] == [(2, 'before', 'after'), (4, 'before', 'after')] and [(r['page'], r['state']) for r in p['rest']] == [(6, 'hidden already')] and p['notes'] == []
+    shots = c2.names(got); assert len(shots) == len(set(shots)) == 6 and all(os.path.getsize(os.path.join(job['folder'], c2.FOLDER, n)) > 100 for n in shots)
+    from PIL import Image
+    for r in p['rows'] + p['rest']:                      # each picture shows the drawing where the page has it, the turned one as well
+        im = Image.open(os.path.join(job['folder'], c2.FOLDER, r['shot'])).convert('RGB'); assert im.getpixel((im.width // 2, im.height // 2)) == (200, 30, 30), r['page']
+    assert c2.kept(**{k: v for k, v in job.items()})['key'] == got['key']
+    assert c2.kept(**{**job, 'taken': [job['items'][0]['id']]})['groups'][0]['kind'] == 'picture'      # two changes are too few
+
+
+def test_a_place_that_isnt_a_decoration_and_a_tag_with_words(tmp_path):
+    b = book(tmp_path / 'a.pdf'); o = order(b); o['ai']['alt'] = []; o['items'].pop(); o['ai']['artifacts']['elements'].pop()
+    why = {}; assert [g['kind'] for g in c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']] == ['headings'] and 'only place' in why[o['items'][-1]['id']]
+    b = book(tmp_path / 'b.pdf', words_in_figure=True); o = order(b); why = {}
+    assert [g['kind'] for g in c2.build(str(tmp_path / 'b.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']] == ['headings'] and 'also holds text' in why[o['items'][-1]['id']]
+
+
+def test_a_pdf_without_a_parent_tree_still_has_its_groups(tmp_path):
+    b = book(tmp_path / 'a.pdf', tree=False); assert [g['kind'] for g in c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), **order(b))['groups']] == ['headings', 'picture']
+
+
+def test_a_heading_that_is_split_or_moved_stays_alone(tmp_path):
+    b = book(tmp_path / 'a.pdf'); o = order(b, split_headings=[{'obj': b['heads'][1], 'at': 7}]); why = {}
+    assert [g['kind'] for g in c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']] == ['picture'] and 'another decision' in why['retype:' + b['heads'][1]]

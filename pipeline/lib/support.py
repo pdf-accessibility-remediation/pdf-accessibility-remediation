@@ -21,7 +21,7 @@ unverified result that already holds the AI's text, not a book to remediate.
 
 ALLOW_PDF20=1 lets it through: only for building PDF 2.0 support, never for real work.
 """
-import os, sys
+import os, re, sys
 
 REASON = ('not supported yet. The checks and fixes are for PDF 1.x tagging (PDF/UA-1) and could downgrade correct '
           'PDF 2.0 tags. A person remediates this book; see README, "Not supported yet: PDF 2.0"')
@@ -74,10 +74,14 @@ def protected(pdf):
 
 
 def draft(pdf):
-    """DRAFT for a PDF built with "Build a draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227)."""
+    """DRAFT for a PDF built with "Build a draft PDF" on the review page (apply.py marks it), or a copy of one; None otherwise (#227). Either mark
+    is enough, as a program can drop one: the document information's, or the same property in the XMP metadata. A copy printed to a new PDF has neither."""
     import pikepdf
     info = pdf.trailer.get('/Info')
-    return DRAFT if isinstance(info, pikepdf.Dictionary) and '/RemediationDraft' in info else None   # a damaged /Info can be anything
+    if isinstance(info, pikepdf.Dictionary) and '/RemediationDraft' in info: return DRAFT      # a damaged /Info can be anything
+    try: xmp = pdf.Root['/Metadata'].read_bytes().replace(b'\0', b'')      # UTF-16 too
+    except (KeyError, AttributeError, TypeError, ValueError, pikepdf.PdfError): return None
+    return DRAFT if re.search(rb'[\s<][\w.-]+:RemediationDraft[\s=>/]', xmp) else None
 
 
 def open_or_stop(path, step, new=False):

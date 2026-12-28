@@ -3,12 +3,13 @@ approved, every page counted once; nothing is said when nothing was found, and e
 
     python -m pytest tests/test_intake_rows.py -q
 """
-import json, os, re, subprocess, sys, threading, urllib.request
+import json, os, re, subprocess, sys, urllib.request
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
+from ports import serving  # noqa: E402
 from test_review_group_approval import HERE, run_api  # noqa: E402
-from test_review_sessions import ai_order, digest, free_port, up  # noqa: E402
+from test_review_sessions import ai_order, digest, up  # noqa: E402
 import report_html as H  # noqa: E402
 from lib import auditrows, glance, hiddenlines, intakerows as I, topics  # noqa: E402
 from review import core, ocr as O, sessions as S  # noqa: E402
@@ -237,7 +238,7 @@ def test_the_live_page_leaves_untagged_tables_and_omitted_lists_to_the_report(tm
     S.save(str(R / 'review_items.json'), {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
                                           'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg)})
     from review.server import serve
-    port = free_port(); t = threading.Thread(target=lambda: serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); t.start(); up(port)
+    port = serving(lambda port: serve(str(R), '2026-12-18', port, open_browser=False)).port; up(port)
     with urllib.request.urlopen(f'http://127.0.0.1:{port}/') as r: html = r.read().decode()
     data = json.JSONDecoder().raw_decode(html, html.index('{"', html.index('const DATA')))[0]
     assert data['ocr'] is None and not {'to_check', 'ocr_check'} & set(data) and O.to_check(str(R))[0]['title'] == 'Pages Printed Sideways'

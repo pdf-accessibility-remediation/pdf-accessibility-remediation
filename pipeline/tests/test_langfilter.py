@@ -28,7 +28,7 @@ def _words_from(tokens, page=1):
 def test_c2_allows_spaces_unicode_hyphens_and_middle_dot_in_phrases():
     """H1: multi-word Hawaiian, Palauan, and romanized phrases with spaces, Unicode hyphens, and interior dots stay."""
     phrases = [
-        'Nā Wahi Pana O Koʻolau Poko',
+        'Nā Hale Kukui O Koʻamalu Poko',
         'berius daob',
         'Chūgoku igaku koten',
         'hōkū\u2010lele',
@@ -168,7 +168,7 @@ def test_dictionary_rule_scopes_and_brackets_guard():
         _mk_form(3, 'nihongo', w0=12, w1=12),
         _mk_form(4, '漢字', w0=14, w1=14, group='han'),
     ]
-    digest = {'source': {'pages': 100, 'title': 'Hawaiian-English Dictionary'}}
+    digest = {'source': {'pages': 100, 'title': 'The Lantern Bay Hawaiian Dictionary'}}
 
     # Explicit target language + scope='entries', brackets sent to AI
     out = langfilter.filter_forms(
@@ -240,7 +240,7 @@ def test_multiword_binomials_excluded_only_in_catalog_mode_and_phrases_kept():
     ]
     keep_phrases = [
         'ʻŌhiʻa Lama',
-        'Nā Wahi Pana O Koʻolau Poko',
+        'Nā Hale Kukui O Koʻamalu Poko',
         'Mauna Loa',
         "Pu'u Maka'ala",
         'Pua niinii honua',

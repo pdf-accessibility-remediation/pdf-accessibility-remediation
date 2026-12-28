@@ -197,19 +197,19 @@ def test_the_lock_keeps_threads_and_processes_apart(tmp_path):
     R = str(tmp_path); got = threading.Event(); go = threading.Event()
     def hold():
         with runlock.record_lock(R):
-            got.set(); go.wait(5)
-    t = threading.Thread(target=hold); t.start(); got.wait(5)
+            got.set(); out['let go'] = go.wait(10)
+    out = {}; t = threading.Thread(target=hold); t.start(); assert got.wait(30)
     t0 = time.monotonic()
     with pytest.raises(runlock.Busy) as e:
         with runlock.record_lock(R, wait=0.3): pass
-    assert str(e.value) == runlock.BUSY and 0.25 < time.monotonic() - t0 < 2
-    go.set(); t.join(5)
-    p = subprocess.Popen([sys.executable, '-c', 'import sys,time; sys.path.insert(0, sys.argv[2]); from lib import runlock\n'
-                          'with runlock.record_lock(sys.argv[1]):\n print("held", flush=True); time.sleep(3)', R, HERE], stdout=subprocess.PIPE, text=True)
+    assert str(e.value) == runlock.BUSY and time.monotonic() - t0 > 0.25
+    go.set(); t.join(30); assert out == {'let go': True}                       # it gave up while the lock was still held
+    p = subprocess.Popen([sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[2]); from lib import runlock\n'
+                          'with runlock.record_lock(sys.argv[1]):\n print("held", flush=True); sys.stdin.read()', R, HERE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     assert p.stdout.readline().strip() == 'held'
     with pytest.raises(runlock.Busy):
         with runlock.record_lock(R, wait=0.3): pass
-    p.wait(10)
+    p.communicate(timeout=30)                                                  # its input ends: it gives the lock back
     with runlock.record_lock(R, wait=1): pass
 
 # ------------------------------------------------------------------ the writer, on a synthetic finished run

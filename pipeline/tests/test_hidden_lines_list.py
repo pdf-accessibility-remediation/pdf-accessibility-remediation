@@ -4,10 +4,11 @@ as odd. The list needs no choice. Made-up pages, no book content.
     python -m pytest tests/test_hidden_lines_list.py -q
 """
 import copy, hashlib, inspect, json, os, re, subprocess
-import pytest
+import pikepdf, pytest
 from lib import keeplines as K, morenumbers as M
 from review import core
 from test_band_rules import BODY, apply, artifacts, book
+from test_band_whole_lines import report
 from test_dates import js_file_cmd
 from test_page_numbers_still_read import row
 from test_oddlines import EVERY, NUM, TOWN as SOME, numbers, odd, tags
@@ -134,7 +135,7 @@ def test_the_card_has_the_list_and_its_lines_never_wait_for_a_choice():
     part = s[s.index('const HL_ALL = {}'):s.index('function renderHlAll')]
     assert 'longList(' in part and 'You rejected this rule, so it hides no lines.' in part and 'Chosen by' not in part
     for w in ('HL_READ', 'there is no button for it', "Lines whose words don\\'t repeat come ' + (first ? 'next' : 'first')"): assert w in part, w
-    assert 'undoBtn(' not in part      # one button, which changes what is so now
+    assert 'undoBtn(' not in part and 'clearBtn(' not in part      # one button, which changes what is so now
 
 RULE = {'artifacts': {'text_rules': [{'label': 'heads', 'regex': 'x', 'pages': [1, 9]}]}}
 LINES = [{'page': p, 'text': t, 'card': 1, 'as': 'text', 'edge': 'top', 'at': 40} for p, t in enumerate(('The Old Town', 'A Title', 'The Old Town', 'The Old Town', 'Chapter Name'), 1)]
@@ -259,13 +260,34 @@ def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
 
 
 def test_a_rule_rejected_or_cleared_redraws_its_list_and_the_counter(tmp_path):
-    """"Clear" after "Reject" brings the list back, and the count beside "Hidden Lines to Check" follows both."""
+    """"Clear choice" after "Reject" brings the list back, and the count beside "Hidden Lines to Check" follows both."""
     s = open(PAGE, encoding='utf-8').read(); cut = lambda a, b: s[s.index(a):s.index(b, s.index(a))]
-    code = ('const did = [], say = k => () => { did.push(k); }; const renderOrder = say("order"), renderHiddenLines = say("list"), nav = say("count"), persist = say("saved"), progress = say("progress"), moveFields = say("fields"), moreDecided = () => {}, keptLine = () => {}, figShow = () => {};\n'
+    code = ('const did = [], say = k => () => { did.push(k); }; const renderOrder = say("order"), renderHiddenLines = say("list"), nav = say("count"), persist = say("saved"), progress = say("progress"), moveFields = say("fields"), moreDecided = () => {}, keptLine = () => {}, figShow = () => {}, ALT_KEYS = new Set();\n'
             'const byId = { "artifacts.text_rules:0": { id: "artifacts.text_rules:0", key: "artifacts" }, "alt:5 0": { id: "alt:5 0", key: "alt" }, move_section: { id: "move_section", key: "move_section" } }, state = { decisions: {} };\n'
-            'const art = id => ({ dataset: { id }, removeAttribute() {}, querySelectorAll: () => [], querySelector: q => q === ".clear" ? {} : null });\n'
+            'const art = id => ({ dataset: { id }, removeAttribute() {}, querySelectorAll: () => [], querySelector: q => q === "[data-act=clear]" ? {} : null });\n'
             + cut('function clearChoice(art)', '// the reading-order panel follows') + cut('function orderChanged(it)', '\n') +
             '\nfor (const id in byId) { did.length = 0; clearChoice(art(id)); (typeof print === "undefined" ? console.log : print)(did.join(" ")); }')
     assert ran(tmp_path, code) == ['saved progress order list count', 'saved progress', 'fields saved progress order count']      # a move's card names the place its choice gives
     edit = cut('function onEdit', "onCards('change', onEdit)")
     assert "if (act !== 'note') orderChanged(it);" in edit and "if (it.key === 'move_section') moveFields(it, art);" in edit      # "Reject" and "Approve" go the same way
+
+
+@pytest.mark.parametrize('band', ['any', 'top'])
+def test_a_drawing_kept_readable_on_one_page_is_no_failure_on_the_others(tmp_path, monkeypatch, band):
+    """One drawing puts the running head on four pages, and a person keeps it on the first. It stays readable on all of them: that is what the
+    choice does, and no "could not be hidden"."""
+    N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+    src = book(str(tmp_path / 's.pdf'), [[BODY] for _ in range(4)], [('P', p, [9]) for p in range(1, 5)])
+    with pikepdf.open(src, allow_overwriting_input=True) as d:
+        f = d.make_stream(b'/Span <</MCID 0>> BDC BT /F1 10 Tf 200 750 Td (The Old Town) Tj ET EMC'); f.Type, f.Subtype, f.BBox, f.Resources, f.StructParents = N.XObject, N.Form, A([0, 0, 612, 792]), d.pages[0].obj.Resources, 50
+        st = d.Root.StructTreeRoot; doc = st.K[0]; el = d.make_indirect(D(Type=N.StructElem, S=N.P, P=doc, Pg=d.pages[0].obj, K=A([D(Type=N.MCR, Pg=d.pages[0].obj, Stm=f, MCID=0)]))); doc.K.append(el)
+        st.ParentTree.Nums.append(50); st.ParentTree.Nums.append(d.make_indirect(A([el])))
+        for pg in d.pages: pg.obj.Resources = D(Font=pg.obj.Resources.Font, XObject=D(Fm0=f)); pg.contents_add(b'/Fm0 Do')
+        d.save(src)
+    rule = dict(TOWN, regex='The Old Town', band=band, pages=[1, 4]); log, _ = apply(tmp_path, src, [rule], monkeypatch); keep = [{'id': 'x', 'page': 1, 'text': 'The Old Town', 'edge': 'top', 'at': 32.0, 'choice': 'keep', 'by': 'Kim', 'on': '2026-12-26'}]
+    if a := offered(log): keep = chosen(a, press(on(a, 1)))[K.KEY]
+    log, out = apply(tmp_path, src, [rule], monkeypatch, 'kept', keep_lines=keep)
+    assert [x['found'] for x in log['lines_kept']] == [True] and not any(artifacts(out, p) for p in range(1, 5)) and not log.get('text_rules_refused') and not log['deferred'], (log['deferred'], log.get('text_rules_refused'), log.get('band_rules'))
+    heads = [{'page': p, 'zone': 'top', 'text': 'The Old Town'} for p in range(1, 5)]      # as verify.py names a running head that is still read
+    md, rec = report(tmp_path, [rule], log, checks={'structure_rules': {'heads': heads, 'close': []}}); say = 'on PDF 2–4, because the same drawing puts them on another page, where they are read too (not counted).'
+    assert say in md and 'could not be hidden' not in md and 'Left visible (' not in md and 'till read' not in md and not rec['apply']['deferred'], md

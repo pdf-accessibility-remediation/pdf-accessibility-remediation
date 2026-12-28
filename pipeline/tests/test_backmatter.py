@@ -542,11 +542,11 @@ def test_a_second_index_under_a_qualified_heading_is_found(tmp_path):
     assert [(x['heading'], x['pages']) for x in bm['sections']] == [('General Index', [4, 4]), ('Systematic Index', [5, 6])], bm
 
 def test_a_running_head_with_its_page_number_tagged_as_a_heading_does_not_end_a_reference_list(tmp_path):
-    """Sample U29: a chapter's "REFERENCES" tagged for 2 entries, cut by the next page's running head ("444 Mental Health
-    Research in Asia and the Pacific") tagged H1. A heading atop its page with a page number before or after its words,
+    """Sample U29: a chapter's "REFERENCES" tagged for 2 entries, cut by the next page's running head (here "444 Harbor Light
+    and Coastal Almanac") tagged H1. A heading atop its page with a page number before or after its words,
     citations below it, is a running head; the next chapter's numbered title, prose below it, still ends the list."""
     bl = BODY + [{'S': 'H2', 'text': 'REFERENCES', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in CITES[:2]] + \
-         [{'S': 'H1', 'text': '444 Mental Health Research in Asia and the Pacific', 'page': 5}] + \
+         [{'S': 'H1', 'text': '444 Harbor Light and Coastal Almanac', 'page': 5}] + \
          [{'S': 'P', 'text': t, 'page': 5} for t in CITES[2:6]] + \
          [{'S': 'H1', 'text': '8 The Next Chapter', 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}]
     out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
@@ -1085,6 +1085,75 @@ def test_an_author_date_list_cutting_across_the_authors_is_dissolved_into_one_en
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5]      # the list and its items gone, emptied
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
+# ------------------------------------------------------------------ B1.2 (#227): an author's block over 1,200 characters
+def _wrapped(text, x0, x1, width=78):
+    """A text set as printed lines: the first at x0, its turnovers at x1."""
+    import textwrap
+    ls = textwrap.wrap(text, width); return [(x0, ls[0]), *[(x1, l) for l in ls[1:]]]
+def _long_ad(tmp_path, block, size=4, short=16):
+    """An author-date list of short authors, one more block of printed lines before the last four, every paragraph cut across the authors:
+    (its entry tags, what was left untagged, what the report lists)."""
+    ls = [((0, f'Author{chr(65 + n)}, Lee'), (9, f'{1950 + n} Tales of Village {chr(65 + n)}. Honolulu: Coast'), (36, 'Press, second edition.')) for n in range(short)]
+    first, last = ([l for x in part for l in x] for part in (ls[:-4], ls[-4:]))
+    cut = [{'S': 'P', 'lines': x[k:k + n], 'page': p} for p, x, n in ((4, first, 4), (5, block, size), (5, last, 4)) for k in range(0, len(x), n)]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, BODY + [{'S': 'H1', 'text': 'References', 'page': 4}] + cut))
+    bm = log['backmatter']; assert ver['backmatter']['problems'] == 0, ver['backmatter']
+    (r,) = bm['rebuilt']; assert r['layout'] == 'author-date' and r['entries'] == short + 1, bm
+    return bm['bib_entries'], [(x['why'], x['chars'] > 1200) for x in r.get('not_tagged_entries') or []], bm.get('untagged_entries')
+WORKS = [f'{1980 + n} The Houses of the Northern Coast and Their Builders, Volume {n}. Honolulu: University Press of the Islands, with maps.' for n in range(15)]
+LONG_PROSE = 'The islands of the north lie far from the harbor and the road that leads to the old market of the town. ' * 10
+NOTE_YEAR = '1898 the United States sent a party of men to the north shore to look for water and a place to land. '
+
+def test_an_author_with_many_works_is_one_entry_however_long(tmp_path):
+    """dwellings' two longest authors (15 works and 2,078 characters, 11 works and 2,501) had no entry tag: "too long" was the whole block's length."""
+    block = [(0, 'Zhang, Lee')] + [l for w in WORKS for l in _wrapped(w, 9, 36)]
+    assert _long_ad(tmp_path, block) == (17, [], None)
+
+def test_a_note_in_prose_in_an_author_date_list_is_no_entry_whatever_year_a_line_begins_with(tmp_path):
+    """B1.2-1: 2,000 characters of prose; one line stands where a work starts and begins with a year."""
+    block = _wrapped(LONG_PROSE, 0, 36, 90)[:11] + _wrapped(NOTE_YEAR + LONG_PROSE, 9, 36, 96)[:11]
+    assert sum(len(t) for _, t in block) > 2000 and all(sum(len(t) for _, t in x) < 1200 for x in (block[:11], block[11:]))
+    n, left, listed = _long_ad(tmp_path, block, 12)
+    assert (n, left) == (16, [('too_long', True)]) and [x['page'] for x in listed] == [5]
+
+def test_a_single_work_over_the_limit_is_too_long(tmp_path):
+    block = [(0, 'Zhang, Lee')] + _wrapped('1990 The Houses of the Coast. Honolulu: University Press. ' + 'It fills a little; it still will fit its title till all of it fits. ' * 18, 9, 36, 118)
+    assert len(block) <= 13 and _long_ad(tmp_path, block)[:2] == (16, [('too_long', True)])
+
+def test_two_lists_are_each_measured_on_their_own_text(tmp_path):
+    """dwellings' index is rebuilt after its bibliography: the check mode compared each long author with the text of the last section."""
+    def part(names, page): return [{'S': 'P', 'lines': [l for n in names[k:k + 4] for l in ((0, f'{n}, Lee'), (9, f'1950 Tales of Village {n}. Honolulu: Coast'), (36, 'Press, second edition.'),
+                                    (9, f'1961 Songs of Village {n}. Honolulu: Coast'), (36, 'Press, third edition.'))], 'page': page} for k in range(0, len(names), 4)]
+    a, b = [[f'{w}{chr(65 + n)}' for n in range(12)] for w in ('Author', 'Writer')]
+    parts = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, *part(a[:8], 4), *part(a[8:], 5), {'S': 'H1', 'text': 'Works Cited', 'page': 6}, *part(b[:8], 6), *part(b[8:], 7)]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 7, parts))
+    assert ver['backmatter']['problems'] == 0 and [r['entries'] for r in log['backmatter']['rebuilt']] == [12, 12] and log['backmatter']['bib_entries'] == 24
+
+def test_how_long_an_authors_longest_work_is():
+    L = BM.longest_work
+    assert L(['Zhang, Lee', *WORKS]) == max(len(f'Zhang, Lee {WORKS[0]}'), *map(len, WORKS)) and L(WORKS[:2]) == max(map(len, WORKS[:2]))
+    assert L([]) is None and L(['Zhang, Lee']) is None and L(['Zhang, Lee', WORKS[0]]) is None                    # one work: the whole block is its length
+    for bad in (NOTE_YEAR + LONG_PROSE, NOTE_YEAR.replace('the', 'The', 1) + LONG_PROSE, NOTE_YEAR,              # prose, in capitals too
+                '1898 The United States was given the harbor by the University Press of the Islands.',           # a citation's words in a sentence
+                '1898 The Press (Merry 2000: 112) told the story of the harbor.', '1898', '1991 A title with nothing else'):
+        assert L(['Zhang, Lee', WORKS[0], bad]) is None and L(['Zhang, Lee', bad, *WORKS]) is None, bad
+    assert L(['The note was written for the readers of this book.', *WORKS]) is None and L([LONG_PROSE, *WORKS]) is None
+
+@pytest.mark.parametrize('chars, work, ok', [(1200, None, True), (1201, None, False), (2500, 1200, True), (2500, 1201, False), (900, None, True)])
+def test_the_limit_is_measured_on_the_longest_work(chars, work, ok):
+    assert BM.wrappable(('Tales of the Coast. ' * 200)[:chars - 1] + 'x', work) is ok and not BM.wrappable('1931', 4)
+
+def test_a_year_inside_a_works_own_lines_starts_no_work():
+    """Only a line where the works start counts: a turnover that begins with a year, or a list in another layout, is measured whole."""
+    first, *rest = AD[:4]
+    ls = [first, ('1998 Tales of the Coast. Honolulu: Coast', 66, 112), ('1999 and 2001. Press, in two volumes.', 93, 124), *AD[3:]]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in ls]), _txt)
+    n = len(' '.join(t.replace(' ', '') for t, *_ in ls[:3]))                                      # (_txt() reads no spaces)
+    assert r['layout'] == 'author-date' and r['entries'][0]['work'] == n
+    assert [('work' in e) for e in r['entries']] == [True, True, False]                                # the last author has one work
+    plain = [(t, x, y) for c, y0 in zip(CITES, range(100, 400, 24)) for t, x, y in ((c[:34], 72, y0), (c[34:], 90, y0 + 12))]
+    assert not any('work' in e for e in BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in plain]), _txt)['entries'])
+
 def test_a_list_carrying_spoken_text_is_never_dissolved(tmp_path):
     src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
@@ -1457,6 +1526,36 @@ def test_an_entry_the_replan_leaves_untagged_is_recorded_not_refused(tmp_path):
     assert bm['bib_entries'] == 14, json.dumps(bm)[:1500]
     assert ver['backmatter']['problems'] == 0, ver['backmatter']
     assert rb.get('not_tagged') == 1 and rb['not_tagged_entries'][0]['why'] == 'too_short', rb
+    assert bm['untagged_entries'] == [{'page': 4, 'starts': '1931'}] and bm['sections'][0]['entries'] == 14      # listed for a person
+
+def _paged_list(tmp_path, split):
+    """A bibliography whose paragraphs already are the printed entries, but for one in two paragraphs when split (expedition's shape)."""
+    cites = [f'Author{n}, A. {1950 + n}. A Study of Things, Part {n}. Honolulu: Press.' for n in range(24)]
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}]
+    for n, c in enumerate(cites):
+        two = [c[:34], (18, c[34:])]
+        bl += [{'S': 'P', 'lines': [x], 'page': 4} for x in two] if n == 6 and split else [{'S': 'P', 'lines': two, 'page': 4}]
+    return go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+
+def test_an_entry_without_a_tag_among_lined_up_paragraphs_is_listed(tmp_path):
+    """02c-F1: the section isn't rebuilt, so nothing named the entry that stands in two paragraphs."""
+    _, log, ver = _paged_list(tmp_path, True); bm = log['backmatter']
+    assert 'rebuilt' not in bm and bm['bib_entries'] == 23 and ver['backmatter']['problems'] == 0, bm
+    assert bm['untagged_entries'] == [{'page': 4, 'starts': 'Author6, A. 1956. A Study of Thing', 'pieces': 2}]
+
+def test_a_bibliography_whose_entries_all_got_their_tag_lists_none(tmp_path):
+    _, log, _ = _paged_list(tmp_path, False); bm = log['backmatter']
+    assert bm['bib_entries'] == 24 and 'untagged_entries' not in bm and 'untagged' not in bm['sections'][0]
+
+def test_which_paragraphs_count_as_entries_without_a_tag():
+    """Pieces join the entry they belong to; a contributor's note, a paragraph with spoken text and a rebuild's subheading are none."""
+    tx = ['Abe, K. 1998. Tales.', 'Baker, L. 2004. Old', 'Roads. Hill.', 'Chang, M. 1987. Notes.', 'Davis, P. 2011. A', 'Rosa Lee is a professor of history at a college.', 'Reader.', 'Spoken, S. 1990.', 'Maps', '']
+    first = dict(enumerate(['start', 'start', 'cont', 'start', 'start', 'start', 'cont', 'start', 'start', 'start']))
+    blocks = [blk('entry', page=p) for p in (4, 4, 5, 5, 5, 5, 6, 6, 6, 6)]; blocks[7]['spoken'] = True; blocks[8]['nowrap'] = True
+    got = BM.untagged(range(10), [0, 3], first, blocks, lambda i: tx[i])
+    assert got == [{'page': 4, 'starts': tx[1], 'pieces': 2}, {'page': 5, 'starts': tx[4]}, {'page': 6, 'starts': tx[6]}]
+    blocks[4]['own'] = True                          # the publisher's own BibEntry stands in it
+    assert [x['starts'] for x in BM.untagged(range(10), [0, 3], first, blocks, lambda i: tx[i])] == [tx[1], tx[6]]
 
 # ------------------------------------------------------------------ review 10 F1: a next chapter whose paragraphs cite sources
 CITED_BODY = ['As Linnekin (1990: 45) argues, the chiefs held the land in trust; see also Kameeleihiwa (1992) and Kirch (2010).',
@@ -2061,6 +2160,12 @@ def test_a_list_item_that_reads_as_prose_is_read_with_the_entry_it_is_a_piece_of
     assert 'left_out' not in bm['rebuilt'][0] and 'left_out' not in bm['sections'][0]
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_piece_of_an_entry_at_the_end_of_such_a_list_is_not_recorded_as_left_out(tmp_path):
+    """The PDF was right, the record was not: it named the piece as prose left out, though it had gone into its entry's tag."""
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, _list_part([*ITEMS[2:], *ITEMS[:2]]))); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert not bm['refused'] and bm['bib_entries'] == 7 and shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 7], json.dumps(bm)
+    assert 'left_out' not in r and ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
 def test_a_note_of_prose_in_such_a_list_or_after_it_stays_a_plain_paragraph(tmp_path):
     """A note that is a list item, its lines read together, is prose still: no BibEntry, and recorded, so verify takes it as it is. So is

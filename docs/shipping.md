@@ -124,20 +124,20 @@ Shipment numbers are never reused. A shipment is "Shipment N" in Title Case wher
 - A shipped copy that a newer version replaced is listed in "Available Downloads" as "Shipment 1, shipped on …".
 - A previous result's own page reads "Previous version (the current version is Session N)", naming its shipment when it was itself shipped.
 
-**A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. Mark as shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
+**A shipped PDF that later changes on disk** keeps "Shipped", with "The current PDF has changed since this report was made." beside it, and never Ready's green. When the PDF is missing instead, it says "The current PDF is missing." Mark as shipped stays refused until it is resolved. The shipped copy in `release/shipped/` is untouched and still downloads.
 
 **An approval that changes after shipping** (the shipped PDF's OCR text later set to "Not Approved", for example) also keeps "Shipped", in amber instead of green. "To-Do" starts with "Warning: the OCR text approval changed after this PDF was shipped. The shipped copy has not changed." and lists what is no longer met. It never says "to complete before shipping", which is for a version that has not shipped.
 
 ## Withdrawal
 
-Withdrawal is from the terminal only:
+In the app, **Withdraw this shipment**, on the run page of a shipped PDF, asks for **Withdrawn By** and **Reason** (both required). From the terminal:
 
 ```bash
 manual_checks.py <run> --withdraw-shipment N --by NAME --reason "…"
 ```
 
 - It writes `withdrawn: {by, date, reason}` (local time, to the second) on that shipment; nothing is deleted.
-- It is refused for an unknown shipment, one already withdrawn, or without a name and a reason.
+- It is refused for an unknown shipment, one already withdrawn, or without a name and a reason ("A withdrawal requires a name and a reason.").
 - **The status** falls back to the latest shipment not withdrawn, and with none left to the statuses before shipping.
 - **"Available Downloads"** still lists a withdrawn copy, marked "(withdrawn)", named `_shipment-N_withdrawn`.
 

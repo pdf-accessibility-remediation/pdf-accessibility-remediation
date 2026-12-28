@@ -418,6 +418,10 @@ def test_a_changed_audit_stops_exact_and_is_compared_when_asked(book, tmp_path):
     assert rec['replay']['complete'] is False and rec['replay']['workorder']['status'] == 'frozen' and rec['replay']['images'][book[3][1]]['status'] == 'skipped'
     assert 'Comparison of changed code, not an exact replay' in md and 'no longer match the book\'s figures' in md
     import regression
+    now = regression.prompt_name()                                                     # saved replies are replayed under their own prompt, with a note
+    assert regression.own_prompt({'prompt': now}) == regression.own_prompt({}) == (None, None)
+    was, note = regression.own_prompt({'prompt': 'workorder_v16.md'}); assert was.endswith('/prompts/workorder_v16.md') and 'workorder_v16.md' in note and now in note
+    with pytest.raises(SystemExit, match='not in prompts/'): regression.own_prompt({'prompt': 'workorder_v18.md'})
     with pytest.raises(SystemExit, match='never a baseline'): (tmp_path / 'book').mkdir(); shutil.copyfile(R2 / 'record.json', tmp_path / 'book/record.json'); regression.seed(str(tmp_path), ['book'])
 
 def test_a_review_of_a_replay_is_its_own_and_is_not_exported(book, tmp_path):

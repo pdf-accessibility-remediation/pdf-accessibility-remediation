@@ -239,3 +239,11 @@ def test_a_200_reply_that_reports_an_error_is_a_failure_never_an_answer(resp):
     r, _, waits, sent = call([{'resp': resp, 'seconds': 1.0}, {'resp': resp, 'seconds': 1.0}])
     assert len(sent) == 2 and waits == [20] and all('error' in c for c in r['calls']) and 'finish' not in r['final']
     assert aisend.failed_reply(resp) is not None and aisend.failed_reply(reply()['resp']) is None
+
+# ------------------------------------------------------------------ an own-provider key's cost (BYOK)
+def test_a_calls_cost_counts_the_providers_charge_for_an_own_provider_key():
+    """The page readings, the language step, the hand-edit check and the OCR language check: each reads its cost here."""
+    b = aisend.Budget({'step': (6.0, 0.0)}, {'r': 0.5}); resp = reply(cost=0.0005)['resp']
+    resp['usage'].update(is_byok=True, cost_details={'upstream_inference_cost': 0.24})
+    r = aisend.call(lambda body: {'resp': resp, 'seconds': 1}, {'max_tokens': 10}, 'r', 0.5, b, label='request 1', say=lambda *a: None, sleep=lambda s: None)
+    assert r['cost_usd'] == r['final']['cost'] == b.spent == 0.2405 and r['worst_usd'] == 0

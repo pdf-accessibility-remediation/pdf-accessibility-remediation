@@ -18,7 +18,9 @@ from disk. Nothing here relies on an apply giving new bytes.
 
 The records (release/checks.json, schema manual-checks/1; /2 is reserved for "Fail, Accepted with a Note"):
     {schema, pac: [check …], screen_reader: [check …]}            newest last; nothing is deleted
-    check: {id, recorded, by, via, code, pdf: {sha256, file, session, which, shipment}, fields, items: {key: {result, note}}, notes}
+    check: {id, recorded, by, via, code, pdf: {sha256, file, session, which, shipment}, fields, items: {key: {result, note, evidence_at_save}}, notes}
+`evidence_at_save` ('Requires a Person') is on a "Pass" recorded in the app while the automated check could not confirm the item: the Pass is the
+person's own check. It asks for nothing and blocks nothing; older records don't have it.
 `result` is only what the person saw: pass | fail | na (not_run in an older record's PDF/UA row). Reads fail closed: a
 missing item, an unknown result or an unknown item makes that part "could not be read in full" (not completed), never
 completed. An `accepted` key (once reserved) is read by the result alone. `state`, "completed" and the issues are worked
@@ -88,6 +90,10 @@ RETIRED = {'pac': {'items': {'pac_pdfua': {'key': 'pac_pdfua', 'label': 'PAC 202
            'screen_reader': {'items': {}, 'fields': {}}}
 SECTION_NAMES = {'pac': 'PAC 2026', 'screen_reader': 'Screen-Reader Test'}
 RESULT_NAMES = {'pass': 'Pass', 'fail': 'Fail', 'na': 'Not Applicable', 'not_run': 'Not Run'}
+UNCONFIRMED = 'Requires a Person'                             # lib/evidence.py's label (its PERSON), never read from there: this file knows no evidence
+OWN_CHECK = 'The automated check could not confirm this. Your "Pass" is recorded as your own check.'
+OWN_CHECK_SAVED = 'The person\'s own check: the automated check could not confirm this.'
+def unconfirmed(it): return isinstance(it, dict) and it.get('result') == 'pass' and it.get('evidence_at_save') == UNCONFIRMED
 SPEC = {s: {x['key']: x for x in items} for s, items in CHECKLIST.items()}
 # Where each check is shown: six areas, across both parts. For display only: a result is stored and completed by part, as
 # before, so nothing here reaches release/checks.json.
@@ -383,7 +389,7 @@ def _part_md(rel, section, cur):
         if x['key'] in RETIRED[section]['items'] and x['key'] not in items: continue
         it = items.get(x['key']) or {}
         lab = x['label'] + (' (no longer asked)' if x['key'] in RETIRED[section]['items'] else '')
-        L.append(f'| {lab} | {RESULT_NAMES.get(it.get("result"), "Not answered")} | {md_text(it.get("note"))} |')
+        L.append(f'| {lab} | {RESULT_NAMES.get(it.get("result"), "Not answered")}{" (the person\'s own check: the automated check could not confirm this)" if unconfirmed(it) else ""} | {md_text(it.get("note"))} |')
     if c.get('notes'): L += ['', 'Other notes:', ''] + md_quote(c['notes'])
     n = len(rel['checks'].get(section) or []) - 1
     if n > 0: L += ['', f'{n} previous result{"" if n == 1 else "s"} kept in the record (`release/checks.json`).']
@@ -469,7 +475,7 @@ def validate(section, data, ctx=None):
             errors.append((f'items.{k}.result', f'Choose {choices.replace(" or ", ", ", len(x["results"]) - 2)} for "{name}."')); continue
         if res not in x['results']:
             errors.append((f'items.{k}.result', f'"{name}" can\'t be "{RESULT_NAMES.get(res, res)}."')); continue
-        items[k] = {'result': res, **({'note': note} if note else {})}
+        items[k] = {'result': res, **({'note': note} if note else {}), **({'evidence_at_save': UNCONFIRMED} if res == 'pass' and it.get('evidence_at_save') == UNCONFIRMED else {})}
     pg = _clean(fields_in.get('pages_checked'), True)
     if pg:                                                       # optional (2026-10-31); checked when given
         pname = 'Pages Checked'; n = ctx.get('n_pages') or 10 ** 6

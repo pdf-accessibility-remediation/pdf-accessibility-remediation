@@ -349,8 +349,15 @@ def chapter_title(text, next_text=None):
     return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
 _ORD = r'(?:\d{1,3}|[ivxlc]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
-CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))'
-                    r'|glossary\s*(?:$|[.:–—-]|of\s))', re.I)
+_AFTER = r'(?:appendix|appendices)(?:\s+(?:[a-z]|\d{1,2}|[ivx]{1,5})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))|glossary\s*(?:$|[.:–—-]|of\s)'
+CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|' + _AFTER + ')', re.I)
+LIST_TITLE = re.compile(r'^(?:' + _AFTER + r"|(?:(?:list|table)\s+of\s+|key\s+to\s+)?(?:the\s+)?(?:abbreviations|acronyms)(?:\s+(?:and|used|in)\b.{0,40})?\W*$"
+                        r'|(?:(?:a|brief|short|general|selected)\s+)*(?:chronology|time\s?line)(?:\s+of\b.{0,40})?\W*$)', re.I)
+def list_title(text):
+    """The title of a list at the back of a book that is no list of works ("Appendix A", "Glossary", "List of Abbreviations", "Chronology of
+    Events"): it ends the endnotes (lib/notelines.py reach(), #227). Without "Chapter 3" or "Part II", which are among a book's endnotes too."""
+    t = norm(text)
+    return bool(LIST_TITLE.match(t)) and len(t) <= SUBHEAD_MAX and not (CITE.search(t) or VOL_PAGES.search(t))
 LABEL_ALONE = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}}))?|glossary)\s?\.$', re.I)
 def closes_list(text, before=None):
     """A paragraph that is the title of what comes after a bibliography, whatever follows it (#227): a short "Chapter 3 …",
@@ -745,7 +752,14 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
             if lv[i] == 1 and cur: runs.append(cur); cur = 0
             cur += 1
         return max(runs + [cur])
-    def order(e):                                    # the entry's units as printed: line by line, each line's units left to right
+    def work(e):                                     # author-date: the block cut at each work's first line (longest_work())
+        ps = []
+        for i in e['lines']:
+            if not ps or lv[i] == 1 and YEAR_LEAD.match(txt[i]): ps.append([])
+            ps[-1].append(txt[i])
+        n = longest_work([' '.join(p) for p in ps]) if ad and e['kind'] == 'entry' else None
+        return {'work': n} if n else {}
+    def order(e):                                   # the entry's units as printed: line by line, each line's units left to right
         seen = []
         for i in e['lines']:
             by_u = {}
@@ -753,7 +767,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
             seen += [u for u in sorted(by_u, key=lambda u: min(by_u[u])) if u not in seen]
         return seen
     return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, 'order': order(e),
-                         **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
+                         **({'longest': longest(e)} if ad else {}), **work(e)} for e, p in zip(ent, parts)],
             'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {}),
             **({'visual_pages': sorted(vis)} if vis else {})}
 
@@ -767,11 +781,23 @@ def bib_subhead(text, prev):
 
 SHORT_HEADS = {'workscited', 'references', 'bibliography'}   # a section under fewer than BIB_MIN entries counts only under these
 
-def wrappable(text):
+def longest_work(pieces):
+    """An author's block in an author-date list, cut before each line led by a year: the characters of its longest work, the author's name
+    counted with the first (#227). None when there is one work, or when any piece doesn't read as a citation: cites_like(), with a
+    publisher's or a journal's words (CITE, VOL_PAGES) and no in-text citation or prose verb. A note in prose can hold a line that happens
+    to begin with a year ("1898 the United States …"), so its halves are never measured apart."""
+    ps = [norm(p) for p in pieces]; prose = lambda t: bool(PROSE_CITE.search(t) or PROSE_VERB.search(t))
+    lead = '' if not ps or YEAR_LEAD.match(ps[0]) else ps.pop(0)
+    if len(ps) < 2 or len(lead) > PIECE_MAX or prose(lead): return None
+    if not all(cites_like(t) and (CITE.search(t) or VOL_PAGES.search(t)) and not prose(t) for t in ps): return None
+    return max(len(f'{lead} {ps[0]}'.strip()), *(len(t) for t in ps[1:]))
+
+def wrappable(text, work=None):
     """An entry that may get a BibEntry: not prose-length, and with at least 3 letters (a lone year or page number, a piece of an
-    entry the auto-tagger cut off, is left as it is)."""
+    entry the auto-tagger cut off, is left as it is). work: the length of an author's longest work (longest_work()), measured in
+    place of the whole block: an author with many works has a long block that is no prose."""
     t = norm(text)
-    return len(t) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
+    return min(len(t), work or len(t)) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
 
 def _bare_work(text):
     """A work named by its title alone, as a rebuilt entry above a bibliography's first citation (#227): it closes with a
@@ -793,6 +819,18 @@ def _name_lists(ix, blocks, tx):
         run, n = [], 0
     return out
 
+def untagged(es, wrap, first, blocks, tx):
+    """The printed entries of a section that get no BibEntry, for the report (#227): paragraphs lined() keeps as entries that plan() doesn't
+    wrap, [{'page', 'starts', 'pieces'}]. first: each one's place on its first line (alignment()). One that doesn't start at the entry margin,
+    right after another without a tag, is a piece of that entry ('pieces': how many, when more than one). A contributor's note, a paragraph
+    with spoken text, one that holds the publisher's own BibEntry ('own') and a subheading a rebuild made are no such entries."""
+    out, on, wrap = [], False, set(wrap)
+    for e in es:
+        if e in wrap or any(blocks[e].get(k) for k in ('spoken', 'nowrap', 'own')) or bio_like(tx(e)) or not tx(e): on = False; continue
+        if on and first.get(e) != 'start': out[-1]['pieces'] = out[-1].get('pieces', 1) + 1; continue
+        out.append({'page': blocks[e].get('page'), 'starts': tx(e)[:40]}); on = True
+    return out
+
 def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out.
     running: [(page, text)] of the running heads apply.py left out of the blocks (running_head()), read only where an index
@@ -812,9 +850,9 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     def pages(ix): ps = [blocks[i]['page'] for i in ix if blocks[i].get('page')]; return [min(ps), max(ps)] if ps else None
     def lined(es, tier, head, page, short_ok=False):
         """A bibliography's entries checked against the printed ones (chars given): trailing paragraphs that don't hang, or
-        that read as a contributor's note, are left out of the section; then (es, complete entries, alignment record), or
-        None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
-        if chars is None: return es, set(es), None
+        that read as a contributor's note, are left out of the section; then (es, complete entries, alignment record, where
+        each entry's first line starts), or None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
+        if chars is None: return es, set(es), None, {}
         al = alignment([chars(e) for e in es])
         for n_, e in enumerate(es):                 # a paragraph apply.py rebuilt from the lines holds one printed entry, lined up
             if blocks[e].get('read'): al[n_] = {**al[n_], 'first': 'start', 'starts': 0, 'hangs': True, 'complete': True}   # by that read
@@ -838,7 +876,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
                                    'why': 'entries_not_aligned', 'entries': len(es), 'complete': len(good)})
             return None
-        return es, good, {'entries': len(es), 'complete': len(good)}
+        return es, good, {'entries': len(es), 'complete': len(good)}, {e: a['first'] for e, a in zip(es, al)}
 
     # tier 1, bibliography: runs of entries in a bibliography style (each of sands' chapter-end WORKS CITED is its own run)
     i, n = 0, len(blocks)
@@ -854,9 +892,10 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         ln = lined(run, 1, head, blocks[run[0]]['page'])
         used.update(run)
         if ln is None: continue
-        es1, good, arec = ln
+        es1, good, arec, first = ln
+        wrap = [k for k in es1 if k in good and not blocks[k].get('spoken') and wrappable(tx(k))]; loose = untagged(es1, wrap, first, blocks, tx)
         out['sections'].append({'kind': 'bib', 'tier': 1, 'heading': tx(head) if head is not None else None, 'head': head, 'members': run,
-                                'wrap': [k for k in es1 if k in good and not blocks[k].get('spoken') and wrappable(tx(k))], 'pages': pages(run),
+                                'wrap': wrap, 'pages': pages(run), **({'untagged': loose} if loose else {}),
                                 'entries': len(es1), **({'aligned': arec} if arec else {})})
 
     # tier 1, index: runs of entries in an index style; unstyled entries between them are taken in (a few, on the same pages),
@@ -937,8 +976,8 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                 if k == 'bib' and top[j] and len(tx(j)) <= 80 and RUN_NUM.match(norm(tx(j))):   # the book's running head with its
                     nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:3]   #   page number tagged a
                     if nx and sum(bool(AUTHOR_LEAD.match(norm(tx(x))) and bib_signal(tx(x))) for x in nx) >= min(2, len(nx)): j += 1; continue
-                    #   heading, citations led by an author below it (Sample U29: "444 Mental Health Research in Asia and the
-                    #   Pacific" ended a chapter's References)
+                    #   heading, citations led by an author below it (Sample U29; for example "444 Harbor Light and Coastal
+                    #   Almanac" ended a chapter's References)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
                     if nx is not None and (index_entry(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
@@ -1016,12 +1055,12 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                     out['rebuild'].append({'kind': 'bib', 'refused': out['refused'][-1], 'head': h, 'members': members,
                                            'entries': [e for e in es if e >= r_first], **({'apart': apart} if apart else {})})
                 continue
-            es2, good, arec = ln
-            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]
+            es2, good, arec, first = ln
+            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e), blocks[e].get('work'))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
                                     'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {}),
-                                    **({'apart': apart} if apart else {})})
+                                    **({'untagged': loose} if (loose := untagged(es2, wrap, first, blocks, tx)) else {}), **({'apart': apart} if apart else {})})
         else:
             cand = {'kind': 'index', 'refused': None, 'head': h, 'members': members, 'entries': es}
             if es: out['rebuild'].append(cand)                # paragraphs holding many entries (an auto-tagger's): read again

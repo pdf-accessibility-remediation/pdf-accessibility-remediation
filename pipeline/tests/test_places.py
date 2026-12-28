@@ -60,6 +60,7 @@ def test_never_more_at_work_than_places_and_every_page_gets_one():
     for _, s, _ in ev: now += 1 if s == '+' else -1; peak = max(peak, now)
     assert peak == 3 and sum(s == '+' for _, s, _ in ev) == 36
 
+@pytest.mark.serial                                                               # it compares how far two processes come in the same time
 def test_a_second_book_is_served_while_a_first_one_asks_for_places_all_the_time():
     """The long book has five threads that ask again at once; the short one has a single page after another. It never waits for more
     than a few of the long book's pages, let alone for its end."""

@@ -331,6 +331,7 @@ Money spent by previous attempts in the folder is shown the same way.
 | `APPLY_CONTENTS=off` | `apply.py` doesn't build contents pages from their printed lines (#227; see [Contents pages built from their printed lines](work-order.md#contents-pages-built-from-their-printed-lines)). For comparing results only |
 | `APPLY_CONTENTS_HEADS=off` | `apply.py` doesn't make headings of the titles a contents page names (#227; see [Headings named by the contents page](work-order.md#headings-named-by-the-contents-page)). For comparing results only |
 | `APPLY_NOTE_LINES=off` | `apply.py` doesn't build endnotes from their printed lines (#227; see [Endnotes built from their printed lines](work-order.md#endnotes-built-from-their-printed-lines)). For comparing results only |
+| `APPLY_NOTES_REACH=off` | `apply.py` builds only the endnotes on the pages the work order names: it doesn't follow the count past them, end it at a bibliography among them, or look for notes at the ends of chapters elsewhere (#227; see [Notes past the range](work-order.md#notes-past-the-range)). For comparing results only |
 | `APPLY_CHAPTER_NOTES=off` | `apply.py` doesn't build the notes at the ends of chapters; the range a work order names is still built (#227; see [Endnotes at the ends of chapters](work-order.md#endnotes-at-the-ends-of-chapters)). For comparing results only |
 | `COST_HISTORY=/path` | Writes the cost history somewhere other than `runs/.cost-history.jsonl`. A relative path is taken from the folder you run the command in |
 | `APPLY_HYPHENS=off`, `APPLY_SPLITWORDS=off` | Turn off joining words broken by a line-end hyphen, or split by a marked space, for measuring only (see [Words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end)) |
@@ -376,7 +377,7 @@ and replaces only the language rows.
 - `--model ID` keeps every other model's rows and replaces this model's with its finished calls in the local file. Use it when
 a default model changes, so that a new computer shows an Expected Cost with the new model from the start. It drops that model's rows
 that are not in the local file: the seed's page readings of Chinese, Japanese and Korean by Sonnet 5.6 came from a test's own file, so a
-rebuild for Sonnet 5.6 needs those lines too (`COST_HISTORY` names the file to read).
+rebuild for Sonnet 5.6 needs those lines too (`COST_HISTORY` names the file to read). A test checks that every row of the seed is still there.
 
 An Expected Cost needs 12 calls from 6 PDFs of the same model and kind. For Sonnet 5.6 the seed has enough language requests, work
 orders and page readings, but no figure requests. A kind with too few calls on Sonnet 5.6 learns from Sonnet 5.5's as well, at the same
@@ -387,27 +388,23 @@ The tool keeps every label it gave, and writes the link from each PDF to its lab
 
 ### How Expected Cost was tested
 
-**Work orders:** each past call predicted only from calls before it, never from its own PDF (`python3 tools/cost_backtest.py`, on the committed seed). The bill fell in the range on 206 of 235 calls (88%), and within 25% of the figure on 87%.
+`python3 tools/cost_backtest.py` estimates each past request by the rule the app uses, only from requests made before it and never from its own PDF. A request sent again as it was counts once, and each is priced at its own model's price. It is free. The figures below are for a new computer, which has the committed seed alone. With `--ledger PATH` the tool also reports on this computer's own history.
+
+| Requests | With a figure | In the range | Typical error | Billed above the figure |
+|---|---|---|---|---|
+| Work orders | 99 of 111 | 86% | 16% | 46%, at worst 1.75 times |
+| Figure requests | 14 of 39 | 71% | 23% | 2 of 14, at worst 1.08 times |
+| Language requests | 312 of 428 | 85% | 12% | 48%, at worst 2.02 times |
 
 Caveats:
-- The rule was picked on these same calls.
-- The data for the current prompt is thin; on it the bill has run about 10% under the figure.
-- Very large PDFs are overpredicted. The 18 work orders larger than any learned from (from two PDFs, up to 1.45 times the largest at the time) came in at a median of 0.85.
+- The rule was picked on these same requests.
+- The figure can be below the bill. The range shows how far off it usually is, and the dollar limits never use it.
+- Work orders larger than any learned from are overpredicted: the median bill was 0.85 times the figure.
+- A request's room for its answer is recorded only since #227. For older ones the tool uses today's rule, and says for how many.
+- These numbers can't be compared with the ones from before #227 (88% of 235 work orders): that tool counted a request sent ten times as ten.
 
-**Language requests** (seeded 2026-11-27: 392 requests from 41 PDFs, all on `language_v3`): each predicted forward in
-time, never from its own PDF, 228 of 261 fell in the range (87%), 79% within 25% of the bill and 97% within 50%; the
-median bill was 1.01 times the figure. The 5 requests larger than any learned at the time came in at 0.84. Before the
-seed, a new computer showed no Expected Cost for the language step until it had made 12 requests on 6 PDFs.
+**Figure requests** (20 with today's prompt, from 14 PDFs, were added to the seed in #227): with only the 19 older ones, none could be estimated from earlier requests. All 39 were made with Sonnet 5.5. For Sonnet 5.6 the estimate borrows them and says so: "Figure costs use earlier model results. The actual cost may be higher than the estimate." How close it is for Sonnet 5.6 is not measured. The note goes away once Sonnet 5.6 has 12 figure requests from 6 PDFs of its own.
 
-**Sonnet 5.6** (seeded 2026-12-24): 53 language requests from 8 PDFs and 14 work orders from 10. That is enough for a figure, but too little to
-test it forward in time as above. Its 33 page readings are 15 Hawaiian pages from one PDF and 18 scanned Chinese, Japanese and Korean pages
-from 9. On those scripts' test pages the figure is about $0.014 a page, where the bill was $0.015 on real scans and $0.019 on denser
-pages made to look scanned.
-
-**Figure requests** are thinner: 19 calls from 6 PDFs, tested by holding each PDF out in turn, because no earlier set is large enough to predict forward from.
-- The bill fell in the range on 14 of 19, and within 25% on 58%.
-- Single requests ran over the figure more often than under it: 13 of 19, about 17% over at the median, seven of the 19 from one PDF.
-- PDFs differ widely: 0.4 to 1.4 times the figure.
-- The 2 figure requests larger than any learned from (from one PDF) came in at 0.57.
+**Page readings:** the seed has 45, too few to test. On the scripts' test pages the figure is about $0.014 a page, where the bill was $0.015 on real scans of Chinese, Japanese and Korean and $0.019 on denser pages made to look scanned.
 
 **Whole PDFs**, work order included: the five that could be checked came to $4.39 against $4.60 expected (worked out afterwards, with the minimum lowered for the test). That is about 5% under, ranging from 30% under to 33% over.

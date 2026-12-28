@@ -70,6 +70,7 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^heading_groups '), ('line that a person made a heading', 'lines that a person made headings')),
     (re.compile(r'^toc'), ('contents page', 'contents pages')), (re.compile(r'^rolemap'), ('tag name', 'tag names')),
     (re.compile(r'^move_section'), ('section move', 'section moves')),
+    (re.compile(r'^move_text'), ('text that a person gave a place', 'texts that a person gave a place')),
     (re.compile(r'^figures_stay'), ('choice to leave a figure or table where it is read', 'choices to leave a figure or table where it is read')))
 def section_why(n, host):
     """Why apply.py did not move a section. n: how many sections stand on the pages the move names; host: a place for it was found."""
@@ -327,6 +328,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('OCR words sent for a reading',), 'Look at these words on the page. "Add a decision" on the review page can give one its reading.'),
     (('Invisible OCR text: ', 'Fonts: every glyph defined', 'Private-use characters', 'Characters with no Unicode', 'vera:7.21'), LISTEN),
     (('Fonts: embedded and mapped',), FONTS),
+    (('Text moved by a person is read where it was put',), 'Listen to this text and to what stands around it. If it is read in the wrong place, choose its place in "Review again", or correct the order in the PDF\'s tags.'),
     (('One printed page per PDF page',), 'Listen to these pages. The left page must be read before the right one: correct the order in the PDF\'s tags where it is not.'),
     (('Auto-tagging kept every page',), 'Compare these pages with the original before the book ships.'),
     # figures
@@ -412,6 +414,7 @@ def to_do(x, ocr=True):
     return NO_OCR if not ocr and '"OCR Text"' in t else t
 STRUCTURE = (('contents page not tagged as contents', 'tag the contents page as a table of contents, with one item for each entry'), ('contents entries that appear to hold several', 'give each contents entry an item of its own'),
              ('notes tagged as lists', 'tag each note as a note'), ('index pages', 'tag the index as an index'), ('bibliography pages', 'tag each work in the bibliography as a bibliography entry'),
+             ('bibliography entries without a tag', 'tag each of these works as a bibliography entry, with all its lines in one tag'),
              ('chapter labels read apart', 'put each chapter label and its title in one heading'))
 def structure_to_do(text):
     """What to do about a "Structure to check" row: one action for each of its parts (lib/structrows.py), then how the PDF comes back."""

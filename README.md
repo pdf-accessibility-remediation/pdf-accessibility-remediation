@@ -131,7 +131,7 @@ GitHub Actions runs the following checks:
 - **CI** — Compiles the Python sources, checks shell-script syntax, runs the unit tests on Python 3.13 and 3.14, tests intake's handling of synthetic PDFs, and runs `pip-audit` on the pinned dependencies.
 - **PDF validation** — When pipeline, prompt or sample files change: runs the audit with veraPDF on a sample PDF, reruns every regression-test book from its saved AI reply and compares the result with the saved baseline, and tests section moves on a real book.
 - **Dependency review** — Reviews dependency changes in pull requests and fails on high-severity vulnerabilities.
-- **CodeQL** — Performs static security analysis of the Python code on pushes, pull requests, and weekly.
+- **CodeQL** — Performs static security analysis of the Python code on pull requests, on pushes to main, and weekly.
 - **Documentation checks** — Checks documentation links and requires documentation changes when `pipeline/` or `prompts/` changes, unless the pull request has the `no-docs-needed` label.
 
 These workflows never make a paid AI request. See [Testing](docs/testing.md#in-ci) for the details.

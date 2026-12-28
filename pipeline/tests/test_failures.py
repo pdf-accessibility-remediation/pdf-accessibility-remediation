@@ -43,6 +43,8 @@ TB = 'Traceback (most recent call last):\n  File "/x/pipeline/decide.py", line 3
 CASES = [
     ('B1', dict(log='no such PDF: /x/a.pdf\n')), ('B2', dict(log='veraPDF is needed for the WCAG checks: …\n')),
     ('B3', dict(log='/r already holds a finished run: choose another run label\n')),
+    ('S1', dict(kind='replay', log='refusing settings: saved replies: wrong original PDF\n')),
+    ('S1', dict(kind='replay', log=AUDIT + 'refusing verify: x/record.json is damaged: it is not the record of a run\n')),
     ('B4', dict(log="the AI's work order in /r is waiting for a review. Finish it first:\n")),
     ('B7', dict(log='MAX_USD must be a number of dollars: x\n')),
     ('C1', dict(log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'the PDF needs a password to open; a person must supply an unlocked copy'})),
@@ -80,6 +82,8 @@ CASES = [
     ('F5a', dict(kind='spend', log=CALL, run={'error': {'code': 429, 'message': 'rate limited'}})),
     ('F5', dict(kind='spend', log=CALL, run={'error': {'code': 502, 'message': 'bad gateway'}, 'usage': {'cost_usd': 0.01}})),
     ('F7', dict(kind='spend', log=CALL + TB, run={})),
+    ('F7c', dict(kind='spend', log=CALL + 'the AI request got no usable reply: no reply in time. It is not known whether it was charged', run={'error': {'code': 'timeout', 'message': 'no reply in time; any charge is not known'}, 'charge_not_known': {'worst_usd': 0.9}})),
+    ('F7n', dict(kind='spend', log=CALL + 'could not reach OpenRouter to send the AI request (refused). Nothing was charged.', run={'error': {'code': 'network', 'message': 'refused'}})),
     ('F8m', dict(kind='spend', log=CALL + 'the reply was cut off at 128,000 output tokens\n', run={'finish_reason': 'length', 'usage': {'cost_usd': 1.4}, 'estimate': {'max_tokens': 128000}, 'model_limits': {'max_completion_tokens': 128000}})),
     ('F8', dict(kind='spend', log=CALL + 'the reply was cut off at 48,000 output tokens\n', run={'finish_reason': 'length', 'usage': {'cost_usd': 0.7}})),
     ('F8', dict(kind='spend', log=CALL + 'the reply was cut off at 48,000 output tokens\n', run={'finish_reason': 'length', 'usage': {'cost_usd': 0.7}, 'estimate': {'max_tokens': 48000}, 'model_limits': {'max_completion_tokens': 128000}})),   # the model's maximum is known and not reached
@@ -102,6 +106,22 @@ def test_each_row(setup, code, kw):
     f = case(setup, s, **kw)
     assert f and f['code'] == code, (code, f and f['code'])
     assert f['headline'] and not f['headline'].endswith('.') and f['details']['log'] and f['details']['step']
+
+def test_a_stopped_run_says_at_which_step_and_why(setup):
+    """Blind QA #16: "Stopped: The run stopped with an error. Why: The command ended with an error." said neither."""
+    s = settings(setup)
+    log = AUDIT + '  ✓ 1/5 audit (no model): 1s\nrefusing verify: saved replies: wrong original PDF\n'
+    assert case(setup, s, kind='replay', log=log)['heading'] == "Stopped at the AI request: the saved reply doesn't fit this PDF"
+    assert F.stop_reason(log) == "It stopped at the AI request: the saved reply doesn't fit this PDF."
+    assert F.stop_reason(AUDIT) == 'It stopped while checking the PDF.' and F.stop_reason('no such PDF: /x\n') is None
+    assert case(setup, s, log='x\n')['heading'] == 'Stopped: The run stopped with an error before its first step'
+    assert case(setup, s, log=EST)['heading'].startswith('Stopped: The cost estimate stopped')
+    from webapp import runs
+    assert runs.reason({'status': 'failed', 'outcome': None}, log) == F.stop_reason(log)
+    # every refusal lib/replay.py makes reads as one, its commands included
+    import lib.replay as RP
+    for e in (ValueError('saved replies: missing work order'), ValueError('/x/record.json is damaged: it is cut short or is not JSON'), KeyError('run')):
+        assert F.REPLY_REFUSED.search(f'refusing verify: {RP.reason(e)}'), e
 
 def test_details_hold_the_tools_words(setup):
     s = settings(setup)

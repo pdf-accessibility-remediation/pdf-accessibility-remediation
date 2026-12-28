@@ -210,6 +210,41 @@ def test_a_batch_whose_books_all_stopped_is_stopped(setup):
         (I / 'intake.json').write_text(json.dumps({'status': 'stopped', 'original': {'file': f'{n}.pdf'}}))
     assert {b['label']: b for b in HM.index(s)['batches']}['bx']['state'] == 'Stopped'
 
+def test_a_batch_says_how_many_of_its_pdfs_stopped(setup):
+    """Blind QA #10: one PDF of three failed and the row said only "2 of 3 Ready to Review"."""
+    s = S(setup); B = setup / 'runs' / 'batches' / 'by'
+    for n in ('a', 'b'): (B / n).mkdir(parents=True); (B / n / 'workorder.ai.json').write_text('{}')
+    (B / 'c' / '_intake').mkdir(parents=True); (B / 'c' / '_intake' / 'intake.json').write_text(json.dumps({'status': 'skipped', 'original': {'file': 'c.pdf'}}))
+    assert {b['label']: b for b in HM.index(s)['batches']}['by']['state'] == '2 of 3 Ready to Review · 1 stopped'
+    # and the PDF's own page says why, from the log the batch kept of it, once the batch is over
+    from webapp import runs
+    run, R = 'batches/by/c', str(B / 'c'); page = lambda: runs.pending_state(s, run, R)
+    (B / 'c.log').write_text('▶ 1/5 audit (no model)\nrefusing verify: saved replies: wrong original PDF\n')
+    assert page()['failure'] is None                                                        # it may still be running in a terminal
+    (B / 'summary.md').write_text('x'); os.utime(B / 'c.log', (1, 1))
+    f = page()['failure']; assert f['heading'] == "Stopped at the AI request: the saved reply doesn't fit this PDF" and page()['phase'] == 'batch'
+    (B / 'c.log').write_text('▶ 1/5 audit (no model)\nboom\n'); os.utime(B / 'c.log', (1, 1))
+    f = page()['failure']; assert f['next'] == [] and 'Try again' not in f['todo'] and 'new run of this PDF from the home page' in f['todo']
+    (B / 'c' / 'record.json').write_text('{}'); from webapp import failures
+    assert failures.of_batch(s, R) is None
+
+def test_a_pdf_with_a_run_says_so_before_a_new_one(setup):
+    """Blind QA #11: a second run of the same PDF could be paid for without a word about the first."""
+    from webapp import newrun as NR, books as BK
+    s = S(setup)
+    p = setup / 'uploads' / 'again.pdf'; p.parent.mkdir(exist_ok=True); p.write_bytes(pdf_bytes())
+    key = next(x['key'] for x in BK.listing(s) if x['file'] == 'again.pdf')
+    assert 'already has' not in NR.form_part(s, key)
+    for n in ('t1', 't2'):
+        R = setup / 'runs' / 'again' / n; (R / '_intake').mkdir(parents=True); (R / 'workorder.ai.json').write_text('{}')
+        (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'original': {'file': 'again.pdf', 'sha256': key}}))
+        if n == 't1':
+            f = NR.form_part(s, key)
+            assert 'This PDF already has a run: t1 (Ready to Review). <a href="/run/again/t1/">Open it<span class="vh">: t1</span></a>' in f
+    f = NR.form_part(s, key); assert 'This PDF already has 2 runs:' in f and f.count('>Open it<') == 2
+    f = NR.form_part(s, '', run='again/t1') if NR.book_of_run(s, 'again/t1') else ''
+    assert 'again/t1/' not in f                                                              # not the run the form was opened from
+
 def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     """07 L3 (05 M2): a needs-spend run's home row tells the person what to do."""
     from webapp import jobs
@@ -501,8 +536,9 @@ def test_home_js_menu_and_drop_zone():
 @pytest.mark.parametrize('query,text,notes,rows,want', [
     ('added', 'Added "Book B"', [], 1, ['', True, None, [False], ['Added "Book B"']]),       # a clean upload: only announced, the focus stays
     ('added', 'Added 2 PDFs', [], 2, ['', True, None, [False, False], ['Added 2 PDFs']]),
-    ('added', 'Added "Book B"', ['"x.txt": this file isn\'t a PDF.'], 1,
-     ['Added "Book B" "x.txt": this file isn\'t a PDF.', False, None, [False], []]),
+    ('added', 'Added "Book B"', ['Not added: "x.txt" isn\'t a PDF.'], 1,
+     ['Added "Book B." Not added: "x.txt" isn\'t a PDF.', False, None, [False], []]),
+    ('added', 'Added 2 PDFs', ['Not added: "x.txt" isn\'t a PDF.'], 2, ['Added 2 PDFs. Not added: "x.txt" isn\'t a PDF.', False, None, [False, False], []]),   # blind QA #18
     ('renamed', 'The PDF is now named "Book C".', [], 0, ['The PDF is now named "Book C".', True, None, [], []]),
     ('trashed', 'Moved to the Trash: Book C.', [], 0, ['Moved to the Trash: Book C.', True, 'm1', [], []]),
     ('restored', 'Recovered: Book C.', [], 0, ['Recovered: Book C.', True, None, [], []])])
@@ -523,6 +559,59 @@ const spoken = [], live = t => spoken.push(t), setTimeout = f => f(); let loaded
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == want
+
+def test_the_words_after_an_upload(tmp_path):
+    """Blind QA #17 and #18, by running home.js: a refusal also ends the "Adding …" a screen reader still found on the page, and the files left out
+    are named after "Not added: "."""
+    import subprocess
+    from test_dates import js_file_cmd
+    js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read(); part = lambda a, b: js[js.index(a):js.index(b, js.index(a))]
+    code = """const els = {}, $ = id => els[id] = els[id] || {textContent: '', innerHTML: '', classList: {toggle() {}, add() {}}, focus() {}};
+const esc = t => String(t), START = '', pick = {}, store = {}; const sessionStorage = {setItem: (k, v) => { store[k] = v; }}, location = {assign: u => { store.to = u; }};
+let answers = []; const fetch = async () => answers.shift();
+""" + part('function msg(', 'const readBlock') + part('function isPdf(', 'if (drop) {') + """
+const wait = () => new Promise(r => setTimeout(r, 80)), said = [];
+(async () => {
+  answers = [{status: 409, json: async () => ({error: 'This PDF is already in the list as "Harbor".'})}];
+  await upload([{name: 'h.pdf', type: ''}]); await wait(); said.push([els['hm-msg'].innerHTML.replace(/<[^>]*>/g, ''), els['hm-live'].textContent]);
+  const ok = k => ({status: 201, json: async () => ({book: {key: k}})}); answers = [ok('a'), ok('b')];
+  await upload([{name: 'a.pdf', type: ''}, {name: 'notes.txt', type: ''}, {name: 'b.pdf', type: ''}]); said.push([JSON.parse(store['hm-upload-notes']), store.to]);
+  (typeof print === 'function' ? print : console.log)(JSON.stringify(said));
+})();"""
+    cmd = js_file_cmd(code, tmp_path)
+    if cmd is None or 'node' not in cmd[0]: pytest.skip('needs node (timers)')
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60); assert r.returncode == 0, r.stderr
+    (refused, live), (lines, to) = json.loads(r.stdout)
+    assert refused.startswith('Not added: "h.pdf": This PDF is already in the list as "Harbor".') and live == ''
+    assert lines == ['Not added: "notes.txt" isn\'t a PDF.'] and to == '/?added=a,b'
+
+@pytest.mark.parametrize('label,beside,want', [
+    ('handedit-20261226-1727', [], 'Edited copy, December 26'), ('handedit-20251226-1727', [], 'Edited copy, December 26, 2025'),
+    ('handedit-20261226-1727', ['handedit-20261226-1727', 'handedit-20261225-1727', 'rv1'], 'Edited copy, December 26'),
+    ('handedit-20261226-1727', ['handedit-20261226-0905'], 'Edited copy, December 26, 5:27 PM'),
+    ('handedit-20261226-1727-2', ['handedit-20261226-1727'], 'Edited copy, December 26, 5:27 PM (2)'),
+    ('handedit-20261399-1727', [], 'handedit-20261399-1727'), ('rv1-edit', ['handedit-20261226-1727'], 'rv1-edit')])
+def test_an_edited_copys_own_label_is_shown_in_words(label, beside, want):
+    """Blind QA #23. A name a person gave, and any other label, stays as it is."""
+    import datetime
+    from webapp import names as NM
+    assert NM.edited_name(label, beside, datetime.date(2026, 12, 26)) == want
+
+def test_the_shown_name_of_an_edited_copy(setup):
+    from webapp import names as NM
+    s = S(setup); (setup / 'runs' / 'bk' / 'handedit-20201226-1727').mkdir(parents=True)
+    assert NM.shown_run(s, 'bk/handedit-20201226-1727') == 'Edited copy, December 26, 2020'
+    NM.set_run_name(s, 'bk/handedit-20201226-1727', 'Cover fixed'); assert NM.shown_run(s, 'bk/handedit-20201226-1727') == 'Cover fixed'
+
+def test_a_hand_edit_jobs_steps_hold_no_command():
+    """Blind QA #22: the job card showed handedit.py's own command, with folder paths."""
+    from webapp import logs
+    for line, want in ((f'RUN_DIR=/x/y z OUT=b.pdf DECIDE=none bash /x/pipeline/run_api.sh "/x/y z/e.pdf" bk handedit-1', 'preparing the edited PDF'),
+                       ('/x/runs/bk/handedit-1: the edited PDF is already in place; carrying on', 'preparing the edited PDF'),
+                       ('comparing the edited PDF with the file it was made from (images, text and tags, page by page)', 'comparing the edited PDF with the file it was made from'),
+                       ('AI check of the hand edit (nothing is sent before you say yes)', 'asking the AI to check the edit')):
+        assert logs.plain(line) == want
+        if want != 'preparing the edited PDF': assert line in open(os.path.join(HERE, 'handedit.py'), encoding='utf-8').read()
 
 def test_workspace_columns_pages_and_no_cost(app):
     """Q5: single runs show the pill alone (no small status beside it), Pages right of Status, Date Created after it, no AI

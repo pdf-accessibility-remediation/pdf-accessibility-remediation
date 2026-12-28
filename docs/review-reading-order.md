@@ -96,7 +96,7 @@ A PDF whose tags have no sections says so. Its page-jump and read-across finding
 
 These cards say what was found and what you can do. Mark each **Seen**. The note you write (for example "move it before PDF 255 by hand in Acrobat" or "fine as it is") is recorded with your review, in `review.md`'s "Reviewer notes".
 
-"Reviewer notes" names each note by its card ("Text on PDF 10 jumps back up the page (`reading_order:jump:10`): …"), on any card, not only these. A note on something you added is named "Your addition: …".
+"Reviewer notes" names each note by its card ("Text on PDF 10 jumps back up the page: …"), on any card, not only these. A note on something you added is named "Your addition: …".
 
 Finish counts these cards as unreviewed until they are marked. A choice on one carries to a later session like any other. The out-of-place, page-jump and read-across cards link to [Fixing the reading order by hand](#fixing-the-reading-order-by-hand).
 

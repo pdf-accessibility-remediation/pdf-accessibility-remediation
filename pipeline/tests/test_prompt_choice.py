@@ -2,17 +2,16 @@
 WORKORDER_PROMPT, batch_api.sh prompts.tsv); decide.py records user_sha256, the hash of the whole first request without its system
 prompt (the digest text, every figure image and OCR word sheet), which is the same for two prompts on the same input; the default
 request is unchanged byte for byte; a wrong prompt file or an unknown run name stops before any estimate. Synthetic books and a
-synthetic second prompt (v17's text with one line added: the tested candidate, workorder_v18.md, was not adopted and is gone, 138),
-nothing sent (dry runs, offline)."""
+synthetic second prompt (the default's text with one line added), nothing sent (dry runs, offline)."""
 import json, os, subprocess
 from test_figure_requests_run import book, decide, small_audit, env, HERE   # noqa: F401  (book is a fixture)
 
-V17 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v17.md')
+V19 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v19.md')      # the default
 
 
 def other_prompt(tmp_path):
-    """A second work-order prompt for the harness: v17's text with one line added, named like a real version."""
-    p = tmp_path / 'workorder_v90.md'; p.write_text(open(V17, encoding='utf-8').read() + '\nA line only this test prompt has.\n', encoding='utf-8')
+    """A second work-order prompt for the harness: the default's text with one line added, named like a real version."""
+    p = tmp_path / 'workorder_v90.md'; p.write_text(open(V19,encoding='utf-8').read() + '\nA line only this test prompt has.\n', encoding='utf-8')
     return str(p)
 
 
@@ -24,11 +23,11 @@ def dry(A, R, *args):
 
 def test_the_same_input_gives_the_same_user_hash_whatever_the_prompt(book, tmp_path):
     A = small_audit(book, tmp_path, 12)
-    r0, s0 = dry(A, tmp_path / 'default'); r17, s17 = dry(A, tmp_path / 'v17', '--prompt', V17)
+    r0, s0 = dry(A, tmp_path / 'default'); r19, s19 = dry(A, tmp_path / 'v19', '--prompt', V19)
     r90, s90 = dry(A, tmp_path / 'v90', '--prompt', other_prompt(tmp_path))
-    assert r0['prompt_file'] == 'workorder_v17.md' and r90['prompt_file'] == 'workorder_v90.md' and r0['prompt_sha256'] != r90['prompt_sha256']
-    assert r0['user_sha256'] == r17['user_sha256'] == r90['user_sha256'] and len(r0['user_sha256']) == 16
-    assert s0 == s17 and s0 != s90                                 # 129r N5: the default request is v17's, byte for byte; another prompt differs
+    assert r0['prompt_file'] == 'workorder_v19.md' and r90['prompt_file'] == 'workorder_v90.md' and r0['prompt_sha256'] != r90['prompt_sha256']
+    assert r0['user_sha256'] == r19['user_sha256'] == r90['user_sha256'] and len(r0['user_sha256']) == 16
+    assert s0 == s19 and s0 != s90                                 # 129r N5: the default request is v19's, byte for byte; another prompt differs
 
 
 def test_a_different_input_changes_the_user_hash(book, tmp_path):
@@ -40,7 +39,7 @@ def test_a_missing_prompt_is_named_as_asked(book, tmp_path):
     """133r L3: decide.py's "prompt not found" names the file it was given, not the default."""
     A = small_audit(book, tmp_path, 12); R = tmp_path / 'r'; R.mkdir(); gone = tmp_path / 'workorder_v99.md'
     r = decide(A, R, '--dry-run', '--prompt', str(gone), DECIDE_SWEEP=R / 'sweep.json')
-    assert r.returncode != 0 and f'prompt not found: {gone}' in r.stdout + r.stderr and 'workorder_v17.md' not in r.stdout + r.stderr
+    assert r.returncode != 0 and f'prompt not found: {gone}' in r.stdout + r.stderr and 'workorder_v19.md' not in r.stdout + r.stderr
 
 
 def test_run_api_refuses_a_prompt_that_is_not_a_work_order_prompt(tmp_path):

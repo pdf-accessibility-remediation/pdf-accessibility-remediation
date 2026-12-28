@@ -426,13 +426,13 @@ def test_pages_come_in_blocks_of_ten_with_arrows_only_where_a_block_is(tmp_path)
     assert 'id="lang-gi-1t"' in b                                                                             # ids per fold
     # round 32 (Patrick, item 1): the help line moved into the "i"'s "Details" pop-up, one line per button the bar shows
     assert '<p>&quot;Approve all on this page&quot; approves only the word forms on this page the AI tagged with high confidence; the others need a choice each.</p>' in out[0]['note']   # round 34: Patrick's wording
-    assert 'Matching Readings' not in out[0]['note'] and out[0]['note'].count('<p>') == 2                     # Approve all, and Undo
+    assert 'Matching Readings' not in out[0]['note'] and out[0]['note'].count('<p>') == 3 and 'show the next&quot; does the same' in out[0]['note']      # Approve all, the same with the next page, and Undo
     assert ('<p>&quot;Approve forms with matching readings&quot; approves every matching word form of this language across all pages, but only when the word '
             'consists entirely of Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) and the language identified by the AI matches '
             'the language indicated by its printed reading.</p>') in out[4]['note']
     assert ('<p>&quot;Approve forms decided by their printed reading&quot; approves every matching word form of this language, on every page, based on the '
             'reading printed beside each word form without the AI&#39;s judgment.</p>') in out[4]['note']
-    assert out[4]['note'].count('<p>') == 4 and ('<p>&quot;Undo&quot; returns the rows that the button approved to &quot;Not reviewed&quot; and keeps any rows '
+    assert out[4]['note'].count('<p>') == 5 and ('<p>&quot;Undo&quot; returns the rows that the button approved to &quot;Not reviewed&quot; and keeps any rows '
                                                 'changed by hand, before or after.</p>') in out[4]['note']
     assert 'aria-label="About these buttons" aria-expanded="false" aria-controls="lang-pop-4"' in out[4]['note'] and 'id="lang-pop-4" hidden' in out[4]['note']
     assert '<h3 class="lang-pop-h">Details</h3>' in out[0]['note'] and 'data-lang="popx" aria-label="Close"' in out[0]['note']

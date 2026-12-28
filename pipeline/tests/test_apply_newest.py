@@ -54,3 +54,14 @@ def test_a_newer_review_that_cant_be_read_stops_it(run):
     """The one that can't be read could be the one to apply: nothing older goes in its place."""
     R = run('replaced'); shutil.copy2(os.path.join(R, 'reviews', 'sessions', '003.json'), os.path.join(R, 'reviews', 'sessions', '004.json')); cut(os.path.join(R, 'reviews', 'sessions', '004.json'))
     was = files(R); r = cli(R, '--apply'); assert r.returncode != 0 and 'The record of Session 4' in r.stderr and 'newer result' not in r.stdout and files(R) == was
+
+
+def test_the_terminal_counts_every_choice_carried_into_a_new_review(books, tmp_path, monkeypatch, capsys):
+    """#227: "Lines That Look Like Headings" is kept as an addition, so a review that carried only that said "0 choices preloaded"."""
+    import review_workorder as RW
+    R = shutil.copytree(books['replaced'], tmp_path / 'run'); opened = S.open_session
+    monkeypatch.setattr(RW.server, 'serve', lambda *a, **k: None)
+    for n, said in ((0, ': 0 choices preloaded'), (1, ': 1 choice preloaded'), (2, ': 2 choices preloaded')):
+        monkeypatch.setattr(S, 'open_session', lambda *a, **k: dict(opened(*a, **k), carried=0, start_additions=[{'kind': 'x'}] * n))
+        monkeypatch.setattr(sys, 'argv', ['review_workorder.py', str(R), '--reopen', '--no-browser', '--discard-open']); RW.main()
+        assert said in capsys.readouterr().out

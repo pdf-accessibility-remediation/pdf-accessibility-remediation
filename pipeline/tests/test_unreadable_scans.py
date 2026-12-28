@@ -1,15 +1,16 @@
 """#227 (231b): the page scan of a page whose text intake found unusable (printed sideways or upside down, or in pieces) is all there is of the page, so
 the executor doesn't hide it on the AI's decision alone, the review page says so and lets a person confirm it, the report lists it, and intake keeps it
 as a figure from the start. Synthetic PDFs and made-up text only; no model call."""
-import collections, copy, hashlib, json, os, subprocess, sys, threading, urllib.request, zlib
+import collections, copy, hashlib, json, os, subprocess, sys, urllib.request, zlib
 import pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 import intake  # noqa: E402
 from lib import keptscans, sideways, textpages  # noqa: E402
 from review import core, server  # noqa: E402
+from tests.ports import serving  # noqa: E402
 from tests.test_glyph_in_text import _run_apply  # noqa: E402
-from tests.test_review_sessions import free_port, up  # noqa: E402
+from tests.test_review_sessions import up  # noqa: E402
 
 N = pikepdf.Name
 PIECES = ' '.join('b q r x z k'.split() * 8)                     # single letters in no order
@@ -152,7 +153,7 @@ def test_a_review_prepared_before_the_notes_gets_them_when_it_opens(tmp_path, mo
     data = copy.deepcopy(was); core.unreadable_scans_again(data, ai, dg); assert data == new
     core.unreadable_scans_again(data, ai, dg); assert data == new                                       # once each, also for a review prepared today
     key = lambda d: [[it['id'], it['ai']] for it in d['items']]; assert key(data) == key(was)              # what a saved answer is matched by
-    port = free_port(); threading.Thread(target=lambda: server.serve(R, '2026-12-24', port, open_browser=False), daemon=True).start(); up(port)
+    port = serving(lambda port: server.serve(R, '2026-12-24', port, open_browser=False)).port; up(port)
     def call(path, body=None):
         q = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=body and json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
         with urllib.request.urlopen(q) as r: return r.read().decode()

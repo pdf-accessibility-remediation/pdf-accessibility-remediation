@@ -55,10 +55,14 @@ PLAIN = {'apply': 'applying the decisions',   # also a run with no review (revie
          'the previous attempt was stopped while its figure requests were being sent': 'resuming the figure requests',
          'the previous attempt was stopped while its additional requests were being sent': 'starting the AI requests again',      # #227: lib/morepasses.py
          'previous attempt logged': 'starting a new AI request after the previous one',
+         'the previous AI request got no usable reply': 'making a new AI request (the previous one got no usable reply)',   # #227: its worst case counts
          'the saved reply still cannot be read': 'making a new AI request (the saved reply could not be read)',   # review 08 R1's test
          # #151: run_api.sh's AI_RETRY=1 line ("… (the work order is not decided again)": the note is left out)
          'asking the AI again for the unfinished page readings': 'asking the AI again for the unfinished page readings',
          'asking the AI again for the unfinished language suggestions': 'asking the AI again for the unfinished language suggestions'}
+EDIT_STEPS = ((re.compile(r'(?:^|[ /])run_api\.sh |: the edited PDF is already in place'), 'preparing the edited PDF'),
+              (re.compile(r'^comparing the edited PDF with the file it was made from'), 'comparing the edited PDF with the file it was made from'),
+              (re.compile(r'^AI check of the hand edit'), 'asking the AI to check the edit'))
 SAVED_LANG = re.compile(r'^language tags: (?:saved decisions|this run\'s own decisions)')       # a replay: no request
 FIGURES = re.compile(r'^figure request (\d+)(?: of (\d+))?$')         # older logs, one line per send: pass 2 is figure request 1
 MORE_DONE = re.compile(r'^additional requests: (\d+) of (\d+) done$')   # #227: what didn't fit into the first request (lib/morepasses.py)
@@ -76,6 +80,8 @@ def plain(label):
     "sending to the AI (Claude Sonnet 5.5)" (V2, Patrick 2026-11-07)."""
     bare = re.sub(r'\s*\((?:no model|local, no model|no cost)\)', '', NUMBERED.sub('', label)).strip()
     if bare.startswith(RETRY): return plain(bare[len(RETRY):])   # #151: "Ask the AI again"'s stages ("retry: page readings via OpenRouter")
+    for rx, words in EDIT_STEPS:                       # handedit.py's own lines hold folder paths and a command (blind QA #22)
+        if rx.search(label): return words
     if SAVED_LANG.match(bare): return 'using the saved language tags (no AI request)'   # review 25, Low 1
     d = FIGURES_DONE.match(bare)                       # read on the whole label: its count is after the colon (review 02 M4)
     if d: return f'sending figures to the AI ({d.group(1)} of {d.group(2)} done)'

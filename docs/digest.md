@@ -51,6 +51,24 @@ The object numbers of everything not shown are in `not_shown_objects`. That key 
 
 Lines that are most likely not headings (`unlikely`, below) are left out on purpose, not for lack of room. They aren't asked about again, and the report still names their pages.
 
+### How a heading is printed
+
+`heading_candidates` holds the body-tagged lines of 2 to 90 characters that look like a heading: 1.15 times the text size or more, at least half a point larger and no more than 40 characters long, or in bold without a full stop at the end. A bold line in the size of the text used to be left out over 70 characters, which dropped long subtitles (#227).
+
+Each entry of `headings` and `heading_candidates` says how the line is printed, so the AI can tell two ranks of headings apart when they share a size (#227). `lib/printedlook.py` reads the last three.
+
+| Field | What it holds |
+|---|---|
+| `size`, `bold` | The type size, and the share set in a bold font |
+| `italic` | The share set in an italic font |
+| `caps` | The share of its letters that stand in words printed all in capitals. A single letter counts only when the line has no longer word |
+| `font` | The font most of the line is set in, without the six letters a PDF puts in front of an embedded font's name |
+
+- **Why:** a book printed its sections in bold and the subsections in bold italics of the same size. With size and bold alone, the AI gave both one level. The prompt now asks for a deeper level for the rank that stands under the other.
+- **On a scan** the text recognition guesses the font and sometimes the italics, so another font name alone means nothing there. The prompt and `headings_format` say so.
+- **An additional request** gets the same fields, also for the headings around its pages.
+- **Saved answers stay usable.** The fields only describe. An answer saved before they existed gives the same PDF.
+
 ### Which lines that look like headings are shown
 
 Most lines in a very long list are captions, running heads, page numbers or parts of sentences. With more than 200 lines, `lib/headfilter.py` first judges each line by the PDF's own text and layout. A list of 200 or fewer is not judged, and its digest stays the same.
@@ -167,7 +185,7 @@ The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages w
 - `table` is likely a printed table. `unclear` is tabular in part. A page with a printed table title over rows that are too few or too uneven to read is `unclear` too, so it isn't left out in silence.
 - An entry points to a place on a page. Two grids with only a heading between them can be one entry, and its numbers of rows and columns are what could be read, not a promise.
 - Contents pages, lists of illustrations, indexes, numbered examples, identification keys, columns of prose and pages where the words line up with nothing are left out.
-- `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
+- `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link. A line that says only "(continued)" right above such a table or its column names is given as the reason, also when the file hides that line as a page header.
 
 Rows, columns and headers are read from positions alone, so the pipeline never builds a table from them by itself. A person checks each page.
 

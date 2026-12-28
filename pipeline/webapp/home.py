@@ -103,8 +103,13 @@ def _sessions(R):
     try: return json.dumps(sorted([e.name, e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(os.path.join(R, 'reviews', 'sessions')) if e.name.endswith('.json')))
     except OSError: return ''
 
+def _pdfs(R):
+    """The run folder's own PDFs, by size and time: one changed or removed by hand makes its row be worked out again."""
+    try: return json.dumps(sorted([e.name, e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(R) if e.name.lower().endswith('.pdf')))
+    except OSError: return ''
+
 def key_of(R):
-    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE + ('removed.json',)] + \
+    return [_pdfs(R)] + [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE + ('removed.json',)] + \
            [_mt(os.path.join(R, 'reviews', 'sessions'))] + [_kept(R), _sessions(R)] + \
            [_mt(os.path.join(R, 'reviews', f)) for f in ('workorder.ai.json', 'basis.json')]   # #203: a session opened or closed; #227: what ocrcover.later() reads
 
@@ -130,7 +135,8 @@ def session_open(R):
     except Exception: return False
 
 def _status_of_record(R, rec):
-    """A finished run's status words, from its glance and release/ (no PDF hashed)."""
+    """A finished run's status words, from its glance and release/. Its PDF is hashed only when the words would say that nothing is wrong with
+    it (Ready, Pending Evaluation, Shipped): a PDF changed since, or missing, is Not Ready here too, as on its run page (webapp/manualpage.wrong_file)."""
     cl = _load(os.path.join(R, 'release', 'cleared.json'))
     if isinstance(cl, dict) and cl.get('state') in ('planned', 'done'):
         n = cl.get('shipment')
@@ -140,6 +146,12 @@ def _status_of_record(R, rec):
         try:
             from lib import glance as G; from review import ocrcover
             st = G.with_release(g, ocrcover.current(R, rec), REL.load(R, rec)).get('status') or {}      # #227: an older approval opens its own run's results, no other does
+            if st.get('name') in (REL.READY, REL.PENDING, REL.SHIPPED):
+                from . import manualpage as MP
+                wrong = MP.wrong_file(R, rec)
+                if wrong:
+                    if st['name'] == REL.SHIPPED: return REL.SHIPPED, REL.with_issues(REL.SHIPPED, st.get('issues') or 0) + ' · ' + wrong[1]
+                    return REL.NOT_READY, wrong[0]
             return st.get('name') or REL.NOT_READY, REL.with_issues(st.get('name') or REL.NOT_READY, st.get('issues') or 0)
         except Exception: pass
     return REL.NOT_READY, REL.NOT_READY
@@ -353,6 +365,8 @@ def batches(s, rows, nm=None):
                  'failed': 'Stopped with a Problem', 'waiting-review': f'{gs.count("waiting-review")} of {len(bs)} Ready to Review','done': f'All {len(bs)} Ready or Shipped',
                  'not-started': 'Estimate Ready' if bs and all(r['status'] == 'Estimate Ready' for r in bs) else 'Not Started',
                  'in-progress': 'Stopped' if bs and all(r['status'] == 'Stopped' for r in bs) else f'{n_done} of {len(bs)} Ready or Shipped'}[g]
+        stopped = sum(1 for r in bs if r['status'] in ('Stopped', 'Failed'))      # blind QA #10: a PDF that stopped is said beside the ones that didn't
+        if stopped and g in ('waiting-review', 'in-progress') and state != 'Stopped': state += f' · {stopped} stopped'
         when = meta.get('created') or min((r['when'] for r in bs if r['when']), default='') or ''
         n_books = len(bs) or len(meta.get('books') or [])
         known = [r['pages'] for r in bs if r.get('pages')]

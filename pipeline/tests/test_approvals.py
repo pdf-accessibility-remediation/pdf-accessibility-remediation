@@ -237,11 +237,12 @@ def test_a_new_warning_ends_an_approval_given_before_it(table):
 def test_a_page_opens_at_a_size_that_shows_small_print(page):
     """GET /review_pages/large_<nnn>.png: the page at 200 dpi, for a page opened larger. Only this PDF's pages, and only from the review page's own address.
     The page no longer opens in a tab of its own. This review was prepared when a section still had its older name: the page shows today's."""
-    import http.client, io, threading, time
+    import http.client, io, time
     from PIL import Image
-    from test_review_draft import call, free_port
+    from ports import serving
+    from test_review_draft import call
     from review import server
-    R, path, _ = page; data = data_of(R)[0]; data['groups']['4'] = 'Rules that can hide text'; core.save(str(R / 'review_items.json'), data); port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); th.start()
+    R, path, _ = page; data = data_of(R)[0]; data['groups']['4'] = 'Rules that can hide text'; core.save(str(R / 'review_items.json'), data); th = serving(lambda port: server.serve(str(R), '2026-12-18', port, open_browser=False)); port = th.port
     for _ in range(100):
         try:
             if call(port, '/draft')[0] == 200: break

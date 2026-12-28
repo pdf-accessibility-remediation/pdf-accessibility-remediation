@@ -38,7 +38,7 @@ warning comes back when the page is loaded again.
 **The evaluation box** (11, Patrick) holds, in this order:
 - its own message line, under the heading, with the same look, **×** and focus as **Run Actions**' (the **×** moves
   focus to the box's heading). "Mark as shipped" sends its messages here ("Marked as shipped: Shipment 2.");
-- **Complete evaluation**, always the filled (main) button;
+- **Complete evaluation**, always the filled (main) button. It says **View or update evaluation** once both parts are recorded for this version;
 - **Available Downloads**;
 - **Mark as shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
   offered ("This version was shipped on …").
@@ -59,6 +59,10 @@ brought in this way; **Show the new result** loads it.
 **"To-Do" in the app:** each step of the report's "To-Do" names the button the page shows for it ("Select "Apply
 Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
 keeps the report file's own sentence. "Apply Session N" is named only under that label, never as "Try again".
+The "Work Order Approval" step has the button itself (**Review again from Session 1**, **Continue review** or **Apply
+Session 2**), which does the same as the one under "Run Actions".
+
+**On paper,** the run page prints the report without "Run Actions", the evaluation box, the filters and their buttons.
 
 **"Deferred" filters:** above the findings table are a source filter ("Show"), a "Search Deferred" box, and a row of category buttons ("All (N)" plus the ten categories, with "(0)" when empty, and "Other (N)" only when findings land there). All three filters work together (ANDed); repeating executor findings fold into one row with a "Show the N" fold that opens automatically when a search matches only inside the hidden lines.
 
@@ -144,6 +148,8 @@ It is refused, with the reason in the dialog, when:
 - the run's own PDF was changed after the run made it, or is missing (the button is not shown in either case, #203)
 - a name or note is missing, or longer than one line of 200 characters
 
+When most pages don't match this book, the dialog asks before it continues (see [A PDF that is not a copy of this book](hand-edits.md#a-pdf-that-is-not-a-copy-of-this-book)).
+
 The full pipeline with a new AI call is not offered here, because a job cannot answer the cost question. Use `handedit.py import … --to pipeline` in a terminal.
 
 **Edited Copies** lists the runs made from edited copies of this one: which PDF the edit was made from (the result or the original), who, when, the note, and its state:
@@ -152,7 +158,7 @@ The full pipeline with a new AI call is not offered here, because a job cannot a
 - **not started:** brought back but never run (`handedit.py import --no-run`, or a job that failed or was stopped), with **Start this copy**, which runs the same import again. A copy brought back for the full pipeline says to start it in a terminal, because it is a paid call.
 - **removed**
 
-A run made from an edited copy says which run it came from, with **Open run <label>**.
+A run made from an edited copy says which run it came from, with **Open run <label>**. When the edit changed the alt text of a figure whose image stayed the same, the page lists each one before and after (see [Alt text that changed](hand-edits.md#alt-text-that-changed)).
 
 ### Draft with the AI
 
@@ -312,9 +318,10 @@ How:
 
 - **`/run/<run>/download?what=pdf|record&v=current|<version>`** gives a version's remediated PDF or record ZIP, named by its state. The version must be one of the run's own ([Accessibility evaluation and release](shipping.md#downloads)).
 - **`POST /api/run/<run>/ship`** is "Mark as shipped" (`{by, note, shown_sha256}`; refused unless the gate is open), through `review/manual.py` `ship()`. Nothing in `release/shipped/` is served; the accessibility statement was dropped (see [Accessibility evaluation and release](evaluation.md#the-accessibility-statement-dropped)).
+- **`POST /api/run/<run>/withdraw`** is **Withdraw this shipment** (`{n, by, reason}`; refused without a name and a reason), through `review/manual.py` `withdraw()`.
 - **`POST /api/run/<run>/remove-older-pdfs`** is "Clean up space" (`{by, chosen: [{id, sha256}]}`: the versions selected, each with the hash shown; refused when none is selected or one changed), through `review/prune.py` in the app's process.
 - **`POST /api/run/<run>/upload`** takes the edited PDF's own bytes (`Content-Type: application/pdf`, `X-Pdfrem-Upload: 1` as "Upload a PDF" sends, its name percent-encoded in `X-File-Name`, at most `upload_max_mb`; it must start with `%PDF-`). It is streamed into `uploads/.edited/`, and answers `{file, sha256, size}`. An upload that stops partway leaves nothing.
-- **`POST /api/run/<run>/bring-back`** is **Bring back an edited PDF** (`{file, by, note, base}`: a file name from `uploads/.edited/`'s own listing, never a path; `base` is `output` (the default) or `original`, and the app finds the original by its sha256 and passes it as `--base-pdf`; or `{resume: label}`, **Start this copy** for an edited copy never run), queued as a job. It answers 409 with the reason before anything runs.
+- **`POST /api/run/<run>/bring-back`** is **Bring back an edited PDF** (`{file, by, note, base}`: a file name from `uploads/.edited/`'s own listing, never a path; `base` is `output` (the default) or `original`, and the app finds the original by its sha256 and passes it as `--base-pdf`; or `{resume: label}`, **Start this copy** for an edited copy never run), queued as a job. It answers 409 with the reason before anything runs. A PDF that does not look like a copy of this book, or that can't be compared with it, gets 409 with `needs: "confirm"` and the question's heading (`title`), and the same request with `confirmed: true` continues. `{file, discard: true}` removes an upload that is not brought back; it stays when a job names it, and the page asks only for a file this upload added (`new` in the upload's answer).
 - **`POST /api/run/<run>/ai-estimate`** and **`POST /api/run/<run>/ai-check`** (`{fingerprint}`) are **Get an estimate** and **Draft with the AI** for an edited copy waiting for its review: a free `handedit_check.py --dry-run` job, then a `spend` job of its own through `webapp/spend.py` (`authorize_handedit_check`), bound to the estimate shown. Both answer 409 with the reason for any other run.
 - **`POST /api/run/<run>/ai-ask-estimate`** (`{asks}`) and **`POST /api/run/<run>/ai-ask`** (`{fingerprint, asks}`) are **Get an estimate** and **Ask the AI** under **Ask the AI for More**, offered after a finished check ([Asking the AI for more](hand-edits.md#asking-the-ai-for-more)): a free `handedit_check.py --asks … --dry-run` job, then a `spend` job of its own, bound to the estimate and to the requests it was made for. A changed request after the estimate answers 409.
 - **`/run/<run>/checks`** is the Accessibility Evaluation page ([The accessibility evaluation](evaluation.md)). `/run/<run>/checks/` (with a slash) redirects to it, so the page's return after "Record" (relative to its own address) never lands elsewhere. `GET /api/run/<run>/checks` is its data, and `POST /api/run/<run>/checks/draft` and `/checks/record` its saves (JSON from the app's own pages only, as every POST).

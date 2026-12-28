@@ -35,6 +35,7 @@ def spell(ps, labels=None):
         else: runs.append([p, p])
     lab = lambda p: str((labels or {}).get(p) or p)
     words = lambda f: ', '.join(f(a) if a == b else f'{f(a)}{" to " if b > a + 1 else ", "}{f(b)}' for a, b in runs)
+    if any((labels or {}).get(p) == '' for p in ps): return f'PDF {words(str)}'      # a page whose printed number can't be told
     return f'PDF {words(str)}' + (f' (printed {words(lab)})' if any(lab(p) != str(p) for p in ps) else '')
 def _ints(xs): return sorted({int(x) for x in xs or [] if str(x).isdigit()})
 def _dict(x): return x if isinstance(x, dict) else {}

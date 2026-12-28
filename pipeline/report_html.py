@@ -11,6 +11,7 @@ The pages quote book text as review.md does, so they stay under runs/ and are ne
 """
 import sys, os, re, json, html, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import autoclear, c2groups  # noqa: E402   (#227: what was applied automatically, and what was approved in a group)
 from lib import glance as G  # noqa: E402
 from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
@@ -318,7 +319,8 @@ def labels_of(R, rec):
         from lib import pikeloops  # noqa: F401
         with pikepdf.open(os.path.join(R, rec['document']['output'])) as p: labels = page_labels(p)
     except Exception: labels = {}
-    return G.with_spread_labels(labels, rec.get('intake'))     # the same spread labels as report.py
+    from lib import pagenums
+    return G.with_spread_labels(pagenums.cited(labels, rec.get('verify')), rec.get('intake'))     # the same spread labels as report.py
 
 def han_pages(R, rec=None):
     """The Han-only runs' pages, from record.json (apply.han_only_pages, round 18); none for a run recorded before."""
@@ -520,12 +522,8 @@ ABOUT = {'check': 'An automated test identified an issue that requires human att
          'safety': 'The remediated PDF contains unintended changes from the source PDF, such as text or a picture that has moved, changed or disappeared on a page, or words lost or altered by mistake in the text read by screen readers.'}
 
 STATUS_WORDS = {'approved': 'Approved', 'changed': 'Changed', 'rejected': 'Rejected', 'seen': 'Seen (deferrals and notes)',
-                'accepted_unreviewed': 'Accepted without review'}
-COUNT_WORDS = {'approved': 'approved', 'changed': 'changed', 'rejected': 'rejected', 'seen': 'seen', 'accepted_unreviewed': 'accepted without review'}
-
-def counts_text(c, sep=', '):
-    """A review's counts in words, the same wording everywhere on the page: "12 approved, 70 accepted without review"."""
-    return sep.join(f'{v} {COUNT_WORDS.get(k, k.replace("_", " "))}' for k, v in (c or {}).items() if v)
+                'accepted_unreviewed': 'Accepted without review'}      # what was applied automatically has a table of its own (auto_html)
+COUNT_WORDS, counts_text = G.COUNT_WORDS, G.counts_text
 
 SESSION_TABLE = ('<div class="tw" tabindex="0"><table><caption class="vh">{cap}</caption><thead><tr><th scope="col">Session</th><th scope="col">From</th>'
                  '<th scope="col">Reviewer</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Carried</th>'
@@ -589,7 +587,7 @@ def scorecard(R, rec, g=None, labels=None, base='', hx=3):
     from lib import evidence as V, release as REL
     v = eval_view(R, rec)
     if not v: return []
-    ev = V.evidence(rec, g); part = {x['sec']: x for x in v['parts']}
+    ev = V.of_run(R, rec, g); part = {x['sec']: x for x in v['parts']}
     B = [f'<p class="sc-sum">{E(scorecard_sentence(v["parts"]))}</p>']
     for x in v['parts']:
         # its full results repeat the details below, so print leaves them out, unless something is only in them
@@ -643,6 +641,7 @@ def _check(k, e, p, labels, base):
             + (f' <a href="{E(base)}#{E(e["section"])}">{"View Deferred" if e["section"] == V.DEFERRED else "View details"}<span class="vh"> for {E(REL.label(p["sec"], k))}</span></a>' if e['section'] else '') + '</p>'
             + (f'<p>Title in the PDF: <span{lang}>{E(val["title"])}</span></p>' if val and val['title'] else '')
             + f'<p>Result: ' + (_said(dict(RESULT_CLASS)[res['result']], REL.RESULT_NAMES[res['result']]) if res else _said('none', NOT_COUNTED[p['state']])) + '</p>'
+            + (f'<p>{E(REL.OWN_CHECK_SAVED)}</p>' if REL.unconfirmed(res) else '')
             + (f'<p class="pre">Note: {E(res["note"])}</p>' if res.get('note') else '') + '</li>')
 
 # review 13 L1: each "View full results" names its part for a screen reader's list of buttons (a visually hidden ending)
@@ -698,10 +697,10 @@ def eval_view(R, rec):
                            if x.get('withdrawn') else None} for x in rel.get('shipped') or []]
     return {'parts': parts, 'ships': ships}
 
-def review_card(R, rec):
+def review_card(R, rec, labels=None):
     """The "Review" section: one line for the current session, its row (earlier sessions folded), each decision's review
-    status, and the command that reopens the review (folded)."""
-    rv = rec.get('review') or {}; wo = rec.get('workorder') or {}
+    status, and the command that reopens the review (folded). labels: labels_of(), read here when not given."""
+    rv = rec.get('review') or {}; wo = rec.get('workorder') or {}; printed = labels_of(R, rec) if labels is None else labels
     B = ['<section class="card-review" aria-labelledby="rev-h"><h2 id="rev-h">Review of the AI\'s Decisions</h2>']
     pend = rv.get('pending') or {}
     if pend.get('status') == 'finished':
@@ -727,8 +726,9 @@ def review_card(R, rec):
         now = [x for x in ss if x['id'] == cur]; earlier = sorted((x for x in ss if x['id'] != cur), key=lambda x: int(x['id']), reverse=True)   # newest first
         if now:
             x = now[0]; c = x.get('counts') or {}
-            parts = ([f'{c.get("approved") or 0} approved'] + ([f'{c["changed"]} changed'] if c.get('changed') else []) +
-                     [f'{c.get("rejected") or 0} rejected', f'{c.get("accepted_unreviewed") or 0} accepted without review']) if c else ['counts not recorded']
+            said = lambda k: counts_text({k: c.get(k), f'{k}_in_group': c.get(f'{k}_in_group')})
+            parts = ([said('approved') or '0 approved'] + [t for t in [said('changed')] if t] + [f'{c.get("rejected") or 0} rejected', f'{c.get("accepted_unreviewed") or 0} accepted without review']
+                     + [t for t in [said(autoclear.COUNT)] if t]) if c else ['counts not recorded']
             sl = ' class="sumline"' if x.get('notes') else ''
             B.append(f'<p{sl}><strong>{session_name(x)}</strong> · {E(x.get("reviewer") or "reviewer not recorded")} · '
                      f'{E(x.get("date") or "date not recorded")} · ' + ' · '.join(parts) + '</p>')
@@ -742,23 +742,53 @@ def review_card(R, rec):
         by = {}
         for d in ds: by.setdefault(d['status'], []).append(d)
         B.append('<hr class="thin"><h3 class="rev-sub">Decisions in This Session</h3>')   # the counts are in the session's line above
+        B += auto_html(rv.get('workorder'), ds, printed)
         for k in STATUS_WORDS:
             if k not in by: continue
-            trs = ''.join(f'<tr><td>{E(d["kind"])}</td><td>{E(d["label"])}</td><td>{E(("PDF " + str(d["page"]) + (" (printed " + str(d["page_label"]) + ")" if d.get("page_label") and str(d["page_label"]) != str(d["page"]) else "")) if d.get("page") else "")}</td>'
-                          f'<td>{E(keptscans.kept_row(d) or STATUS_WORDS.get(k, k).split(" (")[0].lower() + (" (inferred)" if d.get("inferred") else ""))}'
-                          f'{E(", session " + str(int(d["set_in"]))) if d.get("set_in") and not d.get("kept_in") else ""}</td><td>{E(d.get("note") or "")}</td></tr>' for d in by[k])
+            trs = ''.join(f'<tr><td>{E(d["kind"])}</td><td>{E(d["label"])}</td><td>{E(cited_page(d["page"], printed, d.get("page_label")) if d.get("page") else "")}</td>'
+                          f'<td>{E((lambda b: f'approved by {b["reviewer"]} on {D.day(b.get("date"))}, for the earlier version' if b else '')(d.get('approved_before')) or keptscans.kept_row(d) or STATUS_WORDS.get(k, k).split(" (")[0].lower() + (" (inferred)" if d.get("inferred") else ""))}'
+                          f'{E(", session " + str(int(d["set_in"]))) if d.get("set_in") and not d.get("kept_in") and not d.get("approved_before") else ""}</td><td>{E(d.get("note") or "")}</td></tr>' for d in by[k])
             B.append(f'<details class="fold"><summary>{E(TC(STATUS_WORDS[k]))}: {len(by[k])}</summary><div class="tw" tabindex="0"><table><thead><tr>'
                      '<th scope="col">Type</th><th scope="col">Decision</th><th scope="col">Page</th><th scope="col">Status, Set In</th><th scope="col">Note</th></tr></thead>'
                      f'<tbody>{trs}</tbody></table></div></details>')
     elif rv.get('workorder'):
         c = rv['workorder'].get('counts') or {}
         B.append('<p>Per-decision choices were not recorded for this review (' + E(counts_text(c) or 'no counts') + ').</p>')
+        B += auto_html(rv['workorder'], None, printed)
     else:
         kinds = {k: G.n_decisions({k: v}) for k, v in wo.items() if k not in G.META}
         kinds = {k: c for k, c in kinds.items() if c}; n = G.n_decisions(wo); nf = G.n_forms(wo)
         B.append(f'<p>{n:,} decisions, all applied without review by a person: ' + E(', '.join(f'{v:,} {k.replace("_", " ")}' for k, v in kinds.items())
                  + (f' · {G.forms_text(nf)}' if nf else '')) + '.</p>')
     B.append('</section>')                                       # the terminal commands are in docs/app-run-page.md and review-again.md
+    return B
+
+def cited_page(p, printed, saved=None):
+    """"PDF 10 (printed ix)". printed: labels_of(); its '' is a page whose printed number can't be told, cited by its PDF page alone. saved: the label
+    kept with a decision, only for a page that printed doesn't have (the finished PDF couldn't be opened)."""
+    lab = printed.get(p, saved); return f'PDF {p}' + (f' (printed {lab})' if lab and str(lab) != str(p) else '')
+
+def auto_html(rv, ds, printed):
+    """Wave C2, apart from what a person decided one by one: "Applied Automatically", each with its evidence, and "Approved in a Group", the presses in
+    "Suggested Groups" (their rows are among the approved ones below). rv: review.json; ds: the record's decision list; printed: labels_of()."""
+    B, by = [], {d.get('id'): d for d in ds or []}; no = {}
+    for x in autoclear.unproven(rv): no.setdefault(x['id'], []).append(x['why'])
+    def pages(ps):
+        ps = sorted({p for p in ps if p}); at = {d['page']: d['page_label'] for d in ds or [] if d.get('page') and d.get('page_label')}
+        return ', '.join(cited_page(p, printed, at.get(p)) for p in ps[:6]) + (f' and {len(ps) - 6} additional pages' if len(ps) > 7 else f', {cited_page(ps[6], printed, at.get(ps[6]))}' if len(ps) == 7 else '')
+    def table(name, n, intro, heads, rows):
+        B.append(f'<details class="fold"><summary>{name}: {n}</summary><p>{intro}</p><div class="tw" tabindex="0"><table><thead><tr>' + ''.join(f'<th scope="col">{h}</th>' for h in heads) + '</tr></thead><tbody>'
+                 + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>' for r in rows) + '</tbody></table></div></details>')
+    if autoclear.of(rv):
+        table('Applied Automatically', autoclear.count(rv), 'The PDF itself proves each of these, so no person was asked. They are not approvals.', ('Decision', 'Page', 'Before', 'Now', 'Evidence', 'Review'),
+              [(E(r.get('label') or autoclear.NAMES.get(r.get('rule')) or 'Decision'), E(pages(r.get('pages') or [r.get('page')]) or 'Whole PDF'), E(r.get('was') or ''), E(r.get('now') or ''), '<br>'.join(E(x) for x in r.get('evidence') or []),
+                'No individual review' + (f'. <strong>Not confirmed in the finished PDF: {E("; ".join(no[r["id"]]))}</strong>' if r['id'] in no else '')) for r in autoclear.of(rv)])
+    if c2groups.of(rv):
+        def row(e):
+            got = [by.get(i) or {} for i in [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]]
+            return E(e.get('name') or 'Suggested Group'), f'{len(got):,}', '<br>'.join(E(d['label']) for d in got if d.get('label')), E(pages(d.get('page') for d in got))
+        table('Approved in a Group', f'{c2groups.count(rv):,}', E(f'{rv.get("reviewer") or "The reviewer"} approved these together in "Suggested Groups", after they were shown side by side. They are also counted and listed under "Approved".'),
+              ('Group', 'Decisions', 'What Was Approved', 'Page'), [row(e) for e in c2groups.of(rv)])
     return B
 
 def edit_links_html(R, rec, today=None):
@@ -772,7 +802,7 @@ def edit_links_html(R, rec, today=None):
     if kids:
         def li(c):
             href = EL.rel_page(R, c['run']) if c['state'] == 'finished' else None
-            name = f'<a href="{E(href)}">{E(c["label"])}</a>' if href else f'<strong>{E(c["label"])}</strong>'
+            name = f'<a href="{E(href)}">{E(c["name"])}</a>' if href else f'<strong>{E(c["name"])}</strong>'
             return (f'<li>{name}: edited by {E(c["by"] or "a person (name not given)")} on {E(D.day(c["when"]))}, '
                     f'note: "{E(c["note"] or "no note given")}". {E(EL.words(c["state"]))}</li>')
         n = len(kids)
@@ -894,7 +924,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         if gone: B.insert(2 if banner else 1, f'<p class="replaced" role="note">Its PDF was removed on {E(D.day(gone.get("removed")))} '
                                                 '("Clean up space"), to free space. Its records and decisions are kept.</p>')
         rev_card = []
-    else: rev_card = review_card(R, rec)
+    else: rev_card = review_card(R, rec, labels)
     np_, ad, vg = g['needs_person'], g['ai_decisions'], g['verapdf']
     looked = G.needs_looked_text(g)                         # "What Needs a Person" in this version's evaluation (2026-10-31)
     lk = g.get('needs_looked') or {}
@@ -913,16 +943,16 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     # when not all requirements are met (else they are in the status card's fold)
     cards = [('veraPDF (WCAG Rules)', ('good' if vg.get('after_rules') == 0 else 'warn') if vg.get('ran_after') else 'warn',
               (f'{vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'Not run'), vera_sub, vera_left),
-             ('Decisions (no AI call)' if ad.get('no_model') else 'AI decisions', 'good' if g['ship'][0]['ok'] else 'warn', f'{ad["count"]:,}',
+             ('Decisions (no AI call)' if ad.get('no_model') else 'AI decisions', 'good' if g['ship'][0]['ok'] else 'warn', f'{G.ai_count(ad):,}',
               E(f'approved by {ad["reviewed"]["reviewer"]} on {D.day(ad["reviewed"]["date"])}' if ad.get('reviewed') and g['ship'][0]['ok']
-               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person'), '')]
+               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person') + E(G.added_text(ad)), '')]
     summary_in = ('<div class="cards">' + ''.join(f'<div class="card {cls}"><h3>{E(TC(t))}</h3><div class="big">{E(big)}</div><p>{sub}</p>{more}</div>'
                                                    for t, cls, big, sub, more in cards) + '</div>'
                   + ('<div class="fixed"><h3>Fixed Automatically (no AI)</h3><p>' + ' · '.join(E(f'{x["what"]} {x["count"]:,}') for x in sorted(g['fixed_automatically'], key=lambda x: -x['count'])) + '</p></div>'
                      if g['fixed_automatically'] else '')
                   + ('' if all_met else safety_fold))
     summary_side = ' · '.join([f'WCAG rules failing {vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'veraPDF not run',
-                               f'{ad["count"]:,} {"decisions" if ad.get("no_model") else "AI decisions"}'])
+                               f'{G.ai_count(ad):,} {"decisions" if ad.get("no_model") else "AI decisions"}{G.added_text(ad)}'])
     run_in = ('<ul>' + ''.join(f'<li>{inline(l)}</li>' for l in run_details) + '</ul>') if run_details else ''
     # ---- issues, in full; "Details" opens the folded section at the very item (without JavaScript: the section)
     iss = g['issues']
@@ -1472,7 +1502,7 @@ def summary_rows(Bdir, build=False):
                          'status': (g.get('status') or {}).get('text') or ('Ready' if g['ready'] else 'Not Ready'), 'st': (g.get('status') or {}).get('name'),
                          'vb': vg.get('before_rules'), 'va': vg.get('after_rules'), 'new': len(vg.get('newly_failing') or []), 'skipped': len(verarules.not_run((rec.get('verapdf') or {}).get('after'))),
                          'cost': origin.summary(rec)['cost_usd'], 'pages': (rec.get('document') or {}).get('pages'),   # the AI call's cost (11.5)
-                         'edited': [{'label': c['label'], 'state': c['state'], 'href': EL.rel_page(Bdir, c['run']) if c['state'] == 'finished' else None}
+                         'edited': [{'label': c['name'], 'state': c['state'], 'href': EL.rel_page(Bdir, c['run']) if c['state'] == 'finished' else None}
                                     for c in EL.copies(R)]})            # #98: a book with an edited copy, so the right one is shipped
         elif os.path.exists(os.path.join(R, '_intake', 'intake.json')):
             ij = json.load(open(os.path.join(R, '_intake', 'intake.json'), encoding='utf-8'))
@@ -1489,11 +1519,18 @@ def edited_mark(r):
             + ', '.join((f'<a href="{E(c["href"])}">{E(c["label"])}</a>' if c.get('href') else E(c['label']))
                         + f' ({E(EL.words(c["state"], inline=True))})' for c in ed) + '</span>')
 
+def batch_title(Bdir):
+    """The batch's plain name, as the app shows it (runs/.app/run-names.json), else its folder's name."""
+    B = os.path.normpath(os.path.abspath(Bdir)); lab = os.path.basename(B)
+    try: name = json.load(open(os.path.join(os.path.dirname(os.path.dirname(B)), '.app', 'run-names.json'), encoding='utf-8'))['batches'][lab]['name']
+    except (OSError, ValueError, KeyError, TypeError): name = None
+    return name if isinstance(name, str) and name.strip() else lab
+
 def _summary_html(Bdir):
     """summary.html for a batch folder: one row per book, most work first; each book's review.html is (re)built."""
     rows = summary_rows(Bdir, build=True)
     mx = max([1] + [r['needs'] for r in rows if r['done']]); skipped = [r.get('skipped') for r in rows]
-    label = os.path.basename(os.path.normpath(Bdir))
+    label = batch_title(Bdir)
     B = [f'<header class="top"><h1>Batch {E(label)}</h1><div class="meta">{len(rows)} books · <a href="summary.md">summary.md</a> (cost, time and model per book)'
          ' · each book name opens its dashboard</div></header><main id="main" tabindex="-1">',
          f'<p><strong>Ready:</strong> {sum(1 for r in rows if r.get("st") == "Ready")} · <strong>Shipped:</strong> {sum(1 for r in rows if r.get("st") == "Shipped")} · '

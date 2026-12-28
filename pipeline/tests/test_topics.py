@@ -163,8 +163,8 @@ def test_topics_slugs_and_normalization():
     assert TP.display('Page Furniture') == 'Running Heads and Page Numbers'
     assert TP.display('Links') == 'Links'
 
-def test_workorder_v14_to_v17_list_all_topics_in_order_and_p5_rule():
-    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md', 'workorder_v17.md'):
+def test_workorder_v14_and_later_list_all_topics_in_order_and_p5_rule():
+    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md', 'workorder_v17.md', 'workorder_v19.md'):
         assert TP.expects_topic(name) is True
         txt = _read(os.path.join(PROMPTS, name))
         pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
@@ -198,6 +198,11 @@ def test_workorder_v14_to_v17_list_all_topics_in_order_and_p5_rule():
     assert '"pages": [16, 18]' not in v17 and '"pages": [16, 18]' not in fig5
     assert '"page_range": [289, 333]' in fig5 and '"pages": [16, 17, 18]' in fig5
     assert 'never "I left"' in v17 and 'never "I left"' in fig5
+    # v19 (#227): v17 with two lines more, on how a heading is printed; every line of v17 is still there
+    v17, v19 = v17.splitlines(), _read(os.path.join(PROMPTS, 'workorder_v19.md')).splitlines()
+    more = [l for l in v19 if l not in v17]
+    assert [l for l in v19 if l in v17 and l] == [l for l in v17 if l] and len(more) == 2
+    assert '`italic`' in more[0] and '`caps`' in more[0] and '`font`' in more[0] and more[1].lstrip().startswith('Tell printed ranks apart by the whole look')
 
 # ------------------------------------------------------------------ Repeating-template folding (P3, P6, round 20 item 5)
 def test_fold_text_rules_merges_pages_and_counts_findings():

@@ -118,6 +118,8 @@ def run_name(s, run):
 def batch_name(s, label):
     return Snapshot(s).batch_name(label)
 
+from lib.editlinks import EDITED, edited_name  # noqa: E402,F401   an edited copy's own label in words, as the offline dashboards say it
+
 def shown_run(s, run):
     """The name a page shows for a run: its plain name, else (made from the terminal) its label; a batch's book shows its
     batch's name."""
@@ -178,5 +180,9 @@ class Snapshot:
     def shown_run(self, run):
         p = run.split('/')
         if p[0] == 'batches' and len(p) >= 2: return self.batch_name(p[1]) or p[1]
-        return self.run_name(run) or p[-1]
+        name = self.run_name(run)
+        if name or not EDITED.match(p[-1]): return name or p[-1]
+        try: beside = os.listdir(os.path.join(self.s['runs'], *p[:-1]))
+        except (OSError, KeyError): beside = []
+        return edited_name(p[-1], beside)
 

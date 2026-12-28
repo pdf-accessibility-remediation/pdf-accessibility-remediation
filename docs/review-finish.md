@@ -23,7 +23,7 @@ It takes about as long as the apply step: seconds for a short PDF, up to about 2
 
 ### Limits of the draft
 
-- **It is for checking only.** It is not checked by veraPDF or the pixel and text checks, and it has no review record. It must not be shipped or handed out. Inside, it looks like a finished result to a screen reader: its title and tags are the ones Finish would make. A document property, **RemediationDraft** (Acrobat: File > Properties > Custom), says it is a draft. A new run refuses a PDF with that property, and so does "Bring back an edited PDF": add the original PDF, or edit the finished one.
+- **It is for checking only.** It is not checked by veraPDF or the pixel and text checks, and it has no review record. It must not be shipped or handed out. Inside, it looks like a finished result to a screen reader: its title and tags are the ones Finish would make. A document property, **RemediationDraft** (Acrobat: File > Properties > Custom), says it is a draft, and so does the same mark in its metadata (XMP), in case a program drops one of them. A new run refuses a PDF with that property, and so does "Bring back an edited PDF": add the original PDF, or edit the finished one.
 - **Changes made to the draft in Acrobat are lost.** Finish builds the real result again from your choices. Fix the reading order by hand only on the remediated result (see [Fixing the reading order by hand](review-reading-order.md#fixing-the-reading-order-by-hand)).
 - **The final result can still differ** from a draft you checked: a change made after the build, or a section move the executor refuses at Finish. Section moves are made in turn, each on the order the earlier ones leave, so changing one move can change what the next one finds.
 - **Nothing is kept.** The draft is held in a temporary folder that is removed when the review page closes (Finish, Ctrl+C or **Stop reviewing**). A folder left by a review page that was killed is removed the next time a review page starts. The run's report, its record and its earlier results are not touched. The copies you download stay in your Downloads folder: delete them when you are done, especially for PDFs that are not open source.
@@ -48,9 +48,14 @@ See [Accessibility evaluation and release](release.md) for the evaluation and th
 
 ## What the report says about the review
 
-- **`review.md`** gets a row in the automated checks: "Work order reviewed by a person before it was applied". The row is a CHECK when decisions were accepted without review, an edit was dropped, or a gap was left open without a reason (a hand edit with no `--note`). It also gets a section listing each change (AI → reviewer), each open gap with its reason, and which session the result comes from.
+- **`review.md`** gets a row in the automated checks: "Work order reviewed by a person before it was applied". The row is a CHECK when decisions were accepted without review, an edit was dropped, a gap was left open without a reason (a hand edit with no `--note`), or an automatic decision could not be confirmed in the finished PDF. It also gets a section with:
+  - each change (AI → reviewer), each open gap with its reason, and which session the result comes from
+  - **Applied Automatically (N)**: each one with its page, before and after, its evidence, and "No individual review"
+  - **Approved in a Group (N)**: each button press, with the decisions it approved. They are among the approvals counted above it
 - **`review.html`** has a "Review of the AI's Decisions" section. A run never reviewed shows its decision count by kind, all applied without review. A reviewed run shows:
-  - one line for the current session: who, when, and how many decisions were approved, changed, rejected and accepted without review
+  - one line for the current session: who, when, and how many decisions were approved, changed, rejected and accepted without review. Decisions that the PDF itself proves are counted apart, as applied automatically ([which ones](review-page.md#decisions-applied-automatically)): no person approved them, and they were not left undecided either
+  - tables of their own for what was applied automatically, with the evidence, and for what was approved in a group
+  - Decisions approved in a suggested group ([how that works](review-page.md#suggested-groups)) are among the approved and changed ones, because a person saw every row and pressed the button. The record counts them once more on their own, with the button press they came from
   - its row of the session table, with the other sessions folded under **Previous Sessions (N)**
   - each decision's status (approved, changed, rejected, seen, accepted without review; "(inferred)" for a summary-only session's rebuilt choices), with the session that set it
 
