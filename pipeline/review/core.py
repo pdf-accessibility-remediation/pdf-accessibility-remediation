@@ -3083,6 +3083,7 @@ FIX = {
     'the same page twice': 'This page has two readings. Keep one and reject the other.',
     'kind is haw (Hawaiian) or cjk (Chinese, Japanese, Korean: #119)': 'Reject this reading: its page kind is not one the pipeline reads.',
     'not a BCP 47 language tag': 'Choose a language from the list, or choose Other and type a language tag such as en-US or haw.',
+    workorder_check.LIST_FLATTENED: 'One choice keeps this list as a list, and another turns it into paragraphs. Keep one of the two choices and reject the other.',
     'not a list the one-item rule would flatten': 'Nothing would flatten this list, so there is nothing to keep. Reject this choice.',
     'unknown style or direction': 'The book has no such style. Reject this choice.',
     'no such style': 'The book has no such style. Reject this choice.',
@@ -3138,7 +3139,7 @@ TABLE_FIX = {
     'has_caption': 'The table already has a caption, so its title rows can\'t become one. Set Title Rows to 0, or reject this choice.',
     'no_page_in_removed_row': 'The text of row {row}, read as a title or note, has no page in the tag tree, so it can\'t be taken out of the table. Lower Title Rows or Note Rows, or reject this choice.',
 }
-CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
+CONFLICT = {'also flattened', workorder_check.LIST_FLATTENED, 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
             'the AI marked this figure as decoration: reject that decision first',
             'a work order holds at most N section moves: change or reject one on its card first',
@@ -3215,7 +3216,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
                 (m['pages'][0] <= c <= m['pages'][1] or a <= m['before_page'] <= b))]
         if why.startswith('more than'): return [m.get('_card') for m in moves if m is not it]
         if why == 'the same table twice': return [t.get('_card') for t in tables if t is not it and t.get('obj') == it.get('obj')]
-        if why == 'also flattened': return [f'flatten:{it.get("obj")}']
+        if why in ('also flattened', workorder_check.LIST_FLATTENED):
+            return [f'flatten:{it.get("obj")}']
         if why == 'the same order marks this figure as decoration': return [f'artifacts.elements:{it.get("obj")}']   # #59
         return []
 

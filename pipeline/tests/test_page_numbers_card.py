@@ -33,6 +33,31 @@ def test_the_card_of_the_rule_gets_every_number_and_the_least_certain_first():
     assert t['offer']['already'] == 25 and t['offer']['labels'] and not t['offer']['tagger'] and offers(tagger=True)[M.KIND][0]['offer']['tagger']
 
 
+def test_the_rules_of_a_number_come_along_and_change_nothing_that_was_chosen():
+    """Row 34: one number alone that two rules hide is offered with both. Its list has the same mark (`sha`), so a saved choice stays."""
+    specs = {'1': {'regex': 'Songs', 'band': 'top', 'pages': [1, 30]}, '2': {key: NUM[key] for key in ('regex', 'band', 'pages')}, '3': {'regex': 'x'}}
+    one, = M.addable({'by_rule': [row(12)]}, AI)
+    two, = M.addable({'by_rule': [row(12, rules=[1, 2])], 'rule_specs': specs}, AI)
+    assert (two['target'], two['sha']) == ('r2', one['sha'])
+    assert two['offer']['numbers'] == [{**one['offer']['numbers'][0], 'rules': [1, 2]}]
+    assert two['offer']['rule_specs'] == {'1': specs['1'], '2': specs['2']} and 'rule_specs' not in one['offer']
+    adds = {M.KIND: [two]}
+    wo, bad = added(adds, press(two), wo={'schema': 'workorder/0.1', 'artifacts': {'text_rules': []}})
+    assert bad == [] and checked(wo, adds) == [] and wo[M.KEY][0]['numbers'] == [M.spec(row(12))]
+
+
+def test_a_number_that_names_only_its_several_rules_belongs_to_the_last():
+    alone = {key: value for key, value in row(12, rules=[2, 1]).items() if key != 'rule'}
+    t, = M.addable({'by_rule': [alone]}, AI)
+    assert (t['target'], t['offer']['rejected'], t['offer']['numbers'][0]['rules']) == ('r2', 2, [1, 2])
+
+
+@pytest.mark.parametrize('rules', [None, [], [2], '12', ['1', '2'], [True, 2], [0, 2]])
+def test_rules_that_are_not_several_numbers_say_nothing(rules):
+    t, = M.addable({'by_rule': [row(12, rules=rules)], 'rule_specs': []}, AI)
+    assert t['target'] == 'r2' and 'rules' not in t['offer']['numbers'][0] and 'rule_specs' not in t['offer']
+
+
 def test_the_one_at_an_odd_height_is_shown_first():
     t = offers([row(p, at=30 + (p == 25) * 9) for p in range(12, 30)])[M.KIND][0]; assert 25 in [t['offer']['numbers'][i]['page'] for i in t['offer']['first']]
 

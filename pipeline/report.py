@@ -58,6 +58,7 @@ from lib import topics  # 124b: a band rule's label as staff read it
 from lib import headgroups  # #227: who made lines that look alike headings, in words
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
+from lib import linkalts  # #227: the alt texts taken from links that say less than their print
 from lib import morenumbers  # #227: the page numbers the AI's rule missed and the book confirms
 from lib import keptscans  # #227: which page scans intake kept because the page's text is not usable
 from lib import latetext as latetext_  # #227: text that a person moved, and what is read between it and its new neighbour
@@ -430,6 +431,7 @@ record = {
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
               **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves') if log.get(k)},                   # #227: what a person approved, done or refused
+              **({'link_alts': log['link_alts']} if log.get('link_alts') else {}),      # each alt text taken from a link: page, text, reason
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'opened', 'kept', 'skipped')) else {}),
@@ -2222,6 +2224,26 @@ if lp_:
                   f'{"This link has" if one else "These links have"} printed text, but the file gave {"it" if one else "them"} the alt text "link object", which a screen reader '
                   f'would have said instead. It was taken away, so the printed text is read'
                   + (f': {page_ranges(lp_["pages"])}' if lp_['pages'] else '') + '.', '']
+
+
+def link_alt_line(group: dict) -> str:
+    """One removed alt text, with every page it stood on (lib/linkalts.py together())."""
+    where = page_ranges(group['pages'])
+    if not where:
+        where = f'the page{" is" if group["count"] == 1 else "s are"} not known'
+    elif group['no_page']:
+        where += f', and {group["no_page"]:,} whose page is not known'
+    links = f'{group["count"]:,} link{"" if group["count"] == 1 else "s"}'
+    return xl(lambda quoted: f'- "{quoted(group["alt"])}" on {links}: {where}. {group["reason"]}'.rstrip(), pages=group['pages'])
+
+
+la_ = log.get('link_alts') or []
+if la_:                                            # done by the pipeline: nothing here waits for a person
+    n += 1
+    L += [f'### {n}. Link Alt Texts Taken Away ({len(la_):,})', '',
+          'A screen reader would have said these alt texts instead of the link\'s printed words, and each said less than the words do. '
+          'They were taken away, so the printed words are read. The pages look the same.', '']
+    L += [link_alt_line(group) for group in linkalts.together(la_)] + ['']
 ln_, lu_ = log.get('links_named') or [], log.get('links_unnamed') or []
 if ln_ or lu_:
     HOW_NAMED = {'words': '', 'target': ' (from its description)', 'address': ' (its web address)', 'picture': 'the alt text of its picture'}
@@ -2313,7 +2335,10 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
     def who_cell(rid, r):                  # who can fix it, and what the pipeline changed for it in this run
         w = WHO.get(r.get('who'), 'not recorded') + (f' (`{r["key"]}`)' if r.get('who') == 'model' and r.get('key') else '')
         n_ = (RF.get(rid) or RF.get({'7.5-2': '7.5-1'}.get(rid, '')) or {}).get('changed')
-        return w + (f'; the pipeline changed {n_}' if n_ and r.get('who') != 'executor' else f' ({n_} changed)' if n_ else '')
+        w += f'; the pipeline changed {n_}' if n_ and r.get('who') != 'executor' else f' ({n_} changed)' if n_ else ''
+        if r.get('who') == 'executor' and rid in verarules.ADDED and rid in vw_after:      # 7.2-19: a list the step can't read clearly is left whole
+            w += '; a person for those that are left'
+        return w
     n += 1; L += [f'### {n}. veraPDF (WCAG 2.2 machine profile), before and after', '',
                   (f'{v_after["tool"]}, profile "{v_after["profile"]}" ({v_after["profile_sha256"]}). ' if v_ran(v_after) else v_state(v_after, 'After') + '. ')
                   + 'Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. '

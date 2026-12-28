@@ -4,6 +4,7 @@ import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); impor
 from lib import latetext, plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
+from lib import keeplines  # noqa: E402  #227: the lines among them that a person kept readable
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
@@ -69,6 +70,7 @@ _NLP = set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out')
 _NLCP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)}
 _BMP |= _NLP | _NLCP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
+_BMV = {}                                          # {page: the top and bottom of its visible area}, for the same pages
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
@@ -95,6 +97,8 @@ for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)),
     if r.nouni: nouni[pno] += r.nouni
     if r.pua: pua.update(r.pua); pua_pages[pno] += sum(r.pua.values())
     if r.chars is not None: _BMPG[pno] = r.chars; _BMC.update({(pno, *k): v for k, v in r.by_run.items()})
+    if r.visible is not None:
+        _BMV[pno] = r.visible
     _TXT.update({(pno, m): v for m, v in r.text.items()}); _ORD.update({(pno, m): v for m, v in r.first.items()})
     _HYC.update({(pno, m): v for m, v in r.joined.items()}); _SPC.update({(pno, *k): v for k, v in r.spoken.items()})
     _TXS.update({(pno, *k): v for k, v in r.runs_text.items()}); _POSS.update({(pno, *k): v for k, v in r.runs.items()})
@@ -961,7 +965,8 @@ def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
     """#227: the notes apply.py built from their printed lines, read again here from the result's own characters and tag tree
     (apply's record gives only the pages, and the notes it left). Every printed note must sit wholly in one Note, no Note may
     hold two or none, no run may be held twice, and a printed note in no Note must be one apply recorded, by its page and
-    opening text. The pages after the last one are read as apply read them: only the last note may run on there.
+    opening text. The pages after the last one are read as apply read them: only the last note may run on there. A line a person
+    kept readable is no part of the note it stands in, as for apply (keeplines.kept_units).
     chapter: _NL is one chapter's section, _NLP its pages; its heading and its end are found again here."""
     if not _NLP: return None
     p0, p1 = _NL['pages']; units, heads, tag, owns, probs = [], {}, [], [], []
@@ -992,15 +997,17 @@ def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
     twice = [k for k, v in seen.items() if v > 1]
     if twice: problem(twice[0][0], f'{len(twice)} runs held twice')
     def said(cs): return gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
+    alone = keeplines.kept_units(_alog.get('lines_kept') or [], units, {u for u, held_by in enumerate(tag) if held_by is not None}, _BMPG, _BMV)
     if chapter:
         size = collections.Counter()
         for cs, o in zip(units, owns): size[o] += sum(1 for c in cs if str(c.get('text') or '').strip())
         def whole(l): return len({owns[u] for u, _ in l['chars']}) == 1 and len(l['chars']) == size[owns[l['chars'][0][0]]]
-        r = notelines.read_chapter(units, heads, said, p0, whole)
+        r = notelines.read_chapter(units, heads, said, p0, whole, repeats=alone)
         if r is None:
             problem(p0, 'its "Notes" heading was not found again')
             return {'pages': [p0, p1], 'printed_notes': 0, 'problems': probs}
-    else: r = notelines.read_notes(units, heads, said, last=p1, ends_at=_NL.get('ends_at'))
+    else:
+        r = notelines.read_notes(units, heads, said, last=p1, ends_at=_NL.get('ends_at'), repeats=alone)
     if r['why']:
         problem(p0, f"the notes were not read again ({r['why']})")
         return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}

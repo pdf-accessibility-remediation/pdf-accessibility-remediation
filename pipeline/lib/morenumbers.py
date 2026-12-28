@@ -15,13 +15,15 @@ at}: which edge of its page it stands at, and how far from it (pt). `left`: thos
     report(said, …)          log['page_numbers'] as the lines of review.md
     addable(said, ai, …)     the review page: one offer for each rule that has such numbers, and one for each group, from the trial run's
                              log['page_numbers'] (core.addable()'s shape). `r1`: the numbers of rule 1, offered as a group once that rule is rejected; `r1u`: those
-                             among them that nothing in the book confirms
+                             among them that nothing in the book confirms. A number that several rules hide has them in `rules` and stands in the group of the
+                             last one, and the offer's `rule_specs` says what these rules are: it is read aloud only when every one of them is rejected
     add(wo, t, v, reviewer)  one choice into the work order, v: {choice, sha, except, by, on} as it was pressed (except: the places in the list of those
                              taken out). Returns why it is refused, or None
     check_orders(wo, adds)   the check's part: an entry that isn't an offer as it was shown is dropped, and one whose rule is gone goes with the rule
     check_carried(wo, last)  decide.py --no-model: the entries that came along, on an edited PDF of `last` pages
 The AI never writes one (lib/workorder_check.py)."""
 import datetime, hashlib, json, re, statistics
+from typing import Any
 from lib import keeplines
 
 KEY = KIND = 'page_numbers'
@@ -92,6 +94,34 @@ def _rules(wo): return _l(((wo or {}).get('artifacts') or {}).get('text_rules'))
 def _rule_is(r): return {k: r.get(k) for k in ('regex', 'band', 'pages')}
 def _shares(it, numbers): return any(same(a, b) for a in shown(it) for b in numbers)
 
+
+def owners(row: dict[str, Any]) -> list[int]:
+    """The hiding rules that name the number, when there are several (apply.py writes them as `rules`), else none."""
+    rules = row.get('rules')
+    numbers = {n for n in rules if type(n) is int and n > 0} if isinstance(rules, list) else set()
+    return sorted(numbers) if len(numbers) > 1 else []
+
+
+def with_rule(row: dict[str, Any]) -> dict[str, Any]:
+    """A row that names only its several rules belongs to the last of them, which is the one that hides the number."""
+    several = owners(row)
+    return {**row, 'rule': several[-1]} if several and not row.get('rule') else row
+
+
+def offered_number(row: dict[str, Any]) -> dict[str, Any]:
+    """A number as the review page gets it: its place, its proof, and the rules that hide it when there are several."""
+    several = owners(row)
+    number = {key: row[key] for key in (*SPEC, 'x', 'way', 'across') if row.get(key) is not None}
+    return {**number, 'rules': several} if several else number
+
+
+def specs_of(rows: list[dict[str, Any]], said: dict[str, Any]) -> dict[str, Any]:
+    """What the rules are that these rows name together (`rule_specs` of the log), by number."""
+    specs = said.get('rule_specs')
+    named = {str(rule) for row in rows for rule in owners(row)}
+    return {rule: spec_ for rule, spec_ in specs.items() if rule in named} if isinstance(specs, dict) else {}
+
+
 def addable(said, ai, labels=None):
     """said: the trial run's log['page_numbers']; ai: the order it ran, whose rules' numbers are those of the page's cards. `first`: the numbers shown with
     a picture: the weakest proof, the fewest hidden page numbers nearby, the height that differs most. `was`: the entries that an edited PDF brought along."""
@@ -100,6 +130,7 @@ def addable(said, ai, labels=None):
     for how in ('added', 'by_rule', 'offered'):
         for x in _l((said or {}).get(how)):
             if not whole(x): continue
+            x = with_rule(x)
             if x.get('group') in GROUPS and (how != 'by_rule' or not x.get('rule')): by.setdefault(x['group'], []).append(x); continue
             if how != 'by_rule': by.setdefault(x.get('rule'), []).append(x)
             if how != 'offered': by.setdefault(back(x), []).append(x)
@@ -112,7 +143,7 @@ def addable(said, ai, labels=None):
         out.append({'id': f'add:{KIND}:{to}', 'kind': KIND, 'key': KIND, 'target': str(to), 'label': count(len(xs), not group), 'page': xs[0]['page'], 'page_label': (labels or {}).get(xs[0]['page']),
                     'before': 'leave', 'default': None, 'edit': KIND, 'options': list(CHOICES), 'context': {}, 'images': [], 'sha': list_,
                     'offer': {'rule': 0 if group else n, **({'group': group} if group else {}), **({'rule_is': _rule_is(rules[n - 1])} if n else {}), **({'rejected': n} if group and n else {}),
-                              'numbers': [{k: x[k] for k in (*SPEC, 'x', 'way', 'across') if x.get(k) is not None} for x in xs], 'first': sorted(weak[:3]),
+                              'numbers': [offered_number(x) for x in xs], **({'rule_specs': specs} if (specs := specs_of(xs, said)) else {}), 'first': sorted(weak[:3]),
                               'already': told.get('already') or 0, 'labels': bool(told.get('labels')), 'tagger': bool(said.get('tagger'))},
                     **({'was': was, 'earlier': {'choice': was[0]['choice'], **({'except': [i for i, x in enumerate(xs) if any(same(x, l) for it in was for l in it.get('left', []))]} if group else {}), 'same': len(was) == 1 and sha(sorted(shown(was[0]), key=lambda x: (x['page'], x['edge'] == 'bottom'))) == list_}} if was else {})})
     if came: out.append({'id': f'add:{KIND}:0', 'kind': KIND, 'key': KIND, 'target': '0', 'label': 'earlier page numbers', 'before': 'leave', 'default': None, 'context': {}, 'images': [], 'sha': '', 'was': came})      # none is offered now: apply.py lists them

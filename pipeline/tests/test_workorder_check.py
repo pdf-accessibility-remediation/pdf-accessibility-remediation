@@ -146,7 +146,7 @@ def test_keep_lists_names_a_list_inside_a_flattened_one():
     """#227 (295r): at any depth, unless it is flattened itself or the list around it stays."""
     dg = {**digest(), 'lists': [{'obj': 31}, {'obj': 32, 'inside': 31}, {'obj': 33, 'inside': 32}, {'obj': 40}, {'obj': 41, 'inside': 40}]}
     wo = {'flatten': [{'obj': 31}, {'obj': 32}], 'keep_lists': [{'obj': o} for o in (31, 32, 33, 41)]}
-    assert whys(wc.check(wo, dg, set(), set())) == ['not a list the one-item rule would flatten'] * 3 and wo['keep_lists'] == [{'obj': 33}] and len(wo['flatten']) == 2
+    assert whys(wc.check(wo, dg, set(), set())) == [wc.LIST_FLATTENED] * 2 + ['not a list the one-item rule would flatten'] and wo['keep_lists'] == [{'obj': 33}] and len(wo['flatten']) == 2
 
 
 @pytest.mark.parametrize('first', ['flatten', 'keep_lists'])

@@ -126,6 +126,7 @@ class Read:
     math = None                                        # the MCIDs whose characters are printed with a math font
     nouni, pua = 0, None                               # 3.6: characters that name no letter; private-use ones, code -> count
     chars = by_run = None                              # a page wanted whole: its characters, and the same ones per run
+    visible = None                                     # and the top and bottom of its visible area
     text, first, joined, spoken, runs_text, runs = (None,) * 6     # MCID -> texts; MCID -> index of its first character; the wanted runs' characters; stream and MCID -> texts, readorder.Run
 
 def _no_unicode(t): return t.startswith('(cid:') or t == chr(0xfffd) or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -192,6 +193,7 @@ def characters(a, b, log):
             r.marked = [c['mcid'] for c in cb if c.get('mcid') is not None]
             if pno in log.whole:
                 r.chars, r.by_run = [dict(c, pg=pno) for c in cb], {}
+                r.visible = (vt, vb)
                 for c in r.chars:
                     if c.get('mcid') is not None: r.by_run.setdefault((c.get('mcs'), c['mcid']), []).append(c)   # form content too (OCR layers)
             r.text, r.first, r.joined, r.spoken, r.runs_text, r.runs = {}, {}, {}, {}, {}, {}

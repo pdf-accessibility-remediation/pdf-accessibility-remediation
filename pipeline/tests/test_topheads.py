@@ -178,6 +178,32 @@ def test_a_head_the_file_hides_already_counts_whatever_its_words(mark, told):
     assert {judged.get(id(head)) for head in heads[1:]} == {told}
 
 
+def heads_beside_hidden_lines(tmp_path):
+    """Useful Plants on PDF 2, 4, 6 …; on the pages between, a long line that the file hides already, another one on each."""
+    pages, tree = [], []
+    for i in range(12):
+        text = [(n, words, x, y, {'_size': size}) for n, (words, x, y, size) in enumerate(body(i), 1)]
+        head = (0, 'Useful Plants', 72, TOP, {'_size': SIZE}) if i % 2 else ('art', line_of_text(i), 72, TOP, {'_size': SIZE})
+        pages.append([head, *text])
+        tree += [('P', i + 1, [n]) for n in range(0 if i % 2 else 1, 5)]
+    return pdf(str(tmp_path / 'hidden.pdf'), pages, tree)
+
+
+def test_the_audit_and_the_executor_judge_alike_beside_lines_the_file_hides(tmp_path, monkeypatch):
+    """Row 41: both know which lines the file hides (edgelines.hidden() marks them). Without the mark the executor took the head for one that nothing
+    tells from a heading, and a rule that the audit's own list asked for left it in the text."""
+    src = heads_beside_hidden_lines(tmp_path)
+    with pdfplumber.open(src) as book:
+        found = [line for n, page in enumerate(book.pages, 1) for line in edgelines.hidden(page.chars, n, (0, 0, 612, 792))]
+    assert [line['text'] for line in found] == [line_of_text(i) for i in range(0, 12, 2)] and all(line['hidden'] is True for line in found)
+    d = audit(tmp_path, src)['digest.json']
+    assert (6, 'Useful Plants', 'running_head') in left(d)
+    made_heading = [{'obj': objs(d)[6, 'Useful Plants'], 'type': 'H2'}]
+    log, out = apply(tmp_path, src, [rule([1, 12], 'Useful Plants')], monkeypatch, retype=made_heading)
+    assert not log['failed'] and not log['band_rules'][0].get('titles')
+    assert read(out)[6] == '' and artifacts(out, 6)
+
+
 @pytest.mark.parametrize('ornament', ['hn hk io il', 'oo vv ww'])
 def test_an_ornament_read_as_letters_is_no_heading(tmp_path, ornament):
     """No whole word stands in it, and the pages between open with nothing."""

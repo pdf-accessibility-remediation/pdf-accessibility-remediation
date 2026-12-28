@@ -101,6 +101,17 @@ def test_a_rule_whose_line_is_a_word_or_whose_numbers_do_not_count_with_the_page
     for wrong in (lambda ls: ls[0].update(text='99'), lambda ls: ls[0].update(text='See'), lambda ls: ls.append({**ls[0], 'text': '7'}), lambda ls: ls.pop(), lambda ls: ls[0].update(kept=True)): assert not said(wrong)
 
 
+def test_two_rules_that_take_the_same_number_both_keep_their_cards(tmp_path, monkeypatch):
+    """Row 34: rejecting one of them would leave the number hidden by the other, so neither is cleared without a person."""
+    src = numbered(tmp_path)
+    rules = [dict(RULE), dict(RULE, label='numbers again', pages=[6, 6])]
+    log, _ = apply(tmp_path, src, rules, monkeypatch)
+    items = [it for it in core.build_items({'artifacts': {'text_rules': rules}}, {'source': {'pages': 30}}) if it['key'] == 'artifacts']
+    why = {}
+    assert not A.evidence(items, {}, {'artifacts': {'text_rules': rules}}, log, str(src), why=why)
+    assert set(why) == {it['id'] for it in items} and 'another rule takes the same line' in str(why)
+
+
 def test_another_choice_about_the_same_text_keeps_the_card(tmp_path, monkeypatch):
     src = numbered(tmp_path)
     with pikepdf.open(src) as pdf: tag = '%d %d' % pdf.Root.StructTreeRoot.ParentTree.Nums[2 * 5 - 1][0].objgen

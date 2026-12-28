@@ -3,7 +3,8 @@
     python -m pytest tests/test_figure_requests_restart.py -q
 
 - A run stopped while its figure requests were being sent: every request it paid for is logged (the one in flight with
-  its charge unknown), its state is removed, and the run starts over (here: ESTIMATE=1, so it stops at the new estimate).
+  its charge unknown), its state is removed, and a new estimate is shown (here: ESTIMATE=1, so it stops there). These runs
+  are from before 2026-12-27, so none of their answers is used again; tests/test_resume_stopped_run.py has the newer ones.
 - A run whose requests all finished and whose apply or report failed: its work order is applied with no new call, and
   its own calls stay this run's spending (not a replay: no response_from).
 - A first request that was complete but unreadable, in a book planned with figure requests, is not re-read as a replay
@@ -22,7 +23,7 @@ def stopped_folder(book, tmp_path, state):
     (R / 'run.json').write_text(json.dumps(run)); (R / 'response.json').write_text('{}')
     return R
 
-def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_starts_over(book, tmp_path):
+def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_shows_a_new_estimate(book, tmp_path):
     R = stopped_folder(book, tmp_path, 'calling'); (R / 'passes.json').write_text('{}')
     r = run_api(book[0], R, ESTIMATE=1)
     assert 'was stopped while its figure requests were being sent: $0.900' in r.stdout, r.stdout + r.stderr
@@ -33,11 +34,15 @@ def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_starts_ove
     assert new.get('response_from') is None and new['estimate']['spent_before_usd'] == 0.9   # the book cap counts what was spent
 
 def test_the_answers_a_stopped_run_had_paid_for_stay_as_a_saved_reply(book, tmp_path):
-    """#227: the run starts over and pays again; REPLY= with the kept file uses the answers that had arrived at no cost."""
+    """#227: the answers that had arrived are kept in a file of their own. This older run has no record of what each request asked, so the
+    message doesn't promise that they are used again, and the costs are written whole or not at all."""
     R = stopped_folder(book, tmp_path, 'calling'); run = json.load(open(R / 'run.json')); run['figure_passes']['requests'] = 0; (R / 'run.json').write_text(json.dumps(run))
     (R / 'reply.txt').write_text('{}'); (R / 'passes.json').write_text(json.dumps({'first': {'fingerprint': 'f'}, 'passes': [{'pass': '2', 'fingerprint': 'g', 'outcome': 'done', 'reply': '{}'}]}))
     r = run_api(book[0], R, ESTIMATE=1); assert r.returncode == 0, r.stdout + r.stderr
-    assert 'was stopped while its additional requests were being sent' in r.stdout and f'REPLY="{R / "stopped-1.txt"}" uses them at no cost' in r.stdout and not (R / 'passes.json').exists()
+    assert 'was stopped while its additional requests were being sent' in r.stdout and not (R / 'passes.json').exists()
+    assert 'kept in stopped-1.txt: this older run did not record what they answer, so the estimate below counts every request' in r.stdout
+    assert 'starts over' not in r.stdout and 'REPLY=' not in r.stdout
+    assert len(json.load(open(R / 'attempts.json'))) == 3 and not (R / 'attempts.json.part').exists()
     assert (R / 'stopped-1.txt.passes.json').exists() and json.load(open(R / 'stopped-1.txt.meta.json'))['figure_passes']['requests'] == 1
 
 def test_a_run_whose_requests_all_finished_is_applied_with_no_new_call(book, tmp_path):
@@ -106,7 +111,7 @@ def test_a_finished_request_with_a_cut_off_call_is_logged_as_cut_off(book, tmp_p
     assert json.load(open(R / 'run.json'))['estimate']['expected'] == {'none': 'cut_off'}
 
 def test_a_stop_between_workorder_and_run_json_is_not_replayed_as_one_reply(book, tmp_path):
-    """06 L1: workorder.json written, run.json still "calling": every cost is logged and the run starts over."""
+    """06 L1: workorder.json written, run.json still "calling": every cost is logged and a new estimate is shown."""
     R = stopped_folder(book, tmp_path, 'calling'); (R / 'workorder.json').write_text('{}')
     r = run_api(book[0], R, ESTIMATE=1)
     assert 'was stopped while its figure requests were being sent' in r.stdout, r.stdout + r.stderr

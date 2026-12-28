@@ -19,11 +19,11 @@ still make none and are written into each result as rules_not_run (lib/verarules
 Each failed rule also says who can fix it:
 
     executor   apply.py fixes it by itself, whatever the work order says (flags, links, note IDs, the OCR layer's font,
-               role-map loops and remaps of standard tags, Lang spelling, header-cell scope)
+               role-map loops and remaps of standard tags, Lang spelling, header-cell scope, tags directly in a list)
     model      it needs a decision the work order can carry (alt text, headings, language, untagged content, role map,
                a table's rows and columns that don't add up); 'key' names the work-order key and 'objs' the tags it failed on
     person     nothing in the pipeline fixes it (fonts, Formula alt, the PDF/UA claim), or the AI isn't told about it yet:
-               the 28 rules on tables, lists, contents and headings built from the wrong tags
+               the 28 rules on tables, lists, contents and headings built from the wrong tags, except 7.2-19
 
 The full summary goes to verapdf.json (audit) and the verify JSON (verify); report.py compares the two.
 pdfua_check(summary) is the digest's view, in the shape decide.py reads (it sends the model only the 'model' rules, and
@@ -48,7 +48,8 @@ LISTED = 500                                                # failed checks vera
 SEVERITY = ('critical', 'major', 'minor', 'cosmetic')
 
 EXECUTOR = {'6.2-1', '7.1-10', '7.1-11', '7.9-1', '7.9-2', '7.18.1-2', '7.18.3-1', '7.18.5-1', '7.18.5-2', '7.21.8-1',
-            '7.1-6', '7.1-7', '7.2-29'}     # apply.py: role-map loops and remaps of standard tags, Lang spelling
+            '7.1-6', '7.1-7', '7.2-29',     # apply.py: role-map loops and remaps of standard tags, Lang spelling
+            '7.2-19'}                       # a tag directly in a list gets a list item (lib/listkids.py); an unclear list is left for a person
 # A rule the work order can fix, and the work-order key that fixes it (the model is told the key). A model rule with no
 # key here (other than a language rule, fixed by document.lang) is sent with key null and listed in review.md.
 KEY = {'7.1-1': 'artifacts', '7.1-2': 'artifacts', '7.1-3': 'artifacts', '7.1-5': 'rolemap', '7.1-9': 'document', '7.3-1': 'alt',
@@ -57,9 +58,10 @@ KEY = {'7.1-1': 'artifacts', '7.1-2': 'artifacts', '7.1-3': 'artifacts', '7.1-5'
        **{f'7.2-{n}': 'flatten' for n in (15, 41, 42, 43)}}                      # a table's rows and columns that don't add up
 MODEL = {'7.1-3', '7.1-5', '7.1-9', *KEY}
 PERSON = {'5-1', '7.7-1', '1.4.10-1', '7.18.6.2-2'}   # PDF/UA claim (a person's sign-off); Formula alt, Figure BBox, media alt: no key fixes them
-def who(rule, tags):
+def who(rule: str, tags: list[str] | None) -> str:
+    if rule in EXECUTOR:                              # before ADDED: one of these 28 has a repair of its own
+        return 'executor'
     if rule in verarules.ADDED: return 'person'       # #227: until a repair is agreed; "flatten" would take the table or list apart
-    if rule in EXECUTOR: return 'executor'
     if rule in MODEL: return 'model'
     if rule in PERSON: return 'person'
     tags = set(tags or [])

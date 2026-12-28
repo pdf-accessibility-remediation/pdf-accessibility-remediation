@@ -72,6 +72,8 @@ def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
     assert (by[5]['rule'], by[6]['rule'], by[6]['rules']) == (1, 2, [1, 2]) and 'rules' not in by[5]
     assert log['page_numbers']['rule_specs'] == {str(i): {k: r[k] for k in ('regex', 'band', 'pages')} for i, r in enumerate(two, 1)}
     assert groups_of(log, ai) == {'r1': [5, *OPEN], 'r2': [6]}
+    offer = next(t for t in offers(log, ai)[M.KIND] if t['target'] == 'r2')['offer']
+    assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']      # for the review page
     for i, r in enumerate(two):      # the other rule hides it
         log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee'); assert artifacts(out, 6)
     log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee'); assert not artifacts(out, 6) and 6 in said(log)['offered']

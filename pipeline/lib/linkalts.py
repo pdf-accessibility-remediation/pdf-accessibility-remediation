@@ -13,6 +13,7 @@ PDF as it came in. Both ask why_it_goes(), so the review page, a trial and the f
     shown(alt)                        the alt text without the NUL characters some producers end it with
     placeholder(alt)                  it is only "link object"
     names(text)                       a reader has something to say for this text
+    together(rows)                    report.py: the log's `link_alts`, those with the same alt text and reason as one row
 
 Everything else stays: a name in words ("University Library" on "University Library - new window", "Figure 1" on "Figure 1, enlarged view"), a number
 that the link prints, another address than the link's own, every alt text of a link without print, one beside a spoken text of the tag's own (except
@@ -29,6 +30,9 @@ SCHEMES = {'http', 'https', 'www', 'ftp', 'mailto'}
 LONG_NAME = 8                                    # a host's name of so many letters shows that the link prints the address, also without "http" or "www"
 MORE = 6                                         # so many letters in words beside the address are words of the link's own
 DEEP = 30                                        # tags inside each other: more is a damaged tag tree
+REASONS = {'number': 'It was a number alone, and the link\'s printed words say more.',
+           'scheme': 'It was only the start of a web address.',
+           'address': 'It was only the web address, and the link prints other words too.'}
 _HYPHENS = '-\u2010\xad'
 
 
@@ -158,6 +162,18 @@ def _stands_alone(text: str, begin: int, end: int, left: str) -> bool:
 def _letters_of_words(text: str) -> int:
     words = re.findall(r"(?<!\S)[^\w\s]*([^\W\d_]+(?:['’\-][^\W\d_]*)*)[^\w\s]*(?!\S)", text)
     return sum(c.isalpha() for word in words for c in word)
+
+
+def together(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """[{'alt', 'reason' (a sentence), 'count', 'pages' (each once, in order), 'no_page' (links on no known page)}], the most frequent first."""
+    groups = {}
+    for row in rows:
+        groups.setdefault((row['alt'], row['why']), []).append(row.get('page'))
+    out = []
+    for (alt, why), pages in groups.items():
+        known = sorted({page for page in pages if page is not None})
+        out.append({'alt': alt, 'reason': REASONS.get(why, ''), 'count': len(pages), 'pages': known, 'no_page': pages.count(None)})
+    return sorted(out, key=lambda group: (-group['count'], group['pages'][:1] or [0], group['alt']))
 
 
 def kids_of(tag: Any) -> list:

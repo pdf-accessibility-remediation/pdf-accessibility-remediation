@@ -11,6 +11,8 @@ hides page numbers or running heads and nothing else: they are split around a ch
 any line that can't be told from one. Those are named beside them.
 """
 import collections, re, statistics
+from collections.abc import Sequence
+from typing import Any
 from lib import bandlines, bands, gaptext, pagenums, runheads, scantables
 
 MIN, BARE = 3, 5                                             # pages a sequence or a running head needs; a head with no page number beside it (a caption comes back too)
@@ -64,9 +66,10 @@ def page_lines(chars, page, vis, chain_of):
     return out
 
 
-def hidden(chars, page, vis):
-    """The same for the text that the file already hides."""
-    return page_lines([dict(c, tag=None, mcid=c.get('mcid') or 0) for c in chars if c.get('tag') == 'Artifact'], page, vis, lambda sk, m: ())
+def hidden(chars: list[dict[str, Any]], page: int, vis: Sequence[float]) -> list[dict[str, Any]]:
+    """The same for the text that the file already hides. Each line is marked `hidden`, for lib/topheads.py: audit.py and apply.py judge alike."""
+    artifacts = [dict(c, tag=None, mcid=c.get('mcid') or 0) for c in chars if c.get('tag') == 'Artifact']
+    return [{**line, 'hidden': True} for line in page_lines(artifacts, page, vis, lambda sk, m: ())]
 
 
 def ranges(pages, stops, near=None):

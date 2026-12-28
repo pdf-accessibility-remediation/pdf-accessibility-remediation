@@ -32,9 +32,9 @@ Every result lists the rules that didn't run (`rules_not_run`), and the reports 
 
 | Who fixes | Rules | How it is used |
 |---|---|---|
-| the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed |
+| the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29), paragraphs and other tags directly in a list (7.2-19) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed. A list that isn't clear (7.2-19) is left for a person |
 | the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), tables whose cells overlap or whose rows don't match (7.2-15, 7.2-41 to 43) | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
-| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags | not sent; listed in `review.md` as known gaps |
+| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags, except 7.2-19 | not sent; listed in `review.md` as known gaps |
 
 Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (the work-order prompt's step 9, since v8).
 

@@ -430,7 +430,7 @@ over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
 def edge_lines(): return [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
 @functools.cache
 def hidden_lines() -> list[dict]:
-    return [{**line, 'hidden': True} for n, p in enumerate(PL.pages, 1) for line in edgelines.hidden(p.chars, n, p.vis)]
+    return [line for n, p in enumerate(PL.pages, 1) for line in edgelines.hidden(p.chars, n, p.vis)]
 # #227: a line at the top or bottom of its page is left out only when it is a running head or a page number, and marked when that can't be told
 edge_left = {}                                             # tag -> why it is left out (lib/topheads.py)
 if at_edge:

@@ -14,6 +14,7 @@ import test_table_kids as tk
 from lib import langboxes, langreq
 from lib import linkalts as L
 from test_apply_trial import apply
+from test_band_whole_lines import report
 from test_heading_spoken import lang_rows
 from test_hyphens import PIPE, apply_verify, run, spans
 from test_licence_links import NAME, ND
@@ -53,6 +54,39 @@ def test_a_producers_scrap_goes(alt, said, to, why):
     ('1\0', '', ()), ('link object', '. -', ()), (SITE, '', {SITE})])                                                                                      # all that the link has
 def test_every_other_alt_text_stays(alt, said, to):
     assert L.wrong(alt, said, to) == ''
+
+
+# ------------------------------------------------------------------ in review.md and the record
+def gone(page, alt='1', why='number'):
+    return {'page': page, 'alt': alt, 'why': why}
+
+
+def test_the_report_lists_every_alt_text_it_took_away_once_with_its_pages(tmp_path):
+    """The same text on many links is one line. The pages are named once each, with the printed number where it differs."""
+    rows = [gone(1), gone(1), gone(2), gone(3), gone(None), gone(3, 'http', 'scheme'), gone(None, 'https://example.org/a', 'address')]
+    md, record = report(tmp_path, [], {'link_alts': rows}, checks={'label_says': {'1': 'iv', '2': 'v', '3': 'vi'}})
+    part = md.split('Link Alt Texts Taken Away (7)')[1].split('###')[0]
+    assert [line for line in part.splitlines() if line.startswith('- ')][:3] == [
+        f'- "1" on 5 links: PDF 1–3 (printed iv–vi), and 1 whose page is not known. {L.REASONS["number"]}',
+        f'- "https://example.org/a" on 1 link: the page is not known. {L.REASONS["address"]}',
+        f'- "http" on 1 link: PDF 3 (printed vi). {L.REASONS["scheme"]}']
+    assert record['apply']['link_alts'] == rows
+
+
+def test_a_report_without_such_links_says_nothing(tmp_path):
+    md, record = report(tmp_path, [], {})
+    assert 'Link Alt Texts Taken Away' not in md and 'link_alts' not in record['apply']
+
+
+def test_the_removed_alt_texts_ask_nothing_of_a_person(tmp_path):
+    """The counts of what needs a person are the same with and without them."""
+    counts = []
+    for name, log in (('without', {}), ('with', {'link_alts': [gone(1), gone(2)]})):
+        folder = tmp_path / name
+        folder.mkdir()
+        found = report(folder, [], log)[1]['glance']
+        counts.append({key: value for key, value in found.items() if key != 'sections'})      # sections: the headings of review.md
+    assert counts[0] and counts[0] == counts[1]
 
 
 # ------------------------------------------------------------------ in a PDF: what is asked, and that both sides ask the same

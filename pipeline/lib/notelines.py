@@ -4,6 +4,8 @@ lines are one note, told by the run of the numbers (each note one more than the 
 and by where the numbers stand on the page. apply.py writes the tags, verify.py reads the result again with the same rules.
 Nothing here changes or repairs text: a number OCR misread ("I." for 1, "2 1" for 21) is only recognised as the one expected."""
 import collections, difflib, math, re, statistics
+from collections.abc import Callable, Collection
+from typing import Any
 from lib import backmatter
 
 STRICT = re.compile(r'^[\[(]?\s?(\d(?:\s?\d){0,2})\s?([.,)\]:-]?)(?=\s|$|[^\d\s.,:)\]–—-]|(?<=\.)1\s[a-z])')
@@ -591,10 +593,11 @@ def goes_on(rows, z, n):
         if v == want: want += 1; out.append(r['pg']); last = r['pg']
     return sorted(set(out)) if len(out) > 1 or out and first == n + 1 else []
 
-def read_chapter(units, heads, text_of, page, whole=None):
+def read_chapter(units: list[list[dict[str, Any]]], heads: dict[int, str], text_of: Callable[..., str], page: int,
+                 whole: Callable[[dict[str, Any]], bool] | None = None, repeats: Collection[int] = ()) -> dict[str, Any] | None:
     """verify.py's reading of one chapter's notes: from the "Notes" heading on `page` to what ends them, by the printed lines
-    alone. heads: {unit: the type of its heading}; whole(line): it is all its tag holds. The result is read_notes', `of` by the
-    units given; None when no such heading stands there."""
+    alone. heads: {unit: the type of its heading}; whole(line): it is all its tag holds; repeats: units that are no part of the notes,
+    passed over as a running head is. The result is read_notes', `of` by the units given; None when no such heading stands there."""
     lines = sorted(backmatter.read_lines(units, visual={c['pg'] for cs in units for c in cs if c.get('pg')}), key=lambda l: l['pg'])
     txt = [backmatter.norm(text_of(backmatter.line_chars(l, units))) for l in lines]
     def level(l):
@@ -614,7 +617,8 @@ def read_chapter(units, heads, text_of, page, whole=None):
     def of(ii):
         on = {u for i in ii for u, _ in lines[i]['chars']}
         return {m for m, u in enumerate(us) if u in on}
-    r = read_notes(sub, {m for m, u in enumerate(us) if u in heads} | of((a, b)), text_of, chapter=True, repeats=of(again))
+    passed_over = of(again) | {m for m, u in enumerate(us) if u in repeats}
+    r = read_notes(sub, {m for m, u in enumerate(us) if u in heads} | of((a, b)), text_of, chapter=True, repeats=passed_over)
     return {**r, 'of': {back[k]: v for k, v in r['of'].items()}}
 
 def notes_head(t):
