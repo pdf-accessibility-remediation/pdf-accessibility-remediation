@@ -35,6 +35,7 @@ The heading levels follow the work order's own rule: parts, chapters and front a
 Everything that isn't asked about stays with a person. `excluded` names each decision that was left out, with the reason, and `not_covered` counts the rest. Left out are, among others:
 
 - decisions a person changed, and decisions the pipeline refused, such as an alt text copied from the page
+- a word form that was read one place at a time (`ocr_places`), when a place has another reading than the form or kept its OCR text. The second model is asked for one reading of all places. The changed places are counted in `not_covered`
 - a word whose places weren't all found, and a heading whose place on the page isn't known, because the second model would have to guess what is meant
 - pictures without a known place, blank pictures, math, and letters drawn as pictures
 - the headings in the most common print of a level that holds several prints

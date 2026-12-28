@@ -205,11 +205,22 @@ def ocr_reasons(ocr: str, reads: str, count: int) -> list[str]:
     return out
 
 
+def places_of(row: dict[str, Any], places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The single places of a form, and those of a longer form that holds it ("Hawaii" in "Hawaii's"), as the work order's check pairs them."""
+    text = str(row.get('text') or '')
+    return [place for place in places if place.get('of') == row.get('id') or text and text in str(place.get('text') or '')]
+
+
 def select_ocr(book: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """The changed readings that add a mark or an ʻokina, change the digits, or stand in ten places or more."""
-    rows = dicts((book['order'] or {}).get('ocr_words'))
-    final = {str(row.get('id')): row.get('reads') for row in dicts((book.get('final') or book['order']).get('ocr_words'))}
+    """The changed readings that add a mark or an ʻokina, change the digits, or stand in ten places or more. A form is asked about as a whole,
+    with one reading for all its places, so one with a place that was read otherwise stays with a person."""
+    order, last = book['order'] or {}, book.get('final') or book['order'] or {}
+    rows, places = dicts(order.get('ocr_words')), dicts(order.get('ocr_places'))
+    final = {str(row.get('id')): row.get('reads') for row in dicts(last.get('ocr_words'))}
+    placed_finally = {str(place.get('id')): place.get('reads') for place in dicts(last.get('ocr_places'))}
     listed = {str(row.get('id')): row for row in dicts(book['digest'].get('ocr_words'))}
+    form_reads = {row.get('id'): row.get('reads') for row in rows}
+    alone = [place for place in places if not ocrwords.as_its_form(place, form_reads)]
     twice = repeated(rows, 'id')
     items, excluded, others = [], [], 0
     for row in rows:
@@ -228,12 +239,18 @@ def select_ocr(book: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         if not reasons:
             others += 1
             continue
-        if final.get(target) != reads:
+        own = places_of({**row, 'text': ocr}, places)
+        if final.get(target) != reads or any(placed_finally.get(str(place.get('id'))) != place.get('reads') for place in own):
             excluded.append(left_out(OCR, target, 'a person changed or rejected it'))
+            continue
+        if any(place in alone for place in own):
+            excluded.append(left_out(OCR, target, 'one of its places has a reading of its own, or kept its OCR text'))
             continue
         pages = [page for page in source.get('pages') or [] if type(page) is int]
         items.append(new_item(OCR, target, pages, reasons, {'ocr': ocr, 'reads': reads, 'count': count}, {}, book['order_models']))
-    return {'items': items, 'excluded': excluded, 'not_covered': uncovered(OCR, [('changed readings without one of the four signs', others)])}
+    changed_alone = sum(place.get('reads') != place.get('text') for place in alone)
+    return {'items': items, 'excluded': excluded, 'not_covered': uncovered(OCR, [
+        ('changed readings without one of the four signs', others), ('changed readings of single places', changed_alone)])}
 
 
 def uncovered(kind: str, counts: list[tuple[str, int]]) -> list[dict[str, Any]]:

@@ -996,6 +996,40 @@ def test_ocr_readings_that_stay_with_a_person():
     assert [row['count'] for row in out['not_covered']] == [1] and book == before
 
 
+def place_book(second: dict[str, Any], **order: Any) -> dict[str, Any]:
+    """A form with two places that the first model read one by one. The first is read as the form is; second: what the other place has instead."""
+    place = {'of': 1, 'text': 'pafina', 'reads': 'pāfina', 'page': 1, 'nth': 1, 'at': [10, 20]}
+    readings = {'ocr_words': [{'id': 1, 'text': 'pafina', 'reads': 'pāfina', 'count': 2}],
+                'ocr_places': [{**place, 'id': 7}, {**place, 'id': 8, 'page': 2, **second}], **order}
+    return a_book(order=readings, digest={'ocr_words': [{'id': 1, 'text': 'pafina', 'count': 2, 'pages': [1, 2]}]})
+
+
+@pytest.mark.parametrize('second, alone', [
+    ({'reads': 'pafina'}, 0), ({'reads': 'pafinā'}, 1), ({'reads': 'pafina', 'unread': 'its word sheet was not sent'}, 0),
+    ({'of': 2, 'text': 'pafina\'s', 'reads': 'pafinā\'s'}, 1)])
+def test_a_form_with_a_place_read_otherwise_stays_with_a_person(second, alone):
+    out = verifier.select(place_book(second), (OCR,))
+    assert out['items'] == [] and [row['why'] for row in out['excluded']] == ['one of its places has a reading of its own, or kept its OCR text']
+    assert [row['count'] for row in out['not_covered']] == [alone] * bool(alone)
+
+
+def test_a_form_whose_places_all_read_alike_is_asked_about():
+    out = verifier.select(place_book({}), (OCR,))
+    assert [item['target'] for item in out['items']] == ['1'] and out['excluded'] == [] and out['not_covered'] == []
+
+
+def test_readings_of_places_without_one_for_their_form_are_counted():
+    out = verifier.select(place_book({}, ocr_words=[]), (OCR,))
+    assert out['items'] == [] and [(row['why'], row['count']) for row in out['not_covered']] == [('changed readings of single places', 2)]
+
+
+def test_a_place_that_a_person_changed_leaves_its_form_out():
+    book = place_book({})
+    book['final'] = {**book['order'], 'ocr_places': [book['order']['ocr_places'][0], {**book['order']['ocr_places'][1], 'reads': 'pafina'}]}
+    out = verifier.select(book, (OCR,))
+    assert out['items'] == [] and [row['why'] for row in out['excluded']] == ['a person changed or rejected it']
+
+
 BIG, SMALL = ('Serif-Bold', True, False, False, 16.0), ('Serif', False, False, False, 11.0)
 
 

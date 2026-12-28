@@ -1580,7 +1580,7 @@ if fc := log.get('flattened_captions'):
     n += 1
     L += [f'### {n}. Captions of lists and tables taken apart ({len(fc)})', '', 'Each was the caption of a list or a table that is now plain paragraphs, and nothing gave it '
                   'another tag, so it is a paragraph too. If one heads the text below it, a person can make it a heading on the review page.', '', '| Page | Text |', '|---|---|']
-    L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} |') for x in by_page(fc, key=lambda x: x['page'])] + ['']
+    L += [xl(lambda X, x=x: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} |') for x in by_page(fc,key=lambda x: x['page'])] + ['']
 # #227: headings from a rule are not in the work order, so the first review didn't show them. "Review again" does (lib/ruleheads.py),
 # and a heading that a person decided there leaves the open list
 _rh = log.get('rule_headings') or {}
