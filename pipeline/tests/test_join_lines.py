@@ -207,6 +207,23 @@ def test_a_new_level_for_every_paragraph_leaves_the_subtitle_text(tmp_path, role
     _got, log, tags = case(tmp_path, tree, lambda at: order(at, headings_kept=[at['Title']], rolemap={'P': 'H3'}), rolemap=rolemap, look=all_types)
     assert tags == {'Title': 'H1', 'Sub': 'P', 'Next': 'H2', 'Own': 'H3'}
     assert [(m['text'], m['was']) for m in log['made_text']] == [('Sub', 'H1')]
+    assert bookmarks(tmp_path) == ['Title', 'Next', 'Own']
+
+
+def bookmarks(tmp_path):
+    """The titles of the result's bookmarks, from the top down."""
+    def titles(items):
+        return [title for item in items for title in (item.title, *titles(item.children))]
+    with pikepdf.open(tmp_path / 'out.pdf') as pdf, pdf.open_outline() as outline:
+        return titles(outline.root)
+
+
+def test_a_caption_that_stays_in_its_table_gets_no_bookmark(tmp_path):
+    """The file maps every Caption to a heading. A table's caption stays a caption all the same."""
+    grid = E('Table', 'grid', E('Caption', 'Label', at=(2, 100, 72)), E('TR', 'line', E('TD', 'cell', at=(2, 120, 72))))
+    _got, _log, tags = case(tmp_path, [*cover('H2'), grid], {}, rolemap={'Caption': 'H3'}, look=all_types)
+    assert tags['Label'] == 'Caption'
+    assert bookmarks(tmp_path) == ['Title', 'Sub', 'Next']
 
 
 @pytest.mark.parametrize('merges_into, end', [

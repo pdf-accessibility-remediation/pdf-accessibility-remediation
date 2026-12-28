@@ -197,6 +197,18 @@ def test_the_level_beside_it_is_the_one_its_style_gets(tmp_path):
     assert (result.depth['Part'], result.depth['NOTES']) == (2, 3)
 
 
+def test_a_paragraph_that_this_run_made_is_no_heading_beside_it(tmp_path):
+    """The file has a role map entry for P, and the order makes every P an H4: also those of the cells, before the caption. The subtitle after the caption
+    stays a paragraph, so the caption skips no level."""
+    below = table(row('a', 100), row('b', 120), E('Caption', 'NOTES', at=(1, 140, 72)))
+    tree = [head('H1', 'Book', 1), below, E('Sect', 'apart', head('H1', 'Sub', 1, 200)), *later('H2')]
+    order = {'rolemap': {'P': 'H4'}}
+    result = set_before(tmp_path, tree, 'H3', 'H2', lambda at: {**order, 'join': [{'obj': at['Sub'], 'into': at['Book']}], 'headings_kept': [at['Book']]}, rolemap={'P': 'P'})
+    assert [row['text'] for row in result.log['made_text']] == ['Sub'] and result.types['Sub'] == 'P'
+    assert result.types['NOTES'] == 'H2' and result.skipped == [[1, 4]] and result.log['caption_levels']['reverted'] == []      # the title, then the first cell
+    assert 'Sub' not in result.depth and result.depth['NOTES'] == 2
+
+
 def test_a_heading_that_changes_after_the_bookmarks_were_made(tmp_path):
     """A person makes the heading before it an H1, which is carried out late. The level is judged again then, and the bookmarks are made again."""
     test_missed_h1.case(tmp_path, retype={'First Harbor': 'H2', 'Third Harbor': 'H3'}, page=3)

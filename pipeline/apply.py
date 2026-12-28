@@ -6829,6 +6829,25 @@ def fix_empty_tags():
 # ================================================================== always: bookmarks from the heading tags, when the file has none
 HEADING_LEVEL = {'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
 OUTLINE_OF = {}                               # heading -> (title, page, place) of its bookmark
+
+
+def headings_now() -> list[tuple[pikepdf.Dictionary, int]]:
+    """[(tag, its level)] of every heading that the finished tag tree has, in reading order, also before fix_standard_remaps() has carried out what the
+    role map says of a standard tag: what this run made a paragraph stays one (MADE_TEXT), and so does a caption at an end of its table."""
+    type_now, out = live_types(), []
+    for el, parent in all_elems():
+        level = HEADING_LEVEL.get(type_now(S(el)))
+        if level and el.objgen not in MADE_TEXT and not (S(el) == 'Caption' and type_now(S(parent)) == 'Table' and _stays_caption(el, parent)):
+            out.append((el, level))
+    return out
+
+
+def _stays_caption(el: pikepdf.Dictionary, table: pikepdf.Dictionary) -> bool:
+    """Whether a Caption keeps its type although the role map gives that type another meaning: it stands where a table's caption stands."""
+    ends = [kid for kid in kids(table) if is_elem(kid)]
+    return el.objgen in KEPT_CAPTIONS or same(el, ends[0]) or same(el, ends[-1])
+
+
 def fix_outline():
     """Only when the file has heading tags and no bookmarks at all: build them from the headings, in tag-tree order,
     nested by level. Title = the heading's ActualText if it has one, else its text (as a reader gets it: the OCR rewrites
@@ -6839,10 +6858,7 @@ def fix_outline():
     if ol_root is not None and '/First' in ol_root and not (log['bookmarks'] or {}).get('built'):
         log['bookmarks'] = {'built': False, 'why': 'the file already has bookmarks'}; return
     reindex(); heads = []
-    type_now = live_types()                              # mapped() still has the level of the file for a style that the order maps anew
-    for el, _ in all_elems():
-        lvl = HEADING_LEVEL.get(type_now(S(el)))
-        if not lvl: continue
+    for el, lvl in headings_now():                       # by the level that the order gives a style; mapped() still has the file's
         if el.objgen in OUTLINE_OF: heads.append((lvl, *OUTLINE_OF[el.objgen])); continue
         title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el, now=True))   # #180 L4; #215: corrected words
         ms = desc_mcids(el, eff_pg.get(el.objgen)); pg = eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
@@ -6938,9 +6954,9 @@ def settle_caption_levels() -> None:
     rows = _captions_set_here()
     if not rows:
         return
-    type_now = live_types()
-    tags = {el.objgen: el for el, _parent in all_elems()}
-    headings = [(tag, HEADING_LEVEL[type_now(S(el))]) for tag, el in tags.items() if type_now(S(el)) in HEADING_LEVEL]
+    tree = headings_now()
+    tags = {el.objgen: el for el, _level in tree}
+    headings = [(el.objgen, level) for el, level in tree]
     given = {tag: HEADING_LEVEL[rows[tag][captionlevels.AI_LEVEL]] for tag, level in headings if tag in rows and level == HEADING_LEVEL[rows[tag]['type']]}
     back = captionlevels.taken_back(headings, given)
     said = log.setdefault(captionlevels.LOG, {'kept': [], 'reverted': []})
