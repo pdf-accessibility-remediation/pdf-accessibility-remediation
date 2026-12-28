@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
 
-from review import approvals, leftasis  # noqa: E402  #227
+from review import approvals, leftasis, restorelines  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -696,7 +696,8 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None):
+def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None,
+              restored: list[dict] | None = None):
     """The review page's Build a draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
@@ -704,7 +705,8 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     OCR text it could not attach, #224), held ({page: fingerprint} of those in it), whole (the pages whose approved whole-page reading is in it),
     seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
     corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would.
-    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227). figures: figure_review()'s answer."""
+    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227). figures: figure_review()'s answer.
+    restored: the choices for the lines that intake left hidden (restorelines.draft())."""
     t = time.time()
     want = (ai_wo.get('source') or {}).get('sha256')
     if not os.path.isfile(pdf or ''): raise ValueError('The book\'s PDF is no longer where the review started, so a draft cannot be built.')
@@ -712,6 +714,8 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
     if figures: wo['figure_review'] = figures
+    if restored:
+        wo[restorelines.KEY] = restored
     for f in (out, out + '.log.json'):
         if os.path.exists(f): os.remove(f)
     try:
@@ -1139,7 +1143,18 @@ def hand_edit(R, he=None):
             'outside_pages': sorted({x['page'] for x in he.get('outside_figures') or [] if x.get('page')}),
             'lost': [{'page': f.get('page'), 'alt': f.get('alt')} for f in he.get('figures_lost') or []],
             'text_differs': sorted(x['page'] for x in he.get('text_pages') or [] if not x.get('heard_same')),
-            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same')), 'alt_edits': handedit.alt_rows(he), **hand_edit_tags(he)}
+            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same')), 'alt_edits': handedit.alt_rows(he), 'alt_only': alt_only(he), **hand_edit_tags(he)}
+
+def alt_only(he: dict) -> dict | None:
+    """{checked, rows: [{obj, page, before, after}]} when an edited PDF needs only its changed alt texts looked at: lib/altonly.py proved that nothing
+    else differs from the PDF it was made from, and each changed text belongs to one known figure. None for every other edit: the full review."""
+    proof, rows = he.get('alt_only_proof'), he.get('alt_changed')
+    if not isinstance(proof, dict) or proof.get('same') is not True or he.get('alt_unpaired') or not isinstance(rows, list) or not rows:
+        return None
+    if any(not isinstance(r, dict) or not r.get('obj') or r.get('paired_by') == 'new' or 'spoken_before' in r or 'spoken_after' in r for r in rows):
+        return None
+    return {'checked': [str(x) for x in proof.get('checked') or [] if str(x).strip()],
+            'rows': [{'obj': r['obj'], 'page': r.get('page'), 'before': r.get('before') or '', 'after': r.get('after') or ''} for r in rows]}
 
 def hand_edit_tags(he):
     """The tag changes (lib/tagdiff.py, #101) as the page shows them: pages, and counts (the full count when a list was
@@ -1657,7 +1672,10 @@ def prepare(R, pdf):
         data['hand_edit'] = he
         hand_edit_ai(R, data)                       # the AI's check, when it was made (#100)
     save(os.path.join(R, 'review_items.json'), data)
-    if not os.path.isfile(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')): auto_rows(R, data, ai, digest)      # read now, so that the page opens at once; sessions.open_session() does it for a finished run
+    if not os.path.isfile(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')):      # read now, so that the page opens at once; sessions.open_session() does it for a finished run
+        from review import ahead
+        auto_rows(R, data, ai, digest)
+        ahead.ready(R)
     return data
 
 # ------------------------------------------------------------------ decisions
@@ -2007,15 +2025,17 @@ def rewritten_pages(ai_wo, digest):
             if isinstance(pg, int): out.add(pg)
     return out
 
-def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
+def lang_untaggable(R, run_dir, data, ai_wo, digest, items, trouble: list | None = None):
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
     greys. With a result (Review again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
     result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF (its own
     spoken text, Figure, Formula) and the pages rewritten from OCR; where a tag would change how the page looks, and where
     the work order's spoken text keeps a whole element (#180), are known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
-    'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
+    'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}.
+    trouble: a list that gets a word for each thing that could not be read (review/ahead.py keeps no such answer)."""
     from lib import langboxes, langresult, langtrial
+    trouble = [] if trouble is None else trouble
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     out_pdf = ((rec or {}).get('document') or {}).get('output') if isinstance(rec, dict) else None
     res, walk, local_rules, result = None, {}, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
@@ -2029,7 +2049,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             res = langtrial.read_trial(R, data.get('pdf'), ai_wo)
             if res is None:
                 local_rules = langtrial.predict_local_rules(data.get('pdf'), ai_wo)
-    except Exception: walk = walk or {}
+    except Exception as e:
+        walk = walk or {}
+        trouble.append(type(e).__name__)
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
     _pc = {}
@@ -2041,7 +2063,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
                 from lib import plpages
                 if 'pl' not in _pc: _pc['pl'] = plpages.Pages(data.get('pdf'))
                 _pc[pg] = _pc['pl'].pages[pg - 1].chars
-            except Exception: _pc[pg] = None
+            except Exception as e:
+                _pc[pg] = None
+                trouble.append(type(e).__name__)
         return True if _pc[pg] is None else addform.part_of_run(_pc[pg], m, a, b)
     lp = (ai_wo or {}).get('language_parts') or {}
     forms = lp.get('forms') or []
@@ -2922,7 +2946,7 @@ def diff(ai, final, where=''):
     out = []
     if isinstance(ai, dict) and isinstance(final, dict):
         for k in list(ai) + [k for k in final if k not in ai]:
-            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review')): continue      # figure_review: what the page showed, no change of its own
+            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review', restorelines.KEY)): continue      # figure_review: what the page showed, no change of its own
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
@@ -3373,12 +3397,13 @@ def _status(it, d, auto=()):
     return st
 
 def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, note=None, additions=None, gaps_ack=None, gap_default=None,
-           held_back=None, accept_held_back=False, figures=None, left=None, auto=None, groups=None):
+           held_back=None, accept_held_back=False, figures=None, left=None, auto=None, groups=None, restored: list[dict] | None = None):
     """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227).
     left: what the person chose to leave as it is (leftasis.record()): for the record and the report, never in the work order.
     auto: the decisions applied automatically (autoclear.records()): counted and listed on their own, beside those of the person.
-    groups: the presses in "Suggested Groups" (c2groups.records()): each of their rows is a choice of its own in `counts`, and `approved_in_group`, `changed_in_group`
-    and `added_in_group` say how many of those counts came from there."""
+    groups: the presses in "Suggested Groups" (c2groups.records()): each of their rows is a choice of its own in `counts`, and `approved_in_group`, `changed_in_group`,
+    `rejected_in_group` and `added_in_group` say how many of those counts came from there.
+    restored: what the person chose for the lines that intake left hidden (restorelines.draft()): for the record, and for apply.py in the work order."""
     if not (reviewer or '').strip(): raise ValueError('a reviewer name is needed')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date or ''): raise ValueError('the date must be YYYY-MM-DD')
     if (wo.get('source') or {}).get('sha256') != (ai_wo.get('source') or {}).get('sha256'):
@@ -3399,7 +3424,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     if counts is not None and additions: counts['added'] = len(additions)
     if counts is not None and groups:
         pressed = {r['id'] for e in groups for r in e.get('rows') or []}; got = collections.Counter(s for it, s in zip(counted, statuses) if it['id'] in pressed); got['added'] = sum(len(e.get('more') or []) for e in groups)
-        counts.update({f'{k}_in_group': got[k] for k in ('approved', 'changed', 'added') if got[k]})
+        counts.update({f'{k}_in_group': got[k] for k in ('approved', 'changed', 'rejected', 'added') if got[k]})
     notes = {k: d['note'] for k, d in decisions.items() if (d or {}).get('note')}
     notes.update({f'add:{a["kind"]}:{a["target"]}': a['note'] for a in additions or [] if a.get('note')})
     changes = diff(ai_wo, wo)
@@ -3427,6 +3452,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
          **({leftasis.KEY: left} if left else {}),
          **({autoclear.KEY: auto} if auto else {}),
          **({c2groups.KEY: groups} if groups else {}),
+         **({restorelines.KEY: restored} if restored else {}),
          **({'carried_approvals': kept_} if (kept_ := carried_approvals(items, decisions)) else {}),
          **({'counts': counts} if counts else {}),
          **({'gaps': open_gaps} if open_gaps else {}),
@@ -3437,6 +3463,8 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     old = load(os.path.join(R, 'review.json'))
     if old: v['history'] = old.pop('history', []) + [old]
     if figures: wo['figure_review'] = figures
+    if restored:                                     # after check(): these come from a person, never from the AI
+        wo[restorelines.KEY] = [{**row, 'reviewer': v['reviewer']} for row in restored]
     wo['reviewed_by'] = f'{v["reviewer"]} on {date}'
     save(os.path.join(R, 'workorder.json'), wo)
     save(os.path.join(R, 'review.json'), v)

@@ -53,6 +53,16 @@ def test_approvals_made_in_a_group_are_listed_and_not_counted_twice(R):  # noqa:
     assert ' · 2 approved (2 of them in a group) · 1 applied automatically' in md and '2 approved (2 of them in a group) · 0 rejected · 0 accepted without review · 1 applied automatically' in html and '**Approved in a Group (2).**' in md and '| One Picture in Many Places | 2: ' in md
     assert '<summary>Approved in a Group: 2</summary>' in html and '<summary>Approved: 2</summary>' in html and rec['glance']['ship'][0]['ok']
 
+def test_rejections_made_in_a_group_have_a_list_of_their_own(R):  # noqa: F811
+    finished(R)
+    def two(v, rv):
+        press = {'kind': 'picture', 'name': 'One Picture in Many Places', 'by_hand_since': 0}
+        rv['suggested_groups'] = [{'id': 'p1', **press, 'rows': [{'id': 'alt:16 0', 'status': 'approved'}]}, {'id': 'p2', **press, 'action': 'reject', 'rows': [{'id': 'reading_order:figures', 'status': 'rejected'}]}]
+        rv['counts'].update(approved=1, rejected=1, approved_in_group=1, rejected_in_group=1)
+    html = report(R, two)[2]
+    assert '<summary>Approved in a Group: 1</summary>' in html and '<summary>Rejected in a Group: 1</summary>' in html and 'What Was Rejected' in html
+    assert '1 approved (1 of them in a group) · 1 rejected (1 of them in a group) · 0 accepted without review' in html
+
 def test_the_counts_are_worded_the_same_everywhere():
     c = {'approved': 5, 'approved_in_group': 3, 'accepted_unreviewed': 1, 'applied_automatically': 2, 'added': 1, 'rejected': 0}
     want = '5 approved (3 of them in a group), 1 accepted without review, 2 applied automatically, 1 added by the reviewer'
@@ -141,7 +151,7 @@ def test_the_report_and_the_page_show_them_escaped(R, tmp_path):  # noqa: F811
     assert '**5 alt texts changed in the edit**' in md and '| PDF 5 | "A <b>boat</b> / x" | "A canoe" |' in md and 'A &lt;b&gt;boat&lt;/b&gt; / x' in html and '<b>boat</b>' not in html
     src = open(os.path.join(os.path.dirname(core.__file__), 'page.html'), encoding='utf-8').read(); a = src.index('function handSummary() {'); fn = src[a:src.index('\n}\n', a) + 2]
     js = '''const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'), tc = s => s, fmtDay = s => s, PAGE_LABELS = {5: 'xii'}, todoHtml = () => '', heAiOrderTable = () => [];
-const pdfPage = (n, lab) => 'PDF ' + esc(n) + (lab ? ' (printed ' + esc(lab) + ')' : ''); const DATA = {hand_edit: %s};\n%s\nconsole.log(handSummary());'''
+const pdfPage = (n, lab) => 'PDF ' + esc(n) + (lab ? ' (printed ' + esc(lab) + ')' : ''); const AO = null, DATA = {hand_edit: %s};\n%s\nconsole.log(handSummary());'''
     if js_file_cmd('', tmp_path) is None: pytest.skip('no JavaScript engine runs here')
     js = js.replace('console.log(', "(typeof print === 'function' ? print : console.log)(")
     said = lambda h: subprocess.run(js_file_cmd(js % (json.dumps(core.hand_edit('x', h)), fn), tmp_path), capture_output=True, text=True, timeout=30, check=True).stdout

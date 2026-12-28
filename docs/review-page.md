@@ -138,7 +138,9 @@ A few decisions follow from the PDF itself, so they need no individual review (#
 
 ### Suggested groups
 
-Many decisions of a book are alike: headings printed in one look, words the scan misread the same way, one picture in many places. "Check First" starts with **"Review suggested groups (N)"** (#227, `lib/c2groups.py`, `lib/rankgroups.py`), which shows such decisions side by side. Opening it decides nothing. Every card stays below and can be decided one by one, and a choice made in one place shows in the other.
+Many decisions of a book are alike: headings printed in one look, words the scan misread the same way, one picture in many places. "Suggested Groups" at the start of "Check First" shows such decisions side by side (#227, `lib/c2groups.py`, `lib/rankgroups.py`). Select the heading to open or close the section. The heading says what is in it: the groups by name, or "Suggested Groups: 7 Groups, 412 Similar Decisions" when there are more than three. Opening it decides nothing. Every card stays below and can be decided one by one, and a choice made in one place shows in the other.
+
+**When it opens by itself:** only with at most three groups and 30 row pictures, and only while nobody has scrolled, typed or decided anything. Once you close it, it stays closed in that browser tab.
 
 | Group | What stands in it | What stays a card of its own |
 |---|---|---|
@@ -149,19 +151,23 @@ Many decisions of a book are alike: headings printed in one look, words the scan
 | **Phonetic Spellings** | words that the AI is sure belong to no language and that mix Latin with Greek or Cyrillic letters, each with its sentence. "Choose a language" tags them instead | words with only one of the two signs, listed under "Not in This Group" |
 
 - **Selected beforehand** are only rows and groups without a note. A row with a note, such as "Adds a Dot the Scan May Not Show" or "Looks Like a Sentence", is selected on its own, never together with others. A group with a note above it, such as "Different Printed Look" (the level also holds headings printed differently), starts with nothing selected. The note belongs to the level: when another level is chosen, its own note shows and needs a new confirmation.
-- **The approval button** covers the rows that are shown and selected, and says how many. It works once every row of the list has been on the screen in full with its pictures. After a list of ten is decided, the next ten follow.
+- **The approval button** covers the rows that are shown and selected, and says how many. It works once every row of the list has been on the screen in full with its pictures. "Show the next rows" moves down by the rows that fit, less one, so no row is skipped. After a list of ten is decided, the next ten follow.
+- **"Select rows to reject"** starts with every tick cleared: nothing is selected beforehand for a rejection. Select single rows, "Select all 20" or "Select the ten shown". The button then says what it does, for example "Reject these 20 decorations". A note above the group needs a confirmation here too. Each rejected picture then needs a description on its own card, and a rejected heading change keeps its old level. When the old levels would skip a heading level, the places are named and need a confirmation. **Phonetic Spellings** can't be rejected together: choose a language for them, or decide each word in its own row.
 - **Heading groups** show each line as printed, its level before and after, and the headings around it. When the book has more lines printed alike that the AI left as they are, a separate choice adds them. The same lines stay out as in the group itself. When a level would be skipped, the places are named and need a confirmation, which counts for these places only.
-- **"Not in This Group (N)"** below a heading group lists the changes of lines printed alike that keep a card of their own, each with its page, its change, its status and why it stays out. The level chosen for the group doesn't reach them, so check these cards as well when you correct the level.
-- **"Undo the approval of …"** takes back what one press decided. What a person changed by hand since stays. Each row also has "Approve", "Reject" and "Clear choice" of its own.
+- **"Not in This Group (N)"** below a heading group lists the changes of lines printed alike that keep a card of their own, each with its page, its change, its status and why it stays out. Each has its own "Approve", "Reject" and "Clear choice". "Approve" uses the level that the AI chose for that line, never the group's. These lines have no tick, and no button of the group covers them.
+- **From a row to its card and back:** "Show its card" on a row leads to the card, and the card says "Also in Suggested Groups" with a link back.
+- **"Undo"** takes back what one press approved or rejected. What a person changed by hand since stays. Each row also has "Approve", "Reject" and "Clear choice" of its own.
 - **When another window changed the list**, nothing is approved, and the page says so. The rows then show the choices as they are.
-- **The server checks every press as a whole** against the PDF, the AI's order and the saved choices, and approves all of it or nothing. A choice marked as part of a group counts only when the server recorded that press.
-- `review.json` lists the presses under `suggested_groups`: the group, its rows, how many were shown, which were left out, the notes confirmed and how many were changed by hand since. The choices themselves are recorded one by one, as those of the cards.
+- **The server checks every press as a whole** against the PDF, the AI's order and the saved choices, and approves or rejects all of it, or nothing. A choice marked as part of a group counts only when the server recorded that press.
+- `review.json` lists the presses under `suggested_groups`: the group, its rows, `action: "reject"` for a rejection, how many were shown, which were left out, the notes confirmed and how many were changed by hand since. The choices themselves are recorded one by one, as those of the cards.
 
-The groups are made in the background when the page opens, and kept in `reviews/_audit` for the next time.
+The groups are made when a run stops for its first review, and kept in `reviews/_audit`, so the page has them from the start. **Review again** never makes a person wait for them: the page opens, says that they are being prepared, and adds them when they are ready. Choices made meanwhile stay as they are.
 
 ### The sections and their order
 
 A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) has two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add alt text** button) before the other decisions, and near the end a read-only **Record: Earlier Review** (the decisions of the run it came from, already in the file).
+
+**When only alt texts were changed by hand,** the review opens with these alone, under "Alt Text Changed by the Edit (2)": each figure with its picture, the text before and after the edit, a field, and "Approve this alt text". "Compared and Found the Same (6)" lists what was compared. This needs the proof that `handedit.py` records (`alt_only_proof` in `hand_edit.json`), and every changed text must belong to one known figure. In every other case the full review opens. "Show the full review" is always at the top, with the number of decisions that have no choice yet, and "Show only the changed alt texts" leads back. Each approval is the same choice that the figure's own card makes.
 
 **The order of the sections** (#227) is the same in the side list and on the page. The scanned pages stand right after "OCR Text", and "Suggested Groups" stands above the cards of "Check First". Sections that hold no choice that changes the PDF come last: "Page-Specific Notes" and "Book-Wide Notes" (in the side list under "Notes from the AI"), then "Record: Earlier Review" and "Applied Automatically" (both under "Records"). A section with nothing to choose isn't shown. "Reading Order" keeps its place with the decisions.
 
@@ -181,6 +187,22 @@ Choosing a view keeps the focus on it, and a screen reader says how many cards a
 The views after All list cards only: the **Edited by Hand** and **Record: Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
 The **side list** links to every section, by topic. The topics stand in bold, with space between them. Beside a section with choices the list says how many are decided ("3/17", which screen readers hear as "3 of 17"), updated as you work. Once all of a section's items are decided, its count turns green with a check mark. The row of the section that the page is at has a blue background, which follows as you scroll; the list itself stays where you left it. Choosing "Leave as it is" or "Seen" counts as decided. Its last part, the **page index**, lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
+
+### Folding decided sections
+
+**"Fold decided sections"** above the first section turns each fully decided section into one line: "Languages (412) · All Decided · Show". Nothing folds by itself.
+
+- A section folds only when every item in it is decided and nothing in it is open: no problem mark, no choice that differs between two windows, no typed words that are not saved, and not the focus.
+- It opens again by itself when one of its choices is cleared or gets a problem mark, and when a link or the browser's own search leads into it. "Show" opens it as well.
+
+### Clearing several choices
+
+**"Select choices to clear"** puts a "Select to clear" tick beside every decided card, and beside the decided rows of the suggested groups. Nothing is ticked beforehand. "Clear the choices of 8 rows" then clears the ticked rows that the current view shows.
+
+- Notes stay.
+- Decisions applied automatically and choices that differ between two windows get no tick.
+- "Undo" brings the choices back, except on a row that was decided again since.
+- "Clear choice" on a card or row still clears that one item.
 
 ### Check these first
 
@@ -965,6 +987,21 @@ the card of the rule that missed them.
 The choice is stored with the name and the day, and `review.md` names both. Without a review the numbers are hidden with the rule, and
 `review.md` says that no person has approved them. A line that a person lets screen readers read is never among these numbers.
 
+### Lines hidden by the automatic tagging
+
+The automatic tagging hides some lines before the AI sees the PDF. Intake gives back those it can prove, and the rest stay hidden
+([Intake](intake.md)). Two kinds need a person: a line near the edge of the page that doesn't look like a running head or a page number,
+and a line whose words are hidden on other pages too. "Hidden Lines to Check" lists them under "Lines Hidden by the Automatic Tagging",
+each with its page, its words and the reason. Lines that intake left hidden for any other reason are never offered.
+
+- **"Restore this line"** has screen readers read the line, as a paragraph or as a heading of level 2 to 6 ("As").
+- **"Keep it hidden"** records that a person looked at it. "Clear choice" takes either back.
+- Nothing is chosen beforehand, and the review can be finished without a choice. The line then stays hidden.
+- Two lines with the same words on the same page can't be told apart, so neither is offered.
+
+`review_decisions.json` and `review.json` keep the choices under `restore_hidden_lines`. "Finish review" and "Build a draft PDF" pass them to
+`apply.py` in the work order.
+
 ### Page numbers still read aloud
 
 Some books get no rule for page numbers from the AI, and sometimes a person rejects the rule. "Page Numbers Still Read Aloud (1 Group)"
@@ -978,7 +1015,9 @@ without a choice.
   numbers"** records that screen readers still read them. "Undo" takes either back ("Clear choice" when the group has a single number).
 - **A group that nothing confirms** has a colored edge and says so. Its numbers may belong to hymns, entries or plates, which a listener
   needs. The page asks a second time and names the pages before it hides them.
-- **The numbers of a rule** appear here only while that rule is rejected, with the rule printed above them. When the book confirms only some of them, the
+- **The numbers of a rule** appear here only while that rule is rejected, with the rule printed above them. A number that two rules hide appears only when
+  both are rejected. Until then the card of the rejected rule says which numbers stay hidden, and which rule hides them. When a rule is approved again
+  and hides a number that you had decided, that choice is cleared and the rule's card says so. When the book confirms only some of them, the
   others stand in a second group with the caution above. Approving the rule again removes the groups and their choices.
 - **A line with the choice "Let screen readers read this line"** is not hidden with its group, whichever choice was made first. "Let screen
   readers skip it with the others" takes that choice back.

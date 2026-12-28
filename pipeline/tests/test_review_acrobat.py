@@ -292,8 +292,8 @@ def test_without_acrobat_the_browser_gets_the_copy_inline(R, monkeypatch):
 def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypatch):
     """review 03 M6: "Show all" says "Preparing the boxes…" and asks again while the whole book's boxes are worked out;
     nothing is written meanwhile. Round 14 (review 13 M1): a page link doesn't wait: it boxes its own pages at once."""
-    go = threading.Event(); real = LB.from_places
-    monkeypatch.setattr(LB, 'from_places', lambda *a, **k: (k.get('pages') or go.wait(20), real(*a, **k))[1])   # the whole book waits
+    go = threading.Event(); real = server.BX.apart
+    monkeypatch.setattr(server.BX, 'apart', lambda *a: (go.wait(20), real(*a))[1])   # the whole book waits
     monkeypatch.setattr(AC, 'RUN', Fake({'open': ''})); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
     t = serving(lambda port: server.serve(str(R), '2026-11-24', port, open_browser=False)); port = t.port
     try:

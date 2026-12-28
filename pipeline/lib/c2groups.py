@@ -1,4 +1,4 @@
-"""c2groups.py (#227, wave C2): "Suggested Groups", similar decisions of the AI that a person may look at and approve together. Local code, no AI.
+"""c2groups.py (#227, wave C2): "Suggested Groups", similar decisions of the AI that a person may look at and approve or reject together. Local code, no AI.
 
 Every card stays on the review page. A group only shows the same decisions side by side, each with what is needed to judge it, and one press decides those
 that were shown and stay selected. Nothing here changes the work order: each decision is the one that its own card would give.
@@ -6,31 +6,35 @@ that were shown and stay selected. Nothing here changes the work order: each dec
     build(...)          the groups of a book, with the pictures they show: headings (lib/rankgroups.py), misread OCR words, running heads that repeat word
                         for word, one picture in many places, phonetic spellings
     kept(...)           the same, read once and kept in _audit until the PDF, the order or a rule here changes
-    press(...)          one press, checked against the saved choices as a whole: every row of it is approved, or none is (Refused)
+    press(...)          one press, checked against the saved choices as a whole: every row of it is approved (or rejected), or none is (Refused)
     undo(...)           takes one press back, but for the rows a person decided by hand since
     held(...)           the presses that still stand behind a choice, for the next session
     verified_rows(...)  a draft's choices without a group mark that no press of the server stands behind
-    records(...) / of(review)      for review.json, and for the report's "Approved in a Group"
+    records(...) / of(review)      for review.json, and for the report's "Approved in a Group" and "Rejected in a Group"
 
 A press is believed for what a person saw (the rows shown in full, their pictures loaded, the rows selected by hand) and for nothing else: what a row
 is, whether it belongs to the group and what it would change are read here again. The list of presses is the server's own; a page can't send one.
 """
 import collections, contextlib, datetime, difflib, hashlib, json, os, re, secrets, shutil, subprocess, sys, unicodedata
+from collections.abc import Callable
 from lib import autoclear, langtag, ocrwords, rankgroups
 
-VERSION = 2                      # of the rules below: a new number reads every book again
+VERSION = 3                      # of the rules below: a new number reads every book again
 FILE, FOLDER = 'suggested_groups.json', 'suggested'
 MARK, KEY, PRESSES = 'suggested', 'suggested_groups', 'suggested_presses'      # a decision's `bulk`; review.json's list; the draft's list of presses
 TEN = 10
 HEADINGS, WORDS, RUNNING, PICTURE, SPELLING = 'headings', 'ocr_words', 'running_heads', 'picture', 'spellings'
 MOST_PLACES, LENGTH, ALIKE = 8, 3, .4      # places of a word form that stands in a group; letters it may gain or lose; how alike the two must be
 DOT, CAPTION, ELSEWHERE, UNSURE = 'Adds a Dot the Scan May Not Show', 'A Caption May Belong to It', 'Not a Decoration Everywhere', 'Something to Check'
-STALE = 'This list changed in another window. Nothing was approved. Check the rows again.'
-NOT_SEEN = 'Some rows have not been on the screen in full yet. Nothing was approved. Scroll through the list, then try again.'
-NO_PICTURE = 'A picture in this list could not be loaded. Nothing was approved. Reload the page, then check the rows again.'
-BY_HAND = 'A row with a note has to be selected by hand. Nothing was approved.'
-CONFIRM = 'Confirm the notes above the list first. Nothing was approved.'
+STALE = 'This list changed in another window, so nothing changed here. Check the rows again.'
+NOT_SEEN = 'Nothing changed, because some rows have not been shown in full yet. Scroll through the list, then try again.'
+NO_PICTURE = 'Nothing changed, because a picture in this list did not load. Reload the page, then check the rows again.'
+BY_HAND = 'Nothing changed. Tick each row that has a note yourself, then try again.'
+CONFIRM = 'Nothing changed. Confirm the notes above the list first.'
 NONE = 'Select at least one row first.'
+PICK = 'Nothing changed. Select the rows to reject yourself, then try again.'
+NO_REJECT = 'Nothing changed. Choose a language for these words, or decide each one in its own row under "Languages".'
+APPROVE, REJECT = 'approve', 'reject'      # what a press does with its rows; a press saved without an `action` approved them
 
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
@@ -234,7 +238,7 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
                 rest.append({**row, 'state': 'described' if o in said else 'hidden already' if mcid in (None, 'art') else 'left as it is'})
         if words: why.update({r['id']: 'its tag also holds text' for r in rows}); continue
         notes = []; n = sum(x['state'] not in ('hidden already',) for x in rest); c = sum(bool(x['caption']) for x in rows + rest)
-        if n: notes.append({'key': 'elsewhere', 'title': ELSEWHERE, 'say': f'The same picture stands in {n} more {"place" if n == 1 else "places"} where the AI did not call it a decoration. {"It is" if n == 1 else "They are"} listed below and {"does" if n == 1 else "do"} not change.'})
+        if n: notes.append({'key': 'elsewhere', 'title': ELSEWHERE, 'say': f'The same picture appears in {n} more {"place" if n == 1 else "places"} where the AI did not call it a decoration. {"It is" if n == 1 else "They are"} listed below and {"is" if n == 1 else "are"} not changed.'})
         if c: notes.append({'key': 'caption', 'title': CAPTION, 'say': f'A line that looks like a caption stands beside it in {c} of {len(places)} places. A picture with a caption usually needs a description.'})
         out.append({'id': 'picture:' + key[:16], 'kind': PICTURE, 'ten': False, 'notes': notes, 'rows': rows, 'rest': rest})
     return out
@@ -422,12 +426,16 @@ def kept(folder, path, items, digest, ai, trial, contexts=None, lines=None, adda
     return got
 
 
-def apart(job, folder, hold):
+def apart(job: str, folder: str, hold: Callable[[subprocess.Popen], None] | None = None) -> dict:
     """kept() in a process of its own: PDFium and the pages' text need no place in the review server's. job: the file of its arguments. hold(process): for a
     server that stops meanwhile."""
     nice = ['nice', '-n', '10'] if shutil.which('nice') else []
-    p = subprocess.Popen(nice + [sys.executable, '-m', 'lib.c2groups', job], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); hold(p)
-    if p.wait(): raise ValueError('it ended with an error')
+    p = subprocess.Popen(nice + [sys.executable, '-m', 'lib.c2groups', job], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if hold is not None:
+        hold(p)
+    code = p.wait()
+    if code:
+        raise ValueError('it ended with an error')
     try: return json.load(open(os.path.join(folder, FILE), encoding='utf-8'))
     except FileNotFoundError: return {}
 
@@ -468,8 +476,12 @@ def own_note(g, r):
 
 def press(got, saved, req, now=None):
     """The saved choices with one press on them, or Refused: all of it or nothing.
-    got: kept(). saved: review_decisions.json as it is now. req: {group, token, batch, rows: [{id, sig, on, seen, pictures, by_hand, selected, was}], more: [the
-    same, by obj], confirmed: [notes' keys], skips: [the headings that may skip a level], level, lang}. by_hand: ticked on its own. selected: with the others. `was`: the row's choice and note as the window knew them."""
+    got: kept(). saved: review_decisions.json as it is now. req: {action, group, token, batch, rows: [{id, sig, on, seen, pictures, by_hand, selected, was}], more: [the
+    same, by obj], confirmed: [notes' keys], skips: [the headings that may skip a level], level, lang}. by_hand: ticked on its own. selected: with the others. `was`: the row's choice and note as the window knew them.
+    action: 'approve' (or none), or 'reject'. A rejection takes only rows that a person selected, and no level, language or further lines."""
+    action = req.get('action', APPROVE)
+    if action not in (APPROVE, REJECT):
+        raise Refused(STALE, 'stale')
     g = next((g for g in got.get('groups') or [] if g['id'] == req.get('group')), None)
     if g is None or req.get('token') != g['token']: raise Refused(STALE, 'stale')
     decisions, additions = saved.get('decisions') or {}, _l(saved.get('additions')); asked = _l(req.get('rows')); want = {r['id']: r for r in g['rows']}; ids = [r.get('id') for r in asked]
@@ -491,13 +503,18 @@ def press(got, saved, req, now=None):
     if not on: raise Refused(NONE)
     for a in on:
         if own_note(g, want[a['id']]) and a.get('by_hand') is not True or notes and a.get('by_hand') is not True and a.get('selected') is not True: raise Refused(BY_HAND)      # 2
+    if action == REJECT:
+        _may_reject(g, on, req)
     confirmed = {str(k) for k in req.get('confirmed') or []}
     if not g['ten'] and {n['key'] for n in notes} - confirmed: raise Refused(CONFIRM)
     if any(x.get('seen') is not True or not counted(x, x_) for x_, x in _pairs(g.get('rest'), req.get('rest'))): raise Refused(NOT_SEEN)
     pid = secrets.token_hex(6); value = None; extra = []; skipped = []
-    if g['kind'] == HEADINGS:
+    if action == REJECT:
+        if g['kind'] == HEADINGS:
+            skipped = _skipped_without(got, saved, on, want, req)
+    elif g['kind'] == HEADINGS:
         value = req.get('level')
-        if not (isinstance(value, str) and rankgroups.LEVEL.match(value)) or value == 'H1' or g['ten'] and value != g['level']: raise Refused('Choose a level from 2 to 6. Nothing was approved.')
+        if not (isinstance(value, str) and rankgroups.LEVEL.match(value)) or value == 'H1' or g['ten'] and value != g['level']: raise Refused('Nothing changed. Choose a level from 2 to 6.')
         line = {x['obj']: x for x in g['more']}; have = {a.get('target') for a in additions if a.get('kind') == 'retype'}; chosen = _l(req.get('more'))
         if len({x.get('obj') for x in chosen}) != len(chosen): raise Refused(STALE, 'stale')
         for x in chosen:
@@ -510,22 +527,52 @@ def press(got, saved, req, now=None):
         before = levels(got['outline'], decisions, additions); after = {**before, **{want[a['id']]['obj']: value for a in on}, **{a['target']: value for a in extra}}
         skipped = [x for x in got['outline'] if x['obj'] in rankgroups.skips(got['outline'], after) - rankgroups.skips(got['outline'], before)]
         if {x['obj'] for x in skipped} - set(map(str, req.get('skips') or [])):      # confirmed for these places only
-            raise Refused(f'With level {value[1]}, a heading level is skipped in {len(skipped)} {"place" if len(skipped) == 1 else "places"}. Nothing was approved. Check the headings named below, then confirm this or choose another level.', 'skips',
-                          places=[{'obj': x['obj'], 'page': x['page'], 'text': x['text'], 'level': after[x['obj']]} for x in skipped])
+            raise Refused(f'Nothing changed, because level {value[1]} would skip a heading level in {_places(skipped)}. Check the headings listed below, then confirm the skip or choose another level.', 'skips',
+                          places=_skip_rows(skipped, after))
     elif g['kind'] == SPELLING and req.get('lang'):
         value = str(req['lang']).strip()
-        if not (langtag.valid_part(value) or langtag.custom(value)): raise Refused('Choose a language from the list. Nothing was approved.')
+        if not (langtag.valid_part(value) or langtag.custom(value)): raise Refused('Nothing changed. Choose a language from the list.')
         value = langtag.custom(value) or value
     new, rows = dict(decisions), []
     for a in on:
-        r = want[a['id']]; own = 'approved' if value is None or value == r.get('now') else 'changed'; mark = {'status': own, **({'value': value} if own == 'changed' else {}), 'bulk': MARK, 'press': pid}
+        r = want[a['id']]; own = 'rejected' if action == REJECT else 'approved' if value is None or value == r.get('now') else 'changed'; mark = {'status': own, **({'value': value} if own == 'changed' else {}), 'bulk': MARK, 'press': pid}
         new[a['id']] = {**{k: v for k, v in (decisions.get(a['id']) or {}).items() if k == 'note'}, **mark}; rows.append({'id': a['id'], **{k: mark[k] for k in ('status', 'value') if k in mark}})      # 6
-    entry = {'id': pid, 'group': g['id'], 'kind': g['kind'], 'at': now or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'rows': rows,
-             **({'more': [a['target'] for a in extra]} if extra else {}), **({'level': value} if g['kind'] == HEADINGS else {}), **({'lang': value} if g['kind'] == SPELLING and value else {}), **({'look': g['look']} if g.get('look') else {}),
+    entry = {'id': pid, 'group': g['id'], 'kind': g['kind'], 'at': now or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'rows': rows, **({'action': REJECT} if action == REJECT else {}),
+             **({'more': [a['target'] for a in extra]} if extra else {}), **({'level': value} if g['kind'] == HEADINGS and value else {}), **({'lang': value} if g['kind'] == SPELLING and value else {}), **({'look': g['look']} if g.get('look') else {}),
              **({'words': g['words']} if g.get('words') else {}), 'shown': len(asked), 'left_out': [a['id'] for a in asked if a.get('on') is not True],
              'by_hand': [a['id'] for a in on if a.get('by_hand') is True], 'selected': [a['id'] for a in on if a.get('selected') is True and a.get('by_hand') is not True],
              'confirmed': sorted({n['title'] for n in notes} | ({rankgroups.SKIPS} if skipped else set()))}
     return {**saved, 'decisions': new, 'additions': additions + extra, PRESSES: [*_l(saved.get(PRESSES)), entry]}, entry
+
+
+def _may_reject(g: dict, on: list[dict], req: dict) -> None:
+    """What only a rejection asks: the kind can be rejected together, each row was selected by a person, and nothing else is chosen for them."""
+    if g['kind'] == SPELLING:
+        raise Refused(NO_REJECT)
+    if any(req.get(k) for k in ('level', 'lang', 'more')):
+        raise Refused(STALE, 'stale')
+    if any(a.get('by_hand') is not True and a.get('selected') is not True for a in on):
+        raise Refused(PICK)
+
+
+def _skipped_without(got: dict, saved: dict, on: list[dict], want: dict, req: dict) -> list[dict]:
+    """The headings that skip a level once the rejected lines have their old level again. Refused until the person confirms these very places."""
+    before = levels(got['outline'], saved.get('decisions'), _l(saved.get('additions')))
+    after = {**before, **{want[a['id']]['obj']: want[a['id']]['was'] for a in on}}
+    new = rankgroups.skips(got['outline'], after) - rankgroups.skips(got['outline'], before)
+    skipped = [x for x in got['outline'] if x['obj'] in new]
+    if new - set(map(str, req.get('skips') or [])):
+        raise Refused(f'Nothing changed, because rejecting these lines would skip a heading level in {_places(skipped)}. '
+                      'Check the headings listed below, then confirm the skip or leave some lines out.', 'skips', places=_skip_rows(skipped, after))
+    return skipped
+
+
+def _places(xs: list) -> str:
+    return f'{len(xs)} {"place" if len(xs) == 1 else "places"}'
+
+
+def _skip_rows(skipped: list[dict], after: dict) -> list[dict]:
+    return [{'obj': x['obj'], 'page': x['page'], 'text': x['text'], 'level': after[x['obj']]} for x in skipped]
 
 
 def _pairs(xs, said):
@@ -539,7 +586,7 @@ def _holds(d, e, r): return isinstance(d, dict) and d.get('press') == e['id'] an
 def undo(saved, pid):
     """The saved choices without one press, the rows taken back, and the number a person decided by hand since, which stay (7)."""
     e = next((e for e in _l(saved.get(PRESSES)) if e.get('id') == pid), None)
-    if e is None: raise Refused('This approval was already undone. The list shows the choices as they are now.', 'stale')
+    if e is None: raise Refused('This was already undone. The list shows the choices as they are now.', 'stale')
     new, gone, stay = dict(saved.get('decisions') or {}), [], 0
     for r in e['rows']:
         d = new.get(r['id'])
@@ -589,9 +636,28 @@ def records(presses, decisions, additions=()):
 
 
 def of(review):
-    """review.json's list of the approvals made in a suggested group, one entry for each press."""
+    """review.json's list of the presses made in a suggested group, approvals and rejections, one entry for each press."""
     return _l((review or {}).get(KEY))
-def count(review): return sum(len(e.get('rows') or []) + len(e.get('more') or []) for e in of(review))
+
+
+def rejects(entry: dict) -> bool:
+    """Whether a press rejected its rows. An entry without an `action` is an approval."""
+    return entry.get('action') == REJECT
+
+
+def approved_of(review: dict | None) -> list[dict]:
+    return [e for e in of(review) if not rejects(e)]
+
+
+def rejected_of(review: dict | None) -> list[dict]:
+    return [e for e in of(review) if rejects(e)]
+
+
+def count(entries: dict | list | None) -> int:
+    """The decisions made by these presses: a list of them, or a whole review."""
+    if not isinstance(entries, list):
+        entries = of(entries)
+    return sum(len(e.get('rows') or []) + len(e.get('more') or []) for e in entries)
 
 
 if __name__ == '__main__':                              # apart()

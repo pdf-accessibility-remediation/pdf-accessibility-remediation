@@ -727,7 +727,7 @@ def review_card(R, rec, labels=None):
         if now:
             x = now[0]; c = x.get('counts') or {}
             said = lambda k: counts_text({k: c.get(k), f'{k}_in_group': c.get(f'{k}_in_group')})
-            parts = ([said('approved') or '0 approved'] + [t for t in [said('changed')] if t] + [f'{c.get("rejected") or 0} rejected', f'{c.get("accepted_unreviewed") or 0} accepted without review']
+            parts = ([said('approved') or '0 approved'] + [t for t in [said('changed')] if t] + [said('rejected') or '0 rejected', f'{c.get("accepted_unreviewed") or 0} accepted without review']
                      + [t for t in [said(autoclear.COUNT)] if t]) if c else ['counts not recorded']
             sl = ' class="sumline"' if x.get('notes') else ''
             B.append(f'<p{sl}><strong>{session_name(x)}</strong> · {E(x.get("reviewer") or "reviewer not recorded")} · '
@@ -769,8 +769,8 @@ def cited_page(p, printed, saved=None):
     lab = printed.get(p, saved); return f'PDF {p}' + (f' (printed {lab})' if lab and str(lab) != str(p) else '')
 
 def auto_html(rv, ds, printed):
-    """Wave C2, apart from what a person decided one by one: "Applied Automatically", each with its evidence, and "Approved in a Group", the presses in
-    "Suggested Groups" (their rows are among the approved ones below). rv: review.json; ds: the record's decision list; printed: labels_of()."""
+    """Wave C2, apart from what a person decided one by one: "Applied Automatically", each with its evidence, and "Approved in a Group" and "Rejected in a
+    Group", the presses in "Suggested Groups" (their rows are among the approved and the rejected ones below). rv: review.json; ds: the record's decision list; printed: labels_of()."""
     B, by = [], {d.get('id'): d for d in ds or []}; no = {}
     for x in autoclear.unproven(rv): no.setdefault(x['id'], []).append(x['why'])
     def pages(ps):
@@ -783,12 +783,17 @@ def auto_html(rv, ds, printed):
         table('Applied Automatically', autoclear.count(rv), 'The PDF itself proves each of these, so no person was asked. They are not approvals.', ('Decision', 'Page', 'Before', 'Now', 'Evidence', 'Review'),
               [(E(r.get('label') or autoclear.NAMES.get(r.get('rule')) or 'Decision'), E(pages(r.get('pages') or [r.get('page')]) or 'Whole PDF'), E(r.get('was') or ''), E(r.get('now') or ''), '<br>'.join(E(x) for x in r.get('evidence') or []),
                 'No individual review' + (f'. <strong>Not confirmed in the finished PDF: {E("; ".join(no[r["id"]]))}</strong>' if r['id'] in no else '')) for r in autoclear.of(rv)])
-    if c2groups.of(rv):
+    approved, rejected = c2groups.approved_of(rv), c2groups.rejected_of(rv)
+    if approved or rejected:
         def row(e):
             got = [by.get(i) or {} for i in [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]]
             return E(e.get('name') or 'Suggested Group'), f'{len(got):,}', '<br>'.join(E(d['label']) for d in got if d.get('label')), E(pages(d.get('page') for d in got))
-        table('Approved in a Group', f'{c2groups.count(rv):,}', E(f'{rv.get("reviewer") or "The reviewer"} approved these together in "Suggested Groups", after they were shown side by side. They are also counted and listed under "Approved".'),
-              ('Group', 'Decisions', 'What Was Approved', 'Page'), [row(e) for e in c2groups.of(rv)])
+        who = rv.get('reviewer') or 'The reviewer'
+        for word, presses in (('Approved', approved), ('Rejected', rejected)):
+            if presses:
+                table(f'{word} in a Group', f'{c2groups.count(presses):,}', E(f'{who} {word.lower()} these together in "Suggested Groups", after they were shown side by side. '
+                                                                              f'They are also counted and listed under "{word}".'),
+                      ('Group', 'Decisions', f'What Was {word}', 'Page'), [row(e) for e in presses])
     return B
 
 def edit_links_html(R, rec, today=None):

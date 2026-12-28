@@ -135,6 +135,8 @@ Intake keeps no OCR text on a scanned page whose text looks like noise: fewer th
   - **How it is read:** as paragraphs, or as a heading of a level. A heading takes all the text of the page, so the levels are offered only for a page with at most 15 words, such as a title page.
 - **"To add by hand":** the text cannot be put back (OCR read nothing usable, or the text could not be saved when the PDF was prepared; the page says which). The page is listed for a repair outside the app, and stays open.
 
+**The cover and its picture.** When PDF 1 holds one picture and the AI wrote an alt text for it, both questions stand on one card, with the alt text in a field. The first button is then "Keep as a picture and approve the description". The page's choice is recorded first, and the alt text is approved only after that. When one of the two can't be saved, the card says which, keeps the typed words, and the same button tries again. "Clear choice" takes both back. The card doesn't ask for the alt text when it was decided on its own card before, when the picture is a decoration, or when the page has more than one picture.
+
 **What does not answer.** A verdict with an empty "Pages" field and "Approve every page" cover the pages with OCR text only. An approval of certain pages that names a page without text is not recorded, and the message gives the pages to enter instead. With "Approve every page", the field only says which pages were checked. Each page without text requires a decision of its own.
 
 **Text that is put back requires approval** like any other OCR text. The page joins "Pages" in the same section at once, where its text can be compared and corrected first.

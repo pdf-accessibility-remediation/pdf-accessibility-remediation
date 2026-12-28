@@ -52,10 +52,11 @@ See [Accessibility evaluation and release](release.md) for the evaluation and th
   - each change (AI → reviewer), each open gap with its reason, and which session the result comes from
   - **Applied Automatically (N)**: each one with its page, before and after, its evidence, and "No individual review"
   - **Approved in a Group (N)**: each button press, with the decisions it approved. They are among the approvals counted above it
+  - **Rejected in a Group (N)**: the same for rejections, which are among the rejections counted above it
 - **`review.html`** has a "Review of the AI's Decisions" section. A run never reviewed shows its decision count by kind, all applied without review. A reviewed run shows:
   - one line for the current session: who, when, and how many decisions were approved, changed, rejected and accepted without review. Decisions that the PDF itself proves are counted apart, as applied automatically ([which ones](review-page.md#decisions-applied-automatically)): no person approved them, and they were not left undecided either
-  - tables of their own for what was applied automatically, with the evidence, and for what was approved in a group
-  - Decisions approved in a suggested group ([how that works](review-page.md#suggested-groups)) are among the approved and changed ones, because a person saw every row and pressed the button. The record counts them once more on their own, with the button press they came from
+  - tables of their own for what was applied automatically, with the evidence, and for what was approved or rejected in a group
+  - Decisions approved or rejected in a suggested group ([how that works](review-page.md#suggested-groups)) are among the approved, changed and rejected ones, because a person saw every row and pressed the button. The record counts them once more on their own, with the button press they came from
   - its row of the session table, with the other sessions folded under **Previous Sessions (N)**
   - each decision's status (approved, changed, rejected, seen, accepted without review; "(inferred)" for a summary-only session's rebuilt choices), with the session that set it
 

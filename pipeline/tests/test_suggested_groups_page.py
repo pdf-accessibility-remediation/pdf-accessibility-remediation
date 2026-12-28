@@ -11,7 +11,7 @@ def block():
 STUBS = """
 const P = typeof print === 'function' ? print : console.log, esc = String, fmtN = String, OCR_ONLY = false, finished = false, PAGE_LABELS = {}, BANDS = { top: 'Top' }, addById = {}, byId = {};
 const pageLink = n => 'PDF ' + n, tc = String, tagWord = t => t === 'P' ? 'P (paragraph)' : t, itemName = String, navOf = (a, b) => a + '/' + b, stateName = id => state.decisions[id].status, stateNow = id => (state.decisions[id] || {}).status, clearBtn = (a, w) => '<button ' + a + '>Clear choice</button>', langOpts = () => '<option>', langNameOf = c => 'Name of ' + c;
-const added = t => state.additions.find(a => 'add:retype:' + a.target === t.id), sgSeenAll = g => sgAsked(g).forEach(r => sgSeen.add(sgKey(g, r)));
+const pagePic = (n, h) => '<img page ' + n + '>', plural = (n, one, many) => n + ' ' + (n === 1 ? one : many), added = t => state.additions.find(a => 'add:retype:' + a.target === t.id), sgSeenAll = g => sgAsked(g).forEach(r => sgSeen.add(sgKey(g, r)));
 let state = { decisions: {}, additions: [], left_as_is: {} };
 """
 def run(tmp_path, body): return run_js(STUBS + block() + body, tmp_path)
@@ -22,13 +22,13 @@ const g = SG.groups[0], text = h => h.replace(/<select.*?<\\/select>/g, '').repl
 def test_a_list_of_ten_starts_without_the_noted_rows_and_waits_until_all_were_seen(tmp_path):
     r = run(tmp_path, WORDS + """const out = [sgShown(g).filter(r => sgTicked(g, r)).length, off(sgActs(g)), text(sgActs(g))]; sgSeenAll(g); out.push(off(sgActs(g)), text(sgActs(g)));
       sgOn.add('w0'); sgOn.add('w1'); out.push(text(sgActs(g))); for (let i = 1; i < 10; i++) state.decisions['w' + i] = { status: 'approved' }; out.push(text(sgActs(g)), sgState(g)); P(JSON.stringify(out));""")
-    assert r[0] == 8 and r[1] is True and '10 rows have not been on the screen in full yet.' in r[2]
-    assert r[3] is False and r[4] == '|Approve these 8 readings|Show the next ten|'
+    assert r[0] == 8 and r[1] is True and '10 rows have not been shown in full yet.|Show the next rows|' in r[2]
+    assert r[3] is False and r[4] == '|Approve these 8 readings|Select rows to reject|Show the next ten|'
     assert 'Approve these 10 readings' in r[5] and '|Approve this reading|' in r[6] and r[7] == '9 of 23 decided.'
 
 def test_the_last_list_is_named_by_its_number(tmp_path):
     r = run(tmp_path, WORDS + "sgAt.words = 1; const a = text(sgActs(g)); sgAt.words = 2; P(JSON.stringify([a, text(sgActs(g)), sgShown(g).length, sgTitle(g)]));")
-    assert 'Show the previous ten' in r[0] and 'Show the next 3' in r[0] and 'Show the next' not in r[1] and r[2] == 3 and r[3] == 'Misread OCR Words (23)'
+    assert 'Show the previous ten' in r[0] and 'Show the next 3' in r[0] and 'Show the next' not in r[1].replace('Show the next rows', '') and r[2] == 3 and r[3] == 'Misread OCR Words (23)'
 
 HEADS = """
 const row = (o, now) => ({ id: 'retype:' + o, obj: o, page: +o[0], text: 'Line ' + o, was: 'H2', now, note: null, shot: 'h' + o + '.png' });
@@ -55,10 +55,12 @@ def test_the_note_follows_the_level_chosen(tmp_path):
 
 def test_a_heading_group_lists_the_cards_printed_alike_that_stay_out(tmp_path):
     r = run(tmp_path, HEADS.replace('NOTES', '[]') + """const none = sgAlone(g), one = { id: 'retype:9 0', obj: '9 0', page: 9, text: 'Line 9', was: 'H1', now: 'H3', why: 'it changes to or from level 1' };
-      g.left = [one]; state.decisions['retype:9 0'] = { status: 'Rejected' }; const a = sgAlone(g); g.left = [one, { ...one, page: 8, was: 'P' }]; P(JSON.stringify([none, a, text(a), text(sgAlone(g)), sgList(g).includes('Not in This Group')]));""")
+      g.left = [one]; state.decisions['retype:9 0'] = { status: 'rejected' }; const a = sgAlone(g); g.left = [one, { ...one, id: 'retype:8 0', page: 8, was: 'P' }]; P(JSON.stringify([none, a, text(a), text(sgAlone(g)), sgList(g).includes('Not in This Group')]));""")
     assert r[0] == '' and 'href="#card-' not in r[1] and r[4] is False      # drawn beside the list, which goes when the group is decided
-    assert r[2] == '|Not in This Group (1)|The AI also changes 1 more line printed like these. It keeps a card of its own below, and the level chosen here does not reach it.|PDF 9: |Line 9| · H1 → H3 · Rejected|Why it stays out: it changes to or from level 1.|'
-    assert 'The AI also changes 2 more lines printed like these. Each one keeps a card of its own below, and the level chosen here does not reach them.' in r[3] and 'P (paragraph) → H3' in r[3]
+    assert r[2] == ('|Not in This Group (1)|The AI also changes 1 more line printed like these. It needs a closer look, so it is decided on its own, and the level chosen above does not apply to it.'
+                    '|Line 9| |PDF 9 · |H1 → H3|Reason: it changes to or from level 1.|rejected|Clear choice|')
+    assert 'They need a closer look, so each one is decided on its own, and the level chosen above does not apply to them.' in r[3] and 'P (paragraph) → H3' in r[3]
+    assert r[3].count('|Approve|Reject|') == 1 and 'checkbox' not in r[1] and r[1].count('<img page 9>') == 1      # decided where it stands, beside its page, and never ticked
     assert "sgList(g) : '') + sgAlone(g)" in PAGE
 
 def test_an_open_group_follows_the_cards_below(tmp_path):
@@ -74,6 +76,44 @@ def test_undo_is_offered_for_the_rows_the_press_still_decides(tmp_path):
     assert 'Undo the approval of these 3 readings' in r[0] and 'Undo the approval of these 2 readings' in r[1] and 'Undo' not in r[2]
 
 def test_a_choice_by_hand_leaves_the_group_and_the_cards_stay():
-    assert "if (act !== 'note') { sgOwn(d);" in cut('function onEdit(e) {') and 'sgOwn(d)' in cut('function clearChoice(art) {') and 'delete d.press' in cut('function langSet(')
-    assert 'delete v.press' in cut('function twDecide(') and 'All cards stay below and can be decided one by one.' in PAGE
-    assert PAGE.index('id="suggested"') < PAGE.index('id="addPanel"') and "clearBtn('data-sg=\"clear\"'" in PAGE and '>Undo the approval of ' in PAGE
+    assert "if (act !== 'note') { sgOwn(d);" in cut('function onEdit(e) {') and 'wipeChoice(d)' in cut('function clearChoice(art) {') and 'sgOwn(d)' in cut('function wipeChoice(d) {') and 'delete d.press' in cut('function langSet(')
+    assert 'delete v.press' in cut('function twDecide(') and 'every decision keeps its own card below.' in PAGE
+    assert PAGE.index('id="suggested"') < PAGE.index('id="addPanel"') and "clearBtn('data-sg=\"clear\"'" in PAGE and "(by.action === 'reject' ? 'rejection' : 'approval')" in PAGE
+
+
+REJECT = """const ticks = () => sgAsked(g).filter(r => sgTicked(g, r)).length, note = [{ key: 'shared', title: 'Different Printed Look', say: '' }];
+"""
+
+def test_rejecting_starts_with_nothing_selected_and_leaves_nothing_behind(tmp_path):
+    r = run(tmp_path, HEADS.replace('NOTES', "[{ key: 'shared', title: 'Different Printed Look', say: '' }]") + REJECT + """sgSeenAll(g); sgAsked(g).forEach(r => sgOn.add(r.id)); sgOk[sgMine(g)] = true; const out = [ticks(), text(sgActs(g))];
+      sgRej.look = new Set(); out.push(ticks(), text(sgActs(g)), sgOk[sgMine(g)] === undefined, / disabled/.test(sgActs(g)));
+      sgRej.look = new Set(['retype:3 0', 'retype:4 0']); sgHand.add('-retype:3 0'); sgOk[sgMine(g)] = true; out.push(ticks(), text(sgActs(g)), / disabled/.test(sgActs(g)), sgLevels(g)['3 0'].n);
+      delete sgRej.look; out.push(ticks(), sgOk[sgMine(g)], sgHand.has('retype:3 0')); P(JSON.stringify(out));""")
+    assert r[0] == 3 and 'Approve these 3 heading changes|Select rows to reject|' in r[1]
+    assert r[2] == 0 and 'Select all 3|Reject the selected heading changes|Back to approving|' in r[3] and 'New level' not in r[3] and r[4] is True and r[5] is True
+    assert r[6] == 2 and 'Reject these 2 heading changes' in r[7] and r[8] is False and r[9] == 2      # back at its old level
+    assert r[10:] == [3, True, False]
+
+def test_a_rejected_picture_says_that_it_needs_a_description(tmp_path):
+    r = run(tmp_path, """SG.groups = [{ id: 'pic', kind: 'picture', ten: false, notes: [], rows: ['1', '2'].map(o => ({ id: 'd' + o, obj: o, page: +o, shot: o + '.png' })) }]; const g = SG.groups[0], text = h => h.replace(/<[^>]*>/g, '|');
+      sgSeenAll(g); sgRej.pic = new Set(['d1', 'd2']); const a = text(sgActs(g)); SG.presses = [{ id: 'p', group: 'pic', action: 'reject', rows: [{ id: 'd1' }] }]; state.decisions.d1 = { status: 'rejected', press: 'p' }; P(JSON.stringify([a, text(sgActs(g))]));""")
+    assert 'Reject these 2 decorations' in r[0] and 'Each rejected picture then needs a description: 2 cards under "Figures and Alt Text".' in r[0] and 'Undo the rejection of this decoration' in r[1]
+
+def test_spellings_are_not_rejected_together(tmp_path):
+    r = run(tmp_path, """SG.groups = [{ id: 's', kind: 'spellings', ten: true, notes: [], rows: [{ id: 'l1', form: 'tah-roh', places: 1, pages: [1], sentence: 'tah-roh' }] }]; P(JSON.stringify([sgActs(SG.groups[0])]));""")
+    assert 'to-reject' not in r[0] and 'without a language' in r[0]
+
+def test_the_title_names_what_is_still_to_be_decided(tmp_path):
+    r = run(tmp_path, """const g = (id, kind, n) => ({ id, kind, ten: false, notes: [], rows: Array.from({ length: n }, (_, i) => ({ id: id + i })) }), out = [];
+      SG.groups = [g('a', 'headings', 107), g('b', 'ocr_words', 52), g('c', 'picture', 20)]; out.push(sgWhole()); state.decisions = Object.fromEntries(SG.groups[1].rows.map(r => [r.id, { status: 'approved' }])); out.push(sgWhole(), sgIntro());
+      SG.groups.push(g('d', 'headings', 1), g('e', 'spellings', 1)); out.push(sgWhole(), sgIntro()); SG.groups = [SG.groups[1]]; out.push(sgWhole(), sgIntro()); P(JSON.stringify(out));""")
+    assert r[0] == 'Suggested Groups: 107 Heading Changes, 52 Misread OCR Words, 20 Places of One Picture' and r[1] == 'Suggested Groups: 107 Heading Changes, 20 Places of One Picture'
+    assert r[2] == 'Each group puts similar decisions side by side so they can be checked together. Opening a group decides nothing, and every decision keeps its own card below.'
+    assert r[3] == 'Suggested Groups: 4 Groups, 129 Similar Decisions' and r[4].startswith('The groups hold heading changes, pictures and phonetic spellings. Each group')
+    assert r[5:] == ['Suggested Groups: All Decided', 'Every decision in these groups has been made.']
+
+def test_it_is_a_disclosure_that_opens_by_itself_only_before_the_person_starts():
+    assert '<details id="sgFold" hidden><summary><h2 id="sgTitle">' in PAGE and 'Review suggested groups' not in PAGE
+    part = cut('function sgOpensItself() {')
+    for w in ('!finished', 'SG.groups.length <= SG_FEW', 'sgPictures() <= SG_PICTURES', '!sgClosed()', '!sgMoved', '!typing', 'sgStart === JSON.stringify'):
+        assert w in part, w

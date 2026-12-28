@@ -17,7 +17,7 @@ def group():
 @pytest.fixture
 def served(tmp_path, monkeypatch):
     R, rec, ai, dg = run_folder(tmp_path); S.check_basis(R, rec); p = S.P(R); items = core.build_items(ai, dg); pdf = tmp_path / 'book.pdf'; pdf.write_bytes(b'%PDF-1.4'); jobs = []
-    def apart(job, folder, hold):
+    def apart(job, folder, hold=None):
         jobs.append(json.load(open(job, encoding='utf-8'))); os.makedirs(os.path.join(folder, c2groups.FOLDER), exist_ok=True)
         for n in ('h1.png', 'h2.png', 'other.png'): open(os.path.join(folder, c2groups.FOLDER, n), 'wb').write(b'PNG')
         return group()
@@ -86,6 +86,18 @@ def test_the_record_names_the_group(served):
     v = S.load(os.path.join(p['dir'], 'review.json'))
     e, = v['suggested_groups']; assert e['name'] == 'One Picture in Many Places' and [r['id'] for r in e['rows']] == [A, B] and e['by_hand_since'] == 0 and v['counts']['approved_in_group'] == 2
     assert c2groups.count(v) == 2 and 'Kim' not in json.dumps(e)
+
+
+def test_a_rejection_is_recorded_under_its_own_name(served):
+    call, base, p, got, jobs, out, t, items = served
+    asked = press(got, base, action='reject'); assert call('/suggested', asked)[1]['refused'] == c2groups.PICK
+    for r in asked['rows']: r['selected'] = True
+    a = call('/suggested', asked)[1]; assert a['count'] == 2 and {d['status'] for d in a['saved']['decisions'].values()} == {'rejected'}
+    st, u = call('/suggested-undo', {'base': a['base'], 'win': 'A', 'press': a['pressed']}); assert u['undone'] == 2 and u['saved']['decisions'] == {}
+    a = call('/suggested', {**asked, 'base': u['base']})[1]
+    st, f = call('/finish', {**kept(9, a['base'], decisions=a['saved']['decisions']), 'accept_unreviewed': True, 'gaps_ack': {'figures_without_alt': 'later'}}); t.join(5); assert st == 200 and not t.is_alive(), f
+    v = S.load(os.path.join(p['dir'], 'review.json')); e, = v['suggested_groups']
+    assert e['action'] == 'reject' and v['counts']['rejected_in_group'] == 2 and 'approved_in_group' not in v['counts'] and [x['status'] for x in e['rows']] == ['rejected'] * 2
 
 
 def test_the_next_session_keeps_the_group_of_what_it_carries(tmp_path):

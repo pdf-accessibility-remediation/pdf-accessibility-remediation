@@ -150,7 +150,7 @@ const fresh = () => { state.decisions = {}; ftSeen.clear(); ftKept.ticks = {}; f
 def js(tmp_path, groups, body):
     """What the page's own code does with these groups: the choices of a card and those of a group, without a browser."""
     cut = lambda a, b: PAGE[PAGE.index(a):PAGE.index(b, PAGE.index(a))]
-    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function clearChoice(art)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('// ---- views (#58)', '// ---- end of views'),
+    code = '\n'.join((cut('function dec(id)', '\n'), cut('const pressed = ', '\n'), cut('function wipeChoice(d)', '\nfunction readValue'), cut('function onEdit(e)', "\nonCards("), cut('// ---- views (#58)', '// ---- end of views'),
                       cut('const viewCtx = ', '\n'), cut('const cardUnsure = ', '\nfunction card(it)'), cut('const navOf = ', '\n'), cut('const navCount = ', '\n'), cut('const FT = ', END)))
     cmd = js_file_cmd(JS % (json.dumps({'groups': groups}), code) + body + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));\n', tmp_path)
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
