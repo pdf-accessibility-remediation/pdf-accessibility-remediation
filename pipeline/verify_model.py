@@ -770,7 +770,10 @@ def charge(usage: Any) -> float | None:
     """What a reply cost; None when that is not known for sure, and then the whole hold stays. Not known are: no plain amount, a charge of 0
     (none of these models is free), a reply that doesn't say whose account was billed (`is_byok` true or false), and a bill to the
     provider's own account (BYOK) without the provider's charge, or with one of 0. OpenRouter's fee alone is not the cost."""
-    if not isinstance(usage, dict) or not amount_ok(usage.get('cost')):
+    if not isinstance(usage, dict):
+        return None
+    fee = costs.reply_cost({**usage, 'is_byok': False})   # what OpenRouter itself charged, without a provider's own bill
+    if not amount_ok(fee):
         return None
     details = usage.get('cost_details')
     upstream, own_account = details.get('upstream_inference_cost') if isinstance(details, dict) else None, usage.get('is_byok')
