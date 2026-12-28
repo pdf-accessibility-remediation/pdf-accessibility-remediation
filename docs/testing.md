@@ -310,6 +310,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_formcopies.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), a shared drawing copied for each page tagged through it (#227), and the checks around the auto-tagger (#127).
+  - `test_export_cjk_sheet.py`, `test_disk_cleanup.py`: the two tools below, for [a language reader](#a-sheet-for-a-reader-of-chinese-or-japanese) and for [disk space](#disk-space-of-old-runs).
   - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_app_start.py`: the home list at the app's start (one pass at a time, a page that waits for it, a run that changes meanwhile, a pass or a process that fails, a refused start). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
@@ -505,6 +506,33 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 Leave out page pictures, the digest and other files that the original, the intake result and the commit can make again. A reviewer's approval and the release records are kept as history. They are never restored onto a new run.
 
 To restore: export the bundle from `record.json` (`--replay-to`, or `FROM=` with the record in a batch folder), and run it in a new folder with the original PDF.
+
+## Disk space of old runs
+
+`tools/disk_cleanup.py` shows how much disk old runs take, and gives some of it back without deleting anything (macOS, APFS):
+
+- `python3 tools/disk_cleanup.py scan ../runs`: the size of each folder, and how much of it is shared with no other file.
+- `python3 tools/disk_cleanup.py reply-check <folder> --kept ../runs`: before you delete a folder yourself. It lists each AI reply, decision, cost or release record in it that has no copy outside it, and what it may not open. It exits with 1 when it lists anything. It doesn't look for copies in what you exclude, so a reply kept only there is listed as well.
+- `python3 tools/disk_cleanup.py clone ../runs`: what would be saved if identical files shared their disk space. It changes nothing until you add `--apply --log <file>`. Try `--limit 400` first.
+- `python3 tools/disk_cleanup.py verify <file>`: reads every replaced file again.
+
+A replaced file keeps its bytes, modification date, permissions and attributes. Its SHA-256 is checked before, on the copy, and after.
+
+The tool never enters folders named `samples`, `holdouts`, `coordination`, `.git`, `uploads` or `release`, and never replaces a file that a program has open. Name anything else to leave alone, such as reference runs, with `--exclude <path>`, or in a file `.cleanup-exclude` in the folder or one above it (one path per line, relative to that file). Without either it stops, unless you add `--no-exclude`.
+
+## A sheet for a reader of Chinese or Japanese
+
+`tools/export_cjk_sheet.py` makes sheets from finished runs, for a person who reads Chinese, Japanese or Korean. It is free and sends nothing. The words are in Chinese characters only, and the AI named their language with high confidence (see [Language tags](languages.md)).
+
+`python3 tools/export_cjk_sheet.py --out ../runs/<folder> --runs <newest runs> --runs <older runs> --originals <folder of PDFs>`
+
+- **`cjk_reader_sheet`:** every such word whose AI explanation names no printed reading.
+- **`cjk_rest_sample`:** a random sample of the others (`--sample-rest 100 --seed 42`), by book. Its web page also asks whether the printed text supports the AI's explanation; the CSV can't.
+- **`cjk_reader_manifest.json`:** the hashes of the runs and PDFs, the ids of the words and places, and the AI's answers. Don't send this file: the reader should answer without knowing them.
+
+Each sheet is a web page that works offline and a CSV. The page shows up to three places per word with the word marked, and opens the AI's answer only after a choice. The CSV holds no AI answer. The reader's answers stay in the browser until they are saved to a file, which records the first choice apart from later ones.
+
+The sheets hold text of the books, so the tool refuses a folder that git would track. It also stops when a PDF isn't the one the run read, or when a word can't be found at its place.
 
 ## Reorder case
 
