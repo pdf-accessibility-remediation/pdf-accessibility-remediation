@@ -15,7 +15,8 @@
   "local": 0,
   "local_over_saved": 0,
   "saved_fingerprint": null,
-  "fingerprint": "3b190b11e486205c"
+  "fingerprint": "3b190b11e486205c",
+  "saved_targets_sha256": null
  },
  "decisions": {
   "latin|moss": {
@@ -39,6 +40,10 @@
   "toned": false
  },
  "local": {},
+ "input_sha256": "55300175fea05998fbce14de39d5ea638529d435106190ffcf3132aa7abdd199",
+ "bindings": null,
+ "saved_unfinished": [],
+ "targets_sha256": "c0ba2458417a0cc487dcf36d57160a58167624de019e4032f13c5c72bc6439e8",
  "needs_person": [],
  "parts": 1,
  "parts_dropped": [],

@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 26, 2026, at 5:23 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.046 ($0.023 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 28, 2026, at 6:24 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.046 ($0.023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 1.3s · reuse saved reply 1.4s · language tags: saved decisions 0.3s · apply 0.5s · verify 1.3s · total 5.0s
+Time: intake 0.3s · audit 1.4s · reuse saved reply 0.2s · language tags: saved decisions 0.2s · apply 0.5s · verify 1.4s · total 4.0s
 
 ## Overview
 
@@ -25,7 +25,7 @@ Time: intake 0.2s · audit 1.3s · reuse saved reply 1.4s · language tags: save
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 2 (1 deferred by the AI · 1 deferred by the pipeline · 0 CHECK rows)  
-**AI decisions:** 5 in the work order · 2 word forms under "Languages", applied without review by a person  
+**AI decisions:** 8 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-deferred-by-the-pipeline) |
-| The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for exampl… | PDF 1, PDF 2 | [§3](#3-deferred-by-the-ai) |
+| Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1… | PDF 1, PDF 2 | [§3](#3-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -92,7 +92,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 ### 1. Lists and Tables
 
-- Header cells marked by the AI on PDF 1: 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
+- Header cells marked by the AI on PDF 1: 1 header row(s), 1 header column(s), 3 cells changed to header cells. Check they are the real headers.
 
 Tables kept as tables (1): check header cells and reading order.
 
@@ -110,9 +110,9 @@ PDF/UA-only, not required for WCAG (not counted):
 
 ### 3. Deferred by the AI
 
-- **The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for example '나라 나라'), and the column names are printed again at the top of PDF 2.**: A person should check in the PDF that the doubled header text is not read aloud twice. They should also check that the header row repeated on the second page is not tagged as an extra row or as extra header cells. [PDF 1, PDF 2]
+- **Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1 and again at the top of PDF 2, and each heading appears to be read twice (for example 나라 나라). The repeated printing on PDF 2 should be hidden from screen readers so that each heading is read once.**: Both printings appear to be tagged inside the same header cells. Replacing the spoken text would not match everything printed in those cells. [PDF 1, PDF 2]
 
-Reviewer note from the AI: The tag tree is already sound: one H1, H2 section headings, a real numbered list and a real table. Only the table headers are set here. The many elements typed NonStruct are a standard grouping type and were left as they are. Passages in Chinese characters, kana and English are left to the language step.
+Reviewer note from the AI: The existing title, language and heading levels (one H1 and three H2) are suitable and were kept. The numbered list is a real list. The table was given one header row and one header column.
 
 ### 4. Deferred by the Pipeline
 
@@ -140,7 +140,7 @@ Runs of kana tagged Japanese by the fixed rule: 1
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| table: header cells marked (work order) | 0 |
+| table: header cells marked (work order) | 3 |
 | language: ja Span | 1 |
 | bookmarks: built from heading tags | 4 |
 | language: en Span (part of a run) | 2 |

@@ -1,30 +1,160 @@
 {
- "model": "anthropic/claude-sonnet-5.5",
+ "model": "anthropic/claude-sonnet-5.6",
  "temperature": "omitted: OpenRouter lists this model as not accepting a temperature setting",
+ "blank_pictures": {
+  "proof": "autoclear.blank_picture 2",
+  "pictures": []
+ },
  "original_call": {
-  "cost_usd": 0.046412,
-  "model": "anthropic/claude-sonnet-5.5",
-  "prompt_file": "workorder_v17.md",
-  "prompt_sha256": "64354f59ddd8a805",
-  "date": "2026-12-14T08:08:36"
+  "cost_usd": 0.046322,
+  "model": "anthropic/claude-sonnet-5.6",
+  "prompt_file": "workorder_v20.md",
+  "prompt_sha256": "b3362835e7fd0584",
+  "date": "2026-12-28T06:17:25"
  },
  "saved_steps": {
+  "selection": {
+   "mode": "normal",
+   "targets": [],
+   "scopes": {}
+  },
+  "audit": {
+   "digest": {
+    "schema": "60fbd705a49c",
+    "source": "39dac349be5b",
+    "document": "ab4d49a90cb5",
+    "tree": "7e38d9fdf1a0",
+    "reading_order_format": "9928c34a865d",
+    "reading_order": {},
+    "styles": {
+     "style Document": "b89e4374117d",
+     "style H1": "1d1109fc4283",
+     "style NonStruct": "56d478cb88ac",
+     "style P": "1e8ba63c8187",
+     "style H2": "41ecdc4fe81e",
+     "style L": "09ae455c389c",
+     "style LI": "14eb41744f28",
+     "style Lbl": "ebc18527c09f",
+     "style Table": "2fc077bdf3b3",
+     "style Caption": "7c24b8eef046",
+     "style TR": "a14697546ed5",
+     "style TH": "2c2e1b7490cd",
+     "style TD": "e3c43d4e1127"
+    },
+    "elements": {
+     "13 0": "e0d601929233",
+     "15 0": "a03b3688640d",
+     "17 0": "689e3f72356a",
+     "19 0": "f5e73f1be2aa",
+     "23 0": "531005e195c5",
+     "26 0": "a93a9fafddd0",
+     "29 0": "b07f1cd2b4e2",
+     "32 0": "df68c649e590",
+     "34 0": "5ab4f9b1caff",
+     "36 0": "61592cb67785",
+     "39 0": "b7bdfd1632d4",
+     "42 0": "1cc24418e58e",
+     "44 0": "3d8bd637bc2e",
+     "46 0": "4cb6565b8c6e",
+     "49 0": "572f06e71b3c",
+     "51 0": "38093533313e",
+     "53 0": "5e3d9741b785",
+     "56 0": "595426221c5e",
+     "58 0": "a9502fdc1089",
+     "60 0": "0664ab0dcf24",
+     "63 0": "22381d1ef8e1",
+     "65 0": "c36b2c98066b",
+     "67 0": "530ea982bdb1",
+     "69 0": "da6f7dda2ff8",
+     "71 0": "7271ce5ffb5f",
+     "14 0": "5e708aa51b56",
+     "18 0": "d3764fcca439",
+     "35 0": "c297c44eb899",
+     "70 0": "e316d9b11e5b",
+     "38 0": "921b02f4a57d"
+    },
+    "body_font_size": "80b8062fef2c",
+    "headings_format": "4f8668aba56a",
+    "headings": {
+     "12 0": "39ef29d3ac9a",
+     "16 0": "aa0614442b44",
+     "33 0": "d96284db67c6",
+     "68 0": "a9606fca0f55"
+    },
+    "heading_candidates_format": "52a928b70bff",
+    "heading_candidates": {},
+    "lists_format": "14e7e5239c9f",
+    "lists": {
+     "20 0": "93725bae3387"
+    },
+    "tables": {
+     "37 0": "8b83c54de95d"
+    },
+    "figures": {},
+    "page_figures_format": "d1d80d421fa5",
+    "page_figures": {},
+    "unowned_content_format": "14973ca4c7d5",
+    "unowned_content_totals": "44136fa355b3",
+    "unowned_content": {},
+    "text_quality": "a89cfb5822ed",
+    "ocr_words_format": "38e62611aaa7",
+    "ocr_words": {},
+    "ocr_word_sheets": {},
+    "ocr_words_not_sent": "5feceb66ffc8",
+    "pdfua_check_format": "cb4135d1d0ab",
+    "pdfua_check": {
+     "rule 7.1-8": "ae05bfb0b17d"
+    },
+    "repeated_lines": {},
+    "page_map_format": "3a7219248e7c",
+    "page_map": {
+     "page 1": "eaa56d7365f8",
+     "page 2": "98e16ab36237"
+    },
+    "front_matter": {
+     "page 1": "1821ebb01854",
+     "page 2": "523981c72ff2"
+    },
+    "cjk_runs": "bd4564fd95c1",
+    "cjk_han_only_examples": {
+     "page 2": "96c1eca7f9d3"
+    },
+    "links": "057049db6736"
+   },
+   "images": [],
+   "candidates": "32a80c52102a",
+   "fulltext": "c78c504695ca"
+  },
+  "figure_contexts": {},
+  "dropped": [],
+  "options": {
+   "LANG_GROW": "",
+   "LANG_GROUP": "",
+   "LANG_FILTER": "",
+   "LANG_READING_RULE": "",
+   "DICT_SCOPE": "",
+   "DICT_LANG": "",
+   "DICT_BRACKETS_AI": "",
+   "LANGUAGE_MAX_FORMS": ""
+  },
+  "language_mode": "off",
+  "page_mode": "off",
   "source": "5b59f81dad98079458799c67097a273872a998d6d170e85d629bdf32337a837f",
   "input": "5b59f81dad98079458799c67097a273872a998d6d170e85d629bdf32337a837f",
   "schema": "saved-steps/1",
-  "legacy": true,
+  "evidence": "233019375d93a34d81c59341cf971c2cb88d1378fe06303722b61b9574a5d9f6",
   "baseline": true,
   "outcomes": {
    "schema": "ai-outcome/1",
    "language": {
     "why": "saved",
-    "at": "2026-12-14T08:08:51"
+    "at": "2026-12-28T06:17:34"
    }
   },
   "files": {
-   "language": "bcff4db666207ffd6faf14cec6973a0d0b1f2801c11820d072a6116b9d081387"
+   "language": "672ebfa52cb9b6d5f992eb21c00bc82cac97b4c553c46b79bff8de41ca58c4a9"
   },
-  "reply": "35c903f0aa577438c61e786f8eff5be2dc98c49eba59c8d0f9b1b4d77cf6ce6c"
+  "reply": "7af11586ff7d9c37aa8e36a39524e1b0efdb86c53673541e206e0c05e9d0addc"
  },
- "checksum": "9bb7927098bf8b63e6c55656e1e0bc4235513cd448cfdf5c4856b3850e265968"
+ "checksum": "76388c9a6464bef5bf61d7009b7ca7847fd0b059a2080333acbd9ece7d56c6cf"
 }

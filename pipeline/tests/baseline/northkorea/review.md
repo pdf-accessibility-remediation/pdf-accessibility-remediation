@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 26, 2026, at 5:21 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.109 ($0.0005 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 28, 2026, at 6:22 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 30.1s · reuse saved reply 1.4s · apply 15.2s · verify 25.7s · total 73.2s
+Time: intake 1.0s · audit 21.0s · reuse saved reply 0.2s · apply 15.1s · verify 24.8s · total 62.1s
 
 ## Overview
 
@@ -20,12 +20,12 @@ Time: intake 0.8s · audit 30.1s · reuse saved reply 1.4s · apply 15.2s · ver
 - Work Order Approval: Not Approved (applied without a review)
 - ✓ OCR Text Approval: Not Applicable
 - ✓ Safety Checks: Passed
-- Language Tags: Not Done (the language step was not run)
+- Language Tags: Not Done (the language step was turned off)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (2 deferred by the AI · 1 deferred by the pipeline · 5 CHECK rows)  
-**AI decisions:** 71 in the work order, applied without review by a person  
+**Needs a person:** 9 (2 deferred by the AI · 2 deferred by the pipeline · 5 CHECK rows)  
+**AI decisions:** 72 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 14 · empty tags removed 13 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | Elements outside the document's main container: 772 elements sitting at the top level | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts not embedded or missing character maps: 1 not embedded | PDF 119 (printed 106), PDF 131 (printed 118), PDF 139 (printed 126) | [§5](#5-fonts) |
 | Sections read away from their printed place already in the original (1) | PDF 5 (printed iv) | [§12](#12-wcag-checks-verapdf-does-not-make) |
-| … and 3 more | | §13, §14 |
+| … and 4 more | | §13, §14 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -99,9 +99,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea
 
-Author: Sonia Ryang\x00 | Book cover: a bronze statue of a standing figure with one arm raised, set against a map of the Korean peninsula in blue with the North Korean flag across it, over faint Korean text. Title: Language and Truth in North Korea. Author: Sonia Ryang. |
-| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawaiʻi Press logo |
-| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons logo: BY NC ND (Attribution-NonCommercial-NoDerivatives) |
+Author: Sonia Ryang\x00 | Book cover: Language and Truth in North Korea, by Sonia Ryang. An illustration of Kim Il Sung in a long coat, one arm raised in greeting, stands before a map of North Korea filled with the North Korean flag. The background is faintly printed with Korean text. |
+| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawai‘i Press logo |
+| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons license badge: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives) |
 
 ### 2. Elements Retyped by the AI (58)
 
@@ -170,9 +170,9 @@ Check each one is (or is not) a heading as decided.
 
 ### 3. Lists and Tables
 
-- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography fragments numbered by note marks, not a real list)
-- Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
-- Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
+- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography text in which a wrapped volume number was taken for a list number)
+- Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 1 header column(s), 15 cells changed to header cells. Check they are the real headers.
+- Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 1 header column(s), 15 cells changed to header cells. Check they are the real headers.
 
 Tables kept as tables (2): check header cells and reading order.
 
@@ -255,15 +255,21 @@ Each item is something to look at, not a proven failure.
 
 ### 13. Deferred by the AI
 
-- **Opening letters of paragraphs appear split from the rest of the word (for example "W riting", "S onia").**: Split drop caps can make a screen reader pronounce the first word incorrectly; a person should check them. [PDF 8 (printed vii), PDF 238 (printed 225)]
-- **These pages have no tagged text.**: They are probably blank pages, but a person should confirm nothing printed is missing from the tags. The pipeline's check: the only text on PDF 3, PDF 7, PDF 13, PDF 207, PDF 227, PDF 237 and PDF 239 is hidden from screen readers. [PDF 3 (printed ii), PDF 7 (printed vi), PDF 13 (printed xii), PDF 207 (printed 194), PDF 227 (printed 214), PDF 237 (printed 224), PDF 239 (printed 226)]
+- **The first word of some opening paragraphs is split after its first letter ("W riting" in the Acknowledgments, "S onia" in About the Author). Check these and the other chapter openings, and correct how they are read aloud.**: A screen reader may read the initial letter and the rest of the word separately. [PDF 8 (printed vii), PDF 238 (printed 225)]
+- **The existing bookmarks place the chapters and back matter under Contents and leave out the section headings. Rebuild or re-nest the bookmarks to match the headings.**: Existing bookmarks are kept as they are, so navigation by bookmark would not match the book's structure. [PDF 6 (printed v)]
 
-Reviewer note from the AI: Book title (title page, PDF 4) is the only H1; the half-title repeats on PDF 2 and 12 were demoted to paragraphs. Chapters, front and back matter are H2, sections H3, subsections H4. The two table titles on PDF 75 were changed from headings to captions. The numbered lists on PDF 86-88 are kept as real lists; the bibliography fragment list on PDF 216 was flattened.
+Reviewer note from the AI: The title page on PDF 4 (printed iii) is the single H1. Both half-titles are now plain text. Chapters and front and back matter are H2, sections H3 and subsections H4. The two table titles on PDF 75 (printed 62) are now captions. Please check the reading order around the copyright page (PDF 5) and the index (PDF 228–236), because most content sat outside the main document container and the index appeared to be read early. In the flattened bibliography block on PDF 216 (printed 203), check that the entries still read sensibly.
 
 ### 14. Deferred by the Pipeline
 
 - elements still outside the Document
 - Structure to check: index pages not tagged as an index (PDF 228–236 (printed 215–223)); bibliography pages with no entry tags (PDF 208–226 (printed 195–213)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
+
+### 15. Decisions Not Applied (1)
+
+Rejected by validation or by the pipeline; nothing was half-applied.
+
+- **move_section (pages: [228, 236], before_page: 238, why: The index container is met before the page 5 text in the current reading order; it belongs before About the Author.)**: the audit finds no section read out of place in these pages or where it lands
 
 ## What Was Changed
 
@@ -275,10 +281,10 @@ Reviewer note from the AI: Book title (title page, PDF 4) is the only H1; the ha
 | retype → P | 2 |
 | retype → H2 | 11 |
 | retype → H3 | 27 |
-| retype → Caption | 2 |
 | retype → H4 | 16 |
+| retype → Caption | 2 |
 | flatten: false list → paragraphs | 1 |
-| table: header cells marked (work order) | 0 |
+| table: header cells marked (work order) | 30 |
 | figure: alt text | 3 |
 | figure: moved into Document, first | 1 |
 | links: /Contents set | 1963 |

@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 26, 2026, at 5:22 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.040 ($0.020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 28, 2026, at 6:23 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.076 ($0.038 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 2.9s · reuse saved reply 1.4s · apply 1.3s · verify 2.7s · total 8.9s
+Time: intake 0.3s · audit 3.0s · reuse saved reply 0.2s · apply 1.1s · verify 2.8s · total 7.4s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.6s · audit 2.9s · reuse saved reply 1.4s · apply 1.3s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 6 (2 deferred by the AI · 2 deferred by the pipeline · 3 CHECK rows) · 1 finding has more than one source and is counted under each · 2 more say the same as one counted here  
-**AI decisions:** 4 in the work order, applied without review by a person  
+**Needs a person:** 8 (4 deferred by the AI · 2 deferred by the pipeline · 3 CHECK rows) · 1 finding has more than one source and is counted under each · 2 more say the same as one counted here  
+**AI decisions:** 5 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** title shown in the window 2 · marked as tagged 1 · bookmarks built 1  
 **veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet (2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan) | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
 | Document title to confirm: "ko-hanja-scan" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) | see Automated Checks | [Automated Checks](#automated-checks) |
 | Characters of AI readings not placed (2 pages) | PDF 1, PDF 2 | [§7](#7-deferred-by-the-pipeline) |
-| The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
-| … and 1 more | | §6 |
+| The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appea… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
+| … and 3 more | | §6 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -146,10 +146,12 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 ### 6. Deferred by the AI
 
-- **The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese characters (hanja) appear as stray symbols such as ※, @ and \#. Several short fragments at the top of page 2 are also broken.**: A screen reader will speak nonsense. The text layer needs to be re-OCRed with Korean and hanja support, or corrected by someone who reads Korean, with the page images as reference. [PDF 1, PDF 2]
-- **The document title is still the file name 'ko-hanja-scan'. The printed title on page 1 is unreadable in the OCR text, so the correct title could not be set.**: Staff should read the title from the page image and enter it as the document title. The first-level heading on page 1 also holds garbled text and needs the same correction. [PDF 1]
+- **The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appear where other characters, possibly Chinese characters (Hanja), are likely printed. Word spacing is often lost and some years or numbers look scrambled. Compare both pages with the scan, then run text recognition again for Korean with Chinese characters or correct the text by hand.**: A screen reader would read wrong or meaningless text, and the correct characters cannot be confirmed from the recognized text alone. [PDF 1, PDF 2]
+- **Near the top of PDF 2, several very short fragments (single syllables, a bracket and a digit) are read as separate paragraphs. Check against the scan whether they are real text, reading aids printed beside characters, or recognition noise.**: They interrupt the text when read aloud, but they may stand for printed content, so they have not been hidden. [PDF 2]
+- **Check the reading order and paragraph breaks against the scan. Individual printed lines are tagged as separate paragraphs, and on PDF 1 the order of some short lines is uncertain.**: Sentences are broken across several paragraphs and may be read out of sequence. [PDF 1, PDF 2]
+- **Enter the document title as printed. The current title is only a file name, and the title line on PDF 1 is too garbled to copy. Check the text of that heading at the same time.**: The correct title cannot be determined from the recognized text. [PDF 1]
 
-Reviewer note from the AI: A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko.
+Reviewer note from the AI: The document language is kept as Korean. One line of body text on PDF 1 that was tagged as a subheading is changed to a paragraph. The title line remains the only top-level heading. No title was set, to avoid using garbled text.
 
 ### 7. Deferred by the Pipeline
 

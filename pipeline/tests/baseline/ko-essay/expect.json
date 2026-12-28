@@ -7,7 +7,7 @@
    "document: title": 1,
    "language: en Span (part of a run)": 2,
    "language: ja Span": 1,
-   "table: header cells marked (work order)": 0
+   "table: header cells marked (work order)": 3
   },
   "deferred": 1,
   "empty_notes_removed": 0,
@@ -76,8 +76,8 @@
    "NonStruct": 25,
    "P": 4,
    "Span": 3,
-   "TD": 9,
-   "TH": 3,
+   "TD": 6,
+   "TH": 6,
    "TR": 4,
    "Table": 1
   },

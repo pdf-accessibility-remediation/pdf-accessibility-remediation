@@ -1,30 +1,30 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [6]
-  },
-  "document": {
-    "title": "Ilokano Reference Grammar",
-    "lang": "en-US",
-    "display_doc_title": true
+  "sections": {"toc_pages": [6]},
+  "document": {"title": "Ilokano Reference Grammar", "lang": "en-US", "display_doc_title": true},
+  "artifacts": {
+    "text_rules": [
+      {"label": "front matter page numbers", "pages": [6, 7], "regex": "vi?", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+    ]
   },
   "retype": [
-    {"obj": "150 0", "type": "P", "why": "Copyright notice, not a heading"},
-    {"obj": "151 0", "type": "H2", "why": "Contents title"},
-    {"obj": "155 0", "type": "H2", "why": "Preface title"},
-    {"obj": "162 0", "type": "H2", "why": "Introduction title"},
-    {"obj": "165 0", "type": "H2", "why": "Phonology chapter title"},
-    {"obj": "230 0", "type": "H2", "why": "Chapter 3 title"},
-    {"obj": "247 0", "type": "H2", "why": "Chapter 4 title"},
-    {"obj": "268 0", "type": "H2", "why": "Chapter 5 title"},
-    {"obj": "369 0", "type": "H2", "why": "Chapter 6 title"},
-    {"obj": "392 0", "type": "H2", "why": "Chapter 7 title"},
-    {"obj": "421 0", "type": "H2", "why": "Chapter 8 title"},
-    {"obj": "463 0", "type": "H2", "why": "Chapter 9 title"},
-    {"obj": "480 0", "type": "H2", "why": "Chapter 10 title"},
-    {"obj": "504 0", "type": "H2", "why": "Chapter 11 title"}
+    {"obj": "150 0", "type": "P", "why": "copyright line, not a heading"},
+    {"obj": "151 0", "type": "H2"},
+    {"obj": "155 0", "type": "H2"},
+    {"obj": "162 0", "type": "H2"},
+    {"obj": "165 0", "type": "H2"},
+    {"obj": "230 0", "type": "H2"},
+    {"obj": "247 0", "type": "H2"},
+    {"obj": "268 0", "type": "H2"},
+    {"obj": "369 0", "type": "H2"},
+    {"obj": "392 0", "type": "H2"},
+    {"obj": "421 0", "type": "H2"},
+    {"obj": "463 0", "type": "H2"},
+    {"obj": "480 0", "type": "H2"},
+    {"obj": "504 0", "type": "H2"}
   ],
+  "headings_kept": ["137 0"],
   "flatten": [
     {"obj": "166 0", "why": "numbered section paragraphs, not a list"},
     {"obj": "224 0", "why": "numbered section paragraphs, not a list"},
@@ -39,37 +39,26 @@
     {"obj": "493 0", "why": "numbered section paragraphs, not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Book cover: a tan upper panel with the green HAWAI'I logo of University of Hawai'i Press, above the author name Ernesto Constantino and, on a black panel, the title Ilokano Reference Grammar."},
-    {"obj": "141 0", "alt": "University of Hawai'i Press Open Access logo"},
-    {"obj": "142 0", "alt": "Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation)"},
-    {"obj": "145 0", "alt": "Creative Commons logo: Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license icons"}
+    {"obj": "135 0", "alt": "Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The title and author name are set on plain tan and black bands below the press logo."},
+    {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
+    {"obj": "142 0", "alt": "Humanities Open Book logo, with the logos of the National Endowment for the Humanities and the Andrew W. Mellon Foundation"},
+    {"obj": "145 0", "alt": "Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo"}
   ],
+  "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.",
-      "why": "The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer.",
-      "topic": "OCR and Text",
-      "page_range": [9, 49]
-    },
-    {
-      "what": "Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.",
-      "why": "The reading order of chapter openings needs a person to check the pages and correct it.",
-      "topic": "Reading Order",
-      "pages": [15, 17, 18, 19, 31, 32, 33, 34, 35, 42, 43, 44, 45, 47, 49]
-    },
-    {
-      "what": "The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.",
-      "why": "A person should check the contents structure and its links against the actual page positions.",
-      "topic": "Headings and Contents",
-      "pages": [6]
-    },
-    {
-      "what": "Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.",
-      "why": "A person should check heading consistency and the structure of the numbered examples.",
+      "what": "The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as tables. Some labels and sound symbols run together.",
+      "why": "Row and column relationships are lost when the charts are read aloud. They need to be tagged by hand as tables or given an equivalent description.",
       "topic": "Tables and Lists",
-      "pages": [8, 9, 11, 12, 14]
+      "pages": [9, 11]
+    },
+    {
+      "what": "Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of Speech”). Determine whether each is a running head, a chart title or a real heading.",
+      "why": "A running head should be hidden from screen readers, while a real title should stay and may need to be a heading. The available text does not show which these are, so they were left unchanged.",
+      "topic": "Page Furniture",
+      "pages": [17, 19, 33, 35, 43, 45, 49]
     }
   ],
-  "notes_for_reviewer": "The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step."
+  "notes_for_reviewer": "The chapter titles and front-matter titles were moved to heading level 2 under the book title, and the copyright line is no longer a heading. Numbered section paragraphs that had been tagged as lists are now plain paragraphs. Where example sentences were nested inside those lists, they also become paragraphs and keep their printed numbers. The numbered example lists elsewhere and the contents list were kept as lists."
 }
 ```

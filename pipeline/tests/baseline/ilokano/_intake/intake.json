@@ -246,6 +246,15 @@
    "what": "Placeholder alt text removed",
    "why": "the auto-tagger wrote alt text that says nothing (4 figures \"image N\", 15 links \"Annotation\"); it was removed, so those figures count as having no alt text (the AI or a person writes it) and each link is read by its own text",
    "check": false
+  },
+  {
+   "what": "Hidden lines to check",
+   "why": "the auto-tagger marked these lines as decoration, so a screen reader skips them, and they may belong to the text of the page. PDF 8: “CHAPTER 1”; PDF 9: “CHAPTER 2” (found in an earlier intake used again, whose PDF stays as it is). A person checks whether they belong to the text",
+   "pages": [
+    8,
+    9
+   ],
+   "check": true
   }
  ],
  "steps": [
@@ -762,11 +771,14 @@
   "junk": {},
   "scan_images_marked_decoration": []
  },
- "cited_labels": {},
+ "cited_labels": {
+  "8": "8",
+  "9": "9"
+ },
  "glance": {
   "schema": "intake-glance/0.1",
   "status": "done",
-  "needs_person": 0,
+  "needs_person": 2,
   "notes": 5,
   "ocr_pages": [],
   "picture_pages": [
@@ -789,6 +801,37 @@
    "worst_cer": 0.046,
    "over_ok": [],
    "over_bad": []
+  }
+ },
+ "hidden_lines": {
+  "restored": [],
+  "left": [
+   {
+    "page": 8,
+    "text": "CHAPTER 1",
+    "why": "reused"
+   },
+   {
+    "page": 9,
+    "text": "CHAPTER 2",
+    "why": "reused"
+   }
+  ],
+  "crowded": {},
+  "reused": true,
+  "seconds": 0.5,
+  "to_check": {
+   "lines": [
+    {
+     "page": 8,
+     "text": "CHAPTER 1"
+    },
+    {
+     "page": 9,
+     "text": "CHAPTER 2"
+    }
+   ],
+   "many": {}
   }
  }
 }
