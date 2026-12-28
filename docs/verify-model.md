@@ -28,7 +28,7 @@ The alt text is the only first answer that is sent, because the second model has
 
 On a page with several captions, a picture is sent with the caption printed beside it. Where two captions are about equally near, the one that the audit named stays.
 
-The heading levels follow the work order's own rule: parts, chapters and front and back matter are level 2. The headings are those of the finished result, or of the work order when an older run doesn't list them. Where the run joined a chapter's number and its title into one heading, both are framed and asked about once.
+The heading levels follow the work order's own rule: parts, chapters and front and back matter are level 2. The headings are those of the finished result, or of the work order when an older run doesn't list them. Where the run joined a chapter's number or subtitle to its title, by `merges` or by `join`, all of it is framed and asked about once. A heading stays with a person when a line the first model joined to it was not joined in the end, or when a person changed the join.
 
 ### What stays with a person
 
@@ -77,6 +77,8 @@ Without `--dry-run` the same command **costs money**.
 ## What it can cost
 
 Before each request, its highest possible cost is written to `spend_ledger.jsonl`. The request is sent only when that amount still fits under `--max-usd`. It counts every byte of text as a token, the most tokens Google documents for a picture, and the whole room for the answer, thinking included. The price is OpenRouter's current one plus a tenth. OpenRouter is told to refuse a dearer provider, and any provider that doesn't support the limit on the answer.
+
+For Gemini 3.8 Flash the amount is doubled (`OWN_ACCOUNT_RATE`). A key that bills your own Google account paid twice OpenRouter's listed price for it in December 2026, and only the reply says which account was billed. "Expected" still uses the listed price, so with such a key Flash can cost up to twice that figure.
 
 When the reply comes, its real cost takes the place of that amount. When the cost isn't known for sure, the whole amount stays counted. That is the case without a reply in time, after most errors, when the reply doesn't say whose account was billed (`is_byok`), and when your own provider account was billed and the reply gives no provider charge, or one of 0. Only errors 400, 401, 403, 404 and 422 free the amount, because OpenRouter gives them before it asks a model.
 

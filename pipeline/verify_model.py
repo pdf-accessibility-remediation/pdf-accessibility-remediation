@@ -65,6 +65,9 @@ TIMEOUT = 600                     # seconds to wait for a reply
 MOST_BYTES = 20_000_000           # a request with its pictures
 PRICE_ROOM = 1.10                 # a provider may cost this much more than OpenRouter's list says; a dearer one is refused (max_price)
 FEE_ROOM = 1.06                   # OpenRouter's own fee when a key bills the provider's account (5%)
+# A key that bills your own Google account (BYOK) can pay more than OpenRouter's list says: 3.8 Flash cost twice its listed price in the trial of
+# 2026-12-27. Only the reply says which account was billed, so the hold always counts the higher price. `max_price` stays at the listed one.
+OWN_ACCOUNT_RATE = {'google/gemini-3.8-flash': 2.0}
 CHAT_TOKENS = 200                 # the words a chat interface adds around the messages
 # The most tokens a picture can take, by the start of the model's id: Google's "ultra_high" for Gemini 3 and Gemini 4, of which Helium is one
 # (ai.google.dev/gemini-api/docs/media-resolution, read 2026-12-27). A model without a figure here gets no picture.
@@ -612,11 +615,17 @@ def most_input(body: dict[str, Any]) -> tuple[int, int]:
     return len(json.dumps({**body, 'messages': blank}, ensure_ascii=False).encode('utf-8')) + CHAT_TOKENS, words_of(body)[1]
 
 
+def own_account_rate(model: str) -> float:
+    """How many times the listed price a model can cost when the key bills your own account with the provider."""
+    return max((rate for start, rate in OWN_ACCOUNT_RATE.items() if model.startswith(start)), default=1.0)
+
+
 def highest_cost(body: dict[str, Any], entry: dict[str, Any]) -> float:
     """What a request can cost at the very most, if the provider keeps to max_tokens."""
     tokens, pictures = most_input(body)
     price = entry['price']
-    return (tokens * price['prompt'] + body['max_tokens'] * price['completion'] + price['request'] + pictures * price['picture']) * PRICE_ROOM * FEE_ROOM
+    listed = tokens * price['prompt'] + body['max_tokens'] * price['completion'] + price['request'] + pictures * price['picture']
+    return listed * own_account_rate(body['model']) * PRICE_ROOM * FEE_ROOM
 
 
 def check_request(body: dict[str, Any], entry: dict[str, Any], highest_usd: float) -> None:

@@ -696,7 +696,19 @@ def test_the_highest_cost_counts_every_byte_and_the_whole_answer():
         {'type': 'text', 'text': 'x' * 99}, {'type': 'image_url', 'image_url': {'url': 'data:'}}]}]}
     tokens, pictures = verify_model.most_input(body)
     assert tokens > 100 + 99 + verify_model.CHAT_TOKENS and pictures == 1
-    assert verify_model.highest_cost(body, entry) == pytest.approx((tokens * 1e-6 + 2241e-6 + 1000 * 4e-6) * 1.1 * 1.06)
+    listed = (tokens * 1e-6 + 2241e-6 + 1000 * 4e-6) * 1.1 * 1.06
+    assert verify_model.highest_cost(body, entry) == pytest.approx(2 * listed)
+    assert verify_model.highest_cost({**body, 'model': 'google/gemini-4-hydrogen'}, entry) == pytest.approx(listed, rel=.01)      # its longer name is counted too
+
+
+def test_the_hold_covers_flash_at_twice_the_listed_price(made_run, tmp_path, monkeypatch):
+    assert verify_model.own_account_rate(SECOND) == 2 and verify_model.own_account_rate('google/gemini-4-neon') == 1
+    _, fake, _ = check(made_run, tmp_path / 'out')
+    held = [row['usd'] for row in ledger_rows(tmp_path / 'out') if row['event'] == 'hold']
+    entry = verify_model.model_entry(SECOND, CATALOG, True)
+    monkeypatch.setattr(verify_model, 'OWN_ACCOUNT_RATE', {})
+    assert held == [pytest.approx(2 * verify_model.highest_cost(body, entry)) for body in fake.sent] and len(held) == 4
+    assert {body['provider']['max_price']['prompt'] for body in fake.sent} == {1.1}      # what OpenRouter is told to refuse stays at the listed price
 
 
 def test_the_answer_with_its_places_must_fit_the_model(made_run, tmp_path):
@@ -1025,6 +1037,67 @@ def test_a_result_that_differs_from_the_order_is_left_to_a_person():
     assert verifier.applied_headings(book)['rows'] == [] and len(verifier.applied_headings(book)['left']) == 4
 
 
+def join_book(label: Any = 'H2', result: str = 'Chapter 1 Deep Wells', **more: Any) -> dict[str, Any]:
+    """A chapter whose label (`label`: its level, or None for a paragraph) the order joins to the title with `join`, as workorder_v20 asks for.
+    The label's tag comes after the title's. result: the words of the chapter's heading in the finished PDF."""
+    texts = {2: 'Deep Wells', 3: 'Chapter 1', 4: 'Short Ones'}
+    applied = [{'obj': '1 0', 'level': 1, 'text': 'Old Well Number 1'}, {'obj': '2 0', 'level': 2, 'text': result}, {'obj': '4 0', 'level': 3, 'text': 'Short Ones'}]
+    order = {'join': [{'obj': '3 0', 'into': '2 0'}], 'retype': [{'obj': '2 0', 'type': 'H2'}]}
+    book = heading_book(['H1', None, label, 'H3'], [None] * 4, texts, order=order, **{'applied': applied, **more})
+    book['lines']['lines'][2]['page'] = 2
+    return book
+
+
+def left_of(book: dict[str, Any]) -> dict[str, str]:
+    """{heading: why it stays with a person}."""
+    return {row['target']: row['why'] for row in verifier.select(book, (HEADING,))['excluded']}
+
+
+PART_OF = 'it is part of the heading beside it, which is looked at whole'
+CANT_TELL_PARTS = 'the headings joined to it can\'t be told'
+
+
+@pytest.mark.parametrize('label', ['H2', None])
+def test_a_label_folded_in_by_join_is_asked_about_with_its_title(label):
+    book = join_book(label)
+    items = verifier.select(book, (HEADING,))['items']
+    assert [(item['target'], item['ask']['text'], item['first']['parts']) for item in items] == [('2 0', 'Chapter 1 Deep Wells', ['3 0', '2 0'])]
+    assert left_of(book) == {'3 0': PART_OF}
+
+
+def test_a_long_joined_heading_is_asked_about_with_all_its_words():
+    book = join_book(result='Chapter 1 Deep …')
+    assert [item['ask']['text'] for item in verifier.select(book, (HEADING,))['items']] == ['Chapter 1 Deep Wells']
+
+
+@pytest.mark.parametrize('stays', [True, False])
+def test_a_heading_whose_join_was_refused_stays_with_a_person(stays):
+    book = join_book(result='Deep Wells')
+    if stays:
+        book['applied'].insert(2, {'obj': '3 0', 'level': 2, 'text': 'Chapter 1'})
+    why = 'it stayed a heading of its own, although the first model joined it to another one' if stays else 'it is no heading in the result'
+    left = left_of(book)
+    assert verifier.select(book, (HEADING,))['items'] == [] and (left['2 0'], left['3 0']) == (CANT_TELL_PARTS, why)
+
+
+def test_a_record_without_the_final_headings_sends_nothing_when_a_line_was_joined():
+    out = verifier.applied_headings(join_book(applied=None))
+    assert out['rows'] == [] and [row['target'] for row in out['left']] == ['1 0', '2 0', '4 0', '3 0']
+    assert {row['why'] for row in out['left']} == {'the record does not say which headings were joined'}
+
+
+def test_a_join_that_a_person_changed_is_left_out():
+    book = join_book()
+    book['final'] = {**book['order'], 'join': [{'obj': '3 0', 'into': '2 0'}, {'obj': '4 0', 'into': '2 0'}]}
+    assert left_of(book)['2 0'] == 'a person changed or rejected it'
+
+
+def test_a_heading_with_too_many_joined_lines_stays_with_a_person():
+    book = join_book()
+    book['order']['join'] += [{'obj': f'{n} 0', 'into': '2 0'} for n in range(5, 5 + verifier.MOST_JOINED)]
+    assert left_of(book)['2 0'] == CANT_TELL_PARTS
+
+
 def test_no_line_in_question_is_shown_as_a_heading():
     book = heading_book(['H1', 'H2', None, None, 'H2', 'H2'], [None, BIG, SMALL, SMALL, BIG, BIG],
                         order={'retype': [{'obj': '3 0', 'type': 'H2'}, {'obj': '4 0', 'type': 'H2'}]})
@@ -1080,6 +1153,10 @@ def test_a_heading_inside_a_form_is_framed_and_a_joined_one_whole(tmp_path):
     first, second = (book['heading_boxes'][tag] for tag in book['tags'][:2])
     assert first[3] <= second[1] and list(joined['heading_boxes']) == joined['tags'][:1]
     assert joined['heading_boxes'][joined['tags'][0]] == pytest.approx([min(first[0], second[0]), first[1], max(first[2], second[2]), second[3]])
+    folded = book_in_a_form(tmp_path, 'Chapter 1 Deep Wells')
+    folded['order'] = {'join': [{'obj': folded['tags'][1], 'into': folded['tags'][0]}]}
+    verify_model.add_looks(folded)
+    assert folded['heading_boxes'] == joined['heading_boxes']
 
 
 def test_a_heading_whose_letters_are_other_words_gets_no_frame_and_is_not_sent(tmp_path):

@@ -18,6 +18,7 @@ left out and why.
 import collections
 import difflib
 import hashlib
+import itertools
 import json
 import math
 import re
@@ -40,6 +41,7 @@ LANGUAGE_OFF, NO_LANGUAGE = 'language_step_off', 'no_language_answers'
 
 MANY_PLACES = 10                 # an OCR reading that changes this many places or more is always asked about
 HEADINGS_A_REQUEST = 8
+MOST_JOINED = 4                  # lines joined to one heading whose order is worked out; a heading with more stays with a person
 NEIGHBOURS = 4                   # headings before and after a heading that the second model sees
 CAPTION_GAP = 36                 # points between a picture and a caption that is printed beside it, at most
 CAPTION_TIE = 20                 # points: with a smaller difference, two captions are about equally near
@@ -297,23 +299,59 @@ def parts_of(rows: list[dict[str, Any]], at: int, whole: str, kept: set[str]) ->
     return fits[0] if len(fits) == 1 else None
 
 
+def lines_joined(order: dict[str, Any] | None) -> dict[str, list[str]]:
+    """{heading: the lines that the order's `join` folds into it}. Such a line can be a paragraph, and rankgroups.outline() no longer counts
+    it as a heading."""
+    out: dict[str, list[str]] = {}
+    for row in dicts((order or {}).get('join')):
+        out.setdefault(str(row.get('into')), []).append(str(row.get('obj')))
+    return out
+
+
+def texts_of(book: dict[str, Any]) -> dict[str, str]:
+    """{tag: the words of its line}, as the audit has them."""
+    digest = book['digest'] or {}
+    out: dict[str, str] = {}
+    for rows in ((book.get('lines') or {}).get('lines'), digest.get('headings'), digest.get('heading_candidates'), digest.get('elements')):
+        for row in dicts(rows):
+            out.setdefault(str(row.get('obj')), ' '.join(str(row.get('text') or '').split()))
+    return out
+
+
+def joined_parts(row: dict[str, Any], names: list[str], texts: dict[str, str], whole: str, kept: set[str]) -> list[dict[str, Any]] | None:
+    """A heading and the lines that `join` folds into it, in the order in which their words make up the result's heading. That is the printed
+    order, which can differ from the order of the tags. None when a line was not joined, or when the order can't be told."""
+    if len(names) > MOST_JOINED or any(name in kept or not texts.get(name) for name in names):
+        return None
+    pieces = [row, *({'obj': name, 'text': texts[name]} for name in names)]
+    fits = [list(parts) for parts in itertools.permutations(pieces) if spells(list(parts), whole)]
+    return fits[0] if len(fits) == 1 else None
+
+
 def applied_headings(book: dict[str, Any]) -> dict[str, Any]:
     """The headings as the result has them. {'rows': the outline with only the headings that are left, each with `whole` (all its words)
     and `parts` (the tags joined to it, itself included), 'left': [excluded]}. A heading whose parts can't be told is left out."""
-    outline = rankgroups.outline(book.get('lines'), book['digest'], book['order'] or {})
+    order = book['order'] or {}
+    outline, wanted = rankgroups.outline(book.get('lines'), book['digest'], order), lines_joined(order)
+    folded = [name for names in wanted.values() for name in names]
     rows, applied, left = [row for row in outline if row['now']], book.get('applied'), []
     if applied is None:
-        if (book['order'] or {}).get('merges'):
-            return {'rows': [], 'left': [left_out(HEADING, row['obj'], 'the record does not say which headings were joined') for row in rows]}
+        if order.get('merges') or folded:
+            names = [*(row['obj'] for row in rows), *folded]
+            return {'rows': [], 'left': [left_out(HEADING, name, 'the record does not say which headings were joined') for name in names]}
         return {'rows': [{**row, 'whole': row['text'], 'parts': [row['obj']]} for row in outline], 'left': []}
     result = {str(row.get('obj')): row for row in dicts(applied)}
+    texts = texts_of(book) if wanted else {}
     joined, found = set(), {}
     for at, row in enumerate(rows):
         final = result.get(row['obj'])
         if final is None:
             continue
         whole = ' '.join(str(final.get('text') or '').split())
-        parts = parts_of(rows, at, whole, set(result))
+        if row['obj'] in wanted:
+            parts = joined_parts(row, wanted[row['obj']], texts, whole, set(result))
+        else:
+            parts = parts_of(rows, at, whole, set(result))
         if parts is None:
             left.append(left_out(HEADING, row['obj'], 'the headings joined to it can\'t be told'))
         elif final.get('level') != headlist.level(row['now']):
@@ -324,6 +362,14 @@ def applied_headings(book: dict[str, Any]) -> dict[str, Any]:
             joined |= {part['obj'] for part in parts} - {row['obj']}
     left += [left_out(HEADING, row['obj'], 'it is part of the heading beside it, which is looked at whole' if row['obj'] in joined
                       else 'it is no heading in the result') for row in rows if row['obj'] not in result]
+    for name in folded:
+        if name in joined:
+            why = 'it is part of the heading beside it, which is looked at whole'
+        elif name in result:
+            why = 'it stayed a heading of its own, although the first model joined it to another one'
+        else:
+            why = 'it is no heading in the result'
+        left.append(left_out(HEADING, name, why))
     return {'rows': [found.get(row['obj'], row) for row in outline if row['obj'] in found or not row['now']], 'left': left}
 
 
@@ -355,6 +401,7 @@ def select_headings(book: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     outline, excluded = applied['rows'], applied['left']
     rows = [row for row in outline if row['now']]
     final = {row['obj']: row['now'] for row in rankgroups.outline(book.get('lines'), digest, book.get('final') or order)}
+    wanted, wanted_finally = lines_joined(order), lines_joined(book.get('final') or order)
     looks = {row['obj']: (book.get('looks') or {}).get(row['obj']) for row in rows}
     unread = rankgroups.readable(looks, digest)
     sizes = rankgroups._sizes(looks)
@@ -372,7 +419,7 @@ def select_headings(book: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             plain['main' if obj in in_main else 'other' if look_of.get(obj) else 'unmeasured'] += 1
         elif obj in twice or not row['whole'] or type(row['page']) is not int:
             excluded.append(left_out(HEADING, obj, 'its line has no words or no page, or it is decided twice'))
-        elif final.get(obj) != row['now']:
+        elif final.get(obj) != row['now'] or wanted.get(obj) != wanted_finally.get(obj):
             excluded.append(left_out(HEADING, obj, 'a person changed or rejected it'))
         elif obj in (book.get('refused') or ()):
             excluded.append(left_out(HEADING, obj, 'the pipeline refused it'))
