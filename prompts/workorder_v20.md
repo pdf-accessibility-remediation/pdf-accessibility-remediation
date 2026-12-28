@@ -89,10 +89,12 @@ Return ONE JSON object. Include only the keys you have decisions for. Each key i
                                     // ONE element folded into ONE other: a chapter's label ("CHAPTER 3") or its
                                     // subtitle into the chapter's title, when the tags are generic and `merges`
                                     // cannot tell them apart by style. Both stand on the same page with nothing
-                                    // read between them. `into` survives and keeps its level, which must not be
-                                    // below the level of `obj`; the words are read in printed order. Never fold
-                                    // in a byline or a line of the text. Give `actual_text` for the survivor
-                                    // only where the glyphs read wrongly.
+                                    // read between them. `into` survives with the level you give it (`retype`, its
+                                    // style or `headings_kept`), and `obj` takes that level, whatever level it has
+                                    // now: name `obj` here only. The words are read in printed order. Never fold
+                                    // the book's only H1 into a lower heading, and never fold in a byline or a
+                                    // line of the text. Give `actual_text` for the survivor only where the glyphs
+                                    // read wrongly.
 
   "actual_text": [{"obj": "…", "text": "<the printed characters, with the spaces the glyphs lack>"}],
                                     // spoken text for an element (use the SURVIVING element of a merge).

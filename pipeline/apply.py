@@ -3390,7 +3390,14 @@ def _join_piece(name: str, new: dict[tuple[int, int], str]) -> joinheads.Piece |
     box = box_of(el, next(iter(pages_))) if len(pages_) == 1 else None
     at = next(i for i, k in enumerate(kids(parent)) if same(k, el))
     lang = str(el['/Lang']) if '/Lang' in el else None
-    return joinheads.Piece(el.objgen, parent.objgen, at, pages_, _type_in_the_end(el, new), box, lang, _why_held(el), elem_gaptext(el), _in_cells(el))
+    return joinheads.Piece(el.objgen, parent.objgen, at, pages_, _type_in_the_end(el, new), box, lang, _why_held(el), elem_gaptext(el), _in_cells(el),
+                           _level_is_given(el, name, new))
+
+
+def _level_is_given(el: pikepdf.Dictionary, name: str, new: dict[tuple[int, int], str]) -> bool:
+    """Whether the work order says the level of this heading: a new one by its tag or its style, or that the one it has is right."""
+    level = new.get(el.objgen) or (wo.get('rolemap') or {}).get(S(el))
+    return level in HEADING_LEVEL or name in (wo.get('headings_kept') or [])
 
 
 def _in_cells(el: pikepdf.Dictionary) -> bool:

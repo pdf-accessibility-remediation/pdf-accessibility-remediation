@@ -8,10 +8,11 @@ for tags whose styles say nothing.
 
 A pair is joined only when both tags stand under one parent on one page with nothing read between them and outside every table and list, the survivor is a
 heading no lower than the line that goes into it, the words can move, and no heading after them is left more than one level below the one before it: held
-against the level that the line has in the end, and against the one it had. The line must also read like a part of
-a title. A paragraph is one only as a chapter's label ("CHAPTER 3") or, printed after the title, as a short line that is no sentence. A byline, a number alone
-after the title, several sentences and a text of many words are never part of a title. An author's name alone looks like a subtitle: the pair has a card on
-the review page, so a person sees it. The words themselves never change.
+against the level that the line has in the end, and against the one it had. A line whose level the work order doesn't give takes the level of its title when
+the work order gives that one: chapters lowered to H3 keep their labels, which the auto-tagger made an H1 or H2. The book's only H1 never goes into a lower
+heading. The line must also read like a part of a title. A paragraph is one only as a chapter's label ("CHAPTER 3") or, printed after the title, as a short
+line that is no sentence. A byline, a number alone after the title, several sentences and a text of many words are never part of a title. An author's name
+alone looks like a subtitle: the pair has a card on the review page, so a person sees it. The words themselves never change.
 """
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -78,6 +79,7 @@ class Piece:
     held: str | None = None                              # why its words can't move, or can't take others
     text: str = ''                                       # its printed words
     inside: bool = False                                 # whether a table or a list holds it
+    given: bool = False                                  # whether the work order says its level, by its tag or by its style
 
 
 @dataclass(frozen=True)
@@ -203,10 +205,22 @@ def _why_not(line: Piece, head: Piece) -> str | None:
         return APART
     if line.lang != head.lang:
         return LANGUAGE
-    level = HEADING.fullmatch(line.kind)
-    if level and level[1] < HEADING.fullmatch(head.kind)[1]:
+    if _above(line, head) and (line.given or not head.given):
         return HIGHER
     return _why_no_title(line, head) or line.held or head.held
+
+
+def _above(line: Piece, head: Piece) -> bool:
+    """Whether the line is a heading of a higher level than the one it goes into."""
+    level = HEADING.fullmatch(line.kind)
+    return bool(level) and level[1] < HEADING.fullmatch(head.kind)[1]
+
+
+def _only_h1(line: Piece, head: Piece, levels: Iterable[tuple[Any, int]], named: set[Any]) -> bool:
+    """Whether the book would lose its last H1 to a lower heading. named: the tags that `join` folds in, none of which counts as an H1 that stays."""
+    if line.kind != 'H1' or not _above(line, head):
+        return False
+    return not any(level == 1 and tag not in named for tag, level in levels)
 
 
 def _printed(pieces: Sequence[Piece]) -> list[Piece]:
@@ -252,6 +266,7 @@ def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, in
         folded.add(line)
         wanted.setdefault(head, []).append((row, line))
     joins, gone = [], set()
+    named = {pieces[name].tag for name in folded if name in pieces}
     for head_name, lines in wanted.items():
         head = pieces.get(head_name)
         taken: dict[int, Piece] = {}
@@ -259,6 +274,8 @@ def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, in
         for row, name in lines:
             piece = pieces.get(name)
             why = CHAIN if head_name in folded else GONE if piece is None or head is None else _why_not(piece, head)
+            if not why and _only_h1(piece, head, levels, named):
+                why = HIGHER
             if why:
                 refused.append((row, why))
             else:

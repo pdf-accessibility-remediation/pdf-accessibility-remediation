@@ -130,7 +130,40 @@ def test_a_heading_never_goes_into_a_lower_one(line, head, why):
     assert bool(joins) == (why is None)
 
 
-LONG = 'the boats came in before the rain and the men carried the nets up to the houses while it was still light'
+@pytest.mark.parametrize('line_given, head_given, why', [
+    (False, True, None),
+    (True, True, joinheads.HIGHER),
+    (True, False, joinheads.HIGHER),
+    (False, False, joinheads.HIGHER),
+])
+@pytest.mark.parametrize('kind', ['H1', 'H2'])
+def test_a_line_without_a_level_of_its_own_takes_the_level_given_to_its_title(kind, line_given, head_given, why):
+    line_ = dataclasses.replace(piece('line', 2, kind), given=line_given)
+    head = dataclasses.replace(piece('head', 3, 'H3'), given=head_given)
+    joins, refused = planned([('line', 'head')], piece('book', 0, 'H1'), piece('part', 1, 'H2'), line_, head)
+    assert refused == ([why] if why else [])
+    assert bool(joins) == (why is None)
+
+
+@pytest.mark.parametrize('others, joined', [
+    ([], False),
+    ([('book', 1)], True),
+    ([('chapter', 2)], False),
+])
+def test_the_only_h1_is_never_folded_into_a_lower_heading(others, joined):
+    line_, head = piece('line', 0, 'H1'), dataclasses.replace(piece('head', 1, 'H2'), given=True)
+    joins, refused = planned([('line', 'head')], line_, head, levels=[*others, ('line', 1), ('head', 2)])
+    assert refused == ([] if joined else [joinheads.HIGHER])
+    assert bool(joins) == joined
+
+
+def test_two_h1s_that_are_both_folded_do_not_count_for_each_other():
+    """Whichever pair comes first, neither the title of the book nor a label is taken for an H1 that stays."""
+    pieces = [piece('a', 0, 'H1'), dataclasses.replace(piece('x', 1, 'H2'), given=True), piece('b', 2, 'H1'), dataclasses.replace(piece('y', 3, 'H2'), given=True)]
+    assert planned([('a', 'x'), ('b', 'y')], *pieces) == ({}, [joinheads.HIGHER] * 2)
+
+
+LONG ='the boats came in before the rain and the men carried the nets up to the houses while it was still light'
 
 
 @pytest.mark.parametrize('text, above, below', [
@@ -390,6 +423,65 @@ def test_the_level_of_a_title_that_the_same_order_raises_counts(tmp_path):
     got, log, _ = case(tmp_path, tree, join(('CHAPTER 3', 'Title'), retype=[('Title', 'H2')]))
     assert got == 'H1 Book, H2 Title'
     assert not log['rejected']
+
+
+def lowered(label='H1', title='H2', sub='H2'):
+    """A chapter inside a part, tagged by an auto-tagger: its label, title and subtitle are headings of any level."""
+    return [line('H1', 'Book', 40), line('H2', 'Part', 60), line(label, 'CHAPTER 3', 80, 2), line(title, 'Title', 100, 2), line(sub, 'Subtitle', 120, 2),
+            line('H4', 'Section', 160, 2)]
+
+
+CHAPTER = ('CHAPTER 3', 'Title'), ('Subtitle', 'Title')
+
+
+@pytest.mark.parametrize('label, title, sub', [('H1', 'H2', 'H2'), ('H2', 'H1', 'H2'), ('H2', 'H2', 'H3')])
+def test_a_chapter_lowered_by_its_tag_keeps_its_label_and_subtitle(tmp_path, label, title, sub):
+    got, log, _ = case(tmp_path, lowered(label, title, sub), join(*CHAPTER, retype=[('Title', 'H3')]))
+    assert got == 'H1 Book, H2 Part, H3 Title, H4 Section'
+    assert log['joined'][-1]['reads'].split() == ['CHAPTER', '3', 'Title', 'Subtitle']
+    assert not log['rejected']
+
+
+@pytest.mark.parametrize('style, target, shown', [('ChapTitle', 'H3', 'ChapTitle'), ('H5', 'H3', 'H3')])
+def test_a_chapter_lowered_by_its_style_keeps_its_label_and_subtitle(tmp_path, style, target, shown):
+    """The style of the title becomes an H3: a style of the publisher's own, or a standard one."""
+    roles = {'ChapTitle': 'H1'} if style == 'ChapTitle' else None
+    got, log, _ = case(tmp_path, lowered(title=style), lambda at: {**join(*CHAPTER)(at), 'rolemap': {style: target}}, roles)
+    assert got == f'H1 Book, H2 Part, {shown} Title, H4 Section'
+    assert log['joined'][-1]['reads'].split() == ['CHAPTER', '3', 'Title', 'Subtitle']
+    assert not log['rejected']
+
+
+def test_a_title_that_is_right_as_it_is_gives_its_level_too(tmp_path):
+    got, log, _ = case(tmp_path, lowered(title='H3'), lambda at: {**join(*CHAPTER)(at), 'headings_kept': [at['Title']]})
+    assert got == 'H1 Book, H2 Part, H3 Title, H4 Section'
+    assert not log['rejected']
+
+
+@pytest.mark.parametrize('own', [
+    {'retype': [('CHAPTER 3', 'H2')]},
+    {'rolemap': {'H1': 'H1'}},
+    {'headings_kept': ['CHAPTER 3']},
+], ids=['by its tag', 'by its style', 'as right as it is'])
+def test_a_line_with_a_higher_level_of_its_own_stays(tmp_path, own):
+    def order(at):
+        wo = join(('CHAPTER 3', 'Title'), retype=[('Title', 'H3'), *own.get('retype', ())])(at)
+        kept = [at[name] for name in own.get('headings_kept', ())]
+        return {**wo, 'rolemap': own.get('rolemap', {}), 'headings_kept': kept}
+
+    got, log, _ = case(tmp_path, lowered(), order)
+    assert 'CHAPTER 3, H3 Title' in got
+    assert [r['why'] for r in log['rejected'] if r['op'].startswith('join ')] == [joinheads.HIGHER]
+    assert 'joined' not in log
+
+
+@pytest.mark.parametrize('level', ['H2', 'H3'])
+def test_the_only_h1_of_the_book_stays_when_the_heading_below_it_is_lowered(tmp_path, level):
+    tree = [line('H1', 'Book', 40), line('H1', 'Title', 60), line('H4', 'Section', 100)]
+    got, log, _ = case(tmp_path, tree, join(('Book', 'Title'), retype=[('Title', level)]))
+    assert got == f'H1 Book, {level} Title, H4 Section'
+    assert [r['why'] for r in log['rejected']] == [joinheads.HIGHER]
+    assert 'joined' not in log
 
 
 # ------------------------------------------------------------------ the check, the review page, an edited PDF
