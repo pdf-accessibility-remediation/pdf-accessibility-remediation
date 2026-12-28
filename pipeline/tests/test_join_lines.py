@@ -9,7 +9,7 @@ from lib import headcover, joinheads
 from test_band_rules import apply, book
 from test_band_whole_lines import report
 from test_joinheads import piece, planned
-from test_table_kids import E, case
+from test_table_kids import E, case, elems
 
 BIG = ('Caslon', 21.0)
 WORDS = ('Harbors, Boats,', 'and Weather among', 'Island Towns, Old', 'Markets, and Sailors')
@@ -74,6 +74,28 @@ def test_a_title_never_grows_past_the_longest_one():
     assert refused == [joinheads.BETWEEN] * 2
 
 
+def across(*places):
+    """The four lines of a title, each from one x to another."""
+    return [dataclasses.replace(line, box=(left, line.box[1], right, line.box[3])) for line, (left, right) in zip(title(), places)]
+
+
+@pytest.mark.parametrize('places', [
+    [(150, 460), (190, 420), (100, 510), (270, 340)],
+    [(72, 300), (100, 320), (100, 290), (100, 180)],
+    [(72, 300), (72, 330), (72, 310), (72, 110)],
+    [(72, 300), (110, 330), (150, 360), (190, 400)],
+], ids=['centered', 'indented', 'a short last line', 'each line further in'])
+def test_a_title_set_as_one_block_is_one_heading(places):
+    assert planned(into_title('line1', 'line2', 'line3'), *across(*places)) == ({'line0': ((), ('line1', 'line2', 'line3'))}, [])
+
+
+@pytest.mark.parametrize('last', [(410, 540), (290, 420)], ids=['another column', 'hardly under the title'])
+def test_a_line_beside_the_title_stays_out(last):
+    """The first line reaches over both columns, but the one right before the last line doesn't."""
+    pieces = across((72, 540), (72, 300), (72, 310), last)
+    assert planned(into_title('line1', 'line2', 'line3'), *pieces) == ({'line0': ((), ('line1', 'line2'))}, [joinheads.BETWEEN])
+
+
 def chars(size, font='AAAAAA+Caslon', text='Harbors'):
     return [{'text': c, 'size': size, 'fontname': font} for c in text]
 
@@ -86,11 +108,11 @@ def test_the_look_of_a_line():
 
 
 # ------------------------------------------------------------------ the same in a PDF
-def chapter(tmp_path, last, size=21, y=628):
+def chapter(tmp_path, last, size=21, y=628, x=72, lefts=(72, 72, 72)):
     """A page with a title of three lines, a line `last` after them, and the text. Returns the path and the numbers of the first four tags."""
-    lines = [(i, words, 72, 700 - 24 * i, {'_size': 21}) for i, words in enumerate(WORDS[:3])]
+    lines = [(i, words, left, 700 - 24 * i, {'_size': 21}) for i, (words, left) in enumerate(zip(WORDS, lefts))]
     text = [(j + 10, f'Body text number {j} of the page, long enough to read.', 72, 560 - 20 * j, None) for j in range(8)]
-    path = book(str(tmp_path / 'chapter.pdf'), [[*lines, (3, last, 72, y, {'_size': size}), *text]],
+    path = book(str(tmp_path / 'chapter.pdf'), [[*lines, (3, last, x, y, {'_size': size}), *text]],
                 [('H1', 1, [0]), *(('P', 1, [i]) for i in (1, 2, 3)), *(('P', 1, [j + 10]) for j in range(8))])
     with pikepdf.open(path) as pdf:
         return path, [f'{k.objgen[0]} {k.objgen[1]}' for k in list(pdf.Root.StructTreeRoot.K[0].K)[:4]]
@@ -103,8 +125,9 @@ def joined(tmp_path, monkeypatch, last, **place):
     return log['joined'][-1]['reads'], [r['why'] for r in log['rejected']]
 
 
-def test_a_wrapped_title_of_four_paragraphs_is_read_as_one_heading(tmp_path, monkeypatch):
-    reads, refused = joined(tmp_path, monkeypatch, WORDS[3])
+@pytest.mark.parametrize('place', [{}, {'lefts': (235, 215, 227), 'x': 210}, {'lefts': (72, 100, 100), 'x': 100}], ids=['on one margin', 'centered', 'indented'])
+def test_a_wrapped_title_of_four_paragraphs_is_read_as_one_heading(tmp_path, monkeypatch, place):
+    reads, refused = joined(tmp_path, monkeypatch, WORDS[3], **place)
     assert reads.split() == ' '.join(WORDS).split()
     assert refused == []
 
@@ -113,7 +136,8 @@ def test_a_wrapped_title_of_four_paragraphs_is_read_as_one_heading(tmp_path, mon
     (BODY, {'size': 10}, joinheads.BETWEEN),
     (BODY, {'y': 600}, joinheads.BETWEEN),
     ('by Ann Example', {}, joinheads.AUTHOR),
-], ids=['the text', 'further down', 'a byline'])
+    ('Other Column', {'x': 410}, joinheads.BETWEEN),
+], ids=['the text', 'further down', 'a byline', 'another column'])
 def test_the_line_after_a_wrapped_title_stays_a_paragraph(tmp_path, monkeypatch, last, place, why):
     reads, refused = joined(tmp_path, monkeypatch, last, **place)
     assert reads.split() == ' '.join(WORDS[:3]).split()
@@ -169,6 +193,32 @@ def test_the_subtitle_of_the_book_is_no_second_title(tmp_path):
     row, = log['made_text']
     assert (row['page'], row['text'], row['was'], row['how'], row['into']) == (1, 'Sub', 'H1', 'title', 'Title')
     assert [r['why'] for r in log['rejected']] == [joinheads.APART]
+
+
+def all_types(pdf, _rolemap):
+    """{the tag's name: its type} of every tag that prints a line."""
+    return {str(el.T): str(el.S)[1:] for el in elems(pdf.Root.StructTreeRoot) if str(el.S) not in ('/Document', '/Sect')}
+
+
+@pytest.mark.parametrize('rolemap', [None, {'P': 'P'}], ids=['no entry for P', 'an entry for P in the file'])
+def test_a_new_level_for_every_paragraph_leaves_the_subtitle_text(tmp_path, rolemap):
+    """review.md calls the subtitle ordinary text, so it is a P in the finished PDF. The book's own paragraph gets the new level."""
+    tree = [*cover(), E('P', 'Own', at=(2, 100, 72))]
+    _got, log, tags = case(tmp_path, tree, lambda at: order(at, headings_kept=[at['Title']], rolemap={'P': 'H3'}), rolemap=rolemap, look=all_types)
+    assert tags == {'Title': 'H1', 'Sub': 'P', 'Next': 'H2', 'Own': 'H3'}
+    assert [(m['text'], m['was']) for m in log['made_text']] == [('Sub', 'H1')]
+
+
+@pytest.mark.parametrize('merges_into, end', [
+    ('H2', {'Next': 'H2', 'Sub': 'H1'}),
+    ('H3', {'Title': 'BookTitle', 'Next': 'H2', 'Sub': 'P'}),
+], ids=['the title is merged away', 'the merge is refused'])
+def test_a_subtitle_is_text_only_when_the_title_is_still_an_h1_after_the_merges(tmp_path, merges_into, end):
+    tree = [E('BookTitle', 'Title', at=(1, 80, 72)), E('H2', 'Next', at=(1, 100, 72)), E('Sect', 'front', E('H1', 'Sub', at=(1, 120, 72)))]
+    merge = {'style': 'BookTitle', 'direction': 'next', 'with': [merges_into]}
+    _got, log, tags = case(tmp_path, tree, lambda at: order(at, merges=[merge]), rolemap={'BookTitle': 'H1'}, look=kinds)
+    assert tags == end
+    assert [h['level'] for h in log['headings']].count(1) == 1
 
 
 @pytest.mark.parametrize('more, sub, end', [

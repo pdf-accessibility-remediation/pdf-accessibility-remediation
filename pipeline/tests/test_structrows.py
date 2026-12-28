@@ -274,6 +274,23 @@ def test_a_chapter_label_with_no_space_glyphs_is_found_above_its_heading():
     assert not SR.LABEL.match(SR.clean('Chapter3'))                               # the old join never matched
 
 
+@pytest.mark.parametrize('label, title, listed', [
+    (['P'], ['H2'], True),
+    (['P'], ['Span', 'H2'], True),                        # the title's first line has spoken text
+    (['P'], ['Link', 'Span', 'H2'], True),
+    (['P'], ['Reference', 'Link', 'H2'], True),
+    (['Span', 'P'], ['Span', 'H2'], True),
+    (['P'], ['Span', 'P'], False),
+    (['P'], ['Span', 'LBody', 'H2'], False),              # only Span, Reference and Link are looked through
+    (['Span', 'H2'], ['Span', 'H2'], False),              # the label is a part of a heading
+    (['P'], ['Span'], False),
+])
+def test_a_label_and_its_title_are_judged_by_the_tags_around_their_spans(label, title, listed):
+    ch = {(1, 2): [*label, 'Document'], (1, 3): [*title, 'Document'], (1, 9): ['P', 'Document']}
+    p = entry(1, [('CHAPTER 4', 200.0, 2), ('The Coming of the Storm', 230.0, 3), ('Body text.', 300.0, 9)])
+    assert book([p], ch)['labels'] == ([{'page': 1, 'text': 'CHAPTER 4'}] if listed else [])
+
+
 def test_a_running_head_naming_another_section_does_not_break_a_bibliography():
     """E217's shape: a bibliography that is Appendix I, its left pages headed "384 APPENDIX I" at 76 pt. With spaces read the head
     matches "appendix…", but a top line repeated on 4+ pages is page furniture: it neither opens nor switches a section."""

@@ -240,7 +240,7 @@ book, under "Deferred by the Pipeline" and on the report page's "To-Do":
   as decoration only when it is a running head;
 - **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, contents entries that
   appear to hold several entries, notes tagged as lists, index or bibliography pages without their entry tags, single bibliography entries without a tag, and chapter labels
-  read apart from their titles;
+  read apart from their titles, also where the title's words stand in a `Span` or a link inside its heading;
 - **"Numbered equations on at least N pages"**, under **"OCR and Text"**: each equation requires a description written by a person.
   Only equations with a number at the right are found, so a book without this row can still have equations;
 - **"Pages that use a math font"**, under **"OCR and Text"**: other pages that probably hold formulas, because they print with a font

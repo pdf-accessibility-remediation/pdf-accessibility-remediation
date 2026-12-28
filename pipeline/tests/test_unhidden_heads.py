@@ -61,22 +61,31 @@ def test_the_pages_are_read_only_when_a_line_needs_it():
 
 
 # ------------------------------------------------------------------ apply.py
-def scanned(tmp_path, heading='H2', producer='OCR engine'):
+def scanned(tmp_path, heading='H2', producer='OCR engine', own_line=None, number_style=None, rolemap=None):
     """Eight pages. The chapter's title is on PDF 1. The other pages have the running head and their number, one run for each word, as OCR draws them; the
-    tagger made the one on PDF 4 a heading. Returns the path and that heading's object."""
+    tagger made the one on PDF 4 a heading. Returns the path and that heading's object.
+    own_line: (size, y) of a heading on PDF 4 with the same words, below the running head, which is a paragraph then. number_style: the style, an H1, of the
+    title on PDF 1, with an H2 after it."""
     pages, tree = [], []
+    rolemap = {**(rolemap or {}), **({number_style: 'H1'} if number_style else {})}
     for page in range(1, 9):
         body = [(j + 10, f'Body text number {j} of the page, long enough to read.', 72, 600 - 60 * j, None) for j in range(6)]
         if page == 1:
             pages.append([(0, 'Harbor Days', 72, 700, {'_size': 24}), *body])
-            tree += [('H1', 1, [0])]
+            tree += [(number_style or 'H1', 1, [0])]
         else:
             pages.append([(0, 'Harbor', 72, 760, None), (1, 'Days', 110, 760, None), (2, str(page + 10), 500, 760, None), *body])
-            tree += [(heading if page == 4 else 'P', page, [0, 1]), ('P', page, [2])]
+            tree += [(heading if page == 4 and not own_line else 'P', page, [0, 1]), ('P', page, [2])]
+        if page == 4 and own_line:
+            size, y = own_line
+            pages[-1] += [(3, 'Harbor', 72, y, {'_size': size}), (4, 'Days', 72 + 3.8 * size, y, {'_size': size})]
+            tree.append((heading, page, [3, 4]))
         tree += [('P', page, [j + 10]) for j in range(6)]
+        if page == 1 and number_style:
+            tree[-6] = ('H2', page, [10])
         if page == 2:
             tree[-1] = ('H2', page, [15])
-    path = book(str(tmp_path / 'scan.pdf'), pages, tree)
+    path = book(str(tmp_path / 'scan.pdf'), pages, tree, rolemap=rolemap or None)
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         pdf.docinfo['/Producer'] = producer
         pdf.save(path)
@@ -120,6 +129,60 @@ def test_a_heading_without_a_rule_or_a_mark_stays(tmp_path, monkeypatch, rule, p
     log, out = apply(tmp_path, path, [rule], monkeypatch)
     assert 'made_text' not in log
     assert type_of(out) == '/H2'
+
+
+def types_on(out, page):
+    """The types of the tags of a page, in the order they are read."""
+    with pikepdf.open(out) as pdf:
+        return [str(k.S)[1:] for k in pdf.Root.StructTreeRoot.K[0].K if k.Pg.objgen == pdf.pages[page - 1].obj.objgen]
+
+
+@pytest.mark.parametrize('size, y', [(24, 660), (10, 660)], ids=['a large title below it', 'as small, but below it'])
+def test_a_heading_with_the_words_of_the_running_head_above_it_stays(tmp_path, monkeypatch, size, y):
+    """The page's top line is the running head. The heading is another line with the same words."""
+    path, _obj = scanned(tmp_path, own_line=(size, y))
+    log, out = apply(tmp_path, path, [RULE], monkeypatch)
+    assert 'made_text' not in log
+    assert types_on(out, 4)[:3] == ['P', 'P', 'H2']
+    assert [d['rule'] for d in log['deferred'] if 'was not hidden' in d['what']] == [1]
+    assert not log['failed']
+
+
+@pytest.mark.parametrize('bands, band, out', [
+    ({'top'}, 'top', [('head', 1)]),
+    (set(), 'top', []),                              # the line stands lower than the rule looks
+    ({'top'}, 'bottom', []),
+    (set(), 'any', [('head', 1)]),
+    (set(), None, [('head', 1)]),
+])
+def test_a_rule_for_one_edge_of_the_page_names_only_lines_there(bands, band, out):
+    assert found(line=dataclasses.replace(HEAD, bands=frozenset(bands)), rule={**RULE, 'band': band}) == out
+
+
+@pytest.mark.parametrize('merges_into, kind', [('H2', 'H1'), ('H3', 'P')], ids=['the other H1 is merged away', 'the merge is refused'])
+def test_the_last_h1_after_the_merges_stays(tmp_path, monkeypatch, merges_into, kind):
+    """The chapter number on PDF 1 has a style of its own that is an H1. A rule folds it into the H2 after it, so the running head is the book's only H1."""
+    path, _obj = scanned(tmp_path, heading='H1', number_style='ChapterNumber')
+    log, out = apply(tmp_path, path, [RULE], monkeypatch, merges=[{'style': 'ChapterNumber', 'direction': 'next', 'with': [merges_into]}])
+    assert type_of(out) == f'/{kind}'
+    assert [h['level'] for h in log['headings']].count(1) == 1
+    assert len(log['rejected']) == (kind == 'P')
+    assert ('made_text' in log) == (kind == 'P')
+    assert [d['rule'] for d in log['deferred'] if 'was not hidden' in d['what']] == [1]
+    assert not log['failed']
+
+
+@pytest.mark.parametrize('rolemap', [None, {'P': 'P'}], ids=['no entry for P', 'an entry for P in the file'])
+def test_a_new_level_for_every_paragraph_leaves_the_running_head_text(tmp_path, monkeypatch, rolemap):
+    path, obj = scanned(tmp_path, rolemap=rolemap)
+    log, out = apply(tmp_path, path, [RULE], monkeypatch, rolemap={'P': 'H3'})
+    assert next(m['was'] for m in log['made_text'] if m['obj'] == obj) == 'H2'
+    listed = [m['page'] for m in log['made_text']]                             # what review.md calls ordinary text; the other running heads would be H3s now
+    with pikepdf.open(out) as pdf:
+        assert '/P' not in (pdf.Root.StructTreeRoot.get('/RoleMap') or {})
+    assert [page for page in range(1, 9) for kind in types_on(out, page) if kind == 'P'] == listed
+    assert types_on(out, 4) == ['P'] + ['H3'] * 7                              # the file's own paragraphs changed
+    assert not log['failed']
 
 
 # ------------------------------------------------------------------ what review.md says

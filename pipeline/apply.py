@@ -3239,6 +3239,7 @@ STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption',
 # "H1 → H3" for a publisher style literally named H1 is carried out as a retype of every element with that tag.
 PENDING_STD = {}
 CAPTION_KEPT = 'its table or list can\'t be taken apart, so it stays the caption'
+MADE_TEXT: set[tuple[int, int]] = set()          # headings that _make_text() made paragraphs: a new level for every P is not meant for them
 def op_rolemap(spec):
     if '/RoleMap' not in st: st.RoleMap = pikepdf.Dictionary()
     RM = st.RoleMap
@@ -3259,7 +3260,9 @@ def op_rolemap_standard(_spec):
     """Carry out RoleMap decisions on standard tags (e.g. H1 → H3) as retypes. All targets are collected first, so
     H1 → H2 and H2 → H3 in the same work order do not chain."""
     if not PENDING_STD: return
-    reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in KEPT_AS_TEXT | RESTORED_OG]
+    reindex()
+    as_they_are = KEPT_AS_TEXT | RESTORED_OG | MADE_TEXT
+    todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in as_they_are]
     stays = captions_of_flattened()[1] if 'Caption' in PENDING_STD else set()
     for e, v in todo:
         if e.objgen in stays:
@@ -3333,6 +3336,8 @@ def _types_to_come() -> dict[tuple[int, int], str]:
 
 
 def _type_in_the_end(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> str:
+    if el.objgen in MADE_TEXT and el.objgen not in new:
+        return 'P'
     return mapped(new.get(el.objgen) or PENDING_STD.get(S(el)) or _style_becomes(S(el)) or S(el))
 
 
@@ -3400,13 +3405,24 @@ def _outline_levels(new: dict[tuple[int, int], str]) -> tuple[list[tuple[tuple[i
 
 
 def _make_text(el: pikepdf.Dictionary, was: int, **why: Any) -> None:
-    """A heading becomes a paragraph; report.py lists it with the reason. was: the level it would have had."""
+    """A heading becomes a paragraph, and stays one; report.py lists it with the reason. was: the level it would have had."""
     el.S = pikepdf.Name('/P')
+    MADE_TEXT.add(el.objgen)
     log.setdefault('made_text', []).append({'obj': f'{el.objgen[0]} {el.objgen[1]}', 'page': eff_pg.get(el.objgen), 'text': excerpt(elem_gaptext(el)), 'was': f'H{was}', **why})
 
 
+def _heading_line(el: pikepdf.Dictionary, runs: list[tuple], level: int, decided: bool) -> unhiddenheads.Line:
+    """A heading on one page, with the runs that print something and the edges of the page where it stands."""
+    page = runs[0][0]
+    printed = {(stream or 0, mcid): [c for c in RI.chars_at(page, stream, mcid) if c['text'].strip()] for _page, stream, mcid in runs}
+    tops = [c['top'] for chars in printed.values() for c in chars]
+    bands_ = unhiddenheads.bands_of(PL.pages[page - 1], min(tops)) if tops else frozenset()
+    return unhiddenheads.Line(el.objgen, page, elem_gaptext(el), level, decided, frozenset(run for run, chars in printed.items() if chars), bands_)
+
+
 def op_unhidden_heads(_spec: Any) -> None:
-    """A running head that a hiding rule names and could not hide becomes ordinary text (lib/unhiddenheads.py says which)."""
+    """A running head that a hiding rule names and could not hide becomes ordinary text (lib/unhiddenheads.py says which). Runs after `merges`, which can
+    take the book's other H1 away."""
     missed = rulemisses.missed(log['deferred'])
     if not missed or not unhiddenheads.is_scan(PL.pages, str(pdf.docinfo.get('/Producer', ''))):
         return
@@ -3420,7 +3436,7 @@ def op_unhidden_heads(_spec: Any) -> None:
         runs = desc_runs(el, eff_pg.get(el.objgen)) if level.get(el.objgen) else []
         if len({page for page, _stream, _mcid in runs}) == 1:
             decided = f'{el.objgen[0]} {el.objgen[1]}' in named or el.objgen in new or not KEPT_RUNS.isdisjoint(runs)
-            lines.append(unhiddenheads.Line(el.objgen, runs[0][0], elem_gaptext(el), level[el.objgen], decided))
+            lines.append(_heading_line(el, runs, level[el.objgen], decided))
     rules = (wo.get('artifacts') or {}).get('text_rules') or []
     for line, number in unhiddenheads.find(lines, rules, missed, lambda asked: unhiddenheads.likely(asked, PL.pages), levels):
         _make_text(pdf.get_object(line.tag), line.level, how='running_head', rule=number)
@@ -6413,7 +6429,8 @@ def fix_rolemap_cycles():
     rule_fix('7.1-6', n)
 def fix_standard_remaps():
     """veraPDF 7.1-7: a standard tag may not be remapped (a Caption mapped to P). Each element with that tag is retyped to
-    what the RoleMap already made it, and the entry is removed: a screen reader hears the same thing as before."""
+    what the RoleMap already made it, and the entry is removed: a screen reader hears the same thing as before. A heading that
+    this run made a paragraph stays one (MADE_TEXT)."""
     if '/RoleMap' not in st: return
     RMAP.clear(); RMAP.update(_rm())
     todo = {}
@@ -6425,7 +6442,8 @@ def fix_standard_remaps():
     if not todo: return
     cnt = collections.Counter(); now = live_types(); caption_of = collections.Counter()
     for e, par in all_elems():
-        if S(e) not in todo: continue
+        if S(e) not in todo or e.objgen in MADE_TEXT:
+            continue
         if now(S(par)) == 'Table' and todo[S(e)] not in IN_A_TABLE:       # a table has no place for the new type
             ends = [k for k in kids(par) if is_elem(k)]
             if S(e) == 'Caption' and (e.objgen in KEPT_CAPTIONS or not caption_of[par.objgen] and (same(e, ends[0]) or same(e, ends[-1]))):
@@ -11988,7 +12006,7 @@ def _nl_write(res, units, r, p, shared=None):
     reindex(); _bm_refresh_parents(created)
 
 # ================================================================== run, in a fixed order
-STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('unhidden_heads', op_unhidden_heads), ('merges', op_merges), ('join', op_join),
+STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges), ('unhidden_heads', op_unhidden_heads), ('join', op_join),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),

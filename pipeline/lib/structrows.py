@@ -295,6 +295,15 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
                 return c[n:] if 'Link' in c[:n] and HEADING.fullmatch(c[n] or '') else c      # #227: a heading that is a link is read as the heading
         return []
     def own_type(page, runs): return (own_chain(page, runs) or [None])[0]
+
+    def block_type(page: int, runs: list[tuple]) -> str | None:
+        """The type of the tag that a line belongs to: its words may stand in a Span (spoken text, a language), a Reference or a Link inside it."""
+        for s, m, hidden in runs:
+            owner = None if m is None or hidden else owner_of(page, s, m)
+            if owner is not None:
+                return next((t for t in chain_of(owner) or [] if t not in ('Span', 'Reference', 'Link')), None)
+        return None
+
     def types(x):
         t = set(page_types(x['page']))
         for s, m, a in x['runs']:
@@ -410,8 +419,10 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     # chapter labels apart from their titles
     for x in pages:
         for L, nxt in x['labels']:
-            if not nxt or not read(x['page'], L['runs']) or own_type(x['page'], L['runs']) != 'P': continue
-            if HEADING.fullmatch(own_type(x['page'], nxt['runs']) or ''): out['labels'].append({'page': x['page'], 'text': L['text'][:40]})
+            if not nxt or not read(x['page'], L['runs']) or block_type(x['page'], L['runs']) != 'P':
+                continue
+            if HEADING.fullmatch(block_type(x['page'], nxt['runs']) or ''):
+                out['labels'].append({'page': x['page'], 'text': L['text'][:40]})
     return out
 
 

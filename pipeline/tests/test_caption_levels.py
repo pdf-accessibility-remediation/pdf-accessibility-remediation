@@ -76,6 +76,111 @@ def test_other_captions_say_nothing_about_a_caption():
     assert aligned(listed, answered((CAPTION, 'H2'), (OTHER, 'H3'))) == ({CAPTION: 'H2', OTHER: 'H3'}, [])
 
 
+# ------------------------------------------------------------------ no level is skipped because of it
+NOTES = [(5, 'NOTES'), (6, 'NOTES')]           # the pages of the two headings that say which level the words have
+
+
+def placed(given, usual, *others, page=3, pages=None, caption=CAPTION):
+    """A digest and an answer: the caption "NOTES" of a table on `page`, given one level, while two headings on PDF 5 and 6 have the level `usual`. others:
+    (level, page, text) of the book's other headings."""
+    rows = sorted([*others, *((usual, *place) for place in NOTES)], key=lambda row: row[1])
+    listed = [head(i, level, text, page=at) for i, (level, at, text) in enumerate(rows)]
+    group = {'obj': '100 0', 'page': page, 'pages': pages or [page, page], 'caption': {'obj': caption, 'text': 'NOTES'}}
+    return {**digest(*listed), 'tables_not_shown': [group]}, answered((caption, given))
+
+
+def level_after(book_digest, *results, **order):
+    wo = {**order, 'retype': [*order.get('retype', []), *(dict(row) for result in results for row in result['kept']['retype'])]}
+    captionlevels.align(book_digest, wo, results)
+    return next(row['type'] for row in wo['retype'] if row['obj'] == CAPTION)
+
+
+@pytest.mark.parametrize('given, usual, others, now', [
+    ('H2', 'H4', [('H1', 1, 'Book'), ('H2', 4, 'Part'), ('H3', 4, 'Chapter')], 'H2'),                        # into it: H1, H4
+    ('H3', 'H2', [('H1', 1, 'Book'), ('H2', 2, 'Part'), ('H4', 4, 'Section')], 'H3'),                        # out of it: H2, H4
+    ('H2', 'H4', [('H1', 1, 'Book'), ('H3', 2, 'Chapter')], 'H4'),
+    ('H3', 'H2', [('H1', 1, 'Book'), ('H3', 4, 'Chapter')], 'H2'),
+    ('H3', 'H4', [('H1', 1, 'Book')], 'H3'),                                                                 # one level was skipped, two would be
+    ('H4', 'H3', [('H1', 1, 'Book')], 'H3'),                                                                 # and the other way it gets better
+], ids=['a skip before it', 'a skip after it', 'fits below', 'fits above', 'a wider skip', 'a smaller skip'])
+def test_a_caption_keeps_its_level_when_the_usual_one_would_skip_a_level(given, usual, others, now):
+    assert level_after(*placed(given, usual, *others)) == now
+
+
+@pytest.mark.parametrize('others, now', [
+    ([('H1', 1, 'Book'), ('H1', 3, 'Part'), ('H3', 3, 'Chapter')], 'H2'),          # right after the H1 it would skip two levels, and the digest doesn't say where it stands
+    ([('H1', 1, 'Book'), ('H3', 3, 'Chapter'), ('H4', 3, 'Section')], 'H4'),       # it fits wherever on the page it stands
+])
+def test_a_caption_on_a_page_with_headings_fits_at_every_place_there(others, now):
+    assert level_after(*placed('H2', 'H4', *others, ('H3', 2, 'Before'))) == now
+
+
+def test_the_pages_of_a_long_table_all_count():
+    others = [('H1', 1, 'Book'), ('H3', 2, 'Chapter'), ('H1', 4, 'Part')]
+    assert level_after(*placed('H2', 'H4', *others)) == 'H4'
+    assert level_after(*placed('H2', 'H4', *others, pages=[3, 4])) == 'H2'
+
+
+def test_the_caption_of_a_list_can_stand_on_any_page_after_its_start():
+    """The digest gives the first page of a list only, unless the caption is among its `elements`, with a page of its own."""
+    others = [('H1', 1, 'Book'), ('H3', 2, 'Chapter')]
+    book_digest, result = placed('H2', 'H4', *others, ('H1', 9, 'Part'))
+    book_digest['lists'] = book_digest.pop('tables_not_shown')
+    del book_digest['lists'][0]['pages']
+    assert level_after(book_digest, result) == 'H2'
+    book_digest['elements'] = [{'obj': CAPTION, 'style': 'Caption', 'page': 3, 'text': 'NOTES'}]
+    assert level_after(book_digest, result) == 'H4'
+
+
+def test_a_book_read_in_another_order_than_its_pages():
+    """The part of PDF 4 is read before PDF 2, so nobody can say what is read before the caption on PDF 3."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'), ('H3', 4, 'Later'))
+    assert level_after(book_digest, result) == 'H4'
+    book_digest['headings'].insert(1, book_digest['headings'].pop(2))
+    assert level_after(book_digest, result) == 'H2'
+
+
+def test_a_line_from_another_list_of_the_digest_counts_too():
+    """A candidate that became a heading stands on PDF 2 beside the H3. Which of the two is read last isn't recorded."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'))
+    for key in ('heading_candidates', 'not_shown_lines'):
+        line = {'obj': '700 0', 'style': 'P', 'page': 2, 'text': 'A line'}
+        assert level_after({**book_digest, key: [line]}, result) == 'H4'
+        assert level_after({**book_digest, key: [line]}, result, retype=[{'obj': '700 0', 'type': 'H2'}]) == 'H2'
+
+
+def test_captions_next_to_each_other_are_judged_together():
+    """The second caption fits as an H4 only because the first one is an H4 too; when that one can't change, neither does the second."""
+    for before, now in (('H3', 'H4'), ('H1', 'H2')):
+        book_digest, first = placed('H2', 'H4', ('H1', 1, 'Book'), (before, 2, 'Chapter'))
+        book_digest['tables_not_shown'].append({'obj': '101 0', 'page': 4, 'caption': {'obj': OTHER, 'text': 'NOTES'}})
+        results = [first, answered((OTHER, 'H2'))]
+        wo = {'retype': [dict(row) for result in results for row in result['kept']['retype']]}
+        changed = captionlevels.align(book_digest, wo, results)
+        assert [row['type'] for row in wo['retype']] == [now, now]
+        assert len(changed) == (2 if now == 'H4' else 0)
+
+
+def test_the_second_call_looks_at_the_levels_of_a_later_answer():
+    """decide.py aligns the captions twice. The later answer raises the heading before the caption: what fitted then would skip a level now."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'))
+    wo = {'retype': [dict(row) for row in result['kept']['retype']]}
+    assert len(captionlevels.align(book_digest, wo, [result])) == 1
+    assert wo['retype'] == [{'obj': CAPTION, 'type': 'H4'}]
+    wo['retype'].append({'obj': '501 0', 'type': 'H2'})
+    assert captionlevels.align(book_digest, wo, [result]) == []
+    assert wo['retype'][0] == {'obj': CAPTION, 'type': 'H2'}
+
+
+def test_the_second_call_looks_at_the_heading_after_the_caption_too():
+    book_digest, result = placed('H3', 'H2', ('H1', 1, 'Book'), ('H3', 4, 'Section'))
+    wo = {'retype': [dict(row) for row in result['kept']['retype']]}
+    assert len(captionlevels.align(book_digest, wo, [result])) == 1
+    wo['retype'].append({'obj': '501 0', 'type': 'H4'})
+    assert captionlevels.align(book_digest, wo, [result]) == []
+    assert wo['retype'][0] == {'obj': CAPTION, 'type': 'H3'}
+
+
 @pytest.mark.parametrize('order, now', [
     ({'rolemap': {'H5': 'H4'}}, 'H4'),
     ({'retype': [{'obj': '500 0', 'type': 'H3'}, {'obj': '501 0', 'type': 'H3'}]}, 'H3'),
@@ -84,7 +189,7 @@ def test_other_captions_say_nothing_about_a_caption():
     ({'artifacts': {'text_rules': [{'regex': '^DRILLS$', 'pages': [2, 2]}]}}, 'H2'),                # a running head that is hidden
 ])
 def test_the_levels_are_those_after_the_whole_order(order, now):
-    listed = [head(0, 'H5'), head(1, 'H5'), head(2, 'H1', 'A title')]
+    listed = [head(2, 'H1', 'A title', page=1), head(0, 'H5'), head(1, 'H5')]
     types, _ = aligned(listed, answered((CAPTION, 'H2')), **order)
     assert types == {CAPTION: now}
 

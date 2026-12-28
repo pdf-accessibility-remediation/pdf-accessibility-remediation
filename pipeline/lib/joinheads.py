@@ -17,8 +17,8 @@ line that is no sentence. A byline, a number alone after the title, several sent
 alone looks like a subtitle: the pair has a card on the review page, so a person sees it. The words themselves never change.
 
 A title of three or more lines can have a paragraph for each line. A line is then reached over the lines that went into the same title before it, also over
-paragraphs, only when all of them are printed as one title: larger than the book's text, in one font and size, evenly and closely spaced, and LONGEST words
-at most together. The text below a title is smaller or stands further off.
+paragraphs, only when all of them are printed as one title: larger than the book's text, in one font and size, evenly and closely spaced, each line under the
+one before it, and LONGEST words at most together. The text below a title is smaller or stands further off, and a line in another column stands beside it.
 
 A book's subtitle in a tag of its own part of the tree can't be moved, and as a second H1 it would read as a second title. The AI said that it is a part of
 the title, so it becomes a paragraph and the refused pair is still listed for a person. The title itself stays the H1.
@@ -47,6 +47,7 @@ ALIKE = .05                                # sizes this close are one size: OCR 
 LARGER = 1.15                              # a title's letters against the book's usual ones
 CLOSE = .8                                 # the space between two lines of one title, in sizes of its letters
 EVEN = .25                                 # and how far those spaces may differ
+UNDER = .5                                 # the share of the shorter of two such lines that stands over or under the other one, centered and indented lines too
 OPEN_END = re.compile(r'[.,;:]["”’)\]]*$')
 ENDS = re.compile(r'[.!?…]["”’)\]]*$')
 ABBREVIATIONS = {'capt', 'co', 'col', 'dr', 'ed', 'eds', 'etc', 'fig', 'ft', 'gen', 'gov', 'hon', 'inc', 'jr', 'lt', 'ltd', 'mr', 'mrs', 'ms', 'mt', 'no', 'nos', 'pp',
@@ -268,6 +269,12 @@ def look(chars: Iterable[dict[str, Any]], usual: float) -> tuple[str, float] | N
     return (font, size) if size >= LARGER * usual else None
 
 
+def _in_one_column(a: Piece, b: Piece) -> bool:
+    """Whether most of the shorter line stands over or under the other one."""
+    shared = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
+    return shared >= UNDER * min(a.box[2] - a.box[0], b.box[2] - b.box[0])
+
+
 def _one_title(lines: Sequence[Piece]) -> bool:
     """Whether these are printed as the lines of one title."""
     first = lines[0].look
@@ -278,6 +285,8 @@ def _one_title(lines: Sequence[Piece]) -> bool:
     if sum(len(p.text.split()) for p in lines) > LONGEST:
         return False
     read = sorted(lines, key=lambda p: p.at)
+    if not all(_in_one_column(above, below) for above, below in zip(read, read[1:])):
+        return False
     spaces = [below.box[1] - above.box[3] for above, below in zip(read, read[1:])]
     return all(abs(space) <= CLOSE * first[1] for space in spaces) and max(spaces) - min(spaces) <= EVEN * first[1]
 
