@@ -32,6 +32,7 @@ from lib import headcover, headlist, rankgroups
 Tag = TypeVar('Tag', bound=Hashable)
 AI_LEVEL = 'ai_level'      # in a `retype` whose level align() set: the one the AI gave
 LOG = 'caption_levels'     # apply.py's log: {'kept': [{obj, page, type}], 'reverted': [{obj, page, was, now}]}
+OTHER_TYPES = 'retyped_since'      # apply.py's log: the tags with a `retype` that have another type in the finished PDF: [{obj, type, now}]
 LEAST = 2                  # other headings with the same words that say which level the words have
 IN_ORDER = ('headings', 'headings_not_shown', 'heading_candidates', 'not_shown_lines')      # lists of the digest that each keep the order of the tags within a page
 
@@ -277,9 +278,9 @@ def note_on_cards(items: Iterable[dict[str, Any]], log: dict[str, Any] | None) -
 
 
 def final_types(rows: Iterable[dict[str, Any]], log: dict[str, Any]) -> dict[str, str]:
-    """{tag: the type its `retype` gave it}, with the AI's level for a caption that apply.py gave it back."""
-    back = {str(row['obj']): row['now'] for row in (log.get(LOG) or {}).get('reverted') or []}
-    return {str(row['obj']): back.get(str(row['obj']), row['type']) for row in rows}
+    """{tag: the type it has in the finished PDF} for each `retype`. That is the type of the decision, unless apply.py says that the tag has another one."""
+    now = {str(row['obj']): row['now'] for row in [*((log.get(LOG) or {}).get('reverted') or []), *(log.get(OTHER_TYPES) or [])]}
+    return {str(row['obj']): now.get(str(row['obj']), row['type']) for row in rows}
 
 
 def still_set(changed: Iterable[dict[str, Any]], rows: Iterable[dict[str, Any]], log: dict[str, Any]) -> list[dict[str, Any]]:

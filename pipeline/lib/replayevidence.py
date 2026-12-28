@@ -11,6 +11,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from lib import captionplaces
+
 GROUPS = ('figures', 'page_figures', 'ocr_word_sheets', 'ocr_place_sheets')
 
 
@@ -78,6 +80,7 @@ def audit(folder):
     candidates, text = load(folder / 'lang_candidates.json'), load(folder / 'fulltext.json')
     if isinstance(text.get('reading_order'), list):          # #227: the pages a section skips are recorded since, and never shown to the AI
         text['reading_order'] = [{k: v for k, v in e.items() if k != 'ranges'} if isinstance(e, dict) else e for e in text['reading_order']]
+    text.pop(captionplaces.KEY, None)                        # #227: recorded since, for the review page and review.md, and never shown to the AI
     pictures = []
     for group in GROUPS:
         for n, item in enumerate(digest.get(group) or []):

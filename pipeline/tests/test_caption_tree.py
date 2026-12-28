@@ -3,12 +3,13 @@ settle_caption_levels), and review.md says what the finished PDF has. Made-up bo
 import copy
 import json
 import re
+import shutil
 
 import pikepdf
 import pytest
 
 import test_missed_h1
-from lib import captionlevels, headlist, workorder_check
+from lib import captionlevels, captionplaces, headlist, workorder_check
 from review import core
 from test_hyphens import PIPE, run
 from test_table_kids import E, elems, make, row, table
@@ -236,6 +237,160 @@ def test_an_order_without_the_mark_is_carried_out_as_it_is(tmp_path):
     result = set_before(tmp_path, BETWEEN, 'H3', 'H4', marked=False)
     assert result.types['NOTES'] == 'H4' and result.skipped == [[2, 4]]
     assert result.after() == ['H4'] and 'caption_levels' not in result.log
+
+
+# ------------------------------------------------------------------ a file whose role map gives a standard tag another meaning
+CHAPTERS = [head('H1', 'Book', 1), head('H2', 'Part', 1, 80), head('H3', 'Chapter', 2)]
+SAME_WORDS = [head('Head_C', 'NOTES ', 6, 200), head('Head_C', 'NOTES  ', 6, 220)]
+
+
+@pytest.mark.parametrize('meaning', ['H5', 'P'])
+@pytest.mark.parametrize('marked', [True, False], ids=['set by the pipeline', 'approved by a person'])
+def test_the_role_map_of_the_file_does_not_change_the_level_of_a_caption(tmp_path, meaning, marked):
+    """The file says that its own H4 tags are something else. The caption's H4 is this order's, like that of the headings with the same words."""
+    tree = [*CHAPTERS, grid(3), *SAME_WORDS, head('H4', 'Its own', 6, 240)]
+    styles, rolemap = {'rolemap': {'Head_C': 'H4'}}, {'Head_C': 'H3', 'H4': meaning}
+    if marked:
+        result = aligned(tmp_path, tree, 'H3', lambda at: styles, rolemap=rolemap)
+        assert result.order['retype'][0]['ai_level'] == 'H3' and result.listed() == [('H3', 'H4')]
+        assert result.log['caption_levels']['reverted'] == []
+    else:
+        result = set_before(tmp_path, tree, 'H3', 'H4', lambda at: styles, rolemap=rolemap, marked=False)
+    assert result.types['NOTES'] == 'H4' and result.after() == ['H4'] and result.skipped == []
+    assert result.types['Its own'] == meaning
+    assert result.depth['NOTES'] == 4 and [row['level'] for row in result.log['headings'] if row['text'] == 'NOTES'] == [4, 4, 4]
+
+
+@pytest.mark.parametrize('meaning', ['H5', 'P'])
+def test_a_caption_that_skips_a_level_goes_back_in_such_a_file_too(tmp_path, meaning):
+    tree = [*CHAPTERS[:2], grid(3), *CHAPTERS[2:], *SAME_WORDS]
+    result = set_before(tmp_path, tree, 'H3', 'H4', lambda at: {'rolemap': {'Head_C': 'H4'}}, rolemap={'Head_C': 'H3', 'H4': meaning, 'H3': 'P'})
+    went_back(result, 'H3', 'H4')
+    assert result.depth['NOTES'] == 3
+
+
+NESTED = [head('H1', 'Book', 1), head('Head_A', 'Part', 1, 80), head('Head_B', 'Section', 2)]
+
+
+@pytest.mark.parametrize('meaning', ['P', 'H3'])
+def test_the_bookmarks_have_the_levels_of_the_finished_tags(tmp_path, meaning):
+    src, _at, _digest = audited(tmp_path, NESTED, {'Head_A': 'H3', 'Head_B': 'H4', 'H2': meaning})
+    result = finish(tmp_path, src, {'rolemap': {'Head_A': 'H2', 'Head_B': 'H3'}}, [])
+    assert [row['level'] for row in result.log['headings']] == [1, 2, 3] and result.skipped == []
+    assert result.depth == {'Book': 1, 'Part': 2, 'Section': 3}
+
+
+def test_the_bookmarks_of_the_file_stay_as_they_are(tmp_path):
+    src, _at, _digest = audited(tmp_path, NESTED, {'Head_A': 'H3', 'Head_B': 'H4', 'H2': 'P'})
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        with pdf.open_outline() as outline:
+            outline.root.append(pikepdf.OutlineItem('Its own bookmark', 1))
+        pdf.save(src)
+    result = finish(tmp_path, src, {'rolemap': {'Head_A': 'H2', 'Head_B': 'H3'}}, [])
+    assert result.depth == {'Its own bookmark': 1} and result.log['bookmarks']['built'] is False
+
+
+def test_the_new_level_of_a_standard_heading_is_the_one_it_gets(tmp_path):
+    """The file says that H2 is an H4 and that H3 is a paragraph. The order makes every H2 an H3."""
+    src, _at, _digest = audited(tmp_path, [head('H1', 'Book', 1), head('H2', 'Part', 1, 80), head('H3', 'Its own', 2)], {'H2': 'H4', 'H3': 'P'})
+    result = finish(tmp_path, src, {'rolemap': {'H2': 'H3'}}, [])
+    assert (result.types['Part'], result.types['Its own']) == ('H3', 'P') and result.depth == {'Book': 1, 'Part': 2}
+
+
+@pytest.mark.parametrize('meaning, ends_as', [('P', 'P'), ('H3', 'H3')])
+def test_a_style_that_the_order_does_not_name_keeps_its_meaning(tmp_path, meaning, ends_as):
+    """The file maps the style to H2, and says that H2 is something else. Head_A becomes an H2 by the order, so its own way ends there."""
+    tree = [head('H1', 'Book', 1), head('Head_A', 'Part', 1, 80), head('Style_X', 'Line', 2), head('Style_Y', 'Other', 3)]
+    src, _at, _digest = audited(tmp_path, tree, {'Head_A': 'H3', 'Style_X': 'H2', 'Style_Y': 'Head_A', 'H2': meaning})
+    result = finish(tmp_path, src, {'rolemap': {'Head_A': 'H2'}}, [])
+    with pikepdf.open(tmp_path / 'run' / 'b.pdf') as pdf:
+        roles = {str(key)[1:]: str(value)[1:] for key, value in pdf.Root.StructTreeRoot.RoleMap.items()}
+    assert (roles['Head_A'], roles['Style_X'], 'H2' in roles) == ('H2', ends_as, False)
+    assert [(row['text'], row['level']) for row in result.log['headings'] if row['text'] == 'Line'] == ([('Line', 3)] if ends_as == 'H3' else [])
+    assert result.depth.get('Line') == (3 if ends_as == 'H3' else None) and result.depth['Part'] == 2
+
+
+def test_a_caption_style_that_the_file_calls_a_paragraph(tmp_path):
+    """The style leads to Caption, and the file says that a Caption is a paragraph. At an end of its table it stays a caption, as the tag Caption itself does."""
+    tree = [*CHAPTERS[:2], table(E('Label', 'Top', at=(2, 100, 72)), row('a', 120, 2), row('b', 140, 2), name='own'), E('Label', 'Alone', at=(3, 100, 72))]
+    src, _at, _digest = audited(tmp_path, tree, {'Label': 'Caption', 'Caption': 'P'})
+    result = finish(tmp_path, src, {}, [])
+    with pikepdf.open(tmp_path / 'run' / 'b.pdf') as pdf:
+        assert str(pdf.Root.StructTreeRoot.RoleMap.Label) == '/P'
+    assert result.types['Top'] == 'Caption' and result.types['Alone'] in ('Label', 'P')
+    assert not (result.log.get('table_kids') or {}).get('found')
+
+
+def test_the_second_caption_of_a_table_is_a_heading_like_any_other(tmp_path):
+    """The file maps every Caption to H3. A table keeps the first one of its two. The other one is an H3, has a bookmark, and is the heading before the next caption."""
+    two = table(E('Caption', 'Top', at=(2, 100, 72)), row('a', 120, 2), row('b', 140, 2), E('Caption', 'Bottom', at=(2, 160, 72)), name='two')
+    result = set_before(tmp_path, [*CHAPTERS[:2], two, grid(3), *later('H4')], 'H2', 'H4', rolemap={'Caption': 'H3'})
+    assert (result.types['Top'], result.types['Bottom'], result.types['NOTES']) == ('Caption', 'H3', 'H4')
+    assert result.log['caption_levels']['reverted'] == [] and result.skipped == []
+    assert 'Top' not in result.depth and (result.depth['Bottom'], result.depth['NOTES']) == (3, 4)
+
+
+def test_the_report_has_the_final_type_of_every_tag(tmp_path):
+    """A tag that the order makes a paragraph, and that is a contents entry in the end."""
+    tree = [*CHAPTERS, head('Entry', 'Line', 4)]
+    src, at, _digest = audited(tmp_path, tree, {'Entry': 'H3'})
+    result = finish(tmp_path, src, {'retype': [{'obj': at['Line'], 'type': 'P'}, {'obj': at['Chapter'], 'type': 'H2'}], 'toc': {'item_styles': ['P'], 'pages': [4, 4]}}, [])
+    says = dict(re.findall(r'\| (Line|Chapter) \| [^|]+ \| (\w+) \|', result.report))
+    assert says == {name: result.types[name] for name in ('Line', 'Chapter')} and says['Line'] != 'P'
+
+
+# ------------------------------------------------------------------ where the caption stands
+def far_caption(tmp_path, order=None):
+    """A list that starts on PDF 20 and ends on PDF 22 with its caption. The book has so many captions that the digest lists none of them by itself."""
+    many = [E('L', f'list {n}', E('LI', f'item {n}', E('LBody', f'body {n}', E('P', f'line {n}', at=(1 + n // 4, 100 + 80 * (n % 4), 72)))),
+              E('Caption', f'Label {n}', at=(1 + n // 4, 140 + 80 * (n % 4), 72))) for n in range(31)]
+    items = [E('LI', f'far item {page}', E('LBody', f'far body {page}', E('P', f'far line {page}', at=(page, 100, 72)))) for page in (20, 21, 22)]
+    far = E('L', 'grid', *items, E('Caption', 'Notes', at=(22, 300, 72)))
+    src, at, digest = audited(tmp_path, [head('H1', 'Book', 1, 40), head('H2', 'Part', 1, 60), *many, far], pages=24)
+    assert at['Notes'] not in [row['obj'] for row in digest['elements']]
+    assert [row['page'] for row in digest['lists'] if row['obj'] == at['grid']] == [20]
+    return src, at, {'flatten': [{'obj': at['grid'], 'why': 'a frame'}], 'retype': [{'obj': at['Notes'], 'type': 'H3'}]}
+
+
+def older_audit(folder):
+    """The audit as it was before it kept the place of a caption."""
+    path = folder / 'fulltext.json'
+    kept = json.loads(path.read_text())
+    assert kept.pop('captions')
+    path.write_text(json.dumps(kept))
+
+
+@pytest.mark.parametrize('older', [False, True], ids=['this audit', 'an older one'])
+def test_the_report_names_the_page_of_a_caption_far_from_the_start_of_its_list(tmp_path, older):
+    src, _at, order = far_caption(tmp_path)
+    if older:
+        older_audit(tmp_path / 'audit')
+    result = finish(tmp_path, src, order, [])
+    assert re.findall(r'\| ([^|]+) \| Notes \| ([^|]+) \| (\w+) \|', result.report) == [('PDF 22', 'Caption', 'H3')]
+
+
+def test_the_card_shows_the_page_of_a_caption_far_from_the_start_of_its_list(tmp_path):
+    src, at, order = far_caption(tmp_path)
+    folder = tmp_path / 'review'
+    shutil.copytree(tmp_path / 'audit', folder / '_audit')
+    kept = (folder / '_audit' / 'digest.json').read_bytes()
+    (folder / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.2', 'source': {'file': 'b.pdf'}, **order}))
+    core.prepare(str(folder), src)
+    card, = [item for item in json.loads((folder / 'review_items.json').read_text())['items'] if item['id'] == f'retype:{at["Notes"]}']
+    assert (card['page'], card['label'], card['before']) == (22, 'Notes', 'Caption')
+    assert card['images'] == [f'review_pages/page_{page:03d}.png' for page in (21, 22, 23)]
+    assert (folder / '_audit' / 'digest.json').read_bytes() == kept
+
+
+@pytest.mark.parametrize('key', ['lists', 'lists_not_shown', 'tables', 'tables_not_shown'])
+def test_the_place_of_a_caption_for_every_kind_of_group(key):
+    digest = {'source': {'pages': 30}, key: [{'obj': '8 0', 'page': 20, 'caption': {'obj': CAPTION, 'text': 'Notes'}}]}
+    before = copy.deepcopy(digest)
+    kept, finished = {'captions': {CAPTION: {'page': 22, 'text': 'Notes', 'style': 'Label'}}}, {'headings': [headlist.entry(23, 'Notes', 'H3', 'H3', CAPTION)]}
+    for fulltext, log, page, style in ((kept, finished, 22, 'Label'), ({}, finished, 23, 'Caption'), (None, None, 20, 'Caption')):
+        item, = core.build_items({'retype': [{'obj': CAPTION, 'type': 'H3'}]}, captionplaces.with_places(digest, fulltext, log))
+        assert (item['page'], item['label'], item['before']) == (page, 'Notes', style)
+    assert digest == before
 
 
 # ------------------------------------------------------------------ the rule by itself

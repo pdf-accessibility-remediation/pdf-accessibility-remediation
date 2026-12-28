@@ -3241,6 +3241,14 @@ STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption',
 PENDING_STD = {}
 CAPTION_KEPT = 'its table or list can\'t be taken apart, so it stays the caption'
 MADE_TEXT: set[tuple[int, int]] = set()          # headings that _make_text() made paragraphs: a new level for every P is not meant for them
+TYPE_GIVEN: dict[tuple[int, int], str] = {}      # {tag: the type that this order gives it}: what the file's role map says of that type is meant for the file's own tags
+
+
+def give_type(el: pikepdf.Dictionary, kind: str) -> None:
+    el.S = pikepdf.Name('/' + kind)
+    TYPE_GIVEN[el.objgen] = kind
+
+
 def op_rolemap(spec):
     if '/RoleMap' not in st: st.RoleMap = pikepdf.Dictionary()
     RM = st.RoleMap
@@ -3274,7 +3282,9 @@ def op_rolemap_standard(_spec):
         reject(f'rolemap {S(e)} → {v}, {e.objgen[0]} {e.objgen[1]}', joinheads.SKIPS)
     todo = [(e, v) for e, v in todo if e.objgen not in held]
     cnt = collections.Counter()
-    for e, v in todo: cnt[(S(e), v)] += 1; e.S = pikepdf.Name('/' + v)
+    for e, v in todo:
+        cnt[(S(e), v)] += 1
+        give_type(e, v)
     for k, v in PENDING_STD.items():
         n = cnt.get((k, v), 0); log['rolemap'][k] = {'to': v, 'how': 'retype (standard tag)', 'elements': n}
         if n: ok(f'heading: standard tag {k} → {v} (retyped)', n)
@@ -3339,7 +3349,7 @@ def _types_to_come() -> dict[tuple[int, int], str]:
 def _type_in_the_end(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> str:
     if el.objgen in MADE_TEXT and el.objgen not in new:
         return 'P'
-    return mapped(new.get(el.objgen) or PENDING_STD.get(S(el)) or _style_becomes(S(el)) or S(el))
+    return new.get(el.objgen) or PENDING_STD.get(S(el)) or _style_becomes(S(el)) or mapped(S(el))      # what the order says is final (fix_standard_remaps)
 
 
 def _leaves_outline(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> bool:
@@ -3366,7 +3376,7 @@ def _keep_its_level(line: joinheads.Piece, was: dict[tuple[int, int], int]) -> N
     target = _style_becomes(S(el))
     if target and target not in HEADING_LEVEL:                # the style as a whole is text now: this one tag gets its level by name
         reject(f'rolemap {S(el)} → {target}, {line.tag[0]} {line.tag[1]}', joinheads.SKIPS)
-        el.S = pikepdf.Name(f'/H{was[line.tag]}')
+        give_type(el, f'H{was[line.tag]}')
 
 
 def _why_held(el: pikepdf.Dictionary) -> str | None:
@@ -3789,7 +3799,9 @@ def op_retype(spec):
             reject(f'retype {it["obj"]}', joinheads.SKIPS)
             continue
         if KEPT_AS_TEXT and obj(it['obj']).objgen in KEPT_AS_TEXT: ok('retype: not needed, a number a person kept readable is read as text'); continue
-        if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
+        if set_attr(it, '/S', pikepdf.Name('/' + it['type'])):              # 137b: counted only when written
+            TYPE_GIVEN[obj(it['obj']).objgen] = it['type']
+            ok(f'retype → {it["type"]}')
     back = settle_tables('retype', caption_goes)
     kept_caption('retype', back)
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
@@ -3839,6 +3851,7 @@ def separate(o, r, level):
     set_kids(o, ks[at:]); lk = kids(par); set_kids(par, lk[:at_] + [h] + lk[at_:])
     for k in mine:
         if is_elem(k): tree_set(k, '/P', h)
+    TYPE_GIVEN[h.objgen] = level
     point_at(h, mine, epg); SPLIT_HEADS[o.objgen] = h; _index_add(h, par)      # the others of the same choice read the index; the walk comes at the end
     return None
 def op_heading_groups(spec):
@@ -3853,7 +3866,10 @@ def op_heading_groups(spec):
             why = headgroups.IN_TABLE if o.objgen in IN_TABLE else headgroups.GONE if o.objgen not in parent_of else headgroups.OTHER if r['obj'] in HG_OTHER else separate(o, r, it['level']) if r.get('cut') else None
             if why: reject(f'heading_groups {r["obj"]}', why); res['left'].append({**said, 'why': why}); continue
             if r.get('cut'): did.append(said); ok('heading: a line that a person made a heading, separated from its text'); continue
-            w = mapped(S(o)); o.S = pikepdf.Name('/' + it['level']); did.append({**said, **({'was': w} if w in HEADING_TYPES else {})}); ok('heading: a line that a person made a heading')
+            w = mapped(S(o))
+            give_type(o, it['level'])
+            did.append({**said, **({'was': w} if w in HEADING_TYPES else {})})
+            ok('heading: a line that a person made a heading')
         if did: res['done'].append({'id': it['id'], 'level': it['level'], 'lines': did, 'kept_as_text': len(it.get('left') or [])})
     if SPLIT_HEADS: reindex()
 # 212b L3: an auto-tagger makes most headings H1, and the AI moves each to its level: one it missed stays a second title. When the
@@ -3878,9 +3894,10 @@ def op_missed_h1(_spec):
         pg, was = eff_pg.get(e.objgen), H1_WAS.get(e.objgen)
         if was is None or e.objgen in said or was in styles or e.objgen in IN_TABLE or not on.get(pg): continue
         a = look(e); like = [o for o in on[pg] if H1_WAS[o.objgen] == was and a and (b := look(o)) and a[0] == b[0] and abs(a[1] - b[1]) <= H1_SIZE * a[1]]
-        lv = {mapped(S(o)) for o in like}
+        lv = {S(o) if TYPE_GIVEN.get(o.objgen) == S(o) else mapped(S(o)) for o in like}
         if len(lv) != 1 or not re.fullmatch('H[2-6]', to := lv.pop()): continue
-        e.S = pikepdf.Name('/' + to); ok('heading: second H1 given the level of the same kind of heading on its page')
+        give_type(e, to)
+        ok('heading: second H1 given the level of the same kind of heading on its page')
         row = {'obj': f'{e.objgen[0]} {e.objgen[1]}', 'page': pg, 'text': excerpt(elem_gaptext(e)), 'to': to, 'like': excerpt(elem_gaptext(like[0]))}
         log.setdefault('missed_h1', []).append(row); RULE_ROWS.append({'step': 'missed_h1', 'row': row, 'el': e, 'was': 'P'})
 RULE_ROWS = []                                   # each heading a rule added or changed, for fix_rule_headings(): its log row, its tag, and the type "Not a Heading" gives it
@@ -6428,30 +6445,51 @@ def fix_rolemap_cycles():
                                         'why': 'check what these tags should be'})
     if n: RMAP.clear(); RMAP.update(_rm()); ok('role map: loop cut', n)
     rule_fix('7.1-6', n)
+def _way(kind: str) -> list[str]:
+    """What the role map makes of a type, step by step: [the type, …, what it is in the end]. The level that this order gives a style is final."""
+    way = [kind]
+    while way[-1] in RMAP and RMAP[way[-1]] not in way:
+        way.append(RMAP[way[-1]])
+        if way[-2] in log['rolemap']:
+            break
+    return way
+
+
 def fix_standard_remaps():
     """veraPDF 7.1-7: a standard tag may not be remapped (a Caption mapped to P). Each element with that tag is retyped to
-    what the RoleMap already made it, and the entry is removed: a screen reader hears the same thing as before. A heading that
-    this run made a paragraph stays one (MADE_TEXT)."""
+    what the RoleMap already made it, and the entry is removed: a screen reader hears the same thing as before. A style that led
+    there through such a tag is mapped to what it was in the end. That is said of the file's own tags and styles: a decision about a
+    heading (TYPE_GIVEN, log['rolemap']) is final, and a heading that this run made a paragraph stays one (MADE_TEXT). Runs before
+    the first step that reads the finished headings."""
     if '/RoleMap' not in st: return
     RMAP.clear(); RMAP.update(_rm())
-    todo = {}
-    for k in list(RMAP):
-        if k not in STANDARD_TYPES: continue
-        seen, t = {k}, RMAP[k]
-        while t in RMAP and t not in seen: seen.add(t); t = RMAP[t]
-        if t in STANDARD_TYPES and t != k: todo[k] = t
+    ways = {k: _way(k) for k in RMAP}
+    todo = {k: way[-1] for k, way in ways.items() if k in STANDARD_TYPES and way[-1] in STANDARD_TYPES and way[-1] != k}
     if not todo: return
-    cnt = collections.Counter(); now = live_types(); caption_of = collections.Counter()
+    through = {k: next(t for t in way[1:-1] if t in todo) for k, way in ways.items() if k not in STANDARD_TYPES and todo.keys() & set(way[1:-1])}
+    cnt = collections.Counter(); now = live_types(); caption_of = collections.Counter(); stayed = set()
     for e, par in all_elems():
-        if S(e) not in todo or e.objgen in MADE_TEXT:
+        if S(e) in through and now(S(par)) == 'Table' and ways[S(e)][-1] not in IN_A_TABLE:
+            ends = [k for k in kids(par) if is_elem(k)]
+            if through[S(e)] == 'Caption' and not caption_of[par.objgen] and (same(e, ends[0]) or same(e, ends[-1])):
+                e.S = pikepdf.Name('/Caption'); caption_of[par.objgen] += 1; stayed.add(e.objgen)      # as a tag Caption there does
+            else: REMAPPED_KIDS.add(e.objgen)
+            continue
+        if S(e) not in todo:
+            continue
+        if e.objgen in MADE_TEXT or TYPE_GIVEN.get(e.objgen) == S(e):
+            stayed.add(e.objgen)
             continue
         if now(S(par)) == 'Table' and todo[S(e)] not in IN_A_TABLE:       # a table has no place for the new type
             ends = [k for k in kids(par) if is_elem(k)]
             if S(e) == 'Caption' and (e.objgen in KEPT_CAPTIONS or not caption_of[par.objgen] and (same(e, ends[0]) or same(e, ends[-1]))):
-                caption_of[par.objgen] += 1; continue                     # it stands where a caption stands, so it stays one
+                caption_of[par.objgen] += 1; stayed.add(e.objgen); continue      # it stands where a caption stands, so it stays one
             REMAPPED_KIDS.add(e.objgen)
         cnt[S(e)] += 1; e.S = pikepdf.Name('/' + todo[S(e)])
     if caption_of: ok("role map: a table's caption stays a caption", sum(caption_of.values()))
+    for style in through:
+        st.RoleMap['/' + style] = pikepdf.Name('/' + ways[style][-1])
+        RMAP[style] = ways[style][-1]
     for k, t in todo.items():
         del st.RoleMap['/' + k]; RMAP.pop(k, None)
         ok(f'role map: standard tag {k} was remapped to {t}; retyped', cnt[k]); rule_fix('7.1-7', cnt[k] or 1, f'{k} → {t} ({cnt[k]} tags)')
@@ -6460,6 +6498,7 @@ def fix_standard_remaps():
     for it_ in SPOKEN['items']:
         if it_.get('S') in todo: it_['S'] = todo[it_['S']]
     reindex()
+    _bm_refresh_parents(stayed)
 def fix_lang_values():
     """veraPDF 7.2-29: a /Lang value must be a language tag. Spelling only is tidied (en_US → en-US, case, spaces); an
     empty /Lang on a tag is removed (it inherits); anything else is listed for a person, never guessed."""
@@ -6829,23 +6868,20 @@ def fix_empty_tags():
 # ================================================================== always: bookmarks from the heading tags, when the file has none
 HEADING_LEVEL = {'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
 OUTLINE_OF = {}                               # heading -> (title, page, place) of its bookmark
+OUTLINE_MADE_OF: list[tuple[tuple[int, int], int]] = []      # [(tag, its level)] of the headings that the bookmarks were last built from
 
 
 def headings_now() -> list[tuple[pikepdf.Dictionary, int]]:
-    """[(tag, its level)] of every heading that the finished tag tree has, in reading order, also before fix_standard_remaps() has carried out what the
-    role map says of a standard tag: what this run made a paragraph stays one (MADE_TEXT), and so does a caption at an end of its table."""
-    type_now, out = live_types(), []
-    for el, parent in all_elems():
-        level = HEADING_LEVEL.get(type_now(S(el)))
-        if level and el.objgen not in MADE_TEXT and not (S(el) == 'Caption' and type_now(S(parent)) == 'Table' and _stays_caption(el, parent)):
-            out.append((el, level))
-    return out
+    """[(tag, its level)] of every heading in the tag tree, in reading order. Only after fix_standard_remaps(): from then on a tag is what its type says."""
+    type_now = live_types()
+    levels = ((el, HEADING_LEVEL.get(type_now(S(el)))) for el, _parent in all_elems())
+    return [(el, level) for el, level in levels if level]
 
 
-def _stays_caption(el: pikepdf.Dictionary, table: pikepdf.Dictionary) -> bool:
-    """Whether a Caption keeps its type although the role map gives that type another meaning: it stands where a table's caption stands."""
-    ends = [kid for kid in kids(table) if is_elem(kid)]
-    return el.objgen in KEPT_CAPTIONS or same(el, ends[0]) or same(el, ends[-1])
+def finish_outline() -> None:
+    """The bookmarks that fix_outline() built are built again when a later step added, removed or changed a heading."""
+    if (log['bookmarks'] or {}).get('built') and [(el.objgen, level) for el, level in headings_now()] != OUTLINE_MADE_OF:
+        fix_outline()
 
 
 def fix_outline():
@@ -6858,7 +6894,9 @@ def fix_outline():
     if ol_root is not None and '/First' in ol_root and not (log['bookmarks'] or {}).get('built'):
         log['bookmarks'] = {'built': False, 'why': 'the file already has bookmarks'}; return
     reindex(); heads = []
-    for el, lvl in headings_now():                       # by the level that the order gives a style; mapped() still has the file's
+    tree = headings_now()
+    OUTLINE_MADE_OF[:] = [(el.objgen, level) for el, level in tree]
+    for el, lvl in tree:
         if el.objgen in OUTLINE_OF: heads.append((lvl, *OUTLINE_OF[el.objgen])); continue
         title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el, now=True))   # #180 L4; #215: corrected words
         ms = desc_mcids(el, eff_pg.get(el.objgen)); pg = eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
@@ -6950,7 +6988,8 @@ def _captions_set_here() -> dict[tuple[int, int], dict[str, Any]]:
 
 def settle_caption_levels() -> None:
     """Such a caption gets the AI's level back when its own would skip a level at the heading that is read before or after it in the finished tag tree.
-    Runs before the bookmarks are made, and again after the last step that changes a tag: the steps between them add and remove headings."""
+    Runs before the bookmarks are made, and again after the last step that changes a tag: the steps between them add and remove headings. Both times the
+    file's role map is carried out already, so the levels are those of the PDF."""
     rows = _captions_set_here()
     if not rows:
         return
@@ -6969,15 +7008,24 @@ def settle_caption_levels() -> None:
         log['applied'][f'retype → {was}'] -= 1
         ok(f'retype → {now}')
         for item in SPOKEN['items']:                        # verify.py finds a tag with spoken text by its type too
-            if item.get('S') == was and item['obj'] == rows[tag]['obj']:
+            if item['obj'] == rows[tag]['obj']:
                 item['S'] = now
     if not back:
         return
     log['applied'] += collections.Counter()                 # no line with a 0
     reindex()
     _bm_refresh_parents(set(back))
-    if (log['bookmarks'] or {}).get('built'):
-        fix_outline()
+
+
+def other_types() -> list[dict[str, str]]:
+    """The tags with a decision of their own (`retype`) that are in the finished tag tree with another type than the decision gave them."""
+    out = []
+    for row in wo.get('retype') or []:
+        el = obj(row['obj'])
+        if el.objgen in parent_of and mapped(S(el)) != row['type']:
+            out.append({'obj': row['obj'], 'type': row['type'], 'now': mapped(S(el))})
+    return out
+
 
 # ================================================================== always: a page with no tags at all that holds a drawing becomes one Figure
 def _page_inventory(page):
@@ -12119,12 +12167,11 @@ try: fix_notes()
 except Exception as e: log['failed'].append({'op': 'fix_notes', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_empty_tags()
 except Exception as e: log['failed'].append({'op': 'fix_empty_tags', 'error': f'{type(e).__name__}: {e}'[:300]})
-try:
-    settle_caption_levels()
-except Exception as e:
-    log['failed'].append({'op': 'settle_caption_levels', 'error': f'{type(e).__name__}: {e}'[:300]})
-try: fix_outline()
-except Exception as e: log['failed'].append({'op': 'fix_outline', 'error': f'{type(e).__name__}: {e}'[:300]})
+for fn in (fix_rolemap_cycles, fix_standard_remaps, settle_caption_levels, fix_outline):   # what the role map says of a standard tag is carried out before
+    try:                                                                                   # anything reads the finished headings: their levels, the bookmarks
+        fn()
+    except Exception as e:
+        log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_paths()
 except Exception as e: log['failed'].append({'op': 'fix_paths', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: drop_late_figure_speech()             # #227: before the language step splits marked content too
@@ -12137,7 +12184,7 @@ try: fix_language_parts()                  # after every step that reads text by
 except Exception as e: log['failed'].append({'op': 'fix_language_parts', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: spoken_finish()                       # #180: narrowed items whose groups were not all written keep their whole spoken text
 except Exception as e: log['failed'].append({'op': 'spoken_finish', 'error': f'{type(e).__name__}: {e}'[:300]})
-for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_values):   # veraPDF rules the executor fixes by itself
+for fn in (fix_th_scope, fix_lang_values):   # veraPDF rules the executor fixes by itself
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
@@ -12158,7 +12205,7 @@ try:
     fix_list_kids()                       # #227: after the last step that reads or changes lists
 except Exception as e:
     log['failed'].append({'op': 'fix_list_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
-for fn in (restore_hidden_lines, settle_caption_levels, drop_link_alts, name_links, name_contents_links):
+for fn in (restore_hidden_lines, settle_caption_levels, finish_outline, drop_link_alts, name_links, name_contents_links):
     try: fn()
     except hiddenlines.HalfWritten as e:     # the open PDF holds a change that failed its check: nothing may be published from it
         sys.exit(f'apply.py stopped, and no PDF was written: {e}')
@@ -12191,6 +12238,11 @@ if TRIAL:                                  # check mode only (production stopped
     sys.exit(0)
 try: log[headlist.KEY] = heading_list()
 except Exception as e: log['failed'].append({'op': 'heading_list', 'error': f'{type(e).__name__}: {e}'[:300]})
+try:
+    if changed_later := other_types():
+        log[captionlevels.OTHER_TYPES] = changed_later
+except Exception as e:
+    log['failed'].append({'op': 'other_types', 'error': f'{type(e).__name__}: {e}'[:300]})
 pdf.save(OUT, deterministic_id=True)   # #220: /ID's second part from the file's content, not the clock: the same input gives the same bytes
 log['applied'] = dict(log['applied'])
 json.dump(log, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)

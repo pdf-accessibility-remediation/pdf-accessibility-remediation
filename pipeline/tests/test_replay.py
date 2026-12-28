@@ -88,6 +88,19 @@ def test_the_pages_a_section_skips_are_no_change_in_the_evidence(saved, monkeypa
     old = evidence(order)
     assert evidence([{**order[0], 'ranges': [[2, 3], [7, 9]]}, 'b']) == old and evidence([{**order[0], 'last': 8}, 'b']) != old
 
+def test_the_places_of_captions_are_no_change_in_the_evidence(saved):
+    """#227: today's audit also records where each caption of a table or list stands, for the review page. An answer saved before that is still used as it is."""
+    folder = saved[2]
+
+    def evidence(text):
+        dump(folder / 'fulltext.json', text)
+        return EV.audit(folder)['fulltext']
+    old = evidence({'reading_order': ['a']})
+    assert evidence({'reading_order': ['a'], 'captions': {}}) == old
+    assert evidence({'reading_order': ['a'], 'captions': {'9 0': {'page': 22, 'text': 'Notes', 'style': 'Caption'}}}) == old
+    assert evidence({'reading_order': ['b'], 'captions': {}}) != old
+
+
 @BOTH
 @pytest.mark.parametrize('part', ['reply', 'pages'])
 def test_a_swap_with_another_book_of_the_same_length_is_refused(saved, tmp_path, monkeypatch, mode, part):

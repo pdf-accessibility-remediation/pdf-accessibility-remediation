@@ -29,6 +29,7 @@ sys.path.insert(0, HERE)
 from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, provennumbers, prepinput, tablegroups, plainwhy, autoclear, blankpics, c2groups, handedit  # noqa: E402
 
 from lib import captionlevels  # noqa: E402  #227: a caption's level that the pipeline set, until a person approves or changes it
+from lib import captionplaces  # noqa: E402  #227: the page of a caption that the digest names only with its table or list
 from review import approvals, leftasis, restorelines  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
@@ -98,10 +99,10 @@ def _index(digest):
     by_obj = {}
     for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'tables_not_shown', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
         for x in digest.get(k) or []: by_obj.setdefault(x['obj'], {**x, '_from': k})
-    for k in ('lists', 'tables', 'tables_not_shown'):
+    for k in captionplaces.GROUPS:
         for x in digest.get(k) or []:
-            if x.get('caption'):
-                by_obj.setdefault(x['caption']['obj'], {**x['caption'], 'style': 'Caption', 'page': x.get('page'), '_from': 'captions'})
+            if x.get('caption'):                        # its own page and style where captionplaces.with_places() put them, else those of its table or list
+                by_obj.setdefault(x['caption']['obj'], {'style': 'Caption', 'page': x.get('page'), **x['caption'], '_from': 'captions'})
     sheet_of = {}                                       # word id -> (sheet image, its cell on the sheet, when the audit recorded it)
     for sh in [*(digest.get('ocr_word_sheets') or []), *(digest.get('ocr_place_sheets') or [])]:      # a place's id is no form's
         for i in range(sh['ids'][0], sh['ids'][1] + 1): sheet_of[i] = (sh['image'], (sh.get('cells') or {}).get(str(i)))
@@ -1368,6 +1369,7 @@ def earlier_review(he_raw):
     if not P: return None
     rec, digest = load(os.path.join(P, 'record.json')), load(os.path.join(P, 'reviews', '_audit', 'digest.json'))
     if not isinstance(rec, dict) or not isinstance(digest, dict): return None
+    digest = with_caption_places(os.path.join(P, 'reviews'), digest)
     try: items = build_items(rec.get('workorder') or {}, digest)
     except Exception: items = []                       # a digest older than today's build_items: the decisions list alone
     rv = rec.get('review') or {}
@@ -1666,12 +1668,20 @@ def number_offers(trial: dict, ai: dict, digest: dict, pdf: str | None, addition
     return morenumbers.addable(said, ai, _index(digest)[0])
 
 
+def with_caption_places(R: str, digest: dict) -> dict:
+    """The digest with each caption's own page, for the cards (lib/captionplaces.py). An older audit didn't keep it: then the finished run's record has it."""
+    fulltext = load(os.path.join(R, '_audit', 'fulltext.json')) or {}
+    record = None if captionplaces.KEY in fulltext else load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json'))
+    return captionplaces.with_places(digest, fulltext, (record or {}).get('apply'))
+
+
 def prepare(R, pdf):
     """Write review_items.json, and render the pages of the first group so the page opens with them. Runs when run_api.sh
     stops for review. Every other page image is rendered by the server as the reviewer scrolls to it."""
     ai = load(os.path.join(R, 'workorder.ai.json'))
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     if ai is None or digest is None: sys.exit(f'{R} has no workorder.ai.json or _audit/digest.json: run run_api.sh with REVIEW=1 first')
+    digest = with_caption_places(R, digest)
     save(os.path.join(R, '_audit', 'dryrun.json'), dry_run(R, pdf))
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
     says = label_says(R)                              # from the trial run just saved
@@ -2820,6 +2830,8 @@ def heads_of(R, wo, digest):
     The audit's file of those lines holds every heading of the PDF, so the list is made from it."""
     _labels, by_obj, styles, *_rest = _index(digest)
     b = load(os.path.join(R, headlist.FILE)); need = {*headgroups.retypes(wo), *(b or {}).get('types', ())} - {None}
+    if any((by_obj.get(o) or {}).get('_from') == 'captions' for o in need):
+        by_obj = _index(with_caption_places(R, digest))[1]      # a caption that a choice makes a heading goes where it stands
     if headgroups.KEY in wo or need - by_obj.keys():
         rows = (group_lines(R) or {}).get('lines') or []; rank = {x['obj']: i for i, x in enumerate(rows)}
         split = {r.get('obj') for it in wo.get(headgroups.KEY) or [] if isinstance(it, dict) for r in it.get('lines') or [] if isinstance(r, dict) and r.get('cut')}

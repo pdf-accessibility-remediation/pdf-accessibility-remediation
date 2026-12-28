@@ -49,7 +49,7 @@ The 28 rules are left out of the digest entirely, its totals included, so the AI
 | Rule | Fix |
 |---|---|
 | 7.1-6 | A RoleMap chain that loops is cut where it closes (that style → P) and listed for a reviewer |
-| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
+| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A style that led there through such a tag is mapped to what it was in the end. That holds for the file's own tags and styles. A decision about a heading or a retyped tag in the work order is final. This comes before the heading levels are checked and the bookmarks are built. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
 | 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
 | 7.20-2 | A graphic reused in several places that holds nothing tagged loses its unused claim on the tag-tree index (see [Tag-tree index cleanup](work-order.md#tag-tree-index-cleanup) for every condition). This one runs just after the index cleanup |

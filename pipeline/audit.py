@@ -31,6 +31,7 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
 from lib import blankpics, samewords, wordsheets
 from lib import auditrows, captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, printedlook, repeatwords, runheads, scanpics, scantables, tabletitles, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
+from lib import captionplaces  # #227: the page of a table's or a list's caption, for the review page and review.md
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -71,7 +72,7 @@ def mapped(s):
     return s
 def clip(t, n): t = re.sub(r'\s+', ' ', t).strip(); return t if len(t) <= n else t[:n - 1] + '…'
 # the whole texts the digest shortens, for review.md / review.html only: written to fulltext.json, never sent to the model
-FULL = {'elements': {}, 'lists': {}, 'tables': {}, 'table_layout': {}, 'reading_order': []}
+FULL = {'elements': {}, 'lists': {}, 'tables': {}, 'table_layout': {}, 'reading_order': [], captionplaces.KEY: {}}
 def full(t): return re.sub(r'\s+', ' ', t).strip()
 
 # ---- characters by (page, mcid)
@@ -548,6 +549,15 @@ def tagged_kids(e: dict) -> list[tuple[str, str, str]]:
     return [(ref(k['el']), mapped(k['style']), text_of(k)) for k in e['kids']]
 
 
+def caption_of(e: dict) -> dict[str, dict[str, str]]:
+    """The caption of a table or list e, for the digest. Its own page goes to fulltext.json: the digest gives the first page of the table or list."""
+    given = captions.of_group(tagged_kids(e))
+    for k in e['kids']:
+        if given and ref(k['el']) == given['caption']['obj']:
+            FULL[captionplaces.KEY][ref(k['el'])] = captionplaces.kept(first_page(k), full(text_of(k)), k['style'])
+    return given
+
+
 lists = []; left_objs = {}; picture_pages = {e['page'] for e in elems if mapped(e['style']) == 'Figure'} - {None}
 _forms = {}                                     # what a move needs to know about a form the text is drawn in: read only when a list asks
 def form_why(ks):
@@ -568,7 +578,7 @@ for e in elems:
                   'has_labels': any(kids_mapped(i, 'Lbl') for i in items),
                   'first_items': [clip(text_of(i), 70) for i in items[:2]], **({'flattened_by_rule': True} if rule else {}),
                   **({'items_are': what} if (what := listrule.items_are([text_of(i) for i in items])) else {}),
-                  **captions.of_group(tagged_kids(e))})
+                  **caption_of(e)})
 back_pages = hanreading.backmatter({'source': {'pages': len(PL.pages)}, 'headings': headings, 'heading_candidates': candidates})[0] or {}    # #227: a glossary's or
 for l in lists:                                                             # index's entries are a real list, however few of them one tag holds
     if len(back_pages.get(l['page']) or ()) == 1 and not l.get('flattened_by_rule'): l['section'] = next(iter(back_pages[l['page']]))
@@ -618,7 +628,7 @@ for e in elems:
                    'first_rows': [clip(' | '.join(text_of(c) for c in r['kids']), 100) for r in rows[:2]],
                    'row_shapes': [{'row': i, 'th': sum(1 for c in rows[i]['kids'] if mapped(c['style']) == 'TH'),
                                    'text': clip(' | '.join(text_of(c) for c in rows[i]['kids']), 70), **told_of(i)} for i in shape],
-                   **captions.of_group(tagged_kids(e))})
+                   **caption_of(e)})
 for t_, u_ in zip(tables, tables[1:]):                     # #227 (Virtual): a table that may carry on the one before it
     own_title = next((x for x in u_['first_rows'][:1] if scantables.CAP.match(x) and not scantables.CONT.search(x)), None)
     may = None if own_title else tablegrid.continues(text_rows[t_['obj']], text_rows[u_['obj']])

@@ -49,6 +49,7 @@ from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import headcover, samewords
 from lib import captionlevels  # #227: the captions whose level the pipeline set, as the finished PDF has them
+from lib import captionplaces  # #227: the page of a caption that the digest names only with its table or list
 from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
 from lib import pagereads as pagereads_
@@ -438,7 +439,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', 'made_text', captionlevels.LOG, restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', 'made_text', captionlevels.LOG, captionlevels.OTHER_TYPES, restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
               **({'link_alts': log['link_alts']} if log.get('link_alts') else {}),      # each alt text taken from a link: page, text, reason
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
@@ -1570,8 +1571,9 @@ if rt:
     n += 1; L += [f'### {n}. Elements retyped {BY_AI} ({len(rt)})', '', 'Check each one is (or is not) a heading as decided.', '',
                   '| Page | Text | Before | After |', '|---|---|---|---|']
     types_ = captionlevels.final_types(rt, log)
-    for r in by_page(rt, key=lambda r: elems.get(r['obj'], {}).get('page')):
-        e = elems.get(r['obj'], {})
+    at_ = {**captionplaces.found(digest, fulltext, log), **elems}      # the digest doesn't list every caption by itself
+    for r in by_page(rt, key=lambda r: at_.get(r['obj'], {}).get('page')):
+        e = at_.get(r['obj'], {})
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {types_[str(r["obj"])]} |'))
     L.append('')
