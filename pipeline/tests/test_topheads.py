@@ -11,6 +11,7 @@ sys.path.insert(0, PIPE)
 from lib import auditrows, digestfit, edgelines, headfilter, headgroups, topheads, workorder_check  # noqa: E402
 from test_band_rules import apply, artifacts, book as pdf  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
+from test_edge_lines import ln  # noqa: E402
 
 PLANTS = ('Abutilon', 'Bidens', 'Cenchrus', 'Diospyros', 'Euphorbia', 'Fragaria', 'Gossypium', 'Hibiscus', 'Ipomoea', 'Jacquemontia', 'Kokia', 'Lobelia')
 TOP, FOOT, SIZE = 750, 40, 12                              # a line's place from the bottom of the page, and a size between the body's 10 pt and 1.3 times that
@@ -122,6 +123,99 @@ def test_an_entry_under_a_running_head_is_shown_too(tmp_path):
 def test_a_label_of_one_word_is_marked_where_the_pages_have_their_own_numbers(tmp_path):
     d = audit(tmp_path, made(tmp_path, [[(f'Exhibit {i + 23}', 72, TOP, SIZE)] + body(i) + [(str(i + 101), 300, FOOT, 9)] for i in range(12)]))['digest.json']
     assert shown(d) == [(i + 1, f'Exhibit {i + 23}', 'top') for i in range(12)]
+
+
+SENTENCES = ('The people of the valley kept the seeds of every plant that they knew', 'Bark was cut in long strips and dried over a small fire at night',
+             'Many canoes went north again before winter closed the narrow bay', 'Fishermen used heavy stones to hold their nets under deep water',
+             'Children learned which roots could be eaten and which could not', 'Women wove fine mats from leaves gathered along both rivers')
+
+
+def line_of_text(i):
+    return SENTENCES[i // 2]
+
+
+def end_of_a_sentence(i):
+    return 'and ' + SENTENCES[i // 2][30:].strip()
+
+
+@pytest.mark.parametrize('between', [None, line_of_text, end_of_a_sentence])
+def test_a_small_heading_on_every_second_page_is_shown_where_the_pages_between_carry_no_head(tmp_path, between):
+    """Exercises on PDF 2, 4, 6 …: the pages between open with nothing, or with a line of the text."""
+    pages = []
+    for i in range(12):
+        top = [('Exercises', 72, TOP, SIZE)] if i % 2 else []
+        if between and not i % 2:
+            top = [(between(i), 72, TOP, 10)]
+        pages.append(top + body(i))
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']
+    assert shown(d) == [(i + 1, 'Exercises', 'top') for i in range(1, 12, 2)]
+    assert left(d) == []
+
+
+CHAPTER = 'The Voyages of the People and Their Old Wooden Boats'
+
+
+@pytest.mark.parametrize('chapter', [CHAPTER, 'of ' + CHAPTER])
+def test_heads_of_left_hand_pages_stay_out_beside_a_long_chapter_head(tmp_path, monkeypatch, chapter):
+    """The right-hand pages carry the chapter's title, too long for a small heading's page. The audit leaves the left-hand heads out, and a rule hides
+    one that the work order made a heading by mistake."""
+    pages = [[('Useful Plants' if i % 2 else chapter, 72, TOP, 10.5)] + body(i) for i in range(12)]
+    src = made(tmp_path, pages)
+    d = audit(tmp_path, src)['digest.json']
+    assert {(i + 1, 'Useful Plants', 'running_head') for i in range(3, 12, 2)} <= set(left(d))
+    made_heading = [{'obj': objs(d)[6, 'Useful Plants'], 'type': 'H2'}]
+    log, out = apply(tmp_path, src, [rule([1, 12], 'Useful Plants')], monkeypatch, retype=made_heading)
+    assert not log['failed'] and not log['band_rules'][0].get('titles')
+    assert read(out)[6] == '' and artifacts(out, 6)
+
+
+@pytest.mark.parametrize('mark, told', [({'hidden': True}, 'running_head'), ({}, 'unclear')])
+def test_a_head_the_file_hides_already_counts_whatever_its_words(mark, told):
+    """Its words don't come back on the pages around it, and it is long: only the file's own mark tells what it is."""
+    heads = [ln(page, 'Useful Plants') for page in range(2, 13, 2)]
+    others = [{**ln(page + 1, line_of_text(page)), **mark} for page in range(2, 12, 2)]
+    judged = topheads.judge(heads + others)
+    assert {judged.get(id(head)) for head in heads[1:]} == {told}
+
+
+@pytest.mark.parametrize('ornament', ['hn hk io il', 'oo vv ww'])
+def test_an_ornament_read_as_letters_is_no_heading(tmp_path, ornament):
+    """No whole word stands in it, and the pages between open with nothing."""
+    pages = [([(ornament, 72, TOP, SIZE)] if i % 2 else []) + body(i) for i in range(12)]
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']
+    assert not [row for row in shown(d) if row[0] > 2]
+
+
+@pytest.mark.parametrize('right', [lambda i: 'Origins and Voyages', lambda i: ('Origins', 'Voyages', 'Weaving')[i // 4], lambda i: PLANTS[i], lambda i: str(i + 101)])
+def test_heads_of_left_hand_pages_stay_out_where_the_right_hand_pages_carry_another_or_a_number(tmp_path, right):
+    pages = [[('Useful Plants' if i % 2 else right(i), 72, TOP, SIZE)] + body(i) for i in range(12)]
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']
+    assert {(i + 1, 'Useful Plants', 'running_head') for i in range(3, 12, 2)} <= set(left(d))
+
+
+@pytest.mark.parametrize('head', [lambda i: f'Useful Plants {i + 101}', lambda i: 'Useful Plants'])
+def test_heads_of_left_hand_pages_with_a_number_or_on_two_pages_in_a_row_stay_out(tmp_path, head):
+    pages = [([(head(i), 72, TOP, SIZE)] if i % 2 or i == 4 and head(4) == head(5) else []) + body(i) for i in range(12)]
+    assert len(left(audit(tmp_path, made(tmp_path, pages))['digest.json'])) >= 5
+
+
+@pytest.mark.parametrize('foot', [True, False])
+def test_a_numbered_entry_whose_name_comes_back_is_shown(tmp_path, foot):
+    names = ['Poi' if i in (2, 5, 8) else plant for i, plant in enumerate(PLANTS)]
+    pages = []
+    for i, name in enumerate(names):
+        number = [(str(i + 101), 300, FOOT, 9)] if foot else []
+        pages.append([(f'{i + 23}. {name}', 72, TOP, SIZE)] + body(i) + number)
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']
+    assert shown(d) == [(i + 1, f'{i + 23}. {name}', 'top') for i, name in enumerate(names)]
+    assert left(d) == []
+
+
+def test_alternating_heads_whose_page_number_has_a_point_are_no_entries(tmp_path):
+    pages = [[(f'{i + 101}. ' + ('Useful Plants' if i % 2 else 'Origins'), 72, TOP, SIZE)] + body(i) for i in range(12)]
+    d = audit(tmp_path, made(tmp_path, pages))['digest.json']
+    assert {why for _page, _text, why in left(d)} == {'running_head'}
+    assert len(left(d)) >= 10
 
 
 # ---- the count, for a person

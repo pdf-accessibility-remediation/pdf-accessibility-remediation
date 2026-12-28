@@ -51,6 +51,94 @@ def test_a_printed_table_says_whether_the_review_page_can_build_it_and_if_not_wh
     assert A.buildable(st, {**offers, 'not_offered': []}) == {} == A.buildable(st, None)                                # an older run, or one that doesn't fit: nothing is said
     f, = A.findings({'scan_tables': st}, {}, {}, pages); assert 'built' not in f['detail'] + f['intro'] + f['lines'][0][0]
 
+BOXES = [[40, 100, 300, 180], [40, 300, 300, 380], [40, 100, 300, 180]]
+
+
+def alike(rows=4, page=5):
+    return {'page': page, 'kind': 'table', 'rows': rows, 'cols': 2, 'why': [], 'caption': None}
+
+
+def an_offer(name, box, rows=4):
+    return {'id': name, 'page': 5, 'caption': None, 'cols': ['a', 'b'], 'rows': [[]] * rows, 'bbox': box}
+
+
+def answers(entries, offers):
+    known = A.buildable(entries, offers)
+    return [known.get(id(entry)) for entry in entries]
+
+
+EMPTY, UNCLEAR = {'page': 5, 'why': 'a cell is empty.'}, {'page': 9, 'why': 'its columns are unclear.'}
+
+
+def test_two_tables_alike_on_one_page_keep_their_own_answer():
+    """#227 (337): with the same caption, columns and rows, only the ids the audit keeps with the tables tell which one can be built."""
+    entries = [alike(), alike(), alike(page=9)]
+    raw = {'offers': [an_offer('t2', BOXES[1])], 'not_offered': [EMPTY, UNCLEAR]}
+    kept = A.with_ids(entries, BOXES, raw)
+    assert kept['tables'] == [{'page': 5, 'refused': 'x-5-1'}, {'page': 5, 'offer': 't2'}, {'page': 9, 'refused': 'x-9-1'}]
+    assert [row['id'] for row in kept['not_offered']] == ['x-5-1', 'x-9-1'] and 'id' not in EMPTY
+    assert answers(entries, kept) == [('', 'a cell is empty.'), ('t2', ''), ('', 'its columns are unclear.')]
+    assert answers(entries, raw) == [None, None, ('', 'its columns are unclear.')], 'an older run: which of the two was offered is not known'
+
+
+def test_refused_tables_of_one_page_keep_their_own_reason():
+    entries = [alike(4), alike(7)]
+    raw = {'offers': [], 'not_offered': [EMPTY, {'page': 5, 'why': 'its rows are uneven.'}]}
+    kept = A.with_ids(entries, BOXES[:2], raw)
+    assert answers(entries, kept) == [('', 'a cell is empty.'), ('', 'its rows are uneven.')]
+    kept['not_offered'].reverse()
+    assert answers(entries, kept) == [('', 'a cell is empty.'), ('', 'its rows are uneven.')], 'the id tells it, not the place in the list'
+    assert answers(entries, raw) == [None, None]
+    assert answers(entries, {**raw, 'not_offered': [EMPTY, EMPTY]}) == [('', 'a cell is empty.')] * 2, 'the same reason for both'
+
+
+@pytest.mark.parametrize('boxes, offered', [([BOXES[0], BOXES[0]], [BOXES[0]]), (BOXES[:2], [[1, 2, 3, 4]]), (BOXES[:2], [BOXES[0], BOXES[0]]), (BOXES[:1], [BOXES[0]])])
+def test_a_box_that_does_not_name_one_table_leaves_the_page_open(boxes, offered):
+    entries = [alike(), alike()]
+    raw = {'offers': [an_offer(f't{n}', box) for n, box in enumerate(offered)], 'not_offered': [EMPTY] * (2 - len(offered))}
+    kept = A.with_ids(entries, boxes, raw)
+    assert kept['tables'] == [{'page': 5}, {'page': 5}] and answers(entries, kept) == [None, None]
+
+
+FIRST, SECOND = {'page': 5, 'refused': 'x-5-1'}, {'page': 5, 'offer': 't2'}
+
+
+@pytest.mark.parametrize('tables', [[FIRST, FIRST], [SECOND, SECOND], [FIRST, {'page': 5}], [FIRST, {**SECOND, 'offer': 'gone'}], [{**FIRST, **SECOND}, SECOND], [SECOND], []])
+def test_ids_that_do_not_fit_are_never_replaced_by_a_guess(tables):
+    entries = [alike(4), alike(9)]
+    kept = A.with_ids(entries, BOXES[:2], {'offers': [an_offer('t2', BOXES[1], 9)], 'not_offered': [EMPTY]})
+    assert answers(entries, kept) == [('', 'a cell is empty.'), ('t2', '')]
+    assert answers(entries, {**kept, 'tables': tables}) == [None, None]
+
+
+def lines_after(built, entries, offers):
+    """The report's lines for the tables that are still missing after this one was built."""
+    found = A.findings({'scan_tables': entries}, {}, {'tables_from_scans': {'built': [built]}}, pages, offers=offers)
+    return [text for text, _pages in found[0]['lines']]
+
+
+def test_a_built_table_that_cannot_be_told_from_another_takes_neither_line_away():
+    entries = [alike(4), alike(9), alike(page=9)]
+    built = {'id': 't2', 'page': 5, 'caption': None, 'cols': 2}
+    kept = A.with_ids(entries, BOXES, {'offers': [an_offer('t2', BOXES[1], 9)], 'not_offered': [EMPTY, UNCLEAR]})
+
+    known = lines_after(built, entries, kept)
+    assert len(known) == 2 and 'about 4 rows' in known[0] and 'built already' not in known[0]
+    unknown = lines_after(built, entries, None)
+    assert len(unknown) == 3
+    assert ["1 table of this page was built already, and it isn't known which" in text for text in unknown] == [True, True, False]
+    assert len(lines_after({**built, 'page': 9}, entries, None)) == 2, 'the only table of its page'
+
+
+def test_the_report_counts_nothing_when_a_page_is_not_known():
+    entries = [alike(), alike(), alike(9, page=9)]
+    offers = {'offers': [an_offer('t2', BOXES[1]), {**an_offer('t3', BOXES[2], 9), 'page': 9}], 'not_offered': [EMPTY]}
+    found, = A.findings({'scan_tables': entries}, {}, {}, pages, offers=offers)
+    assert 'can still be built' not in found['detail'] and 'to be tagged by hand' not in found['detail']
+    assert ['review page' in text for text, _pages in found['lines']] == [False, False, True]
+    assert 'The tables whose line says so can still be built' in found['intro']
+
+
 def test_every_finding_keeps_its_pages_and_reason():
     alike = [{'obj': f'{n} 0', 'page': n - 10, 'cols': 2, 'first_rows': ['Singular | Plural', 'boat | boats']} for n in (23, 24, 25)]                 # #227: the same first row, one without headers
     d = {**DIGEST, 'tables': DIGEST['tables'] + alike[:1], 'tables_not_shown': alike[1:]}; wo = {**WO, 'tables': [{'obj': '23 0', 'header_rows': 1}, {'obj': '25 0', 'header_rows': 1}]}

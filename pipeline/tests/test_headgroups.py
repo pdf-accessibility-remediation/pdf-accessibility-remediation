@@ -89,6 +89,76 @@ def test_lines_decided_to_be_text_and_part_labels_have_no_tick_and_the_others_ke
     assert [o for _, o, on in G.marked(parts) if not on] == [G.LABEL] * 4 + [None] * 10, 'four of 14: a mixed group'
 
 
+def boats_named(name):
+    """boats() with name(i, the boat) as their words."""
+    return [{**x, 'text': name(i, x['text'])} for i, x in enumerate(boats())]
+
+
+@pytest.mark.parametrize('word', ['CHAPTER', 'LESSON', 'UNIT', 'PART'])
+def test_numbered_labels_from_ten_on_are_offered_like_the_first_nine(word):
+    """#227 (283): "CHAPTER 10" has two figures after its first letters, as a measure or a page number has. A label's own number is none of these."""
+    assert offered(*boats_named(lambda i, _boat: f'{word} {i + 1}')) == [[f'{word} {i + 1}' for i in range(14)]]
+
+
+def test_only_the_number_of_a_label_counts_for_nothing():
+    assert offered(*boats_named(lambda _i, boat: f'{boat} 12 BY 30')) == []
+    assert offered(*boats_named(lambda i, _boat: f'PART {i + 1} 1920 AND 1930')) == []
+
+
+def opening(page, name, number='4', gap=80, title='The Boats of the Bay', **more):
+    """A chapter's first page: its number, its title, and the author's name far above the text."""
+    return [line(number, page, 80, size=11, above=None, below=5),
+            line(title, page, 96, size=14, above=5, below=9, level='H2'),
+            line(name, page, 119, size=9, above=9, below=gap, **more)]
+
+
+def test_the_authors_under_the_chapter_titles_have_no_tick_and_say_why():
+    names = ['ANA REYES', 'KIM LEE AND PAT O\'HARA', 'JO VAN DER BERG']
+    lines = [{**x, 'size': 9} for x in boats()]
+    for i, name in enumerate(names):
+        lines += opening(40 + 9 * i, name)
+    group, = [t for t in G.addable(data(*lines)) if len(t['offer']['lines']) > 9]
+    rows = group['offer']['lines']
+    assert {r['text']: r.get('odd') for r in rows if not r['on']} == dict.fromkeys(names, G.AUTHOR)
+    assert sum(r['on'] for r in rows) == 14
+
+
+@pytest.mark.parametrize('change', [{'gap': 8}, {'title': 'EXHIBIT 23'}, {'name': 'THE OLD PIER'}, {'name': 'WHO WAS THERE?'}, {'name': 'NOTES'}, {'name': 'PIER 14 EAST'}])
+def test_a_heading_under_a_title_is_no_author(change):
+    assert len(G.authors(data(*opening(40, 'ANA REYES')))) == 1
+    assert G.authors(data(*opening(40, **{'name': 'ANA REYES', **change}))) == set()
+
+
+def test_a_name_far_down_the_page_is_no_author():
+    low = []
+    for x in opening(40, 'ANA REYES'):
+        x0, top, x1, bottom = x['box']
+        low.append({**x, 'box': [x0, top + 260, x1, bottom + 260]})
+    assert G.authors(data(*low)) == set()
+
+
+@pytest.mark.parametrize('change', [{'text': 'BIRD J FMAMJJASOND'}, {'next': ('P', '0 50 100 1 50')}, {'prev': ('P', '0.2-')}, {'left': 6}, {'right': 12}])
+def test_the_words_of_a_chart_or_table_have_no_tick_and_say_why(change):
+    lines = boats()
+    lines[4].update(change)
+    assert [(odd, on) for _line, odd, on in G.marked(lines)] == [(G.CHART, False)] + [(None, True)] * 13
+
+
+def test_a_section_number_or_a_page_number_beside_a_heading_makes_no_chart():
+    lines = boats()
+    beside = [{'next': ('P', '14')}, {'prev': ('P', '1.2')}, {'prev': ('P', 'IV')}, {'next': ('P', '')}]
+    for x, change in zip(lines[2:], beside):
+        x.update(change)
+    assert all(on for _line, _odd, on in G.marked(lines))
+
+
+def test_a_group_with_the_words_of_many_charts_has_no_tick():
+    lines = boats()
+    for x in lines[:4]:
+        x['next'] = ('P', '5 10 15')
+    assert not any(on for _line, _odd, on in G.marked(lines)), 'four of 14: a mixed group'
+
+
 def test_of_two_lines_under_each_other_only_the_first_is_offered():
     first = [line(t, 3 + i, 200, next=('P', f'{t} IN LATIN')) for i, t in enumerate(BOATS)]; second = [line(f'{t} IN LATIN', 3 + i, 214, above=2) for i, t in enumerate(BOATS)]
     assert offered(*first, *second) == [BOATS]
@@ -170,6 +240,113 @@ def test_a_line_that_cannot_start_a_group_says_why():
     (x,) = [x for x in G.on_page(adds, d, 5) if 'why' not in x]; assert x['text'] == 'Red Canoe' and 'card' not in x
 
 
+def lessons(n=12):
+    """Labels printed like the text, some with a title, as the audit lists a line that nothing but its label tells."""
+    names = [f'Lesson {i + 1}' + (f' The {BOATS[i].title()}' if i % 2 else '') for i in range(n)]
+    return [line(name, 4 + 3 * i, 300, size=10, possible=False, by_label=True) for i, name in enumerate(names)]
+
+
+def texts(card):
+    return [r['text'] for r in card['offer']['lines']]
+
+
+def refused(order, d):
+    """What the order check drops."""
+    dropped = []
+    G.check_orders(order, d, lambda *why: dropped.append(why))
+    return dropped
+
+
+def test_a_label_in_the_look_of_the_text_finds_the_others_like_it():
+    """#227 (322): "Lesson 10" printed like the text. A person can start from it; nothing offers it, and no other group changes."""
+    others = [line('Supplementary Lesson 3', 50, size=10, by_label=True), line('Part 2', 51, size=10, by_label=True), line('Lesson 30', 52, size=12.5, by_label=True)]
+    plain = [*boats(), line('Ordinary words', 56, size=10)]
+    d = data(*lessons(), *others, *plain)
+    assert G.addable(d) == G.addable(data(*plain))
+    adds = {G.KIND: G.addable(d)}
+    obj = {x['text']: x['obj'] for x in d['lines']}
+    card = G.find(adds, d, obj['Lesson 10 The Swift Ketch'])
+    assert texts(card) == [x['text'] for x in lessons()]
+    assert all(r['on'] for r in card['offer']['lines']) and card['offer']['level'] in G.LEVELS
+    assert texts(G.find(adds, d, others[0]['obj'])) == ['Supplementary Lesson 3']
+    assert G.find(adds, d, obj['Ordinary words']) == G.NO_LOOK
+    order = chosen(card)
+    assert len(G.retypes(order)) == 12 and refused(order, d) == [] and G.KEY in order
+    again = {G.KIND: G.addable(d)}
+    G.widen(again, d, [{'kind': G.KIND, 'target': card['target'], 'value': {}}])
+    assert card['id'] in [x['id'] for x in again[G.KIND]]
+
+
+@pytest.mark.parametrize('look', [{'bold': 1}, {'size': 14}, {'bold': 1, 'size': 14}, {'italic': .8}, {'bold': 1, 'joined': True, 'cut': G.BETWEEN, 'after': 'The boats.'}])
+@pytest.mark.parametrize('groups_before', [False, True])
+def test_a_label_in_bold_or_larger_letters_that_a_person_chose_is_in_its_group_once(look, groups_before):
+    """The audit lists such a line for its label alone. The search by look left it out of its own group, or found nothing at all."""
+    start = line('Lesson 30', 52, by_label=True, possible=False, **{'size': 10, **look})
+    d = data(start, *lessons(), *boats(bold=1), line('Notes', 57, bold=1, size=14))
+    adds = {G.KIND: G.addable(d)} if groups_before else {}
+    before = len(adds.get(G.KIND) or [])
+    card = G.find(adds, d, start['obj'])
+    assert texts(card) == ['Lesson 30'] and card['offer']['start'] == start['obj']
+    assert len(adds[G.KIND]) == before + 1 and G.find(adds, d, start['obj']) is card
+
+
+def test_labels_in_bold_find_each_other_and_not_the_plain_ones():
+    bold = [line(f'Lesson {i}', 40 + i, size=12, bold=1, by_label=True, possible=False) for i in range(3)]
+    card = G.find({}, data(*lessons(), *bold), bold[1]['obj'])
+    assert texts(card) == ['Lesson 0', 'Lesson 1', 'Lesson 2']
+
+
+def test_a_listed_line_that_is_no_label_after_all_says_why():
+    """The file of an older audit can hold one."""
+    prose = line('Chapter 3, which follows', 10, size=14, bold=1, by_label=True)
+    adds = {}
+    assert G.find(adds, data(prose, *boats()), prose['obj']) == G.NO_LABEL and adds[G.KIND] == []
+
+
+def in_its_paragraph(number, page, cut):
+    return line(f'Lesson {number}', page, size=10, by_label=True, joined=True, after='The boats were kept.', cut=cut)
+
+
+def test_a_label_that_shares_its_paragraph_with_the_text_is_found_and_not_selected():
+    """It is separated from its text only when a person selects it, like every such heading; no other group shows it."""
+    can, cannot = in_its_paragraph(20, 40, G.BETWEEN), in_its_paragraph(21, 43, G.INSIDE)
+    d = data(*lessons(9), can, cannot, *boats())
+    group, = G.addable(d)
+    assert len(group['offer']['lines']) == 14
+    card = G.find({G.KIND: [group]}, d, lessons()[0]['obj'])
+    rows = card['offer']['lines']
+    assert [(r['text'], r['on'], r.get('note')) for r in rows[9:]] == [('Lesson 20', False, G.SEPARATED)]
+    assert all(r['on'] for r in rows[:9])
+    order = {}
+    assert G.add(order, card, {'level': 'H2', 'on': [r['obj'] for r in rows]}, NAME) is None
+    assert len(G.retypes(order)) == 10 and refused(order, d) == []
+    assert G.find({}, d, cannot['obj']) == G.NOT_SAFE
+    assert texts(G.find({}, d, can['obj']))[-1] == 'Lesson 20'
+
+
+def test_a_label_takes_the_level_its_series_has():
+    first, *others = lessons()
+    first.update(level='H4', style='H4', size=14, by_label=False)
+    card = G.find({}, data(line('The Harbor', 2, level='H1'), first, *others), others[8]['obj'])
+    assert card['offer']['level'] == 'H4' and texts(card) == [x['text'] for x in others]
+
+
+LABELS = {'Lesson 10': ('lesson', False), 'LESSON 10: At the Market': ('lesson', False), 'Supplementary Lesson 4': ('lesson', True), 'Chapter IV': ('chapter', False),
+          'Chapter 3, The Harbor': ('chapter', False), 'Part 2 – The Bay': ('part', False)}
+PROSE = ['Lesson 10 shows how the boats were kept.', 'Part 2 of the book', 'Lesson 10,', 'Lessons', 'Boats 10', 'Chapter 3, which follows', 'Chapter 3; it follows',
+         'Section 2: see the harbor', 'Chapter 3 … and the bay', 'Part 2, (where the boats', 'Chapter 3, The boats came in later.']
+
+
+@pytest.mark.parametrize('words', LABELS)
+def test_what_a_label_is(words):
+    assert G.label(words) == LABELS[words]
+
+
+@pytest.mark.parametrize('words', PROSE)
+def test_a_sentence_that_opens_like_a_label_is_none(words):
+    assert G.label(words) is None
+
+
 # ------------------------------------------------------------------ the choice in the work order
 def offer(*lines, was=None): return G.addable(data(*(lines or boats())), was=was)[0]
 def chosen(t, level='H3', without=(), by=NAME, press='', names=None):
@@ -231,7 +408,7 @@ def test_the_older_reasons_for_an_open_heading_are_settled_by_a_choice():
 
 
 # ------------------------------------------------------------------ a made-up book, from the audit to the result
-def book(path, names=BOATS, table=False, inside=('Table', 'TR', 'TD')):
+def book(path, names=BOATS, table=False, inside=('Table', 'TR', 'TD'), size=12):
     """Fourteen pages: a title, two chapters, and on every page a boat's name in capitals over its text. table: the first two names stand in one, or
     in the tags of inside."""
     N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array; pdf = pikepdf.new(); nums = []
@@ -239,7 +416,7 @@ def book(path, names=BOATS, table=False, inside=('Table', 'TR', 'TD')):
     root = pdf.make_indirect(D(Type=N.StructTreeRoot)); top_ = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root, K=A([]))); root.K = A([top_])
     for n, name in enumerate(names, 1):
         rows = [('H1', 'The Boats of the Bay', 22, 40)] * (n == 1) + [('H2', 'Boats of the Shore' if n == 1 else 'Boats of the Deep', 16, 80)] * (n in (1, 8))
-        rows += [('P', f'The people of the bay kept every boat for many years and mended it, page {n} row {i}', 10, 110 + 12 * i) for i in range(5)] + [('P', name, 12, 200)]
+        rows += [('P', f'The people of the bay kept every boat for many years and mended it, page {n} row {i}', 10, 110 + 12 * i) for i in range(5)] + [('P', name, size, 200)]
         rows += [('P', f'This boat was built of light wood and it carried four people, page {n} row {i}', 10, 220 + 12 * i) for i in range(5)]
         page = pdf.add_blank_page(page_size=(432, 648)); page.obj.Resources = D(Font=D(F1=font)); page.obj.StructParents = n - 1; row, out = A([]), ''
         for i, (s, t, z, top) in enumerate(rows):
@@ -268,6 +445,17 @@ def test_the_audit_writes_the_lines_to_a_file_of_their_own(audited, tmp_path):
     before = {f.name: f.read_bytes() for f in ad.iterdir() if f.is_file()}
     run('audit.py', src, tmp_path / 'only', env={'AUDIT_ONLY': 'lines'}); assert json.loads((tmp_path / 'only' / G.FILE).read_text()) == got
     assert {f.name: f.read_bytes() for f in ad.iterdir() if f.is_file()} == before and not (tmp_path / 'only' / 'digest.json').exists()
+
+
+def test_the_audit_lists_a_label_that_is_printed_like_the_text(tmp_path):
+    names = [f'Lesson {n}' for n in range(1, 13)]
+    src = book(tmp_path / 'b.pdf', names=[*names, 'The boats were kept', 'Lesson 9 shows how.'], size=10)
+    run('audit.py', src, tmp_path / 'a', env={'AUDIT_ONLY': 'lines'})
+    got = core.load(str(tmp_path / 'a' / G.FILE))
+    listed = [x for x in got['lines'] if x.get('by_label')]
+    assert [x['text'] for x in listed] == names and {x['size'] for x in listed} == {got['body']}
+    assert G.addable(got) == []
+    assert texts(G.find({}, got, listed[9]['obj'])) == names
 
 
 def test_a_table_that_holds_a_line_keeps_it_out(tmp_path):

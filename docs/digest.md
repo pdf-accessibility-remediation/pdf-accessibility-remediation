@@ -116,6 +116,7 @@ A heading can be the first line of its page, where running heads and page number
 
 - **What can't be told apart:** words that stand at the top of one page only and are in fact a running head, such as the guide words of a dictionary. Each heading the AI makes of such a line has its card on the review page, where a person can reject it.
 - **An entry's own number isn't the page's.** "23. Abutilon", "24. Bidens", one to a page, count up like page numbers do. Such a line is shown with its `edge`. Numbers that stand alone on their lines tell which count is the pages'. A number beside words that come back on the pages around still marks a running head.
+- **A small heading that comes back is shown too.** "Exercises" on PDF 2, 4 and 6 looks like the left-hand head of an open book. When the pages between carry no line at the edge, or only text, it is shown with its `edge`. So is a numbered entry whose name comes back ("25. Poi", "28. Poi"). Heads that alternate stay left out: the other page has its own head or a page number, the line carries a page number, or it stands on two pages in a row. A long chapter title on the other page counts as its head when it comes back on the pages around it, or when the file hides it already. An ornament that was read as letters ("hn hk io il") has no whole word, so it is never taken for such a heading.
 - **What is left out is counted:** `at_page_edge` in `left_out` gives the number. The lines are in `not_shown_lines` with their reason, and `review.md` names their pages.
 - **These lines take no other line's place** in a list that is cut to its length.
 - **A hiding rule doesn't take the heading away.** When the AI makes such a line a heading and a rule of its own matches the line too, the line isn't hidden. Running heads and page numbers stay hidden, also when they share a tag with the heading and stand apart from it ([Text rules](work-order.md#text-rules)).
@@ -131,10 +132,22 @@ Some books print their headings in the size and weight of the text. No test of s
 
 - **These labels stay out:** on a contents page, in a table, a list or a picture, two on one page, right before a list that opens with the next such label, the same label at the same height on pages close together, and a label whose paragraph goes on as a sentence.
 - **A label within 70 points of the top of the page or 60 of the bottom stays out too,** because running heads stand there.
-- **A person can make a label that stayed out a heading** with "Find lines that look like this one" on the review page when it is printed in capitals, bold or italics, or larger than the text. That search doesn't find a label in ordinary letters ("Lesson 10"). Make such a line a heading in Acrobat, then use [Bring back an edited PDF](app-run-page.md#bring-back-an-edited-pdf).
+- **A person can make a label that stayed out a heading** with "Find lines that look like this one" on the review page, also when it is printed like the text ("Lesson 10"). The search then finds the lines with the same word and a number, alone or with a title. A label on a line of its own that opens the paragraph of its text is found too, and is separated from the text when a person selects it. A label whose number is misread, missing or in another tag isn't found. Make such a line a heading in Acrobat, then use [Bring back an edited PDF](app-run-page.md#bring-back-an-edited-pdf).
 - **They take no other line's place.** They are added after the list is chosen, count as shown, and stay when a very long list is cut to what fits into one request.
 - **For a person nothing changes.** The groups on the review page are the same.
 - A digest without such lines has no `plain`, and stays as it was.
+
+### Titles of printed tables
+
+The title of a printed table is often in capitals, like a heading. The audit (`lib/tabletitles.py`) marks such a line with `table_title: "maybe"`, among the headings and among the possible ones, when all of this holds:
+
+- it is in capitals and has four words or more
+- it is printed at no more than 1.15 times the size of the book's text: a book's own title and a chapter's heading are larger
+- the next line on the page is in capitals too, or opens with "(in", as in "(in tons)"
+- that next line isn't a label such as "PART TWO", and doesn't have the same words
+- the line isn't marked as a likely running head
+
+Real headings can look the same, for example one printed over two lines. So the line is never left out for it. The AI decides from the words, the page and the lines around it. The mark is explained in the digest only when a line has it.
 
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 
@@ -145,7 +158,7 @@ On a scan, every OCR word is tagged separately, and the auto-tagger often tags t
 
 A marked heading stays in `headings`. Nothing is hidden or retyped because of a mark.
 
-`repeated_lines` lists the running heads themselves. On a scan it used to list single OCR words, which no rule could use. Now `lib/edgelines.py` lists whole printed lines from the top and bottom of the page, inside the area a hiding rule reaches (other books keep the list they had, and no `repeated_lines_format`):
+`repeated_lines` lists the running heads themselves. On a scan it used to list single OCR words, which no rule could use. Now `lib/edgelines.py` lists whole printed lines from the top and bottom of the page, inside the area a hiding rule reaches (other books list the tagged pieces near the edges, and have no `repeated_lines_format`):
 
 - `line` is the head without its page number, and `example` is one line as printed. `spellings` gives the forms OCR misread. They count as the same head when at most one letter in ten differs, and never when the line has fewer than ten letters.
 - A head needs three nearby pages (within 16 pages of each other), or five when no page number stands on its line. A page number on a line of its own above or below the head is stepped over.
@@ -154,6 +167,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. A heading marked `unclear` still counts as a running head when it can't be the title: it carries its page number, at least four more lines stand on the page, it doesn't say "(continued)", and the same words stand at the same edge, or in a heading, within the 16 pages before it. The others are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
 - `orphan` counts the lines that no tag owns.
 - Every head is listed, the most frequent first, and so is every repeated line of a book that isn't a scan.
+- One single word is listed in a book that isn't a scan only when it is part of the outermost line of its page, and that line comes back on three pages or more. Some books draw their text word by word, and the words of the text that begins or ends a page ("the", "Figure") filled the list. A head of one word ("Glossary") stays, and so does each piece of a head that is drawn in pieces. A head whose words change every few pages ("LESSON TWENTY-FOUR") is told by its place: its line is short and set apart from the text, on three pages or more and on at least half of the pages with that word. The titles of lessons at the top of a page look the same, so their pieces stay in the list too. The words left out are in `_audit/repeated_words_not_listed.json` (`lib/repeatwords.py`), which stays on the machine and exists only when there are any.
 - Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
 
 `probable_running_heads` is a second list on a scan, with its own `probable_running_heads_format`. It gives lines that look like running heads but stand on too few pages to be sure of, such as the head of a two-page essay, or on a page where one sign speaks against it. Each one passes all of these tests:
@@ -191,7 +205,7 @@ Rows, columns and headers are read from positions alone, so the pipeline never b
 
 ### Tables offered for approval
 
-For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. The picture shows the full width of the page, so that a column the OCR missed can be seen. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
+For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. The picture shows the full width of the page, so that a column the OCR missed can be seen. Its `tables` say which of the digest's `scan_tables` each offer and each refusal is, by an id, so that review.md never mixes up two tables that look alike on one page. When the ids don't fit, or an older run has none and two tables can't be told apart, review.md doesn't say whether those tables can be built. When one of the two was built, it keeps both lines and says so. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
 
 A table is offered only when:
 

@@ -6,10 +6,10 @@ made-up books go through audit.py, and the rules the digest suggests through app
     python -m pytest tests/test_edge_lines.py -q
 """
 import json, os, re, subprocess, sys
-import pdfplumber, pikepdf
+import pdfplumber, pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
-from lib import bandlines, edgelines, pagenums  # noqa: E402
+from lib import bandlines, edgelines, pagenums, repeatwords  # noqa: E402
 from test_band_rules import apply, book  # noqa: E402
 
 
@@ -100,6 +100,78 @@ def test_a_book_with_nothing_to_tell_keeps_its_digest_fields(tmp_path):
     assert d['repeated_lines'][0].keys() == {'pattern', 'position', 'count', 'pages', 'example', 'tagged', 'orphan'}       # not a scan: as before
 
 
+def word_by_word(i, *top):
+    """A page whose text is drawn word by word, each word in a tag of its own, as some designed books do; its first line stands near the top."""
+    second = ('along', 'beside', 'behind', 'beyond')[i % 4]
+    first = [('Boats', 72, 735), (second, 110, 735), ('harbor', 160, 735), (f'number{chr(97 + i)}', 210, 735)]
+    return [*top, *first, *body(i)]
+
+
+def listed(d):
+    return [(row['example'], row['position'], row['count']) for row in d['repeated_lines']]
+
+
+def test_a_word_of_the_text_near_the_edge_is_no_repeated_line(tmp_path):
+    """#227 (295): a book drawn word by word had over a hundred of them in the list the AI gets. They are kept in a file of their own: a saved answer
+    is compared with fulltext.json, which doesn't change because of them."""
+    src = made(tmp_path, [word_by_word(i) for i in range(12)])
+    assert listed(digest(tmp_path, src)) == []
+    record = tmp_path / 'audit' / repeatwords.FILE
+    words = {(row['text'], row['count']) for row in json.loads(record.read_text(encoding='utf-8'))}
+    assert words >= {('Boats', 12), ('harbor', 12)}
+    assert 'repeated_words' not in (tmp_path / 'audit' / 'fulltext.json').read_text(encoding='utf-8')
+    digest(tmp_path, made(tmp_path, [body(i) for i in range(6)], name='plain'))
+    assert not record.exists(), 'the file of an earlier audit goes away'
+
+
+def test_a_scan_has_no_record_of_words_left_out(tmp_path):
+    """Its repeated lines are found in another way (lib/edgelines.py), so nothing was left out here."""
+    digest(tmp_path, made(tmp_path, [word_by_word(i) for i in range(12)], scan=True))
+    assert not (tmp_path / 'audit' / repeatwords.FILE).exists()
+
+
+def one_word(_i):
+    return [('Glossary', 72, 765)]
+
+
+def one_word_and_the_page_number(i):
+    return [(f'Glossary {i + 40}' if i % 2 else f'{i + 40} Glossary', 72, 765)]
+
+
+def in_pieces(i):
+    return [('Notes', 72, 765), ('for', 110, 765), ('Sailors', 140, 765), (str(i + 40), 300, 765)]
+
+
+def words_of(texts):
+    letters = (re.sub(r'[^A-Za-z]', '', text) for text in texts)
+    return {word for word in letters if word}
+
+
+@pytest.mark.parametrize('head', [one_word, one_word_and_the_page_number, in_pieces])
+def test_a_running_head_of_one_word_or_drawn_in_words_stays_listed(tmp_path, head):
+    d = digest(tmp_path, made(tmp_path, [word_by_word(i, *head(i)) for i in range(12)]))
+    assert words_of(row['example'] for row in d['repeated_lines']) == words_of(text for text, _x, _y in head(1))
+
+
+def lesson_page(i, y):
+    """"LESSON TWENTY-ONE" in three pieces at this height, over text drawn word by word."""
+    tens, ones = ('TWENTY', 'THIRTY')[i // 6], ('-ONE', '-TWO', '-THREE')[i // 2 % 3]
+    more = [(f'More of the text of page {chr(97 + i)}.', 72, at) for at in range(705, 605, -15)]
+    return word_by_word(i, ('LESSON', 72, y), (tens, 130, y), (ones, 190, y)) + more
+
+
+@pytest.mark.parametrize('y, listed_words', [(775, {'LESSON', 'TWENTY', 'THIRTY', '-ONE', '-TWO', '-THREE'}), (750, set())])
+def test_the_pieces_of_a_head_that_changes_every_two_pages_stay_listed(tmp_path, y, listed_words):
+    """No whole line comes back on three pages, but each stands apart from the text. One line step above the text, nothing tells it from the text."""
+    d = digest(tmp_path, made(tmp_path, [lesson_page(i, y) for i in range(12)]))
+    assert {row['example'] for row in d['repeated_lines']} == listed_words
+
+
+def test_repeated_lines_of_more_words_stay_wherever_they_stand(tmp_path):
+    pages = [[('The Harbor', 72, 765), ('Of the boats', 72, 735)] + body(i) for i in range(6)]
+    assert listed(digest(tmp_path, made(tmp_path, pages))) == [('The Harbor', 'top', 6), ('Of the boats', 'top', 6)]
+
+
 # lines made by hand: what a book of one size and one font can't show
 def ln(page, text, where='top', at=40, size=10, row=0, rows=6, indent=200, inside=(), orphan=False):
     return {**bandlines.line([{'text': c, 'size': size} for c in text], text, page, at), 'where': where, 'row': row, 'rows': rows, 'number': pagenums.number(text),
@@ -166,6 +238,16 @@ def test_the_audits_own_running_head_marks_are_followed(tmp_path):
     d = digest(tmp_path, src); h, = d['repeated_lines']
     assert {x['page']: x.get('running_head') for x in d['headings']} == {1: 'unclear', 5: 'likely'}
     assert (h['pages'], h['unclear']) == ([[2, 9]], [1])
+
+
+def test_a_likely_running_head_is_not_marked_as_a_tables_title_too(tmp_path):
+    pages = [[(f'{i + 11} USEFUL PLANTS OF THE BAY', 72, 760), ('BOATS AND NETS', 72, 725)] + body(i) for i in range(8)]
+    pages.append([('BOATS OF EVERY OLD HARBOR', 72, 650), ('(in tons)', 72, 636)] + body(9))
+    types = {(page, 0): 'H2' for page in range(1, 10)}
+    d = digest(tmp_path, made(tmp_path, pages, types, scan=True))
+    marks = [(h['page'], h.get('running_head'), h.get('table_title')) for h in d['headings']]
+    assert (5, 'likely', None) in marks and (9, None, 'maybe') in marks
+    assert not [mark for mark in marks if mark[1] == 'likely' and mark[2]]
 
 
 def test_a_heading_with_the_heads_words_is_left_out_unless_marked_a_running_head():

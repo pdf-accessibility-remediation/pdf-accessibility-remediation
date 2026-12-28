@@ -28,7 +28,7 @@ from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scrip
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, printedlook, runheads, scanpics, scantables, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
+from lib import auditrows, captions, colorder, digestcover, digestfit, edgelines, hanreading, headfilter, headgroups, oddlines, plainheads, printedlook, repeatwords, runheads, scanpics, scantables, tabletitles, topheads  # #227: whole captions, what a long list leaves out, page numbers, back matter, headings at the top of a page; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -332,9 +332,13 @@ def read_lines(pno, contents=False):
     body = [r for r in jump_seq.get(pno) or [] if not r.table]
     if readorder.turned(sum(r.across for r in body), sum(r.down for r in body)): return lines(pno)
     return [GT(r) for r in readorder.in_columns(printed(pno), readorder.blocks(body)[0], contents, lambda c: (pno, c.get('mcs'), c['mcid']) in in_tables)]
-page_map, first_line, rep = [], {}, collections.defaultdict(list)
+page_map, first_line, rep, edge_rows = [], {}, collections.defaultdict(list), {}
 for pno in range(1, len(pages) + 1):
-    ls, rl = lines(pno), read_lines(pno)
+    printed_rows = printed(pno)
+    ls = [GT(row) for row in printed_rows]
+    rl = read_lines(pno)
+    for edge in ('top', 'bottom'):
+        edge_rows[pno, edge] = repeatwords.edge_line(printed_rows, ls, edge, pno, band)
     first_line[pno] = clip(ls[0], 70) if ls else ''
     page_map.append(f'{pno}|{labels[pno]}|{clip(rl[0], 70) if rl else "(no tagged text)"}')
     by = collections.defaultdict(list)
@@ -343,9 +347,10 @@ for pno in range(1, len(pages) + 1):
     for m, cs in by.items():
         top = min(c['top'] for c in cs); t = clip(GT(cs), 80)
         if band(pno, top) != 'body':
-            rep[(re.sub(r'[0-9ivxlc]+', '#', t.lower()), band(pno, top))].append((pno, t, m))
+            rep[(repeatwords.masked(t), band(pno, top))].append((pno, t, m))
+body_words = repeatwords.body_words(rep, edge_rows)        # #227: words of the text that begins or ends the pages are no running heads
 repeated = [{'pattern': k[0], 'position': k[1], 'count': len(v), 'pages': [v[0][0], v[-1][0]], 'example': v[0][1], 'runs': [x[2] for x in v]}
-            for k, v in rep.items() if len(v) >= 3 and len(re.sub(r'[^a-z]', '', k[0])) >= 3]
+            for k, v in rep.items() if len(v) >= 3 and len(re.sub(r'[^a-z]', '', k[0])) >= 3 and k not in body_words]
 front = [{'page': p, 'label': labels[p], 'text': clip(' / '.join(read_lines(p)), 900)} for p in range(1, min(12, len(pages)) + 1)]
 contents_pages = digestcover.contents(first_line, lines)   # #227: nesting is read from them. Found from whole lines, each entry beside its number
 for p in contents_pages:
@@ -386,20 +391,27 @@ def in_band(e):
     return band(p, top) != 'body'
 
 # ---- every heading, whatever its count; and short body lines that look like headings
+def table_title(e: dict, text: str, size: float | None) -> dict[str, str]:
+    """{} or the mark for a line that may be a printed table's title (lib/tabletitles.py)."""
+    following = siblings(e)[1]
+    below = ''
+    if following is not None and first_page(following) == first_page(e):
+        below = text_of(following)
+    return tabletitles.mark(text, below, size, BODY)
 headings, candidates, candidate_els, at_edge = [], [], {}, {}
 for e in elems:
     m = mapped(e['style']); t = text_of(e).strip(); tr = raw_text(e).strip()     # tr: decisions by length, as before
     if re.fullmatch(r'H[1-6]?', m):
         size, bold = font_of(e); _, nxt = siblings(e); FULL['elements'][ref(e['el'])] = full(t)
         headings.append({'obj': ref(e['el']), 'style': e['style'], 'level': m, 'page': first_page(e), 'label': labels.get(first_page(e)),
-                         'text': clip(t, 110), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t),
+                         'text': clip(t, 110), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t), **table_title(e, t, size),
                          'next': None if nxt is None else f'{nxt["style"]}: {clip(text_of(nxt), 50)}'})
     elif m == 'P' and 2 <= len(tr) <= 90:
         size, bold = font_of(e)
         if size and (size >= BODY * 1.15 or (size >= BODY + 0.5 and len(tr) <= 40) or (bold >= 0.9 and not tr.endswith('.'))):
             FULL['elements'][ref(e['el'])] = full(t)
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
-                               'text': clip(t, 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t)}); candidate_els[candidates[-1]['obj']] = e
+                               'text': clip(t, 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), t), **table_title(e, t, size)}); candidate_els[candidates[-1]['obj']] = e
             # a large line in the top band is a chapter opener's title (running heads are body size or smaller); any other there may be either
             if size < BODY * 1.3 and in_band(e): at_edge[candidates[-1]['obj']] = band(e['page'] or first_page(e) or 1, min(c['top'] for c in chars_of(e)))
 all_candidates = every_candidate = sorted(candidates, key=lambda c: c['page'] or 0)
@@ -417,7 +429,8 @@ over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
 @functools.cache
 def edge_lines(): return [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
 @functools.cache
-def hidden_lines(): return [x for n, p in enumerate(PL.pages, 1) for x in edgelines.hidden(p.chars, n, p.vis)]
+def hidden_lines() -> list[dict]:
+    return [{**line, 'hidden': True} for n, p in enumerate(PL.pages, 1) for line in edgelines.hidden(p.chars, n, p.vis)]
 # #227: a line at the top or bottom of its page is left out only when it is a running head or a page number, and marked when that can't be told
 edge_left = {}                                             # tag -> why it is left out (lib/topheads.py)
 if at_edge:
@@ -492,17 +505,26 @@ def lines_alike():
         p = first_page(e) or 1; joined = False
         if o in level or o in first: cs = printed_on(e, p)
         elif len(raw_text(e).strip()) <= 90: cs = printed_on(e, p)
-        else: ps = parts_of(e); cs = headgroups.head_part([x for x in [c for q in ps for c in q][:400] if x['text'].strip() and x['pg'] == p], is_bold); joined = True
+        else:
+            ps = parts_of(e)
+            own = [x for x in [c for q in ps for c in q][:400] if x['text'].strip() and x['pg'] == p]
+            cs = headgroups.head_part(own, is_bold) or headgroups.label_part(own, GT)
+            joined = True
         if not cs: continue
         italic = round(sum(map(is_italic, cs)) / len(cs), 2); text = GT(cs) if joined else text_of(e)
         if joined: what, text, after = apart(ps, cs)
-        if o not in level and o not in first and not headgroups.kind(text, italic): continue
+        # a line in the text's own look is listed only for its label ("Lesson 10"), for a person to start from
+        by_label = o not in level and o not in first and not headgroups.kind(text, italic)
+        if by_label and (not headgroups.label(text, alone=joined) or p in contents_pages or in_part(e)):
+            continue
         x = {'obj': o, 'style': e['style'], 'page': p, 'text': text, 'size': collections.Counter(round(c['size'] * 2) / 2 for c in cs).most_common(1)[0][0],
              'bold': round(sum(map(is_bold, cs)) / len(cs), 2), 'italic': italic, 'lines': len(headgroups.rows(cs)), **on_the_page(e, p, cs), **headgroups.spot(text, cs, PL.pages[p - 1]), 'possible': o in first, 'level': level.get(o)}
         cx, cy = (x['box'][0] + x['box'][2]) / 2, (x['box'][1] + x['box'][3]) / 2
         if joined:
             x.update(joined=True, cut=what, after=after, **({'runs_on': True} if headgroups.runs_on(text, after) else {}))
             if w := in_part(e): x['place'] = w
+        if by_label:
+            x['by_label'] = True
         if within(e, ('Table',)): x['table'] = True
         if within(e, ('Figure',)) or any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in picture_areas(p)): x['picture'] = True
         yield {**x, 'box': [round(v, 1) for v in x['box']]}
@@ -653,11 +675,22 @@ scan_tables, running_heads = [], []
 if is_scan:
     page_words = {n: (scantables.page_words(p.chars, p.vis), p.height) for n, p in enumerate(PL.pages, 1)}
     has_table = {n for t in tables if t['pages'] for n in range(t['pages'][0], t['pages'][1] + 1)}
-    scan_tables = scantables.book([(n, labels.get(n), scantables.says_continued(scantables.find(ws, PL.pages[n - 1].width, h), PL.pages[n - 1].chars, PL.pages[n - 1].vis), h) for n, (ws, h) in page_words.items() if n not in has_table])
+    regions_by_page = []
+    for table_page, (words_there, page_height) in page_words.items():
+        if table_page in has_table:
+            continue
+        plumb_page = PL.pages[table_page - 1]
+        regions = scantables.find(words_there, plumb_page.width, page_height)
+        regions = scantables.says_continued(regions, plumb_page.chars, plumb_page.vis)
+        regions_by_page.append((table_page, labels.get(table_page), regions, page_height))
+    scan_tables = scantables.book(regions_by_page)
+    table_boxes = auditrows.boxes(regions_by_page)
     tops_ = runheads.without_numbers(runheads.top_lines(page_words)); running_heads = runheads.heads(tops_)
     marks_ = runheads.mark(headings, tops_)
     for h in headings:
         if h['obj'] in marks_: h['running_head'] = marks_[h['obj']]
+        if h.get('running_head') == 'likely':              # a running head is no table's title
+            h.pop(tabletitles.KEY, None)
 # page numbers a reader still hears, and on a scan its running heads, whose words OCR draws one by one. Told to the AI, never hidden because of it
 page_number_lines = edgelines.page_numbers(edge_lines())
 if is_scan:                                                # the lines intake hid are only earlier uses of a head's words: they are never listed
@@ -815,7 +848,7 @@ if plain_:
     for e in elems:
         if (o := ref(e['el'])) not in plain_: continue
         size, bold = font_of(e); FULL['elements'][o] = full(text_of(e).strip())
-        more_.append({'obj': o, 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'text': clip(text_of(e).strip(), 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), text_of(e)), 'plain': plain_[o]})
+        more_.append({'obj': o, 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'text': clip(text_of(e).strip(), 90), 'size': size, 'bold': bold, **printedlook.look(chars_of(e), text_of(e)), **table_title(e, text_of(e).strip(), size), 'plain': plain_[o]})
     candidates, every_candidate = (sorted(xs + more_, key=lambda c: (c['page'] or 0, place_[c['obj']])) for xs in (candidates, every_candidate))
 left_out = {k: n for k, n in (('heading_candidates', digestcover.note(every_candidate, candidates)), ('tables', digestcover.note(tables, tables_sent))) if n}
 shown_lines = {c['obj'] for c in candidates}; lines_left = [c for c in every_candidate if c['obj'] not in shown_lines]; why_left = {**not_likely, **edge_left}
@@ -849,13 +882,13 @@ digest = {
     **({'left_out_format': digestfit.left_out_words(left_out), 'left_out': left_out} if left_out else {}),
     **({'bookmarks_format': digestcover.bookmarks_format(len(bookmarks_sent), bookmarks_all),
         'bookmarks': [[v, clip(t, 80), p] for v, t, p in bookmarks_sent]} if bookmarks_sent else {}),
-    **({'headings_format': 'every element tagged as a heading now' + printedlook.FORMAT} if headings else {}),
+    **({'headings_format': 'every element tagged as a heading now' + printedlook.FORMAT + (tabletitles.FORMAT if any(tabletitles.KEY in h for h in headings) else '')} if headings else {}),
     'headings': headings,
     **({'running_heads_format': 'scanned book: whole lines that come back at the top of nearby pages, their own page numbers left out. A heading marked '
                                 'running_head "likely" is such a line, not a heading of the text; "unclear" may be the real heading that the running '
                                 'head repeats. Nothing was changed because of the marks: decide each one from its page, its size and its neighbors',
         'running_heads': running_heads} if running_heads else {}),
-    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (printedlook.FORMAT if candidates else '') + (topheads.FORMAT if any('edge' in c for c in candidates) else '')
+    'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading' + (printedlook.FORMAT if candidates else '') + (tabletitles.FORMAT if any(tabletitles.KEY in c for c in candidates) else '') + (topheads.FORMAT if any('edge' in c for c in candidates) else '')
                                  + (plainheads.FORMAT if plain_ else ''),
     'heading_candidates': candidates,
     'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
@@ -937,10 +970,14 @@ json.dump(digest, open(os.path.join(OUT, 'digest.json'), 'w', encoding='utf-8'),
 kp_ = sorted({f['page'] for f in figures if f.get('kept_by_picture_test')})   # review 09 M-B: the kept page scans' OCR text, for the
 if kp_: FULL['kept_page_text'] = {str(p_): ''.join(c['text'] for c in page_chars(p_)) for p_ in kp_}   #   review page's alt-text check
 json.dump(FULL, open(os.path.join(OUT, 'fulltext.json'), 'w', encoding='utf-8'), ensure_ascii=False)   # local only, never sent
+repeatwords.keep_record(OUT, {} if is_scan else rep, set() if is_scan else body_words)      # a scan's repeated lines come from elsewhere
 # what a person may decide beside the page (#227): tables read from where a scan's words stand, page scans that look like plain text. Local files of
 # their own, never in the digest: the AI doesn't see them, and nothing is tagged or hidden without that person's decision
 ask_text = [f for f in figures if f.get('looks_like_text')]; offered, offered_text = {}, {}
-if scan_tables: offered = tablereview.offers(SRC, digest, intake_, OUT, PL)
+if scan_tables:
+    offered = auditrows.with_ids(scan_tables, table_boxes, tablereview.offers(SRC, digest, intake_, OUT, PL))
+    with open(os.path.join(OUT, tablereview.FILE), 'w', encoding='utf-8') as f:
+        json.dump(offered, f, ensure_ascii=False, indent=1)
 if ask_text:
     told_ = collections.defaultdict(set)
     for e in elems:

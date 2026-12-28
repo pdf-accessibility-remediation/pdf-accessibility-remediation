@@ -995,15 +995,17 @@ When there is no group, the section is one line, "None found", with the button *
 An empty "Languages" is one line in the same way, with **Add a word form**.
 
 A group is offered when it has 10 lines or more in capitals, with a number in front or in italics, all within 2 points of the same size.
-At least 80% of them stand alone on their line, they are spread over 8 pages or more, and fewer than 30% have more numbers in them. Captions,
+At least 80% of them stand alone on their line, they are spread over 8 pages or more, and fewer than 30% have more numbers in them. The number of a
+label doesn't count for that ("CHAPTER 10"). Captions,
 running heads, map labels, lines in a table and lines of the contents pages are left out (`lib/headgroups.py`).
 
 - **The list** has every line, ten at a time: its picture on the left, its words, its page and a checkbox beside it. Unusual lines come
   first, each with what is unusual: another size, the top of a page, a first letter that text recognition may have damaged, a part or
   chapter label among other headings, a number written in another way than most of the others ("A." among "I.", "II."), a line already
-  decided to be ordinary text (often a label in a graph). They are not selected. When more
-  than a few are unusual, no line is selected (part labels, or lines already decided to be text, count for this only when they are a
-  tenth of the group or more). A line that is a heading already says so. The list stands open
+  decided to be ordinary text (often a label in a graph), an author's name right under a chapter's title, the words of a chart or table (the
+  months' first letters, figures of an axis beside it, other words on the same line). They are not selected. When more
+  than a few are unusual, no line is selected (part labels, words of charts, or lines already decided to be text, count for this only when they are a
+  tenth of the group or more, and authors' names never). A line that is a heading already says so. The list stands open
   above the button, so the lines are seen before they are chosen.
 - **A heading in the same paragraph as its text** stands after the others, with the first words of the text that follows it, so that it is
   clear where the two are separated. It is never selected beforehand. When it is selected, the heading and the text are separated, and the words stay the same. Such headings that look like no
@@ -1022,6 +1024,8 @@ running heads, map labels, lines in a table and lines of the contents pages are 
   See [Leaving an item as it is](#leaving-an-item-as-it-is).
 - **"Find Similar Headings"** starts from one line. Enter a page, and each possible heading on it has the button **"Find lines that look like
   this one"**. It finds the lines that look alike in the whole book, also when they are too few or too close together to be offered.
+  A line that is printed like the text can start a group too when it opens with a label and its number ("Lesson 10"). The group then has the
+  lines with the same label, and the level that others of the series already have.
 - **"Remove this group"** takes away a group that was started this way, with its selection and its choice, so a start from the wrong line
   leaves nothing behind. The group stays away when the page is opened again in this browser. Its lines can be found again. The groups that
   the page offers by itself don't have this button: "Leave these lines as text" settles those.

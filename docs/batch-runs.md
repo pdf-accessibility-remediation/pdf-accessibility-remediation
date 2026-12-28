@@ -188,6 +188,14 @@ The run stops, with the reason and before anything is decided, when the file hol
 | Another original, another intake result, or an altered or missing file | Stops | Stops |
 | AI requests | None | None |
 
+**Some books need `REPLAY_MODE=compare` for an older answer** (#227). What the AI is shown changed for them, so an `exact` replay of an answer saved before that stops:
+
+- A book that draws its text word by word no longer has the words of its text in `repeated_lines`.
+- A line that may be the title of a printed table has a mark (`table_title`), on scans too.
+- A line at the edge of a page that may be a heading can be listed with its `edge` mark, where it was left out before.
+
+A comparison names each of these as a difference, and still judges every saved decision on its own.
+
 **A changed intake is refused in both modes.** When a PDF goes through intake (OCR and automatic tagging), the AI answers about the file intake made, and it names every heading, list and picture by that file's own object numbers. Intake made again, or by changed code, gives a file with other numbers: an old answer could then land on the wrong element and still look valid. To see what a change to intake does, compare the new text layer, tags and page images with the pages themselves, which needs no AI. Then run that PDF again for a new answer. A comparison is for a changed audit or changed later steps on the same intake result.
 
 A damaged or cut record stops the batch, names the file, and makes nothing.

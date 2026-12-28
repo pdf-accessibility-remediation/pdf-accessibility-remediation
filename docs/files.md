@@ -38,7 +38,9 @@ Positions are measured in the visible page area (CropBox): running-head bands (t
 
 The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82).
 
-`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). For a heading in the same paragraph as its text it says whether the two can be separated (`cut`: `between`, `order` or `inside`), and the first words of the text (`after`). It is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
+`heading_lines.json` holds every line that could be a heading, with its place and look, for "Lines That Look Like Headings" on the review page (#227). For a heading in the same paragraph as its text it says whether the two can be separated (`cut`: `between`, `order` or `inside`), and the first words of the text (`after`). A line that is printed like the text is in it when it opens with a label such as "Lesson 10" (`by_label`): no group is offered from it, but a person can start one. The file is kept with the digest for a later review and never sent to the AI. `AUDIT_ONLY=lines` writes this file alone.
+
+`repeated_words_not_listed.json` lists the single words near the pages' edges that the audit took for the book's text and left out of `repeated_lines` (#227). No step reads it, and it is written only when there are such words. See [Lines at the top or bottom of a page](digest.md#lines-at-the-top-or-bottom-of-a-page).
 
 The file `fulltext.json` is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
 
@@ -340,6 +342,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/flatgroups.py` | "Tables and Lists – Converted to Text" on the review page (#227): which of these decisions are alike, what looks like a real table or list, and the words of each in the order they are read, with their place on the page |
 | `lib/headfilter.py` | Which lines that look like headings the digest of a book with more than 200 of them shows: captions, running heads, page numbers and the like go last, and each line left out keeps its reason (#227) |
 | `lib/topheads.py` | Which short lines at the top or bottom of a page are running heads or page numbers, and which the AI gets as possible headings (#227). It only judges. See [Lines at the top or bottom of a page](digest.md#lines-at-the-top-or-bottom-of-a-page) |
+| `lib/repeatwords.py` | Which repeated single words near a page's edge belong to a running head, and which to the text of a book drawn word by word (#227) |
+| `lib/tabletitles.py` | The mark for a line in capitals that may be the title of a printed table (#227). See [Titles of printed tables](digest.md#titles-of-printed-tables) |
 | `lib/plainheads.py` | Headings in the size and weight of the body text, for the AI's list: the lines of the groups of `lib/headgroups.py`, and labels such as "Lesson 12" whose numbers rise through the book (#227). See [Headings in the body text's own size](digest.md#headings-in-the-body-texts-own-size) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |
@@ -411,6 +415,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply. `lib/replies.py` also tells the forms of a saved reply apart (#227) |
 | `lib/replay.py` | Saved AI answers used again: writes a reply and the files of the steps after it as one bundle, checks it before anything is applied, and records what each answer was used for (`REPLAY_MODE`, see [Batch runs](batch-runs.md#exact-replays-and-comparisons)). Used by `run_api.sh`, `batch_api.sh` `FROM=`, `--replay-to` and `tools/regression.py` |
 | `lib/replayevidence.py` | What the AI was shown, as short hashes item by item, and the difference between two audits |
+| `lib/figuresleft.py` | After an edit by hand: the note that says which figures a person left where they were read in the earlier version (#227). See [Figures the executor moves back](review-reading-order.md#figures-the-executor-moves-back-to-their-page) |
 | `lib/carryover.py`, `lib/pagemap.py` | An earlier run's decisions carried onto an edited original by what their targets hold (#105), and which earlier page each edited page is (#195) |
 | `lib/tagdiff.py` | What a hand edit changed in the tags (#101): reading order, tables, headings, tags removed |
 | `lib/editlinks.py` | The link between a run and the runs made from hand-edited copies of it (#62), for the run page and the dashboards |

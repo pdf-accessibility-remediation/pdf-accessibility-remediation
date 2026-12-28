@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
+from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
 
 from review import approvals, leftasis  # noqa: E402  #227
 
@@ -1643,6 +1643,7 @@ def prepare(R, pdf):
         he['carried'] = [{'key': k, 'what': carried_words(k, ai[k])} for k in carried]
         items[:] = [it for it in items if it['id'] not in {f'key:{k}' for k in carried}]
         carry_marks(items, he, run.get('carry'))     # #105: decisions matched by content onto an edited original, as cards
+        figuresleft.add_note(items, raw, digest, pdf)
         he['earlier'] = earlier_review(raw)          # the decisions it came from, for reference only
         if he['earlier'] and he['parent_pages_same']:   # a check card that comes back shows the note it had (it is still marked anew)
             prev = {x['id']: x for x in he['earlier']['items'] if x.get('note')}

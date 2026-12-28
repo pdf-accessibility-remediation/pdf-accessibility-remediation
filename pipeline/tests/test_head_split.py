@@ -45,6 +45,28 @@ def make(path, *pages, form=False, title='H1'):
     with pdf.open_metadata() as m: m['dc:title'] = 'The Boats of the Bay'
     pdf.save(path); return str(path)
 
+def own_label(number, *more):
+    """A paragraph in the text's look whose first line is a label."""
+    return tag('P', head(f'Lesson {number}', font='F1', size=10, top=102), text(lines=[*more, *BODY]))
+
+
+def test_a_label_printed_like_the_text_is_separated_from_it(tmp_path):
+    """#227 (322): "Lesson 10" on a line of its own that opens its paragraph. Not offered; a person starts from it, and the label becomes a heading of its own."""
+    in_one_part = tag('P', head('Lesson 12', font='F1', size=10, top=102) + text())
+    in_a_list = tag('L', tag('LI', tag('LBody', own_label(13))))
+    src = make(tmp_path / 'b.pdf', [own_label(10)], [own_label(11, 'boats came first.')], [own_label('shows')], [in_one_part], [in_a_list])
+    got = audit(src, tmp_path / 'a')
+    labels = [(x['text'], x['cut'], x.get('runs_on')) for x in got['lines'] if x.get('by_label')]
+    assert labels == [('Lesson 10', 'between', None), ('Lesson 11', 'between', True), ('Lesson 12', 'inside', None)]
+    assert G.addable(got) == []
+    start = line_of(got, 'Lesson 10')['obj']
+    order = {}
+    assert G.add(order, G.find({}, got, start), {'level': 'H2', 'on': [start]}, NAME) is None
+    out, _log, _ = apply(tmp_path, src, order)
+    assert [(row[0], row[1]) for row in out if 'Lesson 1' in row[1]][0] == ('H2', 'Lesson 10')
+    assert [row[0] for row in out if 'Lesson 11' in row[1]] == ['P']
+
+
 def audit(src, d): run('audit.py', src, d, env={'AUDIT_ONLY': 'lines'}); return core.load(os.path.join(str(d), G.FILE))
 def line_of(got, t=HEAD): return next((x for x in got['lines'] if x['text'] == t), None)
 def order(got, level='H2', texts=(HEAD,)):
