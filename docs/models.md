@@ -75,7 +75,7 @@ One line in `lib/models.py`, `TEMPERATURE = 0`, sets it for the work order, the 
 
 These steps send no temperature when the model's maker says to leave it at the default, or the model rejects other values. That is the case when:
 
-- the model id starts with an entry in `OMIT_TEMPERATURE` (in `lib/models.py`): Opus 4.7 and later, OpenAI reasoning models (`openai/o1`, `o3`, `o4`, `gpt-5`), and `google/gemini-3` (every Gemini 3 model). Add a line there for any other model
+- the model id starts with an entry in `OMIT_TEMPERATURE` (in `lib/models.py`): Opus 4.7 and later, OpenAI reasoning models (`openai/o1`, `o3`, `o4`, `gpt-5`), `google/gemini-3` and `google/gemini-4` (every Gemini 3 and Gemini 4 model), and Gemini Helium. Add a line there for any other model
 - or OpenRouter lists the model as not accepting a temperature setting
 
 The second is the case for the default model: OpenRouter's list names no temperature setting for Claude Sonnet 5.5 or 5.6. These steps therefore send none to it, and the record says `"omitted: …"`.

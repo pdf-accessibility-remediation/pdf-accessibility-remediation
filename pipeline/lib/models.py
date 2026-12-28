@@ -14,6 +14,8 @@ OMIT_TEMPERATURE = [
     'openai/o1', 'openai/o3', 'openai/o4',                                                   # OpenAI reasoning models
     'openai/gpt-5',                                                                          # GPT-5 family (reasoning)
     'google/gemini-3',                                                                       # every Gemini 3 model
+    'google/gemini-4',                                                                       # every Gemini 4 model (Hydrogen, Neon, Carbon, Argon): Google says to
+    'google/gemini-helium',                                                                  # send none; OpenRouter still lists the setting (2026-12-27)
 ]
 
 def temperature_omitted(model):
