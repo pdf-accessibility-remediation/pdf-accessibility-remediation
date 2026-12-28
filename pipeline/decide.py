@@ -149,7 +149,7 @@ if costs.shown_from_env(os.environ): run['shown'] = costs.shown_from_env(os.envi
 def save(name, obj):
     with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
         f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))
-sys.path.insert(0, HERE); from lib import figpasses, morepasses, aisend
+sys.path.insert(0, HERE); from lib import figpasses, morepasses, aisend, resumepass
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
 # it refuses rather than read the reply as an older single one.
@@ -612,16 +612,35 @@ for r in more_reqs:
     if (c_ := limits().get('context_length')) and r['input_tokens'] + r['max_tokens'] > c_:
         sys.exit(f'refusing: additional request {r["pass"]} needs about {r["input_tokens"] + r["max_tokens"]:,} tokens, over {model}\'s {c_:,}-token context window')
 reqs, total = figure_requests() + more_reqs, worst
+# A run in this folder that stopped partway goes on from the answers that had arrived (lib/resumepass.py): only a request that is the same in every
+# part can use its answer, and only what is still missing is sent, counted in the estimate and held to the limits. What the stopped run paid is in spent_before.
+back, to_go, n_send = None, reqs, 1 + len(reqs)
+first_body = resumepass.request_body(model, run.get('temperature'), messages, args.max_tokens)
+if reqs and not args.response_file:
+    request_plan = resumepass.planned(first_body, reqs)
+    back, back_why = resumepass.stopped_answers(args.run_dir, run, request_plan, digest['source']['sha256'])
+    if back:
+        to_go = [r for r in reqs if r['pass'] not in back['answers']]
+        n_send = len(to_go)
+        run['resumed'] = resumepass.summary(back, [r['pass'] for r in to_go])
+        print(resumepass.going_on_words(back, n_send))
+    if refused_ := resumepass.refused_plan(back, back_why, [r['pass'] for r in to_go]):
+        run['resume_refused'] = refused_
+        print(resumepass.refused_words(refused_))
 if reqs:
-    total = worst + sum(r['worst'] for r in reqs)
+    total = (0 if back else worst) + sum(r['worst'] for r in to_go)
     e_ = run['estimate']
-    e_['passes'] = [{'pass': '1', 'images': len(images), 'input_tokens': e_['input_tokens'], 'worst_case_usd': round(worst, 4)}] + [
-        {'pass': r['pass'], **({'kind': r['kind'], 'images': r['sheets']} if r.get('kind') else {'images': len(r['items']) or r.get('probe')}),
-         'input_tokens': r['input_tokens'], 'worst_case_usd': round(r['worst'], 4)} for r in reqs]
-    e_.update(requests=1 + len(reqs), input_tokens=sum(p['input_tokens'] for p in e_['passes']), images=sum(p['images'] for p in e_['passes']),
-              image_tokens=round(image_tokens + sum(r['image_tokens'] for r in reqs)), worst_case_total_usd=round(total, 4),
+    _done = {'images': 0, 'input_tokens': 0, 'worst_case_usd': 0, 'answered': True}      # an answer used again: nothing is sent for it
+    e_['passes'] = [{'pass': '1', **(_done if back else {'images': len(images), 'input_tokens': e_['input_tokens'], 'worst_case_usd': round(worst, 4)})}] + [
+        {'pass': r['pass'], **({'kind': r['kind']} if r.get('kind') else {}),
+         **(_done if back and r['pass'] in back['answers'] else {'images': r['sheets'] if r.get('kind') else len(r['items']) or r.get('probe'),
+                                                                 'input_tokens': r['input_tokens'], 'worst_case_usd': round(r['worst'], 4)})} for r in reqs]
+    if back:
+        e_.update(input_usd=0, worst_case_output_usd=0)
+    e_.update(requests=n_send, input_tokens=sum(p['input_tokens'] for p in e_['passes']), images=sum(p['images'] for p in e_['passes']),
+              image_tokens=round((0 if back else image_tokens) + sum(r['image_tokens'] for r in to_go)), worst_case_total_usd=round(total, 4),
               **({'figure_max_tokens': args.figure_max_tokens} if later or not more_reqs else {}),
-              **({'worst_case_with_second_attempts_usd': round(total + sum(r.get('retry_worst') or 0 for r in reqs), 4)} if more_reqs else {}))
+              **({'worst_case_with_second_attempts_usd': round(total + sum(r.get('retry_worst') or 0 for r in to_go), 4)} if more_reqs else {}))
 est_ = run['estimate']
 if not args.response_file:                            # never on a saved reply: a FROM= record stays exactly as it was
     est_['book_cap_usd'] = args.book_max_usd if IS_CLAUDE else None    # every Claude PDF, one request or many; previous attempts count
@@ -637,16 +656,16 @@ if not args.response_file:                            # never on a saved reply: 
     _kept = _pe.get('expected') if _same and not cut_off_here and isinstance(_pe.get('expected'), dict) and _pe['expected'].get('usd') is not None else None
     try:
         est_['expected'] = _kept or costhistory.expected(
-            [{'kind': 'workorder', 'input_est': round(text_tokens + image_tokens), 'max_tokens': args.max_tokens}]
-            + [{'kind': 'figure', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens']} for r in reqs if r['pass'] != 'probe' and not r.get('kind')]
-            + [{'kind': 'additional', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens'], 'guess': morepasses.GUESS[r['kind']] * len(r['items'])} for r in more_reqs],
+            [{'kind': 'workorder', 'input_est': round(text_tokens + image_tokens), 'max_tokens': args.max_tokens}] * (not back)
+            + [{'kind': 'figure', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens']} for r in to_go if r['pass'] != 'probe' and not r.get('kind')]
+            + [{'kind': 'additional', 'input_est': r['input_tokens'], 'max_tokens': r['max_tokens'], 'guess': morepasses.GUESS[r['kind']] * len(r['items'])} for r in to_go if r.get('kind')],
             model, price['prompt'], price['completion'], total, cut_off=cut_off_here)
     except Exception as ex:                           # the figure is only ever shown: never a reason to stop
         est_['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
 if args.response_file and own_prev and isinstance(own_prev.get('estimate'), dict):   # the estimate that was shown for this money; the credit is read again below
     run['estimate'] = {k: v for k, v in own_prev['estimate'].items() if k not in ('credit_available_usd', 'credit_is_key_limit')}
 print(json.dumps(run['estimate']), '| model', model, '|', run['price_source'])
-if reqs:
+if reqs and not back:
     n_fig = len([r for r in reqs if r['pass'] != 'probe' and not r.get('kind')])
     parts_ = [f'{n} {what} request{"s" if n > 1 else ""}' for n, what in ((n_fig, 'figure'), (len(more_reqs), 'additional')) if n]
     print(f'{1 + len(reqs)} requests: the work order' + (', ' if len(parts_) > 1 else ' and ') + ' and '.join(parts_)
@@ -675,13 +694,13 @@ if not args.response_file:                            # the lines a person reads
     _pr_words = (f', including ${_pr_usd:.2f} for {pages_named(_pr)} to be read by the AI' if _pr else '') \
         + (f', including ${_le_usd:.2f} for the language tags ({_le["to_send"]} AI request{"" if _le["to_send"] == 1 else "s"})' if _le else '')
     print(costhistory.terminal_line(costhistory.with_language(costhistory.with_pages(est_['expected'], _pr), _le)))
-    n_ = 1 + len(reqs) + (_pr['to_read'] if _pr else 0) + (_le['to_send'] if _le else 0)
+    n_ = n_send + (_pr['to_read'] if _pr else 0) + (_le['to_send'] if _le else 0)
     if IS_CLAUDE:
         print(f'Max Estimated Cost: ${total + _pr_usd + _le_usd:.2f}' + (f' for {n_} AI requests' if n_ > 1 else '') + _pr_words + f' · Limits: ${args.max_usd:.2f} per AI request, ${args.book_max_usd:.2f} per PDF'
               + (f' · Counted Toward This PDF\'s Limit So Far: ${spent_before:.2f} (previous attempts in this folder)' if spent_before else '')
               + (' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if key_limit_only else f' · Credit: ${credit:.2f}'))
         if more_reqs: print(f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then')
-        if spent_before + total + _pr_usd + _le_usd > args.book_max_usd:
+        if spent_before + total + _pr_usd + _le_usd > args.book_max_usd and n_send:
             print(f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}' + (f', including ${spent_before:.2f} already spent' if spent_before else '')
                   + f', more than the limit of ${args.book_max_usd:.2f} per PDF: a real run stops before any request. To run it, raise the limit for this run: BOOK_MAX_USD={math.ceil(spent_before + total + _pr_usd + _le_usd)}')
     else:
@@ -714,26 +733,27 @@ if args.response_file:
     except ValueError as e: run['parse_error'] = str(e); save('run.json', run); sys.exit(f'refusing: {e}')
     if saved_form == 'work order' or (own_file and (load_json(prev) or {}).get('saved_form')): run['saved_form'] = 'work order'      # or that run's own copy of it, read again
 else:
-    if IS_CLAUDE and worst > args.max_usd:
+    if IS_CLAUDE and worst > args.max_usd and not back:
         sys.exit(f'refusing: this request could cost up to ${costs.up(worst):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
                  f'To run it, raise the limit for this run: MAX_USD={math.ceil(worst)} bash run_api.sh …')
-    for r in reqs if IS_CLAUDE else []:
+    for r in to_go if IS_CLAUDE else []:
         if r['worst'] > args.max_usd:
             sys.exit(f'refusing before any request: {r.get("name") or "figure request"} {r["pass"]} could cost up to ${costs.up(r["worst"]):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
                      f'To run it, raise the limit for this run: MAX_USD={math.ceil(r["worst"])} bash run_api.sh …')
     # the page readings and language tags to come share the PDF's limit (review 06, M2), but only those that fit with the
     # work order count; the rest were marked refused above and run without (review 08, H1)
-    if IS_CLAUDE and spent_before + total > args.book_max_usd:
-        sys.exit(f'refusing before any request: ' + (f'this PDF\'s {1 + len(reqs)} requests' if reqs else 'this PDF') + f' could cost up to ${costs.up(spent_before + total):.2f}'
+    if IS_CLAUDE and spent_before + total > args.book_max_usd and n_send:      # with every answer there, nothing more can be spent
+        sys.exit(f'refusing before any request: ' + (f'the {n_send} request{"" if n_send == 1 else "s"} of this PDF that {"is" if n_send == 1 else "are"} still missing' if back else f'this PDF\'s {1 + len(reqs)} requests' if reqs else 'this PDF') + f' could cost up to ${costs.up(spent_before + total):.2f}'
                  + (f' (including ${spent_before:.2f} spent by previous attempts in this folder)' if spent_before else '')
                  + f', more than the limit of ${args.book_max_usd:.2f} per PDF. To run it, raise the limit for this run: '
                  f'BOOK_MAX_USD={math.ceil(spent_before + total)} bash run_api.sh …')
     if IS_CLAUDE and credit is not None and credit < total: sys.exit(f'refusing: ${credit:.2f} credit available, this run could cost up to ${costs.up(total):.2f} (OpenRouter would answer 402). Add credit')
     key = os.environ.get('OPENROUTER_API_KEY')
-    if not key: sys.exit('no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it')
-    body = {'model': model, 'messages': messages, 'max_tokens': args.max_tokens,
-            'usage': {'include': True}, 'provider': {'data_collection': 'deny'}}
-    if isinstance(run['temperature'], (int, float)): body['temperature'] = run['temperature']
+    if not key and n_send: sys.exit('no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it')
+    if run.get('resume_refused') and _prev.get('resume_refused') != run['resume_refused']:      # it would pay again for what no estimate has shown
+        save('run.json', run)
+        sys.exit(resumepass.stop_words(n_send, total, IS_CLAUDE))
+    body = first_body
     req = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(),
                                  headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json',
                                           'X-Title': 'UH PDF remediation prototype'})
@@ -753,6 +773,16 @@ else:
         run['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known'}; save('run.json', run)
         sys.exit(f'the AI request got no usable reply: {why}. It is not known whether it was charged: up to ${costs.up(worst):.2f} counts toward this PDF\'s limit. '
                  'Run the same command again to send a new request')
+if back:                                          # the first answer is there already: this folder's own response when it holds the same words, else those words
+    resp = load_json(os.path.join(args.run_dir, 'response.json'))
+    try:
+        same_ = figpasses.text_of(resp['choices'][0]) == back['first']
+    except (KeyError, IndexError, TypeError):
+        same_ = False
+    if not same_:
+        choice = {'message': {'content': back['first']}, 'finish_reason': back['finish_reason']}
+        resp = {'model': model, 'choices': [choice], 'from_stopped_run': back['from']}
+elif not args.response_file:
     # until a reply says what it cost, the request counts at its worst case, like a figure request in flight (run_api.sh log_attempt reads this, also after a stop)
     run['charge_not_known'] = {'worst_usd': round(worst, 4)}; save('run.json', run)
     t0 = time.time()
@@ -790,6 +820,8 @@ run['usage'] = {'prompt_tokens': u.get('prompt_tokens'), 'completion_tokens': u.
 _rt = (u.get('completion_tokens_details') or {}).get('reasoning_tokens')      # OpenRouter's split of the output tokens
 if _rt is not None and u.get('completion_tokens') is not None:
     run['usage'].update(reasoning_tokens=_rt, visible_tokens=u['completion_tokens'] - _rt)
+if back:
+    run['usage'] = {'cost_usd': 0}                 # run.usage counts what this start pays; the stopped run's cost is in attempts.json
 run['finish_reason'] = resp['choices'][0].get('finish_reason')
 def note_call(kind, pass_, attempt, input_est, n_images, forms, usage, prompt_file, max_tokens, rows=0):
     """One finished paid call into the local cost history (never on a saved reply; a cut-off call teaches nothing)."""
@@ -799,7 +831,7 @@ def note_call(kind, pass_, attempt, input_est, n_images, forms, usage, prompt_fi
                                 'images': n_images, 'forms': forms, 'date': run['started'], 'book': costhistory.book_id(args.run_dir, digest), 'pass': pass_, 'attempt': attempt,
                                 'max_tokens': max_tokens, 'rows': rows})      # the room this request had, and the rows that added to it: tools/cost_backtest.py
     except Exception: pass                            # a paid run is never stopped by the history
-if not args.response_file and run['finish_reason'] == 'stop':
+if not args.response_file and not back and run['finish_reason'] == 'stop':
     note_call('workorder', '1', 1, round(text_tokens + image_tokens), len(images), len(words_sent), run['usage'], run['prompt_file'], args.max_tokens, digestfit.rows_over(digest))
 
 # ------------------------------------------------------------------ parse and validate
@@ -900,18 +932,42 @@ def tried(kept_, x):                               # each later answer goes thro
     workorder_check.check(kept_, digest, set(), {w['id'] for w in x['items']} if x.get('kind') == 'ocr_words' else set(), order, layouts)
 def read_figures(x): return figpasses.read(x, lambda a: figpasses.scope(a, x['items'], x['pass']), lambda k: tried(k, x))
 if reqs and not args.response_file:
+    again_ = {'usage': resumepass.reused_usage(back['from'])} if back else {}      # an answer used again: no call of this start (lib/costs.py actual())
     run['passes'] = [{'pass': '1', 'images': len(send), 'sheets': len(sheets), 'usage': dict(run['usage']), 'seconds': run.get('seconds'),
-                      'finish_reason': run['finish_reason'], 'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256'], 'note': note}]
+                      'finish_reason': run['finish_reason'], 'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256'], 'note': note, **again_}]
+    run['resume'] = resumepass.new_record(digest['source']['sha256'], request_plan, reply, back)      # until every answer is there: what a run that stops here can go on from
     run['figure_passes'] = {'requests': len([r for r in reqs if r['pass'] != 'probe' and not r.get('kind')]), 'figures': len(unsent) if later else 0,
                             **({'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha} if later or not more_reqs else {}), 'note': note, 'state': 'calling'}
     if more_reqs: run['more_passes'] = {'requests': len(more_reqs), 'items': {k: len(v) for k, v in asked.items()}, 'note': morepasses.NOTE_VERSION,
                                         'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']}
-    save('run.json', run)
+    def call_of(x):
+        if x.get('saved'):
+            return x['saved'].get('call')             # the call that brought it, as the stopped run recorded it
+        return {'model': model, **({'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']} if x.get('kind') else {'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha}),
+                'usage': x['usage'], 'seconds': round(sum(c.get('seconds') or 0 for c in x['calls']), 1), 'finish_reason': x['calls'][-1].get('finish_reason') if x['calls'] else None,
+                'retry': len(x['calls']) > 1, 'max_tokens': x['calls'][-1].get('max_tokens') if x['calls'] else None,
+                **({'doubled': True} if x.get('cut_off_retry') else {})}
+    answered = [resumepass.result_from(r, back['answers'][r['pass']], back['from']) for r in reqs if r['pass'] in back['answers']] if back else []
+    arrived = {x['pass']: x for x in answered}        # {request: its result}
+    def save_answers():
+        """passes.json: every answer so far, as it came, before anything reads it (a stop keeps what is paid for)."""
+        rows = [arrived.get(r['pass']) or {'pass': r['pass'], 'kind': r.get('kind'), 'items': r['items'], 'calls': [], 'usage': {}, 'outcome': 'failed',
+                                           'reason': 'the run stopped before its answer was there'} for r in reqs if r['pass'] != 'probe']
+        side = figpasses.record(send, sheets, note, [x for x in rows if not x.get('kind')], call_of)
+        additional = [x for x in rows if x.get('kind')]
+        if additional:
+            side['more'] = morepasses.record(additional, call_of)
+        resumepass.write_atomic(os.path.join(args.run_dir, 'passes.json'), json.dumps(side, ensure_ascii=False, indent=1))
+        return side
+    def start_calling():
+        """From here on a stop keeps the answers that are there: passes.json first, then the state that run_api.sh looks for."""
+        save_answers()
+        resumepass.write_atomic(os.path.join(args.run_dir, 'run.json'), json.dumps(run, ensure_ascii=False, indent=1))
+    if not back:
+        start_calling()                               # the first answer has just been paid for
     un_pages = {u.get('page') for k in ('unowned_content', 'unowned_not_shown') for u in digest.get(k) or []}
     valid = copy.deepcopy(wo); morepasses.leave_out(valid, owned); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order, layouts)   # the examples: validated alts only
     ex = figpasses.examples(valid, digest)
-    body0 = {'model': model, 'usage': {'include': True}, 'provider': {'data_collection': 'deny'}, 'max_tokens': args.figure_max_tokens}
-    if isinstance(run['temperature'], (int, float)): body0['temperature'] = run['temperature']
     for r in reqs:
         if r.get('kind'): continue                    # additional requests: below
         if r['pass'] == 'probe':                      # test only: figures the first request answered, never among the examples
@@ -921,13 +977,40 @@ if reqs and not args.response_file:
             if got is None: r['items'] = []; continue
             r['enc'] = got[0]; r['first_alts'] = {o: alts1[o] for o in objs}
         if r['pass'] != 'probe': fig_contexts.update(figpasses.contexts(digest, to_send.get('pdfua_check'), r['items'], valid, ex))
-        r['body'] = dict(body0, messages=figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), r['items'], valid, ex), r['items'], r['enc']))
-    def more_body(r, sent=()): r['body'] = dict(body0, max_tokens=r['max_tokens'], messages=more_request(r['pass'], r['kind'], r['items'], valid, sent)['msgs'])
+        r['body'] = dict(first_body, max_tokens=args.figure_max_tokens, messages=figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), r['items'], valid, ex), r['items'], r['enc']))
+    def more_body(r, sent=()):
+        asked_ = more_request(r['pass'], r['kind'], r['items'], valid, sent)
+        r['body'] = dict(first_body, max_tokens=r['max_tokens'], messages=asked_['msgs'])
     table_reqs = [r for r in more_reqs if r['kind'] == 'tables']
     lead = table_reqs[morepasses.leading([r['items'] for r in table_reqs])] if len(table_reqs) > 1 and not morepasses.decided_tables(digest, valid) else None
     waiting = [r for r in table_reqs if r is not lead] if lead else []
     for r in more_reqs:
         if not any(r is w for w in waiting): more_body(r)
+    def read_more(x):
+        others = un_pages - {it.get('page') for it in x['items']}
+        return figpasses.read(x, lambda a: morepasses.scope(a, x['kind'], x['items'], x['pass'], others), lambda k: tried(k, x))
+    def lead_shows(xs):
+        """The first answer decided no table: what this request decided goes to the others as examples."""
+        looked = dict(next(x for x in xs if x['pass'] == lead['pass']))
+        read_more(looked)                             # read here for its examples only; below with the others
+        shown_ = morepasses.decided_tables(digest, looked.get('tried') or {})
+        for r in waiting:
+            r['after'] = lead['pass']
+            more_body(r, shown_)
+    if waiting and lead['pass'] in arrived:           # its answer came before the stop: nobody has to wait
+        lead_shows(answered)
+        waiting = []
+    if back:                                          # the requests as they would really be sent, examples included: the kept answers have to be answers to them
+        changed = resumepass.changed_requests(back, {'1': first_body, **{r['pass']: r['body'] for r in reqs if r['pass'] in back['answers']}})
+        if changed:
+            resumepass.ask_again(args.run_dir, back, changed)
+            back, back_why = resumepass.stopped_answers(args.run_dir, run, request_plan, digest['source']['sha256'])
+            again = [r for r in reqs if r['pass'] not in back['answers']]
+            refused_ = resumepass.refused_plan(back, back_why, [r['pass'] for r in again])
+            print(resumepass.refused_words(refused_))
+            save('run.json', {**_prev, 'resume_refused': refused_})      # nothing was sent: the estimate's own record, with what was just shown
+            sys.exit(resumepass.stop_words(len(again), sum(r['worst'] for r in again), IS_CLAUDE))
+        start_calling()
     def send_fn(body):
         rq = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(),
                                     headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json', 'X-Title': 'UH PDF remediation prototype'})
@@ -961,6 +1044,7 @@ if reqs and not args.response_file:
         def f(d):
             fp = d['figure_passes']; e = flying(fp, req['pass'])
             if e is None: fp['in_flight'].append({'pass': req['pass'], 'worst_usd': round(req['worst'], 4)})
+            resumepass.note_sent(d, req)
         rec.change(f)
     def on_retry(req, known, worst, cut_off):         # run.passes is written only when a request is done: what a stop now must count, known and unknown apart
         def f(d):
@@ -973,24 +1057,18 @@ if reqs and not args.response_file:
             k = req.get('kind')
             note_call('additional' if k else 'figure', req['pass'], call['attempt'], req['input_tokens'], req['sheets'] if k else len(req['items']),
                       len(req['items']) if k == 'ocr_words' else 0, call.get('usage') or {}, run['prompt_file'] if k else FIGURE_PROMPT_NAME, call['max_tokens'])
-    for r in reqs: r.update(on_retry=on_retry, on_call=on_call)
-    def call_of(x):
-        return {'model': model, **({'prompt_file': run['prompt_file'], 'prompt_sha256': run['prompt_sha256']} if x.get('kind') else {'prompt_file': FIGURE_PROMPT_NAME, 'prompt_sha256': fig_sha}),
-                'usage': x['usage'], 'seconds': round(sum(c.get('seconds') or 0 for c in x['calls']), 1), 'finish_reason': x['calls'][-1].get('finish_reason') if x['calls'] else None,
-                'retry': len(x['calls']) > 1, 'max_tokens': x['calls'][-1].get('max_tokens') if x['calls'] else None,
-                **({'doubled': True} if x.get('cut_off_retry') else {})}
-    arrived = {}                                      # {request: its result}
-    def save_answers():                               # passes.json: every answer so far, as it came, before anything reads it (a stop keeps what is paid for)
-        rows = [arrived.get(r['pass']) or {'pass': r['pass'], 'kind': r.get('kind'), 'items': r['items'], 'calls': [], 'usage': {}, 'outcome': 'failed',
-                                           'reason': 'the run stopped before its answer was there'} for r in reqs if r['pass'] != 'probe']
-        side = figpasses.record(send, sheets, note, [x for x in rows if not x.get('kind')], call_of)
-        if more_ := [x for x in rows if x.get('kind')]: side['more'] = morepasses.record(more_, call_of)
-        save('passes.json.part', side); os.replace(os.path.join(args.run_dir, 'passes.json.part'), os.path.join(args.run_dir, 'passes.json'))
-        return side
+    for r in to_go:
+        r.update(on_retry=on_retry, on_call=on_call)
+    if answered:                                      # their rows, marked as used again: no call of this start
+        def add_back(d):
+            d['passes'] += [entry(x) for x in answered]
+            d['passes'].sort(key=lambda p: order_.get(p['pass'], len(order_)))
+        rec.change(add_back)
     def done(res):
         if res['pass'] != 'probe': arrived[res['pass']] = res; save_answers()
         def f(d):
             fp = d['figure_passes']
+            resumepass.note_answer(d, res['pass'], res.get('reply_text'))
             fp['in_flight'] = [e for e in fp.get('in_flight') or [] if e['pass'] != res['pass']]
             if not fp['in_flight']: fp.pop('in_flight')
             d['passes'].append(entry(res)); d['passes'].sort(key=lambda p: order_.get(p['pass'], len(order_)))
@@ -1004,20 +1082,16 @@ if reqs and not args.response_file:
             fp = d['figure_passes']
             fp['stopped_in_flight'] = aisend.stopped(fp.pop('in_flight', None) or [])
         rec.close(f)
-    budget = figpasses.Budget(args.book_max_usd if IS_CLAUDE else None, spent_before + (run['usage'].get('cost_usd') or 0), {r['pass']: r['worst'] for r in reqs if r.get('body') or r.get('kind')},
+    budget = figpasses.Budget(args.book_max_usd if IS_CLAUDE else None, spent_before + (run['usage'].get('cost_usd') or 0), {r['pass']: r['worst'] for r in to_go if r.get('body') or r.get('kind')},
                               retry_cap=(args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd) if IS_CLAUDE else None,
                               call_cap=(args.max_usd if args.figure_retry_max_usd is None else args.figure_retry_max_usd) if IS_CLAUDE else None)
-    tally = figpasses.tally_of([r for r in reqs if r.get('body') or r.get('kind')])
-    def read_more(x):
-        others = un_pages - {it.get('page') for it in x['items']}
-        return figpasses.read(x, lambda a: morepasses.scope(a, x['kind'], x['items'], x['pass'], others), lambda k: tried(k, x))
+    tally = figpasses.tally_of([r for r in to_go if r.get('body') or r.get('kind')])
     def go(rs): return figpasses.run(rs, send_fn, budget, before=before, done=done, on_stop=on_stop, tally=tally)
-    results = go([r for r in reqs if r.get('body')])
-    if waiting:                                       # the first answer decided no table: what this request decided goes to the others as examples
-        x = next(x for x in results if x['pass'] == lead['pass']); looked = dict(x)      # read here for its examples only; below with the others
-        read_more(looked)
-        for r in waiting: more_body(r, morepasses.decided_tables(digest, looked.get('tried') or {}))
-        results = sorted(results + go(waiting), key=lambda x: order_[x['pass']])
+    results = answered + go([r for r in to_go if r.get('body')])
+    if waiting:
+        lead_shows(results)
+        results += go(waiting)
+    results.sort(key=lambda x: order_[x['pass']])
     side_ = save_answers()                            # before the reading below: an answer that can't be used is kept as it came, and a replay reads it the same way
     more_results = [x for x in results if x.get('kind')]; fig_results = [x for x in results if not x.get('kind')]
     probe_res = [x for x in fig_results if x['pass'] == 'probe']; fig_results = [x for x in fig_results if x['pass'] != 'probe']
@@ -1032,6 +1106,8 @@ if reqs and not args.response_file:
     for x in fig_results + more_results:              # paid for, and of no use: said in the request's own row too
         if x.get('error'): next(p for p in run['passes'] if p['pass'] == x['pass']).update(outcome='failed', reason=x['reason'], error=x['error'])
     run['figure_passes'].update(state='merged', fingerprint=figpasses.side_fingerprint(side_), contexts=fig_contexts)   # report.py moves them into the record's seal
+    del run['resume']
+    run.pop('resume_refused', None)
 elif saved_split:
     today = {f['obj']: orig[f['obj']] for f in with_img}
     if (plan.get('sealed') or {}).get('figure_contexts'):      # what each later figure would be sent with today, from the saved first answer

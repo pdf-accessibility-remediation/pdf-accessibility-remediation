@@ -219,10 +219,14 @@ def test_a_stopped_run_keeps_the_answers_that_had_arrived(book, tmp_path, monkey
         return RuntimeError('the run was stopped')
     with pytest.raises(RuntimeError): live(A, R, monkeypatch, reply=answers(heads, more))
     run = load(R / 'run.json'); assert run['figure_passes']['state'] == 'calling' and sorted(q['outcome'] for q in load(R / 'passes.json')['more']['requests']) == ['done', 'failed']
-    assert replies.keep_stopped(str(R), run) == 'stopped-1.txt' and replies.keep_stopped(str(R), run) == 'stopped-2.txt'
+    assert [replies.keep_stopped(str(R), run) for _again in range(2)] == ['stopped-1.txt'] * 2 and not (R / 'stopped-2.txt').exists()
     r = decide(A, tmp_path / 'again', '--response-file', R / 'stopped-1.txt'); assert r.returncode == 0, r.stderr
     assert len(tables_of(tmp_path / 'again')) == 175 and [(d['what'], d['why']) for d in listed(tmp_path / 'again')] == [('Headers for 75 tables', M.WHY['failed'])]
-    (R / 'passes.json').write_text('{}'); assert replies.keep_stopped(str(R), run) is None
+    (R / 'passes.json').write_text('{}')
+    with pytest.raises(SystemExit, match='nothing was removed'):
+        replies.keep_stopped(str(R), run)
+    del run['resume']
+    assert replies.keep_stopped(str(R), run) is None                    # a run from before 2026-12-27
 
 
 # ------------------------------------------------------------------ saved answers

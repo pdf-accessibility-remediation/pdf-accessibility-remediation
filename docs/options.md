@@ -251,6 +251,7 @@ A run label that already holds a finished run is refused, so earlier results are
 - **The audit** is reused.
 - **A reply that was cut off** at the output limit is logged with its cost, then a new request is made that **allows twice as much, automatically**, up to the model's maximum. Nothing needs setting; the new estimate shows what it could cost. A reply already cut off at the model's maximum stops the run, because another attempt would be cut off too.
 - **A complete reply, where a later step failed,** is reused with no new charge. What it cost stays this run's: it still counts toward the limits and in every cost shown.
+- **A run of several requests that stopped partway** (the work order with its figure or additional requests) goes on from the answers it had received: only the missing requests are sent, and the estimate and the limits count only those. When kept answers can't be used, nothing is sent before an estimate has shown the new cost. What the stopped run paid is counted once. See [files.md](files.md) for the files it keeps and when they are used.
 - **A complete reply that couldn't be read as a work order** is read again first, with no new charge (useful after a pipeline fix). Only if it still can't be read is its cost logged and a new request made.
 
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.

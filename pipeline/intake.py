@@ -53,6 +53,8 @@ and the opendataloader-pdf package for auto-tagging. Exit codes: 0 done or nothi
 intake.json) · 1 error.
 """
 import sys, os, re, json, time, shlex, shutil, hashlib, subprocess, tempfile, unicodedata, difflib, collections, datetime, statistics, math, contextlib, threading
+from collections.abc import Callable, Iterable
+from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -129,6 +131,8 @@ VERT_PROBE_LANGS = 'jpn_vert+chi_tra_vert+chi_sim_vert+kor_vert'   # vertical-te
 VERT_SAMPLE, VERT_GAIN, VERT_PROBE_MED_CONF = 3, 1.5, 85.0         #   when the _vert packs read a strong CJK page at med60 >= 85
                                                                    #   (English _vert noise: 60.4-80.6; vertical JA: 93.1-95.6) and 1.5x
                                                                    #   the horizontal clean CJK chars on most of up to 3 pages -> vertical
+QUIET_READ, QUIET_INK, QUIET_SAMPLE = 20, 0.01, 3                  #   a page where the horizontal packs read 20 letters or fewer of any script though at least 1% of it is
+                                                                   #   ink (12 short columns: 2%): up to 3 of these are tried too (vertical text in some typefaces reads as nothing)
 VIET_LETTERS = set(chr(o) for o in range(0x1EA0, 0x1EFA)) | set('ĂăĐđƠơƯư')
 VIET_MIN = 50                              # this many Vietnamese letters in the sampled text layer: vie reads the 1.2 sample pages
 MATH_FONT = re.compile(r'(?i)CMMI|CMSY|CMEX|CMBSY|MSAM|MSBM|EUFM|EUSM|RSFS|STIX|Symbol|MT ?Extra|Math|esint|wasy')
@@ -936,7 +940,8 @@ def cjk_letter(ch):
     return cjk_char(ch) and ch not in CJK_NOISE
 def cjk_probe_tsv(stdout):
     """Parse Tesseract `--psm 3 tsv` output from a page image rendered at OCR_DPI (300 dpi: h >= CJK_PROBE_MIN_H px assumes
-    300 dpi, ~3.4 pt). Returns {'n60', 'd60', 'med60', 'cn', 'cd', 'ln2'}:
+    300 dpi, ~3.4 pt). Returns {'n60', 'd60', 'med60', 'cn', 'cd', 'ln2', 'read'}:
+      read: the letters and digits of any script at conf >= CJK_PROBE_WEAK_CONF (60);
       n60, d60, med60: all CJK characters at conf >= CJK_PROBE_WEAK_CONF (60) and their median confidence;
       cn, cd: clean CJK letters at conf >= CJK_PROBE_CONF (80) in pure-CJK tokens (no ASCII letters) with glyph height
               >= 14 px and per-character width/height in [0.35, 2.5];
@@ -945,6 +950,7 @@ def cjk_probe_tsv(stdout):
     has one. Only the comparison after a new reading uses it: the triage and the CJK stop keep the full counts."""
     import csv, io
     c60, confs60, clean = [], [], []; apart60, apart = [], []
+    read = 0
     by_line = collections.defaultdict(list)
     lo_asp, hi_asp = CJK_PROBE_ASP
     rows = list(csv.DictReader(io.StringIO(stdout or ''), delimiter='\t', quoting=csv.QUOTE_NONE)); lone = reread.lone_kana(rows)
@@ -955,6 +961,7 @@ def cjk_probe_tsv(stdout):
         except ValueError: continue
         if conf < CJK_PROBE_WEAK_CONF: continue
         cj60 = [ch for ch in txt if cjk_char(ch)]
+        read += sum(ch.isalnum() for ch in txt)
         if cj60:
             c60.extend(cj60); confs60.extend([conf] * len(cj60))
             if i not in lone: apart60.extend(cj60)
@@ -970,7 +977,7 @@ def cjk_probe_tsv(stdout):
             if i not in lone: apart.extend(cj)
     sc = scripts(''.join(clean))                 # review 08 §3 C: which CJK script the clean letters are in (cjk_script below)
     return {'n60': len(c60), 'd60': len(set(c60)), 'med60': round(statistics.median(confs60), 1) if confs60 else 0.0,
-            'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2),
+            'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2), 'read': read,
             'kana': sc.get('kana', 0), 'hangul': sc.get('hangul', 0), 'han': sc.get('han', 0),
             **({'apart': {'cn': len(apart), 'cd': len(set(apart)), 'n60': len(apart60)}} if lone else {})}
 SCRIPT_SHARE, SCRIPT_MIN = 0.2, 10           # review 08 §3 C: kana (or Hangul) read as at least this share of a page's clean CJK
@@ -1065,6 +1072,64 @@ def read_each(pages, img_of, read, n):
 def probe_each(pages, img_of, langs, n):
     """(page, cjk_probe(img, langs, detail=True)) for each page, in page order (read_each)."""
     return read_each(pages, img_of, lambda p, img, **kw: cjk_probe(img, langs, detail=True, **kw), n)
+def spread_sample(pages: list[int], most: int) -> list[int]:
+    """Up to `most` of the pages, evenly spaced, always with the first and the last one."""
+    if len(pages) <= most:
+        return list(pages)
+    step = (len(pages) - 1) / (most - 1)
+    return [pages[round(i * step)] for i in range(most)]
+
+
+def page_words(pages: list[int]) -> str:
+    return f'page{"" if len(pages) == 1 else "s"} {reread.spell(pages)}'
+
+
+def reads_vertically(probe: dict[str, Any]) -> bool:
+    """The vertical packs read CJK text on this page: many clean characters, at a confidence that English print never gave them."""
+    return cjk_page_strong(probe) and probe['med60'] >= VERT_PROBE_MED_CONF
+
+
+def weak_cjk_pages(probes: dict[int, dict[str, Any]], strong: set[int]) -> list[int]:
+    """The pages where the horizontal packs read a few CJK characters, too few to say so."""
+    return [page for page, probe in sorted(probes.items()) if page not in strong
+            and (probe['cd'] >= CJK_PROBE_WEAK_DISTINCT or probe['n60'] >= CJK_PROBE_WEAK_N60)]
+
+
+def quiet_pages(probes: dict[int, dict[str, Any]], weak: list[int], ink_of: Callable[[int], float]) -> list[int]:
+    """The pages where the horizontal packs read next to nothing though there is ink. A picture reads so too."""
+    return [page for page, probe in sorted(probes.items())
+            if page not in weak and probe.get('read', QUIET_READ + 1) <= QUIET_READ and ink_of(page) >= QUIET_INK]
+
+
+def vertical_trial(probes: dict[int, dict[str, Any]], strong: set[int], read: Callable[[list[int]], Iterable[tuple[int, dict[str, Any]]]],
+                   ink_of: Callable[[int], float]) -> dict[int, dict[str, Any]]:
+    """{page: what the vertical packs read on it} for a few pages where the horizontal packs didn't read enough: up to VERT_SAMPLE weak ones and, when
+    neither packs find CJK text on any page, up to QUIET_SAMPLE quiet ones. Each page speaks for itself only: reads_vertically()."""
+    weak = weak_cjk_pages(probes, strong)
+    tried = dict(read(spread_sample(weak, VERT_SAMPLE)))
+    if not strong and not any(reads_vertically(probe) for probe in tried.values()):
+        tried.update(read(spread_sample(quiet_pages(probes, weak, ink_of), QUIET_SAMPLE)))
+    return tried
+
+
+def vertical_verdict(probes: dict[int, dict[str, Any]], tried: dict[int, dict[str, Any]], strong: set[int]) -> dict[str, Any]:
+    """Whether the CJK text is likely vertical: on most of the pages tried, the vertical packs read VERT_GAIN times what the horizontal ones do.
+    Every page tried counts, also one where they read nothing, unless only pages that the horizontal packs read well show CJK at all: then those
+    count. `better`: the pages that read better vertically; `vertical_pages`: the same, or none when they are not most of them."""
+    found_so = any(reads_vertically(probe) for page, probe in tried.items() if page not in strong)
+    pages = sorted(page for page in tried if found_so or page in strong)
+    better = [page for page in pages if reads_vertically(tried[page]) and tried[page]['cn'] >= VERT_GAIN * probes[page]['cn']]
+    return {'pages': pages, 'cjk_characters_vertical': {str(page): probe['cn'] for page, probe in tried.items()}, 'better': better,
+            'vertical_pages': better if 2 * len(better) > len(pages) else []}
+
+
+def spread_order(rec: dict[str, Any], ocr_lang: str) -> str:
+    """Which half of a two-page spread is read first."""
+    trial = (rec.get('cjk_probe') or {}).get('vertical_trial') or {}
+    vertical = rec['spreads']['vertical_fonts'] or trial.get('vertical_pages') or '_vert' in ocr_lang
+    return 'right half first (vertical CJK)' if vertical else 'left half first'
+
+
 def cjk_page_strong(p):
     """Strong CJK page signal (#154, #120), used to stop both existing-OCR-layer and image-only scans."""
     cn, cd, med, ln2 = p['cn'], p['cd'], p['med60'], p['ln2']
@@ -2781,48 +2846,51 @@ def main():
                     seen_chars = dict(details)
                 cjk_seen = {p: max(d_['cn'], d_['n60']) for p, d_ in details.items()}      # #227: any such character at all, below the check's own limit too (lib/ocrpages.py)
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
-                vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
-                weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
-                        and (details[p]['cd'] >= CJK_PROBE_WEAK_DISTINCT or details[p]['n60'] >= CJK_PROBE_WEAK_N60)]
-                if weak and vhave and '_vert' not in ocr_lang:   # pages where the horizontal packs found a weak clean CJK signal
-                    for p, vp_ in probe_each(weak[:: max(1, len(weak) // VERT_SAMPLE)][:VERT_SAMPLE], vert_img, '+'.join(vhave), tesseract_jobs()):   # (vertical
-                        vt_det[p] = vp_; vt[p] = vp_['cn']                                      # text reads poorly with them), spread
-                weak_cjk = any(cjk_page_strong(vp_) and vp_['med60'] >= VERT_PROBE_MED_CONF for vp_ in vt_det.values())
-                cjk_pages = sorted(p for p in plan['ocr_pages'] if p in strong_h or weak_cjk and p in weak)
+                try_vert = bool(vhave) and '_vert' not in ocr_lang
+                def read_vert(pages):
+                    return probe_each(pages, vert_img, '+'.join(vhave), tesseract_jobs())
+                probed = {p: details[p] for p in plan['ocr_pages'] if p in details}
+                vt_det = vertical_trial(probed, strong_h, read_vert, lambda p: sideways.ink_of(doc[p - 1])) if try_vert else {}
+                vert_won = {p: vp_ for p, vp_ in vt_det.items() if reads_vertically(vp_)}      # each page for itself: one that is vertical says nothing about another
+                cjk_seen.update({p: max(vp_['cn'], vp_['n60']) for p, vp_ in vert_won.items()})
+                cjk_pages = sorted(strong_h | set(vert_won))
+                unsure = [p for p in weak_cjk_pages(probed, strong_h) if p not in vert_won] if cjk_pages else []
                 rec['cjk_probe'] = {'langs': '+'.join(have), 'min_chars': CJK_PROBE_MIN, 'min_conf': CJK_PROBE_CONF, 'mode': mode,
                                     'pages_checked': checked, 'pages_to_ocr': len(ps),
                                     'cjk_characters': {str(p): n for p, n in found.items()}, 'cjk_pages': cjk_pages,
-                                    'script_counts': {str(p): {s: details[p].get(s) or 0 for s in ('han', 'kana', 'hangul')} for p in cjk_pages if p in details}}   # #227: to hold the language chosen against
+                                    'script_counts': {str(p): {s: vert_won.get(p, details[p]).get(s) or 0 for s in ('han', 'kana', 'hangul')} for p in cjk_pages},   # #227: to hold the language chosen against
+                                    **({'possible_pages': unsure} if unsure else {})}
                 part = f' ({checked} of {len(ps)} pages to OCR checked)' if checked < len(ps) else ''
-                vert = []
-                if cjk_pages and vhave and '_vert' not in ocr_lang:
-                    for p, vp_ in probe_each(sorted([p for p in cjk_pages if p not in vt], key=lambda p: -found.get(p, 0))[:max(0, VERT_SAMPLE - len(vt))],
-                                             vert_img, '+'.join(vhave), tesseract_jobs()):
-                        vt_det[p] = vp_; vt[p] = vp_['cn']
-                    trial = sorted(p for p in vt if p in cjk_pages)
-                    vert = [p for p in trial if cjk_page_strong(vt_det[p]) and vt_det[p]['med60'] >= VERT_PROBE_MED_CONF
-                            and vt[p] >= VERT_GAIN * found.get(p, 0)]
-                    rec['cjk_probe']['vertical_trial'] = {'langs': '+'.join(vhave), 'gain': VERT_GAIN, 'pages': trial,
-                                                          'cjk_characters_vertical': {str(p): n for p, n in vt.items()}, 'vertical_pages': vert}
-                    if len(vert) * 2 <= len(trial): vert = []          # most trial pages must read better vertically
+                vert, only_vert = [], []
+                if cjk_pages and try_vert:
+                    more_ = sorted((p for p in cjk_pages if p not in vt_det), key=lambda p: -found.get(p, 0))[:max(0, VERT_SAMPLE - len(vt_det))]
+                    vt_det.update(read_vert(more_))
+                    trial = vertical_verdict(probed, vt_det, strong_h)
+                    rec['cjk_probe']['vertical_trial'] = {'langs': '+'.join(vhave), 'gain': VERT_GAIN, **trial}
+                    vert = trial['vertical_pages']
+                    only_vert = [] if vert else sorted(vert_won)
                 vhint = (f' Vertical text is likely (on {len(vert)} of the trial pages, the _vert packs read {VERT_GAIN}x or more of the '
                          'CJK characters): add the matching _vert pack, e.g. OCR_LANG=jpn_vert+jpn+eng, kor_vert+kor+eng or '
                          'chi_tra_vert+chi_tra+eng') if vert else ''
+                if only_vert:                                      # no reason to call the whole PDF vertical, but the other packs would miss these
+                    vhint = f' Only the _vert packs read the text on {page_words(only_vert)}: look whether it is vertical there, and add the matching _vert pack if so.'
+                if unsure:
+                    vhint += ('.' if vert else '') + f' There may be some on {page_words(unsure)} too: too little was read there to say so.'
                 if cjk_pages and not cjk_lang:
                     flag('OCR language needed', 'these pages to be OCR\'d hold Chinese, Japanese or Korean text, and the language is never '
                          f'guessed: set OCR_LANG (e.g. chi_tra+eng, chi_sim+eng, jpn+eng, kor+eng) and run again.{part}' + vhint, cjk_pages)
                     return stop('stopped', f'CJK text on pages to be OCR\'d ({", ".join(map(str, cjk_pages))}{"; " + part.strip(" ()") if part else ""}): set OCR_LANG and run again'
-                                + (' (vertical text likely: add a _vert pack)' if vert else ''), 3)
+                                + (' (vertical text likely: add a _vert pack)' if vert else f' (only the _vert packs read {page_words(only_vert)})' if only_vert else ''), 3)
                 if vert:
                     flag('Vertical text likely', f'OCR_LANG={ocr_lang} has no _vert pack, but these pages read better with one.' + vhint, vert)
+                elif only_vert:
+                    flag('Vertical text likely', f'OCR_LANG={ocr_lang} has no _vert pack.' + vhint, only_vert)
                 if cjk_pages and not (mode == 'sample' and not PLAN_ONLY):   # a full run with a sample: listed from the OCR text
                     flag('CJK OCR: needs a person', f'these pages hold CJK text{part}, OCR\'d with OCR_LANG={ocr_lang}: CJK OCR is often wrong '
                          '(on an earlier test book\'s glossary, many entries were junk) and multi-column CJK lists may be read across the columns; a person '
-                         'checks the text and its reading order', cjk_pages)
+                         'checks the text and its reading order' + ('.' + vhint if vhint and not vert and not only_vert else ''), cjk_pages)
         if rec.get('spreads'):                           # 6.1-6.4: the tag tree reads a spread half by half
-            vt = ((rec.get('cjk_probe') or {}).get('vertical_trial') or {}).get('vertical_pages')
-            right_first = bool(rec['spreads']['vertical_fonts'] or vt or '_vert' in ocr_lang)
-            rec['spreads']['order'] = 'right half first (vertical CJK)' if right_first else 'left half first'
+            rec['spreads']['order'] = spread_order(rec, ocr_lang)
             pr = rec['spreads']['printed']
             flag('Two printed pages per PDF page', spread_why(rec['spreads'], None), rec['spreads']['pages'][:20])
         if PLAN_ONLY:                                    # at run time these are raised for the pages that keep OCR text

@@ -27,6 +27,7 @@ people read first). It stays out of the fingerprint, like the credit, and a page
 basis}, or {none: reason} ("Not Available Yet"); an estimate made before it has no such key and no "Expected Cost" line.
 """
 import os, json, math, hashlib
+from typing import Any
 from lib import costhistory
 
 SCHEMA = 'cost-estimate/1'
@@ -459,6 +460,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     claude = model.startswith('anthropic/')
     prices = bool(run.get('price_source')) and not str(run.get('price_source')).startswith(OFFLINE)
     wo_total = float(e['worst_case_total_usd'])                 # the work order's own: decide.py's caps bind it
+    to_send = [p for p in x['passes'] or [] if not p.get('answered')]      # without the answers a stopped run had received (decide.py)
     credit = e.get('credit_available_usd')
     if credit is not None and e.get('credit_is_key_limit'): credit = KeyLimit(credit)
     if credit is None and credit_read is not None: credit = credit_read
@@ -484,14 +486,14 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     elif credit is None: blocked = {'code': 'no_credit', 'words': 'The credit couldn\'t be checked, so the cost can\'t be compared with it.'}
     fp = hashlib.sha256(json.dumps(x['covered'], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     return {'schema': SCHEMA, 'kind': kind, 'model': model, 'claude': claude, 'prices_checked': prices, 'prompt_sha256': run.get('prompt_sha256'),
-            'requests': (len(x['passes']) if x['passes'] else int(e.get('requests') or 1)) + (int(pr['to_read']) if pr else 0) + (int(le['to_send']) if le else 0),
+            'requests': (len(to_send) if x['passes'] else int(e.get('requests') or 1)) + (int(pr['to_read']) if pr else 0) + (int(le['to_send']) if le else 0),
             'images': int(e.get('images') or 0),
             'sheets': x['sheets'], 'input_tokens': e.get('input_tokens'),
             'ceiling_usd': round(total, 4), 'per_call_ceiling_usd': x['per_call'], 'spent_before_usd': x['spent_before'],
             # the figure requests after the first one (#63): the extra alt-text requests, named on the run page (round 24)
-            'figures': _later([p for p in (x['passes'] or [])[1:] if not p.get('kind')]),
+            'figures': _later([p for p in to_send if str(p.get('pass', '')) != '1' and not p.get('kind')]),
             # and the additional ones, for what the first request has no room for (#227, lib/morepasses.py)
-            **({'additional': more} if (more := _later([p for p in (x['passes'] or [])[1:] if p.get('kind')])) else {}),
+            **({'additional': more} if (more := _later([p for p in to_send if p.get('kind')])) else {}),
             'page_reads': {'pages': int(pr['to_read']), 'ceiling_usd': pr_total, **({'cjk': int(pr['cjk_to_read'])} if pr.get('cjk_to_read') else {})} if pr else None,
             'language': {'forms': int(le.get('sent') or 0), 'requests': int(le['to_send']), 'ceiling_usd': le_total, 'model': le.get('model'),
                          'prompt_sha256': le.get('prompt_sha256'), 'local': int(le.get('local') or 0)} if le else None,
@@ -642,6 +644,15 @@ def _page_money(pr):
     if not isinstance(pr, dict): return 0.0, 0, None
     return round(pr.get('cost_usd') or 0, 6), sum(1 for p in pr.get('pages') or [] if isinstance(p, dict) and p.get('cost_usd')), pr.get('estimate')
 
+def _paid_rows(rows: list[Any] | None) -> list[Any]:
+    """The rows of run.passes or attempts.json that stand for a call of their own. A run that went on from a stopped one also lists the answers it
+    used again (usage.reused: decide.py); their calls are counted, and paid, once: in the stopped run's rows."""
+    return [row for row in rows or [] if not (isinstance(row, dict) and isinstance(row.get('usage'), dict) and row['usage'].get('reused'))]
+
+def _own_calls(run: dict[str, Any], otherwise: int) -> int:
+    """How many requests this run sent for its decisions; otherwise: without a row for each (one request)."""
+    return len(_paid_rows(run['passes'])) if run.get('passes') else otherwise
+
 _READ = object()                                   # actual()'s rec when the caller didn't read it
 
 def actual(R, rec=_READ, rd=None, call=True):
@@ -678,7 +689,7 @@ def actual(R, rec=_READ, rd=None, call=True):
             ai = origin.summary(rec) if call else {}
         except Exception: ai = {}
         doc_pages = (rec.get('document') or {}).get('pages')
-        return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (0 if saved or nm else len(run.get('passes') or []) or 1) + len(rec.get('earlier_attempts') or []) + page_calls,
+        return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (0 if saved or nm else _own_calls(run, 1)) + len(_paid_rows(rec.get('earlier_attempts'))) + page_calls,
                 'per_page_usd': round((this + earlier) / doc_pages, 6) if doc_pages and (this + earlier) else None, 'reused': reused,
                 'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if call else None, 'finished': True,
                 'estimate_usd': _estimate_usd(run, pr, _lang_est(rec.get('language_run'))),
@@ -698,7 +709,7 @@ def actual(R, rec=_READ, rd=None, call=True):
     decided = 0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0)
     this = decided + pages
     earlier = sum((a.get('cost_usd') or 0) for a in att if isinstance(a, dict))
-    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(att) + page_calls,
+    return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': _own_calls(run, 1 if decided else 0) + len(_paid_rows(att)) + page_calls,
             'per_page_usd': None, 'reused': reused, 'original_call': None, 'finished': False,
             'estimate_usd': _estimate_usd(run, pr, _lang_est(lr)),
             'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(lr)), 'retry_usd': 0.0 if saved else _retry_usd(run),

@@ -1,5 +1,7 @@
 """Tests for the unified two-tier CJK probe (#154, #120) using mocked Tesseract TSV (no live Tesseract required)."""
-import sys, os
+import json, os, re, sys
+import pikepdf
+import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import intake
 from lib import glance
@@ -169,3 +171,125 @@ def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_engli
     rec2 = __import__('json').load(open(out2 / 'intake.json'))
     assert rc2 == 0 and rec2['status'] == 'planned'
     assert rec2['cjk_probe']['cjk_pages'] == []
+
+
+VERTICAL = ([(1, 1, 1, 24, 24, 93.0, ch) for ch in '春はあけぼのやうやう白くなりゆく山ぎは']
+            + [(1, 1, 2, 24, 24, 94.0, ch) for ch in '少しあかりて紫だちたる雲のほそくたなびきたる'])
+SPECKS = [(1, 1, 1, 24, 24, 62.0, 'il')]                       # two letters: next to nothing
+WEAK = [(1, 1, 1, 144, 24, 68.0, '日本語の漢字')]                 # six characters at a low confidence, and none that count as clean
+PHOTOGRAPH = [(1, 1, 1, 24, 24, 78.0, ch) for ch in '春はあけぼのやうやう白く']
+TEXT = [(1, 1, 1, 300, 24, 90.0, 'The harbor was quiet that morning')]
+WHITE_IMAGE = b'PNG'
+
+
+def scan_of(tmp_path, pages):
+    one, path = tmp_path / 'one.pdf', tmp_path / 'scan.pdf'
+    _make_one_page_scan(one)
+    pdf = pikepdf.new()
+    with pikepdf.open(one) as source:
+        for _page in range(pages):
+            pdf.pages.append(source.pages[0])
+        pdf.save(path)
+    return path
+
+
+def quiet_scan(tmp_path, monkeypatch, across, down, ink, lang=None):
+    """A scan with one page for each item. across, down: what the horizontal and the vertical packs read on each page; ink: the dark share of each;
+    lang: OCR_LANG. Returns (the exit code, intake.json, the pages the vertical packs read)."""
+    path, tried, shares = scan_of(tmp_path, len(across)), [], iter(ink)
+    langs = sorted({*intake.CJK_PROBE_LANGS.split('+'), *intake.VERT_PROBE_LANGS.split('+'), 'eng'})
+
+    def probe(img, langs, detail=False, env=None):
+        page = int(re.search(r'(\d+)\.png$', img).group(1))
+        vertical = '_vert' in langs
+        if vertical:
+            tried.append(page)
+        read = intake.cjk_probe_tsv(tsv_rows((down if vertical else across)[page - 1]))
+        return read if detail else read['cn']
+
+    def render(doc, index, dpi, out):
+        with open(out, 'wb') as file:
+            file.write(WHITE_IMAGE)
+
+    if lang:
+        monkeypatch.setenv('OCR_LANG', lang)
+    else:
+        monkeypatch.delenv('OCR_LANG', raising=False)
+    monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': langs})
+    monkeypatch.setattr(intake, 'cjk_probe', probe)
+    monkeypatch.setattr(intake, 'render', render)
+    monkeypatch.setattr(intake, 'osd_detail', lambda img, env=None: {'script': None, 'conf': 0.0})
+    monkeypatch.setattr(intake.sideways, 'ink_of', lambda page: next(shares))
+    monkeypatch.setattr(sys, 'argv', ['intake.py', str(path), str(tmp_path / 'out'), '--plan-only'])
+    code = intake.main()
+    return code, json.loads((tmp_path / 'out' / 'intake.json').read_text(encoding='utf-8')), sorted(tried)
+
+
+def test_a_vertical_page_that_reads_as_nothing_is_tried_with_the_vertical_packs(tmp_path, monkeypatch):
+    code, rec, tried = quiet_scan(tmp_path, monkeypatch, [SPECKS], [VERTICAL], [.02])
+    probe = rec['cjk_probe']
+    assert code == 3 and rec['status'] == 'stopped' and 'vertical text likely: add a _vert pack' in rec['summary'] and tried == [1]
+    assert probe['cjk_pages'] == [1] and probe['vertical_trial']['vertical_pages'] == [1]
+    assert probe['script_counts']['1']['kana'] > 20                                          # counted from what the vertical packs read
+
+
+@pytest.mark.parametrize('across,down,ink,tried', [
+    ([], PHOTOGRAPH, .4, [1]),                          # characters at a low confidence only
+    ([], VERTICAL, .002, []),                           # next to no ink: an empty page, never tried
+    (TEXT, VERTICAL, .05, []),                          # ordinary text
+], ids=['photograph', 'empty', 'text'])
+def test_other_pages_do_not_stop_for_it(tmp_path, monkeypatch, across, down, ink, tried):
+    code, rec, got = quiet_scan(tmp_path, monkeypatch, [across], [down], [ink])
+    assert code == 0 and rec['status'] == 'planned' and rec['cjk_probe']['cjk_pages'] == [] and got == tried
+
+
+@pytest.mark.parametrize('winner', [1, 5, 8])
+def test_the_first_the_middle_and_the_last_quiet_page_are_tried(tmp_path, monkeypatch, winner):
+    """Three of eight, so that a vertical text at the end of the scan is found too. The page found speaks only for itself: two of the three
+    showed no CJK text, so nothing says that the text is vertical in general, but the stop names what the other packs would miss."""
+    down = [VERTICAL if page == winner else [] for page in range(1, 9)]
+    code, rec, tried = quiet_scan(tmp_path, monkeypatch, [SPECKS] * 8, down, [.3] * 8)
+    probe = rec['cjk_probe']
+    assert code == 3 and tried == [1, 5, 8] and probe['cjk_pages'] == [winner]
+    assert probe['vertical_trial']['pages'] == [1, 5, 8] and probe['vertical_trial']['better'] == [winner] and probe['vertical_trial']['vertical_pages'] == []
+    assert f'only the _vert packs read page {winner}' in rec['summary'] and 'vertical text likely' not in rec['summary']
+
+
+def test_quiet_pages_are_not_tried_once_a_page_shows_cjk(tmp_path, monkeypatch):
+    code, rec, tried = quiet_scan(tmp_path, monkeypatch, [VERTICAL, SPECKS], [VERTICAL, VERTICAL], [.05] * 2)
+    assert code == 3 and rec['cjk_probe']['cjk_pages'] == [1] and tried == [1]
+
+
+def test_one_page_that_reads_vertically_says_nothing_about_the_others(tmp_path, monkeypatch):
+    """Three pages with a weak sign of CJK text, and the vertical packs read 41, 0 and 0 clean characters: one page is named, with its count."""
+    code, rec, tried = quiet_scan(tmp_path, monkeypatch, [WEAK] * 3, [VERTICAL, [], []], [.05] * 3)
+    probe = rec['cjk_probe']
+    trial = probe['vertical_trial']
+    assert code == 3 and tried == [1, 2, 3] and list(trial['cjk_characters_vertical'].values()) == [41, 0, 0]
+    assert probe['cjk_pages'] == [1] and probe['possible_pages'] == [2, 3]
+    assert list(probe['script_counts']) == ['1'] and sum(probe['script_counts']['1'].values()) == 41
+    assert (trial['pages'], trial['better'], trial['vertical_pages']) == ([1, 2, 3], [1], [])
+    reasons = ' '.join(row['why'] for row in rec['flags'])
+    assert 'Only the _vert packs read the text on page 1' in reasons and 'There may be some on pages 2-3 too' in reasons
+
+
+@pytest.mark.parametrize('down,order', [([VERTICAL, [], []], 'left half first'), ([VERTICAL, VERTICAL, []], 'right half first (vertical CJK)')],
+                         ids=['one page of three', 'most pages'])
+def test_only_a_vertical_text_on_most_pages_turns_the_order_of_a_spread(tmp_path, monkeypatch, down, order):
+    code, rec, _tried = quiet_scan(tmp_path, monkeypatch, [WEAK] * 3, down, [.05] * 3, lang='jpn+eng')
+    assert code == 0 and rec['cjk_probe']['vertical_trial']['better']
+    assert intake.spread_order({**rec, 'spreads': {'vertical_fonts': False}}, 'jpn+eng') == order
+    warned, = [row for row in rec['flags'] if row['what'] == 'Vertical text likely']         # and in both a person is told which pages to look at
+    assert warned['pages'] == rec['cjk_probe']['cjk_pages'] and 'There may be some on page' in warned['why']
+
+
+def test_the_vertical_packs_are_judged_on_the_pages_that_show_cjk_when_the_others_do(tmp_path, monkeypatch):
+    """A page that the horizontal packs read well, and a weak one where the vertical packs read nothing: the weak one is no vote."""
+    code, rec, tried = quiet_scan(tmp_path, monkeypatch, [VERTICAL, WEAK], [VERTICAL * 2, []], [.05] * 2)
+    trial = rec['cjk_probe']['vertical_trial']
+    assert code == 3 and tried == [1, 2] and trial['pages'] == [1] and trial['vertical_pages'] == [1]
+
+
+@pytest.mark.parametrize('pages,want', [([], []), ([4], [4]), ([4, 9], [4, 9]), ([1, 2, 3, 4], [1, 3, 4]), (list(range(10, 110)), [10, 60, 109])])
+def test_a_sample_has_the_first_and_the_last_page(pages, want):
+    assert intake.spread_sample(pages, 3) == want

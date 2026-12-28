@@ -2075,6 +2075,120 @@ def test_a_note_under_a_bibliography_is_rebuilt_as_one_paragraph_and_verify_read
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 4, ('P', []), *[('P', [('BibEntry', [])])] * 2]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
+HANGING = [('Abe, K. 1998. Tales of the Coast. Honolulu:', 72), ('Coast Press.', 90), ('Baker, L. 2004. Old Roads. Journal of', 72), ('Roads 12: 4-19.', 90),
+           ('Chang, M. 1987. Field Notes. Tokyo: North', 72), ('Books.', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay', 72), ('Press.', 90)]
+SET_IN = [('The papers below were kept in the harbor', 90), ('office until the fire, and they are listed', 90), ('in the order of the old card catalog.', 90)]
+
+def _apart(rows, note, k, gap, more=(), step=12):
+    """The rows with a note put before row k: gap is the space from the line above to the note's first line, step that of all other lines."""
+    above, below = [(*row, step) for row in rows[:k]], [(*row, step) for row in rows[k:]]
+    between = [(*row, step if i else gap) for i, row in enumerate(note)]
+    return _set([*above, *between, *more, *below])
+
+def _set(rows, page=50, y=100):
+    """[(text, x, y, page)] of lines given with the step from the line above."""
+    out = []
+    for text, x, step in rows:
+        y += step
+        out.append((text, x, y, page))
+    return out
+
+def _kinds(rows, kind='bib'):
+    read = BM.read_entries(kind, _words(rows), _spaced)
+    assert not read['tangled']
+    return [(entry['kind'], entry['lines']) for entry in read['entries']]
+
+E2 = ('entry', 2)
+@pytest.mark.parametrize('note, gap, want', [
+    (SET_IN, 24, [E2, E2, ('head', 3), E2, E2]), (SET_IN[:2], 18, [E2, E2, ('head', 2), E2, E2]),
+    (SET_IN, 12, [E2, ('entry', 5), E2, E2]), (SET_IN, 16, [E2, ('entry', 5), E2, E2]),                       # no more space, or hardly any
+    ([('They were kept in the harbor office.', 90)], 24, [E2, ('entry', 3), E2, E2]),                                                           # one line may be the entry's own
+    ([('Reprinted in Island Rivers and Roads, which', 90), ('was edited by Ann Ellis. Hilo: Bay Press.', 90)], 24, [E2, ('entry', 4), E2, E2]),      # it cites
+    ([('Translated from the second edition, revised,', 90), ('with maps of the coast by the author.', 90)], 24, [E2, ('entry', 4), E2, E2]),      # no prose verb
+    ([('and the maps, which were drawn by the author', 90), ('for the county, are in the last volume.', 90)], 24, [E2, ('entry', 4), E2, E2])],      # it goes on
+    ids=['a note', 'a note of two lines', 'no space', 'little space', 'one line', 'a citation', 'a title goes on', 'a sentence goes on'])
+def test_a_note_set_in_between_entries_is_told_by_the_space_above_it(note, gap, want):
+    assert _kinds(_apart(HANGING, note, 4, gap)) == want
+
+def test_a_note_set_in_needs_a_finished_entry_above_it():
+    open_ = [*HANGING[:3], ('Roads 12: 4-19, and', 90), *HANGING[4:]]
+    assert _kinds(_apart(open_, SET_IN, 4, 24)) == [E2, ('entry', 5), E2, E2]
+
+def test_the_space_is_compared_with_the_lines_of_an_entry_and_not_with_the_space_between_entries():
+    """Entries 20 points apart whose lines stand 12 apart: a note 20 points down is still one, and a turnover 12 down never is."""
+    rows = [(text, x, 20 if x == 72 else 12) for text, x in HANGING]
+    rows[4:4] = [(text, x, 12 if i else 20) for i, (text, x) in enumerate(SET_IN)]
+    assert _kinds(_set(rows)) == [E2, E2, ('head', 3), E2, E2]
+
+def test_a_second_paragraph_of_a_note_is_one_of_its_own():
+    more = [('Letters are listed by date.', 90, 24)]
+    assert _kinds(_apart(HANGING, SET_IN, 4, 24, more)) == [E2, E2, ('head', 3), ('head', 1), E2, E2]
+
+@pytest.mark.parametrize('line', ['Honolulu: Coast Press, 1998.', 'Island Press, 2004.', 'Journal of Roads 12: 4-19.', 'Reprinted in 1987.'])
+def test_a_citation_after_a_note_is_no_part_of_the_note(line):
+    """A passage of three lines, a space, and a publisher's line with its date: the passage is a note, and the line an entry of its own, in its place."""
+    rows = _apart(HANGING, SET_IN, 4, 24, [(line, 90, 24)])
+    assert _kinds(rows) == [E2, E2, ('head', 3), ('entry', 1), E2, E2]
+    entries = BM.read_entries('bib', _words(rows), _spaced)['entries']
+    assert [part[0] for entry in entries for part in entry['parts']] == sorted(part[0] for entry in entries for part in entry['parts'])
+
+
+def test_each_paragraph_after_a_note_is_judged_by_itself():
+    more = [('Island Press, 2004.', 90, 24), ('Letters are listed by date.', 90, 24)]
+    assert _kinds(_apart(HANGING, SET_IN, 4, 24, more)) == [E2, E2, ('head', 3), ('entry', 1), ('head', 1), E2, E2]
+
+
+def test_a_note_in_a_numbered_list_is_one_too_and_an_index_has_none():
+    rows = [(f'{i // 2 + 1}. {t}' if x == 72 else t, x) for i, (t, x) in enumerate(HANGING)]
+    assert _kinds(_apart(rows, SET_IN, 4, 24)) == [E2, E2, ('head', 3), E2, E2]
+    assert 'head' not in {k for k, _n in _kinds(_apart(rows, SET_IN, 4, 24), 'index')}
+
+def _remarks(*more):
+    """An annotated bibliography: every entry has a remark of two lines, set apart by a space, and what is given in more."""
+    rows = []
+    for i in range(0, 8, 2):
+        rows += [(HANGING[i][0], 72, 24), (HANGING[i + 1][0], 90, 12), ('The book was read by every student of the', 90, 20),
+                 ('harbor, and it is still the best of them.', 90, 12), *more]
+    return _set(rows)
+
+def test_the_remarks_of_an_annotated_bibliography_stay_with_their_entries():
+    """Every entry has a remark set apart by a space; with one such block among many entries, it is a note."""
+    rows = _remarks()
+    assert _kinds(rows) == [('entry', 4)] * 4
+    assert _kinds([*rows[:4], *rows[4:6], *rows[8:10], *rows[12:14]]) == [E2, ('head', 2), E2, E2, E2]
+
+
+def test_remarks_that_end_with_a_citation_stay_with_their_entries_too():
+    assert _kinds(_remarks(('Island Press, 2004.', 90, 20))) == [('entry', 5)] * 4
+
+def test_a_note_set_in_that_goes_on_over_the_page_is_one_paragraph():
+    def next_page(first):
+        return _set([(*first, 0), *((*row, 12) for row in HANGING[4:])], page=51)
+
+    assert _kinds(_apart(HANGING[:4], SET_IN[:2], 4, 24) + next_page(SET_IN[2])) == [E2, E2, ('head', 3), E2, E2]
+    finished = _apart(HANGING[:4], [SET_IN[0], SET_IN[2]], 4, 24)                            # a finished note ends with its page
+    assert _kinds(finished + next_page(('Third printing.', 90))) == [E2, E2, ('head', 2), ('entry', 1), E2, E2]
+
+def test_a_note_set_in_between_entries_gets_a_paragraph_and_verify_reads_it_so(tmp_path):
+    """The auto-tagger put the note's lines in a paragraph with the end of the entry above them and the start of the one below."""
+    tail = [[(0, 'Evans, R. 1975. The Sea Wall.')], [(18, 'London: Grey Books.'), (0, 'Fox, A. 1980. Rivers.')], [(18, 'Hilo: Bay Press.')]]
+    after = [*MISALIGNED[4:], *tail]
+    end, start = MISALIGNED[3]
+    close = [*MISALIGNED[:3], [end, *[(18, text) for text, _x in SET_IN], start], *after]
+    spaced = [*MISALIGNED[:3], [end, *[(18, text, -20) for text, _x in SET_IN], (*start, -20)], *[[(*line, -20) for line in block] for block in after]]
+    head = [*BODY, {'S': 'H1', 'text': 'Bibliography', 'page': 4}]
+    for name, blocks in (('close', close), ('spaced', spaced)):
+        folder = tmp_path / name
+        folder.mkdir()
+        source = book(str(folder / 'a.pdf'), 5, head + [{'S': 'P', 'lines': block, 'page': 4} for block in blocks])
+        out, log, verified = go(folder, source)
+        found = log['backmatter']
+        rebuilt, = found['rebuilt']
+        notes = [kind for kind in shape(out)[1][5:] if kind == ('P', [])]
+        assert found['bib_entries'] == 6 and not found['refused']
+        assert verified['backmatter']['problems'] == 0 and verified['backmatter']['matches_apply'] is True
+        assert len(notes) == (name == 'spaced') == rebuilt['subheadings']
+
 def _two_parts(by_row):
     """A page whose first part is as wide as the page and whose second is set in two columns. by_row: the second part's lines written
     straight across (a gap inside each line), not one column after the other."""
