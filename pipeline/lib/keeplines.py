@@ -16,7 +16,7 @@ number (`card`): these need no choice, and any of them can be kept. A choice is 
 
 The AI never writes one (lib/workorder_check.py). The name and the day are those of the press, stored with it: who finishes the review, or adds a note later, never changes them.
 """
-import datetime, hashlib, re
+import collections, datetime, hashlib, re
 from typing import Any
 from lib import runheads
 from lib.oddlines import LEVEL
@@ -85,8 +85,8 @@ def _kept_line(entry: dict[str, Any], lines: list[list[dict[str, Any]]], visible
 def kept_units(log_rows: list[dict[str, Any]], units: list[list[dict[str, Any]]], in_note: set[int],
                pages: dict[int, list[dict[str, Any]]], visible: dict[int, tuple[float, float]]) -> set[int]:
     """verify.py: which units (each the characters of one run) are lines a person kept readable (log_rows: the log's `lines_kept`), so no part of the
-    note they stand in. A line counts only whole: its words and its height are the entry's, its runs hold nothing else, and none of them is in a
-    Note (in_note). "1" is never the kept line "Chapter 10". pages: {page: its characters}; visible: {page: top and bottom of its visible area}."""
+    note they stand in. A line counts only whole: its words and its height are the entry's, its runs hold nothing else, each of them is one of
+    the units, once, and none is in a Note (in_note). "1" is never the kept line "Chapter 10". pages: {page: its characters}; visible: {page: top and bottom of its visible area}."""
     kept, lines_on = set(), {}
     for entry in log_rows:
         page = entry.get('page')
@@ -102,8 +102,10 @@ def kept_units(log_rows: list[dict[str, Any]], units: list[list[dict[str, Any]]]
         elsewhere = {_run(char) for other in lines_on[page] for char in other if id(char) not in on_line}
         if any(mcid is None for _stream, mcid in runs) or runs & elsewhere:
             continue
-        own = {number for number, unit in enumerate(units) if any(char.get('pg') == page and char['text'].strip() and _run(char) in runs for char in unit)}
-        if not own & in_note:
+        held = [(number, {_run(char) for char in unit if char.get('pg') == page and char['text'].strip()} & runs) for number, unit in enumerate(units)]
+        own = {number for number, of_line in held if of_line}
+        times = collections.Counter(run for _number, of_line in held for run in of_line)
+        if not own & in_note and all(times[run] == 1 for run in runs):
             kept |= own
     return kept
 

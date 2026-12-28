@@ -24,6 +24,8 @@ from test_table_kids import E, case, elems
 
 SITE = 'http://www.example.org/first/book.pdf#page=27'
 SHORT = 'http://examplehost.org'
+HYPHENED = 'https://www.exam-ple.org/File'
+PLAIN = 'https://www.example.org/a'
 
 
 # ------------------------------------------------------------------ the rule by itself
@@ -33,7 +35,10 @@ SHORT = 'http://examplehost.org'
     ('http\0', 'https: // www . example . org / 12', (), 'scheme'), ('WWW', 'www.example.org', (), 'scheme'), ('mailto:', 'someone@example.org', (), 'scheme'),
     (SITE, 'in Second Life: Progress. http:// www . example', {SITE}, 'address'),
     (SITE, 'Read all of it at www.example.org/first/book.pdf#page=27 today', {SITE}, 'address'),
-    (SHORT, 'To begin, go to Examplehost . org. The main site', {SHORT}, 'address'), (SHORT, 'READY TO BEGIN? GO TO Example- host', {SHORT}, 'address')])
+    (SHORT, 'To begin, go to Examplehost . org. The main site', {SHORT}, 'address'), (SHORT, 'READY TO BEGIN? GO TO Example-\nhost', {SHORT}, 'address'),
+    (SHORT, 'Read all about EXAMPLE\xad\nhost.org', {SHORT}, 'address'), (HYPHENED, 'Read about https://www.exam-ple.org/File', {HYPHENED}, 'address'),
+    (HYPHENED, 'Read about https://www.exam-\nple.org/File', {HYPHENED}, 'address'),                                                          # its own hyphen, at a line's end
+    (HYPHENED, 'Read about https://www.exam-ple.org/Fi-\nle', {HYPHENED}, 'address')])
 def test_a_producers_scrap_goes(alt, said, to, why):
     assert L.wrong(alt, said, to) == why and L.suspect(alt)
 
@@ -50,6 +55,10 @@ def test_a_producers_scrap_goes(alt, said, to, why):
     ('https://www.example.org/new/page', 'Some words https://www.example.org/old/page', {'https://www.example.org/new/page'}),
     (SITE, 'Some words http://www.example.org', {SITE, 'https://example.net'}), (SITE, 'Some words http://www.example.org', {SITE, ''}),                 # areas with two destinations
     (SITE, 'Some words http://www.example.org', ()), (SITE, 'Some words http://www.example.org', {SITE + '8'}),                                           # not where it leads
+    (PLAIN, 'Read about https://www.exam-ple.org/a', {PLAIN}), (PLAIN, 'Read about https://www.exam- ple.org/a', {PLAIN}),                                  # another host: no line ends there
+    (HYPHENED, 'Read about https://www.example.org/File', {HYPHENED}), (HYPHENED, 'Read about https://www.exam-ple.org/file', {HYPHENED}),                # and another path
+    (SHORT, 'READY TO BEGIN? GO TO Example- host', {SHORT}), (SHORT, 'Read about my-examplehost.org', {SHORT}), (SHORT, 'Read about my-\nexamplehost.org', {SHORT}),
+    (SHORT, 'Read about mail.examplehost.org', {SHORT}), (PLAIN, 'Read about https://www.example.org/a-\nand more', {PLAIN}),                              # part of another address
     ('1\x01', 'The hall', ()), ('ht\0tp', 'The hall', ()), ('link\0object', 'The hall', ()), ('\0', 'The hall', ()),                                        # only NULs at the end are a producer's
     ('1\0', '', ()), ('link object', '. -', ()), (SITE, '', {SITE})])                                                                                      # all that the link has
 def test_every_other_alt_text_stays(alt, said, to):
@@ -241,6 +250,20 @@ def test_the_words_of_a_link_whose_alt_text_goes_get_their_tags(tmp_path, alt, t
     assert sorted(s[0] for s in spans(out)) == ['Japanese', 'inaugurated'] and languages(out) == ['ja-Latn'] * 2 and link_alt(out) == [None]
     assert {key: log[key] for key in ('link_alts', 'link_placeholders') if key in log} == taken
     assert langboxes.untaggable_runs(src) == {} and not ver['hyphens'].get('problems')
+
+
+@pytest.mark.parametrize('address, words, goes', [
+    (PLAIN, ['Read about https://www.exam-ple.org/a'], False), ('https://www.example.org/File', ['Read about https://www.example.org/file'], False),
+    (PLAIN, ['Read about https://www.example.org/a'], True), (PLAIN, ['Read about https://www.exam-', 'ple.org/a'], True),
+    (PLAIN, [{'texts': ['Read about https://www.exam-', 'NL', 'ple.org/a']}], True)],
+    ids=['another host', 'another path', 'the address', 'broken at a line end', 'broken inside one run'])
+def test_an_address_counts_as_printed_only_when_it_is_the_same_one(tmp_path, address, words, goes):
+    """A hyphen may be the page's own only where its line really ends. The review page's side says the same as the finished PDF."""
+    src = book(tmp_path / 'b.pdf', ['Before the link.'], words, address, address)
+    assert (langboxes.untaggable_runs(src) == {}) is goes
+    out, log, ver = apply_verify(tmp_path, src, {})
+    assert link_alt(out) == [None if goes else address] and [x['why'] for x in log.get('link_alts', [])] == ['address'] * goes
+    assert ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == []
 
 
 def nothing_under_the_link(out, log, trial, foreign):

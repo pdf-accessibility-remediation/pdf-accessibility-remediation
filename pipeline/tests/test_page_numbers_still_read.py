@@ -74,6 +74,11 @@ def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
     assert groups_of(log, ai) == {'r1': [5, *OPEN], 'r2': [6]}
     offer = next(t for t in offers(log, ai)[M.KIND] if t['target'] == 'r2')['offer']
     assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']      # for the review page
+    adds = offers(log, ai)
+    for left, stands in (two[:1], False), (two[1:], False), (two, False), ([], True):      # saved with these rules left in the order
+        press_ = press(next(t for t in adds[M.KIND] if t['target'] == 'r2'))
+        wo, bad = added(adds, press_, wo={**BARE, 'artifacts': {'text_rules': copy.deepcopy(left)}})
+        assert bad == [] and checked(wo, adds) == [] and (M.KEY in wo) is stands, left
     for i, r in enumerate(two):      # the other rule hides it
         log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee'); assert artifacts(out, 6)
     log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee'); assert not artifacts(out, 6) and 6 in said(log)['offered']

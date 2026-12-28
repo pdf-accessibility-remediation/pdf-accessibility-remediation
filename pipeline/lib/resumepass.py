@@ -176,11 +176,37 @@ def merged_ledger(rows: list[dict[str, Any]], expected: list[dict[str, Any]]) ->
     return out + [row for row in expected if row['id'] not in done]
 
 
+def _same_amount(one: Any, other: Any) -> bool:
+    """None (not known) is another amount than 0."""
+    if one is None or other is None:
+        return one is other
+    return isinstance(one, (int, float)) and isinstance(other, (int, float)) and abs(one - other) <= CENT_PART
+
+
+def check_logged(rows: list[dict[str, Any]], expected: list[dict[str, Any]], run_id: str) -> None:
+    """The rows this run already has in attempts.json (it was logged, then stopped before the cleanup) are the run's own charges, once each.
+    ValueError when one says something else than run.json: nothing may be archived or removed on the word of either."""
+    right, met = {row['id']: row for row in expected}, set()
+    for row in rows:
+        number = str(row.get('id') or '')
+        if not number.startswith(run_id + '#'):
+            continue
+        want = right.get(number)
+        if want is None or number in met:
+            raise ValueError(f'attempts.json has a charge of this run, for request {row.get("pass")}, that run.json does not have')
+        met.add(number)
+        if str(row.get('pass')) != str(want['pass']) or not all(_same_amount(row.get(key), want.get(key)) for key in ('cost_usd', 'worst_usd')):
+            raise ValueError(f'attempts.json and run.json give different costs for request {want["pass"]}')
+
+
 def save_ledger(folder: str, run: dict[str, Any]) -> list[dict[str, Any]]:
-    """attempts.json with every charge of this run in it once, written whole and read back."""
+    """attempts.json with every charge of this run in it once, written whole and read back. ValueError when a charge that is in it already isn't
+    the one the run recorded."""
     path = os.path.join(folder, 'attempts.json')
     rows = json.loads(_read_text(path)) if os.path.exists(path) else []
-    whole = merged_ledger(rows, attempt_rows(run, datetime.datetime.now().isoformat(timespec='seconds')))
+    expected = attempt_rows(run, datetime.datetime.now().isoformat(timespec='seconds'))
+    check_logged(rows, expected, run['resume']['id'])
+    whole = merged_ledger(rows, expected)
     if whole != rows:
         write_atomic(path, _dump(whole))
     if json.loads(_read_text(path)) != whole:
@@ -216,10 +242,18 @@ def _kept_requests(run: dict[str, Any], replies: dict[str, str], ledger: list[di
             row.update(state=request_state(entries.get(number), number in flying), attempts=[line['id'] for line in paid],
                        cost_usd=round(sum(line.get('cost_usd') or 0 for line in paid), 6),
                        worst_usd=round(sum(line.get('worst_usd') or 0 for line in paid), 6))
-        if row['state'] in SETTLED and row['reply_sha256'] != text_sha256(replies.get(number) or ''):
-            row.update(state=PENDING, why='its answer is not the one that arrived')
         out[number] = row
-    return out
+    return _as_arrived(out, replies)
+
+
+def _as_arrived(requests: dict[str, dict[str, Any]], replies: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """The requests, with each one that has another answer now than the one that arrived (reply_sha256) asked again."""
+    return {number: {**row, 'state': PENDING, 'why': 'its answer is not the one that arrived'}
+            if row['state'] in SETTLED and row['reply_sha256'] != text_sha256(replies.get(number) or '') else row for number, row in requests.items()}
+
+
+def _replies(first: str, side: dict[str, Any]) -> dict[str, str]:
+    return {FIRST: first, **{number: row.get('reply') or '' for number, row in _side_rows(side).items()}}
 
 
 def _file_for(folder: str, run_id: str) -> str:
@@ -239,7 +273,7 @@ def keep(folder: str, run: dict[str, Any], ledger: list[dict[str, Any]], meta: d
     """The answers of a stopped run, safely in the folder. ledger: what save_ledger() returned. Returns the name of the file with the first
     answer, which is written last: without it the others don't count. An OSError or ValueError means that they are not safe: nothing may be
     removed then."""
-    replies = {FIRST: first, **{number: row.get('reply') or '' for number, row in _side_rows(side).items()}}
+    replies = _replies(first, side)
     side_text, name = _dump(side), _file_for(folder, run['resume']['id'])
     resume = {'format': FORMAT, 'run': run['resume']['id'], 'source': run['resume']['source'], 'requests': _kept_requests(run, replies, ledger),
               'files': {'first': text_sha256(first), 'later': text_sha256(side_text)}}
@@ -257,9 +291,9 @@ def _archive(folder: str, name: str) -> tuple[dict[str, Any], str, dict[str, Any
     path = os.path.join(folder, name)
     first, side_text = _read_text(path), _read_text(path + '.passes.json')
     meta = json.loads(_read_text(path + '.meta.json'))
-    files = (meta.get('resume') or {}).get('files')
-    if files and files != {'first': text_sha256(first), 'later': text_sha256(side_text)}:
-        raise Refused('its files were changed after they were kept')
+    resume = meta.get('resume')
+    if resume is not None and resume.get('files') != {'first': text_sha256(first), 'later': text_sha256(side_text)}:
+        raise Refused('its files were changed after they were kept')      # also when their SHA-256 are missing: nothing shows then what was kept
     return meta, first, json.loads(side_text)
 
 
@@ -337,6 +371,7 @@ def stopped_answers(folder: str, run: dict[str, Any], plan: dict[str, dict[str, 
             meta, first, side = _archive(folder, name)
             if (meta.get('resume') or {}).get('format') != FORMAT:
                 continue
+            meta['resume']['requests'] = _as_arrived(meta['resume']['requests'], _replies(first, side))
             path = os.path.join(folder, 'attempts.json')
             ledger = json.loads(_read_text(path)) if os.path.exists(path) else []
             no = _why_not(meta, run, plan, source, ledger)

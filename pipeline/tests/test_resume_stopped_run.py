@@ -331,6 +331,18 @@ def changed_second_answer(A, R, monkeypatch):
     path.write_text(text.replace('header_rows', 'header_cols', 1), encoding='utf-8')
 
 
+def changed_with_no_files_record(A, R, monkeypatch):
+    changed_first_answer(A, R, monkeypatch)
+    edit_json(R / 'stopped-1.txt.meta.json', lambda meta: meta['resume'].pop('files'))
+
+
+def resealed_first_answer(A, R, monkeypatch):
+    """The files' SHA-256 are those of the change: only the answer's own can tell."""
+    changed_first_answer(A, R, monkeypatch)
+    now = resumepass.text_sha256((R / 'stopped-1.txt').read_text(encoding='utf-8'))
+    edit_json(R / 'stopped-1.txt.meta.json', lambda meta: meta['resume']['files'].update(first=now))
+
+
 def crossed_files(A, R, monkeypatch):
     edit_json(R / 'stopped-1.txt.passes.json', lambda side: side['more']['requests'].pop())
 
@@ -371,7 +383,8 @@ ON_RECORD, FILES = 'their cost is not on record in this folder', 'its files were
 
 @pytest.mark.parametrize('change,why', [
     (changed_data, 'the PDF\'s data, the settings or the instructions to the AI changed since'), (changed_pdf, 'the PDF changed since'),
-    (changed_first_answer, FILES), (changed_second_answer, FILES), (crossed_files, FILES), (broken_file, 'its files could not be read'),
+    (changed_first_answer, FILES), (changed_with_no_files_record, FILES), (resealed_first_answer, 'the first answer is not the one that arrived'),
+    (changed_second_answer, FILES), (crossed_files, FILES), (broken_file, 'its files could not be read'),
     (another_temperature, 'the temperature setting is another one now'), (another_model, 'another AI model is chosen now'),
     (no_ledger, ON_RECORD), (too_little_in_the_ledger, ON_RECORD), (less_than_was_paid, ON_RECORD), (only_a_free_reuse, ON_RECORD)])
 def test_answers_that_do_not_fit_are_never_used_and_nothing_is_sent_before_an_estimate_shows_it(book, tmp_path, monkeypatch, capsys, change, why):
@@ -474,7 +487,7 @@ def test_a_changed_lead_answer_makes_the_answers_written_with_it_unusable(book, 
 
     reseal(R, other_decisions)
     calls, code = live(A, R, monkeypatch, reply=nothing)
-    assert calls == [] and code.startswith('nothing was sent') and 'would send 2 requests' in code
+    assert calls == [] and code.startswith('nothing was sent') and 'would send 3 requests' in code      # the changed answer itself, the one written with it, and the missing one
 
 
 def test_answers_kept_before_the_requests_were_recorded_stay_for_reply_only(book, tmp_path, monkeypatch, capsys):
@@ -548,6 +561,47 @@ def test_a_stop_before_the_cleanup_counts_and_keeps_nothing_twice(book, tmp_path
     assert load(R / 'attempts.json') == ledger and not (R / 'stopped-2.txt').exists() and len(go_on(A, R, monkeypatch)) == 1
 
 
+def test_a_cost_that_changed_before_the_cleanup_stops_it(book, tmp_path, monkeypatch):
+    """$0.30 was paid for request 2 and attempts.json says $0.01 now: nothing is archived with either amount, removed or sent."""
+    def dear(body, n):
+        answer = answers(heads, heads)(body, n)
+        return {**answer, 'usage': {**answer['usage'], 'cost': .3}} if n == 2 else answer
+
+    A, R = table_audit(book, tmp_path, 250), tmp_path / 'r'
+    with pytest.raises(RuntimeError):
+        live(A, R, monkeypatch, reply=stopping(dear, 3))
+    before = {name: (R / name).read_bytes() for name in ('run.json', 'passes.json')}
+    logged(R)
+    for name, content in before.items():
+        (R / name).write_bytes(content)
+    less_than_was_paid(A, R, monkeypatch)
+    was = {path.name: path.read_bytes() for path in R.iterdir() if path.is_file()}
+    done = log(R)
+    assert done.returncode != 0 and 'nothing was removed and nothing is sent' in done.stderr and 'different costs for request 2' in done.stderr
+    assert {path.name: path.read_bytes() for path in R.iterdir() if path.is_file()} == was
+    edit_json(R / 'attempts.json', lambda ledger: ledger[1].update(cost_usd=.3))              # put right, it goes on
+    logged(R)
+    assert kept(R)['2']['cost_usd'] == .3 and len(go_on(A, R, monkeypatch)) == 1
+
+
+@pytest.mark.parametrize('change,fits', [
+    ({}, True), ({'cost_usd': .3 + 1e-9}, True), ({'cost_usd': .01}, False), ({'cost_usd': None}, False), ({'pass': '3'}, False),
+    ({'worst_usd': .4}, False), ({'worst_usd': 0}, False), ({'id': 'a#7'}, False), ({'id': 'b#2', 'cost_usd': .01}, True)])
+def test_every_row_the_run_has_already_is_compared(change, fits):
+    mine = {'id': 'a#2', 'pass': '2', 'cost_usd': .3}
+    if fits:
+        assert resumepass.check_logged([{**mine, **change}], [mine], 'a') is None
+        return
+    with pytest.raises(ValueError):
+        resumepass.check_logged([{**mine, **change}], [mine], 'a')
+
+
+def test_a_charge_that_is_in_the_ledger_twice_stops_too():
+    mine = {'id': 'a#2', 'pass': '2', 'cost_usd': .3}
+    with pytest.raises(ValueError):
+        resumepass.check_logged([mine, mine], [mine], 'a')
+
+
 @pytest.mark.parametrize('ledger,paid', [
     ([{'id': 'a#1', 'cost_usd': .01}], True), ([{'id': 'a#1', 'cost_usd': .01}] * 2, False), ([{'id': 'b#1', 'cost_usd': .01}], False), ([], False),
     ([{'id': 'a#1', 'cost_usd': .01, 'usage': {'cost_usd': 0, 'reused': 'stopped-1.txt'}}], False), ([{'id': 'a#1', 'cost_usd': .01, 'worst_usd': .4}], False)],
@@ -591,6 +645,8 @@ def test_run_api_goes_on_by_itself(book, tmp_path, monkeypatch):
     assert started.returncode == 0, started.stdout + started.stderr
     assert ('going on from the stopped run: 1 of its 2 answers is used again at no cost (stopped-1.txt), and only the 1 missing request is sent'
             in started.stdout), started.stdout
+    kept_line = 'its answers so far are kept in stopped-1.txt: the estimate below says which of them are used again and what is still to be sent'
+    assert kept_line in started.stdout, started.stdout
     estimate = load(R / 'run.json')['estimate']
     assert estimate['requests'] == 1 and [bool(row.get('answered')) for row in estimate['passes']] == [True, False]
 

@@ -2987,13 +2987,13 @@ def _page_of_tag(tag: pikepdf.Dictionary, above: int | None) -> int | None:
     return eff_pg.get(tag.objgen, above)
 
 
-def _readable_text(run: tuple) -> str:
-    return linkalts.printed(RI.chars_at(*run))
+def _chars_of_run(run: tuple) -> list[dict]:
+    return RI.chars_at(*run)
 
 
 def _why_alt_goes(link: pikepdf.Dictionary) -> str:
     """linkalts.why_it_goes() for a tag of the PDF as it stands now, as long as its text can be read by its marks (before fix_language_parts)."""
-    return linkalts.why_it_goes(link, eff_pg.get(link.objgen), linkalts.Reader(_page_of_tag, run_of, _readable_text))
+    return linkalts.why_it_goes(link, eff_pg.get(link.objgen), linkalts.Reader(_page_of_tag, run_of, _chars_of_run))
 
 
 def links_as_they_were() -> None:

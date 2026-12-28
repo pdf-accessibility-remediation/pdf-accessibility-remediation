@@ -178,7 +178,7 @@ def _alts_that_go(pdf_path: str, pdf: pikepdf.Pdf, own: dict, par: dict, twice: 
     if not links:
         return set()
     page_numbers = {p.obj.objgen: i for i, p in enumerate(pdf.pages, 1)}
-    pages, text = set(), collections.defaultdict(str)
+    pages, runs = set(), collections.defaultdict(list)
 
     def page_of(tag: Any, above: int | None) -> int | None:
         return page_numbers.get(tag.Pg.objgen, above) if '/Pg' in tag else above
@@ -186,21 +186,19 @@ def _alts_that_go(pdf_path: str, pdf: pikepdf.Pdf, own: dict, par: dict, twice: 
     def run_of(kid: Any, page: int | None) -> tuple | None:
         return _run_key(kid, page, page_numbers)
 
-    def only_its_page(run: tuple) -> str:
+    def only_its_page(run: tuple) -> list[dict[str, Any]]:
         pages.add(run[0])
-        return ''
+        return []
 
     asked = [(link, _page_above(link, par, page_numbers)) for link in links]
     for link, page in asked:
         if not linkalts.placeholder(str(link.Alt)):
             linkalts.speech(link, page, linkalts.Reader(page_of, run_of, only_its_page))
-    runs = collections.defaultdict(list)
     for page, chars in (_chars(pdf_path, pages) if pages else {}).items():
         for char in chars:
             runs[page, char.get('mcs'), char.get('mcid')].append(char)
-    text.update({run: linkalts.printed(chars) for run, chars in runs.items()})
-    reader = linkalts.Reader(page_of, run_of, text.__getitem__)
-    a_word = linkalts.Reader(page_of, run_of, lambda _run: 'word')
+    reader = linkalts.Reader(page_of, run_of, runs.__getitem__)
+    a_word = linkalts.Reader(page_of, run_of, lambda _run: [{'text': 'word', 'x0': 0, 'top': 0}])
     return {link.objgen for link, page in asked
             if linkalts.why_it_goes(link, page, a_word if linkalts.placeholder(str(link.Alt)) else reader)}
 

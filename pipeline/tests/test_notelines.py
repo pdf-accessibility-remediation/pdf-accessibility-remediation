@@ -297,6 +297,8 @@ def test_a_kept_line_in_several_runs_counts_whole_or_not_at_all():
     assert kept_units([*two, typed('x', 40, x=200, mcid=3)]) == set()                       # another run on the same line
     assert kept_units([two[0], two[1] + typed('and more of the note', 60, mcid=2)]) == set()      # a run that goes on in the next line
     assert kept_units([two[0]], others=[typed('10', 40, x=130, mcid=None)]) == set()        # a part of it in no tag
+    assert kept_units([two[0]], others=[two[1]]) == kept_units([two[1]], others=[two[0]]) == set()      # a run of it that no unit holds
+    assert kept_units([*two, two[1]]) == set()                                              # a run of it in two units
 
 
 def test_the_same_words_at_another_height_are_another_line():

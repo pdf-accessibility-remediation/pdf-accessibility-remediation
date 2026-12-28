@@ -94,6 +94,51 @@ def test_a_rule_that_moved_up_keeps_its_numbers():
     adds = offers(); wo, _ = added(adds, press(adds[M.KIND][0])); wo['artifacts']['text_rules'].pop(0); assert not checked(wo, adds) and len(wo[M.KEY]) == 1
 
 
+SONGS = {'regex': 'Songs', 'band': 'top', 'pages': [1, 30]}
+
+
+def shared(ai=AI, **more):
+    """The group of rule 2: rule 1 names the numbers on pages 13 and 20 too."""
+    rows = [row(12), row(13, rules=[1, 2]), row(20, rules=[1, 2]), row(21)]
+    specs = {'1': SONGS, '2': {key: NUM[key] for key in ('regex', 'band', 'pages')}}
+    return {M.KIND: M.addable({'by_rule': rows, 'rule_specs': specs, **more}, ai)}
+
+
+def with_rules(*rules, **more):
+    return {'schema': 'workorder/0.1', 'artifacts': {'text_rules': [dict(rule) for rule in rules]}, **more}
+
+
+@pytest.mark.parametrize('rules, choice, off, numbers, left', [
+    ([], 'hide', [], [12, 13, 20, 21], []), ([SONGS], 'hide', [], [12, 21], []), ([SONGS], 'leave', [], [12, 21], []),
+    ([{'regex': 'x'}, SONGS], 'hide', [], [12, 21], []),                              # the rule has another place in the order now
+    ([{**SONGS, 'pages': [1, 5]}], 'hide', [], [12, 13, 20, 21], []),                 # changed: apply.py is what tells whether it still hides them
+    ([SONGS], 'hide', [0, 1], [21], [12]), ([SONGS], 'hide', [0, 3], None, None), ([NUM], 'hide', [], None, None)])
+def test_a_number_that_another_rule_still_hides_leaves_the_group(rules, choice, off, numbers, left):
+    adds = shared()
+    wo, bad = added(adds, press(adds[M.KIND][0], choice, **{'except': off}), wo=with_rules(*rules))
+    for _again in range(2):                                                           # saved, and checked again when the review is finished
+        assert bad == [] and checked(wo, adds) == []
+        entry, = wo.get(M.KEY) or [None]
+        assert (entry and [n['page'] for n in entry['numbers']]) == numbers
+        assert (entry and [n['page'] for n in entry.get('left', [])]) == left
+
+
+def test_a_choice_from_an_edited_pdf_loses_the_numbers_another_rule_hides_too():
+    came = {**carried((12, 13, 20, 21)), 'id': 'nr2', 'rule': 0}
+    adds = shared(ai={**copy.deepcopy(AI), M.KEY: [came]})
+    wo = with_rules(SONGS, page_numbers=[copy.deepcopy(came)])
+    for _again in range(2):
+        assert checked(wo, adds) == [] and [n['page'] for n in wo[M.KEY][0]['numbers']] == [12, 21]
+    wo = with_rules(page_numbers=[copy.deepcopy(came)])
+    assert checked(wo, adds) == [] and wo[M.KEY] == [came]
+
+
+def test_a_log_without_the_rules_takes_them_from_the_order_it_ran():
+    ai = with_rules(SONGS, NUM)
+    adds = shared(ai=ai, rule_specs=None)
+    assert adds[M.KIND][0]['offer']['rule_specs'] == shared()[M.KIND][0]['offer']['rule_specs']
+
+
 # ------------------------------------------------------------------ an edited PDF
 def carried(pages, **more): return {'id': 'n2', 'rule': 2, 'choice': 'hide', 'numbers': [M.spec(row(p)) for p in pages], 'by': 'Kim', 'on': DAY, **more}
 

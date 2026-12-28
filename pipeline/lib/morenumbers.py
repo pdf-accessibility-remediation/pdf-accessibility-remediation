@@ -19,7 +19,8 @@ at}: which edge of its page it stands at, and how far from it (pt). `left`: thos
                              last one, and the offer's `rule_specs` says what these rules are: it is read aloud only when every one of them is rejected
     add(wo, t, v, reviewer)  one choice into the work order, v: {choice, sha, except, by, on} as it was pressed (except: the places in the list of those
                              taken out). Returns why it is refused, or None
-    check_orders(wo, adds)   the check's part: an entry that isn't an offer as it was shown is dropped, and one whose rule is gone goes with the rule
+    check_orders(wo, adds)   the check's part: an entry that isn't an offer as it was shown is dropped, and one whose rule is gone goes with the rule. A
+                             number leaves the group of a rejected rule while any other of its `rules` is in the order as `rule_specs` has it
     check_carried(wo, last)  decide.py --no-model: the entries that came along, on an edited PDF of `last` pages
 The AI never writes one (lib/workorder_check.py)."""
 import datetime, hashlib, json, re, statistics
@@ -115,11 +116,55 @@ def offered_number(row: dict[str, Any]) -> dict[str, Any]:
     return {**number, 'rules': several} if several else number
 
 
-def specs_of(rows: list[dict[str, Any]], said: dict[str, Any]) -> dict[str, Any]:
-    """What the rules are that these rows name together (`rule_specs` of the log), by number."""
-    specs = said.get('rule_specs')
-    named = {str(rule) for row in rows for rule in owners(row)}
-    return {rule: spec_ for rule, spec_ in specs.items() if rule in named} if isinstance(specs, dict) else {}
+def specs_of(rows: list[dict[str, Any]], said: dict[str, Any], rules: list[Any] = ()) -> dict[str, Any]:
+    """What the rules are that these rows name together, by number: `rule_specs` of the log, or else the rule in the order the log is of."""
+    logged = said.get('rule_specs')
+    logged = logged if isinstance(logged, dict) else {}
+    out = {}
+    for number in sorted({rule for row in rows for rule in owners(row)}):
+        if str(number) in logged:
+            out[str(number)] = logged[str(number)]
+        elif number <= len(rules) and isinstance(rules[number - 1], dict):
+            out[str(number)] = _rule_is(rules[number - 1])
+    return out
+
+
+def still_hidden(offer: dict[str, Any], rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The numbers of a rejected rule's group that another rule still hides, so no choice about them means anything. rules: _rule_is() of each
+    rule in the order now."""
+    if 'rejected' not in offer:
+        return []
+    active = {number for number, rule in (offer.get('rule_specs') or {}).items() if rule in rules}
+    return [number for number in offer['numbers'] if active & {str(rule) for rule in number.get('rules') or ()}]
+
+
+def without(entry: dict[str, Any], hidden: list[dict[str, Any]]) -> dict[str, Any]:
+    """The entry without the numbers that are still hidden."""
+    if not hidden:
+        return entry
+    out = {**entry, **{key: [number for number in entry[key] if not _shares({'numbers': [number]}, hidden)] for key in ('numbers', 'left') if key in entry}}
+    return {key: value for key, value in out.items() if key != 'left' or value}
+
+
+def _offer_of(entry: Any, adds: Any, rules: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """(the offer this entry answers, or None, its numbers that a rule still hides). An entry that lost those numbers already is still its answer."""
+    if faulty(entry):
+        return None, []
+    bare = {key: value for key, value in entry.items() if key != '_card'}
+    for target in _l(adds):
+        offer = target.get('offer')
+        hidden = still_hidden(offer, rules) if offer else []
+        if any(bare in (was, without(was, hidden)) for was in target.get('was') or []):
+            return target, hidden
+        if offer and entry.get('id') == f'n{target["target"]}':
+            left = [number for number in offer['numbers'] if number not in hidden]
+            if _in_order(shown(entry)) in (_in_order(offer['numbers']), _in_order(left)):
+                return target, hidden
+    return None, []
+
+
+def _in_order(numbers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted((spec(number) for number in numbers), key=lambda n: (n['page'], n['edge'], n['at']))
 
 
 def addable(said, ai, labels=None):
@@ -143,7 +188,7 @@ def addable(said, ai, labels=None):
         out.append({'id': f'add:{KIND}:{to}', 'kind': KIND, 'key': KIND, 'target': str(to), 'label': count(len(xs), not group), 'page': xs[0]['page'], 'page_label': (labels or {}).get(xs[0]['page']),
                     'before': 'leave', 'default': None, 'edit': KIND, 'options': list(CHOICES), 'context': {}, 'images': [], 'sha': list_,
                     'offer': {'rule': 0 if group else n, **({'group': group} if group else {}), **({'rule_is': _rule_is(rules[n - 1])} if n else {}), **({'rejected': n} if group and n else {}),
-                              'numbers': [offered_number(x) for x in xs], **({'rule_specs': specs} if (specs := specs_of(xs, said)) else {}), 'first': sorted(weak[:3]),
+                              'numbers': [offered_number(x) for x in xs], **({'rule_specs': specs} if (specs := specs_of(xs, said, rules)) else {}), 'first': sorted(weak[:3]),
                               'already': told.get('already') or 0, 'labels': bool(told.get('labels')), 'tagger': bool(said.get('tagger'))},
                     **({'was': was, 'earlier': {'choice': was[0]['choice'], **({'except': [i for i, x in enumerate(xs) if any(same(x, l) for it in was for l in it.get('left', []))]} if group else {}), 'same': len(was) == 1 and sha(sorted(shown(was[0]), key=lambda x: (x['page'], x['edge'] == 'bottom'))) == list_}} if was else {})})
     if came: out.append({'id': f'add:{KIND}:0', 'kind': KIND, 'key': KIND, 'target': '0', 'label': 'earlier page numbers', 'before': 'leave', 'default': None, 'context': {}, 'images': [], 'sha': '', 'was': came})      # none is offered now: apply.py lists them
@@ -163,15 +208,18 @@ def add(wo, t, v, reviewer='', tag=None):
 
 def check_orders(wo, adds, drop):
     """A rule that isn't in the order as the AI wrote it (rejected, or with other pages or text) takes its additional numbers with it. Only then may its
-    numbers be hidden as a group."""
+    numbers be hidden as a group, without those that another rule of the order still hides."""
     if KEY not in wo: return
-    good, rules, order = [], [_rule_is(r) for r in _rules(wo)], lambda ns: sorted(ns, key=lambda n: (n['page'], n['edge'], n['at']))
+    good, rules = [], [_rule_is(r) for r in _rules(wo)]
     for it in wo[KEY] if isinstance(wo[KEY], list) else []:
-        bare = {k: v for k, v in it.items() if k != '_card'} if isinstance(it, dict) else it
-        t = next((t for t in _l(adds) if bare in (t.get('was') or []) or t.get('offer') and not faulty(it) and it.get('id') == f'n{t["target"]}' and order([spec(n) for n in shown(it)]) == order([spec(n) for n in t['offer']['numbers']])), None)
+        t, hidden = _offer_of(it, adds, rules)
         why = faulty(it) or ('' if t else UNKNOWN)
-        if why: drop(KEY, it, why)
-        elif not t.get('offer') or 'rule_is' not in t['offer'] or (t['offer']['rule_is'] in rules) != ('rejected' in t['offer']): good.append(it)
+        if why:
+            drop(KEY, it, why)
+        elif not t.get('offer') or 'rule_is' not in t['offer'] or (t['offer']['rule_is'] in rules) != ('rejected' in t['offer']):
+            it = without(it, hidden)
+            if it['numbers']:
+                good.append(it)
     if good: wo[KEY] = good
     else: del wo[KEY]
 
