@@ -155,16 +155,26 @@ def test_a_picture_hidden_before_the_rule_runs_still_counts(tmp_path):
 
 def two(*second): return T('L', T('LI', T('Lbl', '1.'), T('LBody', 'The first false item.')), T('LI', T('Lbl', '2.'), T('LBody', 'The second one', *second)))
 
-@pytest.mark.parametrize('inside', [real(), T('L', T('LI', T('Lbl', 'a.'), T('LBody', 'A thing', real())), T('LI', T('Lbl', 'b.'), T('LBody', 'Another.')))], ids=['a real list', 'a list that holds one'])
+@pytest.mark.parametrize(
+    'inside', [real(), T('L', T('LI', T('Lbl', 'a.'), T('LBody', 'A thing', real())), T('LI', T('Lbl', 'b.'), T('LBody', 'Another.')))], ids=['a real list', 'a list that holds one']
+)
 def test_a_list_named_in_keep_lists_stays_one_inside_a_flattened_list(tmp_path, inside):
     """295r: the AI takes the outer list apart and keeps the real list in it. The check of the work order lets the entry through."""
-    src = build(tmp_path / 'a.pdf', two(inside)); outer, inner, *deeper = lists(src); order = {'flatten': [{'obj': outer}], 'keep_lists': [{'obj': inner}]}
-    dropped = wc.check(order, audit(src), set(), set()); assert dropped == [] and order['keep_lists'] == [{'obj': inner}]
-    before = tags(src); want = before[0][before[0].index('L(', 2):-3]                                            # the inner list, as it stands in the outer one
-    out, _ = apply(src, **order); got = tags(out); assert got == (f'Div(Div(Span P) Div(Span Div({want})))', before[1])
-    out, _ = apply(src, flatten=order['flatten']); assert 'L(' not in tags(out)[0] and tags(out)[1] == before[1]      # not kept: all of it, as before
+    src = build(tmp_path / 'a.pdf', two(inside))
+    outer, inner, *deeper = lists(src)
+    order = {'flatten': [{'obj': outer}], 'keep_lists': [{'obj': inner}]}
+    dropped = wc.check(order, audit(src), set(), set())
+    assert dropped == [] and order['keep_lists'] == [{'obj': inner}]
+    before = tags(src)
+    want = before[0][before[0].index('L(', 2) : -3]  # the inner list, as it stands in the outer one
+    out, _ = apply(src, **order)
+    got = tags(out)
+    assert got == (f'Div(Div(Span P) Div(Span Div({want})))', before[1])
+    out, _ = apply(src, flatten=order['flatten'])
+    assert 'L(' not in tags(out)[0] and tags(out)[1] == before[1]  # not kept: all of it, as before
     both = {'flatten': [{'obj': outer}, {'obj': inner}], 'keep_lists': [{'obj': inner}]}
-    out, _ = apply(src, refused=[f'keep_lists {inner}'], **both); assert 'L(' not in tags(out)[0]                 # flattened by its own name
+    out, _ = apply(src, refused=[f'keep_lists {inner}'], **both)
+    assert 'L(' not in tags(out)[0]  # flattened by its own name
     assert [d['why'] for d in wc.check(both, audit(src), set(), set())] == [wc.LIST_FLATTENED]
 
 

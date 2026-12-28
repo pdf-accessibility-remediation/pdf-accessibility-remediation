@@ -258,18 +258,25 @@ def test_a_line_a_person_kept_stays_out_of_the_note_it_stands_in(tmp_path, named
     """#227 (296b): the note goes on over the page end, and the kept page head stands between its two lines in the print."""
     title, end = (D, 'The Old Town'), (D, 'ends here on the next page of the book.')
     one = {'S': 'P', 'lines': twos(1, 7) + [(X, '8. See the long passage about the river that goes on and')], 'page': 2}
-    blocks = [{'S': 'H1', 'text': 'Notes', 'page': 2}, one] + [{'S': 'P', 'lines': [t], 'page': 3} for t in (title, end)] \
-        + [{'S': 'P', 'lines': twos(9, 15), 'page': 3}] + [{'S': 'P', 'lines': ['The Old Town', f'Body text of page {p}'], 'page': p} for p in range(4, 9)]
+    blocks = (
+        [{'S': 'H1', 'text': 'Notes', 'page': 2}, one]
+        + [{'S': 'P', 'lines': [t], 'page': 3} for t in (title, end)]
+        + [{'S': 'P', 'lines': twos(9, 15), 'page': 3}]
+        + [{'S': 'P', 'lines': ['The Old Town', f'Body text of page {p}'], 'page': p} for p in range(4, 9)]
+    )
     wo = {'sections': {'notes_pages': named}, 'artifacts': {'text_rules': [{'label': 'page head', 'regex': 'The Old Town', 'band': 'top', 'type': 'Pagination', 'subtype': 'Header', 'pages': [3, 8]}]}}
     case(tmp_path, blocks, wo=wo, name='first')
-    line, = [x for x in json.load(open(tmp_path / 'first.pdf.log.json'))['hidden_lines'] if x['page'] == 3]
+    (line,) = [x for x in json.load(open(tmp_path / 'first.pdf.log.json'))['hidden_lines'] if x['page'] == 3]
     keep = {**{k: line[k] for k in ('page', 'text', 'edge', 'at')}, 'id': 'a', 'choice': 'keep'}
     pdf, nl, ver = case(tmp_path, blocks, wo={**wo, 'keep_lines': [keep]}, name='kept')
-    log = json.load(open(tmp_path / 'kept.pdf.log.json')); assert [(x['found'], x['as']) for x in log['lines_kept']] == [(True, 'text')]
-    note = tags(pdf)[7]; order = list(walk(doc(pdf))); head, = [e for e in order if str(e.S) == '/P' and e.Pg.objgen == pdf.pages[2].obj.objgen and 'The Old Town' in said(pdf, e)]
+    log = json.load(open(tmp_path / 'kept.pdf.log.json'))
+    assert [(x['found'], x['as']) for x in log['lines_kept']] == [(True, 'text')]
+    note = tags(pdf)[7]
+    order = list(walk(doc(pdf)))
+    (head,) = [e for e in order if str(e.S) == '/P' and e.Pg.objgen == pdf.pages[2].obj.objgen and 'The Old Town' in said(pdf, e)]
     assert said(pdf, note) == ['8. See the long passage about the river that goes on and', end[1]] and said(pdf, head) == ['The Old Town']
     assert order.index(note) < order.index(head) and (nl['notes'], nl['unsure']) == ((15 if named == [2, 3] else 14), [])
-    assert ver['note_lines']['problems'] == []      # verify.py passes over the kept line too, so the note is whole
+    assert ver['note_lines']['problems'] == []  # verify.py passes over the kept line too, so the note is whole
 
 
 def typed(text, y, x=72, mcid=0, page=3, **more):

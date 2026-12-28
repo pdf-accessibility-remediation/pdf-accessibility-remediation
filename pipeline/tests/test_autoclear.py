@@ -159,7 +159,8 @@ def test_ten_pages_or_the_pages_own_label_have_to_confirm_it(tmp_path, monkeypat
 
 def moved(tmp_path, page, to, labels=False, kinds=None):
     """The made-up book with the number of one page printed at another place: `to` is the start of its drawing, such as '/F1 28 Tf 72 720'."""
-    body = lambda p: 'Solve the exercise numbered above.' if p == page else 'Body text of the page.'
+    def body(p):
+        return 'Solve the exercise numbered above.' if p == page else 'Body text of the page.'
     src = numbered(tmp_path, kinds or dict.fromkeys(SIXTEEN, 'P'), labels=labels, body=body)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         at = pdf.pages[page - 1]
@@ -221,7 +222,9 @@ def test_one_number_alone_is_not_the_measure_of_itself(tmp_path, monkeypatch):
 
 
 def test_a_page_with_two_offered_numbers_proves_neither(tmp_path, monkeypatch):
-    twice = lambda trial: trial['page_numbers']['offered'].append(dict(trial['page_numbers']['offered'][6], edge='top'))
+    def twice(trial):
+        offered = trial['page_numbers']['offered']
+        offered.append(dict(offered[6], edge='top'))
     proven, left = optional(tmp_path, monkeypatch, change=twice)
     assert proven == [p for p in SIXTEEN if p != 10] and left == {10: 'a second number on the page'}
 

@@ -65,7 +65,7 @@ JOIN_TELL = ('. join may be returned too, when a line of this request is the cha
              'is another one or a heading of headings_around, by its obj')
 LEVELS_TELL = ('. headings and levels_given show the levels already given: they can\'t change, and a caption that becomes a heading gets the level that the same kind of heading '
                'has there')
-EXAMPLES_FORMAT ='decisions already made for other items of this book, the most similar ones first. Decide each item from its own content: an example may be wrong or may not apply'
+EXAMPLES_FORMAT = 'decisions already made for other items of this book, the most similar ones first. Decide each item from its own content: an example may be wrong or may not apply'
 EARLIER_FORMAT = 'tables that a table of this request may carry on (may_continue). They are decided separately: they are there to read only'
 
 

@@ -408,9 +408,12 @@ def test_only_a_space_the_page_does_not_have_is_left_out(text, source, want): as
 @pytest.mark.parametrize('vertical', [True, False], ids=['down', 'across'])
 def test_the_box_has_no_stray_space_in_a_line_down_the_page(tmp_path, vertical):
     from test_ocr_hidden_font import LINE as ZH_LINE, ZH, hexes, line
-    page(str(tmp_path / 'src.pdf'), line(' '.join(hexes(x) + ' Tj' for x in (ZH_LINE[:2], ZH_LINE[2:4], ZH_LINE[4:])), font='/ZH'), zh=ZH, vertical=vertical); text = ZH_LINE.replace('圖書', '圖書館館')
-    src, out, log, v = corrected(tmp_path, text=text); R = finished_run(tmp_path, 'zh', out, {})
-    assert (' ' in O.finished_flow(out, 1)) == vertical and O.starting(R, 1) == text                # the PDF is as it was: only the box leaves it out
+
+    page(str(tmp_path / 'src.pdf'), line(' '.join(hexes(x) + ' Tj' for x in (ZH_LINE[:2], ZH_LINE[2:4], ZH_LINE[4:])), font='/ZH'), zh=ZH, vertical=vertical)
+    text = ZH_LINE.replace('圖書', '圖書館館')
+    src, out, log, v = corrected(tmp_path, text=text)
+    R = finished_run(tmp_path, 'zh', out, {})
+    assert (' ' in O.finished_flow(out, 1)) == vertical and O.starting(R, 1) == text  # the PDF is as it was: only the box leaves it out
 
 
 @pytest.mark.parametrize('vertical', [True, False], ids=['down', 'across'])

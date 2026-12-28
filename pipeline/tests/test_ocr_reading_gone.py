@@ -100,18 +100,31 @@ def now_reads(text): return {'page_readings': [{'page': 1, 'text': text}]}
 def test_a_word_typed_beside_a_reading_changed_since_has_the_reading_of_now(tmp_path, kind, was, now):
     got, out, log = go(tmp_path, kind, READ.replace(was, now), wo=now_reads(READ.replace('nā', 'ná')))
     want = READ.replace(was, now).replace('nā', 'ná')
-    for t in heard(out): assert t == squeeze(want)
-    gone = log['ocr_corrections']['pages'][0]['readings_gone']; assert (squeeze(gone['start']), squeeze(gone['text'])) == (squeeze(READ.replace('nā', 'ná')), squeeze(want))
+    for t in heard(out):
+        assert t == squeeze(want)
+    gone = log['ocr_corrections']['pages'][0]['readings_gone']
+    assert (squeeze(gone['start']), squeeze(gone['text'])) == (squeeze(READ.replace('nā', 'ná')), squeeze(want))
+
+
 def test_a_form_read_another_way_since_stands_beside_the_persons_word(tmp_path):
     got, out, log = go(tmp_path, 'ocrmypdf', BASE.replace('aina', 'ʻāina hou'), wo={'ocr_words': [{'text': 'aina', 'reads': 'áina', 'count': 1}]}, start=BASE.replace('aina', 'ʻāina'))
-    for t in heard(out): assert t == squeeze(BASE.replace('aina', 'áina hou'))
+    for t in heard(out):
+        assert t == squeeze(BASE.replace('aina', 'áina hou'))
+
+
 def test_the_word_the_person_put_back_or_retyped_is_not_filled(tmp_path):
     """Only a word the withdrawn reading stood in is filled: "na" put back by the person, and a word of their own, stay."""
-    wo = now_reads(READ.replace('nā', 'ná').replace('ʻāina', 'áina')); got, out, log = go(tmp_path, 'ocrmypdf', READ.replace('nā', 'na').replace('ʻāina', 'zuvu'), wo=wo)
-    for t in heard(out): assert t == squeeze(READ.replace('nā', 'na').replace('ʻāina', 'zuvu'))
+    wo = now_reads(READ.replace('nā', 'ná').replace('ʻāina', 'áina'))
+    got, out, log = go(tmp_path, 'ocrmypdf', READ.replace('nā', 'na').replace('ʻāina', 'zuvu'), wo=wo)
+    for t in heard(out):
+        assert t == squeeze(READ.replace('nā', 'na').replace('ʻāina', 'zuvu'))
+
+
 def test_a_chinese_line_has_the_letter_the_reading_has_now(tmp_path):
-    cjk_layer(str(tmp_path / 'src.pdf'), lines=LINE, spaced=True); now = LINE_READ.replace('毎', '海')
-    src, out, log, v = corrected(tmp_path, text=LINE_READ.replace('放', '始'), start=LINE_READ, wo={'page_readings': [{'page': 1, 'kind': 'cjk', 'text': now}]}); unharmed(v)
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=LINE, spaced=True)
+    now = LINE_READ.replace('毎', '海')
+    src, out, log, v = corrected(tmp_path, text=LINE_READ.replace('放', '始'), start=LINE_READ, wo={'page_readings': [{'page': 1, 'kind': 'cjk', 'text': now}]})
+    unharmed(v)
     assert ''.join(''.join(run_texts(out).values()).split()) == ''.join(now.replace('放', '始').split())
 
 
@@ -184,17 +197,31 @@ def test_a_second_equal_word_typed_beside_one_that_is_gone_is_for_the_person(tmp
 @pytest.mark.parametrize('wo, stands', [({}, 'na'), (now_reads(READ.replace('nā', 'ná')), 'ná')], ids=['rejected', 'changed'])
 def test_the_box_of_a_first_review_has_the_text_the_draft_has(tmp_path, wo, stands, typed):
     """The draft was written without the rejected reading, and the box still showed it."""
-    out, log = readings_only(tmp_path, 'ocrmypdf'); R = finished_run(tmp_path, 'ocrmypdf', out, log); save(R, O.starting(R, 1).replace('nā', typed.format('nā')))
-    draft, start, text = first_draft(tmp_path, R, wo); base = READ if wo else BASE; first = base.split()[0]
+    out, log = readings_only(tmp_path, 'ocrmypdf')
+    R = finished_run(tmp_path, 'ocrmypdf', out, log)
+    save(R, O.starting(R, 1).replace('nā', typed.format('nā')))
+    draft, start, text = first_draft(tmp_path, R, wo)
+    base = READ if wo else BASE
+    first = base.split()[0]
     assert squeeze(text) == squeeze(base.replace(first, typed.format(stands), 1)) == heard(draft)[0] and squeeze(start) == squeeze(base.replace(first, stands, 1))
+
+
 def test_the_box_of_a_first_review_has_the_draft_s_chinese_line(tmp_path):
-    cjk_layer(str(tmp_path / 'src.pdf'), lines=LINE, spaced=True); wo = {'page_readings': [{'page': 1, 'kind': 'cjk', 'text': LINE_READ}]}
-    src, out, log, v = corrected(tmp_path, attach=False, wo=wo); R = finished_run(tmp_path, 'zh', out, log); assert squeeze(O.starting(R, 1)) == squeeze(LINE_READ)
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=LINE, spaced=True)
+    wo = {'page_readings': [{'page': 1, 'kind': 'cjk', 'text': LINE_READ}]}
+    src, out, log, v = corrected(tmp_path, attach=False, wo=wo)
+    R = finished_run(tmp_path, 'zh', out, log)
+    assert squeeze(O.starting(R, 1)) == squeeze(LINE_READ)
     O.record_correction(R, {'page': 1, 'text': LINE_READ.replace('放', '始'), 'reviewer': 'Kim'}, chr(10).join(''.join(x) for x in LINE), via='page', start=O.starting(R, 1))
-    draft, start, text = first_draft(tmp_path, R, {}); assert squeeze(text) == '圖書館每日開始 時間早上九黠' and squeeze(start) == '圖書館每日開放 時間早上九黠'
+    draft, start, text = first_draft(tmp_path, R, {})
+    assert squeeze(text) == '圖書館每日開始 時間早上九黠' and squeeze(start) == '圖書館每日開放 時間早上九黠'
+
+
 def first_draft(tmp_path, R, wo):
     """The run as before its first apply, with a draft PDF of the saved correction: (the draft, the box's two texts)."""
-    c, = O.corrections(O.core.load(os.path.join(R, '_intake', 'intake.json')))
-    for f in ('record.json', 'b_remediated.pdf'): os.remove(os.path.join(R, f))
-    _src, draft, _log, v = corrected(tmp_path, text=c['text'], start=c['start'], base=c['base'], wo=wo, name='draft'); unharmed(v)
+    (c,) = O.corrections(O.core.load(os.path.join(R, '_intake', 'intake.json')))
+    for f in ('record.json', 'b_remediated.pdf'):
+        os.remove(os.path.join(R, f))
+    _src, draft, _log, v = corrected(tmp_path, text=c['text'], start=c['start'], base=c['base'], wo=wo, name='draft')
+    unharmed(v)
     return draft, *O.opening(R, 1, {'pdf': draft, 'held': {1: c['text_sha256']}, 'whole': []})

@@ -60,9 +60,13 @@ def test_the_pages_route(tmp_path):
     assert r['ocr']['no_text']['undecided'] == [3] and 2 in [p['page'] for p in r['ocr']['pages']] and text(2)[0] == 200 and b'Harbor' in text(2)[1]      # its text can be read and corrected at once
     s, r = post('/no-text', {'pages': [2], 'choice': 'picture_only', 'one_by_one': [2], 'reviewer': 'Lee', 'marks': {'2': ''}}); assert s == 400 and 'Reload the page' in r['error'] and b.intake['review']['no_text_pages']['2']['reviewer'] == 'Kim'      # the other window
     s, r = post('/no-text', {'pages': [2], 'remove': True, 'reviewer': 'Kim', 'marks': {'2': mark(2)}}); assert s == 200 and r['recorded'] == {'2': None} and text(2)[0] == 404
-    now = lambda: json.loads(got('/no-text')[1])['no_text']['pages'][0]
+
+    def now():
+        return json.loads(got('/no-text')[1])['no_text']['pages'][0]
     assert now()['decision'] is None and now()['mark'] == ''      # what the page asks for before it decides the cover
-    keep = lambda who: post('/no-text', {'pages': [2], 'choice': 'picture_only', 'one_by_one': [2], 'reviewer': who, 'marks': {'2': mark(2)}})
+
+    def keep(who):
+        return post('/no-text', {'pages': [2], 'choice': 'picture_only', 'one_by_one': [2], 'reviewer': who, 'marks': {'2': mark(2)}})
     s, r = keep('Kim')
     at, were = now(), b.intake['review'][OP.DECISIONS_WERE]
     assert s == 200 and at['decision']['choice'] == 'picture_only'

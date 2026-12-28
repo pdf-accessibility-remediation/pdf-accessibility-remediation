@@ -446,9 +446,14 @@ def test_a_figure_of_a_chapters_last_pages_read_after_a_later_chapter_is_named(t
     late = ('Story', [('P', p, f'Page{p} of the next chapter, one whole sentence.') for p in range(6, 12)])
     first = ('Story', [('P', p, f'Page{p} of the story, one whole sentence.') for p in range(1, 6)])
     for p in (4, 5):
-        tree = [first, late, fig(p)]; before = reads(book(tmp_path / 'same.pdf', tree)); got, log, *_ = fix(tmp_path, tree)
-        row, = log['figures_left']; assert got == before and not log.get('figure_moves') and (row['page'], row['after_page']) == (p, 11) and row['why'].startswith('the text of its chapter ends near its page')
-    got, log, *_ = fix(tmp_path, [first, fig(5), late]); assert not log.get('figures_left')      # read where its chapter ends: nothing to say
+        tree = [first, late, fig(p)]
+        before = reads(book(tmp_path / 'same.pdf', tree))
+        got, log, *_ = fix(tmp_path, tree)
+        (row,) = log['figures_left']
+        assert got == before and not log.get('figure_moves') and (row['page'], row['after_page']) == (p, 11) and row['why'].startswith('the text of its chapter ends near its page')
+    got, log, *_ = fix(tmp_path, [first, fig(5), late])
+    assert not log.get('figures_left')  # read where its chapter ends: nothing to say
+
 
 def test_an_older_review_and_a_run_without_one_move_every_figure(tmp_path):
     got, log, figures, _ = reviewed(tmp_path, [story(), fig(3), fig(5)], {}, {}, old=True)

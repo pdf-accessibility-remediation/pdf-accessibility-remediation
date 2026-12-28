@@ -79,10 +79,16 @@ def test_a_head_the_pipeline_hid_stands_with_the_rule_of_the_same_head(tmp_path,
 @pytest.mark.parametrize('role', [None, 'handedit'])
 def test_a_kept_head_on_a_page_the_rule_does_not_name_stays_on_its_card(tmp_path, monkeypatch, role):
     """296r: the same page, after a person kept the line readable. It is listed as the pipeline's, and nothing else changes."""
-    n = 30; src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750); rules = [dict(NUM, regex=r'\d+', band='bottom', pages=[1, n]), dict(TOWN, pages=[1, 14, 16, n])]
-    log, out = apply(tmp_path, src, rules, monkeypatch); assert artifacts(out, 15) == 1; keep = chosen(offered(log), press(on(offered(log), 15)))[K.KEY]
-    if role: _, src = apply(tmp_path, src, rules, monkeypatch, 'first', keep_lines=keep)      # the edited copy of the result: every other head is hidden in it already
-    log, out = apply(tmp_path, src, rules, monkeypatch, 'kept', role=role, keep_lines=keep); x, = [x for x in log['hidden_lines'] if x['page'] == 15]
+    n = 30
+    src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750)
+    rules = [dict(NUM, regex=r'\d+', band='bottom', pages=[1, n]), dict(TOWN, pages=[1, 14, 16, n])]
+    log, out = apply(tmp_path, src, rules, monkeypatch)
+    assert artifacts(out, 15) == 1
+    keep = chosen(offered(log), press(on(offered(log), 15)))[K.KEY]
+    if role:
+        _, src = apply(tmp_path, src, rules, monkeypatch, 'first', keep_lines=keep)  # the edited copy of the result: every other head is hidden in it already
+    log, out = apply(tmp_path, src, rules, monkeypatch, 'kept', role=role, keep_lines=keep)
+    (x,) = [x for x in log['hidden_lines'] if x['page'] == 15]
     assert (x['card'], x['added'], artifacts(out, 15), artifacts(out, 14)) == (2, True, 0, 1) and log['lines_kept'][0]['found']
 
 
@@ -90,7 +96,8 @@ def test_a_kept_head_on_a_page_the_rule_does_not_name_stays_on_its_card(tmp_path
 def test_a_kept_head_that_two_rules_fit_gets_no_card_in_an_edited_copy(tmp_path, monkeypatch, pages):
     """Nothing says whose line it is. The person's choice still stands, by itself, and the line is still read. In the PDF the rules were written for,
     the line stays on the card where it stood while it was hidden."""
-    n = 30; src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750)
+    n = 30
+    src = made(tmp_path, [f'The Old Town {20 + p}' for p in range(1, n + 1)], 750)
     rules = [dict(TOWN, pages=list(pages)), dict(TOWN, label='the same again', pages=list(pages))]
     log, out = apply(tmp_path, src, rules, monkeypatch)
     keep = chosen(offered(log), press(on(offered(log), 15)))[K.KEY]

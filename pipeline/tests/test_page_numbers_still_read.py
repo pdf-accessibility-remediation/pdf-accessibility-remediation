@@ -67,21 +67,26 @@ def groups_of(log, ai): return {t['target']: [n['page'] for n in t['offer']['num
 def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
     """288r2: with one of the two rejected the other still hides it, so its row names both and what they are. It stays in one group, that of the rule that
     hides it (the last), so that it can be offered once both are rejected."""
-    src = numbered(tmp_path); two = [dict(NUM), dict(NUM, label='numbers again', pages=[6, 6])]; ai = {**BARE, 'artifacts': {'text_rules': two}}; log, _ = log_of(src, tmp_path, monkeypatch, two)
+    src = numbered(tmp_path)
+    two = [dict(NUM), dict(NUM, label='numbers again', pages=[6, 6])]
+    ai = {**BARE, 'artifacts': {'text_rules': two}}
+    log, _ = log_of(src, tmp_path, monkeypatch, two)
     by = {x['page']: x for x in log['page_numbers']['by_rule']}
     assert (by[5]['rule'], by[6]['rule'], by[6]['rules']) == (1, 2, [1, 2]) and 'rules' not in by[5]
     assert log['page_numbers']['rule_specs'] == {str(i): {k: r[k] for k in ('regex', 'band', 'pages')} for i, r in enumerate(two, 1)}
     assert groups_of(log, ai) == {'r1': [5, *OPEN], 'r2': [6]}
     offer = next(t for t in offers(log, ai)[M.KIND] if t['target'] == 'r2')['offer']
-    assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']      # for the review page
+    assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']  # for the review page
     adds = offers(log, ai)
-    for left, stands in (two[:1], False), (two[1:], False), (two, False), ([], True):      # saved with these rules left in the order
+    for left, stands in (two[:1], False), (two[1:], False), (two, False), ([], True):  # saved with these rules left in the order
         press_ = press(next(t for t in adds[M.KIND] if t['target'] == 'r2'), seen=[0])
         wo, bad = added(adds, press_, wo={**BARE, 'artifacts': {'text_rules': copy.deepcopy(left)}})
         assert bad == [] and checked(wo, adds) == [] and (M.KEY in wo) is stands, left
-    for i, r in enumerate(two):      # the other rule hides it
-        log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee'); assert artifacts(out, 6)
-    log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee'); assert not artifacts(out, 6) and 6 in said(log)['offered']
+    for i, r in enumerate(two):  # the other rule hides it
+        log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee')
+        assert artifacts(out, 6)
+    log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee')
+    assert not artifacts(out, 6) and 6 in said(log)['offered']
 
 
 def test_one_number_that_only_two_rules_together_hide_is_not_lost(tmp_path, monkeypatch):

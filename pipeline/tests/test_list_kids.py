@@ -19,9 +19,15 @@ def tree(e): return [str(k.S)[1:] + (f' {k.T}' if '/T' in k else '') if not ks(k
 def lists(tmp_path, *kids, wo=None, rolemap=None):
     src_tree = [E('P', 'before', **at(40)), *kids, E('P', 'after', **at(700))]
     _, log, got = case(tmp_path, src_tree, wo or {}, rolemap, look=lambda pdf, _rm: tree(pdf.Root.StructTreeRoot.K[0]))
-    assert got[0] == 'P before' and got[-1] == 'P after'; return got[1:-1], log
+    assert got[0] == 'P before' and got[-1] == 'P after'
+    return got[1:-1], log
+
+
 def item(name, y): return E('LI', name, E('LBody', name + ' body', **at(y)))
-ITEM = lambda name: (f'LI {name}', [f'LBody {name} body'])
+
+
+def ITEM(name):
+    return f'LI {name}', [f'LBody {name} body']
 
 
 def test_paragraphs_directly_in_a_list_become_its_items(tmp_path):
@@ -32,9 +38,11 @@ def test_paragraphs_directly_in_a_list_become_its_items(tmp_path):
 
 
 def test_items_captions_and_inner_lists_stay(tmp_path):
-    inner = E('L', 'inner', item('c', 160)); got, log = lists(tmp_path, E('L', 'list', E('Caption', 'cap', **at(80)), item('a', 100), E('P', 'loose', **at(130)), inner, item('b', 200)))
+    inner = E('L', 'inner', item('c', 160))
+    got, log = lists(tmp_path, E('L', 'list', E('Caption', 'cap', **at(80)), item('a', 100), E('P', 'loose', **at(130)), inner, item('b', 200)))
     assert got == [('L list', ['Caption cap', ITEM('a'), ('LI', [('LBody', ['P loose'])]), ('L inner', [ITEM('c')]), ITEM('b')])] and log['rule_fixes']['7.2-19']['changed'] == 1
-    got, log = lists(tmp_path, E('L', 'list', E('Caption', 'cap', **at(80)), item('a', 100), inner)); assert '7.2-19' not in log['rule_fixes'] and got == [('L list', ['Caption cap', ITEM('a'), ('L inner', [ITEM('c')])])]
+    got, log = lists(tmp_path, E('L', 'list', E('Caption', 'cap', **at(80)), item('a', 100), inner))
+    assert '7.2-19' not in log['rule_fixes'] and got == [('L list', ['Caption cap', ITEM('a'), ('L inner', [ITEM('c')])])]
 
 
 def test_a_label_and_its_body_share_one_item(tmp_path):
@@ -83,7 +91,8 @@ def test_a_tag_in_two_places_or_with_another_parent_is_left(tmp_path):
 
 
 def test_a_group_that_holds_items_stays(tmp_path):
-    got, log = lists(tmp_path, E('L', 'list', E('Div', 'group', item('a', 100), item('b', 120)))); assert got == [('L list', [('Div group', [ITEM('a'), ITEM('b')])])] and '7.2-19' not in log['rule_fixes']
+    got, log = lists(tmp_path, E('L', 'list', E('Div', 'group', item('a', 100), item('b', 120))))
+    assert got == [('L list', [('Div group', [ITEM('a'), ITEM('b')])])] and '7.2-19' not in log['rule_fixes']
 
 
 def test_a_group_that_holds_items_deeper_down_stays_beside_a_paragraph(tmp_path):
