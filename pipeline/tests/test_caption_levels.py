@@ -121,13 +121,13 @@ def test_the_pages_of_a_long_table_all_count():
     assert level_after(*placed('H2', 'H4', *others, pages=[3, 4])) == 'H2'
 
 
-@pytest.mark.parametrize('next_heading, now', [('H3', 'H4'), ('H1', 'H2')])
-def test_the_caption_of_a_list_stands_up_to_the_page_of_the_next_heading(next_heading, now):
-    """The digest gives the first page of a list only: the caption can stand right after the heading of PDF 4 too. Among its `elements` it has a page of its own."""
-    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'), (next_heading, 4, 'Next'), ('H1', 9, 'Part'))
+def test_the_caption_of_a_list_keeps_its_level_unless_its_own_page_is_known():
+    """The digest gives the first page of a list only, and headings can stand inside the list: nobody can say which one is read before the caption.
+    Among the digest's `elements` it has a page of its own."""
+    book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'), ('H3', 4, 'Next'), ('H1', 9, 'Part'))
     book_digest['lists'] = book_digest.pop('tables_not_shown')
     del book_digest['lists'][0]['pages']
-    assert level_after(book_digest, result) == now
+    assert level_after(book_digest, result) == 'H2'
     book_digest['elements'] = [{'obj': CAPTION, 'style': 'Caption', 'page': 3, 'text': 'NOTES'}]
     assert level_after(book_digest, result) == 'H4'
 
@@ -174,7 +174,7 @@ def test_the_second_call_looks_at_the_levels_of_a_later_answer():
     book_digest, result = placed('H2', 'H4', ('H1', 1, 'Book'), ('H3', 2, 'Chapter'))
     wo = {'retype': [dict(row) for row in result['kept']['retype']]}
     assert len(captionlevels.align(book_digest, wo, [result])) == 1
-    assert wo['retype'] == [{'obj': CAPTION, 'type': 'H4'}]
+    assert wo['retype'] == [{'obj': CAPTION, 'type': 'H4', 'ai_level': 'H2'}]      # the AI's level stays beside it, for the check in the finished tag tree
     wo['retype'].append({'obj': '501 0', 'type': 'H2'})
     assert captionlevels.align(book_digest, wo, [result]) == []
     assert wo['retype'][0] == {'obj': CAPTION, 'type': 'H2'}
@@ -276,14 +276,15 @@ def test_the_live_run_and_its_replay_give_the_caption_one_level(book, tmp_path, 
     data['headings'] = [head(0, 'H1', 'Book'), *[head(i, 'H2') for i in range(1, 4)]]
     (audit / 'digest.json').write_text(json.dumps(data))
     owner_ = captioned(120)['obj']
-    first = {'retype': [{'obj': h['obj'], 'type': 'H3'} for h in data['headings'][1:3]], 'headings_kept': ['500 0', '503 0']}
-    more = {'flatten': [{'obj': owner_, 'why': 'a frame'}], 'retype': [{'obj': CAPTION, 'type': 'H2'}]}
+    first = {'retype': [{'obj': h['obj'], 'type': 'H3', 'ai_level': 'H1'} for h in data['headings'][1:3]], 'headings_kept': ['500 0', '503 0']}
+    more = {'flatten': [{'obj': owner_, 'why': 'a frame'}], 'retype': [{'obj': CAPTION, 'type': 'H2', 'ai_level': 'H1'}]}      # the mark is never the AI's to set
     calls, code = live(audit, run_dir, monkeypatch, reply=answers(lambda x: {**heads(x), **first}, lambda x, _k: {**heads(x), **more}))
     assert code is None and len(calls) == 2
     asked = next(body for body in map(json.loads, calls) if is_more(body))
     assert {(x['level'], x['headings']) for x in extract(asked)['levels_given']} == {('H1', 1), ('H2', 1), ('H3', 2)}
     order, run = load(run_dir / 'workorder.json'), load(run_dir / 'run.json')
-    assert {'obj': CAPTION, 'type': 'H3'} in order['retype']
+    assert {'obj': CAPTION, 'type': 'H3', 'ai_level': 'H2'} in order['retype']
+    assert json.dumps(order).count('ai_level') == 1
     assert run['more_passes']['caption_levels'] == [{'obj': CAPTION, 'page': 31, 'text': 'DRILLS', 'was': 'H2', 'now': 'H3', 'same': 2}]
     assert CAPTION not in json.dumps(load(run_dir / 'validation.json')['dropped'])
     replayed = decide(audit, tmp_path / 'again', '--response-file', saved_whole(run_dir, tmp_path))

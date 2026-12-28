@@ -25,6 +25,7 @@ they were written for). A choice is carried into a new session only onto the ite
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
 from . import core, ahead, approvals, leftasis, restorelines
 from lib import digestfit, headgroups, headlist, ruleheads, keeplines, latetext, ocrpages, tablereview, textpages, morenumbers, autoclear, c2groups
+from lib import captionlevels      # #227: a caption whose level differs from its card in the current result
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -831,6 +832,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     if lv: save(lp, {**lv, 'place': headlist.places(inp, {*core._index(digest)[1], *(r['obj'] for r in lv['rows'] if r.get('obj')), *headgroups.retypes(was), *(x['obj'] for x in (core.group_lines(p['dir']) or {}).get('lines') or [])})})
     elif os.path.exists(lp): os.remove(lp)
     data['heading_levels'] = bool(lv)
+    captionlevels.note_on_cards(data['items'], rec.get('apply'))
     data['addable'][headgroups.KIND] = headgroups.addable(core.group_lines(p['dir']), was=was, **core.group_basis(ai, digest, rec, was))     # and the lines that look alike, with their levels as they are now
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only

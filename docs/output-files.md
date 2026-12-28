@@ -497,7 +497,7 @@ Only when the run made [additional requests](digest.md#additional-requests) (#22
 
 `run.blank_pictures` lists the white pictures that were not sent to the AI (`pictures`: object number, page, width and height) and the check that proved them (`proof`). See [Blank pictures](digest.md#blank-pictures).
 
-`apply.joined` lists each label or subtitle read with its title (`page`, `text`, `into`, and `reads`: what the heading says then), and `apply.flattened_captions` each caption that became a paragraph with no decision of its own (`obj`, `page`, `text`).
+`apply.joined` lists each label or subtitle read with its title (`page`, `text`, `into`, and `reads`: what the heading says then), and `apply.flattened_captions` each caption that became a paragraph with no decision of its own (`obj`, `page`, `text`). `apply.caption_levels` lists the captions whose level the pipeline set: those that `kept` it in the finished PDF (`obj`, `page`, `type`) and those that were `reverted` to the AI's level, because the new one would skip a heading level there (`obj`, `page`, `was`, `now`).
 
 #### raw_reply_passes
 

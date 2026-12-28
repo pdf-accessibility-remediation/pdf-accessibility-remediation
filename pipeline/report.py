@@ -48,6 +48,7 @@ from lib import verarules
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import headcover, samewords
+from lib import captionlevels  # #227: the captions whose level the pipeline set, as the finished PDF has them
 from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
 from lib import pagereads as pagereads_
@@ -437,7 +438,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', 'made_text', restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', 'made_text', captionlevels.LOG, restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
               **({'link_alts': log['link_alts']} if log.get('link_alts') else {}),      # each alt text taken from a link: page, text, reason
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
@@ -1568,13 +1569,13 @@ rt = wo.get('retype', [])
 if rt:
     n += 1; L += [f'### {n}. Elements retyped {BY_AI} ({len(rt)})', '', 'Check each one is (or is not) a heading as decided.', '',
                   '| Page | Text | Before | After |', '|---|---|---|---|']
+    types_ = captionlevels.final_types(rt, log)
     for r in by_page(rt, key=lambda r: elems.get(r['obj'], {}).get('page')):
         e = elems.get(r['obj'], {})
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
-        L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {r["type"]} |'))
+        L.append(xl(lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {types_[str(r["obj"])]} |'))
     L.append('')
-    types_ = {str(r['obj']): r['type'] for r in rt}      # a caption that a person decided since isn't named here
-    if same_ := [x for x in mpr.get('caption_levels') or [] if types_.get(x['obj']) == x['now']]:
+    if same_ := captionlevels.still_set(mpr.get('caption_levels') or [], rt, log):      # without a caption that a person gave another level since
         L += ['The AI gave these captions another level. The pipeline set the level that most headings with the same words have:', '']
         L += [xl(lambda X, x=x: f'- {pg(x["page"])}: "{X(x["text"])}", {x["was"]} from the AI, now {x["now"]} like at least {x["same"]} other headings', pages=[x['page']])
               for x in by_page(same_, key=lambda x: x['page'])] + ['']

@@ -1403,6 +1403,8 @@ if v20_reply:
                                                'deferred': sorted(x.get('named') or [])}
 morepasses.merge(wo, asked_again)
 checked += checked_order(again=v20_reply)
+if not run.get('saved_form'):                      # no answer can set the mark; a saved work order has those that this file wrote into it
+    captionlevels.forget(wo)
 if v20_reply:
     if aligned := captionlevels.align(digest, wo, more_results):
         run['more_passes']['caption_levels'] = aligned      # listed in review.md: the AI gave these another level

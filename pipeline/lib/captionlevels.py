@@ -5,23 +5,33 @@ one label ("DRILLS") several levels, while the book has the same label as a head
 of the headings with exactly its words have.
 
     decided(results)                 the captions that additional requests made headings, with the level each was given
-    align(digest, wo, results)       sets their levels in the work order, and returns what it changed
+    align(digest, wo, results)       decide.py: sets their levels in the work order, and returns what it changed
+    set_here(row)                    whether a `retype` still has the level that align() set
+    taken_back(headings, given)      apply.py: which of them go back to the AI's level, because of the headings beside them in the finished tag tree
+    final_types(rows, log), still_set(changed, rows, log)      report.py: what review.md says of them
 
 A caption keeps its decided level when its words stand in fewer than two other headings, or when no level holds more than half of them. A caption
-that was made a paragraph stays one. decide.py calls this before a person sees the work order, so a level that a person sets is never changed.
+that was made a paragraph stays one. decide.py calls this before a person sees the work order, and a person's choice takes the mark (`ai_level`) off the
+entry, so a level that a person approves or sets is never changed.
 
-It also keeps its decided level when the other one would skip a level, or skip more of them, at the heading before it or after it. The digest gives the pages
-of a table, not the caption's place among the headings there, so the new level must fit next to every heading that can be its neighbor: each one on those
-pages, the last one before them and the first one after them. Where the tags aren't read in the order of the pages, nobody can say which those are, and the
-caption keeps its level too.
+It also keeps its decided level when the other one would skip a level, or skip more of them, at the heading before it or after it. This is judged twice:
+
+1. Before the order is carried out, from the digest. That gives the pages of a table, not the caption's place among the headings there, so the new level must
+   fit next to every heading that can be its neighbor: each one on those pages, the last one before them and the first one after them. Where the tags
+   aren't read in the order of the pages, nobody can say which those are, and the caption keeps its level too. So does the caption of a list whose last page
+   the digest doesn't give.
+2. In the finished tag tree, which alone shows what is read before and after the caption once lines were joined, hidden or made contents entries.
 """
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from lib import headcover, headlist, rankgroups
 
+Tag = TypeVar('Tag', bound=Hashable)
+AI_LEVEL = 'ai_level'      # in a `retype` whose level align() set: the one the AI gave
+LOG = 'caption_levels'     # apply.py's log: {'kept': [{obj, page, type}], 'reverted': [{obj, page, was, now}]}
 LEAST = 2                  # other headings with the same words that say which level the words have
 IN_ORDER = ('headings', 'headings_not_shown', 'heading_candidates', 'not_shown_lines')      # lists of the digest that each keep the order of the tags within a page
 
@@ -89,8 +99,8 @@ def _pages_of_captions(digest: dict[str, Any]) -> dict[str, tuple[int, int | Non
 
 def _outline(digest: dict[str, Any], wo: dict[str, Any], captions: dict[str, dict[str, Any]], pages: dict[str, tuple[int, int | None]]) -> tuple[list[_Row], dict[str, str]]:
     """The headings once the order is carried out, by their pages, and {heading: its level}. The digest's list of headings lacks most captions, and the
-    lines it only counted: here they are among the others when the order makes them headings. The caption of a list whose last page isn't known can stand up to
-    the page of the next heading: a heading that is no caption stands outside the list, and ends it."""
+    lines it only counted: here they are among the others when the order makes them headings. The caption of a list whose last page isn't known counts as
+    another caption's neighbor up to the page of the next heading only. It can stand later, which the finished tag tree shows (taken_back)."""
     listed = {str(row.get('obj')) for row in digest.get('elements') or []}
     more = [{'obj': obj, 'page': caption.get('page'), 'style': 'Caption', 'text': caption['caption'].get('text')} for obj, caption in captions.items() if obj not in listed]
     whole = {**digest, 'elements': [*(digest.get('elements') or []), *more],
@@ -168,8 +178,9 @@ def _settle(wanted: dict[str, str], given: dict[str, str], levels: dict[str, str
 
 
 def align(digest: dict[str, Any], wo: dict[str, Any], results: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """wo: checked, with every answer in it. Its `retype` is changed in place. Each call starts from the levels the requests gave, so a second call
-    after a further answer gives the result of that order alone. Returns [{obj, page, text, was, now, same}], same: how many headings have the level."""
+    """wo: checked, with every answer in it. Its `retype` is changed in place, and an entry with another level than the AI's keeps that one as `ai_level`.
+    Each call starts from the levels the requests gave, so a second call after a further answer gives the result of that order alone.
+    Returns [{obj, page, text, was, now, same}], same: how many headings have the level."""
     given = decided(results)
     if not given:
         return []
@@ -183,7 +194,10 @@ def align(digest: dict[str, Any], wo: dict[str, Any], results: Iterable[dict[str
     wanted, beside = {}, {}
     for caption in rows:
         usual = _usual(elsewhere.get(_label(captions[caption.obj]['caption'].get('text'))) or Counter()) if caption.obj in given else None
-        if usual and usual != given[caption.obj] and caption.obj in pages and not _read_in_another_order(digest, caption.first, caption.last):
+        if not usual or usual == given[caption.obj]:
+            continue
+        _first, last = pages.get(caption.obj) or (None, None)
+        if last is not None and not _read_in_another_order(digest, caption.first, caption.last):
             wanted[caption.obj] = usual
             beside[caption.obj] = _neighbors(caption, rows, lists)
     settled = _settle(wanted, given, levels, beside)
@@ -194,9 +208,87 @@ def align(digest: dict[str, Any], wo: dict[str, Any], results: Iterable[dict[str
             retype.append(row)
             continue
         text, now = _label(captions[obj]['caption'].get('text')), settled[obj]
-        retype.append({**row, 'type': now})
+        entry = {**without_mark(row), 'type': now}
         if now != given[obj]:
+            entry[AI_LEVEL] = given[obj]
             changed.append({'obj': obj, 'page': captions[obj].get('page'), 'text': text, 'was': given[obj], 'now': now, 'same': elsewhere[text][now]})
+        retype.append(entry)
     if 'retype' in wo:
         wo['retype'] = retype
     return changed
+
+
+# ------------------------------------------------------------------ the mark in the work order
+def without_mark(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in row.items() if key != AI_LEVEL}
+
+
+def forget(wo: dict[str, Any]) -> None:
+    """Takes the mark off every `retype`: an answer of the AI can't set it."""
+    if isinstance(wo.get('retype'), list):
+        wo['retype'] = [without_mark(row) if isinstance(row, dict) else row for row in wo['retype']]
+
+
+def set_here(row: Any) -> bool:
+    """Whether a `retype` has a level that align() set and that no person approved or changed."""
+    return isinstance(row, dict) and headlist.level(row.get('type')) > 0 and headlist.level(row.get(AI_LEVEL)) > 0 and row['type'] != row[AI_LEVEL]
+
+
+# ------------------------------------------------------------------ the finished tag tree
+def _beside(before: int | None, level: int, after: int | None) -> tuple[int, int]:
+    """How many levels are left out before and after a heading of this level. before, after: the levels beside it, None at the start and the end."""
+    return max(level - before - 1, 0) if before else 0, max(after - level - 1, 0) if after else 0
+
+
+def taken_back(headings: Sequence[tuple[Tag, int]], given: Mapping[Tag, int]) -> list[Tag]:
+    """The captions that go back to the AI's level, because the level they have now leaves out more levels at the heading before or after them than the AI's
+    would. headings: every heading of the tag tree with its level, in reading order. given: {a caption whose level align() set: the AI's level}. One that goes
+    back is looked at as the neighbor of the others again, until none changes."""
+    levels, out = [level for _tag, level in headings], []
+    open_ = True
+    while open_:
+        open_ = False
+        for at, (tag, _level) in enumerate(headings):
+            if tag not in given or tag in out:
+                continue
+            before = levels[at - 1] if at else None
+            after = levels[at + 1] if at + 1 < len(levels) else None
+            new, old = _beside(before, levels[at], after), _beside(before, given[tag], after)
+            if new[0] > old[0] or new[1] > old[1]:
+                levels[at] = given[tag]
+                out.append(tag)
+                open_ = True
+    return out
+
+
+# ------------------------------------------------------------------ what a reopened review and review.md say
+def note_on_cards(items: Iterable[dict[str, Any]], log: dict[str, Any] | None) -> None:
+    """The card of a caption that apply.py gave the AI's level back still shows the level that the pipeline set. It says which one the PDF has."""
+    back = {f'retype:{row["obj"]}': row for row in ((log or {}).get(LOG) or {}).get('reverted') or []}
+    for item in items:
+        row = back.get(item['id'])
+        if row is None:
+            continue
+        note = (f'This heading is an {row["now"]} in the current result, because {row["was"]} skips a heading level there. '
+                f'It becomes an {row["was"]} only if you approve that level here.')
+        context = item.setdefault('context', {})
+        if note not in (context.get('notes') or []):
+            context['notes'] = [*(context.get('notes') or []), note]
+
+
+def final_types(rows: Iterable[dict[str, Any]], log: dict[str, Any]) -> dict[str, str]:
+    """{tag: the type its `retype` gave it}, with the AI's level for a caption that apply.py gave it back."""
+    back = {str(row['obj']): row['now'] for row in (log.get(LOG) or {}).get('reverted') or []}
+    return {str(row['obj']): back.get(str(row['obj']), row['type']) for row in rows}
+
+
+def still_set(changed: Iterable[dict[str, Any]], rows: Iterable[dict[str, Any]], log: dict[str, Any]) -> list[dict[str, Any]]:
+    """The entries of align() that the finished PDF has, each with the page where the caption stands. A log from before apply.py listed the headings can't
+    say, so there the work order counts."""
+    types = final_types(rows, log)
+    out = [row for row in changed if types.get(str(row['obj'])) == row['now']]
+    if not isinstance(log.get(headlist.KEY), list):
+        return out
+    there = {row.get('obj'): row for row in log[headlist.KEY]}
+    return [{**row, 'page': there[row['obj']].get('page') or row['page']} for row in out
+            if row['obj'] in there and there[row['obj']]['level'] == headlist.level(row['now'])]

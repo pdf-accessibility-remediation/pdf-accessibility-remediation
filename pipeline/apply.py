@@ -34,6 +34,7 @@ from lib import orphans                # #227: where on its page a text that no 
 from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
 from lib import headgroups             # #227: lines that a person made headings, many in one step (op_heading_groups)
 from lib import joinheads              # #227: a chapter's label or subtitle folded into its title (op_join)
+from lib import captionlevels          # #227: captions with the level that other headings with their words have (settle_caption_levels)
 from lib import rulemisses, unhiddenheads      # #227: the hiding rules that hid nothing, and the headings they were written for (op_unhidden_heads)
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
@@ -6838,8 +6839,9 @@ def fix_outline():
     if ol_root is not None and '/First' in ol_root and not (log['bookmarks'] or {}).get('built'):
         log['bookmarks'] = {'built': False, 'why': 'the file already has bookmarks'}; return
     reindex(); heads = []
+    type_now = live_types()                              # mapped() still has the level of the file for a style that the order maps anew
     for el, _ in all_elems():
-        lvl = HEADING_LEVEL.get(mapped(S(el)))
+        lvl = HEADING_LEVEL.get(type_now(S(el)))
         if not lvl: continue
         if el.objgen in OUTLINE_OF: heads.append((lvl, *OUTLINE_OF[el.objgen])); continue
         title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el, now=True))   # #180 L4; #215: corrected words
@@ -6921,6 +6923,45 @@ def restore_hidden_lines() -> None:
     for row in rows:
         if row['why'] and row['by'] == 'person':
             reject(f'{restoreline.KEY} {row["id"]}', restoreline.words(row['why']))
+
+
+# ================================================================== #227: captions whose level the pipeline set (lib/captionlevels.py)
+def _captions_set_here() -> dict[tuple[int, int], dict[str, Any]]:
+    """{tag: its `retype`} of the captions whose level the pipeline set, without those that a person decided in another way."""
+    decided = group_lines() | {obj(row['obj']).objgen for row in wo.get(ruleheads.KEY) or [] if row.get('obj')}
+    return {tag: row for row in wo.get('retype') or [] if captionlevels.set_here(row) and (tag := obj(row['obj']).objgen) not in decided}
+
+
+def settle_caption_levels() -> None:
+    """Such a caption gets the AI's level back when its own would skip a level at the heading that is read before or after it in the finished tag tree.
+    Runs before the bookmarks are made, and again after the last step that changes a tag: the steps between them add and remove headings."""
+    rows = _captions_set_here()
+    if not rows:
+        return
+    type_now = live_types()
+    tags = {el.objgen: el for el, _parent in all_elems()}
+    headings = [(tag, HEADING_LEVEL[type_now(S(el))]) for tag, el in tags.items() if type_now(S(el)) in HEADING_LEVEL]
+    given = {tag: HEADING_LEVEL[rows[tag][captionlevels.AI_LEVEL]] for tag, level in headings if tag in rows and level == HEADING_LEVEL[rows[tag]['type']]}
+    back = captionlevels.taken_back(headings, given)
+    said = log.setdefault(captionlevels.LOG, {'kept': [], 'reverted': []})
+    page_of = {tag: next((page for page, _stream, _mcid in desc_runs(tags[tag], eff_pg.get(tag))), eff_pg.get(tag)) for tag in given}
+    said['kept'] = [{'obj': rows[tag]['obj'], 'page': page_of[tag], 'type': rows[tag]['type']} for tag in given if tag not in back]
+    for tag in back:
+        was, now = rows[tag]['type'], rows[tag][captionlevels.AI_LEVEL]
+        tags[tag].S = pikepdf.Name('/' + now)
+        said['reverted'].append({'obj': rows[tag]['obj'], 'page': page_of[tag], 'was': was, 'now': now})
+        log['applied'][f'retype → {was}'] -= 1
+        ok(f'retype → {now}')
+        for item in SPOKEN['items']:                        # verify.py finds a tag with spoken text by its type too
+            if item.get('S') == was and item['obj'] == rows[tag]['obj']:
+                item['S'] = now
+    if not back:
+        return
+    log['applied'] += collections.Counter()                 # no line with a 0
+    reindex()
+    _bm_refresh_parents(set(back))
+    if (log['bookmarks'] or {}).get('built'):
+        fix_outline()
 
 # ================================================================== always: a page with no tags at all that holds a drawing becomes one Figure
 def _page_inventory(page):
@@ -12062,6 +12103,10 @@ try: fix_notes()
 except Exception as e: log['failed'].append({'op': 'fix_notes', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_empty_tags()
 except Exception as e: log['failed'].append({'op': 'fix_empty_tags', 'error': f'{type(e).__name__}: {e}'[:300]})
+try:
+    settle_caption_levels()
+except Exception as e:
+    log['failed'].append({'op': 'settle_caption_levels', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_outline()
 except Exception as e: log['failed'].append({'op': 'fix_outline', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_paths()
@@ -12097,7 +12142,7 @@ try:
     fix_list_kids()                       # #227: after the last step that reads or changes lists
 except Exception as e:
     log['failed'].append({'op': 'fix_list_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
-for fn in (restore_hidden_lines, drop_link_alts, name_links, name_contents_links):
+for fn in (restore_hidden_lines, settle_caption_levels, drop_link_alts, name_links, name_contents_links):
     try: fn()
     except hiddenlines.HalfWritten as e:     # the open PDF holds a change that failed its check: nothing may be published from it
         sys.exit(f'apply.py stopped, and no PDF was written: {e}')

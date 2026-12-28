@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, provennumbers, prepinput, tablegroups, plainwhy, autoclear, blankpics, c2groups, handedit  # noqa: E402
 
+from lib import captionlevels  # noqa: E402  #227: a caption's level that the pipeline set, until a person approves or changes it
 from review import approvals, leftasis, restorelines  # noqa: E402  #227
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
@@ -1790,6 +1791,8 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
         if it.get('key') == 'alt' and (d or {}).get('kept') is True and d.get('value') == it['ai']: continue   # a text that can't be kept: the AI's still
         if it['key'] == 'ocr_places' and st in ('approved', 'changed'):
             wo['ocr_places'][it['loc'][1]].pop('unread', None)      # now a person has read this place
+        if it['key'] == 'retype' and st in ('approved', 'changed'):
+            wo['retype'][it['loc'][1]].pop(captionlevels.AI_LEVEL, None)      # a person's level now: apply.py never takes it back
         if st == 'rejected' and it['key'] not in SEEN_ONLY: drop.append(it['loc'])
         elif st == 'changed' and it['edit']:
             v = d.get('value')
@@ -3037,6 +3040,8 @@ def diff(ai, final, where=''):
                     for x in final if isinstance(x, dict) and (x.get('quote_decision') or {}).get('how') == 'kept' and (was.get(_ident(x)) or {}).get('alt') == x.get('alt')]
             final = [{k: v for k, v in x.items() if k != 'quote_decision'} if isinstance(x, dict) else x for x in final]
         if said: return diff(ai, final, where) + said
+        if where == 'retype':                            # an approval takes only the pipeline's mark off, which is no change of the decision
+            ai, final = ([captionlevels.without_mark(x) if isinstance(x, dict) else x for x in rows] for rows in (ai, final))
         ia, ib = [_ident(x) for x in ai], [_ident(x) for x in final]
         if len(set(ia)) != len(ia) or len(set(ib)) != len(ib):         # no usable identity: compare whole items
             ia = [json.dumps(x, ensure_ascii=False, sort_keys=True) for x in ai]; ib = [json.dumps(x, ensure_ascii=False, sort_keys=True) for x in final]
