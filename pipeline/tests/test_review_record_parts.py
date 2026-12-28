@@ -93,6 +93,19 @@ def test_the_dashboard_counts_the_two_kinds_of_group_apart():
     approved, rejected = html.split('Rejected in a Group')
     assert approved.count('<tr><td>') == 2 and rejected.count('<tr><td>') == 2
     assert 'What Was Approved' in approved and 'What Was Rejected' in rejected
+    assert 'Kim approved these together' in approved and '(Kim)' not in html      # saved before a press had a name: the reviewer
+
+
+def test_a_group_is_listed_under_the_person_who_pressed(R):  # noqa: F811
+    """Lee finished the review; two of the three presses are Kim's."""
+    finished(R)
+
+    def three(v, rv):
+        rv['suggested_groups'] = [pressed(['alt:16 0'], id='p1', by='Kim'), pressed([BAR], id='p2', by='Lee'), pressed(['reading_order:figures'], id='p3', action='reject', by='Kim')]
+    md, _, html = report(R, three)
+    assert 'Kim and Lee approved these together' in md and '| One Picture in Many Places (Lee) |' in md
+    assert 'Kim rejected these together' in md and md.count('| One Picture in Many Places |') == 1
+    assert 'Kim and Lee approved these together' in html and 'Kim rejected these together' in html
 
 
 def test_a_review_that_only_rejected_in_a_group_names_no_group_approval(R):  # noqa: F811

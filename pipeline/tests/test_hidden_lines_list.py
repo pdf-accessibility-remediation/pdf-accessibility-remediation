@@ -230,7 +230,7 @@ def test_a_press_on_the_card_that_puts_a_line_back_is_no_choice(tmp_path):
 BROWSER = """
 const any = own => new Proxy(function () {}, {
   get: (_, k) => k in own ? own[k] : k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? () => [][Symbol.iterator]() : k === 'then' ? undefined
-    : k === 'length' ? 0 : ['innerHTML', 'textContent', 'value', 'id', 'className'].includes(k) ? '' : ['hidden', 'checked', 'disabled'].includes(k) ? false
+    : k === 'length' ? 0 : ['innerHTML', 'textContent', 'value', 'id', 'className'].includes(k) ? '' : ['hidden', 'checked', 'disabled', 'open'].includes(k) ? false
     : k === 'querySelectorAll' ? () => [] : k === 'children' || k === 'childNodes' ? []
     : k === 'closest' ? () => null : ['firstChild', 'parentElement'].includes(k) ? null : (own[k] = any({})),
   set: (_, k, v) => { own[k] = v; return true; }, has: () => true, apply: () => any({}), construct: () => any({}) });

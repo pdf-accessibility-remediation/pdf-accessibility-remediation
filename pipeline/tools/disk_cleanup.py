@@ -8,7 +8,8 @@
 
 clone makes identical files share their disk space, as `cp -c` does, but never falls back to an ordinary copy. Every path keeps
 its bytes, modification date, permissions and extended attributes. The SHA-256 is checked before the copy, on the copy, and after the
-file is replaced. Nothing here deletes a file of yours: to delete a folder stays your own step.
+file is replaced. A file that another program changes meanwhile is put back with the change (safe_swap.py). LOG must be a new file
+outside ROOT. Nothing here deletes a file of yours: to delete a folder stays your own step.
 
 Never entered: folders named in PROTECTED, links, other disks, and what you exclude. Say what to leave alone with --exclude PATH
 (may be repeated), or once and for all in a file named .cleanup-exclude in ROOT or a folder above it: one path per line,
@@ -33,6 +34,10 @@ import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from typing import Any, NamedTuple
+
+if __name__ == '__main__':
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools import safe_swap
 
 PROTECTED = frozenset({'samples', 'holdouts', 'coordination', '.git', 'uploads', 'release'})
 EXCLUDE_FILE = '.cleanup-exclude'
@@ -394,19 +399,20 @@ def plan_clones(root: str, guard: Guard, smallest: int = MIN_SIZE, largest: int 
     return swaps
 
 
-def same_state(a: os.stat_result, b: os.stat_result) -> bool:
-    """The same size, dates, permissions, owner and flags?"""
-    names = ('st_size', 'st_mtime_ns', 'st_mode', 'st_uid', 'st_gid', 'st_flags')
-    return all(getattr(a, name, None) == getattr(b, name, None) for name in names)
+def is_whole(path: str, sha256: str) -> bool:
+    """Is this path itself, through no link, a regular file with a single name and this content?"""
+    info = os.lstat(path)
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and os.path.realpath(path) == path and sha256_file(path) == sha256
 
 
 class Cloner:
-    """Carries out a plan, and writes each replacement to a log before it is made."""
+    """Carries out a plan, and writes each replacement to a log before it is made (safe_swap.py)."""
 
-    def __init__(self, guard: Guard, busy: set[int], log: str, clone: Callable[[str, str], None] = clone_file,
-                 metadata: Callable[[str, str], None] = copy_metadata) -> None:
+    def __init__(self, guard: Guard, busy: set[int], log: safe_swap.Log, clone: Callable[[str, str], None] = clone_file,
+                 metadata: Callable[[str, str], None] = copy_metadata,
+                 exchange: Callable[[int, str, str], None] = safe_swap.exchange) -> None:
         self.guard, self.busy, self.log = guard, busy, log
-        self.clone, self.metadata = clone, metadata
+        self.clone, self.metadata, self.exchange = clone, metadata, exchange
         self.lock, self.stop = threading.Lock(), threading.Event()
         self.counts: collections.Counter = collections.Counter()
 
@@ -415,51 +421,49 @@ class Cloner:
         with self.lock:
             self.counts[what] += number
 
-    def note(self, swap: Swap, info: os.stat_result) -> None:
-        """One line in the log, on disk before the file is replaced."""
-        row = {'sha256': swap.sha256, 'source': swap.source, 'path': swap.path, 'size': swap.size, 'mtime_ns': info.st_mtime_ns}
-        with self.lock, open(self.log, 'a', encoding='utf-8') as f:
-            f.write(json.dumps(row) + '\n')
-            f.flush()
-            os.fsync(f.fileno())
-
     def replace(self, swap: Swap) -> None:
         """Replaces one file by a clone of its identical source, or leaves it as it is."""
-        self.guard.root(os.path.dirname(swap.path))
-        before = os.lstat(swap.path)
-        if before.st_ino in self.busy:
-            self.count('left: open in a program')
-            return
-        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or os.path.realpath(swap.path) != swap.path:
-            self.count('left: a link')
-            return
-        if sha256_file(swap.source) != swap.sha256 or sha256_file(swap.path) != swap.sha256:
-            self.count('left: changed since the plan')
-            return
-        folder = os.path.dirname(swap.path)
-        folder_before = os.lstat(folder)
-        copy = os.path.join(folder, f'.cleanup-{uuid.uuid4().hex}.tmp')
-        try:
-            self.clone(swap.source, copy)
-            self.metadata(swap.path, copy)
-            if sha256_file(copy) != swap.sha256 or not same_state(os.lstat(copy), before):
-                self.count('left: the copy was not the same')
+        path, name = os.path.split(swap.path)
+        self.guard.root(path)
+        with safe_swap.Folder(path) as folder:
+            before = folder.info(name)
+            if before.st_ino in self.busy:
+                self.count('left: open in a program')
                 return
-            now = os.lstat(swap.path)
-            if now.st_ino != before.st_ino or not same_state(now, before):
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or os.path.realpath(swap.path) != swap.path:
+                self.count('left: a link')
+                return
+            if not is_whole(swap.source, swap.sha256):
                 self.count('left: changed since the plan')
                 return
-            self.note(swap, before)
-            os.replace(copy, swap.path)
-        finally:
-            if os.path.lexists(copy):
-                os.unlink(copy)
-            os.utime(folder, ns=(folder_before.st_atime_ns, folder_before.st_mtime_ns))
-        if sha256_file(swap.path) != swap.sha256:
-            self.stop.set()
-            raise CleanupError(f'{swap.path} is not the same after it was replaced (its content is also in {swap.source})')
+            held = folder.open(name)
+            try:
+                self.exchanged(swap, folder, name, held)
+            finally:
+                os.close(held)
         self.count('replaced')
         self.count('bytes', swap.own)
+
+    def exchanged(self, swap: Swap, folder: safe_swap.Folder, name: str, held: int) -> None:
+        """Makes the clone beside the open file and lets the two change places. The folder keeps its date, and the clone never stays behind."""
+        before, folder_before = os.fstat(held), os.fstat(folder.at)
+        copy = f'.cleanup-{uuid.uuid4().hex}.tmp'
+        full = os.path.join(folder.path, copy)
+        keep = False
+        try:
+            self.clone(swap.source, full)
+            self.metadata(swap.path, full)
+            if sha256_file(full) != swap.sha256 or not safe_swap.same_state(os.lstat(full), before):
+                raise safe_swap.Changed('the copy was not the same')
+            row = {'sha256': swap.sha256, 'source': swap.source, 'path': swap.path, 'size': swap.size, 'mtime_ns': before.st_mtime_ns}
+            safe_swap.replace(folder, name, copy, held, before, swap.sha256, self.log, row, self.exchange)
+        except safe_swap.NotRestored:
+            keep = True                                    # the name of the clone now holds something that is nowhere else
+            raise
+        finally:
+            if not keep:
+                folder.discard(copy)
+            os.utime(folder.at, ns=(folder_before.st_atime_ns, folder_before.st_mtime_ns))
 
     def folder(self, swaps: list[Swap]) -> None:
         """The files of one folder, one after the other, so that the folder's own date can be put back."""
@@ -468,8 +472,13 @@ class Cloner:
                 return
             try:
                 self.replace(swap)
+            except safe_swap.Changed as why:
+                self.count(f'left: {why}')
             except OSError as error:
                 self.count(f'left: {error.strerror or error}')
+            except (safe_swap.LogError, safe_swap.NotRestored) as error:
+                self.stop.set()
+                raise CleanupError(str(error)) from None
 
     def run(self, swaps: list[Swap], jobs: int = 4) -> collections.Counter:
         """The whole plan, several folders at a time."""
@@ -482,14 +491,14 @@ class Cloner:
         return self.counts
 
 
-def verify(log: str, jobs: int = 4, start: int = 0) -> dict[str, Any]:
-    """Reads every file of a log again: is it still there, with the logged content and date? start: only from this byte of the log on."""
-    with open(log, 'rb') as f:
-        f.seek(start)
-        rows = [json.loads(line) for line in f if line.strip()]
+def verify(log: str, jobs: int = 4) -> dict[str, Any]:
+    """Reads every file of a log again: is it still there, with the logged content and date? Is an original still beside it, because the command was cut short?"""
+    rows = safe_swap.rows(log)
     digests = hashes([row['path'] for row in rows], jobs)
     read = [row for row in rows if digests[row['path']]]
+    beside = [os.path.join(os.path.dirname(row['path']), row['original_kept_as']) for row in rows if 'original_kept_as' in row]
     return {
+        'beside': sorted(path for path in beside if os.path.lexists(path)),
         'files': len(rows),
         'gone': sorted(row['path'] for row in rows if not digests[row['path']]),
         'content': sorted(row['path'] for row in read if digests[row['path']] != row['sha256']),
@@ -545,17 +554,26 @@ def do_clone(args: argparse.Namespace) -> int:
     if args.apply and not args.log:
         raise CleanupError('--apply needs --log FILE, the list that verify reads')
     guard = make_guard([args.root], args.exclude, args.no_exclude)
-    swaps = plan_clones(args.root, guard, args.min_size, args.max_size, args.jobs)[:args.limit]
-    print(f'{len(swaps):,} files can share an identical one: at most {size_text(sum(swap.own for swap in swaps))}')
-    if not args.apply:
-        print('Nothing was changed. Add --apply --log FILE to do it.')
-        return 0
-    earlier = os.path.getsize(args.log) if os.path.exists(args.log) else 0
-    counts = Cloner(guard, open_inodes(), args.log).run(swaps, args.jobs)
+    guard.root(args.root)
+    try:
+        log = safe_swap.Log(args.log, args.root, guard.root) if args.apply else None
+    except safe_swap.LogError as error:
+        raise CleanupError(str(error)) from None
+    written = False
+    try:
+        swaps = plan_clones(args.root, guard, args.min_size, args.max_size, args.jobs)[:args.limit]
+        print(f'{len(swaps):,} files can share an identical one: at most {size_text(sum(swap.own for swap in swaps))}')
+        if log is None:
+            print('Nothing was changed. Add --apply --log FILE to do it.')
+            return 0
+        counts = Cloner(guard, open_inodes(), log).run(swaps, args.jobs)
+    finally:
+        if log is not None:
+            written = log.close()
     print(f'{counts.pop("replaced", 0):,} files replaced, at most {size_text(counts.pop("bytes", 0))}')
     for what, number in sorted(counts.items()):
         print(f'  {what}: {number:,}')
-    return show_verified(verify(args.log, args.jobs, earlier)) if os.path.exists(args.log) else 0
+    return show_verified(verify(log.path, args.jobs)) if written else 0
 
 
 def do_verify(args: argparse.Namespace) -> int:
@@ -571,7 +589,8 @@ def show_verified(found: dict[str, Any]) -> int:
     show_paths('no longer there', found['gone'])
     show_paths('content differs', found['content'])
     show_paths('date differs', found['dates'])
-    return 1 if found['gone'] or found['content'] or found['dates'] else 0
+    show_paths('the original is still there under another name: compare it with the file before you delete either', found['beside'])
+    return 1 if found['gone'] or found['content'] or found['dates'] or found['beside'] else 0
 
 
 def parser() -> argparse.ArgumentParser:
@@ -600,7 +619,7 @@ def parser() -> argparse.ArgumentParser:
     how = three.add_mutually_exclusive_group()
     how.add_argument('--dry-run', action='store_true', help='only say what would be done (this is the default)')
     how.add_argument('--apply', action='store_true', help='replace the files')
-    three.add_argument('--log', metavar='FILE', help='the list of replaced files, added to')
+    three.add_argument('--log', metavar='FILE', help='a new file outside ROOT for the list of replaced files')
     three.add_argument('--min-size', type=int, default=MIN_SIZE, help='bytes')
     three.add_argument('--max-size', type=int, default=MAX_SIZE, help='bytes')
     three.add_argument('--limit', type=int, help='only the first so many files, for a trial')
@@ -613,7 +632,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Runs one command. 0: done, 1: something is wrong, 2: stopped before anything was changed."""
+    """Runs one command. 0: done, 1: something is wrong, 2: stopped, and the message says why."""
     args = parser().parse_args(argv)
     try:
         return args.work(args)

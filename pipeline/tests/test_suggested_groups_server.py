@@ -44,7 +44,7 @@ def served(tmp_path, monkeypatch):
 def kept(second, base='', win='A', **d): return {'reviewer': 'Kim', 'decisions': d.pop('decisions', {}), 'additions': [], 'saved_at': f'2026-10-31T12:00:{second:02d}.000Z', **({'base': base, 'win': win} if base else {}), **d}
 def press(got, base, win='A', was=None, **k):
     g = got['groups'][0]
-    return {'base': base, 'win': win, 'group': g['id'], 'token': g['token'], 'rows': [{'id': r['id'], 'sig': r['sig'], 'on': True, 'seen': True, 'pictures': 1, 'by_hand': False, 'was': (was or {}).get(r['id'], {})} for r in g['rows']], **k}
+    return {'reviewer': 'Kim', 'base': base, 'win': win, 'group': g['id'], 'token': g['token'], 'rows': [{'id': r['id'], 'sig': r['sig'], 'on': True, 'seen': True, 'pictures': 1, 'by_hand': False, 'was': (was or {}).get(r['id'], {})} for r in g['rows']], **k}
 
 
 def test_opening_decides_nothing_and_only_the_groups_own_pictures_are_served(served):
@@ -62,7 +62,23 @@ def test_a_press_is_written_once_and_undone_as_a_whole(served):
     st, again = call('/suggested', press(got, a['base'])); assert again['code'] == 'stale' and S.load(p['draft']) == d
     ds = json.loads(json.dumps(d['decisions'])); ds[B] = {'status': 'rejected'}
     st, k = call('/keep', kept(5, a['base'], decisions=ds)); assert k['kept'] and S.load(p['draft'])['suggested_presses'] == d['suggested_presses']      # a page doesn't send the list, and it stays
-    st, u = call('/suggested-undo', {'base': k['base'], 'win': 'A', 'press': a['pressed']}); assert (u['undone'], u['stay']) == (1, 1) and S.load(p['draft'])['decisions'] == {B: {'status': 'rejected'}}
+    st, u = call('/suggested-undo', {'base': k['base'], 'win': 'A', 'press': a['pressed']})
+    assert u['code'] == 'name' and u['saved']['decisions'] == ds      # nobody's name: refused
+    st, u = call('/suggested-undo', {'reviewer': 'Kim', 'base': k['base'], 'win': 'A', 'press': a['pressed']})
+    assert (u['undone'], u['stay'], u['waiting']) == (1, 1, 0) and S.load(p['draft'])['decisions'] == {B: {'status': 'rejected'}}
+
+
+def test_a_draft_never_goes_over_a_press_whose_answer_was_lost(served):
+    """The window sent the press and got no answer, so its next draft starts from before it: joined, as with another window's choice, and not written over."""
+    call, base, p, got, *_ = served
+    a = call('/suggested', press(got, base))[1]
+    k = call('/keep', kept(59, base, decisions={'alt:20 0 R': {'status': 'approved'}}))[1]
+    assert k['moved'] and k['base'] == a['base'] and k['saved']['suggested_presses'][0]['id'] == a['pressed']
+    assert S.load(p['draft'])['decisions'] == a['saved']['decisions']
+    v = call(f'/version?from={base}')[1]
+    assert v['base'] == a['base'] and v['saved']['decisions'] == a['saved']['decisions']      # what the page asks for after a lost answer
+    u = call('/suggested-undo', {'reviewer': 'Kim', 'base': a['base'], 'win': 'A', 'press': a['pressed']})[1]
+    assert call('/keep', kept(59, a['base'], decisions=a['saved']['decisions']))[1]['moved'] and S.load(p['draft'])['decisions'] == {} and u['undone'] == 2
 
 
 def test_a_press_from_an_older_version_is_refused_whatever_the_other_window_changed(served):
@@ -85,18 +101,25 @@ def test_the_record_names_the_group(served):
     st, f = call('/finish', {**kept(9, a['base'], decisions=a['saved']['decisions']), 'accept_unreviewed': True, 'gaps_ack': {'figures_without_alt': 'later'}}); t.join(5); assert st == 200 and not t.is_alive(), f
     v = S.load(os.path.join(p['dir'], 'review.json'))
     e, = v['suggested_groups']; assert e['name'] == 'One Picture in Many Places' and [r['id'] for r in e['rows']] == [A, B] and e['by_hand_since'] == 0 and v['counts']['approved_in_group'] == 2
-    assert c2groups.count(v) == 2 and 'Kim' not in json.dumps(e)
+    assert c2groups.count(v) == 2 and e['by'] == 'Kim'
 
 
 def test_a_rejection_is_recorded_under_its_own_name(served):
     call, base, p, got, jobs, out, t, items = served
-    asked = press(got, base, action='reject'); assert call('/suggested', asked)[1]['refused'] == c2groups.PICK
-    for r in asked['rows']: r['selected'] = True
-    a = call('/suggested', asked)[1]; assert a['count'] == 2 and {d['status'] for d in a['saved']['decisions'].values()} == {'rejected'}
-    st, u = call('/suggested-undo', {'base': a['base'], 'win': 'A', 'press': a['pressed']}); assert u['undone'] == 2 and u['saved']['decisions'] == {}
+    asked = press(got, base, action='reject')
+    assert call('/suggested', asked)[1]['refused'] == c2groups.PICK
+    for r in asked['rows']:
+        r['selected'] = True
+    a = call('/suggested', asked)[1]
+    assert a['count'] == 2 and {d['status'] for d in a['saved']['decisions'].values()} == {'rejected'}
+    st, u = call('/suggested-undo', {'reviewer': 'Kim', 'base': a['base'], 'win': 'A', 'press': a['pressed']})
+    assert u['undone'] == 2 and u['saved']['decisions'] == {}
     a = call('/suggested', {**asked, 'base': u['base']})[1]
-    st, f = call('/finish', {**kept(9, a['base'], decisions=a['saved']['decisions']), 'accept_unreviewed': True, 'gaps_ack': {'figures_without_alt': 'later'}}); t.join(5); assert st == 200 and not t.is_alive(), f
-    v = S.load(os.path.join(p['dir'], 'review.json')); e, = v['suggested_groups']
+    st, f = call('/finish', {**kept(9, a['base'], decisions=a['saved']['decisions']), 'accept_unreviewed': True, 'gaps_ack': {'figures_without_alt': 'later'}})
+    t.join(5)
+    assert st == 200 and not t.is_alive(), f
+    v = S.load(os.path.join(p['dir'], 'review.json'))
+    e, = v['suggested_groups']
     assert e['action'] == 'reject' and v['counts']['rejected_in_group'] == 2 and 'approved_in_group' not in v['counts'] and [x['status'] for x in e['rows']] == ['rejected'] * 2
 
 

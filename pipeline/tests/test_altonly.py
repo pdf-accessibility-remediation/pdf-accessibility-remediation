@@ -8,7 +8,8 @@ import pikepdf
 import pytest
 
 import handedit as cli
-from lib import altonly, handedit
+from lib import altonly, handedit, pikeloops  # noqa: F401
+from review import altapplied, core
 
 N, D, S, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.String, pikepdf.Array
 XMP = ('<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
@@ -280,9 +281,63 @@ def no_tags(pdf):
     del pdf.Root.StructTreeRoot
 
 
+def spaces_around_the_title_in_the_metadata(pdf):
+    pdf.Root.Metadata.write(XMP.format(title=' The Harbor', date='2026-01-01').encode())
+
+
+def labels_in_two_nodes(first, second):
+    """The page labels split into two nodes that say these first and last keys."""
+    def edit(pdf):
+        nums = list(pdf.Root.PageLabels.Nums)
+        pdf.Root.PageLabels = D(Kids=A([D(Limits=A(first), Nums=A(nums[:2])), D(Limits=A(second), Nums=A(nums[2:]))]))
+    edit.__name__ = f'labels_{first}_{second}'
+    return edit
+
+
+def labels_without_limits(pdf):
+    pdf.Root.PageLabels = D(Kids=A([D(Nums=pdf.Root.PageLabels.Nums)]))
+
+
+def labels_out_of_order(pdf):
+    nums = list(pdf.Root.PageLabels.Nums)
+    pdf.Root.PageLabels = D(Nums=A(nums[2:] + nums[:2]))
+
+
 OTHERS = [spoken_text_of_the_figure, language_of_a_tag, language_of_the_book, title_in_the_metadata, no_metadata, reading_order, two_tags_swap_their_text,
           index_names_a_like_tag, figure_becomes_a_paragraph, a_type_mapped_to_figure, printed_words, named_place, opens_elsewhere, a_script, viewer_setting,
-          page_size, turned_page, one_page_fewer, pages_in_another_order, other_font, link_words, no_tags]
+          page_size, turned_page, one_page_fewer, pages_in_another_order, other_font, link_words, no_tags, spaces_around_the_title_in_the_metadata,
+          labels_in_two_nodes([0, 1], [1, 1]), labels_in_two_nodes([0, 0], [0, 0]), labels_without_limits, labels_out_of_order]
+
+
+def test_page_labels_split_correctly_are_the_same(tmp_path):
+    assert proved(tmp_path, new_alt, labels_in_two_nodes([0, 0], [1, 1]))['same'] is True
+
+
+def test_the_name_of_a_place_is_compared_byte_by_byte(tmp_path):
+    """A link finds its place by the bytes of the name: the same letters in another encoding lead nowhere."""
+    def named(pdf):
+        find(pdf, Subtype='/Link').Dest = S(b'one')
+
+    def in_utf16(pdf):
+        find(pdf, Subtype='/Link').Dest = S(b'\xfe\xff' + 'one'.encode('utf-16-be'))
+    parent, child = tmp_path / 'named.pdf', tmp_path / 'utf16.pdf'
+    book(parent)
+    for source, target, edits in ((parent, parent, [named]), (parent, child, [in_utf16, new_alt])):
+        with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+            for edit in edits:
+                edit(pdf)
+            pdf.save(target)
+    with pikepdf.open(parent) as a, pikepdf.open(child) as b:
+        ours, theirs = (find(pdf, Subtype='/Link').Dest for pdf in (a, b))
+        assert str(ours) == str(theirs) and bytes(ours) != bytes(theirs)
+    got = altonly.prove_alt_only(str(parent), str(child))
+    assert got['same'] is False and '/Dest' in got['reasons'][0]
+
+
+def test_a_text_that_a_person_reads_may_be_stored_in_another_encoding(tmp_path):
+    def words_in_utf16(pdf):
+        find(pdf, Subtype='/Text').Contents = S(b'\xfe\xff' + 'A note'.encode('utf-16-be'))
+    assert proved(tmp_path, new_alt, words_in_utf16)['same'] is True
 
 
 @pytest.mark.parametrize('edit', BLIND_SPOTS + OTHERS, ids=lambda f: f.__name__)
@@ -329,7 +384,7 @@ def imported(tmp_path, edit, reviewed=True, base='output'):
     shutil.copyfile(run / 'out.pdf', original)
     rec = {'document': {'output': 'out.pdf', 'output_sha256': cli.sha_file(run / 'out.pdf'), 'sha256': cli.sha_file(original)}}
     if reviewed:
-        rec['review'] = {'workorder': {'reviewer': 'Kim'}}
+        rec['review'] = {'workorder': {'reviewer': 'Kim', **(reviewed if isinstance(reviewed, dict) else {})}}
     (run / 'record.json').write_text(json.dumps(rec))
     edited = tmp_path / 'edited.pdf'
     with pikepdf.open(run / 'out.pdf') as pdf:
@@ -342,8 +397,121 @@ def imported(tmp_path, edit, reviewed=True, base='output'):
 
 def test_hand_edit_json_holds_the_proof_of_a_reviewed_parent(tmp_path):
     he = imported(tmp_path, new_alt)
-    assert he['alt_only_proof'] == {'same': True, 'reasons': [], 'checked': altonly.CHECKED}
+    assert he['alt_only_proof'] == {'same': True, 'reasons': [], 'checked': altonly.CHECKED, 'parent_sha256': he['base_sha256'],
+                                    'edited_sha256': he['edited']['sha256']}
     assert [x['after'] for x in he['alt_changed']] == ['A small boat in the harbor']
+
+
+def figure(obj, alt, shas=('s',), **k):
+    return {'obj': obj, 'page': 1, 'pages': [1], 'alt': alt, 'actual': None, 'shas': list(shas), **k}
+
+
+def edit_of(before, after, **k):
+    """hand_edit.json as an import writes it for these figures of one page."""
+    done, open_ = handedit._alt_changes(before, after, {'to': {1: 1}}, set())
+    return {'base_sha256': 'a', 'edited': {'sha256': 'b'}, 'alt_changed': done, 'alt_unpaired': open_,
+            'alt_only_proof': {'same': True, 'reasons': [], 'checked': ['x'], 'parent_sha256': 'a', 'edited_sha256': 'b'}, **k}
+
+
+def test_the_short_review_takes_only_a_figure_that_is_known_for_sure():
+    boat, tree = figure('1 0', 'A boat'), figure('2 0', 'A tree', ('t',))
+    good = edit_of([boat, tree], [figure('7 0', 'A small boat'), figure('8 0', 'A tree', ('t',))])
+    assert handedit.known_alt_rows(good) == [{'obj': '7 0', 'page': 1, 'before': 'A boat', 'after': 'A small boat'}]
+    for bad in (edit_of([boat, figure('2 0', 'A tree')], [figure('7 0', 'A small boat'), figure('8 0', 'A tree')]),      # two figures with one picture
+                edit_of([figure('1 0', 'A map', ())], [figure('7 0', 'A chart', ())]),                                    # a drawing, known by its order only
+                edit_of([boat], [figure('7 0', '')]), edit_of([boat], [figure('7 0', None)]),                             # no text left
+                edit_of([boat], [figure('7 0', 'A small boat', masked=True)]),                                            # read by other words
+                {**good, 'base_sha256': 'c'}, {**good, 'edited': {'sha256': 'c'}}, {**good, 'edited': None}):             # other files
+        assert handedit.known_alt_rows(bad) is None, bad
+
+
+@pytest.mark.parametrize('where', ['the figure', 'a tag above it'])
+def test_a_figure_that_is_read_by_other_words_is_marked(tmp_path, where):
+    path = tmp_path / 'book.pdf'
+    book(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        tag = find(pdf, S='/Figure')
+        (tag if where == 'the figure' else tag.P).ActualText = S('Other words')
+        pdf.save(path)
+    boat, tree = handedit.figures(str(path))
+    assert boat['alt'] == 'A boat' and boat['masked'] is True and ('masked' in tree) == (where != 'the figure')
+
+
+@pytest.mark.parametrize('open_', [{'counts': {'accepted_unreviewed': 1}}, {'gaps': [{'id': 'x'}]}, {'language': {'not_reviewed': 2}}], ids=str)
+def test_no_proof_when_the_earlier_review_left_something_open(tmp_path, open_):
+    assert 'alt_only_proof' not in imported(tmp_path, new_alt, reviewed=open_)
+
+
+# ---- the result of applying the work order (review/altapplied.py)
+def waiting(tmp_path, monkeypatch, applied=(), alts=('A boat', 'A small boat')):
+    """A run that is about to stop for the review of an edited copy: (its folder, the edited PDF, hand_edit.json's path). applied: what the pipeline's own
+    steps change."""
+    run, parent = tmp_path / 'child', tmp_path / 'parent'
+    (run / '_handedit').mkdir(parents=True)
+    parent.mkdir()
+    book(parent / 'out.pdf')
+    edited = run / '_handedit' / 'edited.pdf'
+    with pikepdf.open(parent / 'out.pdf') as pdf:
+        new_alt(pdf)
+        pdf.save(edited)
+    he = edit_of([figure('1 0', alts[0])], [figure('7 0', alts[1])], base_sha256=cli.sha_file(parent / 'out.pdf'), edited={'sha256': cli.sha_file(edited)},
+                 parent={'run': str(parent), 'output': 'out.pdf'})
+    he['alt_only_proof'].update(parent_sha256=he['base_sha256'], edited_sha256=he['edited']['sha256'])
+    path = run / '_handedit' / 'hand_edit.json'
+    path.write_text(json.dumps(he))
+    (run / 'workorder.ai.json').write_text('{}')
+
+    def run_apply(pdf_path, wo, out, role=None):
+        with pikepdf.open(pdf_path) as pdf:
+            for change in applied:
+                change(pdf)
+            pdf.save(out)
+        return 0, {}
+    monkeypatch.setattr(core, 'run_apply', run_apply)
+    return run, edited, path
+
+
+def test_the_short_review_opens_when_the_steps_change_nothing_else(tmp_path, monkeypatch):
+    run, edited, path = waiting(tmp_path, monkeypatch)
+    assert core.hand_edit(str(run))['alt_only'] is None                      # not compared yet
+    assert altapplied.after_apply(str(run), str(edited))['same'] is True
+    assert [r['after'] for r in core.hand_edit(str(run))['alt_only']['rows']] == ['A small boat']
+    (run / 'workorder.ai.json').write_text('{"alt": []}')                    # another order than the one that was applied
+    assert core.hand_edit(str(run))['alt_only'] is None
+
+
+def test_the_full_review_opens_when_the_steps_change_more(tmp_path, monkeypatch):
+    run, edited, path = waiting(tmp_path, monkeypatch, applied=[reading_order])
+    got = altapplied.after_apply(str(run), str(edited))
+    assert got['same'] is False and got['reasons'] and json.loads(path.read_text())[core.ALT_APPLIED] == got
+    assert core.hand_edit(str(run))['alt_only'] is None
+
+
+def test_an_edit_that_needs_the_full_review_is_not_applied_for_it(tmp_path, monkeypatch):
+    run, edited, _ = waiting(tmp_path, monkeypatch, alts=('A boat', ''))
+    monkeypatch.setattr(core, 'run_apply', None)
+    assert altapplied.after_apply(str(run), str(edited)) is None
+
+
+def test_the_short_review_is_not_for_an_earlier_pdf_that_changed(tmp_path, monkeypatch):
+    run, edited, _ = waiting(tmp_path, monkeypatch)
+    book_again = tmp_path / 'parent' / 'out.pdf'
+    book_again.write_bytes(book_again.read_bytes() + b'\n')
+    assert altapplied.after_apply(str(run), str(edited))['same'] is False and core.hand_edit(str(run))['alt_only'] is None
+
+
+def test_the_finished_pdf_is_compared_too(tmp_path, monkeypatch):
+    run, edited, path = waiting(tmp_path, monkeypatch)
+    altapplied.after_apply(str(run), str(edited))
+    he, other = json.loads(path.read_text()), tmp_path / 'other.pdf'
+    with pikepdf.open(edited) as pdf:
+        reading_order(pdf)
+        pdf.save(other)
+    alone, more = {'changes': [{'where': 'alt', 'change': 'added'}]}, {'changes': [{'where': 'alt'}, {'where': 'retype'}]}
+    assert altapplied.finished(he, str(edited), alone) == {'same': True, 'reasons': []}
+    assert altapplied.finished(he, str(other), alone)['same'] is False
+    assert altapplied.finished(he, str(other), more) is None                 # the person changed more than alt texts, so more differs
+    assert altapplied.finished({**he, core.ALT_APPLIED: {'same': False}}, str(edited), alone) is None
 
 
 def test_hand_edit_json_says_what_else_changed(tmp_path):

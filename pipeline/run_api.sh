@@ -529,6 +529,9 @@ if [[ -n ${REPLY:-} && -z $OWN_REPLY && -z $REVIEWED ]]; then
 fi
 if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews the AI's decisions before anything is applied
   cp "$R/workorder.json" "$R/workorder.ai.json"
+  if [[ $ROLE == handedit && -z $RETRY ]]; then  # #227: an edit of alt texts only: do the pipeline's own steps change more? (no model)
+    python3 -m review.altapplied "$R" "$PSRC" || echo "note: whether only alt texts changed could not be checked, so the review opens in full"
+  fi
   python3 -m lib.replay stop "$R" "$A" "$SRC" "$PSRC"
   stage "${RETRY:+retry: }review: page images (no model)" python3 review_workorder.py "$R" --prepare --pdf "$PSRC"   # a retry's stages keep their own labels (#151)
   write_timing                                   # intake, audit, the AI call and the page images: the apply adds its own

@@ -42,7 +42,7 @@ def test_the_rules_of_a_number_come_along_and_change_nothing_that_was_chosen():
     assert two['offer']['numbers'] == [{**one['offer']['numbers'][0], 'rules': [1, 2]}]
     assert two['offer']['rule_specs'] == {'1': specs['1'], '2': specs['2']} and 'rule_specs' not in one['offer']
     adds = {M.KIND: [two]}
-    wo, bad = added(adds, press(two), wo={'schema': 'workorder/0.1', 'artifacts': {'text_rules': []}})
+    wo, bad = added(adds, press(two, seen=[0]), wo={'schema': 'workorder/0.1', 'artifacts': {'text_rules': []}})
     assert bad == [] and checked(wo, adds) == [] and wo[M.KEY][0]['numbers'] == [M.spec(row(12))]
 
 
@@ -112,15 +112,50 @@ def with_rules(*rules, **more):
     ([], 'hide', [], [12, 13, 20, 21], []), ([SONGS], 'hide', [], [12, 21], []), ([SONGS], 'leave', [], [12, 21], []),
     ([{'regex': 'x'}, SONGS], 'hide', [], [12, 21], []),                              # the rule has another place in the order now
     ([{**SONGS, 'pages': [1, 5]}], 'hide', [], [12, 13, 20, 21], []),                 # changed: apply.py is what tells whether it still hides them
-    ([SONGS], 'hide', [0, 1], [21], [12]), ([SONGS], 'hide', [0, 3], None, None), ([NUM], 'hide', [], None, None)])
+    ([SONGS], 'hide', [0, 1], [21], [12]), ([NUM], 'hide', [], None, None)])
 def test_a_number_that_another_rule_still_hides_leaves_the_group(rules, choice, off, numbers, left):
     adds = shared()
-    wo, bad = added(adds, press(adds[M.KIND][0], choice, **{'except': off}), wo=with_rules(*rules))
+    seen = [0, 3] if SONGS in rules else [0, 1, 2, 3]                                 # what the page shows with these rules
+    wo, bad = added(adds, press(adds[M.KIND][0], choice, seen=seen, **{'except': off}), wo=with_rules(*rules))
     for _again in range(2):                                                           # saved, and checked again when the review is finished
         assert bad == [] and checked(wo, adds) == []
         entry, = wo.get(M.KEY) or [None]
         assert (entry and [n['page'] for n in entry['numbers']]) == numbers
         assert (entry and [n['page'] for n in entry.get('left', [])]) == left
+
+
+def test_hiding_none_of_the_numbers_shown_is_no_choice():
+    adds = shared()
+    wo, bad = added(adds, press(adds[M.KIND][0], seen=[0, 3], **{'except': [0, 3]}), wo=with_rules(SONGS))      # the page sends "leave" then
+    assert M.UNKNOWN in str(bad) and M.KEY not in wo
+
+
+@pytest.mark.parametrize('choice, off', [('hide', []), ('leave', []), ('hide', [0])])
+def test_a_choice_never_takes_in_a_number_that_was_not_shown(choice, off):
+    """Rules 1 and 2 hide PDF 13 and 20, rule 2 alone PDF 12 and 21. Rule 2 is rejected and the group is decided; then rule 1 is rejected too."""
+    adds = shared()
+    group, = adds[M.KIND]
+    wo, bad = added(adds, press(group, choice, seen=[0, 3], **{'except': off}), wo=with_rules(SONGS))
+    assert bad == [] and checked(wo, adds) == [] and M.KEY in wo
+    wo['artifacts']['text_rules'].clear()
+    assert checked(wo, adds) == [M.AGAIN] and M.KEY not in wo                         # asked again: nobody chose anything for 13 and 20
+
+
+def test_a_choice_for_every_number_is_asked_again_when_a_rule_takes_some_back():
+    adds = shared()
+    group, = adds[M.KIND]
+    wo, _ = added(adds, press(group, seen=[0, 1, 2, 3]), wo=with_rules())
+    assert checked(wo, adds) == [] and len(wo[M.KEY][0]['numbers']) == 4
+    wo['artifacts']['text_rules'].append(dict(SONGS))
+    assert checked(wo, adds) == [M.AGAIN] and M.KEY not in wo
+
+
+@pytest.mark.parametrize('seen', [None, [], [4], [-1], [True], ['0'], 'all', {'0': 1}])
+def test_a_choice_in_a_shared_group_says_which_numbers_were_shown(seen):
+    adds = shared()
+    more = {} if seen is None else {'seen': seen}
+    wo, bad = added(adds, press(adds[M.KIND][0], **more), wo=with_rules())
+    assert M.AGAIN in str(bad) and M.KEY not in wo
 
 
 def test_a_choice_from_an_edited_pdf_loses_the_numbers_another_rule_hides_too():

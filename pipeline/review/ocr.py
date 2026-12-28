@@ -26,6 +26,7 @@ page is open or an apply runs); a flock on _intake/.verdict.lock in every mode (
 interleave); and for a finished run the record lock (lib/runlock.py), from the read of record.json to the last write.
 """
 import os, re, sys, json, fcntl, datetime, contextlib, secrets, threading, collections
+from typing import Any
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
 from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, prepinput
@@ -769,7 +770,14 @@ def check_no_text(fields, intake, flags, date=None):
         raise refusal(f'PDF {p}: {prepinput.LONG_HEADING}', f'The text on PDF {p} is too long for a heading: a heading holds at most {prepinput.PLAIN_WORDS} words. Choose paragraphs.')
     return {p: {**base, 'picture': fields['picture'], 'heading': h}}, pages
 
-def record_no_text(R, fields, via, held=False, session=None, date=None, say=print, wait=None):
+def _same_choice(new: dict[str, Any] | None, had: dict[str, Any] | None) -> bool:
+    """Whether a page has this very choice already, by the same person and for the same reasons shown. The day it was made stays then."""
+    if not new or not had:
+        return False
+    return all(had.get(key) == value for key, value in new.items() if key != 'date')
+
+
+def record_no_text(R, fields,via, held=False, session=None, date=None, say=print, wait=None):
     """Record one decision for each page in fields['pages'], or take theirs back (fields['remove']). fields['marks'] {page: no_text()'s mark}: refused when a page's
     decision is another one by now. The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
     R = os.path.abspath(R)
@@ -786,6 +794,9 @@ def record_no_text(R, fields, via, held=False, session=None, date=None, say=prin
         if late: raise refusal(f'the decision about PDF {OP.span(late)} changed since it was shown', f'The decision about PDF {OP.span(late)} changed since this page was loaded. Nothing was recorded. Reload the page to see it.')
         fixed = [c['page'] for c in corrections(intake) if c['page'] in new and (had.get(c['page']) or {}).get('choice') == TEXT_HERE and (new[c['page']] or {}).get('choice') != TEXT_HERE]
         if fixed: raise refusal(f'PDF {OP.span(fixed)} has a correction', f'PDF {OP.span(fixed)} has a correction of this text. Select Remove correction first.')
+        new = {p: d for p, d in new.items() if not _same_choice(d, had.get(p))}
+        if not new:                                              # sent again after an answer that was lost: the record has it
+            return {p: had.get(p) for p in ps}, rec
         ocrcover.recover(R, rv); store = rv.setdefault(OP.DECISIONS, {}); changed = []
         for p, d in new.items():
             old = store.pop(str(p), None)

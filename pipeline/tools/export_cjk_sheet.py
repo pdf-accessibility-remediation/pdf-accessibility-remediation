@@ -1,7 +1,7 @@
 """export_cjk_sheet.py: sheets for a reader of Chinese, Japanese or Korean, made from finished runs. Free, sends nothing.
 
     python3 tools/export_cjk_sheet.py --out DIR --runs RUNS [--runs OLDER_RUNS ...] --originals DIR
-        [--book NAME ...] [--sample-rest 100] [--seed 42] [--places 3] [--jobs 5]
+        [--book NAME ...] [--sample-rest 100] [--seed 42] [--places N] [--jobs 5]
         [--check-counts COUNTS.json] [--check-forms FORMS.csv]
 
 The forms are words in Chinese characters only that the AI named with high confidence and that a group approval could take
@@ -10,8 +10,10 @@ The forms are words in Chinese characters only that the AI named with high confi
 - cjk_reader_sheet: every such form whose AI explanation names no printed reading.
 - cjk_rest_sample: a random sample of the others, by book. The same seed gives the same sample.
 
-Each sheet is an HTML page that works offline and a CSV. cjk_reader_manifest.json holds the hashes, the ids and, under a key of
-their own, the AI's answers. The page shows an AI answer only after the reader has chosen, and the CSV never holds one.
+Each sheet is an HTML page that works offline (its script: cjk_sheet_page.js) and a CSV. The reader answers for every place of a word. Neither
+file holds an AI answer. cjk_reader_manifest.json holds the hashes, the ids and, under a key of their own, the AI's answers. The reader gets it
+after the answers are given: the page opens an AI answer only from that file, and only when every place of the word has a complete answer.
+All places are shown. With --places N the others are listed as not shown, and their words stay unresolved.
 
 The output holds text of the books: it stays on this computer. A folder that git would track is refused.
 --runs: folders of finished runs, one folder per book. The first one that has a book is used.
@@ -35,26 +37,26 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import langcands, langreq, plpages  # noqa: E402  (plpages loads plumb_fix before pdfplumber)
 from review import core, sessions  # noqa: E402
 
-SCHEMA = 'cjk_reader_sheet/1'
-VERDICTS_SCHEMA = 'cjk_reader_verdicts/1'
+SCHEMA = 'cjk_reader_sheet/2'
+VERDICTS_SCHEMA = 'cjk_reader_verdicts/2'
 MANIFEST = 'cjk_reader_manifest.json'
 SHEETS = {'cohort': 'cjk_reader_sheet', 'rest': 'cjk_rest_sample'}
 # An AI explanation with one of these words says that a reading is printed beside the form.
 READING_WORDS = ('pinyin', 'hepburn', 'reading', 'beside', 'kana', 'romaji', 'jyutping', 'wade')
 CONTEXT = {'mode': 'sentence', 'cap': 30}  # the sentence, one before and one after, at most 30 words on each side
 LONG_RUN = 40  # characters kept of a run of Chinese characters without a space
-MOST_PAGES = 30  # other pages named under a form
+MOST_PAGES = 30  # pages that are not shown, named under a form
+# Asked at each place. An answer in DETAIL_CHOICES is complete only with the languages written beside it.
 CHOICES = [
     ('zh', 'Chinese (zh)'),
     ('ja', 'Japanese (ja)'),
     ('ko', 'Korean (ko)'),
-    ('varies', 'Both / varies by place'),
+    ('both', 'More than one'),
     ('other', 'Other'),
     ('untagged', 'Leave untagged'),
     ('unsure', 'Unsure'),
 ]
-# The same for one place, asked when the answer varies and more than one place is shown.
-PLACE_CHOICES = [('both', 'More than one of these') if value == 'varies' else (value, label) for value, label in CHOICES]
+DETAIL_CHOICES = ('both', 'other')
 LANGUAGE_NAMES = {'zh': 'Chinese', 'ja': 'Japanese', 'ko': 'Korean'}
 
 
@@ -253,7 +255,9 @@ def spread(count: int, wanted: int) -> list[int]:
 
 
 def choose_places(occurrences: list[dict[str, Any]], wanted: int) -> list[dict[str, Any]]:
-    """Up to `wanted` places: on different pages where there are enough, from the first page to the last."""
+    """Up to `wanted` places (0: all): on different pages where there are enough, from the first page to the last."""
+    if not wanted:
+        return list(occurrences)
     first_on_page = {}
     for place in occurrences:
         first_on_page.setdefault(place['page'], place)
@@ -357,10 +361,15 @@ def read_sentences(job: tuple[dict[str, Any], list[dict[str, Any]], str | None])
 
 # ---------------------------------------------------------------- the output
 
+def not_shown(form: dict[str, Any]) -> list[dict[str, Any]]:
+    """The places of the form that are not on the sheet."""
+    shown = {place['id'] for place in form['shown']}
+    return [place for place in form['occurrences'] if place['id'] not in shown]
+
+
 def other_pages(form: dict[str, Any]) -> str:
-    """The pages that hold the form and are not shown."""
-    shown = {place['page'] for place in form['shown']}
-    rest = list(dict.fromkeys(place['cite'] for place in form['occurrences'] if place['page'] not in shown))
+    """The pages of the places that are not shown."""
+    rest = list(dict.fromkeys(place['cite'] for place in not_shown(form)))
     text = ', '.join(rest[:MOST_PAGES])
     if len(rest) > MOST_PAGES:
         text += f' and {len(rest) - MOST_PAGES} more pages'
@@ -373,23 +382,23 @@ def csv_cell(value: Any) -> str:
     return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
 
 
-def write_csv(path: str, forms: list[dict[str, Any]], wanted: int) -> None:
-    """The sheet as a spreadsheet, without the AI's answers: a spreadsheet can't hide them until the reader has chosen."""
-    head = ['No.', 'Form ID', 'Book', 'Word Form', 'Places in the Book']
-    for n in range(1, wanted + 1):
-        head += [f'Place {n}', f'Sentence {n} (word in ⟦ ⟧)']
-    head += ['Other Pages', 'Read by OCR', 'Reader: Language (zh, ja, ko, varies, other, untagged, unsure)',
-             'Reader: Language at Each Place, If It Varies', 'Reader: Comment']
+CSV_HEAD = ['No.', 'Form ID', 'Place ID', 'Book', 'Word Form', 'Place', 'Sentence (word in ⟦ ⟧)', 'Read by OCR',
+            f'Reader: Language at This Place ({", ".join(value for value, _ in CHOICES)})', 'Reader: Which Languages, for Both or Other', 'Reader: Comment']
+
+
+def write_csv(path: str, forms: list[dict[str, Any]]) -> None:
+    """The sheet as a spreadsheet, with one row for each place and without the AI's answers. A place that is not shown has a row that says so."""
     with open(path, 'w', newline='', encoding='utf-8-sig') as f:
         writer = csv.writer(f)
-        writer.writerow(head)
+        writer.writerow(CSV_HEAD)
         for number, form in enumerate(forms, 1):
-            row = [number, form['id'], form['book'], form['form'], len(form['occurrences'])]
-            for place in form['shown']:
-                row += [place['cite'], f'{place["before"]}⟦{place["target"]}⟧{place["after"]}']
-            row += [''] * (2 * (wanted - len(form['shown'])))
-            row += [other_pages(form), 'yes' if any(place['ocr'] for place in form['shown']) else 'no', '', '', '']
-            writer.writerow([csv_cell(value) for value in row])
+            shown = {place['id'] for place in form['shown']}
+            for place in form['occurrences']:
+                sentence = 'Not shown: this place stays unresolved'
+                if place['id'] in shown:
+                    sentence = f'{place["before"]}⟦{place["target"]}⟧{place["after"]}'
+                row = [number, form['id'], place['id'], form['book'], form['form'], place['cite'], sentence, 'yes' if place['ocr'] else 'no', '', '', '']
+                writer.writerow([csv_cell(value) for value in row])
 
 
 def in_script(value: Any) -> str:
@@ -400,30 +409,31 @@ def in_script(value: Any) -> str:
     return text
 
 
-def place_html(place: dict[str, Any]) -> str:
-    """One place: where it is, and its sentence with the word marked."""
+def place_html(place: dict[str, Any], key: str) -> str:
+    """One place of the form `key`: where it is, its sentence with the word marked, and the choices (none chosen)."""
     note = '<span class="ocr">Text read by OCR: characters may be wrong</span>' if place['ocr'] else ''
-    return (f'<li><span class="cite">{html.escape(place["cite"])}</span>{note}'
+    name = f'{key}-{place["id"]}'
+    radios = ''.join(
+        f'<label><input type="radio" name="{name}" value="{value}"> <kbd aria-hidden="true">{n}</kbd> {html.escape(label)}</label>'
+        for n, (value, label) in enumerate(CHOICES, 1))
+    return (f'<li class="place" data-place="{place["id"]}" tabindex="-1"><span class="cite">{html.escape(place["cite"])}</span>{note}'
             f'<p class="sentence">{html.escape(place["before"])}<mark lang="und">{html.escape(place["target"])}</mark>'
-            f'{html.escape(place["after"])}</p></li>')
+            f'{html.escape(place["after"])}</p>'
+            f'<fieldset><legend>Which language is the marked word in here?</legend>{radios}'
+            f'<label class="detail" hidden>Which language or languages? <input type="text" maxlength="80" data-detail></label></fieldset></li>')
 
 
 def card_html(number: int, form: dict[str, Any], kind: str) -> str:
-    """One form: the word, its places, the choices (none chosen), and the closed AI answer."""
+    """One form: the word, its places with their choices, and the closed AI answer, which is not in the page."""
     key = form['id']
     total = len(form['occurrences'])
     count = f'{total} {"place" if total == 1 else "places"} in the book'
-    if total > len(form['shown']):
+    left_out = len(not_shown(form))
+    rest = ''
+    if left_out:
         count += f', {len(form["shown"])} shown'
-    rest = other_pages(form)
-    radios = ''.join(
-        f'<label><input type="radio" name="{key}" value="{value}"> <kbd aria-hidden="true">{n}</kbd> {html.escape(label)}</label>'
-        for n, (value, label) in enumerate(CHOICES, 1))
-    options = '<option value="">Choose a language</option>' + ''.join(
-        f'<option value="{value}">{html.escape(label)}</option>' for value, label in PLACE_CHOICES)
-    by_place = ''.join(
-        f'<label>{html.escape(place["cite"])}{f" (place {n})" if len(form["shown"]) > 1 else ""} '
-        f'<select data-place="{place["id"]}">{options}</select></label>' for n, place in enumerate(form['shown'], 1))
+        rest = (f'<p class="more">{left_out} {"place is" if left_out == 1 else "places are"} not shown and stay{"s" if left_out == 1 else ""} unresolved: '
+                f'{html.escape(other_pages(form))}</p>')
     evidence = ''
     if kind == 'rest':
         evidence = ('<fieldset class="evidence"><legend>Does the text printed around the word support this explanation?</legend>'
@@ -432,15 +442,11 @@ def card_html(number: int, form: dict[str, Any], kind: str) -> str:
     return (
         f'<article class="card" id="{key}" tabindex="-1" aria-labelledby="{key}-name">'
         f'<h3 id="{key}-name"><span class="number">{number}.</span> <span class="form" lang="und">{html.escape(form["form"])}</span></h3>'
-        f'<p class="count">{count}</p><ol class="places">{"".join(place_html(place) for place in form["shown"])}</ol>'
-        + (f'<p class="more">Also on {html.escape(rest)}</p>' if rest else '')
-        + f'<fieldset class="choices"><legend>Which language is this word in?</legend>{radios}</fieldset>'
-        f'<div class="by-place" hidden><p>Choose the language at each place shown.</p>{by_place}</div>'
-        f'<label class="other" hidden>Which language? <input type="text" maxlength="80" data-field="other"></label>'
-        f'<label class="comment">Comment (optional) <input type="text" maxlength="500" data-field="comment"></label>'
+        f'<p class="count">{count}</p><ol class="places">{"".join(place_html(place, key) for place in form["shown"])}</ol>{rest}'
+        f'<label class="comment">Comment (optional) <input type="text" maxlength="500" data-comment></label>'
         f'<p class="needs" hidden></p>'
         f'<div class="ai"><button type="button" class="reveal" disabled aria-expanded="false" aria-controls="{key}-ai">'
-        f'Show the AI answer</button> <span class="locked">Available after you choose</span>'
+        f'Submit and show the AI answer</button> <span class="locked">Available after you answer for every place</span>'
         f'<div id="{key}-ai" class="answer" tabindex="-1" hidden><p class="said"></p>{evidence}</div></div></article>')
 
 
@@ -470,7 +476,7 @@ mark { display: inline-block; max-width: 100%; line-height: 1.4; background: #ff
 fieldset { border: 1px solid #a0a0a0; border-radius: .3rem; margin: .75rem 0; padding: .25rem .75rem .75rem; }
 legend { font-weight: 600; padding: 0 .35rem; }
 fieldset label { display: inline-block; margin: .35rem 1.25rem 0 0; } kbd { font: inherit; color: #595959; }
-.by-place label, .comment, .other { display: block; margin: .5rem 0; } .comment input, .other input { width: min(30rem, 100%); }
+fieldset label.detail { display: block; } .comment { display: block; margin: .5rem 0; } .comment input, .detail input { width: min(30rem, 100%); }
 [hidden] { display: none !important; }
 .needs { color: #a01818; font-weight: 600; margin: .5rem 0; } .locked { color: #595959; }
 .answer { border-left: 4px solid #767676; padding-left: .75rem; margin-top: .75rem; }
@@ -480,192 +486,12 @@ fieldset label { display: inline-block; margin: .35rem 1.25rem 0 0; } kbd { font
 @media print { header, .ai, .comment, .skip { display: none; } .card { break-inside: avoid; } }
 """
 
-SCRIPT = r"""
-'use strict';
-const read = id => JSON.parse(document.getElementById(id).textContent);
-const sheet = read('sheet-data'), suggestions = read('ai-answers');
-const forms = sheet.forms, byId = new Map(forms.map(f => [f.id, f]));
-const cards = [...document.querySelectorAll('.card')];
-const storeKey = 'cjk-reader:' + sheet.sheet_id;
-const byName = id => document.getElementById(id);
-let state = {reader: {name: '', languages: ''}, answers: {}};
-let current = 0;
-
-const now = () => new Date().toISOString();
-const say = text => { byName('message').textContent = text; };
-const answerOf = id => state.answers[id] || (state.answers[id] = {
-  choice: null, other: '', places: {}, comment: '', first: null, revealed_at: null, evidence: null, history: []});
-
-const byPlace = (form, answer) => !!answer && answer.choice === 'varies' && form.places.length > 1;
-function missing(form, answer) {
-  if (!answer || !answer.choice) return 'choice';
-  if (answer.choice === 'other' && !answer.other.trim()) return 'Name the language.';
-  if (byPlace(form, answer) && form.places.some(p => !answer.places[p.id])) return 'Choose a language for each place shown.';
-  return '';
-}
-function seenInBook(book) {
-  return forms.some(f => f.book === book && state.answers[f.id] && state.answers[f.id].revealed_at);
-}
-function save() {
-  try { localStorage.setItem(storeKey, JSON.stringify(state)); }
-  catch (e) { say('This browser can\u2019t keep your answers. Save them to a file before you close the page.'); }
-}
-function draw(card) {
-  const id = card.id, answer = state.answers[id], choice = answer ? answer.choice : null;
-  for (const r of card.querySelectorAll('.choices input')) r.checked = r.value === choice;
-  for (const r of card.querySelectorAll('.evidence input')) r.checked = !!answer && r.value === answer.evidence;
-  for (const s of card.querySelectorAll('select')) s.value = (answer && answer.places[s.dataset.place]) || '';
-  for (const t of card.querySelectorAll('[data-field]')) {
-    const text = (answer && answer[t.dataset.field]) || '';
-    if (t.value !== text) t.value = text;
-  }
-  card.querySelector('.by-place').hidden = !byPlace(byId.get(id), answer);
-  card.querySelector('.other').hidden = choice !== 'other';
-  const lack = missing(byId.get(id), answer), needs = card.querySelector('.needs');
-  needs.hidden = !lack || lack === 'choice';
-  needs.textContent = needs.hidden ? '' : lack;
-  card.classList.toggle('done', !lack);
-  const button = card.querySelector('.reveal'), open = !!(answer && answer.revealed_at);
-  button.disabled = !choice || open;
-  button.setAttribute('aria-expanded', String(open));
-  card.querySelector('.locked').hidden = !!choice;
-  card.querySelector('.answer').hidden = !open;
-  card.querySelector('.said').textContent = open ? suggestions[id].name + '. ' + suggestions[id].explanation : '';
-}
-function progress() {
-  const done = forms.filter(f => !missing(f, state.answers[f.id])).length;
-  byName('bar').value = done;
-  const judged = forms.filter(f => state.answers[f.id] && state.answers[f.id].evidence).length;
-  byName('done').textContent = done + ' of ' + forms.length + ' answered' +
-    (sheet.kind === 'rest' ? ', ' + judged + (judged === 1 ? ' explanation' : ' explanations') + ' checked' : '');
-}
-function changed(card) { draw(card); progress(); save(); }
-function drawAll() {
-  byName('reader-name').value = state.reader.name;
-  byName('reader-languages').value = state.reader.languages;
-  cards.forEach(draw); progress();
-}
-function choose(card, value) {
-  const answer = answerOf(card.id);
-  if (answer.choice === value) return;
-  if (!answer.first) answer.first = {choice: value, at: now(), blind: !seenInBook(byId.get(card.id).book)};
-  answer.choice = value;
-  answer.history.push({choice: value, at: now()});
-  changed(card);
-}
-function mark(index) {
-  cards[current].classList.remove('current');
-  current = Math.max(0, Math.min(cards.length - 1, index));
-  cards[current].classList.add('current');
-}
-function go(index) {
-  if (index < 0 || index >= cards.length) { say(index < 0 ? 'This is the first word.' : 'This is the last word.'); return; }
-  mark(index); say(''); cards[current].focus(); cards[current].scrollIntoView({block: 'start'});
-}
-function nextOpen() {
-  for (let step = 1; step <= cards.length; step++) {
-    const index = (current + step) % cards.length;
-    if (missing(forms[index], state.answers[forms[index].id])) { go(index); return; }
-  }
-  say('Every word is answered.');
-}
-function result() {
-  const verdicts = forms.filter(f => state.answers[f.id] && (state.answers[f.id].choice || state.answers[f.id].comment)).map(f => {
-    const a = state.answers[f.id];
-    return {form_id: f.id, final_choice: a.choice, other_language: a.choice === 'other' ? a.other : '',
-      places: f.places.map(p => ({occurrence_id: p.id, context_sha256: p.context_sha256,
-        choice: byPlace(f, a) ? a.places[p.id] || null : null})),
-      complete: !missing(f, a), comment: a.comment, first_choice: a.first, revealed_at: a.revealed_at,
-      evidence_supported: a.evidence, history: a.history};
-  });
-  return {schema: sheet.verdicts_schema, sheet_id: sheet.sheet_id, sheet: sheet.kind, reader: state.reader, saved_at: now(),
-    forms: forms.length, answered: verdicts.filter(v => v.complete).length, verdicts};
-}
-function saveFile() {
-  if (!state.reader.name.trim()) { say('Enter your name first.'); byName('reader-name').focus(); return; }
-  const data = result(), link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type: 'application/json'}));
-  link.download = sheet.file + '_answers_' + new Date().toLocaleDateString('en-CA') + '.json';
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-  say('Saved ' + data.answered + ' of ' + data.forms + ' answers to a file.');
-}
-const text = value => typeof value === 'string' ? value : '';
-function loaded(data) {
-  if (!data || data.schema !== sheet.verdicts_schema || !Array.isArray(data.verdicts)) throw new Error('This file does not hold saved answers.');
-  if (data.sheet_id !== sheet.sheet_id) throw new Error('These answers belong to another sheet.');
-  const answers = {}, choices = new Set(sheet.choices), placeChoices = new Set(sheet.place_choices);
-  for (const v of data.verdicts) {
-    const form = byId.get(v.form_id), places = {};
-    const same = form && Array.isArray(v.places) && v.places.length === form.places.length &&
-      form.places.every((p, i) => v.places[i].occurrence_id === p.id && v.places[i].context_sha256 === p.context_sha256);
-    if (!same || answers[v.form_id] || (v.final_choice !== null && !choices.has(v.final_choice))) throw new Error('This file has been changed or is damaged.');
-    for (const p of v.places) if (placeChoices.has(p.choice)) places[p.occurrence_id] = p.choice;
-    answers[v.form_id] = {choice: v.final_choice, other: text(v.other_language), places, comment: text(v.comment), first: v.first_choice || null,
-      revealed_at: v.revealed_at || null, evidence: ['yes', 'no', 'unsure'].includes(v.evidence_supported) ? v.evidence_supported : null,
-      history: Array.isArray(v.history) ? v.history : []};
-  }
-  const reader = data.reader || {};
-  return {reader: {name: text(reader.name), languages: text(reader.languages)}, answers};
-}
-async function loadFile(input) {
-  const file = input.files[0];
-  input.value = '';
-  if (!file) return;
-  let next;
-  try { next = loaded(JSON.parse(await file.text())); }
-  catch (e) { say(e instanceof SyntaxError ? 'This file does not hold saved answers.' : e.message); return; }
-  const have = forms.filter(f => state.answers[f.id] && state.answers[f.id].choice).length;
-  if (have && !confirm('Replace the ' + have + ' answers on this page with the ones in the file?')) return;
-  state = next; drawAll(); save();
-  say('Loaded ' + forms.filter(f => state.answers[f.id] && state.answers[f.id].choice).length + ' answers.');
-}
-
-cards.forEach((card, index) => {
-  card.addEventListener('focusin', () => mark(index));
-  card.addEventListener('change', event => {
-    const el = event.target;
-    if (el.closest('.choices')) choose(card, el.value);
-    else if (el.closest('.evidence')) { answerOf(card.id).evidence = el.value; changed(card); }
-    else if (el.dataset.place) { answerOf(card.id).places[el.dataset.place] = el.value; changed(card); }
-  });
-  card.addEventListener('input', event => {
-    const field = event.target.dataset.field;
-    if (field) { answerOf(card.id)[field] = event.target.value; changed(card); }
-  });
-  card.querySelector('.reveal').addEventListener('click', () => {
-    answerOf(card.id).revealed_at = now(); changed(card); card.querySelector('.answer').focus({preventScroll: true});
-  });
-});
-byName('reader-name').addEventListener('input', e => { state.reader.name = e.target.value; save(); });
-byName('reader-languages').addEventListener('input', e => { state.reader.languages = e.target.value; save(); });
-byName('previous').addEventListener('click', () => go(current - 1));
-byName('next').addEventListener('click', () => go(current + 1));
-byName('open').addEventListener('click', nextOpen);
-byName('save').addEventListener('click', saveFile);
-byName('load').addEventListener('change', e => loadFile(e.target));
-document.addEventListener('keydown', event => {
-  const el = event.target;
-  if (!byName('keys').checked || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (el.matches('select, textarea, input[type=text]')) return;
-  const key = event.key.toLowerCase(), n = Number(key);
-  if (n >= 1 && n <= sheet.choices.length) choose(cards[current], sheet.choices[n - 1]);
-  else if (key === 'n') go(current + 1);
-  else if (key === 'p') go(current - 1);
-  else if (key === 'u') nextOpen();
-  else return;
-  event.preventDefault();
-});
-try {
-  const kept = JSON.parse(localStorage.getItem(storeKey) || 'null');
-  if (kept && kept.answers && kept.reader) state = kept;
-} catch (e) { say('This browser can\u2019t keep your answers. Save them to a file before you close the page.'); }
-mark(0); drawAll();
-"""
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cjk_sheet_page.js'), encoding='utf-8') as script_file:
+    SCRIPT = script_file.read()
 
 INTRO = {
-    'cohort': '<p>For each word, read the sentences and choose the language it is in at that place in the book.</p>',
-    'rest': ('<p>For each word, read the sentences and choose the language it is in at that place in the book. When every word has a choice, '
+    'cohort': '<p>For each word, read the sentences and choose its language at every place.</p>',
+    'rest': ('<p>For each word, read the sentences and choose its language at every place. When every word is answered, '
              'open the AI answers and say whether the text printed around each word supports the explanation.</p>'),
 }
 TITLES = {'cohort': 'Words in Chinese Characters: Reader’s Sheet', 'rest': 'Words in Chinese Characters: Second Sample'}
@@ -676,18 +502,20 @@ def sheet_id(kind: str, forms: list[dict[str, Any]]) -> str:
     return digest_of(SCHEMA, kind, [[form['id'], [[p['id'], p['context_sha256']] for p in form['shown']]] for form in forms])[:24]
 
 
-def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str]) -> str:
-    """The whole page: no file beside it, and no request to anywhere."""
+def export_id(sheets: dict[str, list[dict[str, Any]]]) -> str:
+    """One id for the sheets made together: an AI answer opened on one counts for the other."""
+    return digest_of(SCHEMA, [sheet_id(kind, forms) for kind, forms in sheets.items()])[:24]
+
+
+def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str], together: str) -> str:
+    """The whole page: no AI answer, no file beside it, and no request to anywhere. together: the id of the export."""
     data = {
-        'sheet_id': sheet_id(kind, forms), 'kind': kind, 'file': SHEETS[kind], 'verdicts_schema': VERDICTS_SCHEMA,
-        'choices': [value for value, _ in CHOICES], 'place_choices': [value for value, _ in PLACE_CHOICES],
+        'schema': SCHEMA, 'sheet_id': sheet_id(kind, forms), 'export_id': together, 'kind': kind, 'file': SHEETS[kind], 'verdicts_schema': VERDICTS_SCHEMA,
+        'choices': [value for value, _ in CHOICES], 'detail_choices': list(DETAIL_CHOICES), 'language_names': LANGUAGE_NAMES,
         'forms': [{'id': form['id'], 'book': form['book'],
-                   'places': [{'id': p['id'], 'context_sha256': p['context_sha256']} for p in form['shown']]} for form in forms],
+                   'places': [{'id': p['id'], 'context_sha256': p['context_sha256']} for p in form['shown']],
+                   'not_shown': [p['id'] for p in not_shown(form)]} for form in forms],
     }
-    answers = {}
-    for form in forms:
-        code = form['ai']['language']
-        answers[form['id']] = {'name': f'{LANGUAGE_NAMES.get(code.split("-")[0], code)} ({code})', 'explanation': form['ai']['explanation']}
     ocr_hint = ''
     if any(place['ocr'] for form in forms for place in form['shown']):
         ocr_hint = '<li>Some pages were read by OCR. Where the characters make no sense, choose “Unsure” and say so in the comment.</li>'
@@ -709,20 +537,20 @@ def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str]) -
 <button type="button" id="open">Next unanswered</button><button type="button" id="save">Save answers to a file</button></div>
 <p id="message" role="status"></p></div></header>
 <main><h1>{html.escape(TITLES[kind])}</h1>{INTRO[kind]}
-<ul><li>The AI answer to a word opens only after you choose. For an independent check,
- finish every word, on both sheets if you have two, before you open any of them.</li>
+<ul><li>The AI answers are not in this page. They come in a file of their own, {MANIFEST}. For an independent check,
+ finish every word, on both sheets if you have two, before you ask for that file.</li>
 <li>The shapes of the characters come from the fonts on your computer, not from the book, so they don’t show the language.</li>
 <li>Choose “Leave untagged” when the word needs no language of its own, and “Unsure” when the sentences are not enough to tell.</li>
 {ocr_hint}<li>Your answers stay in this browser. Save them to a file to send them, or to go on later on another computer.</li></ul>
 <p><label>Your name <input type="text" id="reader-name" maxlength="80" autocomplete="name"></label>
 <label>Languages you read <input type="text" id="reader-languages" maxlength="120"></label></p>
 <p><label>Load answers from a file <input type="file" class="file" id="load" accept=".json,application/json"></label></p>
-<p><label><input type="checkbox" id="keys" checked> Use the keyboard shortcuts:</label> 1 to {len(CHOICES)} choose, N next, P previous, U next unanswered</p>
+<p><label>Load the AI answers, after your own <input type="file" class="file" id="load-ai" accept=".json,application/json"></label></p>
+<p><label><input type="checkbox" id="keys" checked> Use the keyboard shortcuts:</label> 1 to {len(CHOICES)} choose for one place and go to the next,
+ N next word, P previous word, U next unanswered</p>
 <noscript><p>This page needs JavaScript to keep your answers. Without it, use the spreadsheet that came with it.</p></noscript>
 <div id="words" tabindex="-1">{"".join(body)}</div></main>
-<script type="application/json" id="sheet-data">{in_script(data)}</script>
-<script type="application/json" id="ai-answers">{in_script(answers)}</script>
-<script>{SCRIPT}</script></body></html>
+<script type="application/json" id="sheet-data">{in_script(data)}</script><script>{SCRIPT}</script></body></html>
 """
 
 
@@ -737,12 +565,12 @@ def manifest_of(books: list[dict[str, Any]], sheets: dict[str, list[dict[str, An
                 'id': form['id'], 'book': form['book'], 'form': form['form'], 'form_key': form['form_key'],
                 'occurrences': [{
                     'id': place['id'], 'page': place['page'], 'cite': place['cite'], 'segments': place['segments'], 'ocr': place['ocr'],
-                    'context_sha256': place.get('context_sha256'),
+                    'shown': 'context_sha256' in place, 'context_sha256': place.get('context_sha256'),
                 } for place in form['occurrences']],
             } for form in forms],
         }
     return {
-        'schema': SCHEMA, 'verdicts_schema': VERDICTS_SCHEMA, 'created': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+        'schema': SCHEMA, 'verdicts_schema': VERDICTS_SCHEMA, 'export_id': export_id(sheets), 'created': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
         'options': options, 'choices': [value for value, _ in CHOICES], 'reading_words': list(READING_WORDS),
         'books': [{'book': book['book'], 'title': book['title'], 'run': book['run'], **book['hashes'], **totals(book)} for book in books],
         'sheets': described,
@@ -814,7 +642,7 @@ def each(jobs: int, work: Any, tasks: list[Any]) -> list[Any]:
         return list(pool.map(work, tasks))
 
 
-def export(out: str, runs: dict[str, str], originals: str | None = None, rest: int = 100, seed: int = 42, places: int = 3,
+def export(out: str, runs: dict[str, str], originals: str | None = None, rest: int = 100, seed: int = 42, places: int = 0,
            jobs: int = 1, counts: str | None = None, forms_csv: str | None = None) -> dict[str, Any]:
     """Writes the sheets and the manifest into `out`, and returns the counts."""
     refuse_tracked(out)
@@ -847,15 +675,16 @@ def export(out: str, runs: dict[str, str], originals: str | None = None, rest: i
     titles = {book['book']: book['title'] for book in books}
     for kind, forms in sheets.items():
         with open(os.path.join(out, SHEETS[kind] + '.html'), 'w', encoding='utf-8') as f:
-            f.write(sheet_html(kind, forms, titles))
-        write_csv(os.path.join(out, SHEETS[kind] + '.csv'), forms, places)
-    manifest = manifest_of(books, sheets, {'sample_rest': rest, 'seed': seed, 'places': places})
+            f.write(sheet_html(kind, forms, titles, export_id(sheets)))
+        write_csv(os.path.join(out, SHEETS[kind] + '.csv'), forms)
+    manifest = manifest_of(books, sheets, {'sample_rest': rest, 'seed': seed, 'places': places or 'all'})
     with open(os.path.join(out, MANIFEST), 'w', encoding='utf-8') as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     return {
         'could_group': sum(len(book['forms']) for book in books),
         **{kind: {'forms': len(forms), 'by_book': manifest['sheets'][kind]['by_book'],
-                  'places_shown': sum(len(form['shown']) for form in forms)} for kind, forms in sheets.items()},
+                  'places_shown': sum(len(form['shown']) for form in forms),
+                  'places_not_shown': sum(len(not_shown(form)) for form in forms)} for kind, forms in sheets.items()},
     }
 
 
@@ -868,13 +697,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--book', action='append', help='only this book (may be repeated)')
     parser.add_argument('--sample-rest', type=int, default=100, help='forms in the second sheet (0: no second sheet)')
     parser.add_argument('--seed', type=int, default=42, help='the seed of the second sheet')
-    parser.add_argument('--places', type=int, default=3, help='places shown for each form, at most')
+    parser.add_argument('--places', type=int, default=0, help='places shown for each form, at most (0: all); the others stay unresolved')
     parser.add_argument('--jobs', type=int, default=5, help='books read at a time')
     parser.add_argument('--check-counts', help='stop unless the counts are the ones in this JSON file')
     parser.add_argument('--check-forms', help='stop unless the forms are the ones in this CSV file')
     args = parser.parse_args(argv)
-    if args.places < 1 or args.sample_rest < 0:
-        parser.error('--places must be 1 or more, and --sample-rest 0 or more')
+    if args.places < 0 or args.sample_rest < 0:
+        parser.error('--places and --sample-rest must be 0 or more')
     try:
         done = export(args.out, find_runs(args.runs, args.book), args.originals, args.sample_rest, args.seed, args.places,
                       args.jobs, args.check_counts, args.check_forms)

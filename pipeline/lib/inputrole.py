@@ -44,6 +44,10 @@ def edited_original(pdf):
     """#227: is pdf the run's _handedit/input.pdf, made from the book's own PDF and not from a remediated result (hand_edit.json beside it)?"""
     return os.path.basename(pdf) == 'input.pdf' and (_load(os.path.join(os.path.dirname(pdf), 'hand_edit.json')) or {}).get('base') == 'original'
 
+def edited_result(pdf: str) -> bool:
+    """#227: is pdf, the input of a run with the role 'handedit', made from a remediated result and not from the book's own PDF (hand_edit.json beside it)?"""
+    return (_load(os.path.join(os.path.dirname(pdf), 'hand_edit.json')) or {}).get('base') != 'original'
+
 def original_shas(R):
     """The sha256 of the run's original PDF, from every place the run records it (the record, intake's record, the file
     the review stop names). Several when the run was made again from the same original: they are the same value."""

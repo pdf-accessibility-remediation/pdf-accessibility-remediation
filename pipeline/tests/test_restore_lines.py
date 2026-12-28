@@ -1,5 +1,6 @@
 """The lines that intake left hidden and a person may restore (review/restorelines.py): which are offered, what the server saves, and that a choice
 goes on into the record and the next session. And the rule for a review of the alt texts only (core.alt_only)."""
+import datetime
 import json
 import os
 import re
@@ -62,6 +63,29 @@ def test_a_choice_is_checked_against_the_runs_own_record():
     assert RL.draft([good], [], [good]) == [good]      # chosen before: it stays when the record no longer lists the line
 
 
+def test_a_choice_keeps_who_made_it_until_it_is_another_choice():
+    offered = RL.offers(intake(EDGE, WORDS))
+    lee = {**choice(EDGE), 'by': 'Lee', 'on': '2026-12-20'}
+
+    def after(row, saved=(lee,), who='Kim'):
+        return RL.draft([row], offered, saved, who, '2026-12-27')[0]
+    kim = {'by': 'Kim', 'on': '2026-12-27'}
+    assert after(choice(EDGE)) == lee and after({**choice(EDGE), **kim}) == lee      # the page's own word for the name is not taken
+    assert after(choice(EDGE, role='H3')) == {**choice(EDGE, role='H3'), **kim}
+    assert after(choice(EDGE, 'keep_hidden', 'P')) == {**choice(EDGE, 'keep_hidden', 'P'), **kim}
+    assert after(choice(EDGE), saved=[choice(EDGE)]) == {**choice(EDGE), **kim}      # saved before a name was typed
+    assert after(choice(EDGE), saved=()) == {**choice(EDGE), **kim} and after(choice(EDGE), (), '') == choice(EDGE)
+
+
+def test_an_earlier_sessions_choices_keep_or_get_their_name():
+    lee = {**choice(EDGE), 'by': 'Lee', 'on': '2026-12-20'}
+    rows = RL.signed([lee, choice(WORDS)], 'Kim', '2026-12-27')
+    assert rows == [lee, {**choice(WORDS), 'by': 'Kim', 'on': '2026-12-27'}]
+    assert RL.signed(None, 'Kim', None) == [] and RL.signed([choice(EDGE)], None, None) == [choice(EDGE)]
+    assert RL.ordered([lee, choice(WORDS)], 'Ann', '2026-12-28') == [{**choice(EDGE), 'reviewer': 'Lee', 'on': '2026-12-20'},
+                                                                     {**choice(WORDS), 'reviewer': 'Ann', 'on': '2026-12-28'}]
+
+
 @pytest.fixture
 def served(tmp_path):
     R_, rec, ai, dg = run_folder(tmp_path)
@@ -97,18 +121,23 @@ def test_the_server_keeps_the_choices_through_finish(served):
     assert '"hidden_offers": [{"id": "hl:3:' in page and page.count('"why": "edge"') == 1 and '"why": "reused"' not in page.split('"hidden_offers"')[1][:600]
     base = re.search(r'"base": "([0-9a-f.]+)"', page).group(1)
     one = call('/keep', body(1, base, restore_hidden_lines=[choice(EDGE), choice({'page': 6, 'text': 'x'})]))
-    assert one['kept'] and S.load(p['draft'])[RL.KEY] == [choice(EDGE)]
+    today = datetime.date.today().isoformat()
+    kim, lee = {'by': 'Kim', 'on': today}, {'by': 'Lee', 'on': today}
+    first = {**choice(EDGE), **kim}
+    assert one['kept'] and S.load(p['draft'])[RL.KEY] == [first]
     call('/keep', body(2, one['base']))                          # a page from before this choice existed doesn't send it: it stays
-    assert S.load(p['draft'])[RL.KEY] == [choice(EDGE)]
+    assert S.load(p['draft'])[RL.KEY] == [first]
     other = call('/keep', body(3, base, 'B', restore_hidden_lines=[choice(WORDS)]))      # another window, from an older version: joined, nothing written
-    assert other['moved'] and other['saved'][RL.KEY] == [choice(EDGE)]
-    call('/keep', body(4, other['base'], 'B', restore_hidden_lines=[choice(EDGE), choice(WORDS)]))      # the joined choices come back from that window
-    assert S.load(p['draft'])[RL.KEY] == [choice(EDGE), choice(WORDS)]
-    rows = [choice(EDGE), choice(WORDS, 'keep_hidden', 'P')]
-    assert call('/finish', body(9, restore_hidden_lines=rows, accept_unreviewed=True))['finished']
+    assert other['moved'] and other['saved'][RL.KEY] == [first]
+    call('/keep', body(4, other['base'], 'B', reviewer='Lee', restore_hidden_lines=[choice(EDGE), choice(WORDS)]))      # the joined choices come back from that window
+    assert S.load(p['draft'])[RL.KEY] == [first, {**choice(WORDS), **lee}]                                                    # each with the name of who chose it
+    rows = [choice(EDGE), {**choice(WORDS, 'keep_hidden', 'P'), 'by': 'Somebody'}]                                             # changed by Lee, who finishes
+    assert call('/finish', body(9, reviewer='Lee', restore_hidden_lines=rows, accept_unreviewed=True))['finished']
     t.join(5)
-    assert S.load(os.path.join(p['dir'], 'review.json'))[RL.KEY] == rows
-    assert S.load(os.path.join(p['dir'], 'workorder.json'))[RL.KEY] == [{**r, 'reviewer': 'Kim'} for r in rows]      # for apply.py
+    kept = [first, {**choice(WORDS, 'keep_hidden', 'P'), **lee}]
+    assert S.load(os.path.join(p['dir'], 'review.json'))[RL.KEY] == kept
+    ordered = [{**choice(EDGE), 'reviewer': 'Kim', 'on': today}, {**choice(WORDS, 'keep_hidden', 'P'), 'reviewer': 'Lee', 'on': today}]
+    assert S.load(os.path.join(p['dir'], 'workorder.json'))[RL.KEY] == ordered      # for apply.py
 
 
 def test_clearing_a_choice_takes_it_out(served):
@@ -135,7 +164,11 @@ def test_the_draft_pdf_gets_the_choices_and_the_ai_order_never_does(tmp_path, mo
     assert core.diff({}, {RL.KEY: [choice(EDGE)]}) == []
 
 
-def test_the_session_and_the_next_one_keep_them(tmp_path):
+class DraftIsWritten(Exception):
+    """Ends open_session() once the next session and its draft are saved: the PDF of this run is a stand-in, so no picture can be made from it."""
+
+
+def test_the_session_and_the_next_one_keep_them(tmp_path, monkeypatch):
     R_, rec, ai, dg = run_folder(tmp_path)
     p = S.P(R_)
     s = {'id': '001', 'from': 'ai', 'status': 'open', 'started': 'x', 'start': {}}
@@ -148,11 +181,21 @@ def test_the_session_and_the_next_one_keep_them(tmp_path):
     done = S.finish_session(R_, s, rec)
     assert done[RL.KEY] == rows and {'id': RL.KEY, 'was': 0, 'now': 2} in done['since_start'] and S.session(R_, '001')[RL.KEY] == rows
 
+    def stop(*args) -> None:
+        raise DraftIsWritten
+
+    monkeypatch.setattr(core, 'prepare', lambda folder, pdf: {'items': core.build_items(ai, dg)})
+    monkeypatch.setattr(S, 'render_figures', stop)
+    with pytest.raises(DraftIsWritten):
+        S.open_session(R_, rec, '001', say=lambda *a: None)          # these were saved without a name: the next session has the reviewer's
+    assert S.load(p['draft'])[RL.KEY] == [{**row, 'by': 'Kim'} for row in rows]
+
 
 # ------------------------------------------------------------------ alt texts only
 def edit(**k):
     changed = [{'obj': '12 0', 'page': 4, 'before': 'A map', 'after': 'A map of Oʻahu', 'paired_by': 'image'}]
-    return {'alt_only_proof': {'same': True, 'reasons': [], 'checked': ['the pages', 'the tags']}, 'alt_changed': changed, 'alt_unpaired': [], **k}
+    return {'alt_only_proof': {'same': True, 'reasons': [], 'checked': ['the pages', 'the tags'], 'parent_sha256': 'a', 'edited_sha256': 'b'}, 'base_sha256': 'a',
+            'edited': {'sha256': 'b'}, core.ALT_APPLIED: {'same': True, 'input_sha256': 'b', 'parent_sha256': 'a'}, 'alt_changed': changed, 'alt_unpaired': [], **k}
 
 
 def test_only_a_proof_and_known_figures_open_the_short_review():
@@ -161,6 +204,6 @@ def test_only_a_proof_and_known_figures_open_the_short_review():
     for bad in ({'alt_only_proof': None}, {'alt_only_proof': {}}, {'alt_only_proof': {'same': 'true'}}, {'alt_only_proof': {'same': 1}}, {'alt_only_proof': {'same': False}},
                 {'alt_changed': []}, {'alt_changed': None}, {'alt_changed': [{**row, 'paired_by': 'new'}]}, {'alt_changed': [row, {**row, 'spoken_after': 'x'}]},
                 {'alt_changed': [{**row, 'spoken_before': None}]}, {'alt_changed': [{**row, 'obj': None}]}, {'alt_changed': ['x']},
-                {'alt_unpaired': [{'page': 4, 'before': ['a'], 'after': ['b']}]}):
+                {'alt_unpaired': [{'page': 4, 'before': ['a'], 'after': ['b']}]}, {core.ALT_APPLIED: None}, {core.ALT_APPLIED: {'same': False}},
+                {core.ALT_APPLIED: {'same': True, 'input_sha256': 'c', 'parent_sha256': 'a'}}):
         assert core.alt_only(edit(**bad)) is None, bad
-    assert core.hand_edit('x', edit())['alt_only']['rows'][0]['obj'] == '12 0' and core.hand_edit('x', edit(alt_only_proof=None))['alt_only'] is None

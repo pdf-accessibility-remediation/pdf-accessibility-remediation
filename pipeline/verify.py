@@ -7,7 +7,7 @@ from lib import notelines  # noqa: E402  #227: verify's own reading of the endno
 from lib import keeplines  # noqa: E402  #227: the lines among them that a person kept readable
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
-from lib import restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
+from lib import restorecheck, restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -132,9 +132,13 @@ def number_inline_tags(pdf_: pikepdf.Pdf, root: pikepdf.Object) -> int:
     """Gives every tag stored inside its parent an object number of its own, in memory only, and returns how many there were.
     Such tags all carry the number (0, 0), so the checks below, which find a tag again by its number, found none. This file is
     never saved. An index entry can't point at such a tag: its text still counts as missing from the index, or as mismatched."""
-    count, stack_ = 0, [(root, False)]
+    count, stack_, seen = 0, [(root, False)], set()
     while stack_:
         par, par_was_inline = stack_.pop()
+        if par.is_indirect:                        # a tag stored in its parent has no number of its own: all of them say (0, 0)
+            if par.objgen in seen:
+                continue                           # a damaged tree that leads back to a tag, or names one twice
+            seen.add(par.objgen)
         k = par.get('/K')
         is_list = isinstance(k, pikepdf.Array)
         for at, kid in enumerate(list(k) if is_list else [k]):
@@ -1481,7 +1485,12 @@ def _ink(p_, dark=128, boxes=()):
     return sum(hist[:dark]) / max(1, sum(hist))
 _sr_own = lambda pg, sk, m: own_of((pg, m))
 out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on, skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
-restoreline.without_given_back(out['structure_rules'], _alog)      # #227: a line given back is text, not a running head to hide
+restorecheck.without_given_back(out['structure_rules'], _alog, _SRPAGES)      # #227: a line given back is text, not a running head to hide
+if _alog.get(restoreline.LOG):
+    try:
+        out['restored_lines'] = {'checked': sum(bool(r.get('done')) for r in _alog[restoreline.LOG]), 'problems': restorecheck.misread(B, _alog)}
+    except Exception as e:
+        out['restored_lines'] = {'checked': 0, 'problems': [], 'error': f'{type(e).__name__}: {e}'[:300]}
 # #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
 # Light grey counts here (200 of 255), since a faint picture must not be called blank
 out['structure_rules']['page_state'] = structrows.page_states(

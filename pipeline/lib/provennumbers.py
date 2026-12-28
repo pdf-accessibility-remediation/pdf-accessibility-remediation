@@ -8,7 +8,6 @@ and so do all numbers that nothing in the book confirms: they can be those of hy
     marked(trial, additions, path, digest, ai)   the trial run's log['page_numbers'] with `proven` on the numbers of that offer
     cards(offers)                                {the offer's id: its row for "Applied Automatically"} (lib/autoclear.py's rows)
 """
-import os
 from collections.abc import Iterable
 from typing import Any
 
@@ -58,7 +57,8 @@ def _evidence(rows: list[dict[str, Any]], labels: dict[int, str] | None) -> list
                                                                  'the same numbers.' if not others else f'the same number for {len(labelled)} of them.'))
     if others:
         said.append(('It counts' if len(rows) == 1 else 'They count' if not labelled else 'The others count' if others > 1 else 'The other one counts')
-                    + f' as the pages do, like the numbers on at least {autoclear.MANY} pages of the book.')
+                    + f' as the pages do, like the numbers in the same place on at least {autoclear.MANY} pages of the book.')
+    said.append(f'At least {autoclear.IN_A_ROW} other pages have their number in the same place and the same type size.')
     return said
 
 
@@ -67,8 +67,7 @@ def marked(trial: dict[str, Any] | None, additions: Any, path: str | None, diges
     another PDF, or when it can't be read."""
     said = (trial or {}).get('page_numbers') or {}
     sure = _confirmed(said)
-    sha = ((ai or {}).get('source') or {}).get('sha256')
-    if not sure or not path or not os.path.isfile(path) or _decided(sure, additions) or sha and autoclear._file(path) != sha:
+    if not sure or _decided(sure, additions) or not autoclear.source_fits(path, digest, ai):
         return said
     try:
         labels = _page_labels(path)

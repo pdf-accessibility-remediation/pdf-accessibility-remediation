@@ -870,12 +870,19 @@ left_by = lambda kinds, **k: leftasis.who(left_as_is, kinds, DT.day, **k)
 old_answer = replay.comparing(rp) and not (rp.get('lineage') == 'sealed' and not rp.get('changes'))      # what the AI was shown then isn't known to be today's selection
 audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext, ((intake or {}).get('hidden_lines') or {}).get('to_check'), {**run, 'answer_saved': old_answer}, left_by,
                                 load(tablereview.FILE, base=A, default=None), load(textpages.FILE, base=A, default=None))      # #227: what the audit marked for a person
+from review import altapplied
+alt_edit = altapplied.finished(he, os.path.join(R, PDF), rv) if he and rv and prev is None else None       # an edit of alt texts only: the finished PDF beside the one it was made from
 text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' if ver.get('text_pages_changed') is not None else 'not checked'),
     *([('Text moved by a person is read where it was put', ok(len(_tm['problems']) == 0 and _tm['checked'] == len(log.get('text_moves') or [])),
         f'{_tm["checked"]:,} checked' + (''.join(f' · {pg(x["page"])}: {x["why"]}' for x in _tm['problems'])))] if (_tm := ver.get('text_moves')) else []),      # #227 (row 14)
+    *([('Only alt texts differ from the PDF that was edited', ok(alt_edit['same']),
+        'compared with the finished PDF' if alt_edit['same'] else f'more differs, so review this PDF in full: {"; ".join(alt_edit["reasons"][:3])}')] if alt_edit else []),
+    *([('Hidden lines read aloud again are read at their place', ok(None if _hl.get('error') else len(_hl['problems']) == 0),
+        f'not checked ({_hl["error"]})' if _hl.get('error') else f'{_hl["checked"]:,} checked' + ''.join(f' · {pg(x["page"])}: {x["why"]}' for x in _hl['problems']))]
+      if (_hl := ver.get('restored_lines')) else []),
     ('All content tagged or marked as decoration', ok(UST == 'ok'),
      untagged_detail(f'{ver["untagged_chars"] if ver.get("untagged_chars") is not None else "not counted"} untagged characters · {uo["total"] if uo.get("total") is not None else "not counted"} untagged object{"" if uo.get("total") == 1 else "s"}'
      + (' (' + ', '.join(f'{v} {k}{"s" if v != 1 and k in ("image", "path") else ""}' for k, v in (uo.get('by_kind') or {}).items()) + ')' if uo.get('total') else '')   # "2 images", never "2 image"
@@ -1379,13 +1386,15 @@ if rv:
             continue
         _d = {d.get('id'): d for d in (rv_session or {}).get('decisions') or []}
         _n = sum(len(e.get('rows') or []) + len(e.get('more') or []) for e in _pressed[_action])
-        L += ['', f'**{_word} in a Group ({_n}).** {rv["reviewer"]} {_word.lower()} these together, in "Suggested Groups", after they were shown side by side. They are among the {_among} counted above.', '',
+        _who = c2groups.people(_pressed[_action], rv['reviewer'])
+        L += ['', f'**{_word} in a Group ({_n}).** {" and ".join(_who)} {_word.lower()} these together, in "Suggested Groups", after they were shown side by side. They are among the {_among} counted above.', '',
               '| Group | Decisions | Pages |', '|---|---|---|']
         for e in _pressed[_action]:
             ids = [r['id'] for r in e.get('rows') or []] + [f'add:retype:{o}' for o in e.get('more') or []]
             ds_ = [_d.get(i) or {} for i in ids]
             names = [excerpt(d['label'], n=60) for d in ds_ if d.get('label')]
-            L.append(line(f'| {cell(e.get("name") or "Suggested Group")} | {len(ids)}' + (': ' if names else ''), nolink('; '.join(cell(t) for t in names)), f' | {pgs([d["page"] for d in ds_ if d.get("page")]) or "—"} |',
+            _by = f' ({c2groups.people([e], rv["reviewer"])[0]})' if len(_who) > 1 else ''
+            L.append(line(f'| {cell((e.get("name") or "Suggested Group") + _by)} | {len(ids)}' + (': ' if names else ''), nolink('; '.join(cell(t) for t in names)), f' | {pgs([d["page"] for d in ds_ if d.get("page")]) or "—"} |',
                           key=f'group:{e.get("id")}', pages=[d['page'] for d in ds_ if d.get('page')]))
     if rv.get('dropped_on_check'):
         L += ['', 'Edits not accepted by the check (not applied):', ''] + [f'- {d["where"]}: {d["why"]} ({_v(d["item"])})' for d in rv['dropped_on_check']]
@@ -1929,10 +1938,15 @@ if _mv:
 _back = log.get(restoreline.LOG) or []               # #227: lines that intake left hidden
 
 
+_back_bad = {(x['page'], x['text']): x['why'] for x in (ver.get('restored_lines') or {}).get('problems') or []}      # what verify.py found about them
+
+
 def _back_line(row, X):
     page = f'{pg(row["page"])} ' if isinstance(row.get('page'), int) else ''
-    by = f' (chosen by {row["reviewer"]})' if row.get('reviewer') else ''
-    return f'- {page}"{X(str(row.get("text") or "a line with no text"))}"{restoreline.outcome(row)}{by}.'
+    day = f' on {DT.day(row["on"])}' if row.get('on') else ''
+    by = f' (chosen by {row["reviewer"]}{day})' if row.get('reviewer') else ''
+    check = _back_bad.get((row.get('page'), row.get('text')))
+    return f'- {page}"{X(str(row.get("text") or "a line with no text"))}"{restoreline.outcome(row)}{by}.' + (f' **Check this line:** {check}.' if check else '')
 
 
 if _back:

@@ -84,9 +84,9 @@ def figures(path, imgs=None):
                     if t == '/MCR': acc.append((pidx.get(k.Pg.objgen) if '/Pg' in k else pg, int(k.MCID)))
                     elif t != '/OBJR': mcids(k, pidx.get(k.Pg.objgen) if '/Pg' in k else pg, acc, depth + 1)
             return acc
-        stack, seen = [(k, None) for k in reversed(_kids(st))], set()
+        stack, seen = [(k, None, False) for k in reversed(_kids(st))], set()      # with whether a tag above is read by other words than its own
         while stack:
-            n, pg = stack.pop()
+            n, pg, masked = stack.pop()
             if not isinstance(n, pikepdf.Dictionary) or str(n.get('/Type')) in ('/MCR', '/OBJR'): continue
             if n.is_indirect:
                 if n.objgen in seen: continue
@@ -97,8 +97,11 @@ def figures(path, imgs=None):
                 shas = sorted({i['sha256'] or '' for p, m in ms for i in imgs.get(p, []) if i['mcid'] == m})
                 pages = sorted({p for p, _ in ms if p})
                 out.append({'obj': f'{n.objgen[0]} {n.objgen[1]}', 'page': pages[0] if pages else pg, 'pages': pages,
-                            'alt': str(n.Alt) if '/Alt' in n else None, 'actual': str(n.ActualText) if '/ActualText' in n else None, 'shas': shas})
-            for k in reversed(_kids(n)): stack.append((k, pg))
+                            'alt': str(n.Alt) if '/Alt' in n else None, 'actual': str(n.ActualText) if '/ActualText' in n else None, 'shas': shas,
+                            **({'masked': True} if masked or '/ActualText' in n else {})})
+            masked = masked or '/ActualText' in n or '/Alt' in n
+            for k in reversed(_kids(n)):
+                stack.append((k, pg, masked))
     return out
 
 def _quick_pages(path):
@@ -197,7 +200,7 @@ def _alt_changes(bfigs, efigs, pm, new):
     clean = lambda t: unicodedata.normalize('NFC', t or '').strip() or None
     words = lambda f: (clean(f['alt']), clean(f.get('actual')))
     shown = lambda w: w[0] if not w[1] else (f'{w[0]} ' if w[0] else '') + f'(spoken text: {w[1]})'
-    row = lambda f, ep, x, y, how: {'obj': f['obj'], 'page': ep, 'before': x[0], 'after': y[0], 'paired_by': how, **({'spoken_before': x[1], 'spoken_after': y[1]} if x[1] != y[1] else {})}
+    row = lambda f, ep, x, y, how: {'obj': f['obj'], 'page': ep, 'before': x[0], 'after': y[0], 'paired_by': how, **({'masked': True} if f.get('masked') else {}), **({'spoken_before': x[1], 'spoken_after': y[1]} if x[1] != y[1] else {})}
     key = lambda f: tuple(f['shas']) if any(f['shas']) else ()
     order = lambda ws: sorted(ws, key=str)
     for pg, ep in [(None, None), *sorted(pm['to'].items())]:      # None: figures whose page can't be told
@@ -209,7 +212,8 @@ def _alt_changes(bfigs, efigs, pm, new):
             if not b: added += e; continue
             a0, a1 = [words(f) for f in b], [words(f) for f in e]
             if a0 == a1: continue
-            if len(b) == len(e) and order(a0) != order(a1): done += [row(f, ep, x, y, 'image' if k else 'order') for f, x, y in zip(e, a0, a1) if x != y]
+            if len(b) == len(e) and order(a0) != order(a1):
+                done += [row(f, ep, x, y, 'image' if k and len(b) == 1 else 'order') for f, x, y in zip(e, a0, a1) if x != y]
             else: left.append((a0, a1))                  # another number of them, or the same texts in another order
         for f in added:                                  # a figure that lost or gained one of its images is still that figure; else its tag is new
             was = max(gone, key=lambda g: len(set(filter(None, g['shas'])) & set(f['shas'])), default=None)
@@ -300,12 +304,42 @@ def changed(base, edited):
             **tagdiff.compare(base, edited, bc, ec, bi, ei)}
 
 def alt_only(base_pdf: str, edited: str, base: str, record: dict) -> dict:
-    """hand_edit.json's `alt_only_proof`: whether the copy differs from its parent in alt text only (lib/altonly.py). Nothing for a copy made from
-    the original, or from a result that no person reviewed: there is no approval that could still hold."""
-    reviewed = ((record.get('review') or {}).get('workorder') or {}).get('reviewer')
-    if base != 'output' or not reviewed:
+    """hand_edit.json's `alt_only_proof`: whether the copy differs from its parent in alt text only (lib/altonly.py), with the hashes of the two files
+    it is about. Nothing for a copy made from the original, or from a result that no person reviewed completely: there is no approval that could
+    still hold."""
+    if base != 'output' or not reviewed_whole(record):
         return {}
-    return {'alt_only_proof': altonly.prove_alt_only(base_pdf, edited)}
+    return {'alt_only_proof': {**altonly.prove_alt_only(base_pdf, edited), 'parent_sha256': _file_sha(base_pdf), 'edited_sha256': _file_sha(edited)}}
+
+
+def reviewed_whole(record: dict) -> bool:
+    """Whether a person reviewed a run's result completely: with a name, every card answered, and nothing left open."""
+    review = (record.get('review') or {}).get('workorder') or {}
+    counts, language = review.get('counts') or {}, review.get('language') or {}
+    return bool(review.get('reviewer')) and not (counts.get('accepted_unreviewed') or review.get('gaps') or language.get('not_reviewed'))
+
+
+def known_alt_rows(he: dict) -> list[dict] | None:
+    """The changed alt texts of an edit as [{obj, page, before, after}], when each one is a new text for one known figure: the only one on its page with
+    its picture, read by its alt text and by no other words. None when any is not, when the edit changed anything else, or when that was not proven for
+    exactly these two files."""
+    proof, rows = he.get('alt_only_proof'), he.get('alt_changed')
+    if not isinstance(proof, dict) or proof.get('same') is not True or he.get('alt_unpaired') or not isinstance(rows, list) or not rows:
+        return None
+    files = he.get('base_sha256'), (he.get('edited') or {}).get('sha256')
+    if None in files or files != (proof.get('parent_sha256'), proof.get('edited_sha256')):
+        return None
+    for row in rows:
+        if not isinstance(row, dict) or not row.get('obj') or not row.get('page') or row.get('paired_by') != 'image' or row.get('masked'):
+            return None
+        if 'spoken_before' in row or 'spoken_after' in row or not str(row.get('after') or '').strip():
+            return None
+    return [{'obj': r['obj'], 'page': r['page'], 'before': r.get('before') or '', 'after': r['after']} for r in rows]
+
+
+def _file_sha(path: str) -> str:
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
 def strip_stale_alt(edited, out, objs):

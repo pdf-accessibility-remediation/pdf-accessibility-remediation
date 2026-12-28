@@ -7,15 +7,18 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import pikepdf
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import hiddenlines, restoreline, workorder_check
+from lib import hiddenlines, pikeloops, restorecheck, restoreline, workorder_check  # noqa: F401
 from test_hiddenlines import BODY, T, book, heard
 from test_hyphens import run
+
+PIPELINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TITLE = 'A Winter Harbor'
 EDGE = 'near the edge, but not like a running head or page number'
@@ -136,13 +139,64 @@ def test_a_heading_that_would_skip_a_level_is_read_as_a_paragraph(tmp_path):
     assert row['done'] and row['role'] == 'P' and row['note'] == restoreline.SKIPS and heard(out)[1] == ('P', TITLE)
 
 
-def test_a_line_that_goes_on_in_the_paragraph_above_is_no_heading(tmp_path):
-    credit = '(Photo by the harbor office)'
-    pages = [[*BODY, T('A ship at the old pier in winter', 480), T('with two boats beside it.', 491, new=False), T(credit, 502, tag=None)]]
-    log, out, src = applied(tmp_path, pages, record((1, credit, 'edge')), [choice(1, credit, 'H2')])
+CREDIT = '(Photo by the harbor office)'
+
+
+def credit_page(tag='P'):
+    """A caption of two lines with its last line hidden, right below them."""
+    return [[*BODY, T('A ship at the old pier in winter', 480, tag=tag), T('with two boats beside it.', 491, tag=tag, new=False), T(CREDIT, 502, tag=None)]]
+
+
+def last_tag(change):
+    """A change to the tag that holds the caption."""
+    return lambda pdf: change(pdf, pdf.Root.StructTreeRoot.K[0].K[-1])
+
+
+def as_note(pdf, tag):
+    tag.S = pikepdf.Name.Note
+
+
+def as_own_name_for_a_note(pdf, tag):
+    pdf.Root.StructTreeRoot.RoleMap = pikepdf.Dictionary({'/Remark': pikepdf.Name.Note})
+    tag.S = pikepdf.Name('/Remark')
+
+
+def with_actual_text(pdf, tag):
+    tag.ActualText = pikepdf.String('A ship at the old pier in winter with two boats beside it.')
+
+
+def inside_actual_text(pdf, tag):
+    """The caption's tag inside a section that is read by other words than its own."""
+    doc = pdf.Root.StructTreeRoot.K[0]
+    section = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Sect, P=doc, K=pikepdf.Array([tag]),
+                                                   ActualText=pikepdf.String('A ship.')))
+    doc.K[-1] = section
+    tag.P = section
+
+
+def test_a_line_right_below_a_paragraph_goes_on_in_it(tmp_path):
+    log, out, src = applied(tmp_path, credit_page(), record((1, CREDIT, 'edge')), [choice(1, CREDIT)])
     row, = log[restoreline.LOG]
-    assert row['done'] and row['joined'] and row['role'] == 'P' and row['note'] == restoreline.PART
-    assert len(heard(out)) == len(heard(src)) and heard(out)[-1][0] == 'P' and credit in heard(out)[-1][1]
+    assert row['done'] and row['joined'] and len(heard(out)) == len(heard(src)) and CREDIT in heard(out)[-1][1]
+
+
+def test_a_heading_right_below_a_paragraph_has_a_tag_of_its_own(tmp_path):
+    """A person chose a heading: it is never swallowed by the paragraph above it."""
+    log, out, src = applied(tmp_path, credit_page(), record((1, CREDIT, 'edge')), [choice(1, CREDIT, 'H2')])
+    row, = log[restoreline.LOG]
+    assert row['done'] and not row['joined'] and row['role'] == 'H2'
+    assert heard(out)[-1] == ('H2', CREDIT) and len(heard(out)) == len(heard(src)) + 1
+
+
+@pytest.mark.parametrize('change', [as_note, as_own_name_for_a_note, with_actual_text, inside_actual_text])
+def test_a_line_never_goes_on_in_a_note_or_in_other_words(tmp_path, change):
+    """A note would take the line in as its own words, and /ActualText would keep it silent."""
+    log, out, _ = applied(tmp_path, credit_page(), record((1, CREDIT, 'edge')), [choice(1, CREDIT)], change=last_tag(change), form=False)
+    row, = log[restoreline.LOG]
+    assert row['done'] and not row['joined'] and heard(out)[-1] == ('P', CREDIT)
+    with pikepdf.open(out) as pdf:
+        tag = pdf.Root.StructTreeRoot.K[0].K[-1]
+        assert '/ActualText' not in tag and str(tag.S) == '/P'
 
 
 def test_a_choice_for_a_line_that_is_not_there_is_refused_and_said(tmp_path):
@@ -237,8 +291,9 @@ def test_a_refused_line_leaves_the_page_as_it_was(tmp_path, monkeypatch):
 SECOND = 'Drawn by the pilot'
 
 
-def mixed(tmp_path, monkeypatch, pages, rec, refused):
-    """apply_restores() where the line with these words fails its check: (its rows, the result). Page 2 has no entry in the index."""
+def mixed(tmp_path, monkeypatch, pages, rec, refused, hidden=()):
+    """apply_restores() where the line with these words fails its check: (its rows, the result). Page 2 has no entry in the index. hidden: the other
+    lines that stay hidden with it."""
     src, out = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf')
     book(src, pages, form=False)
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
@@ -254,14 +309,100 @@ def mixed(tmp_path, monkeypatch, pages, rec, refused):
         restoreline.apply_restores(pdf, rows, set_key)
         pdf.save(out)
     for row in rows:
-        assert row['done'] == (row['text'] in str(heard(out))) == (row['text'] != refused), row
+        assert row['done'] == (row['text'] in str(heard(out))) == (row['text'] not in (refused, *hidden)), row
     return rows, out
 
 
-def test_a_refused_choice_and_a_line_of_the_rule_on_the_same_untagged_page(tmp_path, monkeypatch):
+def test_a_refused_choice_beside_a_line_of_the_rule_gives_the_page_no_entry(tmp_path, monkeypatch):
+    """The page's first tag needs a line that a person chose and that passes. A line of the rule beside a refused one is none."""
     pages = [BODY, [T(TITLE, 60, tag=None, size=14), T(SECOND, 300, tag=None)], BODY]
-    _, out = mixed(tmp_path, monkeypatch, pages, record((2, TITLE, 'edge'), (2, SECOND, 'reused')), TITLE)
-    assert tagged_page(out) == (True, ['/P'] * len(SECOND.split()))
+    rows, out = mixed(tmp_path, monkeypatch, pages, record((2, TITLE, 'edge'), (2, SECOND, 'reused')), TITLE, hidden=(SECOND,))
+    assert {r['text']: r['why'] for r in rows} == {TITLE: 'check', SECOND: 'no entry'} and tagged_page(out) == (False, [])
+
+
+def test_a_chosen_line_brings_the_line_of_the_rule_beside_it_back(tmp_path):
+    pages = [BODY, [T(TITLE, 60, tag=None, size=14), T(SECOND, 300, tag=None)], BODY]
+    log, out, _ = applied(tmp_path, pages, record((2, TITLE, 'edge'), (2, SECOND, 'reused')), [choice(2, TITLE)], change=without_entry, form=False)
+    assert [r['done'] for r in log[restoreline.LOG]] == [True, True] and [x[1] for x in heard(out)[1:3]] == [TITLE, SECOND]
+
+
+def owned_by_a_link(pdf):
+    """A link on page 2 that is in the tag tree already, on a page without an entry of its own."""
+    without_entry(pdf)
+    pdf.pages[1].obj.Annots = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
+        Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=pikepdf.Array([60, 700, 200, 720]), StructParent=1))])
+
+
+def owned_by_a_form(pdf):
+    without_entry(pdf)
+    form = pdf.make_stream(b'', Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=pikepdf.Array([0, 0, 10, 10]), StructParents=1)
+    page = pdf.pages[1]
+    name = page.add_resource(form, pikepdf.Name.XObject)
+    page.contents_add(f'q {name} Do Q'.encode())
+
+
+@pytest.mark.parametrize('change', [owned_by_a_link, owned_by_a_form])
+def test_a_page_with_something_in_the_index_already_gets_no_entry(tmp_path, change):
+    src = book(str(tmp_path / 'b.pdf'), HIDDEN_PAGE, form=False)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        assert restoreline.untagged(pdf, [1, 2, 3]) == []
+        change(pdf)
+        assert restoreline.untagged(pdf, [1, 2, 3]) == []
+        pdf.save(src)
+    rows = restoreline.wanted(record((2, TITLE, 'edge')), [choice(2, TITLE)], lambda *a: False)
+    out = str(tmp_path / 'out.pdf')
+    with pikepdf.open(src) as pdf:
+        assert restoreline.apply_restores(pdf, rows, None) == []
+        pdf.save(out)
+    assert rows[0]['why'] == 'no entry' and tagged_page(out) == (False, []) and heard(out) == heard(src)
+
+
+def test_a_new_entry_never_takes_a_number_that_something_else_names(tmp_path):
+    """The number of a link on another page has no entry in the index: the page's new entry must not become the link's."""
+    def change(pdf):
+        without_entry(pdf)
+        pdf.pages[2].obj.Annots = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=pikepdf.Array([60, 700, 200, 720]), StructParent=7))])
+    src = book(str(tmp_path / 'b.pdf'), HIDDEN_PAGE, form=False)
+    with pikepdf.open(src) as pdf:
+        change(pdf)
+        given = restoreline.first_entries(pdf, [2], lambda value: restoreline._add_entry(pdf, value))
+        assert given == [2] and int(pdf.pages[1].obj.StructParents) == 8
+
+
+# ------------------------------------------------------------------ the open PDF fails its check
+def test_no_pdf_is_written_when_the_last_check_fails(tmp_path):
+    """Everything passes on the copies, then the finished PDF fails: apply.py stops, and leaves no result, whole or partial."""
+    folder = tmp_path / '_intake'
+    folder.mkdir()
+    src = book(str(folder / 'intake.pdf'), PAGES)
+    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    (folder / 'intake.json').write_text(json.dumps({'status': 'done', 'result': {'pdf': 'intake.pdf', 'sha256': sha}, 'hidden_lines': record((2, TITLE, 'reused'))}))
+    (tmp_path / 'wo.json').write_text('{}')
+    broken = tmp_path / 'broken.py'
+    broken.write_text(
+        'import runpy, sys\n'
+        f'sys.path.insert(0, {PIPELINE!r})\n'
+        'from lib import restoreline\n'
+        'real = restoreline._wrong\n'
+        'restoreline._wrong = lambda path, dst, done, pages: "wrong" if dst.endswith("after.pdf") else real(path, dst, done, pages)\n'
+        'sys.argv = sys.argv[1:]\n'
+        'runpy.run_path(sys.argv[0], run_name="__main__")\n')
+    out = tmp_path / 'out.pdf'
+    done = subprocess.run([sys.executable, str(broken), os.path.join(PIPELINE, 'apply.py'), src, str(tmp_path / 'wo.json'), str(out), '--role=intake'],
+                          capture_output=True, text=True, cwd=PIPELINE)
+    assert done.returncode != 0 and 'no PDF was written' in done.stderr, done.stderr[-2000:]
+    assert not out.exists() and [p.name for p in tmp_path.iterdir() if p.name.startswith('out')] == []
+
+
+def test_a_failure_half_way_through_the_writing_is_said(tmp_path, monkeypatch):
+    src = book(str(tmp_path / 'b.pdf'), PAGES)
+    rows = restoreline.wanted(record((2, TITLE, 'reused')), None, lambda *a: False)
+
+    def fails(tag, key, value):
+        raise OSError('disk')
+    with pikepdf.open(src) as pdf, pytest.raises(hiddenlines.HalfWritten, match='only partly'):
+        restoreline.apply_restores(pdf, rows, fails)
 
 
 def test_a_refused_choice_does_not_change_its_page_when_another_page_gets_its_line(tmp_path, monkeypatch):
@@ -285,12 +426,75 @@ def test_intakes_note_ends_when_every_line_is_read_aloud():
     assert notes and hiddenlines.notes(notes, restoreline.still_listed(rec, {restoreline.LOG: [{'page': 2, 'text': 'A Line', 'done': True}]})) == []
 
 
+def printed(text, top, left=60.0):
+    """A printed line as lib/structrows.py's page_entry() keeps it."""
+    return {'text': text, 'x': (left, left + 100), 'top_pt': top, 'bottom_pt': top + 12}
+
+
+def entry(page, first, last=()):
+    return {'page': page, 'first': list(first), 'above_last': list(last)[:-1], 'last': list(last)[-1:]}
+
+
 def test_a_line_given_back_is_not_called_a_running_head_to_hide():
     def found():
-        return {'heads': [{'page': 2, 'text': 'APPENDIX  1'}, {'page': 3, 'text': 'APPENDIX 2'}], 'close': [], 'maybe': [{'page': 2, 'text': 'APPENDIX 1'}], 'labels': [2]}
-    log = {restoreline.LOG: [{'page': 2, 'text': 'APPENDIX 1', 'done': True}, {'page': 3, 'text': 'APPENDIX 2', 'done': False}]}
-    assert restoreline.without_given_back(found(), log) == {'heads': [{'page': 3, 'text': 'APPENDIX 2'}], 'close': [], 'maybe': [], 'labels': [2]}
-    assert restoreline.without_given_back(found(), {}) == found() == restoreline.without_given_back(found(), None)
+        return {'heads': [{'page': 2, 'zone': 'top', 'text': 'APPENDIX 1'}, {'page': 3, 'zone': 'top', 'text': 'APPENDIX 2'}], 'close': [],
+                'maybe': [{'page': 2, 'zone': 'top', 'text': 'APPENDIX 1'}], 'labels': [2]}
+    log = {restoreline.LOG: [{'page': 2, 'text': 'APPENDIX  1', 'done': True, 'box': [60, 40, 160, 52]}, {'page': 3, 'text': 'APPENDIX 2', 'done': False}]}
+    pages = [entry(2, [printed('APPENDIX 1', 40.0)]), entry(3, [printed('APPENDIX 2', 40.0)])]
+    assert restorecheck.without_given_back(found(), log, pages) == {'heads': [found()['heads'][1]], 'close': [], 'maybe': [], 'labels': [2]}
+    assert restorecheck.without_given_back(found(), {}, pages) == found() == restorecheck.without_given_back(found(), None, pages)
+
+
+def test_another_line_with_the_same_first_words_is_still_reported():
+    """Only the line that was given back is left out: not a footer that begins with the same 80 characters, nor the same words elsewhere on the page."""
+    long = 'The long running title of a made-up book about boats and harbors in the cold winter months '
+    back, footer = long + 'of one year', long + 'of another year'
+    log = {restoreline.LOG: [{'page': 2, 'text': back, 'done': True, 'box': [60, 40, 160, 52]}]}
+    top, bottom = {'page': 2, 'zone': 'top', 'text': back[:80]}, {'page': 2, 'zone': 'bottom', 'text': footer[:80]}
+
+    def left(pages):
+        return restorecheck.without_given_back({'heads': [dict(top), dict(bottom)], 'close': [], 'maybe': []}, log, pages)['heads']
+    assert left([entry(2, [printed(back, 40.0)], [printed(footer, 700.0)])]) == [bottom]
+    assert left([entry(2, [printed(back, 70.0)], [printed(back, 700.0)])]) == [top, bottom]          # the same words at another place
+    assert left([]) == [top, bottom]                                                                 # a page that wasn't read
+
+
+def checked(path, log):
+    return [x['why'] for x in restorecheck.misread(path, log)]
+
+
+def edited(out, change):
+    """A copy of the result with one thing changed."""
+    changed = out + '.changed.pdf'
+    with pikepdf.open(out) as pdf:
+        change(pdf, pdf.Root.StructTreeRoot.K[0])
+        pdf.save(changed)
+    return changed
+
+
+def last_place(pdf, doc):
+    kids = list(doc.K)
+    doc.K = pikepdf.Array([*kids[:1], *kids[2:], kids[1]])
+
+
+def other_words(pdf, doc):
+    doc.K[1].ActualText = pikepdf.String('x')
+
+
+def other_role(pdf, doc):
+    doc.K[1].S = pikepdf.Name.Note
+
+
+def test_the_finished_pdf_is_read_once_more(tmp_path):
+    """verify.py finds a line that a later step hid, moved, renamed or gave other words."""
+    log, out, src = applied(tmp_path, PAGES, record((2, TITLE, 'reused')))
+    assert json.load(open(f'{out}.verify.json'))['restored_lines'] == {'checked': 1, 'problems': []} and checked(out, log) == []
+    assert checked(src, log) == ['screen readers still skip it']
+    assert checked(edited(out, last_place), log) == ['it is read at another place']
+    assert checked(edited(out, other_words), log) == ['other words are read in its place']
+    assert checked(edited(out, other_role), log) == ['it is read as another kind of tag (Note)']
+    row = log[restoreline.LOG][0]
+    assert checked(out, {restoreline.LOG: [{**row, 'box': [60, 300, 160, 312]}]}) == ['its words are not found at their place']
 
 
 def test_the_words_for_each_line():
@@ -304,7 +508,7 @@ def test_the_words_for_each_line():
 def test_the_report_lists_them_by_page(tmp_path):
     R = tmp_path / 'run'
     R.mkdir()
-    log, out, src = applied(R, PAGES, record((2, TITLE, 'reused'), (3, 'Gone Line', 'edge')), [choice(3, 'Gone Line', reviewer='Kim')])
+    log, out, src = applied(R, PAGES, record((2, TITLE, 'reused'), (3, 'Gone Line', 'edge')), [choice(3, 'Gone Line', reviewer='Kim', on='2026-12-20')])
     folder = R / '_intake'
     kept = json.loads((folder / 'intake.json').read_text())
     original = R / 'book.pdf'
@@ -316,8 +520,6 @@ def test_the_report_lists_them_by_page(tmp_path):
     run('report.py', R, R / '_audit', '--pdf=out.pdf', f'--input={src}')
     md, rec = (R / 'review.md').read_text(encoding='utf-8'), json.loads((R / 'record.json').read_text())
     part = md[md.index('Hidden Lines Read Aloud Again (1 of 2)'):]
-    assert f'- PDF 2 "{TITLE}", as a paragraph.' in part and '- PDF 3 "Gone Line", not read aloud: ' in part and '(chosen by Kim)' in part
+    assert f'- PDF 2 "{TITLE}", as a paragraph.' in part and '- PDF 3 "Gone Line", not read aloud: ' in part and '(chosen by Kim on December 20, 2026)' in part
     assert [r['done'] for r in rec['apply'][restoreline.LOG]] == [True, False]
     assert [x['text'] for x in rec['intake']['hidden_lines']['to_check']['lines']] == ['Gone Line'] and len(rec['intake']['hidden_lines']['left']) == 2
-
-

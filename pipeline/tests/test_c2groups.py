@@ -12,7 +12,7 @@ def words(n=12, **notes): return {'groups': [group([row(i, **({'note': c2.DOT} i
 def ask(got, saved, batch=0, on=None, **k):
     """What the page sends for the rows of a batch that nobody has decided, all of them seen."""
     g = got['groups'][0]; ds = saved.get('decisions') or {}; rows = g['rows'][batch * 10:batch * 10 + 10] if g['ten'] else g['rows']
-    return {'group': g['id'], 'token': g['token'], 'batch': batch, 'rows': [
+    return {'reviewer': 'Kim', 'group': g['id'], 'token': g['token'], 'batch': batch, 'rows': [
         {'id': r['id'], 'sig': r['sig'], 'on': on is None or r['id'] in on, 'seen': True, 'pictures': len(c2.pictures(r)), 'by_hand': False, 'was': ds.get(r['id']) or {}}
         for r in rows if not (ds.get(r['id']) or {}).get('status')], **k}
 def refused(got, saved, req, code='check'):
@@ -27,7 +27,16 @@ def test_a_press_decides_its_ten_rows_and_keeps_who_said_what():
     new, e = c2.press(got, saved, ask(got, saved, on={'ocr_words:0', 'ocr_words:3'}), now='T')
     assert new['decisions'] == {'ocr_words:0': {'status': 'approved', 'bulk': 'suggested', 'press': e['id']}, 'ocr_words:3': {'note': 'look', 'status': 'approved', 'bulk': 'suggested', 'press': e['id']}, 'ocr_words:4': {'status': 'rejected'}}
     assert e['shown'] == 9 and 'ocr_words:1' in e['left_out'] and len(e['left_out']) == 7 and new[c2.PRESSES] == [e]
-    assert 'by' not in e and all('by' not in d for d in new['decisions'].values())      # no name for each choice
+    assert e['by'] == 'Kim' and all('by' not in d for d in new['decisions'].values())      # the press has the name, not each choice
+
+
+@pytest.mark.parametrize('name', [None, '', '  \n'])
+def test_a_press_without_a_name_is_refused(name):
+    got, saved = words(), {'decisions': {}}
+    assert refused(got, saved, {**ask(got, saved), 'reviewer': name}, 'name') == c2.NO_NAME
+    with pytest.raises(c2.Refused):
+        c2.acting({'reviewer': name})
+    assert c2.acting({'reviewer': '  Kim  Lee '}) == 'Kim Lee'
 
 
 def test_1_only_the_rows_of_the_batch_each_once_and_none_that_is_decided():
@@ -78,6 +87,40 @@ def test_7_undo_takes_back_the_rows_of_that_press_only_and_none_decided_by_hand(
     two['two_windows'] = {'open': [{'key': 'decision:ocr_words:1'}]}; assert c2.undo(two, e['id'])[2] == 2
 
 
+@pytest.mark.parametrize('action', ['approve', 'reject'])
+def test_a_row_that_undo_leaves_for_two_windows_is_still_a_choice(action):
+    """Row 0 was decided by hand since, and two windows differ about row 1: both keep their choice, and the press goes on standing behind row 1 alone."""
+    got, saved = words(), {'decisions': {}}
+    new, e = c2.press(got, saved, reject(got, saved) if action == 'reject' else ask(got, saved))
+    new['decisions']['ocr_words:0'] = {'status': 'changed', 'value': 'x'}
+    kept = new['decisions']['ocr_words:1']
+    new['two_windows'] = {'open': [{'key': 'decision:ocr_words:1'}]}
+    back, gone, stay = c2.undo(new, e['id'])
+    assert (len(gone), stay, c2.waiting(back, e['id'])) == (8, 2, 1)
+    assert back['decisions'] == {'ocr_words:0': {'status': 'changed', 'value': 'x'}, 'ocr_words:1': kept}
+    assert c2.verified_rows(back['decisions'], [], back[c2.PRESSES]) == (back['decisions'], [])      # the next draft doesn't lose it
+    (left,) = c2.records(back[c2.PRESSES], back['decisions'])
+    assert [r['id'] for r in left['rows']] == ['ocr_words:1'] and left['by'] == 'Kim' and left['by_hand_since'] == 0
+    del back['two_windows']                              # decided: the rest of the press can be undone now
+    done, gone, stay = c2.undo(back, e['id'])
+    assert gone == ['ocr_words:1'] and stay == 0 and done[c2.PRESSES] == [] and c2.waiting(done, e['id']) == 0
+
+
+def test_a_further_heading_that_two_windows_differ_about_stays_with_its_press():
+    got, saved = heads(more=['6 0']), {'decisions': {}, 'additions': []}
+    asked = ask(got, saved, level='H3', more=[{'obj': '6 0', 'sig': '6 0', 'seen': True, 'pictures': 1}])
+    new, e = c2.press(got, saved, asked)
+    new['two_windows'] = {'open': [{'key': 'added:add:retype:6 0'}]}
+    back, gone, stay = c2.undo(new, e['id'])
+    assert back['additions'] == new['additions'] and back['decisions'] == {} and (len(gone), stay) == (3, 1)
+    assert back[c2.PRESSES] == [{**e, 'rows': [], 'more': ['6 0']}]
+    assert c2.verified_rows({}, back['additions'], back[c2.PRESSES]) == ({}, new['additions'])
+
+
+def test_the_people_of_the_presses_are_named_once():
+    assert c2.people([{'by': 'Kim'}, {'by': 'Lee'}, {'by': 'Kim'}, {}], 'Ann') == ['Kim', 'Lee', 'Ann']
+
+
 def test_a_mark_that_no_press_stands_behind_is_no_choice():
     got, saved = words(), {'decisions': {}}; new, e = c2.press(got, saved, ask(got, saved)); ds = new['decisions']; ps = new[c2.PRESSES]
     assert c2.verified_rows(ds, [], ps) == (ds, [])
@@ -94,7 +137,8 @@ def test_a_mark_that_no_press_stands_behind_is_no_choice():
 def reject(got, saved, **k):
     """ask(), as the page sends a rejection: each row that is on was selected by a person."""
     req = ask(got, saved, action='reject', **k)
-    for r in req['rows']: r['selected'] = r['on']
+    for r in req['rows']:
+        r['selected'] = r['on']
     return req
 
 
@@ -106,17 +150,26 @@ def test_a_rejection_takes_only_rows_that_a_person_selected():
     mark = {'status': 'rejected', 'bulk': 'suggested', 'press': e['id']}
     assert new['decisions'] == {'ocr_words:0': mark, 'ocr_words:3': {'note': 'look', **mark}} and e['action'] == 'reject' and c2.rejects(e)
     assert refused(got, saved, reject(got, saved, on={'ocr_words:2'})) == c2.BY_HAND      # a row with a note goes by its own tick
-    r = reject(got, saved, on={'ocr_words:2'}); r['rows'][2]['by_hand'] = True; assert c2.press(got, saved, r)[1]['by_hand'] == ['ocr_words:2']
+    r = reject(got, saved, on={'ocr_words:2'})
+    r['rows'][2]['by_hand'] = True
+    assert c2.press(got, saved, r)[1]['by_hand'] == ['ocr_words:2']
     assert refused(got, saved, reject(got, saved, on=set())) == c2.NONE
-    for bad in (None, '', 'Reject', 'remove', True, 1): refused(got, saved, {**reject(got, saved), 'action': bad}, 'stale')
-    r = reject(got, saved, on=on); r['rows'][9]['seen'] = False; assert refused(got, saved, r) == c2.NOT_SEEN
-    r = reject(got, saved, on=on); r['rows'][0]['pictures'] = 0; assert refused(got, saved, r) == c2.NO_PICTURE
+    for bad in (None, '', 'Reject', 'remove', True, 1):
+        refused(got, saved, {**reject(got, saved), 'action': bad}, 'stale')
+    r = reject(got, saved, on=on)
+    r['rows'][9]['seen'] = False
+    assert refused(got, saved, r) == c2.NOT_SEEN
+    r = reject(got, saved, on=on)
+    r['rows'][0]['pictures'] = 0
+    assert refused(got, saved, r) == c2.NO_PICTURE
     refused(got, {'decisions': {'ocr_words:1': {'note': 'new'}}}, reject(got, saved, on=on), 'stale')
     refused(got, {**saved, 'two_windows': {'open': [{'key': 'decision:ocr_words:0'}]}}, reject(got, saved, on=on), 'stale')
 
 
 def test_the_notes_are_confirmed_before_a_rejection_too():
-    note = {'key': 'caption', 'title': c2.CAPTION, 'say': ''}; g = group([row(i) for i in range(3)], c2.PICTURE, False, [note], rest=[]); got, saved = {'groups': [g], 'outline': []}, {'decisions': {}}
+    note = {'key': 'caption', 'title': c2.CAPTION, 'say': ''}
+    g = group([row(i) for i in range(3)], c2.PICTURE, False, [note], rest=[])
+    got, saved = {'groups': [g], 'outline': []}, {'decisions': {}}
     assert refused(got, saved, reject(got, saved)) == c2.CONFIRM
     assert c2.press(got, saved, reject(got, saved, confirmed=['caption']))[1]['confirmed'] == [c2.CAPTION]
 
@@ -127,9 +180,12 @@ def test_spellings_are_not_rejected_together():
 
 
 def test_undo_the_next_session_and_the_record_know_a_rejection():
-    got, saved = words(), {'decisions': {}}; one, e = c2.press(got, saved, reject(got, saved)); two, f = c2.press(got, one, ask(got, one, 1))
+    got, saved = words(), {'decisions': {}}
+    one, e = c2.press(got, saved, reject(got, saved))
+    two, f = c2.press(got, one, ask(got, one, 1))
     assert c2.verified_rows(two['decisions'], [], two[c2.PRESSES]) == (two['decisions'], [])
-    held = c2.held(two[c2.PRESSES], two['decisions']); assert [x.get('action') for x in held] == ['reject', None]
+    held = c2.held(two[c2.PRESSES], two['decisions'])
+    assert [x.get('action') for x in held] == ['reject', None]
     rv = {c2.KEY: c2.records(two[c2.PRESSES], two['decisions'])}
     assert [c2.count(x) for x in (c2.approved_of(rv), c2.rejected_of(rv), rv)] == [2, 10, 12] and c2.approved_of(None) == []
     two['decisions']['ocr_words:0'] = {'status': 'approved'}      # decided by hand since: it stays
@@ -142,10 +198,15 @@ def test_rejected_headings_have_their_old_level_again_and_a_skip_is_confirmed():
     assert refused(got, saved, reject(got, saved), 'skips')      # the H4 "d" then follows an H2
     new, e = c2.press(got, saved, reject(got, saved, skips=['6 0']))
     assert {d['status'] for d in new['decisions'].values()} == {'rejected'} and 'level' not in e and 'more' not in e
-    for k in ({'level': 'H3'}, {'more': [{'obj': '6 0'}]}, {'lang': 'fr'}): refused(got, saved, reject(got, saved, **k), 'stale')
-    out = got['outline']; out[2]['was'] = got['groups'][0]['rows'][0]['was'] = 'P'; out[3].update(was='H4', now='H4'); g = got['groups'][0]
-    g = group([g['rows'][0], g['rows'][2]], c2.HEADINGS, False, level='H3', look='Serif 12', more=[]); got = {'groups': [g], 'outline': out}
-    with pytest.raises(c2.Refused) as x: c2.press(got, saved, reject(got, saved, on={'retype:3 0'}))      # without the H3 "a", the H4 "b" stands right under an H2
+    for k in ({'level': 'H3'}, {'more': [{'obj': '6 0'}]}, {'lang': 'fr'}):
+        refused(got, saved, reject(got, saved, **k), 'stale')
+    out, g = got['outline'], got['groups'][0]
+    out[2]['was'] = g['rows'][0]['was'] = 'P'
+    out[3].update(was='H4', now='H4')
+    g = group([g['rows'][0], g['rows'][2]], c2.HEADINGS, False, level='H3', look='Serif 12', more=[])
+    got = {'groups': [g], 'outline': out}
+    with pytest.raises(c2.Refused) as x:
+        c2.press(got, saved, reject(got, saved, on={'retype:3 0'}))      # without the H3 "a", the H4 "b" stands right under an H2
     assert x.value.code == 'skips' and [p['obj'] for p in x.value.more['places']] == ['4 0'] and 'rejecting these lines would skip a heading level in 1 place.' in str(x.value)
     assert c2.press(got, saved, reject(got, saved, on={'retype:3 0'}, skips=['4 0']))[1]['confirmed'] == [rankgroups.SKIPS]
 

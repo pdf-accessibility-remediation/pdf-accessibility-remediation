@@ -66,10 +66,11 @@ No word is added ("License" is said only where it is printed), and the address, 
 
 **A link in a contents entry** says that entry and its page, such as "The North Shore, page 12" (#227, `lib/linknames.py`). The area of a link is often taller than its line, so the words under it can come from the line above, with that line's page number. The entry's own tag (`TOCI`) has the right words in order. They are used only when all of this holds:
 - the entry's words end in one page number (not "5, 7" or "12–14")
+- no other page number of the book stands between its words, because the tag then seems to hold two entries. A number that belongs to a title ("Chapter 2 The Mission") doesn't count
 - the link leads to the page that prints this number
 - all links of the entry lead to that page, and each stands in one entry only
 
-Words of the entry's own that the link already said before it stay ("Chapter Two", printed above the title). A web link, an entry that holds another entry's link, and every entry that doesn't prove its page keep the description they had. The log lists each change under `links_by_entry`.
+Words of the entry's own that the link already said before it stay ("Chapter Two", printed above the title). A web link, an entry that holds another entry's link, and every entry that doesn't prove its page keep the description they had. So does a link whose description came with the PDF, also one a person wrote, unless it says nothing or names another page. The log lists each change under `links_by_entry`, and the entries that seem to hold two under `links_entries_unclear`.
 
 ### Language of Chinese, Japanese and Korean runs
 
@@ -1206,11 +1207,15 @@ The automatic tagging sometimes hides a line of the text like a running head. `i
 
 **`restore_hidden_lines`** holds the choices, one entry for each line: `id` (`hl:<page>:<the first 8 characters of the sha1 of the text>`), `page`, `text`, `action` (`restore` or `keep_hidden`) and `role` (`P`, or `H2` to `H6`). The AI can't give this key: it is dropped from its answer.
 
-**How a line comes back.** It is first tried on a copy. The line must be found once on its page and be visible there. The look of the page, all other text, the reading order and the tag-tree index must stay the same. Then the same change is made in the PDF, where every tag keeps its object number, and checked again. A line that fails a check stays hidden; the others still come back. A page without any tag has no entry in the tag-tree index. It gets one when a person chose a line on it and a line there passes every check. On a page where no person chose a line, a line from an earlier intake stays hidden, as intake itself leaves it.
+**How a line comes back.** It is first tried on a copy. The line must be found once on its page and be visible there. The look of the page, all other text, the reading order and the tag-tree index must stay the same. Then the same change is made in the PDF, where every tag keeps its object number, and checked again. A line that fails a check on the copy stays hidden; the others still come back. If the PDF itself fails after it was changed, `apply.py` stops and writes no result, so a partly changed PDF is never delivered. A page without any tag has no entry in the tag-tree index. It gets one when a person chose a line on it and a line there passes every check. On a page where no person chose a line, a line from an earlier intake stays hidden, as intake itself leaves it.
 
-**A heading level** is used only when the line has a tag of its own and the level skips none. A line that belongs to the paragraph above it becomes part of that paragraph, and a level that would skip one becomes a paragraph. `review.md` says so. When a line became a heading, bookmarks that the pipeline made are made again. Bookmarks that came with the PDF are never changed.
+**Part of a paragraph.** A line read as a paragraph that goes on from the paragraph above it becomes part of that paragraph. It never becomes part of a note, or of a tag that is read by other words than its own (`ActualText` or an alt text), where nobody would hear it. There it gets a tag of its own, or stays hidden when that tag has no clear place.
 
-The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `role` and, for one that stays hidden, `why`. `review.md` lists them under "Hidden Lines Read Aloud Again".
+**A heading level** always gives the line a tag of its own. A level that would skip one becomes a paragraph, and `review.md` says so. When a line became a heading, bookmarks that the pipeline made are made again. Bookmarks that came with the PDF are never changed.
+
+The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `role` and, for one that stays hidden, `why`. `review.md` lists them under "Hidden Lines Read Aloud Again", with the person who chose a line and the day.
+
+**The finished PDF is checked too.** `verify.py` finds each of these lines again by its page, its words and its place (`lib/restorecheck.py`), and checks that it is read once, by the kind of tag that the log names. The result is a row of `review.md`, and a line that isn't read so has "Check this line" beside it.
 
 ## How it carries out the AI's decisions
 

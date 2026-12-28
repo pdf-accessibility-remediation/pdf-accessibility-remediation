@@ -43,7 +43,9 @@ UNKNOWN = 'not the page numbers that this review offered'
 GROUPS = ('sure', 'unsure')                      # part 2: confirmed by the book, or by nothing in it
 PROVEN = 'proven'                                # the offer of the numbers of `sure` that the PDF itself proves (lib/provennumbers.py)
 WAYS = ('unsure', 'front', 'place', 'label', 'hidden')      # how a number is confirmed (pagenums.proof), the weakest proof first
+PROVEN_ID = f'add:{KIND}:{PROVEN}'
 CHANGED = 'the page no longer matches what was approved'
+AUTO_CHANGED = 'the number is no longer where the automatic check found it'      # nobody approved it
 KEPT = 'a person chose to let screen readers read this line'
 
 def _l(x): return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
@@ -181,11 +183,16 @@ def _offer_of(entry: Any, adds: Any, rules: list[dict[str, Any]]) -> tuple[dict[
         hidden = still_hidden(offer, rules) if offer else []
         if any(bare in (was, without(was, hidden)) for was in target.get('was') or []):
             return target, hidden
-        if offer and entry.get('id') == f'n{target["target"]}':
-            left = [number for number in offer['numbers'] if number not in hidden]
-            if _in_order(shown(entry)) in (_in_order(offer['numbers']), _in_order(left)):
-                return target, hidden
+        if offer and entry.get('id') == f'n{target["target"]}' and all(number in _in_order(offer['numbers']) for number in _in_order(shown(entry))):
+            return target, hidden
     return None, []
+
+
+def _answers(entry: dict[str, Any], target: dict[str, Any], hidden: list[dict[str, Any]]) -> bool:
+    """Whether a person's choice in this review is about exactly the numbers that no rule hides now. An entry that came with an edited PDF names its own."""
+    if entry.get('id') != f'n{target["target"]}' or any(_shares(entry, shown(was)) for was in target.get('was') or []):
+        return True
+    return _in_order(shown(entry)) == _in_order([number for number in target['offer']['numbers'] if number not in hidden])
 
 
 def _in_order(numbers: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -215,7 +222,8 @@ def addable(said, ai, labels=None):
         else:
             group, n = (('unsure' if of[2] else 'sure') if of else None), (int(of[1]) if of else to)
         proof = {'proof': said['proof']} if to == PROVEN and said.get('proof') else {}
-        if not no_rule and (type(n) is not int or not 0 < n <= len(rules) or not isinstance(rules[n - 1], dict)): continue
+        if not no_rule and (type(n) is not int or not 0 < n <= len(rules) or not isinstance(rules[n - 1], dict)):
+            continue
         xs.sort(key=lambda x: (x['page'], x['edge'] == 'bottom')); usual = {e: statistics.median([x['at'] for x in xs if x['edge'] == e] or [0]) for e in ('top', 'bottom')}
         weak = sorted(range(len(xs)), key=lambda i: (WAYS.index(xs[i]['way']) if xs[i].get('way') in WAYS else 0, xs[i].get('near') or 0, -abs(xs[i]['at'] - usual[xs[i]['edge']])))
         was = [it for it in came if _shares(it, xs) and (not group) == bool(it.get('rule'))]
@@ -232,12 +240,28 @@ def addable(said, ai, labels=None):
     if came: out.append({'id': f'add:{KIND}:0', 'kind': KIND, 'key': KIND, 'target': '0', 'label': 'earlier page numbers', 'before': 'leave', 'default': None, 'context': {}, 'images': [], 'sha': '', 'was': came})      # none is offered now: apply.py lists them
     return out
 
+def numbers_seen(offer: dict[str, Any], choice: dict[str, Any]) -> set[int] | None:
+    """The places in the offer's list of the numbers that a choice was made for. In the group of a rejected rule whose numbers other rules name too,
+    these are the ones that the page showed then (its `seen`): a number that comes in later, when another rule is rejected, needs a choice of its own.
+    None when such a choice doesn't say them."""
+    every = range(len(offer['numbers']))
+    if 'rejected' not in offer or not any(number.get('rules') for number in offer['numbers']):
+        return set(every)
+    seen = choice.get('seen')
+    if not isinstance(seen, list) or not seen or any(type(i) is not int or i not in every for i in seen):
+        return None
+    return set(seen)
+
+
 def add(wo, t, v, reviewer='', tag=None):
     v = v if isinstance(v, dict) else {}
     if v.get('choice') not in CHOICES or not t.get('offer'): return UNKNOWN
     if v.get('sha') != t['sha']: return AGAIN
     ns = [spec(n) for n in t['offer']['numbers']]; off = v.get('except') if v['choice'] == 'hide' and t['offer'].get('group') and isinstance(v.get('except'), list) else []
-    hid, left = ([n for i, n in enumerate(ns) if (i in off) == out] for out in (False, True))
+    seen = numbers_seen(t['offer'], v)
+    if seen is None:
+        return AGAIN
+    hid, left = ([n for i, n in enumerate(ns) if i in seen and (i in off) == out] for out in (False, True))
     if not hid: return UNKNOWN
     wo[KEY] = [it for it in wo.get(KEY) or [] if faulty(it) or not _shares(it, ns)]      # one that came with an edited PDF: this choice takes its place
     wo[KEY].append({'id': f'n{t["target"]}', 'rule': t['offer']['rule'], 'choice': v['choice'], 'numbers': hid, **({'left': left} if left else {}), 'by': str(v.get('by') or reviewer or '').strip(),
@@ -265,9 +289,13 @@ def check_orders(wo, adds, drop):
         if why:
             drop(KEY, it, why)
         elif not t.get('offer') or 'rule_is' not in t['offer'] or (t['offer']['rule_is'] in rules) != ('rejected' in t['offer']):
-            it = without(it, hidden)
-            if it['numbers']:
-                good.append(it)
+            free = without(it, hidden)
+            if t.get('offer') and len(hidden) == len(t['offer']['numbers']):
+                continue                                         # a rule hides all of them again: there is nothing to choose
+            if t.get('offer') and not _answers(it, t, hidden):
+                drop(KEY, it, AGAIN)
+            elif free['numbers']:
+                good.append(free)
     if good: wo[KEY] = good
     else: del wo[KEY]
 
@@ -293,7 +321,9 @@ def report(said, pg, ranges):
     if alone:
         out.append(f'{count(len(alone), False)} hidden automatically, without an individual review: {on(alone)}. No rule of the AI named '
                    f'{"it" if len(alone) == 1 else "them"}. The PDF itself proves that {"this is a page number" if len(alone) == 1 else "these are page numbers"}.')
-    for x in (x for x in _l(said.get('added')) if not x.get('auto')): by.setdefault((x.get('by'), x.get('on'), x.get('group'), bool(x.get('rejected'))), []).append(x)
+    for x in _l(said.get('added')):
+        if not x.get('auto'):
+            by.setdefault((x.get('by'), x.get('on'), x.get('group'), bool(x.get('rejected'))), []).append(x)
     for (who, day, group, rejected), xs in by.items():
         out.append(f'{count(len(xs), not group)} hidden, ' + (f'approved by {who} on {day}' if who else 'not yet approved by a person') + f': {on(xs)}.'
                    + (' The AI\'s rule for them was rejected.' if rejected else '')

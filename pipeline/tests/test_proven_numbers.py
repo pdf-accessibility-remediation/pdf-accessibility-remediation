@@ -17,6 +17,7 @@ from lib import autoclear, glance, morenumbers as M, provennumbers, restoreline
 from ports import serving
 from review import core, server, sessions as S
 from scanbook import Book, sha
+from test_band_rules import apply
 from test_hidden_lines_list import drawn
 from test_page_numbers_added import numbered, spoken
 from test_review_draft import FINISH, call
@@ -104,6 +105,14 @@ def test_a_choice_marks_the_offer_as_taken_over_for_good():
     rows = provennumbers.cards(M.addable(trial(), {}, {}))
     assert autoclear.draft({}, rows, {}, [{'kind': M.KIND, 'target': M.PROVEN, 'value': {}}]) == {CARD: True} == autoclear.draft({CARD: True}, rows)
     assert autoclear.draft({}, rows, {}, [{'kind': M.KIND, 'target': 'sure', 'value': {}}]) == {}
+
+
+@pytest.mark.parametrize('who, why', [({'auto': True}, M.AUTO_CHANGED), ({'by': 'Kim', 'on': DAY}, M.CHANGED)])
+def test_a_number_that_is_gone_is_not_said_to_be_approved_unless_it_was(tmp_path, monkeypatch, who, why):
+    entry = {'id': f'n{M.PROVEN}', 'rule': 0, 'choice': 'hide', 'numbers': [{'page': 12, 'text': '999', 'edge': 'bottom', 'at': 38.0}], **who}
+    log, _ = apply(tmp_path, numbered(tmp_path), [], monkeypatch, page_numbers=[entry], reviewed_by='Kim')
+    left, = log['page_numbers']['left']
+    assert left['why'] == why and ('approved' in why) == ('by' in who)
 
 
 # ------------------------------------------------------------------ the page
@@ -204,6 +213,19 @@ def test_only_this_pdf_and_an_undecided_group_are_divided(finished):
     choice = {'kind': M.KIND, 'target': 'sure', 'value': {'choice': 'leave', 'except': [], 'sha': before['sha']}}
     assert pages(additions=[choice]) == whole                                     # chosen in an earlier review, when it was one group: it stays one
     assert pages(additions=[{**choice, 'value': {**choice['value'], 'sha': 'x'}}]) == pages()
+
+
+def test_a_pdf_that_changed_after_the_offer_was_marked_proves_nothing(finished):
+    b = finished
+    kept = S.P(b.R)
+    ran, digest = (core.load(os.path.join(kept['audit'], name)) for name in ('dryrun.json', 'digest.json'))
+    ai = core.load(kept['ai'])
+    data = {'items': [], 'pdf': b.pdf, 'reading_order': {'dryrun': ran}, 'addable': {M.KIND: core.number_offers(ran, ai, digest, b.pdf)}}
+    assert CARD in core.auto_rows(kept['dir'], data, ai, digest)
+    wrong = {'source': {'sha256': '0' * 64}}
+    assert CARD not in core.auto_rows(kept['dir'], data, {**ai, **wrong}, digest)
+    assert CARD not in core.auto_rows(kept['dir'], data, ai, {**digest, 'source': {**digest['source'], **wrong['source']}})
+    assert CARD not in core.auto_rows(kept['dir'], data, {k: v for k, v in ai.items() if k != 'source'}, digest)
 
 
 def test_review_again_keeps_it_automatic_and_decide_this_yourself_brings_it_back(finished):

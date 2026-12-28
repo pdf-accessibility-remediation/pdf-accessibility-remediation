@@ -697,8 +697,9 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=(), figures=None,
-              restored: list[dict] | None = None):
+def draft_pdf(R: str, pdf: str | None, ai_wo: dict[str, Any], wo: dict[str, Any], out: str, items: list | None = None, decisions: dict | None = None,
+              additions: dict | None = None, on_start: Any = None, corrections: str | None = None, checked: Any = (), figures: dict | None = None,
+              restored: list[dict] | None = None) -> dict[str, Any]:
     """The review page's Build a draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
@@ -1144,18 +1145,31 @@ def hand_edit(R, he=None):
             'outside_pages': sorted({x['page'] for x in he.get('outside_figures') or [] if x.get('page')}),
             'lost': [{'page': f.get('page'), 'alt': f.get('alt')} for f in he.get('figures_lost') or []],
             'text_differs': sorted(x['page'] for x in he.get('text_pages') or [] if not x.get('heard_same')),
-            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same')), 'alt_edits': handedit.alt_rows(he), 'alt_only': alt_only(he), **hand_edit_tags(he)}
+            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same')), 'alt_edits': handedit.alt_rows(he),
+            'alt_only': alt_only(he) if _as_applied(R, he) else None, **hand_edit_tags(he)}
+
+
+def _as_applied(R: str, he: dict) -> bool:
+    """Whether R is the first review of an edited PDF with the work order that review/altapplied.py applied. "Review again" is about a later result."""
+    if not he.get(ALT_APPLIED) or os.path.basename(os.path.normpath(R)) == 'reviews':
+        return False
+    order = os.path.join(R, 'workorder.ai.json')
+    return os.path.isfile(order) and he[ALT_APPLIED].get('workorder_sha256') == sha256_file(order)
+
+
+ALT_APPLIED = 'alt_only_applied'                 # hand_edit.json: the same comparison with the result of applying the work order (review/altapplied.py)
+
 
 def alt_only(he: dict) -> dict | None:
     """{checked, rows: [{obj, page, before, after}]} when an edited PDF needs only its changed alt texts looked at: lib/altonly.py proved that nothing
-    else differs from the PDF it was made from, and each changed text belongs to one known figure. None for every other edit: the full review."""
-    proof, rows = he.get('alt_only_proof'), he.get('alt_changed')
-    if not isinstance(proof, dict) or proof.get('same') is not True or he.get('alt_unpaired') or not isinstance(rows, list) or not rows:
+    else differs from the PDF it was made from, both in the edited file and after the pipeline's own steps ran on it (review/altapplied.py), and each
+    changed text belongs to one known figure. None for every other edit: the full review."""
+    rows, applied = handedit.known_alt_rows(he), he.get(ALT_APPLIED)
+    if rows is None or not isinstance(applied, dict) or applied.get('same') is not True:
         return None
-    if any(not isinstance(r, dict) or not r.get('obj') or r.get('paired_by') == 'new' or 'spoken_before' in r or 'spoken_after' in r for r in rows):
+    if applied.get('input_sha256') != he['edited']['sha256'] or applied.get('parent_sha256') != he['base_sha256']:
         return None
-    return {'checked': [str(x) for x in proof.get('checked') or [] if str(x).strip()],
-            'rows': [{'obj': r['obj'], 'page': r.get('page'), 'before': r.get('before') or '', 'after': r.get('after') or ''} for r in rows]}
+    return {'checked': [str(x) for x in he['alt_only_proof'].get('checked') or [] if str(x).strip()], 'rows': rows}
 
 def hand_edit_tags(he):
     """The tag changes (lib/tagdiff.py, #101) as the page shows them: pages, and counts (the full count when a list was
@@ -2035,7 +2049,8 @@ def rewritten_pages(ai_wo, digest):
             if isinstance(pg, int): out.add(pg)
     return out
 
-def lang_untaggable(R, run_dir, data, ai_wo, digest, items, trouble: list | None = None):
+def lang_untaggable(R: str, run_dir: str | None, data: dict[str, Any], ai_wo: dict[str, Any], digest: dict[str, Any], items: list | None,
+                    trouble: list | None = None) -> dict[str, Any]:
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
     greys. With a result (Review again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
@@ -2363,7 +2378,10 @@ def auto_rows(R, data, ai, digest, run_dir=None):
     last = load(os.path.join(run_dir, 'record.json')) if run_dir and os.path.realpath(run_dir) != os.path.realpath(R) else None
     try:
         rows = autoclear.kept(os.path.join(R, '_audit'), [it for it in data['items'] if it.get('kind') != LANG_KIND], digest, ai, (data.get('reading_order') or {}).get('dryrun') or {}, data.get('pdf'), adds, _index(digest)[0], last)
-        return {**rows, **provennumbers.cards(adds)}
+        numbers = provennumbers.cards(adds)
+        if numbers and not autoclear.source_fits(data.get('pdf'), digest, ai):      # the offer was marked for the PDF that lay here then
+            numbers = {}
+        return {**rows, **numbers}
     except Exception:                                  # nothing is proven: every card waits for a person
         return {}
 
@@ -2959,7 +2977,8 @@ def diff(ai, final, where=''):
     out = []
     if isinstance(ai, dict) and isinstance(final, dict):
         for k in list(ai) + [k for k in final if k not in ai]:
-            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review', restorelines.KEY)): continue      # figure_review: what the page showed, no change of its own
+            if not where and (k in workorder_check.META or k in ('language_parts', 'figure_review', restorelines.KEY)):
+                continue      # figure_review: what the page showed, no change of its own
             w = f'{where}.{k}' if where else k
             if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if not where and k == ruleheads.KEY: out += [{'where': k, 'change': 'added', 'person': ruleheads.short(x)} for x in final.get(k) or []]; continue
@@ -3480,7 +3499,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     if old: v['history'] = old.pop('history', []) + [old]
     if figures: wo['figure_review'] = figures
     if restored:                                     # after check(): these come from a person, never from the AI
-        wo[restorelines.KEY] = [{**row, 'reviewer': v['reviewer']} for row in restored]
+        wo[restorelines.KEY] = restorelines.ordered(restored, v['reviewer'], v.get('date'))
     wo['reviewed_by'] = f'{v["reviewer"]} on {date}'
     save(os.path.join(R, 'workorder.json'), wo)
     save(os.path.join(R, 'review.json'), v)

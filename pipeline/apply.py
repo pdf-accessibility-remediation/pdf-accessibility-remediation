@@ -18,8 +18,8 @@ title and the tags are the same as without it); Acrobat shows it under Propertie
 XMP metadata (pdfx:RemediationDraft), so a copy saved by a program that drops one of the two is still known as a draft
 (lib/support.py draft()). A finished PDF has neither.
 """
-import sys, os, gc, json, re, bisect, collections, hashlib, itertools, statistics, unicodedata, difflib
-from collections.abc import Callable
+import sys, os, gc, json, re, bisect, collections, decimal, hashlib, itertools, statistics, unicodedata, difflib
+from collections.abc import Callable, Iterator
 from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords, hidfont, latefig  # plumb_fix first: it patches pdfplumber
@@ -44,7 +44,7 @@ from lib import affixes                # #227: an affix the book cites with its 
 from lib import linkalts               # #227: a link's alt text that says less than its printed words (links_as_they_were)
 from lib import linknames              # #227: what a link in a contents entry says (name_contents_links)
 from lib import listkids               # #227: tags directly in a list that need an item of their own (fix_list_kids)
-from lib import restoreline            # #227: lines that intake left hidden, read aloud again (restore_hidden_lines)
+from lib import hiddenlines, restoreline  # #227: lines that intake left hidden, read aloud again (restore_hidden_lines)
 from lib import licencelinks          # the printed name of a Creative Commons licence, for a link that says only its address (describe_url_links)
 from lib import dropcaps  # #227: a paragraph's large first letter in a tag of its own
 from lib import prepinput              # #227: the OCR text a person asked for on a page that intake kept as a picture, put back before anything reads the input
@@ -1805,7 +1805,7 @@ def op_artifacts(spec):
             out.append(x)
         for n, e in (want or {}).get('hide', ()):
             if (rules or not e.get('rule')) and not any(morenumbers.same(n, x['row']) for x in out):
-                why = morenumbers.KEPT if any(morenumbers.same(n, x) for x in kept) else morenumbers.CHANGED
+                why = morenumbers.KEPT if any(morenumbers.same(n, x) for x in kept) else morenumbers.AUTO_CHANGED if morenumbers.automatic(e) else morenumbers.CHANGED
                 out.append({'why': why, 'row': {**morenumbers.spec(n), **morenumbers.chosen(e)}})
         return out
     def naming(pno, L):
@@ -3152,34 +3152,43 @@ def name_links():
     if any(unsaid): log['link_descriptions'] = [x for x in log['link_descriptions'] if not any(x is y for y in unsaid)]      # what a link no longer says isn't listed
 
 
+def _entry_pieces(tag: pikepdf.Dictionary, depth: int = 0) -> Iterator[str | list[dict]]:
+    """What a contents entry reads, in tag order, without an entry inside it: the characters of each run, or a part's spoken text."""
+    for kid in kids(tag):
+        if not is_elem(kid):
+            run = run_of(kid, eff_pg.get(tag.objgen))
+            if run and run[0]:
+                yield [c for c in RI.chars_at(*run) if readable(c)]
+        elif _bm_type(kid) in ('TOC', 'TOCI') or depth > 30:
+            continue
+        elif '/ActualText' in kid:
+            yield str(kid.ActualText)
+        else:
+            yield from _entry_pieces(kid, depth + 1)
+
+
 def _entry_words(entry: pikepdf.Dictionary) -> str | None:
     """A contents entry's own words in tag order, with spaces from gaps, without those of an entry inside it. A part with spoken text reads as
     that; None when such a part stands in an entry without space characters, where the gap beside it can't be told."""
-    parts, chars = [], []
-
-    def close() -> None:
-        if chars:
-            parts.append(GT(list(chars)))
-            chars.clear()
-
-    def read(tag: pikepdf.Dictionary, depth: int) -> None:
-        for kid in kids(tag):
-            if not is_elem(kid):
-                run = run_of(kid, eff_pg.get(tag.objgen))
-                if run and run[0]:
-                    chars.extend(c for c in RI.chars_at(*run) if readable(c))
-            elif _bm_type(kid) in ('TOC', 'TOCI') or depth > 30:
-                continue
-            elif '/ActualText' in kid:
-                close()
-                parts.append(str(kid.ActualText))
-            else:
-                read(kid, depth + 1)
     if '/ActualText' in entry or '/Alt' in entry:
         return None
-    read(entry, 0)
-    close()
+    parts, chars = [], []
+    for piece in _entry_pieces(entry):
+        if isinstance(piece, list):
+            chars += piece
+            continue
+        if chars:
+            parts.append(GT(chars))
+            chars = []
+        parts.append(piece)
+    if chars:
+        parts.append(GT(chars))
     return ''.join(parts) if len(parts) < 2 or ' ' in ''.join(parts) else None
+
+
+def _is_link_area(kid: Any) -> bool:
+    """Whether a tag's kid is the clickable area of a link."""
+    return is_objr(kid) and isinstance(kid.get('/Obj'), pikepdf.Dictionary) and str(kid.Obj.get('/Subtype')) == '/Link'
 
 
 def name_contents_links() -> None:
@@ -3187,23 +3196,33 @@ def name_contents_links() -> None:
     and after the steps that build the entries: until now a link says the words under its area, which can be parts of the lines around it."""
     now = live_types()
     entries = [e for e, _parent in all_elems() if now(S(e)) == 'TOCI']
-    found = [(e, linknames.links_of(e, kids, is_elem, is_objr, lambda tag: now(S(tag)))) for e in entries]
+    found = [(e, linknames.links_of(e, kids, is_elem, _is_link_area, lambda tag: now(S(tag)))) for e in entries]
     times = collections.Counter(a.objgen for _entry, areas in found for _tag, a in areas)
     fixes = (wo.get('links') or {}).get('toc_text_fixes') or []
-    changed = []
+    numbers = {CITED.get(p, label) for p, label in labels.items()} - {''}
+    ours = {a.objgen for _pno, a, _text, _fix in LINK_SAID}        # the links whose name this run wrote; op_links() keeps the others of an edited PDF
+    ours |= {k.Obj.objgen for e, said in NAMED_LINKS.values() if said['from'] == 'target' for k in kids(e) if is_objr(k)}
+    changed, kept, above = [], [], None
     for entry, areas in found:
-        leads = {link_target(a) if times[a.objgen] == 1 else None for _tag, a in areas}
-        to = leads.pop() if len(leads) == 1 else None
+        leads = {(link_target(a), dest_place(a)) if times[a.objgen] == 1 else (None, None) for _tag, a in areas}
+        to = leads.pop()[0] if len(leads) == 1 else None
         words = _entry_words(entry) if isinstance(to, int) else None
         if words is None:
             continue
         for wrong, right in fixes:
             words = re.sub(wrong, right, words)
-        new = linknames.said(words, CITED.get(to, labels.get(to)))
+        printed = CITED.get(to, labels.get(to))
+        new = linknames.said(words, printed)
         if new is None:
+            continue
+        unclear, above = linknames.several(words, numbers, above), printed
+        if unclear:
+            kept.append({'page': eff_pg.get(entry.objgen), 'entry': words, 'why': 'several'})
             continue
         for tag, area in areas:
             was = str(area.get('/Contents', ''))
+            if area.objgen not in ours and linknames.stays(was, printed):
+                continue
             name = linknames.with_own_words(was, new)
             if name == was:
                 continue
@@ -3213,6 +3232,8 @@ def name_contents_links() -> None:
                 if tag.objgen in NAMED_LINKS:
                     NAMED_LINKS[tag.objgen][1]['name'] = name
             changed.append({'page': eff_pg.get(tag.objgen), 'was': was, 'now': name})
+    if kept:
+        log['links_entries_unclear'] = kept
     if changed:
         log['links_by_entry'] = changed
         ok('links: named by their own contents entry', len(changed))
@@ -4750,14 +4771,35 @@ def _walk_names(node):
 if '/Names' in pdf.Root and '/Dests' in pdf.Root.Names: _walk_names(pdf.Root.Names.Dests)
 if '/Dests' in pdf.Root:
     for k, v in pdf.Root.Dests.items(): NAMED[str(k).lstrip('/').encode()] = v
-def dest_page(a):
-    act = a.get('/A'); d = None
-    if act is not None and str(act.get('/S')) == '/GoTo': d = act.get('/D')
-    elif '/Dest' in a: d = a.Dest
-    if isinstance(d, pikepdf.String): d = NAMED.get(bytes(d))
-    elif isinstance(d, pikepdf.Name): d = NAMED.get(str(d).lstrip('/').encode())
-    if isinstance(d, pikepdf.Dictionary) and '/D' in d: d = d.D
-    if isinstance(d, pikepdf.Array) and len(d) and isinstance(d[0], pikepdf.Dictionary): return pidx.get(d[0].objgen)
+def dest_of(a: pikepdf.Dictionary) -> pikepdf.Array | None:
+    """The place in this PDF that a link leads to, as the list that names its page, or None."""
+    act, d = a.get('/A'), None
+    if act is not None and str(act.get('/S')) == '/GoTo':
+        d = act.get('/D')
+    elif '/Dest' in a:
+        d = a.Dest
+    if isinstance(d, pikepdf.String):
+        d = NAMED.get(bytes(d))
+    elif isinstance(d, pikepdf.Name):
+        d = NAMED.get(str(d).lstrip('/').encode())
+    if isinstance(d, pikepdf.Dictionary) and '/D' in d:
+        d = d.D
+    return d if isinstance(d, pikepdf.Array) and len(d) and isinstance(d[0], pikepdf.Dictionary) else None
+
+
+def dest_page(a: pikepdf.Dictionary) -> int | None:
+    """The page that a link leads to in this PDF, or None."""
+    d = dest_of(a)
+    return None if d is None else pidx.get(d[0].objgen)
+
+
+def dest_place(a: pikepdf.Dictionary) -> tuple | None:
+    """The page and the place on it that a link leads to: two links to different places of one page differ here."""
+    d = dest_of(a)
+    return None if d is None else (pidx.get(d[0].objgen), *(round(float(x), 1) if isinstance(x, (int, float, decimal.Decimal)) else str(x) for x in list(d)[1:]))
+
+
+
 def rect_chars(pno, a):
     H = float(PL.pages[pno - 1].height); r = [float(v) for v in a.Rect]
     x0, x1 = sorted((r[0], r[2])); y0, y1 = sorted((r[1], r[3]))
@@ -4879,6 +4921,7 @@ def op_links(spec):
     fix = [(f, r) for f, r in spec.get('toc_text_fixes', [])]
     live = [(pno, a) for pno, p in enumerate(pages, 1) for a in (p.obj.get('/Annots') or []) if str(a.get('/Subtype')) == '/Link']
     live_ids = {a.objgen for _, a in live}
+    own_names = ROLE == 'handedit' and inputrole.edited_result(SRC)      # an edited result: its links have the earlier run's names, or a person's
     wrapper = {}
     for k in kids(st):
         if is_elem(k) and S(k) in ('Link', 'Index'):
@@ -4920,7 +4963,13 @@ def op_links(spec):
         wholly = [r for r in under if whole_run(r)]
         if wholly: under = wholly; text = ''.join(c['text'] for c in pagechars if c.get('mcid') is not None and rk(c) in wholly)
         else: text = ''.join(c['text'] for c in chars)
-        a.Contents = pikepdf.String(contents_for(pno, a, text, fix)); ok('links: /Contents set'); LINK_SAID.append((pno, a, text, fix))
+        to = dest_page(a)
+        if own_names and linknames.stays(str(a.get('/Contents', '')), CITED.get(to, labels.get(to))):
+            ok('links: the description in the edited PDF kept')      # the earlier run's, or one that a person wrote
+        else:
+            a.Contents = pikepdf.String(contents_for(pno, a, text, fix))
+            ok('links: /Contents set')
+            LINK_SAID.append((pno, a, text, fix))
         W = wrapper.get(a.objgen)
         if '/StructParent' not in a: add_struct_parent(a)
         home = next((h for h in (link_ancestor(run_owner(pno, r)) for r in under) if h is not None), None)
@@ -6533,13 +6582,9 @@ def _characters_follow(line: restoreline.Restored, pno: int) -> None:
 
 
 def _give_role(line: restoreline.Restored) -> bool:
-    """The heading level that a person chose for a line, where the line has a tag of its own and the level skips none. Returns whether it has it."""
+    """The heading level that a person chose for a line, where the level skips none. Such a line has a tag of its own. Returns whether it has the level."""
     row = line.rows[0]
     if all(r['role'] == 'P' for r in line.rows):
-        return False
-    if line.joined or len(line.rows) > 1:
-        for r in line.rows:
-            r['role'], r['note'] = 'P', restoreline.PART
         return False
     order = [(e.objgen, HEADING_LEVEL.get(mapped(S(e)))) for e, _parent in all_elems()]
     at = next(i for i, (og, _level) in enumerate(order) if og == line.tag.objgen)
@@ -6561,7 +6606,7 @@ def restore_hidden_lines() -> None:
     if not rows:
         return
     log[restoreline.LOG] = rows
-    lines = restoreline.apply_restores(pdf, rows, tree_set, pt_new_key)
+    lines = restoreline.apply_restores(pdf, rows, tree_set, pt_new_key, SRC)
     reindex()
     heading = False
     for line in lines:
@@ -11629,6 +11674,8 @@ except Exception as e:
     log['failed'].append({'op': 'fix_list_kids', 'error': f'{type(e).__name__}: {e}'[:300]})
 for fn in (restore_hidden_lines, drop_link_alts, name_links, name_contents_links):
     try: fn()
+    except hiddenlines.HalfWritten as e:     # the open PDF holds a change that failed its check: nothing may be published from it
+        sys.exit(f'apply.py stopped, and no PDF was written: {e}')
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
     print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)

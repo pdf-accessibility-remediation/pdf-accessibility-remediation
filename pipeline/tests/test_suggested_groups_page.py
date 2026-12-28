@@ -75,6 +75,64 @@ def test_undo_is_offered_for_the_rows_the_press_still_decides(tmp_path):
       const a = text(sgActs(g)); state.decisions.w3 = { status: 'rejected' }; const b = text(sgActs(g)); delete state.decisions.w2; delete state.decisions.w4; P(JSON.stringify([a, b, text(sgActs(g))]));""")
     assert 'Undo the approval of these 3 readings' in r[0] and 'Undo the approval of these 2 readings' in r[1] and 'Undo' not in r[2]
 
+def test_words_outside_a_spelling_group_stay_named_after_its_last_decision(tmp_path):
+    r = run_js(STUBS + block() + cut('function sgGroup(') + """
+      const g = { id: 's', kind: 'spellings', ten: false, notes: [], rows: [{ id: 'w1', form: 'aloha', places: 1, pages: [1], sentence: 'say aloha' }], left: [{ form: 'mele', why: 'read two ways' }] }; SG.groups = [g];
+      const pointer = () => (sgGroup(g, 0).match(/Not in This Group \\(1\\)/g) || []).length, out = [pointer()]; state.decisions.w1 = { status: 'approved' }; out.push(sgFree(g).length, pointer()); P(JSON.stringify(out));""", tmp_path)
+    assert r == [1, 0, 1]
+
+
+SEND = """state.reviewer = ' Kim '; const twBase = 'r.1', TW_WIN = 'A', sent = [];
+let press = null, version = null;                        // what the run answers: null is a lost answer
+globalThis.fetch = async (path, o) => {
+  sent.push(path); if (o) sent.push(JSON.parse(o.body).reviewer);
+  const v = path.startsWith('/version') ? version : press; if (!v) throw new Error('lost'); return { ok: true, json: async () => v };
+};
+const row = id => ({ id, on: true }), body = { action: 'approve', rows: [row('w2'), row('w3'), { id: 'w4', on: false }] };
+const done = (id, ids, more) => ({ id, group: 'words', rows: ids.map(i => ({ id: i })), ...more }), run = (presses, decisions) => ({ base: 'r.2', saved: { suggested_presses: presses, decisions: decisions || {}, additions: [] } });
+const go = async undo => { try { const b = await sgSend(g, undo, undo ? { press: undo } : body); return [b.pressed, b.count, b.undone, b.stay, b.waiting, b.code].map(x => x === undefined ? null : x); } catch (e) { return 'unknown'; } };
+"""
+
+
+def sent(tmp_path, steps: str):
+    js = STUBS + block() + cut('async function sgSend(') + WORDS + SEND + '(async () => { const out = []; ' + steps + ' P(JSON.stringify(out)); })();'
+    return run_js(js, tmp_path)
+
+
+def test_after_a_lost_answer_the_run_says_whether_the_press_was_saved(tmp_path):
+    out = sent(tmp_path, """
+      press = { saved: {}, base: 'r.2', pressed: 'p1', count: 2 }; out.push(await go(), sent.splice(0));
+      press = null; version = { base: 'r.1' }; out.push(await go(), sent.splice(0));
+      version = run([done('p1', ['w3', 'w2'])]); out.push(await go());
+      version = run([done('p2', ['w2', 'w3', 'w4']), done('p3', ['w2', 'w3'], { action: 'reject' }), { ...done('p4', ['w2', 'w3']), group: 'other' }]); out.push(await go());
+      SG.presses = [done('p1', ['w2', 'w3'])]; version = run([done('p1', ['w2', 'w3'])]); out.push(await go());
+      version = null; out.push(await go());""")
+    nothing = [None] * 5 + ['lost']
+    assert out[0] == ['p1', 2, None, None, None, None] and out[1] == ['/suggested', 'Kim']
+    assert out[2] == nothing and out[3] == ['/suggested', 'Kim', '/version?from=r.1']      # the run still has what the window started from
+    assert out[4] == ['p1', 2, None, None, None, None]                                     # it was saved
+    assert out[5] == nothing                                                               # other presses, of another window
+    assert out[6] == nothing                                                               # a press this window knew before
+    assert out[7] == 'unknown'
+
+
+def test_after_a_lost_answer_the_run_says_what_was_undone(tmp_path):
+    out = sent(tmp_path, """
+      SG.presses = [done('p1', ['w2', 'w3', 'w4'])]; const all = { w2: { status: 'approved' }, w3: { status: 'approved' }, w4: { status: 'rejected' } };
+      version = run([done('p1', ['w2', 'w3', 'w4'])], all); out.push(await go('p1'));
+      version = run([done('p1', ['w3'])], { w3: all.w3, w4: all.w4 }); out.push(await go('p1'));
+      version = run([], {}); out.push(await go('p1'));""")
+    assert out == [[None] * 5 + ['lost'], [None, None, 1, 2, 1, None], [None, None, 3, 0, 0, None]]
+
+
+def test_the_words_after_an_undo_say_which_rows_keep_their_choice(tmp_path):
+    out = run_js(STUBS + block() + cut('function sgUndone(') + WORDS + """P(JSON.stringify([{ undone: 2, stay: 0 }, { undone: 2, stay: 1, waiting: 0 }, { undone: 2, stay: 3, waiting: 1 }, { undone: 0, stay: 2, waiting: 2 }]
+      .map(b => sgUndone(g, {}, b))));""", tmp_path)
+    assert out[0] == 'The approval of 2 readings was undone.' and out[1].endswith(' 1 row was changed by hand afterwards and keeps its choice.')
+    assert ' 2 rows were changed by hand afterwards and keep their choices. 1 row keeps its choice, because two windows hold different choices for it. Decide that first' in out[2]
+    assert out[3].startswith('Nothing was undone. 2 rows keep their choices, because two windows')
+
+
 def test_a_choice_by_hand_leaves_the_group_and_the_cards_stay():
     assert "if (act !== 'note') { sgOwn(d);" in cut('function onEdit(e) {') and 'wipeChoice(d)' in cut('function clearChoice(art) {') and 'sgOwn(d)' in cut('function wipeChoice(d) {') and 'delete d.press' in cut('function langSet(')
     assert 'delete v.press' in cut('function twDecide(') and 'every decision keeps its own card below.' in PAGE

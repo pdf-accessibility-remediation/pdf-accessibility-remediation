@@ -17,6 +17,7 @@ is, whether it belongs to the group and what it would change are read here again
 """
 import collections, contextlib, datetime, difflib, hashlib, json, os, re, secrets, shutil, subprocess, sys, unicodedata
 from collections.abc import Callable
+from typing import Any
 from lib import autoclear, langtag, ocrwords, rankgroups
 
 VERSION = 3                      # of the rules below: a new number reads every book again
@@ -32,6 +33,7 @@ NO_PICTURE = 'Nothing changed, because a picture in this list did not load. Relo
 BY_HAND = 'Nothing changed. Tick each row that has a note yourself, then try again.'
 CONFIRM = 'Nothing changed. Confirm the notes above the list first.'
 NONE = 'Select at least one row first.'
+NO_NAME = 'Nothing changed. Enter your name as the reviewer first.'
 PICK = 'Nothing changed. Select the rows to reject yourself, then try again.'
 NO_REJECT = 'Nothing changed. Choose a language for these words, or decide each one in its own row under "Languages".'
 APPROVE, REJECT = 'approve', 'reject'      # what a press does with its rows; a press saved without an `action` approved them
@@ -237,9 +239,13 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
                 with contextlib.suppress(Exception): t = tags.tag(n, None, mcid) if type(mcid) is int else None; o = '%d %d' % t.objgen if t is not None else None
                 rest.append({**row, 'state': 'described' if o in said else 'hidden already' if mcid in (None, 'art') else 'left as it is'})
         if words: why.update({r['id']: 'its tag also holds text' for r in rows}); continue
-        notes = []; n = sum(x['state'] not in ('hidden already',) for x in rest); c = sum(bool(x['caption']) for x in rows + rest)
-        if n: notes.append({'key': 'elsewhere', 'title': ELSEWHERE, 'say': f'The same picture appears in {n} more {"place" if n == 1 else "places"} where the AI did not call it a decoration. {"It is" if n == 1 else "They are"} listed below and {"is" if n == 1 else "are"} not changed.'})
-        if c: notes.append({'key': 'caption', 'title': CAPTION, 'say': f'A line that looks like a caption stands beside it in {c} of {len(places)} places. A picture with a caption usually needs a description.'})
+        notes = []
+        n = sum(x['state'] not in ('hidden already',) for x in rest)
+        c = sum(bool(x['caption']) for x in rows + rest)
+        if n:
+            notes.append({'key': 'elsewhere','title': ELSEWHERE, 'say': f'The same picture appears in {n} more {"place" if n == 1 else "places"} where the AI did not call it a decoration. {"It is" if n == 1 else "They are"} listed below and {"is" if n == 1 else "are"} not changed.'})
+        if c:
+            notes.append({'key': 'caption','title': CAPTION, 'say': f'A line that looks like a caption stands beside it in {c} of {len(places)} places. A picture with a caption usually needs a description.'})
         out.append({'id': 'picture:' + key[:16], 'kind': PICTURE, 'ten': False, 'notes': notes, 'rows': rows, 'rest': rest})
     return out
 
@@ -474,11 +480,20 @@ def own_note(g, r):
     return r.get('note') if r.get('note') not in {n['title'] for n in g['notes']} else None
 
 
-def press(got, saved, req, now=None):
-    """The saved choices with one press on them, or Refused: all of it or nothing.
+def acting(req: dict[str, Any]) -> str:
+    """The name of the person who presses a button in "Suggested Groups". A press without one is refused: the record says who decided."""
+    name = ' '.join(str(req.get('reviewer') or '').split())
+    if not name:
+        raise Refused(NO_NAME, 'name')
+    return name
+
+
+def press(got: dict[str, Any], saved: dict[str, Any], req: dict[str, Any], now: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The saved choices with one press on them, or Refused: all of it or nothing. req also has `reviewer`, who pressed (acting()).
     got: kept(). saved: review_decisions.json as it is now. req: {action, group, token, batch, rows: [{id, sig, on, seen, pictures, by_hand, selected, was}], more: [the
     same, by obj], confirmed: [notes' keys], skips: [the headings that may skip a level], level, lang}. by_hand: ticked on its own. selected: with the others. `was`: the row's choice and note as the window knew them.
     action: 'approve' (or none), or 'reject'. A rejection takes only rows that a person selected, and no level, language or further lines."""
+    by = acting(req)
     action = req.get('action', APPROVE)
     if action not in (APPROVE, REJECT):
         raise Refused(STALE, 'stale')
@@ -514,7 +529,8 @@ def press(got, saved, req, now=None):
             skipped = _skipped_without(got, saved, on, want, req)
     elif g['kind'] == HEADINGS:
         value = req.get('level')
-        if not (isinstance(value, str) and rankgroups.LEVEL.match(value)) or value == 'H1' or g['ten'] and value != g['level']: raise Refused('Nothing changed. Choose a level from 2 to 6.')
+        if not (isinstance(value, str) and rankgroups.LEVEL.match(value)) or value == 'H1' or g['ten'] and value != g['level']:
+            raise Refused('Nothing changed. Choose a level from 2 to 6.')
         line = {x['obj']: x for x in g['more']}; have = {a.get('target') for a in additions if a.get('kind') == 'retype'}; chosen = _l(req.get('more'))
         if len({x.get('obj') for x in chosen}) != len(chosen): raise Refused(STALE, 'stale')
         for x in chosen:
@@ -531,13 +547,22 @@ def press(got, saved, req, now=None):
                           places=_skip_rows(skipped, after))
     elif g['kind'] == SPELLING and req.get('lang'):
         value = str(req['lang']).strip()
-        if not (langtag.valid_part(value) or langtag.custom(value)): raise Refused('Nothing changed. Choose a language from the list.')
+        if not (langtag.valid_part(value) or langtag.custom(value)):
+            raise Refused('Nothing changed. Choose a language from the list.')
         value = langtag.custom(value) or value
     new, rows = dict(decisions), []
     for a in on:
-        r = want[a['id']]; own = 'rejected' if action == REJECT else 'approved' if value is None or value == r.get('now') else 'changed'; mark = {'status': own, **({'value': value} if own == 'changed' else {}), 'bulk': MARK, 'press': pid}
-        new[a['id']] = {**{k: v for k, v in (decisions.get(a['id']) or {}).items() if k == 'note'}, **mark}; rows.append({'id': a['id'], **{k: mark[k] for k in ('status', 'value') if k in mark}})      # 6
-    entry = {'id': pid, 'group': g['id'], 'kind': g['kind'], 'at': now or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'rows': rows, **({'action': REJECT} if action == REJECT else {}),
+        r = want[a['id']]
+        if action == REJECT:
+            chosen = {'status': 'rejected'}
+        elif value is None or value == r.get('now'):
+            chosen = {'status': 'approved'}
+        else:
+            chosen = {'status': 'changed', 'value': value}
+        note = {k: v for k, v in (decisions.get(a['id']) or {}).items() if k == 'note'}
+        new[a['id']] = {**note, **chosen, 'bulk': MARK, 'press': pid}                                      # 6
+        rows.append({'id': a['id'], **chosen})
+    entry = {'id': pid, 'group': g['id'], 'kind': g['kind'], 'by': by, 'at': now or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'rows': rows, **({'action': REJECT} if action == REJECT else {}),
              **({'more': [a['target'] for a in extra]} if extra else {}), **({'level': value} if g['kind'] == HEADINGS and value else {}), **({'lang': value} if g['kind'] == SPELLING and value else {}), **({'look': g['look']} if g.get('look') else {}),
              **({'words': g['words']} if g.get('words') else {}), 'shown': len(asked), 'left_out': [a['id'] for a in asked if a.get('on') is not True],
              'by_hand': [a['id'] for a in on if a.get('by_hand') is True], 'selected': [a['id'] for a in on if a.get('selected') is True and a.get('by_hand') is not True],
@@ -583,20 +608,59 @@ def _pairs(xs, said):
 def _holds(d, e, r): return isinstance(d, dict) and d.get('press') == e['id'] and d.get('bulk') == MARK and d.get('status') == r['status'] and (d.get('value') if r['status'] == 'changed' else None) == r.get('value')
 
 
-def undo(saved, pid):
-    """The saved choices without one press, the rows taken back, and the number a person decided by hand since, which stay (7)."""
+def undo(saved: dict[str, Any], pid: Any) -> tuple[dict[str, Any], list[str], int]:
+    """The saved choices without one press, the rows taken back, and the number of rows that keep their choice (7): those that a person decided by hand
+    since, and those with an open difference between two windows. The press goes on standing behind the latter, so they stay choices: waiting()."""
     e = next((e for e in _l(saved.get(PRESSES)) if e.get('id') == pid), None)
-    if e is None: raise Refused('This was already undone. The list shows the choices as they are now.', 'stale')
-    new, gone, stay = dict(saved.get('decisions') or {}), [], 0
+    if e is None:
+        raise Refused('This was already undone. The list shows the choices as they are now.', 'stale')
+    new = dict(saved.get('decisions') or {})
+    gone, rows = [], []
     for r in e['rows']:
         d = new.get(r['id'])
-        if not _holds(d, e, r) or _open(saved, _touches(r['id'])): stay += 1; continue
+        if not _holds(d, e, r):
+            continue
+        if _open(saved, _touches(r['id'])):
+            rows.append(r)
+            continue
         gone.append(r['id'])
-        if d.get('note'): new[r['id']] = {'note': d['note']}
-        else: del new[r['id']]
-    adds = _l(saved.get('additions')); mine = lambda a: a.get('kind') == 'retype' and a.get('press') == pid and a.get('target') in (e.get('more') or ()) and a.get('value') == e.get('level') and not _open(saved, _touches('', a['target']))
-    stay += len(e.get('more') or ()) - sum(map(mine, adds)); gone += [f'add:retype:{a["target"]}' for a in adds if mine(a)]
-    return {**saved, 'decisions': new, 'additions': [a for a in adds if not mine(a)], PRESSES: [x for x in _l(saved.get(PRESSES)) if x.get('id') != pid]}, gone, stay
+        if d.get('note'):
+            new[r['id']] = {'note': d['note']}
+        else:
+            del new[r['id']]
+    additions, more = [], []
+    for a in _l(saved.get('additions')):
+        if not _added_by(a, e):
+            additions.append(a)
+        elif _open(saved, _touches('', a['target'])):
+            additions.append(a)
+            more.append(a['target'])
+        else:
+            gone.append(f'add:retype:{a["target"]}')
+    presses = []
+    for x in _l(saved.get(PRESSES)):
+        if x.get('id') != pid:
+            presses.append(x)
+        elif rows or more:
+            presses.append(_shrunk(x, rows, more))
+    stay = len(e['rows']) + len(e.get('more') or ()) - len(gone)
+    return {**saved, 'decisions': new, 'additions': additions, PRESSES: presses}, gone, stay
+
+
+def waiting(saved: dict[str, Any], pid: Any) -> int:
+    """How many rows a press still stands behind."""
+    return count([e for e in _l(saved.get(PRESSES)) if e.get('id') == pid])
+
+
+def _added_by(addition: dict[str, Any], press_: dict[str, Any]) -> bool:
+    """Whether a press made this addition and it is still as the press left it."""
+    return (addition.get('kind') == 'retype' and addition.get('press') == press_['id'] and addition.get('target') in (press_.get('more') or ())
+            and addition.get('value') == press_.get('level'))
+
+
+def _shrunk(press_: dict[str, Any], rows: list[dict[str, Any]], more: list[str]) -> dict[str, Any]:
+    """The press with these rows only."""
+    return {**{key: value for key, value in press_.items() if key != 'more'}, 'rows': rows, **({'more': more} if more else {})}
 
 
 def verified_rows(decisions, additions, presses):
@@ -624,8 +688,10 @@ def held(presses, decisions, additions=()):
     """The presses that still stand behind a choice, each with those rows only: what the next session starts with."""
     out = []
     for e in _l(presses):
-        rows = [r for r in e.get('rows') or [] if _holds((decisions or {}).get(r['id']), e, r)]; adds = [a['target'] for a in _l(additions) if a.get('press') == e['id'] and a.get('value') == e.get('level')]
-        if rows or adds: out.append({**{k: v for k, v in e.items() if k != 'more'}, 'rows': rows, **({'more': adds} if adds else {})})
+        rows = [r for r in e.get('rows') or [] if _holds((decisions or {}).get(r['id']), e, r)]
+        adds = [a['target'] for a in _l(additions) if a.get('press') == e['id'] and a.get('value') == e.get('level')]
+        if rows or adds:
+            out.append(_shrunk(e, rows, adds))
     return out
 
 
@@ -651,6 +717,11 @@ def approved_of(review: dict | None) -> list[dict]:
 
 def rejected_of(review: dict | None) -> list[dict]:
     return [e for e in of(review) if rejects(e)]
+
+
+def people(entries: list[dict[str, Any]], otherwise: str) -> list[str]:
+    """Who made these presses, each name once. otherwise: the reviewer of the session, for a press that was saved before presses had a name."""
+    return list(dict.fromkeys(str(e.get('by') or otherwise) for e in entries))
 
 
 def count(entries: dict | list | None) -> int:

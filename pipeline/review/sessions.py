@@ -787,7 +787,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
             out = {k: True for k, v in (sv.get(autoclear.OUT) or {}).items() if v is True}      # what a person took over stays a person's
             presses = c2groups.held(sv.get(c2groups.PRESSES), start, additions)      # and what a group's button approved keeps saying so
             start, additions = c2groups.verified_rows(start, additions, presses)
-            hidden = copy.deepcopy(sv.get(restorelines.KEY) or [])
+            hidden = restorelines.signed(copy.deepcopy(sv.get(restorelines.KEY)), sv.get('reviewer'), (sv.get('review') or {}).get('date'))      # whoever chose stays named
             left = leftasis.draft(sv.get(leftasis.KEY) or {}, additions)       # with the name and the day of the person who chose; the page asks again about a changed item
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
             s['approved_before'] = approvals.before(load(os.path.join(p['sessions'], f'{src}.workorder.json')))   # #227: an approval carried over keeps its own approver and date
@@ -870,7 +870,8 @@ def finish_session(R, s, rec):
     left, was = leftasis.again(v.get(leftasis.KEY)), s.pop(leftasis.KEY, None) or {}
     if left != was: since.append({'id': leftasis.KEY, 'was': len(was), 'now': len(left)})
     hidden, was = draft.get(restorelines.KEY) or [], s.pop(restorelines.KEY, None) or []
-    if hidden != was: since.append({'id': restorelines.KEY, 'was': len(was), 'now': len(hidden)})
+    if hidden != was:
+        since.append({'id': restorelines.KEY, 'was': len(was), 'now': len(hidden)})
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     for k in ('name', 'notes'): s.pop(k, None)
     s.update(name_notes(draft, s['id']))

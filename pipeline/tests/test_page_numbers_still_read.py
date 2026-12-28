@@ -76,7 +76,7 @@ def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
     assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']      # for the review page
     adds = offers(log, ai)
     for left, stands in (two[:1], False), (two[1:], False), (two, False), ([], True):      # saved with these rules left in the order
-        press_ = press(next(t for t in adds[M.KIND] if t['target'] == 'r2'))
+        press_ = press(next(t for t in adds[M.KIND] if t['target'] == 'r2'), seen=[0])
         wo, bad = added(adds, press_, wo={**BARE, 'artifacts': {'text_rules': copy.deepcopy(left)}})
         assert bad == [] and checked(wo, adds) == [] and (M.KEY in wo) is stands, left
     for i, r in enumerate(two):      # the other rule hides it

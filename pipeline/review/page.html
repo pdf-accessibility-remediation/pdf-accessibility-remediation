@@ -1676,29 +1676,61 @@ function cvHtml(it) {
   return '<div class="cv-alt">' + (finished ? '<div class="edit-label">Alt Text</div><p>' + esc(cvText(it)) + '</p>' : altField(it.id, cvText(it), 'Alt Text of the Picture')) +
     '<p class="st-status' + (d.status ? ' yes' : '') + '">' + (d.status ? 'The description is approved' + (d.status === 'changed' ? ' as changed here.' : '.') : 'The description is not approved yet.') + '</p>' + (m ? '<div class="field-err">' + m.html.join('<br>') + '</div>' : '') + '</div>';
 }
+// Another window, or a press whose answer was lost, can have changed either record. So both are read from the run again before each press, each write goes
+// with the mark that the run has now, and each side is said to be done only when the run has it. A side that failed is as it was before the press.
+const cvPage = () => ntAll().find(p => p.page === 1), cvOpen = it => twDiffs(state).some(o => o.key === 'decision:' + it.id);
+const cvNow = it => { const { note, ...d } = state.decisions[it.id] || {}; return JSON.stringify(d); };
+function cvSay(t, err) {
+  if (err) ntSaid[1] = t; else delete ntSaid[1];
+  ntDraw(); const x = document.querySelector(err ? '#no-text-1 .ocr-fix-msg' : '#no-text-1'); if (x) x.focus({ preventScroll: true }); ntSays(t);
+}
+async function cvRead() {                               // both records, as the run has them now. False when the run can't be asked
+  try {
+    await settled();
+    const [v, o] = await Promise.all([fetch('/version?from=' + encodeURIComponent(twBase)), fetch('/no-text')]); if (!v.ok || !o.ok) return false;
+    const draft = await v.json(), page = await o.json(); if (draft.saved) twInto(draft); if (page.no_text) OCR.no_text = page.no_text;
+    return true;
+  } catch (e) { return false; }
+}
+async function cvFresh(it, was, page, words) {          // before a press: whether both are still as they were shown (was: the page's mark), or already what this press makes them (page, words)
+  const alt = cvNow(it); if (!await cvRead()) return cvSay('Nothing changed, because the app did not answer. Try again.', true), false;
+  const p = cvPage(), d = state.decisions[it.id] || {}, other = (p || {}).mark !== was && !page((p || {}).decision) ? 'The choice for PDF 1' : cvNow(it) !== alt && !words(d) || cvOpen(it) ? 'The description of PDF 1' : '';
+  if (other) cvSay(other + ' changed in another window, so nothing changed here. Check the saved choices, then try again.', true);
+  return !other;
+}
+async function cvAlt(it, put) {                         // the description's side. One that could not be saved goes back to what it was
+  const d = state.decisions[it.id], was = d && twCopy(d), ok = await altSave(put);
+  if (!ok) { if (was) state.decisions[it.id] = was; else delete state.decisions[it.id]; persist(); }
+  return ok;
+}
 async function cvKeep(it, p) {
-  const text = (altTyped[it.id] ?? cvText(it)).trim(), no = t => { ntSaid[1] = t; ntDraw(); const x = document.querySelector('#no-text-1 .ocr-fix-msg'); if (x) x.focus({ preventScroll: true }); ntSays(t); };
-  if (!text) return no('Enter a description first.');
-  if (!(p.decision && p.decision.choice === 'picture_only') && !await ntPost([1], { choice: 'picture_only', one_by_one: [1] }, 1, 'PDF 1 is kept as a picture.')) return;
-  const ok = await altSave(() => {
+  if (!state.reviewer.trim()) return needName();
+  const text = (altTyped[it.id] ?? cvText(it)).trim(), who = state.reviewer.trim(), again = ' Select "Keep as a picture and approve the description" again.';
+  if (!text) return cvSay('Enter a description first.', true);
+  altTyped[it.id] = text;
+  if (!await cvFresh(it, p.mark, d => !!d && d.choice === 'picture_only' && d.reviewer === who, d => !!d.cover && cvText(it) === text)) return;
+  if (!await ntPost([1], { choice: 'picture_only', one_by_one: [1] }, 1, 'PDF 1 is kept as a picture.')) return;      // the same choice again records nothing (review/ocr.py)
+  const mark = cvPage().mark, ok = await cvAlt(it, () => {
     const d = dec(it.id); sgOwn(d); delete d.kept; delete d.value;
     d.status = text === it.ai ? 'approved' : 'changed'; if (d.status === 'changed') d.value = text;
     d.cover = true; pressed(it, d);
   });
-  if (ok) delete altTyped[it.id]; else altTyped[it.id] = text;
-  twDraw(['decision:' + it.id]);
-  if (!ok) return no('PDF 1 is kept as a picture, but its description could not be saved yet. Select "Keep as a picture and approve the description" again.');
-  ntDraw(); const x = document.getElementById('no-text-1'); if (x) x.focus({ preventScroll: true });
-  ntSays('PDF 1 is kept as a picture, and its description is approved.');
+  const chosen = cvNow(it); if (ok) delete altTyped[it.id];
+  if (!ok) { twDraw(['decision:' + it.id]); return cvSay('PDF 1 is kept as a picture, but its description could not be saved yet.' + again, true); }
+  const read = await cvRead(); twDraw(['decision:' + it.id]);
+  if (read && (cvPage() || {}).mark !== mark) return cvSay('The description of PDF 1 is approved, but the choice for the page changed in another window. Check it.', true);
+  if (cvNow(it) !== chosen || cvOpen(it)) return cvSay('PDF 1 is kept as a picture, but its description changed in another window. Check it.', true);
+  cvSay('PDF 1 is kept as a picture, and its description is approved.');
 }
 async function cvClear(it) {                            // both choices, the page's first. The words stay in the field
-  const text = cvText(it), p = ntAll().find(x => x.page === 1);
-  if (p.decision && !await ntPost([1], { remove: true }, 1, 'The choice for PDF 1 was cleared.')) return;
-  const d = state.decisions[it.id]; if (!d || !d.cover) return;
+  if (!state.reviewer.trim()) return needName();
+  const text = cvText(it); if (!await cvFresh(it, cvPage().mark, d => !d, d => !d.status)) return;
+  if (cvPage().decision && !await ntPost([1], { remove: true }, 1, 'The choice for PDF 1 was cleared.')) return;
   if (text !== it.ai) altTyped[it.id] = text;
-  wipeChoice(d); delete d.value; persist(); twDraw(['decision:' + it.id]); ntDraw();
-  const x = document.getElementById('no-text-1'); if (x) x.focus({ preventScroll: true });
-  ntSays('The choices for PDF 1 and its description were cleared.');
+  const ok = await cvAlt(it, () => { const d = state.decisions[it.id]; if (d) { wipeChoice(d); delete d.value; } });
+  twDraw(['decision:' + it.id]);
+  if (!ok) return cvSay('The choice for PDF 1 was cleared, but its description is still approved, because that change could not be saved yet. Select "Clear choice" again.', true);
+  cvSay('The choices for PDF 1 and its description were cleared.');
 }
 let cvDrawn = '';
 function cvFollow() {                                   // the alt text was decided on its own card, or in another window
@@ -2210,15 +2242,14 @@ function aoText(r) {                                    // the text a person cho
 }
 const aoDone = r => { const t = aoTarget(r), deco = addById['add:decoration:' + r.obj]; return aoText(r) != null || !!(t && (state.decisions[t.id] || {}).status) || !!(deco && added(deco)); };
 function aoCard(r) {
-  const t = aoTarget(r), id = 'ao:' + r.obj, now = aoText(r), done = aoDone(r), deco = addById['add:decoration:' + r.obj], m = t && marks[t.id], what = 'PDF ' + r.page + ', alt text';
-  const add = (kind, words) => '<button type="button" data-ao="add" data-kind="' + kind + '">' + words + '</button>';
-  const rows = '<dl class="fields"><dt>Page</dt><dd>' + pdfPage(r.page, PAGE_LABELS[r.page]) + '</dd><dt>Before the Edit</dt><dd>' + (esc(r.before) || 'No alt text') + '</dd><dt>After the Edit</dt><dd>' + (esc(r.after) || '<b>No alt text</b>') + '</dd></dl>';
+  const t = aoTarget(r), id = 'ao:' + r.obj, now = aoText(r), done = aoDone(r), m = t && marks[t.id], what = 'PDF ' + r.page + ', alt text';
+  const rows = '<dl class="fields"><dt>Page</dt><dd>' + pdfPage(r.page, PAGE_LABELS[r.page]) + '</dd><dt>Before the Edit</dt><dd>' + (esc(r.before) || 'No alt text') + '</dd><dt>After the Edit</dt><dd>' + esc(r.after) + '</dd></dl>';      // never empty: an edit that removes a text has the full review (lib/altonly.py)
   let acts = '';
   if (t && !finished) {
-    acts = altField(id, now ?? r.after, 'Alt Text to Approve') + '<div class="controls"><button type="button" class="primary" data-ao="approve">Approve this alt text</button>' + (!r.after && !done && deco ? add('decoration', 'Mark as decoration') : '') + (done ? clearBtn('data-ao="clear"', what) : '') + '</div>';
+    acts = altField(id, now ?? r.after, 'Alt Text to Approve') + '<div class="controls"><button type="button" class="primary" data-ao="approve">Approve this alt text</button>' + (done ? clearBtn('data-ao="clear"', what) : '') + '</div>';
   } else if (!t) acts = '<p class="ctx">This figure can\'t be decided here. Select "Show the full review" to check it.</p>';
   return '<article class="card hand"' + (done ? ' data-done="1"' : '') + ' id="ao-' + esc(r.obj) + '" data-ao-obj="' + esc(r.obj) + '" tabindex="-1">' + rows + (t ? imagesHtml(t) : r.page ? pagePic(r.page, 320) : '') +
-    '<p class="st-status' + (done ? ' yes' : '') + '" role="status">' + (now != null ? 'Approved: “' + esc(now) + '”' : done ? 'Decided.' : r.after ? 'Not decided yet.' : 'The edit removed the alt text. A screen reader has nothing to read for this picture until it gets one.') + '</p>' + (m ? '<div class="field-err">' + m.html.join('<br>') + '</div>' : '') + acts + '</article>';
+    '<p class="st-status' + (done ? ' yes' : '') + '" role="status">' + (now != null ? 'Approved: “' + esc(now) + '”' : done ? 'Decided.' : 'Not decided yet.') + '</p>' + (m ? '<div class="field-err">' + m.html.join('<br>') + '</div>' : '') + acts + '</article>';
 }
 function renderAltOnly() {
   const box = document.getElementById('alt-only'); document.body.classList.toggle('alt-only', altOnly); box.hidden = !altOnly; if (!altOnly) { box.replaceChildren(); return; }
@@ -2237,14 +2268,13 @@ document.addEventListener('click', e => {
   if (what === 'only') { altFull(true); return goTo(document.getElementById('aoTitle')); }
   if (finished) return;
   const r = AO.rows.find(x => x.obj === b.closest('[data-ao-obj]').dataset.aoObj), t = aoTarget(r), id = 'ao:' + r.obj;
-  if (what === 'add') return openAdd(b.dataset.kind, r.obj);
   if (what === 'clear') {
     const deco = addById['add:decoration:' + r.obj]; if (deco) drop(deco.id);
     if (aoAdd(t)) drop(t.id); else if (state.decisions[t.id]) { const d = state.decisions[t.id]; wipeChoice(d); delete d.value; }
   } else {
     const text = (altTyped[id] ?? aoText(r) ?? r.after).trim();
     if (!state.reviewer.trim()) return needName();
-    if (!text) { const st = b.closest('article').querySelector('.st-status'); st.textContent = 'Enter an alt text first' + (addById['add:decoration:' + r.obj] ? ', or select "Mark as decoration".' : '.'); return document.getElementById('alt-field-' + id).focus(); }
+    if (!text) { const st = b.closest('article').querySelector('.st-status'); st.textContent = 'Enter an alt text first.'; return document.getElementById('alt-field-' + id).focus(); }
     if (aoAdd(t)) { drop(t.id); state.additions.push({ kind: 'alt', target: t.target, value: text }); }
     else { const d = dec(t.id); sgOwn(d); delete d.kept; delete d.value; d.status = text === t.ai ? 'approved' : 'changed'; if (d.status === 'changed') d.value = text; pressed(t, d); }
     delete altTyped[id];
@@ -3686,8 +3716,10 @@ function moreChoice(t) {
   const v = moreValue(t);
   return (finished ? '' : '<label><input type="checkbox" data-more' + (v === 'hide' ? ' checked' : '') + '> Also hide the ' + moreCount(t) + '</label>') + '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + moreStatus(t) + '</p>';
 }
-function moreSet(t, choice, except) {
-  drop(t.id); if (choice) { state.additions.push({ kind: 'page_numbers', target: t.target, value: { choice, sha: t.sha, ...(except && except.length ? { except } : {}), by: state.reviewer.trim() || null, on: localDay() } }); moreOld.delete(t.id); }
+function moreSet(t, choice, except, seen) {             // seen: the places in the list of the numbers that were shown when the person chose (pnSeen)
+  drop(t.id); if (!choice) return;
+  const value = { choice, sha: t.sha, ...(except && except.length ? { except } : {}), ...(seen ? { seen } : {}), by: state.reviewer.trim() || null, on: localDay() };
+  state.additions.push({ kind: 'page_numbers', target: t.target, value }); moreOld.delete(t.id);
 }
 function moreDecided(it) {                              // the rule's own choice was made or cleared: the numbers go with it
   pnRule(it); const t = moreOf(it); if (!t) return; const on = (state.decisions[it.id] || {}).status === 'approved', at = document.getElementById('card-' + t.id);
@@ -3701,6 +3733,7 @@ document.addEventListener('change', e => {
 // #227: page numbers that no rule of the AI hides, in groups: only a person hides them. The numbers of a rule that was rejected are such a group too.
 // `except`: the places in the group's list that a person took out, one by one. Until the group has a choice they are kept with the draft (state.pn_out)
 const PNG = (ADDABLE.page_numbers || []).filter(t => t.offer && t.offer.group), pnExcept = {}; let pnAsk = null;
+const pnAgain = new Map();                              // the groups to decide again, and why: a changed 'rule', or another 'list' of numbers
 const pnRejected = n => (state.decisions['artifacts.text_rules:' + (n - 1)] || {}).status === 'rejected';
 // A number that several rules hide (its `rules`) is read aloud only when every one of them is rejected: until then there is nothing to choose for it, so it
 // is not listed (the same test as lib/morenumbers.py, still_hidden()). offer.rule_specs: what those rules were at the trial run. One that is another now
@@ -3727,8 +3760,21 @@ const pnKept = t => [...(pnLine.get(t.id) || [])].filter(([, l]) => (hlChoice(l)
 const pnGoneList = t => { const held = pnHeld(t); return [...pnGone(t)].filter(i => !held.has(i)).sort((a, b) => a - b); };
 const pnAllGone = (t, gone) => gone.length === pnFree(t).length;
 const pnHides = l => pnShown().some(t => moreValue(t) === 'hide' && [...(pnLine.get(t.id) || [])].some(([i, x]) => x === l && !pnGone(t).has(i)));      // the rule is rejected, and the group hides this line
+// Where several rules name a number, rejecting one of them can bring it into a group that has a choice already. The choice was made for the numbers shown
+// then, so it holds only as long as exactly these are shown. lib/morenumbers.py asks the same (add() and check_orders()).
+const pnShares = t => !!t.offer.rejected && t.offer.numbers.some(n => (n.rules || []).length), pnSeen = t => { const held = pnHeld(t); return pnShares(t) ? t.offer.numbers.map((_n, i) => i).filter(i => !held.has(i)) : null; };
+function pnFresh() {                                    // drops a choice that was made for other numbers than those shown now
+  PNG.forEach(t => {
+    const a = added(t); if (!a || !pnShares(t) || JSON.stringify(a.value.seen || null) === JSON.stringify(pnSeen(t))) return;
+    pnOut(t); drop(t.id); pnAgain.set(t.id, 'list'); if (pnAsk === t.id) pnAsk = null;
+  });
+}
 function pnSync() {                                     // a line was kept, or let go again, after its group was hidden
-  PNG.forEach(t => { const a = added(t), out = pnGoneList(t); if (a && a.value.choice === 'hide' && JSON.stringify(a.value.except || []) !== JSON.stringify(out)) moreSet(t, pnAllGone(t, out) ? 'leave' : 'hide', pnAllGone(t, out) ? [] : out); });
+  pnFresh();
+  PNG.forEach(t => {
+    const a = added(t), out = pnGoneList(t); if (!a || a.value.choice !== 'hide' || JSON.stringify(a.value.except || []) === JSON.stringify(out)) return;
+    const all = pnAllGone(t, out); moreSet(t, all ? 'leave' : 'hide', all ? [] : out, a.value.seen);      // seen stays as it was when the person chose
+  });
 }
 const pnList = ns => 'PDF ' + ns.map(n => n.page).join(', ');
 function pnFoot(t) {
@@ -3738,7 +3784,8 @@ function pnFoot(t) {
   if (pnAsk === t.id) return '<div class="tp-sure" tabindex="-1" data-pnsure><p><b>Let screen readers skip ' + plural(n, 'number', 'numbers') + '?</b> ' + pnList(ns.filter((_x, i) => !out.has(i))) +
     '. If ' + (one ? 'it is the number of a hymn or entry' : 'they are the numbers of hymns or entries') + ', a listener can no longer tell which one is being read.</p><div class="st-acts">' + b('yes', one ? 'It is a page number: let screen readers skip it' : 'They are page numbers: let screen readers skip them', 'primary') + b('no', 'Cancel') + '</div></div>';
   return '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + (v === 'hide' ? 'Hidden when the review is finished.' + stay : v === 'leave' ? 'Screen readers still read ' + all + '.' :
-    (pnAgain.has(t.id) ? 'A rule that also names some of these numbers was changed, so your earlier choice no longer counts. The next result shows what that rule hides now. ' : moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: screen readers still read ' + all + '.' + (!out.size ? '' : ' You took out ' + (out.size === 1 ? 'the number' : 'the numbers') + ' on ' + pnList(ns.filter((_x, i) => out.has(i))) + (n ? ', so the button to skip them covers the other ' + (one ? 'one' : fmtN(n)) : '') + '.')) + '</p>' +
+    (pnAgain.has(t.id) ? (pnAgain.get(t.id) === 'list' ? 'This group has other numbers since a rule was decided, so your earlier choice no longer counts. Compare the numbers with their pages again. ' :
+      'A rule that also names some of these numbers was changed, so your earlier choice no longer counts. The next result shows what that rule hides now. ') : moreOld.has(t.id) || t.was ? 'These page numbers have changed since they were decided. Compare them with the pages again. ' : '') + 'Not decided: screen readers still read ' + all + '.' + (!out.size ? '' : ' You took out ' + (out.size === 1 ? 'the number' : 'the numbers') + ' on ' + pnList(ns.filter((_x, i) => out.has(i))) + (n ? ', so the button to skip them covers the other ' + (one ? 'one' : fmtN(n)) : '') + '.')) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (v === 'hide' ? '' : hide) + (v === 'leave' ? '' : b('leave', 'Let screen readers read ' + these(ns.length))) + (added(t) ? (ns.length === 1 ? clearBtn : undoBtn)('data-pn="undo"', (ns.length === 1 ? 'the page number on PDF ' + ns[0].page : 'the page numbers on PDF ' + ns[0].page + ' to ' + ns[ns.length - 1].page)) : '') + '</div>');
 }
 const PN_READ = 'Let screen readers read it';
@@ -3765,7 +3812,7 @@ function renderPageNumbers() {
   } else ts.forEach(t => { const x = document.getElementById('card-' + t.id), d = x.querySelector('details'); x.querySelector('.pn-foot').innerHTML = pnFoot(t); if (d.open) longDraw(d); });
   ts.forEach(t => { const x = document.getElementById('card-' + t.id); x.classList.toggle('yes', !!moreValue(t)); if (marks[t.id]) markCard(x); });
 }
-const pnAgain = new Set(), pnCleared = new Map();       // groups to decide again; rules that took a choice about their numbers with them
+const pnCleared = new Map();                            // rules that took a choice about their numbers with them
 const pnOnPage = (r, page) => !Array.isArray(r.pages) || (r.pages.length === 2 ? r.pages[0] <= page && page <= r.pages[1] : r.pages.includes(page));
 function pnStillSays(id) {                              // on the card of a rule: numbers that stay hidden although one of their rules was rejected
   const rule = Number(id.split(':')[1]) + 1, out = [];
@@ -3791,7 +3838,7 @@ function pnRule(it) {                                   // a rule that hides its
     const none = !pnRejected(t.offer.rejected) || !pnFree(t).length;
     if (!none && !covers) { pnAgain.delete(t.id); continue; }
     const had = added(t); pnOut(t); drop(t.id); if (pnAsk === t.id) pnAsk = null;      // the pages taken out stay so, should it be rejected again
-    if (had && covers) pnAgain.add(t.id);
+    if (had && covers) pnAgain.set(t.id, 'rule');
     if (had && none && t.offer.rejected !== rule) pnCleared.set(it.id, had.value.choice);
   }
   if (pnRejected(rule)) pnCleared.delete(it.id);
@@ -3800,7 +3847,7 @@ function pnRule(it) {                                   // a rule that hides its
 }
 document.getElementById('page-numbers').addEventListener('click', e => {
   const b = e.target.closest('button[data-pn], button[data-pnone]'); if (!b || finished) return;
-  const x = b.closest('article'), t = addById[x.dataset.aid], out = pnOut(t), what = b.dataset.pn, one = b.dataset.pnone, hide = () => { const gone = pnGoneList(t), all = pnAllGone(t, gone); moreSet(t, all ? 'leave' : 'hide', all ? [] : gone); };
+  const x = b.closest('article'), t = addById[x.dataset.aid], out = pnOut(t), what = b.dataset.pn, one = b.dataset.pnone, hide = () => { const gone = pnGoneList(t), all = pnAllGone(t, gone); pnAgain.delete(t.id); moreSet(t, all ? 'leave' : 'hide', all ? [] : gone, pnSeen(t)); };
   if ((what === 'hide' || what === 'yes' || what === 'leave' || one != null && moreValue(t) === 'hide') && !state.reviewer.trim()) return needName();      // the record says who chose
   if (one != null) {
     if (pnKept(t).includes(+one)) { drop(pnLine.get(t.id).get(+one).id); out.delete(+one); renderHiddenLines(); } else out.has(+one) ? out.delete(+one) : out.add(+one);
@@ -3809,11 +3856,12 @@ document.getElementById('page-numbers').addEventListener('click', e => {
   else if (what === 'hide' && t.offer.group === 'unsure') pnAsk = t.id;
   else {
     pnAsk = null;
-    if (what === 'hide' || what === 'yes') hide(); else if (what === 'leave') { out.clear(); moreSet(t, 'leave'); } else if (what === 'undo') { drop(t.id); delete pnExcept[t.id]; delete (state.pn_out || {})[t.target]; }
+    if (what === 'hide' || what === 'yes') hide(); else if (what === 'leave') { out.clear(); pnAgain.delete(t.id); moreSet(t, 'leave', [], pnSeen(t)); } else if (what === 'undo') { drop(t.id); delete pnExcept[t.id]; delete (state.pn_out || {})[t.target]; }
   }
   pnHold(); persist(); renderPageNumbers(); renderHiddenLines(); nav(); progress();
   (one != null && x.querySelector('[data-pnone="' + one + '"]') || x.querySelector('[data-pnsure]') || (what === 'no' ? x.querySelector('[data-pn=hide]') : x)).focus({ preventScroll: true });
 });
+if (!finished) pnFresh();                               // a saved draft can hold a choice for other numbers
 // end of the page numbers still read aloud
 // #227: lines that look alike and like headings (GET /heading-groups, lib/headgroups.py): a person makes a whole group headings in one step, or
 // starts from one line of a page. Nothing changes without a choice. A tick changed after the choice changes the choice at once.
@@ -4099,9 +4147,11 @@ function sgList(g) {
   return (g.ten && g.rows.length > SG_TEN ? '<h4 class="hg-at" tabindex="-1">Showing ' + fmtN(at + 1) + ' to ' + fmtN(at + rows.length) + ' of ' + fmtN(g.rows.length) + '</h4>' : '') +
     '<div' + (tall ? ' class="sg-scroll" tabindex="0" role="region" aria-label="' + esc(sgTitle(g)) + '. Every one of them is in this list."' : '') + '><ul class="rh-list" aria-label="' + name + '">' + rows.map((r, i) => sgRow(g, r, at + i, lv)).join('') + '</ul></div>' +
     ((g.rest || []).length ? '<h4>Other Places of This Picture (' + g.rest.length + ')</h4><ul class="rh-list">' + g.rest.map(r => '<li data-sg-row="' + esc(r.shot) + '">' + sgTwo(sgLook(g, r), sgBody(g, r, lv)) + '</li>').join('') + '</ul>' : '') +
-    (g.kind === 'spellings' && (g.left || []).length ? '<h4>Not in This Group (' + g.left.length + ')</h4><p class="ctx">Each of these is decided in its own row under "Languages".</p><ul class="sg-lines">' + g.left.map(r => '<li><b>' + esc(r.form) + '</b>: ' + esc(r.why) + '</li>').join('') + '</ul>' : '') + sgMoreHtml(g, lv);
+    sgMoreHtml(g, lv);
 }
-function sgAlone(g) {                                   // the changes of lines printed alike that a person decides one by one: also after the group is decided
+function sgAlone(g) {                                   // what a person decides one by one: the changes of lines printed alike, and the words that differ. Also after the group is decided
+  if (g.kind === 'spellings' && (g.left || []).length)
+    return '<h4>Not in This Group (' + g.left.length + ')</h4><p class="ctx">Each of these is decided in its own row under "Languages".</p><ul class="sg-lines">' + g.left.map(r => '<li><b>' + esc(r.form) + '</b>: ' + esc(r.why) + '</li>').join('') + '</ul>';
   const xs = g.kind === 'headings' && g.left || [], one = xs.length === 1, tall = xs.length > 5;
   if (!xs.length) return '';
   return '<h4>Not in This Group (' + fmtN(xs.length) + ')</h4><p class="ctx">The AI also changes ' + (one ? '1 more line' : fmtN(xs.length) + ' more lines') + ' printed like these. ' +
@@ -4279,8 +4329,33 @@ function sgDone(g, n, rejected) {
 }
 function sgUndone(g, press, b) {
   const what = press && press.action === 'reject' ? 'rejection' : 'approval', n = b.undone;
-  return 'The ' + what + ' of ' + fmtN(n) + ' ' + sgWord(g, n) + ' was undone.' +
-    (!b.stay ? '' : b.stay === 1 ? ' 1 row was changed by hand afterwards and keeps its choice.' : ' ' + fmtN(b.stay) + ' rows were changed by hand afterwards and keep their choices.');
+  const open = b.waiting || 0, hand = b.stay - open;
+  return (n ? 'The ' + what + ' of ' + fmtN(n) + ' ' + sgWord(g, n) + ' was undone.' : 'Nothing was undone.') +
+    (!hand ? '' : hand === 1 ? ' 1 row was changed by hand afterwards and keeps its choice.' : ' ' + fmtN(hand) + ' rows were changed by hand afterwards and keep their choices.') +
+    (!open ? '' : (open === 1 ? ' 1 row keeps its choice' : ' ' + fmtN(open) + ' rows keep their choices') + ', because two windows hold different choices for ' + (open === 1 ? 'it' : 'them') + '. Decide that first under "Choices That Differ Between Two Windows".');
+}
+// A press goes to the run. When its answer is lost, what the run holds now says whether it was saved: {pressed, count} or {undone, stay, waiting}, as the
+// answer would have said it, or {refused}. It throws when the run can't be asked either: then nobody knows
+async function sgSend(g, undo, body) {
+  const known = new Set(SG.presses.map(p => p.id)), was = SG.presses.find(p => p.id === undo);
+  try {
+    const r = await fetch(undo ? '/suggested-undo' : '/suggested', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: twBase, win: TW_WIN, reviewer: state.reviewer.trim(), ...body }) }), b = await r.json();
+    if (b.saved || b.error) return b;
+  } catch (e) {}
+  const r = await fetch('/version?from=' + encodeURIComponent(twBase)), v = await r.json();
+  if (!r.ok || !v.base) throw new Error('no answer');
+  const now = { ...v, refused: 'Nothing changed, because the connection to the app was interrupted. Try again.', code: 'lost' };
+  if (!v.saved) return now;                            // the run still has what this window started from
+  const { refused, code, ...sure } = now, presses = v.saved.suggested_presses || [];
+  if (undo) {
+    const left = presses.find(p => p.id === undo), size = p => p ? p.rows.length + (p.more || []).length : 0;
+    if (!was || left && size(left) === size(was)) return now;
+    const undone = was.rows.filter(x => !(v.saved.decisions[x.id] || {}).status).length + (was.more || []).filter(o => !v.saved.additions.some(a => a.kind === 'retype' && a.target === o)).length;
+    return { ...sure, undone, stay: size(was) - undone, waiting: size(left) };
+  }
+  const on = body.rows.filter(x => x.on).map(x => x.id).sort().join('\n');
+  const mine = presses.find(p => !known.has(p.id) && p.group === g.id && (p.action || 'approve') === body.action && p.rows.map(x => x.id).sort().join('\n') === on);
+  return mine ? { ...sure, pressed: mine.id, count: mine.rows.length + (mine.more || []).length } : now;
 }
 function sgNextRows(g, box) {                           // one screen of rows further, less one row: the last row that was seen stays in sight above the next
   const next = sgWait(g)[0], rows = [...box.querySelectorAll('[data-sg-row]')], i = next ? rows.findIndex(x => x.dataset.sgRow === (next.id || next.obj || next.shot)) : -1;
@@ -4294,24 +4369,23 @@ function sgNextRows(g, box) {                           // one screen of rows fu
   (pane || window).scrollBy(0, by);
 }
 async function sgPress(g, undo) {
-  if (sgBusy || finished) return; const mine = sgMine(g), was = undo && SG.presses.find(p => p.id === undo); sgBusy = true; sgSaid[g.id] = ''; sgBar(g);
+  if (sgBusy || finished) return; if (!state.reviewer.trim()) return needName(); const mine = sgMine(g), was = undo && SG.presses.find(p => p.id === undo); sgBusy = true; sgSaid[g.id] = ''; sgBar(g);
   try {
     await settled(); for (let t = 0; t < 40 && sgBox(g) && [...sgBox(g).querySelectorAll('img')].some(x => !x.complete); t++) await new Promise(go => setTimeout(go, 100));      // drawn again by the save
     const rej = sgRej[g.id], box = sgBox(g), li = id => box && [...box.querySelectorAll('[data-sg-row]')].find(x => x.dataset.sgRow === id);
     const row = (r, on) => ({ id: r.id, obj: r.obj, sig: r.sig, on, seen: sgSeen.has(sgKey(g, r)), pictures: sgLoaded(li(r.id || r.obj || r.shot)), by_hand: sgHand.has(r.id ? sgHandKey(g, r.id) : '+' + r.obj), selected: (rej || sgOn).has(r.id), was: state.decisions[r.id] || {} });
     const body = undo ? { press: undo } : { group: g.id, token: g.token, batch: sgPage(g), rows: sgAsked(g).map(r => row(r, sgTicked(g, r))), rest: (g.rest || []).map(r => row(r, false)), confirmed: sgOk[mine] ? sgNotes(g).map(n => n.key) : [], skips: (sgSkips[mine] || {}).ok ? sgSkips[mine].places : [], action: rej ? 'reject' : 'approve',
       ...(g.kind === 'headings' && !rej ? { level: sgLv(g), more: sgMore[g.id] ? sgExtra(g).filter(sgPlus).map(r => row(r, true)) : [] } : {}), ...(g.kind === 'spellings' ? { lang: sgLang[g.id] || '' } : {}) };
-    const r = await fetch(undo ? '/suggested-undo' : '/suggested', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: twBase, win: TW_WIN, ...body }) }), b = await r.json();
-    if (!b.saved) throw new Error(b.error || 'no answer');
-    const news = twNews, came = new Set(twCame), e = (undo ? SG.presses : b.saved.suggested_presses || []).find(p => p.id === (undo || b.pressed));
-    twInto(b); if (e) { for (const k of [...e.rows.map(x => 'decision:' + x.id), ...(e.more || []).map(o => 'added:add:retype:' + o)]) if (!came.has(k)) twCame.delete(k); if (!news && !twCame.size) twNews = false; twSay(); }      // this window's own press, no news from another one
+    const b = await sgSend(g, undo, body); if (b.error) b.refused = b.error;
+    const news = twNews, came = new Set(twCame), e = (undo ? SG.presses : (b.saved || {}).suggested_presses || []).find(p => p.id === (undo || b.pressed));
+    if (b.saved) twInto(b); if (e) { for (const k of [...e.rows.map(x => 'decision:' + x.id), ...(e.more || []).map(o => 'added:add:retype:' + o)]) if (!came.has(k)) twCame.delete(k); if (!news && !twCame.size) twNews = false; twSay(); }      // this window's own press, no news from another one
     if (b.refused) { sgSaid[g.id] = '<p class="err">' + esc(b.refused) + '</p>' + (b.places ? '<div' + (b.places.length > 10 ? ' class="sg-scroll" tabindex="0" role="region" aria-label="Headings that would skip a level"' : '') + '><ul class="sg-lines">' + b.places.map(p => '<li>' + sgWhere(p.page) + ': H' + sgNum(p.level) + ' “' + esc(p.text) + '”</li>').join('') + '</ul></div>' : ''); if (b.code === 'skips') sgSkips[mine] = { ok: false, places: b.places.map(p => p.obj) }; if (b.code === 'stale') sgLoad(); }
     else if (undo) sgSaid[g.id] = '<p>' + sgUndone(g, was, b) + '</p>';
     else {
       delete sgSkips[mine]; sgOk[mine] = false; if (rej) sgStopReject(g); else sgMore[g.id] = false; sgSaid[g.id] = '<p>' + sgDone(g, b.count, rej) + '</p>';
       if (g.ten && !sgAsked(g).length) { const n = g.rows.findIndex(r => !sgStatus(r.id)); if (n >= 0) { const said = sgSaid[g.id]; sgTurn(g, Math.floor(n / SG_TEN)); sgSaid[g.id] = said; } }      // the ten are decided: on to the next that are not
     }
-  } catch (e) { sgSaid[g.id] = '<p class="err">The choice could not be saved, so nothing changed. Try again.</p>'; }
+  } catch (e) { sgSaid[g.id] = '<p class="err">The app did not answer, so this choice may or may not be saved. Reload the page to see the saved choices.</p>'; }
   sgBusy = false; if (undo || sgOpen) { sgDraw(g); const x = sgBox(g); if (x && !x.contains(document.activeElement)) x.focus({ preventScroll: true }); } sgTop(); saveSoon(); sgLive.textContent = ''; setTimeout(() => { const d = document.createElement('div'); d.innerHTML = sgSaid[g.id] || ''; sgLive.textContent = d.textContent; }, 100);
 }
 async function sgLoad() {                               // as soon as the server has them; asked again after another window changed something
@@ -4952,10 +5026,15 @@ function foldCount(id) {
   if (s.hand) { const ts = (DATA.hand_edit || {}).targets || []; return [ts.filter(handDone).length, ts.length]; }
   return [s.items.filter(it => (state.decisions[it.id] || {}).status).length, s.items.length];
 }
-const foldHolds = (sec, id) => { const el = document.getElementById('card-' + id); return !!el && sec.contains(el) || sec.id === 'languages' && /^(add:language_form|language):/.test(id); };
+const foldHolds = (sec, id) => { const el = document.getElementById('card-' + id); return !!el && sec.contains(el) || sec.id === 'languages' && /^(add:language_form|language):/.test(id) || sec.id === 'flat-groups' && !!ftAt[id]; };
+const FOLD_OWN = { line: 'hidden-lines', pnout: 'page-numbers', rule: 'languages', override: 'languages', held: 'languages', undo: 'languages' };      // the pieces that have no card of their own (twParts), and the section where each is decided
+function foldDiffers(sec, key) {                        // two windows differ about something in this section
+  const at = key.indexOf(':'), kind = at < 0 ? key : key.slice(0, at);
+  return FOLD_OWN[kind] === sec.id || foldHolds(sec, key.slice(at + 1));
+}
 function foldCan(sec) {
   const [done, all] = foldCount(sec.id); if (!all || done < all || sec.contains(document.activeElement)) return false;
-  if (Object.keys(marks).some(id => foldHolds(sec, id)) || twDiffs(state).some(o => foldHolds(sec, o.key.slice(o.key.indexOf(':') + 1)))) return false;
+  if (Object.keys(marks).some(id => foldHolds(sec, id)) || twDiffs(state).some(o => foldDiffers(sec, o.key))) return false;
   if (sec.querySelector('.lang-conflict, .field-err:not([hidden])')) return false;
   return ![...sec.querySelectorAll('textarea, input:not([type]), input[type=text]')].some(f => f.value !== f.defaultValue && !f.closest('.card'));      // a card's fields are saved as they are typed
 }
@@ -4997,18 +5076,21 @@ document.getElementById('foldBtn').addEventListener('click', async () => {
 
 // "Clear the choices of 8 rows": the choices ticked on the screen, and nothing else. A note stays. A choice applied automatically and one that two windows made
 // differently get no tick. "Undo" brings back each whole entry (its group and its press with it), where nobody has made another choice since.
-let clearing = false, clrBack = null; const clrPicked = new Set(), clrBar = document.getElementById('clearBar');
+let clearing = false, clrBack = null; const clrPicked = new Map(), clrBar = document.getElementById('clearBar');
 const clrMay = id => !!(state.decisions[id] || {}).status && !!byId[id] && !autoNow().has(id) && !twDiffs(state).some(o => o.key === 'decision:' + id || o.key === 'note:' + id);
+// A tick is for the choice that was on the screen (clrPicked: id → that choice, with the group's button that made it). When it is another choice by now, made here or
+// in another window, the tick goes, and the new choice is not cleared
+const clrIs = id => { const { note, ...d } = state.decisions[id] || {}; return twFull(d); }, clrHolds = id => clrPicked.get(id) === clrIs(id);
 function clrDraw() {                                    // the ticks, on every decided card and on the decided rows of a suggested group
   document.querySelectorAll('.clr-tick').forEach(x => x.remove());
-  if (finished) clearing = false;
+  if (finished) clearing = false; for (const id of [...clrPicked.keys()]) if (!clrHolds(id)) clrPicked.delete(id);
   if (clearing) document.querySelectorAll('.card[data-id], #sgBody [data-sg-row], #sgBody [data-sg-left], li.yes[data-ft-id]').forEach(el => {
     const id = el.dataset.id || el.dataset.sgRow || el.dataset.sgLeft || el.dataset.ftId, at = el.querySelector(':scope > .controls, .st-acts'); if (!at || !clrMay(id)) return;
     at.insertAdjacentHTML('afterbegin', '<label class="clr-tick"><input type="checkbox" data-clr="' + esc(id) + '"' + (clrPicked.has(id) ? ' checked' : '') + ' aria-label="Select to clear: ' + esc(cardName(id)) + '"> Select to clear</label>');
   });
   clrSay();
 }
-const clrIds = () => [...new Set([...document.querySelectorAll('input[data-clr]:checked')].filter(x => x.getClientRects().length).map(x => x.dataset.clr))].filter(clrMay);
+const clrIds = () => [...new Set([...document.querySelectorAll('input[data-clr]:checked')].filter(x => x.getClientRects().length).map(x => x.dataset.clr))].filter(id => clrMay(id) && clrHolds(id));
 function clrSay() {
   const n = clearing ? clrIds().length : 0; clrBar.hidden = !clearing && !clrBack; document.getElementById('clearPick').hidden = clearing;
   const html = clearing ? '<button type="button" class="primary" data-clear="go"' + (n ? '' : ' disabled') + '>' + (n ? 'Clear the ' + (n === 1 ? 'choice of 1 row' : 'choices of ' + fmtN(n) + ' rows') : 'Clear the choices of the selected rows') + '</button><button type="button" data-clear="cancel">Cancel</button><span class="ctx">Notes stay.</span>'
@@ -5018,22 +5100,30 @@ function clrSay() {
   clrBar.dataset.says = html; clrBar.innerHTML = html; const again = at && clrBar.querySelector('[data-clear="' + at + '"]:not(:disabled)'); if (again) again.focus({ preventScroll: true });
 }
 function clrGo() {
-  const ids = clrIds(); if (!ids.length) return; const before = [...state.additions], rows = ids.map(id => [id, twCopy(state.decisions[id])]);
-  for (const id of ids) { wipeChoice(state.decisions[id]); if (id.startsWith('artifacts.text_rules:')) pnRule(byId[id]); }
+  const ids = clrIds(); if (!ids.length) return; const rows = [];
+  for (const id of ids) {                               // rows: [the row, its choice, the additions that went with that choice]
+    const before = [...state.additions], was = twCopy(state.decisions[id]);
+    wipeChoice(state.decisions[id]); if (id.startsWith('artifacts.text_rules:')) pnRule(byId[id]);
+    rows.push([id, was, before.filter(a => !state.additions.includes(a))]);
+  }
   clearing = false; clrPicked.clear();
-  clrBack = { rows, adds: before.filter(a => !state.additions.includes(a)), said: ids.length === 1 ? 'The choice of 1 row was cleared.' : 'The choices of ' + fmtN(ids.length) + ' rows were cleared.' };
+  clrBack = { rows, said: ids.length === 1 ? 'The choice of 1 row was cleared.' : 'The choices of ' + fmtN(ids.length) + ' rows were cleared.' };
   persist(); render(); document.getElementById('clrSaid').focus({ preventScroll: true }); colSay(clrBack.said);
 }
 function clrUndo() {
-  let back = 0;
-  for (const [id, was] of clrBack.rows) {
+  let back = 0, gone = 0; const rules = [], adds = [];
+  for (const [id, was, own] of clrBack.rows) {
     const now = state.decisions[id] || {}; if (now.status || twDiffs(state).some(o => o.key === 'decision:' + id)) continue;
+    if (was.press && !SG.presses.some(p => p.id === was.press && p.rows.some(r => r.id === id))) { gone++; continue; }      // its group's approval or rejection was undone since
     const entry = twCopy(was); if (now.note) entry.note = now.note; else delete entry.note;
-    state.decisions[id] = entry; back++;
+    state.decisions[id] = entry; back++; adds.push(...own); if (id.startsWith('artifacts.text_rules:')) rules.push(byId[id]);
   }
-  for (const a of clrBack.adds) if (!added(addById[aid(a)])) state.additions.push(a);
-  const stay = clrBack.rows.length - back, said = (back === 1 ? 'The choice of 1 row is back.' : 'The choices of ' + fmtN(back) + ' rows are back.') + (stay ? ' ' + (stay === 1 ? '1 row was decided again since and keeps its new choice.' : fmtN(stay) + ' rows were decided again since and keep their new choices.') : '');
-  clrBack = { rows: [], adds: [], said }; persist(); render(); document.getElementById('clrSaid').focus({ preventScroll: true }); colSay(said);
+  rules.forEach(pnRule);                                // first the rules, then what was chosen about their numbers: only what still fits the numbers shown now (pnSync)
+  for (const a of adds) { const t = addById[aid(a)]; if (t && !added(t)) state.additions.push(a); }
+  if (adds.length) pnSync();
+  const stay = clrBack.rows.length - back - gone, said = (back === 1 ? 'The choice of 1 row is back.' : 'The choices of ' + fmtN(back) + ' rows are back.') + (stay ? ' ' + (stay === 1 ? '1 row was decided again since and keeps its new choice.' : fmtN(stay) + ' rows were decided again since and keep their new choices.') : '') +
+    (gone ? ' ' + (gone === 1 ? '1 row stays cleared' : fmtN(gone) + ' rows stay cleared') + ', because the decision of ' + (gone === 1 ? 'its group' : 'their groups') + ' was undone since.' : '');
+  clrBack = { rows: [], said }; persist(); render(); document.getElementById('clrSaid').focus({ preventScroll: true }); colSay(said);
 }
 document.getElementById('clearPick').addEventListener('click', () => {
   clearing = true; clrBack = null; clrPicked.clear(); clrDraw(); const first = document.querySelector('input[data-clr]');
@@ -5041,7 +5131,7 @@ document.getElementById('clearPick').addEventListener('click', () => {
 });
 document.addEventListener('change', e => {
   const id = e.target.dataset && e.target.dataset.clr; if (!id) return;
-  clrPicked[e.target.checked ? 'add' : 'delete'](id); document.querySelectorAll('input[data-clr="' + CSS.escape(id) + '"]').forEach(x => { x.checked = e.target.checked; }); clrSay();
+  if (e.target.checked) clrPicked.set(id, clrIs(id)); else clrPicked.delete(id); document.querySelectorAll('input[data-clr="' + CSS.escape(id) + '"]').forEach(x => { x.checked = e.target.checked; }); clrSay();
 });
 clrBar.addEventListener('click', e => {
   const b = e.target.closest('button[data-clear]'); if (!b) return; const what = b.dataset.clear;

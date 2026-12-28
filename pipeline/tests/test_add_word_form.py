@@ -2,7 +2,7 @@
 the search (review/addform.py, lib/langcands match_phrase), the addition (review/core.add_entries, add_form), the
 server's /lang-find, Finish, apply.py and verify, review.md's line, and the page's handling. Synthetic pages
 (tests/langpdf.py); no book content."""
-import os, sys, json, copy, hashlib, threading, subprocess, urllib.parse
+import os, re, sys, json, copy, hashlib, threading, subprocess, urllib.parse
 import pikepdf
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -590,7 +590,7 @@ def test_two_threads_box_pages_of_one_kept_dict_without_error(tmp_path):
         [t.start() for t in ts]; [t.join() for t in ts]
     assert errors == []
     page = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
-    assert page.count('lock=lk)') == 1 and 'with lk: known = {' in page and "st_ in ('preparing', 'failed')" in page     # the page link passes it, the whole book's process gets a copy made under it; a failed book too
+    assert page.count('lock=lk)') == 1 and re.search(r'with lk:.*\n +known = \{', page) and "st_ in ('preparing', 'failed')" in page     # the page link passes it, the whole book's process gets a copy made under it; a failed book too
 
 
 def test_a_page_link_is_answered_while_a_slow_first_build_runs(R, monkeypatch):
@@ -602,7 +602,8 @@ def test_a_page_link_is_answered_while_a_slow_first_build_runs(R, monkeypatch):
     from ports import serving
     go, waited, real = th.Event(), th.Event(), server.BX.apart
     def slow(*a):
-        go.wait(60); waited.set()                      # the whole book's boxes (their process) wait; the page link's don't
+        go.wait(60)                                    # the whole book's boxes (their process) wait; the page link's don't
+        waited.set()
         return real(*a)
     monkeypatch.setattr(server.BX, 'apart', slow)
     from review import acrobat as AC
@@ -625,7 +626,7 @@ def test_a_failed_box_build_is_tried_again(R, monkeypatch):
     """L2: a basis that failed once is tried again after FAILED_RETRY seconds (0 here), not kept failed for the server's
     life. L1: one cached result of each kind (input, draft, result), older ones dropped."""
     from test_review_acrobat import call, start, stop
-    real = server.BX.apart; n = {'k': 0}
+    real, n = server.BX.apart, {'k': 0}
     def flaky(*a, **k):
         n['k'] += 1
         if n['k'] == 1: raise RuntimeError('first build fails')
@@ -789,7 +790,8 @@ def _save_js(tmp_path, status, body, langs, ocr=False, folds=None):
     """Runs the page's saveNow in node with a stand-in /keep answer (#199): returns the alert, the status line and how many times boxesLoad ran.
     langs: the word forms that require a decision; folds: the folds of the section, one when it has such forms."""
     p = page_src()
-    a = p.index('let saveTimer = null, saving = false, dirty = false, saveFailed = false;'); b = p.index('// Leaving the page while a change')
+    a = p.index('let saveTimer = null, saving = false, dirty = false, saveFailed = false;')
+    b = p.index('// Leaving the page while a change')
     code = r'''const els = {saveAlert: {textContent: ''}, saveState: {textContent: ''}};
 const document = {getElementById: id => els[id]};
 const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + ', groups: ' + json.dumps([{'group': 'x'}] * (bool(langs) if folds is None else folds)) + r''', names: []};
@@ -1127,7 +1129,9 @@ def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
     src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert "form_search['s'].fg = fg" in src and "try: preload['seconds'] = word_search().preload()" in src
     assert "with fg: self.get()" in src and "with fg: self.post()" in src and "with fg: _boxes_work(src, key)" in src
-    assert "srv.shutdown(); stop_draft(); stop_preload()" in src
+    down = src[src.index('def close_down('):]
+    assert down.index('jobs.close()') < down.index('stop_preload()') < down.index('jobs.join(CLOSE_WAIT)') < down.index('shutil.rmtree(draft_dir')
+    assert src.count('        close_down()  ') == 1 and '    srv.shutdown()\n    close_down()\n' in src
     from review import server
     fg = server.Foreground()
     with fg:

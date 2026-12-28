@@ -6,7 +6,7 @@ taken back by any person at any time. They are never counted as approved, nor as
 import copy, json, os, re, sys
 import pikepdf, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import autoclear as A
+from lib import autoclear as A, morenumbers
 from review import core, sessions
 from test_band_rules import apply  # noqa: E402
 from test_hidden_lines_list import PAGE, drawn, ran  # noqa: E402
@@ -157,6 +157,84 @@ def test_ten_pages_or_the_pages_own_label_have_to_confirm_it(tmp_path, monkeypat
     assert proven == [12] and left[13] == 'the PDF names the page differently' and left[5] == 'nothing confirms the number'
 
 
+def moved(tmp_path, page, to, labels=False, kinds=None):
+    """The made-up book with the number of one page printed at another place: `to` is the start of its drawing, such as '/F1 28 Tf 72 720'."""
+    body = lambda p: 'Solve the exercise numbered above.' if p == page else 'Body text of the page.'
+    src = numbered(tmp_path, kinds or dict.fromkeys(SIXTEEN, 'P'), labels=labels, body=body)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        at = pdf.pages[page - 1]
+        before = at.Contents.read_bytes()
+        assert before.count(b'/F1 10 Tf 290 30') == 1
+        at.Contents = pdf.make_stream(before.replace(b'/F1 10 Tf 290 30', to))
+        pdf.save(src, deterministic_id=True)
+    return src
+
+
+def with_labels(src):
+    with pikepdf.open(src) as pdf:
+        return {n: str(page.label) for n, page in enumerate(pdf.pages, 1)}
+
+
+@pytest.mark.parametrize('labels', [False, True])
+def test_the_number_of_an_exercise_does_not_confirm_its_own_place(tmp_path, monkeypatch, labels):
+    """The heading "50" of an exercise at the top of PDF 10, where every other page has its number at the foot. Neither the numbers at the other edge
+    nor the page's own label make it a page number."""
+    src = moved(tmp_path, 10, b'/F1 28 Tf 72 720', labels)
+    trial, _ = apply(tmp_path, src, [], monkeypatch, name='offered')
+    assert [(x['page'], x['edge']) for x in trial['page_numbers']['offered'] if x['edge'] == 'top'] == [(10, 'top')]      # a person is asked about it
+    proven, left = optional(tmp_path, monkeypatch, src, labels=with_labels(src) if labels else None)
+    assert proven == [p for p in SIXTEEN if p != 10] and left == {10: 'no other page numbers stand in the same place'}
+
+
+@pytest.mark.parametrize('to', [b'/F1 10 Tf 290 770', b'/F1 10 Tf 290 40', b'/F1 13 Tf 290 30', b'/F1 10 Tf 72 30'])
+def test_a_number_at_the_other_edge_or_height_or_in_another_size_or_column_is_not_proven(tmp_path, monkeypatch, to):
+    proven, left = optional(tmp_path, monkeypatch, moved(tmp_path, 10, to))
+    assert 10 not in proven and set(proven) | {10} == {*SIXTEEN} and list(left) == [10]
+
+
+def test_numbers_in_two_columns_confirm_each_other(tmp_path, monkeypatch):
+    """Even pages have their number at the left, odd pages at the right."""
+    src = numbered(tmp_path, dict.fromkeys(SIXTEEN, 'P'))
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        for page in pdf.pages[1::2]:
+            page.Contents = pdf.make_stream(page.Contents.read_bytes().replace(b'/F1 10 Tf 290 30', b'/F1 10 Tf 72 30'))
+        pdf.save(src, deterministic_id=True)
+    assert optional(tmp_path, monkeypatch, src)[0] == [*SIXTEEN]
+
+
+def test_a_label_that_says_another_number_refuses_it_and_what_leans_on_it(tmp_path, monkeypatch):
+    """However many pages count alike: the label is the PDF's own word. Such a number confirms no other one either."""
+    src = numbered(tmp_path, dict.fromkeys(SIXTEEN, 'P'))
+    differs = 'the PDF names the page differently'
+    proven, left = optional(tmp_path, monkeypatch, src, labels={10: '7'})
+    assert proven == [p for p in SIXTEEN if p != 10] and left == {10: differs}
+    assert optional(tmp_path, monkeypatch, src, labels={10: 'Cover'})[1] == {10: differs}
+    proven, left = optional(tmp_path, monkeypatch, src, labels=dict.fromkeys(SIXTEEN[:7], '1'))
+    assert proven == [] and {left[p] for p in SIXTEEN[:7]} == {differs} and {left[p] for p in SIXTEEN[7:]} == {'nothing confirms the number'}
+
+
+def test_one_number_alone_is_not_the_measure_of_itself(tmp_path, monkeypatch):
+    src = numbered(tmp_path, {12: 'P'})
+    offered = [{'page': 12, 'text': '52', 'edge': 'bottom', 'at': 750}]
+    proven, left = optional(tmp_path, monkeypatch, src, lambda trial: trial['page_numbers'].update(offered=offered), labels={12: '52'})
+    assert proven == [] and left == {12: 'no other page numbers stand in the same place'}
+
+
+def test_a_page_with_two_offered_numbers_proves_neither(tmp_path, monkeypatch):
+    twice = lambda trial: trial['page_numbers']['offered'].append(dict(trial['page_numbers']['offered'][6], edge='top'))
+    proven, left = optional(tmp_path, monkeypatch, change=twice)
+    assert proven == [p for p in SIXTEEN if p != 10] and left == {10: 'a second number on the page'}
+
+
+def test_only_the_pdf_the_order_was_made_for_proves_anything(tmp_path):
+    src = str(numbered(tmp_path))
+    mine = {'source': {'sha256': A._file(src)}}
+    other = {'source': {'sha256': '0' * 64}}
+    assert A.source_fits(src, mine, mine) and A.source_fits(src, None, mine)
+    for path, digest, ai in ((src, mine, other), (src, other, mine), (src, mine, {}), (src, mine, None), (None, mine, mine), (src + 'x', mine, mine)):
+        assert not A.source_fits(path, digest, ai)
+
+
 def test_a_number_beside_a_picture_or_named_by_the_order_is_not_proven(tmp_path, monkeypatch):
     src = numbered(tmp_path, dict.fromkeys(SIXTEEN, 'P'))
     with pikepdf.open(src) as pdf:
@@ -184,6 +262,7 @@ def test_anything_a_person_or_the_check_says_about_the_card_makes_it_one_to_deci
 
 def test_a_choice_marks_the_card_as_taken_over_for_good():
     assert A.draft({}, {'k': ROW}, {'k': {'status': 'approved'}}) == {'k': True} and A.draft({'k': True, 'gone': True, 'j': 'yes'}, {'k': ROW, 'j': ROW}) == {'k': True} and A.draft('x', {'k': ROW}) == {}
+    assert A.draft({'k': True, 'gone': True}, {}, known={'k', 'other'}) == {'k': True} == A.draft({'k': True}, None, known=['k'])      # nothing proves it now: it stays taken over
 
 
 def test_the_result_is_held_against_the_record():
@@ -239,6 +318,27 @@ def test_a_card_taken_over_must_be_decided_and_stays_taken_over(R):
         got = json.loads(call(port, '/save', {**DONE, A.OUT: kept(R)[A.OUT], 'saved_at': '2027-01-01T00:00:03Z'})[1]); assert got['unreviewed'] == 1      # the choice cleared: a card to decide
         left = json.loads(call(port, '/finish', {**DONE, A.OUT: {BAR: True}, 'accept_unreviewed': False})[1]); assert left['needs'] == 'unreviewed' and left['unreviewed'] == [BAR]
     finally: call(port, '/finish', {**DONE, 'accept_unreviewed': True, 'gaps_ack': dict.fromkeys(('h1', 'figures_without_alt', 'no_title', 'weak_alt'), 'x')}); t.join(5)
+
+
+def test_a_save_while_nothing_can_be_proven_keeps_what_a_person_took_over(R, monkeypatch):
+    """The server starts once without the proof (the PDF could not be read then). "Decide this yourself" is still there when the proof is back."""
+    numbers = morenumbers.PROVEN_ID
+    body = {**DONE, A.OUT: {BAR: True, numbers: True, 'no such card': True}}
+    closing = {**DONE, 'accept_unreviewed': True, 'gaps_ack': dict.fromkeys(('h1', 'figures_without_alt', 'no_title', 'weak_alt'), 'x')}
+    with monkeypatch.context() as patch:
+        patch.setattr(core, 'auto_rows', lambda *a, **k: {})
+        port, t = start(R)
+    try:
+        assert boot(port)['auto'] == {}
+        assert call(port, '/keep', {**body, 'saved_at': '2027-01-01T00:00:00Z'})[0] == 200 and kept(R)[A.OUT] == {BAR: True, numbers: True}
+        assert call(port, '/keep', {**DONE, 'saved_at': '2027-01-01T00:00:01Z'})[0] == 200 and kept(R)[A.OUT] == {BAR: True, numbers: True}      # a page that doesn't send them
+        assert call(port, '/keep', {**DONE, A.OUT: {}, 'saved_at': '2027-01-01T00:00:02Z'})[0] == 200 and A.OUT not in kept(R)      # taken back on the page
+        assert call(port, '/keep', {**body, 'saved_at': '2027-01-01T00:00:03Z'})[0] == 200
+        assert json.loads(call(port, '/finish', {**DONE, A.OUT: {BAR: True}, 'accept_unreviewed': False})[1])['needs'] == 'unreviewed'
+    finally:
+        call(port, '/finish', {**closing, A.OUT: {BAR: True, numbers: True}})
+        t.join(5)
+    assert A.of(core.load(str(R / 'review.json'))) == [] and kept(R)[A.OUT] == {BAR: True, numbers: True}
 
 
 def test_a_finished_record_with_automatic_choices_is_never_read_as_approvals():

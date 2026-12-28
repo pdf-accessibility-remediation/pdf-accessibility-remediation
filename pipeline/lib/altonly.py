@@ -33,6 +33,10 @@ STORAGE = {'/Length', '/Filter', '/DecodeParms', '/DL'}              # how a str
 INFO_DATES = {'/CreationDate', '/ModDate'}
 NUMBER_TREES = {'/ParentTree', '/PageLabels'}
 NAME_TREE = '/IDTree'
+MOST_NODES = 100_000                                                  # of one such tree
+# Texts that a person reads or hears: the same text may be stored in another encoding. Every other string is compared byte by byte, since it is
+# looked up by its bytes (the name of a place that a link leads to, an ID) or means something as they stand.
+TEXT_KEYS = {'/ActualText', '/Alt', '/Author', '/Contents', '/Creator', '/E', '/Keywords', '/Lang', '/Producer', '/Subject', '/TU', '/Title'}
 # An object with one of these keys or types is a thing of its own: which one another object points at matters, even when two
 # of them hold the same values. Fonts, images and settings are only ever used for what they hold.
 OWN_KEYS = {'/P', '/Parent', '/K', '/Kids', '/T', '/Title', '/Rect', '/StructParent', '/StructParents', '/Popup', '/IRT'}
@@ -83,24 +87,39 @@ def _roles(pdf: pikepdf.Pdf) -> dict[str, str]:
 
 
 def _flat(tree: pikepdf.Object, key: str) -> list[tuple[Any, Any]]:
-    """The entries of a number tree (/Nums) or a name tree (/Names), however it is split into nodes."""
-    out, stack, seen = [], [tree], set()
-    while stack:
-        node = stack.pop()
-        if not _is_dict(node):
-            raise Unreadable('an index in the PDF is damaged')
-        if node.is_indirect:
-            if node.objgen in seen:
-                raise Unreadable('an index in the PDF runs in a circle')
-            seen.add(node.objgen)
-        if set(node.keys()) - {key, '/Kids', '/Limits', '/Type'}:
-            raise Unreadable('an index in the PDF holds something unknown')
-        pairs = list(node.get(key) or [])
-        if len(pairs) % 2:
-            raise Unreadable('an index in the PDF is damaged')
-        out += [(int(k) if key == '/Nums' else bytes(k), v) for k, v in zip(pairs[::2], pairs[1::2])]
-        stack += reversed(list(node.get('/Kids') or []))
-    return sorted(out, key=lambda pair: pair[0])
+    """The entries of a number tree (/Nums) or a name tree (/Names), however it is split into nodes. Its keys have to go up, and each node below the
+    first has to say its own first and last key (/Limits): a reader looks an entry up by these, so a wrong one hides entries."""
+    out = _node_entries(tree, key, set(), top=True)
+    keys = [k for k, _ in out]
+    if any(b <= a for a, b in zip(keys, keys[1:])):
+        raise Unreadable('an index in the PDF is not in order')
+    return out
+
+
+def _node_entries(node: Any, key: str, seen: set, top: bool = False) -> list[tuple[Any, Any]]:
+    """The entries of one node of _flat()'s tree and of those below it, in the order they are written."""
+    if not _is_dict(node):
+        raise Unreadable('an index in the PDF is damaged')
+    if node.is_indirect:
+        if node.objgen in seen:
+            raise Unreadable('an index in the PDF runs in a circle')
+        seen.add(node.objgen)
+    if len(seen) > MOST_NODES or set(node.keys()) - {key, '/Kids', '/Limits', '/Type'}:
+        raise Unreadable('an index in the PDF holds something unknown')
+    pairs = list(node.get(key) or [])
+    if len(pairs) % 2:
+        raise Unreadable('an index in the PDF is damaged')
+    out = [(_tree_key(k, key), v) for k, v in zip(pairs[::2], pairs[1::2])]
+    for kid in list(node.get('/Kids') or []):
+        out += _node_entries(kid, key, seen)
+    limits = [_tree_key(k, key) for k in node.get('/Limits') or []]
+    if (limits or not top) and out and limits != [out[0][0], out[-1][0]]:
+        raise Unreadable('an index in the PDF names the wrong first or last entry')
+    return out
+
+
+def _tree_key(value: Any, key: str) -> int | bytes:
+    return int(value) if key == '/Nums' else bytes(value)
 
 
 def _inherited(page: pikepdf.Object) -> dict[str, Any]:
@@ -142,13 +161,15 @@ def _xmp(stream: pikepdf.Object) -> Counter:
                 out[(name, value)] += 1
         for el in block.iterchildren(etree.Element):
             plain = not len(el) and not el.attrib
-            out[(el.tag, (el.text or '').strip() if plain else _xml(el))] += 1
+            out[(el.tag, el.text or '' if plain else _xml(el))] += 1
     return Counter({k: n for k, n in out.items() if k[0] not in XMP_DATES and not k[0].startswith(XMP_IDENTITY)})
 
 
 def _xml(el: Any) -> tuple:
-    kids = tuple(_xml(kid) for kid in el if isinstance(kid.tag, str))
-    return el.tag, tuple(sorted(el.attrib.items())), (el.text or '').strip(), kids
+    """An element with everything in it. The white space between elements is only how the file is laid out; in a text every space counts."""
+    kids = tuple((_xml(kid), (kid.tail or '').strip()) for kid in el if isinstance(kid.tag, str))
+    text = el.text or ''
+    return el.tag, tuple(sorted(el.attrib.items())), text.strip() if kids else text, kids
 
 
 class _Comparison:
@@ -223,7 +244,7 @@ class _Comparison:
             elif key == '/Names' and where == 'the catalog' and _is_dict(u) and _is_dict(v):
                 self.name_trees(u, v, at)
             else:
-                self.value(u, v, at)
+                self.value(u, v, at, key in TEXT_KEYS)
 
     def name_trees(self, x: Any, y: Any, where: str) -> None:
         for key in sorted(set(x.keys()) | set(y.keys())):
@@ -240,8 +261,8 @@ class _Comparison:
         for (k, u), (_, v) in zip(ours, theirs):
             self.value(u, v, f'{where}, entry {k}' if key == '/Nums' else where)
 
-    def value(self, u: Any, v: Any, where: str) -> None:
-        """Two values: plain ones are compared here, the others wait their turn."""
+    def value(self, u: Any, v: Any, where: str, is_text: bool = False) -> None:
+        """Two values: plain ones are compared here, the others wait their turn. is_text: a string under one of TEXT_KEYS."""
         if isinstance(u, (pikepdf.Array, pikepdf.Dictionary, pikepdf.Stream)):
             if type_of(u) != type_of(v):
                 self.differ(where)
@@ -252,7 +273,7 @@ class _Comparison:
                     return
                 self.met.add(pair)
             self.todo.append((u, v, where))
-        elif not same_plain(u, v):
+        elif not same_plain(u, v, is_text):
             self.differ(where)
 
     def pair(self, x: Any, y: Any, where: str) -> None:
@@ -309,13 +330,12 @@ def is_own(x: Any) -> bool:
     return str(x.get('/Type')) in OWN_TYPES or not OWN_KEYS.isdisjoint(x.keys())
 
 
-def same_plain(u: Any, v: Any) -> bool:
-    """Numbers, names, texts, true and false. A text may be stored in another encoding, a number with a point."""
+def same_plain(u: Any, v: Any, is_text: bool = False) -> bool:
+    """Numbers, names, strings, true and false. A number may be stored with a point, and a text (is_text) in another encoding."""
     if isinstance(u, bool) or isinstance(v, bool):
         return u is v
     if isinstance(u, pikepdf.String) and isinstance(v, pikepdf.String):
-        a, b = bytes(u), bytes(v)
-        return a == b or (a[:2] == b'\xfe\xff' or b[:2] == b'\xfe\xff') and str(u) == str(v)
+        return bytes(u) == bytes(v) or is_text and str(u) == str(v)
     if isinstance(u, pikepdf.Object) != isinstance(v, pikepdf.Object):
         return False
     return u == v

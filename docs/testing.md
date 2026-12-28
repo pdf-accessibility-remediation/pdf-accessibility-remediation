@@ -312,6 +312,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_formcopies.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), a shared drawing copied for each page tagged through it (#227), and the checks around the auto-tagger (#127).
   - `test_export_cjk_sheet.py`, `test_disk_cleanup.py`: the two tools below, for [a language reader](#a-sheet-for-a-reader-of-chinese-or-japanese) and for [disk space](#disk-space-of-old-runs).
+  - `test_review_workers.py`: the review server's background work (#227): nothing starts once it closes, what is under way ends before its files are removed, and the page's first answer goes out before the work begins.
   - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_app_start.py`: the home list at the app's start (one pass at a time, a page that waits for it, a run that changes meanwhile, a pass or a process that fails, a refused start). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
@@ -514,10 +515,17 @@ To restore: export the bundle from `record.json` (`--replay-to`, or `FROM=` with
 
 - `python3 tools/disk_cleanup.py scan ../runs`: the size of each folder, and how much of it is shared with no other file.
 - `python3 tools/disk_cleanup.py reply-check <folder> --kept ../runs`: before you delete a folder yourself. It lists each AI reply, decision, cost or release record in it that has no copy outside it, and what it may not open. It exits with 1 when it lists anything. It doesn't look for copies in what you exclude, so a reply kept only there is listed as well.
-- `python3 tools/disk_cleanup.py clone ../runs`: what would be saved if identical files shared their disk space. It changes nothing until you add `--apply --log <file>`. Try `--limit 400` first.
+- `python3 tools/disk_cleanup.py clone ../runs`: what would be saved if identical files shared their disk space. It changes nothing until you add `--apply --log <file>`. The log must be a new file outside the folder. Try `--limit 400` first.
 - `python3 tools/disk_cleanup.py verify <file>`: reads every replaced file again.
 
 A replaced file keeps its bytes, modification date, permissions and attributes. Its SHA-256 is checked before, on the copy, and after.
+
+When another program writes to a file while it is replaced, the change isn't lost (`tools/safe_swap.py`):
+
+- The copy and the file change places in one step, so the file is still there under the copy's name. It is read again, and removed only when it is as it was. Otherwise the two change back, and the file counts as left.
+- When two changes were made, or the file can't be put back, both versions stay and the command stops and names them.
+- The log is written before each replacement. After a power cut, `verify` names an original that is still there under another name (`.cleanup-….tmp`).
+- **What it can't see:** a program that opened the file after the list of open files was made, and writes to it after the last check. Close the programs that use the folder first.
 
 The tool never enters folders named `samples`, `holdouts`, `coordination`, `.git`, `uploads` or `release`, and never replaces a file that a program has open. Name anything else to leave alone, such as reference runs, with `--exclude <path>`, or in a file `.cleanup-exclude` in the folder or one above it (one path per line, relative to that file). Without either it stops, unless you add `--no-exclude`.
 
@@ -529,9 +537,14 @@ The tool never enters folders named `samples`, `holdouts`, `coordination`, `.git
 
 - **`cjk_reader_sheet`:** every such word whose AI explanation names no printed reading.
 - **`cjk_rest_sample`:** a random sample of the others (`--sample-rest 100 --seed 42`), by book. Its web page also asks whether the printed text supports the AI's explanation; the CSV can't.
-- **`cjk_reader_manifest.json`:** the hashes of the runs and PDFs, the ids of the words and places, and the AI's answers. Don't send this file: the reader should answer without knowing them.
+- **`cjk_reader_manifest.json`:** the hashes of the runs and PDFs, the ids of the words and places, and the AI's answers. Send this file only after the reader has saved their own answers for both sheets.
 
-Each sheet is a web page that works offline and a CSV. The page shows up to three places per word with the word marked, and opens the AI's answer only after a choice. The CSV holds no AI answer. The reader's answers stay in the browser until they are saved to a file, which records the first choice apart from later ones.
+Each sheet is a web page that works offline and a CSV. Neither holds an AI answer.
+
+- **Every place is asked about.** The page shows each place of a word in its sentence, with the word marked, and a choice for that place. "More than one" and "Other" also need the languages in words. The CSV has a row for each place. With `--places 3`, a word shows three places at most. The others are listed as not shown, and the word stays unresolved (`resolved: false`).
+- **The AI's answers** come from the manifest, which the reader loads into the page. "Submit and show the AI answer" works only when every place of the word has a complete answer.
+- **The first complete answer never changes.** The saved file keeps it for each word, with the reader's name, the time, and whether an AI answer had been opened before it on either sheet in that browser (`blind`). Every later change is in the word's history with a name and a time. The page refuses a saved file whose answers and history don't agree.
+- The reader's answers stay in the browser until they are saved to a file.
 
 The sheets hold text of the books, so the tool refuses a folder that git would track. It also stops when a PDF isn't the one the run read, or when a word can't be found at its place.
 

@@ -13,12 +13,18 @@ get their tag back here, in the finished PDF:
     wanted(record, choices, …)  what to do, one row for each line, those that can't be done with their reason
     apply_restores(…)           does it, and returns the rows with what happened to each
     still_listed(record, log)   intake's record without the lines that are read aloud now, for the report
-    without_given_back(found, log)  verify.py's running heads still read, without those lines
 
-Everything is done and checked on copies first: the line has to be found once, be seen on the page, and come out with the reading order, the tag-tree
-index, the look of the page and all other text as they were. Only then is the same written into the open PDF, whose object numbers stay as they are, and
-checked once more. A line that fails a check stays hidden, and says why. A line that belongs to the paragraph above it becomes part of that paragraph.
-A page without any tag first gets an empty entry in the tag-tree index, but only when a person chose a line on it and a line there passes the checks.
+lib/restorecheck.py looks at the same lines once more in the finished PDF, for verify.py.
+
+A line is the one that intake listed: the same words at the same place of the page. Everything is done and checked on copies first: the line has to be
+found there once, be seen on the page, and come out with the reading order, the tag-tree index, the look of the page and all other text as they were.
+Only then is the same written into the open PDF, whose object numbers stay as they are, and checked once more. A line that fails a check on the copy
+stays hidden, and says why. When the open PDF itself fails (hiddenlines.HalfWritten), it can't be used any more: apply.py stops without a result.
+
+A line that directly follows a paragraph becomes part of it, but not of a note, nor of a tag that is read by other words than its own (/ActualText,
+/Alt): there it gets a tag of its own. So does every line that a person made a heading. Where such a tag has no clear place, the line stays hidden.
+A page without any tag first gets an empty entry in the tag-tree index, but only when a line that a person chose on it passes the checks, and when
+nothing on the page has a place in the tag tree already.
 """
 import hashlib
 import os
@@ -34,7 +40,7 @@ import pikepdf
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
 import pdfplumber
 
-from lib import hiddenlines, pagework, pikeloops, verifypages  # noqa: F401
+from lib import colorder, hiddenlines, pagework, pikeloops, tagfix, verifypages  # noqa: F401
 
 KEY = 'restore_hidden_lines'                    # in the work order: a person's choices
 LOG = 'restored_hidden_lines'                   # in apply.py's log: what became of each line
@@ -49,7 +55,7 @@ WHY = {'no record': 'the hidden lines of this PDF were not listed by its intake'
        'rule': 'a hiding rule of the work order names this line',
        'gone': 'the line is not found hidden on its page any more',
        'role': 'no such role'}
-PART = 'it became part of the paragraph above it, so it has no heading role of its own'
+SAME_PLACE = 1.0                                # pt between a line in intake's PDF and the same line in the finished one
 SKIPS = 'a heading of this level would skip a level here, so it is read as a paragraph'
 
 
@@ -154,16 +160,51 @@ def _characters(path: str, done: list[dict]) -> list[dict]:
     return out
 
 
+def _beside(path: str, done: list[dict]) -> list[dict[str, list]]:
+    """For each line of restore(), {'read_after' or 'read_before': [page, left, top] of a character of what is read just before or just after it}, or {}
+    where that is no text."""
+    out = []
+    with pikepdf.open(path) as pdf, pdfplumber.open(path) as pl:
+        for d in done:
+            side = 'after' if 'after' in d else 'before'
+            page, stream, mcid = d[side]
+            chars = [c for c in pl.pages[page - 1].chars if c.get('mcid') == mcid and c.get('tag') != 'Artifact' and c['text'].strip()
+                     and hiddenlines._key(pdf, (page, c.get('mcs'), mcid))[1] == stream]
+            out.append({f'read_{side}': [page, *spot(chars[0])[1:]]} if chars else {})
+    return out
+
+
+def _box(line: dict) -> list[float]:
+    """Where a hidden line stands: [left, top, right, bottom], the heights from the top of the visible page."""
+    return [round(v, 2) for v in (line['x0'], line['at'], line['x1'], line['at'] + line['bottom'] - line['top'])]
+
+
+def same_place(a: Any, b: Any) -> bool:
+    """Whether two boxes (_box()) are the place of one line."""
+    return isinstance(a, list) and isinstance(b, list) and len(a) == len(b) == 4 and all(abs(x - y) <= SAME_PLACE for x, y in zip(a, b))
+
+
+def _identify(path: str, rows: list[dict]) -> None:
+    """Gives each row the place (`box`) of its line in the PDF that intake listed it from. Two lines with the same words can't be told apart."""
+    lines, _ = hiddenlines.hidden(path, sorted({r['page'] for r in rows}))
+    for row in rows:
+        same = [x for x in lines if _place(x) == _place(row)]
+        if len(same) == 1:
+            row['box'] = _box(same[0])
+        else:
+            row['why'] = 'twice' if same else 'gone'
+
+
 def _found(path: str, rows: list[dict]) -> list[tuple[dict, dict]]:
-    """[(row, its line as lib/hiddenlines.py reads it in path)], for the rows whose line is hidden there exactly once and can be seen."""
+    """[(row, its line as lib/hiddenlines.py reads it in path)], for the rows whose own line is hidden there and can be seen."""
     lines, _ = hiddenlines.hidden(path, sorted({r['page'] for r in rows}))
     out = []
     for row in rows:
-        same = [x for x in lines if _place(x) == _place(row)]
+        same = [x for x in lines if _place(x) == _place(row) and same_place(_box(x), row['box'])]
         if len(same) != 1:
             row['why'] = 'twice' if same else 'gone'
             continue
-        out.append((row, {**same[0], 'why': ''}))
+        out.append((row, {**same[0], 'why': '', 'apart': row['role'] != 'P'}))
     hiddenlines._look(path, [x for _, x in out])
     return [(row, x) for row, x in out if not _take_why(row, x)]
 
@@ -183,27 +224,30 @@ def _wrong(path: str, dst: str, done: list[dict], pages: Iterable[int]) -> str |
     return None if all(looks) else 'the page does not look the same'
 
 
+def _passes(path: str, tried: str, pairs: list[tuple[dict, dict]]) -> bool:
+    """Whether these lines can be given back together, tried on a copy of path. A line that can't be gets its reason."""
+    lines = [dict(x) for _, x in pairs]
+    try:
+        done = hiddenlines.restore(path, tried, lines, plain_only=True)
+        wrong = _wrong(path, tried, done, [d['page'] for d in done]) if done else None
+    except Exception:
+        return False
+    for (row, _), line in zip(pairs, lines):
+        if line['why']:
+            row['why'] = line['why']
+    return not wrong and not any(line['why'] for line in lines)
+
+
 def _good(path: str, tried: str, pairs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
     """The lines that can be given back together: all of them, or, when that fails a check, those that pass it one after the other."""
-    def passes(some: list[tuple[dict, dict]]) -> bool:
-        lines = [dict(x) for _, x in some]
-        try:
-            done = hiddenlines.restore(path, tried, lines)
-            wrong = _wrong(path, tried, done, [d['page'] for d in done]) if done else None
-        except Exception:
-            return False
-        for (row, _), line in zip(some, lines):
-            if line['why']:
-                row['why'] = line['why']
-        return not wrong and not any(line['why'] for line in lines)
-    if passes(pairs):
+    if _passes(path, tried, pairs):
         return pairs
     left = [(row, x) for row, x in pairs if not row['why']]
-    if len(left) < len(pairs) and left and passes(left):
+    if len(left) < len(pairs) and left and _passes(path, tried, left):
         return left
     good = []
     for row, x in left:
-        if passes([*good, (row, x)]):
+        if _passes(path, tried, [*good, (row, x)]):
             good.append((row, x))
         else:
             row['why'] = row['why'] or 'check'
@@ -220,24 +264,47 @@ def _add_entry(pdf: pikepdf.Pdf, value: Any) -> int:
     return key
 
 
+def _tagged_things(pdf: pikepdf.Pdf, page: Any) -> bool:
+    """Whether an annotation or a drawing of the page names a place in the tag-tree index, although the page itself has none."""
+    parts = [a for a in page.obj.get('/Annots') or [] if isinstance(a, pikepdf.Dictionary)]
+    parts += [s.form for s in hiddenlines._streams(page, {}, {}) if s.form is not None]
+    images = (tagfix.inherited(page, '/Resources') or {}).get('/XObject') or {}
+    parts += [images[name] for name in images.keys()]
+    return any(key in part for part in parts for key in ('/StructParents', '/StructParent'))
+
+
 def untagged(pdf: pikepdf.Pdf, pages: Iterable[int]) -> list[int]:
-    """Those of the pages that have no entry in the tag-tree index: nothing on them has a tag."""
+    """Those of the pages on which nothing has a place in the tag tree: no entry in its index for the page, for an annotation or for a drawing on it,
+    and no tag that names content of the page."""
     if '/StructTreeRoot' not in pdf.Root or '/ParentTree' not in pdf.Root.StructTreeRoot:
         return []
-    return [n for n in sorted(set(pages)) if '/StructParents' not in pdf.pages[n - 1].obj]
+    bare = [n for n in sorted(set(pages)) if '/StructParents' not in pdf.pages[n - 1].obj]
+    doc = colorder.document(pdf) if bare else None
+    if doc is None:
+        return []
+    read = {w[0] for w in hiddenlines._walk(pdf, doc)}
+    return [n for n in bare if n not in read and not _tagged_things(pdf, pdf.pages[n - 1])]
+
+
+def _past_every_number(pdf: pikepdf.Pdf) -> None:
+    """Moves the index's next number past every number that anything in the PDF names, also one whose entry is missing: a new entry must not become
+    that thing's."""
+    inline = [a for page in pdf.pages for a in page.obj.get('/Annots') or [] if not a.is_indirect]
+    named = [int(o[key]) for o in [*pdf.objects, *inline] if isinstance(o, (pikepdf.Dictionary, pikepdf.Stream)) for key in ('/StructParents', '/StructParent')
+             if key in o and isinstance(o[key], int)]
+    root = pdf.Root.StructTreeRoot
+    if named and max(named) >= int(root.get('/ParentTreeNextKey', 0)):
+        root.ParentTreeNextKey = max(named) + 1
 
 
 def first_entries(pdf: pikepdf.Pdf, pages: Iterable[int], new_key: Callable[[Any], int]) -> list[int]:
-    """Gives each page that has none an empty entry in the tag-tree index, where the first tag of the page can be entered. Returns those pages."""
+    """Gives each untagged() one of the pages an empty entry in the tag-tree index, where the first tag of the page can be entered. Returns those pages."""
     given = untagged(pdf, pages)
+    if given:
+        _past_every_number(pdf)
     for n in given:
         pdf.pages[n - 1].obj.StructParents = new_key(pdf.make_indirect(pikepdf.Array()))
     return given
-
-
-def _chosen_pages(rows: list[dict]) -> list[int]:
-    """The pages of the lines that a person chose. By the rule alone no page gets its first tag: intake.py doesn't do that either."""
-    return [r['page'] for r in rows if r['by'] == 'person']
 
 
 def _with_entries(path: str, pages: Iterable[int]) -> list[int]:
@@ -249,31 +316,79 @@ def _with_entries(path: str, pages: Iterable[int]) -> list[int]:
     return given
 
 
-def apply_restores(pdf: pikepdf.Pdf, rows: list[dict], set_key: Callable[[Any, str, Any], None],
-                   new_key: Callable[[Any], int] | None = None) -> list[Restored]:
-    """Gives the lines of wanted() back in the open PDF. rows: each gets 'done' (True or False), 'joined' and, when it stays hidden, 'why' (a key of WHY or
-    of hiddenlines.WHY). set_key: writes a tag-tree key. new_key: puts a value into the tag-tree index and returns its number, for the first tag of a
-    page that has none. Raises when the PDF fails the last check: it must not be used then."""
-    go = [r for r in rows if not r['why']]
+def _chosen(rows: Iterable[dict]) -> set[int]:
+    """The pages of the lines that a person chose. By the rule alone no page gets its first tag: intake.py doesn't do that either."""
+    return {r['page'] for r in rows if r['by'] == 'person'}
+
+
+def _settled(pdf: pikepdf.Pdf, before: str, tried: str, rows: list[dict]) -> tuple[list[tuple[dict, dict]], set[int]]:
+    """(the lines that pass every check together, the pages that get their first entry in the index for them), found on copies: the open PDF stays as it
+    is. A page gets its entry for a line that a person chose and that passes. Without one, a line that intake's rule names there stays hidden too."""
+    pages = _chosen(rows)
+    while True:
+        pdf.save(before)
+        given = set(_with_entries(before, pages))
+        good = _good(before, tried, _found(before, [r for r in rows if not r['why']]))
+        granted = given & _chosen(row for row, _ in good)
+        late = [row for row, _ in good if row['page'] in given - granted]
+        if not late:
+            return good, granted
+        for row in late:
+            row['why'] = 'no entry'
+        pages = granted
+
+
+def _give_back(pdf: pikepdf.Pdf, folder: str, good: list[tuple[dict, dict]], granted: set[int], set_key: Callable[[Any, str, Any], None],
+               new_key: Callable[[Any], int]) -> list[Restored]:
+    """Gives the lines of _settled() back in the open PDF and checks the result once more. An error after the first change is a HalfWritten."""
+    before, after = os.path.join(folder, 'before.pdf'), os.path.join(folder, 'after.pdf')
+    try:
+        first_entries(pdf, granted, new_key)
+        pdf.save(before)                                         # the open PDF as it is now, also where a line was refused
+        done = hiddenlines.restore_open(pdf, before, [x for _, x in good], set_key)
+    except hiddenlines.HalfWritten:
+        raise
+    except Exception as e:
+        if granted:
+            raise hiddenlines.HalfWritten(f'a page got an entry in the tag-tree index, but its line was not given back ({e})') from e
+        raise                                                    # nothing was changed yet
+    try:
+        pdf.save(after)
+        made = [d for d, *_ in done]
+        wrong = _wrong(before, after, made, [d['page'] for d in made])
+        if any(x['why'] for _, x in good):
+            wrong = wrong or 'one of them is missing'
+        chars, beside = _characters(after, made), _beside(after, made)
+    except Exception as e:
+        raise hiddenlines.HalfWritten(f'the result of giving hidden lines back could not be checked ({type(e).__name__}: {e})') from e
+    if wrong:
+        raise hiddenlines.HalfWritten(f'after hidden lines were given back: {wrong}')
+    row_of = {id(x): row for row, x in good}
+    out = []
+    for (d, tag, form, lines), at, next_to in zip(done, chars, beside):
+        rows = [row_of[id(x)] for x in lines]
+        rows[0].update(next_to)
+        out.append(Restored(tag, d['runs'], form, d['joined'], at, rows))
+    return out
+
+
+def apply_restores(pdf: pikepdf.Pdf, rows: list[dict], set_key: Callable[[Any, str, Any], None], new_key: Callable[[Any], int] | None = None,
+                   listed_from: str | None = None) -> list[Restored]:
+    """Gives the lines of wanted() back in the open PDF. rows: each gets 'done' (True or False), 'joined', the line's place on the page ('box') and, when
+    it stays hidden, 'why' (a key of WHY or of hiddenlines.WHY). set_key: writes a tag-tree key. new_key: puts a value into the tag-tree index and returns
+    its number, for the first tag of a page that has none. listed_from: the PDF that intake listed the lines from; None: the open PDF is still that one.
+    Raises hiddenlines.HalfWritten when the open PDF was changed and failed a check: it must not be saved as a result then."""
     out: list[Restored] = []
-    if go:
-        with tempfile.TemporaryDirectory() as folder:
-            before, tried, after = (os.path.join(folder, f'{name}.pdf') for name in ('before', 'tried', 'after'))
-            pdf.save(before)
-            given = _with_entries(before, _chosen_pages(go))
-            good = _good(before, tried, _found(before, go))
-            if good:
-                if given:                                        # the copy has to be the open PDF as it is now, also where a line was refused
-                    first_entries(pdf, set(given) & {r['page'] for r, _ in good}, new_key or partial(_add_entry, pdf))
-                    pdf.save(before)
-                done = hiddenlines.restore_open(pdf, before, [x for _, x in good], set_key)
-                pdf.save(after)
-                wrong = _wrong(before, after, [d for d, *_ in done], [d['page'] for d, *_ in done])
-                if wrong:
-                    raise RuntimeError(f'after hidden lines were given back: {wrong}')
-                row_of = {id(x): row for row, x in good}
-                chars = _characters(after, [d for d, *_ in done])
-                out = [Restored(tag, d['runs'], form, d['joined'], at, [row_of[id(x)] for x in lines]) for (d, tag, form, lines), at in zip(done, chars)]
+    with tempfile.TemporaryDirectory() as folder:
+        before, tried = os.path.join(folder, 'before.pdf'), os.path.join(folder, 'tried.pdf')
+        if any(not r['why'] for r in rows):
+            if listed_from is None:
+                pdf.save(before)
+            _identify(listed_from or before, [r for r in rows if not r['why']])
+        go = [r for r in rows if not r['why']]
+        good, granted = _settled(pdf, before, tried, go) if go else ([], set())
+        if good:
+            out = _give_back(pdf, folder, good, granted, set_key, new_key or partial(_add_entry, pdf))
     for r in rows:
         r['done'] = not r['why']
     for line in out:
@@ -295,19 +410,6 @@ def still_listed(record: dict, log: dict | None) -> dict:
     if isinstance(record.get('to_check'), dict):
         out['to_check'] = {**record['to_check'], 'lines': [x for x in record['to_check'].get('lines') or [] if _place(x) not in back]}
     return out
-
-
-def _bare(text: Any) -> str:
-    return ''.join(str(text or '').split())
-
-
-def without_given_back(found: dict, log: dict | None) -> dict:
-    """verify.py's findings about lines at the edge of the page (lib/structrows.py's find()) without the lines given back: they are text, so the
-    advice to hide them as running heads would undo it. found is changed and returned."""
-    back = {(r.get('page'), _bare(r.get('text'))[:60]) for r in (log or {}).get(LOG) or [] if r.get('done')}
-    for key in ('heads', 'close', 'maybe') if back else ():
-        found[key] = [x for x in found.get(key) or [] if (x.get('page'), _bare(x.get('text'))[:60]) not in back]
-    return found
 
 
 GROUPS = (('rule', True, 'Read aloud again by the pipeline. The automatic tagging had hidden these lines like running heads. The PDF came from an '

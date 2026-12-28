@@ -1,10 +1,12 @@
 """verify.py on a PDF with tags stored inside their parent, instead of as objects of their own: it reads them, says so, and never stops."""
+import ast
 import json
+import os
 
 import pikepdf
 import pytest
 
-from test_hyphens import run
+from test_hyphens import PIPE, run
 from test_table_kids import E, elems, make
 
 
@@ -47,3 +49,23 @@ def test_the_index_entry_of_such_a_tag_is_still_reported(tmp_path):
     store_inline(src, ['inside'])
     got = verified(src)
     assert got['tree']['parenttree_mismatched'] == 1 and got['index']['dangling'] == 1
+
+
+def test_a_tag_tree_that_leads_back_to_itself_ends(tmp_path):
+    """A damaged tree: a tag names the tag above it as its kid. The step that gives stored tags a number of their own must not walk it forever."""
+    src = str(tmp_path / 'b.pdf')
+    make(src, [E('P', 'one', E('Span', 'inside', at=(1, 100, 72))), E('P', 'two', at=(1, 130, 72))])
+    with pikepdf.open(src) as pdf:
+        above, below = (next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/T') == name) for name in ('one', 'inside'))
+        kids = below.K if isinstance(below.K, pikepdf.Array) else [below.K]
+        below.K = pikepdf.Array([*kids, above, pikepdf.Dictionary(S=pikepdf.Name.Span, K=pikepdf.Array([]))])
+        assert numbered(pdf) == 1 and numbered(pdf) == 0
+
+
+def numbered(pdf):
+    """number_inline_tags() of verify.py, which is a script: only this function is taken from it."""
+    tree = ast.parse(open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read())
+    code = ast.Module([node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'number_inline_tags'], [])
+    names = {'pikepdf': pikepdf}
+    exec(compile(code, 'verify.py', 'exec'), names)
+    return names['number_inline_tags'](pdf, pdf.Root.StructTreeRoot)

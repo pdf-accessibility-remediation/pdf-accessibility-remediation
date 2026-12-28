@@ -15,7 +15,7 @@ import collections
 from typing import Any
 
 # KEY: in review_decisions.json, the session's record, review.json and the reviewed work order
-from lib.restoreline import KEEP, KEY, RESTORE, ROLES, reason, row_id
+from lib.restoreline import KEEP, KEY, RESTORE, ROLES, reason, row_id  # noqa: F401  (KEY: core.py and sessions.py read it here)
 
 SAY = {
     'edge': 'It stands near the edge of the page, but it does not look like a running head or a page number.',
@@ -48,13 +48,44 @@ def _choice(row: Any) -> dict[str, Any] | None:
     return {'id': row['id'], 'page': row['page'], 'text': row['text'], 'action': row['action'], 'role': role}
 
 
-def draft(rows: Any, offered: list[dict], saved: Any = ()) -> list[dict[str, Any]]:
+def _who(row: dict[str, Any]) -> dict[str, str]:
+    """Who made a saved choice, and the day: {'by', 'on'}, or {} for one that was saved without a name."""
+    by, on = row.get('by'), row.get('on')
+    return {'by': by, **({'on': on} if isinstance(on, str) and on else {})} if isinstance(by, str) and by else {}
+
+
+def draft(rows: Any, offered: list[dict], saved: Any = (), reviewer: str = '', today: str = '') -> list[dict[str, Any]]:
     """One choice for each line that the run's own record offers. A line chosen earlier stays (saved: the choices on disk), so that a choice
-    isn't lost when a later record no longer lists the line."""
-    known = {r['id'] for r in offered} | {r.get('id') for r in saved or () if isinstance(r, dict)}
+    isn't lost when a later record no longer lists the line. A choice keeps its name and its day for as long as it is the same choice; a new or a
+    changed one gets the reviewer's and today's. The page's own word for either is never taken."""
+    was = {r['id']: r for r in saved or () if isinstance(r, dict) and r.get('id')}
+    known = {r['id'] for r in offered} | set(was)
     out = {}
     for row in rows if isinstance(rows, list) else []:
         choice = _choice(row)
-        if choice and choice['id'] in known:
-            out[choice['id']] = choice
+        if not choice or choice['id'] not in known:
+            continue
+        old = was.get(choice['id'])
+        who = _who(old) if old is not None and _choice(old) == choice else {}
+        if not who and reviewer:
+            who = {'by': reviewer, **({'on': today} if today else {})}
+        out[choice['id']] = {**choice, **who}
     return sorted(out.values(), key=lambda r: (r['page'], r['id']))
+
+
+def signed(rows: Any, reviewer: str | None, day: str | None) -> list[dict[str, Any]]:
+    """An earlier session's choices for the next one. One that was saved without a name gets those of that session's review: who finished it, and when."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        who = _who(row) or ({'by': reviewer, **({'on': day} if day else {})} if reviewer else {})
+        out.append({**row, **who})
+    return out
+
+
+def ordered(rows: list[dict[str, Any]], reviewer: str, day: str | None) -> list[dict[str, Any]]:
+    """The same choices for the work order, where apply.py reads who chose as `reviewer` and `on`."""
+    out = []
+    for row in rows:
+        who = _who(row) or {'by': reviewer, **({'on': day} if day else {})}
+        out.append({**{key: value for key, value in row.items() if key not in ('by', 'on')}, 'reviewer': who['by'], **({'on': who['on']} if who.get('on') else {})})
+    return out

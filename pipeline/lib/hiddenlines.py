@@ -44,6 +44,8 @@ STEP, EDGE = 1.6, 4         # a line directly follows another: at most so many t
 INK = 48                    # gray levels between the darkest and the lightest point of a line that can be seen
 BASE = 10 ** 6              # numbers for the hidden pieces in the temporary copy, far above any the tagger gives
 JOIN = ('/P', '/Caption', '/Note', '/LBody', '/BlockQuote')      # tags a line can go on in
+GOES_ON_IN = ('/P', '/Caption', '/LBody', '/BlockQuote')         # those of them that are paragraphs (plain_paragraph())
+DEEP = 200                  # tags above a tag that are looked at, against a tag tree that runs in a circle
 TEXT_ONLY = {'BT', 'ET', 'Tf', 'Td', 'TD', 'Tm', 'T*', 'Tc', 'Tw', 'Tz', 'TL', 'Ts', 'Tr', 'Tj', 'TJ', "'", '"', 'q', 'Q', 'cm', 'gs', 'w', 'J', 'j', 'd', 'M',
              'g', 'G', 'rg', 'RG', 'k', 'K', 'cs', 'CS', 'sc', 'SC', 'scn', 'SCN'}      # what a hidden piece of a line may hold
 WHY = {'number': 'a number at one end may be a page number',
@@ -345,13 +347,13 @@ def _streams(page, index, known):
     return out
 
 
-def restore(path, dst, lines):
+def restore(path: str, dst: str, lines: list[dict], plain_only: bool = False) -> list[dict]:
     """See the top. lines: find()'s; those with why '' are given back. Returns [{'page', 'text', 'tag', 'joined', 'runs': [content key], 'after': the key
-    of what is read just before it, or 'before': of what is read just after it}] (keys: _key()); nothing is written when it is empty."""
+    of what is read just before it, or 'before': of what is read just after it}] (keys: _key()); nothing is written when it is empty. plain_only: _plan()'s."""
     if all(x['why'] for x in lines):
         return []
     with pikepdf.open(path) as pdf, pdfplumber.open(path) as pl:
-        doc, done = _plan(pdf, pl, path, lines)
+        doc, done = _plan(pdf, pl, path, lines, plain_only)
         if not done:
             return done
         out = _write(pdf, doc, done)
@@ -359,8 +361,41 @@ def restore(path, dst, lines):
         return out
 
 
-def _plan(pdf: pikepdf.Pdf, pl, path: str, lines: list[dict]) -> tuple:
-    """(the document's tag, [what _write() is to do]) for the lines with why ''. pdf, pl: path, opened. Sets 'why' on a line that can't be given back."""
+class HalfWritten(RuntimeError):
+    """The open PDF was changed and then failed a check, so it must not be saved as a result."""
+
+
+def roles_of(pdf: pikepdf.Pdf) -> dict[str, str]:
+    """The PDF's own names for tags: {name: the name it stands for}."""
+    return {str(name): str(value) for name, value in (pdf.Root.StructTreeRoot.get('/RoleMap') or {}).items()}
+
+
+def standard(name: str, roles: dict[str, str]) -> str:
+    """The standard type that a tag's name stands for."""
+    seen = set()
+    while name in roles and name not in seen:
+        seen.add(name)
+        name = roles[name]
+    return name
+
+
+def plain_paragraph(el: pikepdf.Object, roles: dict[str, str]) -> bool:
+    """Whether words added to this tag are read as part of a paragraph: it stands for one (GOES_ON_IN), and neither it nor a tag above it is a note or
+    is read by other words than its own (/ActualText, /Alt)."""
+    if standard(str(el.get('/S')), roles) not in GOES_ON_IN:
+        return False
+    for _ in range(DEEP):
+        if not isinstance(el, pikepdf.Dictionary) or '/S' not in el:
+            return True
+        if '/ActualText' in el or '/Alt' in el or standard(str(el.S), roles) == '/Note':
+            return False
+        el = el.get('/P')
+    return False
+
+
+def _plan(pdf: pikepdf.Pdf, pl, path: str, lines: list[dict], plain_only: bool = False) -> tuple:
+    """(the document's tag, [what _write() is to do]) for the lines with why ''. pdf, pl: path, opened. Sets 'why' on a line that can't be given back.
+    plain_only: a line goes on only in a plain_paragraph(). A line with 'apart' gets a tag of its own and none goes on in it."""
     want = [x for x in lines if not x['why']]
     pages, done = sorted({x['page'] for x in want}), []
     doc = colorder.document(pdf)
@@ -377,6 +412,7 @@ def _plan(pdf: pikepdf.Pdf, pl, path: str, lines: list[dict]) -> tuple:
     streams = {id(s): s for n in pages for s in _streams(pdf.pages[n - 1], index, known)}
     pieces = [(s, i) for s in streams.values() for i in s.blocks]
     walked, numbered = _walk(pdf, doc), _numbered(path, pieces, pages)
+    roles = roles_of(pdf) if plain_only else None
     for x in want:
         got = [pieces[k] for k in _pieces(x, numbered[x['page']])]
         st = got[0][0] if got else None
@@ -388,12 +424,13 @@ def _plan(pdf: pikepdf.Pdf, pl, path: str, lines: list[dict]) -> tuple:
         if st.entry is None or why:
             x['why'] = 'shared' if why == tagfix.WHY_SHARED else 'no entry'
             continue
-        d = next((d for d in done if d['page'] == x['page'] and d['stream'] is st and _follows(x, d['lines'][-1])), None)
-        if d:                                                    # the second line of the same credit
+        d = next((d for d in done if d['page'] == x['page'] and d['stream'] is st and _follows(x, d['lines'][-1])
+                  and not x.get('apart') and not d['lines'][-1].get('apart')), None)
+        if d:                                                   # the second line of the same credit
             d['lines'].append(x)
             d['starts'] += starts
             continue
-        spot = _place(x, pl.pages[x['page'] - 1], walked)
+        spot = _place(x, pl.pages[x['page'] - 1], walked, roles)
         if spot is None:
             x['why'] = 'place'
             continue
@@ -405,9 +442,9 @@ def restore_open(pdf: pikepdf.Pdf, path: str, lines: list[dict], set_key: Callab
     """restore() in a PDF that is open, for a later step than intake (lib/restoreline.py): path is a copy of it, saved just before. The plan is made on
     the copy and carried over by place in the reading order, never by object number, since saving gives new ones; so the numbers in the open PDF, which a
     work order names, stay as they are. set_key(tag, key, value) writes a tag-tree key. Returns [(what restore() says, the line's tag, its form or None, its
-    entries of `lines`)]."""
+    entries of `lines`)]. An error while it writes is a HalfWritten."""
     with pikepdf.open(path) as copy, pdfplumber.open(path) as pl:
-        doc_, done = _plan(copy, pl, path, lines)
+        doc_, done = _plan(copy, pl, path, lines, plain_only=True)
         if not done:
             return []
         doc = colorder.document(pdf)
@@ -430,7 +467,10 @@ def restore_open(pdf: pikepdf.Pdf, path: str, lines: list[dict], set_key: Callab
             if 'el' in d:
                 d['el'] = tag[d['el'].objgen]
             d.update({k: run[d[k]] for k in ('after', 'before') if k in d})
-        out = _write(pdf, doc, done, set_key)
+        try:
+            out = _write(pdf, doc, done, set_key)
+        except Exception as e:
+            raise HalfWritten(f'hidden lines were only partly given back ({type(e).__name__}: {e})') from e
     return [(row, d['el'], d['stream'].form, d['lines']) for row, d in zip(out, done)]
 
 
@@ -457,9 +497,10 @@ def _pieces(x, chars):
     return sorted(ks) if same else []
 
 
-def _place(x, g, walked):
+def _place(x, g, walked, roles=None):
     """Where the line is read: {'el', 'at'} (the tag it goes on in, and its place among that tag's kids) or {'slot'} (a paragraph of its own at that
-    place), with 'after'/'before' (the marked content next to it). None: not clear. g: the page; walked: _walk()."""
+    place), with 'after'/'before' (the marked content next to it). None: not clear. g: the page; walked: _walk(); roles: roles_of(), when the line goes
+    on only in a plain_paragraph()."""
     n = x['page']; cs, v = _seen(g); cs = [c for c in cs if c.get('mcid') is not None and c.get('tag') != 'Artifact']
     own = {(p, s, m): k for k, (p, s, m, *_) in enumerate(walked)}; parts = []
     for ix in bands.char_lines(cs, APART):
@@ -477,7 +518,8 @@ def _place(x, g, walked):
     def below(test): return any(low(p) and any(test(walked[k]) for k in p['ks']) for p in parts)
     if up:
         a = max(up, key=lambda p: (p['bottom'], p['top'])); last = walked[max(a['ks'])]; el, slot, at = last[3:]
-        if a['text'] and _follows(x, a) and str(el.get('/S')) in JOIN and len({walked[k][3].objgen for k in a['ks']}) == 1:
+        goes_on = str(el.get('/S')) in JOIN and not x.get('apart') and (roles is None or plain_paragraph(el, roles))
+        if a['text'] and _follows(x, a) and goes_on and len({walked[k][3].objgen for k in a['ks']}) == 1:
             return None if below(lambda w: w[:3] == last[:3]) else {'el': el, 'at': at + 1, 'after': last[:3]}
         if below(lambda w: w[4] == slot) or any((w[0] or 0) > n for w in on(slot)): return None      # the tag above goes on below the line
         return {'slot': slot + 1, 'after': on(slot)[-1][:3]}

@@ -226,7 +226,9 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/free_replay.sh` | Runs a PDF or a batch from saved answers with no key and no way to send anything, so it can't cost anything (see [Testing](testing.md#run-a-pdf-or-a-batch-from-saved-answers-without-any-cost)) |
 | `tools/repotests.sh` | Starts the unit test files you name, one after the other or several at a time (`-n 4`), and refuses an empty list (see [Testing](testing.md#run-some-test-files-or-several-at-a-time)) |
 | `tools/export_cjk_sheet.py` | Sheets for a person who reads Chinese, Japanese or Korean, made from finished runs (see [Testing](testing.md#a-sheet-for-a-reader-of-chinese-or-japanese)). Free, sends nothing |
+| `tools/cjk_sheet_page.js` | The script of those sheets' web page |
 | `tools/disk_cleanup.py` | How much disk old runs take, and how to give some of it back without deleting anything (macOS). Free |
+| `tools/safe_swap.py` | How that tool replaces a file without losing what another program writes to it meanwhile, and its list of the replaced files |
 | `tools/shard_tests.py` | The unit test files of one part of the suite (`1/2`), for CI |
 | `tests/` | The unit tests (`bash tools/repotests.sh <test files>`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
 | `requirements-dev.txt` | `requirements.txt` plus pytest and pytest-xdist, pinned: `pip install -r requirements-dev.txt` to run the tests |
@@ -370,6 +372,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/colorder.py` | The order of the tags on a scanned page printed in columns (#227): which pages are read across their columns, how the order of a second auto-tagging without the page images is taken over, and why a page is left alone. Called by `intake.py`. See [Intake](intake.md#5-auto-tag) |
 | `lib/hiddenlines.py` | Lines of the text that the auto-tagger marked as decoration by mistake (#227): which hidden lines are no running head or page number, how one gets its tag back, the check of the result, and the lines the report lists for a person. Called by `intake.py` and `report.py`. See [Intake](intake.md#5-auto-tag) |
 | `lib/restoreline.py` | Lines that intake left hidden, read aloud again at the end of `apply.py` (#227): which ones, the checks, and the words for `review.md`. See [Hidden lines that are read aloud again](work-order.md#hidden-lines-that-are-read-aloud-again) |
+| `lib/restorecheck.py` | The same lines, found again in the finished PDF for `verify.py`: is each read once, at its place, by the tag that the log names? (#227) |
 | `lib/scripts.py` | Which CJK script a run is in (hangul, kana, Han-only, mixed with Latin), and what language tag it needs against the document's language. Shared by `audit.py` (the digest's `cjk_runs`) and `apply.py` (the language step) |
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/reread.py` | Which scanned pages are offered for a new OCR reading, and what that reading lost (note numbers) or left out (characters the check saw) (#227). Local; it reports them and changes nothing. See [Intake](intake.md#which-pages-are-read-again) |
@@ -386,6 +389,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `review/leftasis.py` | "Leave it as it is", said by a person in the five sections where nothing changes without a choice (#227): the choices in the draft (`left_as_is`: the item, a hash of what was shown, the name and the day), those that still fit for `review.json` and the next session, and the words beside the report's findings. Never in the work order |
 | `review/ahead.py` | What the review page needs, worked out as a run stops for review and kept in the review's `_audit/` (`lang_untaggable.json`, and `suggested_groups.json` through `lib/c2groups.py`), so that the page opens sooner (#227). Anything that can't be worked out ahead is worked out by the page itself |
 | `review/boxes.py` | The boxes that Acrobat draws around language tags (`lib/langboxes.py`), worked out in a process of their own, so that a long book doesn't hold up the review page (#227) |
+| `review/workers.py` | The server's threads and processes that work in the background (#227). Once the server closes, none starts any more, and those under way are ended and waited for before their files are removed |
+| `review/altapplied.py` | For an edit by hand that changed alt texts only: do the pipeline's own steps change more? (#227, see [Editing the PDF by hand](hand-edits.md)) |
 | `review/restorelines.py` | "Hidden Lines to Check" on the review page (#227): which lines are offered, and the check of each choice against the run's own record. The line's id, the reasons and the choices come from `lib/restoreline.py` |
 | `review/addform.py` | "Add a word form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |

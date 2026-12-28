@@ -1,7 +1,7 @@
 """test_export_cjk_sheet.py: the sheets for a reader of Chinese, Japanese or Korean (tools/export_cjk_sheet.py).
 
 Which forms go on which sheet, the sample, the places shown and their marked words, that no AI answer reaches the reader before a
-choice, and the checks that stop a wrong export. The books are made up here. No browser: the page's script is only parsed.
+choice, and the checks that stop a wrong export. The books are made up here. No browser: the page's script runs in node.
 """
 import csv
 import hashlib
@@ -77,9 +77,9 @@ def rows(books, name, out='out'):
 def test_the_forms_without_a_reading_go_on_the_first_sheet_and_the_book_with_most_comes_first(books):
     done = export(books)
     assert done['could_group'] == 5
-    assert done['cohort'] == {'forms': 3, 'by_book': {'one': 2, 'two': 1}, 'places_shown': 4}
+    assert done['cohort'] == {'forms': 3, 'by_book': {'one': 2, 'two': 1}, 'places_shown': 4, 'places_not_shown': 0}
     assert done['rest']['forms'] == 2
-    assert [row['Word Form'] for row in rows(books, 'cjk_reader_sheet.csv')] == ['地獄', '極楽', '中文地獄']
+    assert [row['Word Form'] for row in rows(books, 'cjk_reader_sheet.csv')] == ['地獄', '地獄', '極楽', '中文地獄']   # a row for each place
     assert {row['Word Form'] for row in rows(books, 'cjk_rest_sample.csv')} == {'中文', '文中'}
 
 
@@ -90,8 +90,8 @@ def test_every_word_is_marked_in_its_sentence_and_book_text_is_escaped(books):
     assert 'is &lt;named&gt; here.' in page and '<named>' not in page
     assert 'The one &lt;Book&gt; (2 words)' in page
     row = rows(books, 'cjk_reader_sheet.csv')[0]
-    assert row['Place 1'] == 'PDF 1 (printed iv)'
-    assert 'The place ⟦地獄⟧ is <named> here.' in row['Sentence 1 (word in ⟦ ⟧)']
+    assert row['Place'] == 'PDF 1 (printed iv)'
+    assert 'The place ⟦地獄⟧ is <named> here.' in row['Sentence (word in ⟦ ⟧)']
 
 
 def test_the_page_asks_for_nothing_from_elsewhere_and_chooses_nothing_beforehand(books):
@@ -107,14 +107,13 @@ def test_the_page_asks_for_nothing_from_elsewhere_and_chooses_nothing_beforehand
 
 def test_the_ai_answers_stay_apart_from_what_the_reader_sees_first(books):
     export(books)
-    page = (books / 'out' / 'cjk_reader_sheet.html').read_text(encoding='utf-8')
-    cards, data = page.split('<script type="application/json" id="sheet-data">')
-    seen, answers = data.split('<script type="application/json" id="ai-answers">')
-    assert NO_READING not in cards + seen and NO_READING in answers
-    assert set(re.findall(r'\slang="(.*?)"', cards)) == {'en', 'und'}          # a language of its own would show in the characters' shapes
-    assert cards.count('class="reveal" disabled') == 3
-    table = (books / 'out' / 'cjk_reader_sheet.csv').read_text(encoding='utf-8-sig')
-    assert NO_READING not in table and ',ja,' not in table
+    for name in ('cjk_reader_sheet', 'cjk_rest_sample'):
+        page = (books / 'out' / f'{name}.html').read_text(encoding='utf-8')
+        assert NO_READING not in page and WITH_READING not in page and 'ai-answers' not in page and '"explanation":' not in page
+        assert set(re.findall(r'\slang="(.*?)"', page)) == {'en', 'und'}       # a language of its own would show in the characters' shapes
+        assert page.count('class="reveal" disabled') == page.count('<article')
+        table = (books / 'out' / f'{name}.csv').read_text(encoding='utf-8-sig')
+        assert NO_READING not in table and WITH_READING not in table and ',ja,' not in table
     told = manifest(books)
     assert NO_READING not in json.dumps(told['sheets'])
     assert {answer['language'] for answer in told['ai_answers'].values()} == {'ja', 'zh'}
@@ -133,7 +132,7 @@ def test_the_same_runs_give_the_same_files(books):
         assert (books / 'a' / name).read_bytes() == (books / 'b' / name).read_bytes()
     first, second = manifest(books, 'a'), manifest(books, 'b')
     assert first.pop('created') and second.pop('created')
-    assert first == second and first['schema'] == 'cjk_reader_sheet/1'
+    assert first == second and first['schema'] == 'cjk_reader_sheet/2'
 
 
 def test_the_manifest_names_the_run_the_pdf_and_every_place(books):
@@ -168,7 +167,7 @@ def test_a_page_read_by_ocr_is_named_whoever_read_it(books, intake):
     export(books)
     page = (books / 'out' / 'cjk_reader_sheet.html').read_text(encoding='utf-8')
     assert page.count('Text read by OCR: characters may be wrong') == 3 and 'Some pages were read by OCR.' in page
-    assert [row['Read by OCR'] for row in rows(books, 'cjk_reader_sheet.csv')] == ['yes', 'yes', 'no']
+    assert [row['Read by OCR'] for row in rows(books, 'cjk_reader_sheet.csv')] == ['yes', 'yes', 'yes', 'no']
 
 
 def test_the_first_folder_of_runs_that_has_a_book_is_used(tmp_path):
@@ -219,6 +218,7 @@ def test_the_places_shown_are_spread_over_the_pages():
     same_page = [place(3), place(3, 1), place(3, 2), place(9)]
     assert [p['id'] for p in X.choose_places(same_page, 3)] == ['3-0', '3-1', '9-0']
     assert [p['page'] for p in X.choose_places(pages, 1)] == [3]
+    assert X.choose_places(pages, 0) == pages                                  # 0: all of them
 
 
 def test_the_sample_follows_the_books_sizes_and_the_seed():
@@ -268,8 +268,150 @@ def test_the_command_line_says_why_it_stopped(books, capsys):
     assert not (books / 'out' / 'cjk_rest_sample.html').exists()
 
 
-@pytest.mark.skipif(not shutil.which('node'), reason='node is not installed')
-def test_the_pages_script_parses(tmp_path):
-    script = tmp_path / 'page.js'
-    script.write_text(X.SCRIPT, encoding='utf-8')
-    subprocess.run(['node', '--check', str(script)], check=True)
+# ---------------------------------------------------------------- the page's script, in node with stand-ins for the page
+
+STAND_INS = """
+const element = id => ({id, dataset: {}, value: '', textContent: '', hidden: false, handlers: {}, kids: {},
+  classList: {add() {}, remove() {}, toggle() {}}, setAttribute() {}, focus() {}, scrollIntoView() {},
+  addEventListener(name, work) { this.handlers[name] = work; }, querySelectorAll() { return []; },
+  querySelector(name) { return this.kids[name] || (this.kids[name] = element(name)); }});
+const given = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+const parts = {'sheet-data': {textContent: JSON.stringify(given.sheet)}}, pageCards = given.sheet.forms.map(f => element(f.id));
+globalThis.document = {getElementById: id => parts[id] || (parts[id] = element(id)), querySelectorAll: () => pageCards, addEventListener() {}};
+const kept = given.kept || {};
+globalThis.localStorage = {getItem: key => key in kept ? kept[key] : null, setItem: (key, value) => { kept[key] = value; }};
+let hour = 0;
+const RealDate = Date;
+globalThis.Date = class extends RealDate { constructor() { super(RealDate.UTC(2026, 0, 1, ++hour)); } static parse(text) { return RealDate.parse(text); } };
+const fails = work => { try { work(); return ''; } catch (e) { return e.message; } };
+"""
+
+
+def in_node(books, steps, name='cjk_reader_sheet.html', kept=None, **more):
+    """What `steps` returns, run after the script of an exported page."""
+    if not shutil.which('node'):
+        pytest.skip('node is not installed')
+    page = (books / 'out' / name).read_text(encoding='utf-8')
+    sheet = json.loads(re.search('id="sheet-data">(.*?)</script>', page, re.S)[1])
+    (books / 'given.json').write_text(json.dumps({'sheet': sheet, 'manifest': manifest(books), 'kept': kept or {}, **more}), encoding='utf-8')
+    script = books / 'page.js'
+    script.write_text(X.SCRIPT.replace("'use strict';", "'use strict';" + STAND_INS, 1)
+                      + 'const answered = (() => {' + steps + '})();\nprocess.stdout.write(JSON.stringify(answered));', encoding='utf-8')
+    done = subprocess.run(['node', str(script), str(books / 'given.json')], capture_output=True, text=True, encoding='utf-8')
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+# The first word has two places, the others one each.
+ANSWER_ALL = """
+state.reader.name = 'Kim';
+const [one, two] = forms[0].places.map(p => p.id), button = () => cards[0].kids['.reveal'].disabled;
+"""
+
+
+def test_an_ai_answer_opens_only_after_a_complete_answer_for_every_place(books):
+    export(books)
+    seen = in_node(books, ANSWER_ALL + """
+      const steps = [], look = name => steps.push([name, button(), !!(state.answers[forms[0].id] || {}).revealed_at, cards[0].kids['.said'].textContent]);
+      takeSuggestions(given.manifest); look('nothing answered');
+      choose(cards[0], one, 'ja'); reveal(cards[0]); look('one place left');
+      choose(cards[0], two, 'other'); reveal(cards[0]); look('no language written');
+      state.answers[forms[0].id].places[two].detail = 'Vietnamese'; suggestions = null; draw(cards[0]); reveal(cards[0]); look('no file');
+      takeSuggestions(given.manifest); look('ready'); reveal(cards[0]); look('open');
+      return steps;""")
+    assert [row[:3] for row in seen] == [['nothing answered', True, False], ['one place left', True, False], ['no language written', True, False],
+                                         ['no file', True, False], ['ready', False, False], ['open', True, True]]
+    assert [row[3] for row in seen] == [''] * 5 + [f'Japanese (ja). {NO_READING}']
+
+
+def test_the_first_complete_answer_stays_and_later_changes_are_signed(books):
+    export(books)
+    data = in_node(books, ANSWER_ALL + """
+      choose(cards[0], one, 'ja'); choose(cards[0], two, 'zh'); choose(cards[0], two, 'ja');
+      choose(cards[1], forms[1].places[0].id, 'unsure');
+      takeSuggestions(given.manifest); reveal(cards[0]);
+      state.reader.name = 'Lee';
+      choose(cards[0], two, 'both'); state.answers[forms[0].id].places[two].detail = 'zh and ja';
+      choose(cards[1], forms[1].places[0].id, 'ja'); choose(cards[2], forms[2].places[0].id, 'zh');
+      return result();""")
+    first, second, third = data['verdicts']
+    assert first['final_choice'] == 'varies' and first['resolved'] and data['answered'] == 3
+    assert [p['choice'] for p in first['places']] == ['ja', 'both'] and first['places'][1]['detail'] == 'zh and ja'
+    assert {p['choice'] for p in first['first_submission']['places'].values()} == {'ja'}
+    assert first['first_submission']['reader'] == 'Kim' and first['first_submission']['blind'] is True
+    assert [(h['choice'], h['reader']) for h in first['history']] == [('ja', 'Kim'), ('zh', 'Kim'), ('ja', 'Kim'), ('both', 'Lee')]
+    # answered before any AI answer was opened: the first answer counts as independent, though the reader changed it later
+    assert second['first_submission']['blind'] is True and second['final_choice'] == 'ja'
+    assert [p['choice'] for p in second['first_submission']['places'].values()] == ['unsure']
+    assert third['first_submission']['blind'] is False and data['ai_opened_at'] == first['revealed_at']
+
+
+def test_an_ai_answer_opened_on_the_other_sheet_counts(books):
+    export(books)
+    key = 'cjk-reader-opened:' + manifest(books)['export_id']
+    data = in_node(books, """
+      state.reader.name = 'Kim';
+      for (const f of forms) for (const p of f.places) choose(cards[forms.indexOf(f)], p.id, 'ja');
+      return result();""", name='cjk_rest_sample.html', kept={key: '2026-01-01T01:30:00.000Z'})
+    assert [v['first_submission']['blind'] for v in data['verdicts']] == [True, False]
+
+
+def test_nothing_is_answered_without_a_name(books):
+    export(books)
+    assert in_node(books, 'choose(cards[0], forms[0].places[0].id, "ja"); return [state.answers, byName("message").textContent];') == [{}, 'Enter your name first.']
+
+
+def test_a_saved_file_comes_back_whole_and_a_changed_one_is_refused(books):
+    export(books)
+    back, *refused = in_node(books, ANSWER_ALL + """
+      choose(cards[0], one, 'ja'); choose(cards[0], two, 'zh'); choose(cards[1], forms[1].places[0].id, 'ja');
+      takeSuggestions(given.manifest); reveal(cards[0]); choose(cards[0], one, 'zh');
+      const data = result(), copy = () => JSON.parse(JSON.stringify(data)), out = [];
+      const next = loaded(copy());
+      out.push(JSON.stringify(next.answers) === JSON.stringify(state.answers) && next.opened_at === state.opened_at);
+      const wrong = [
+        d => { d.verdicts[0].places[0].choice = 'ko'; },
+        d => { d.verdicts[0].places[0].choice = 'none'; },
+        d => { d.verdicts[0].places[0].context_sha256 = 'x'; },
+        d => { d.verdicts[0].places.pop(); },
+        d => { d.verdicts[0].history = []; },
+        d => { d.verdicts[0].history[0].reader = ''; },
+        d => { d.verdicts[0].history[0].place = forms[1].places[0].id; },
+        d => { d.verdicts[0].first_submission.places[one].choice = 'ko'; },
+        d => { delete d.verdicts[0].first_submission.places[one]; },
+        d => { d.verdicts[0].first_submission = null; },
+        d => { d.ai_opened_at = null; },
+        d => { d.verdicts[1].evidence_supported = 'yes'; },
+        d => { d.verdicts.push(d.verdicts[0]); },
+        d => { d.verdicts[0].form_id = 'other'; }];
+      for (const change of wrong) { const d = copy(); change(d); out.push(fails(() => loaded(d))); }
+      out.push(fails(() => loaded({...copy(), sheet_id: 'x'})), fails(() => loaded({})));
+      return out;""")
+    assert back is True
+    assert refused[:-2] == ['This file has been changed or is damaged.'] * 14
+    assert refused[-2:] == ['These answers belong to another sheet.', 'This file does not hold saved answers.']
+
+
+def test_only_the_manifest_of_this_sheet_gives_the_ai_answers(books):
+    export(books)
+    assert in_node(books, """
+      const m = given.manifest, other = JSON.parse(JSON.stringify(m)), lacking = JSON.parse(JSON.stringify(m));
+      other.sheets.cohort.sheet_id = 'x'; delete lacking.ai_answers[forms[0].id];
+      return [fails(() => suggestionsOf(m)), fails(() => suggestionsOf(other)), fails(() => suggestionsOf(lacking)), fails(() => suggestionsOf({}))];
+      """) == ['', 'These AI answers belong to another sheet.', 'This file has been changed or is damaged.', 'This file does not hold the AI answers.']
+
+
+def test_a_word_with_a_place_that_is_not_shown_stays_unresolved(books):
+    done = export(books, places=1)
+    assert done['cohort']['places_shown'] == 3 and done['cohort']['places_not_shown'] == 1
+    page = (books / 'out' / 'cjk_reader_sheet.html').read_text(encoding='utf-8')
+    assert '1 place is not shown and stays unresolved: PDF 1 (printed iv)' in page
+    assert [row['Sentence (word in ⟦ ⟧)'].startswith('Not shown') for row in rows(books, 'cjk_reader_sheet.csv')] == [False, True, False, False]
+    places = manifest(books)['sheets']['cohort']['forms'][0]['occurrences']
+    assert [place['shown'] for place in places] == [True, False]
+    data = in_node(books, """
+      state.reader.name = 'Kim';
+      forms.forEach((f, i) => choose(cards[i], f.places[0].id, 'ja'));
+      return result();""")
+    assert [(v['complete'], v['resolved'], v['places_not_shown']) for v in data['verdicts']] == [
+        (True, False, [places[1]['id']]), (True, True, []), (True, True, [])]
