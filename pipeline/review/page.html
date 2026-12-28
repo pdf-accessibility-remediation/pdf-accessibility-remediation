@@ -1253,7 +1253,7 @@ const verdictName = v => v ? (OCR && OCR.not_covered ? 'Not Reviewed' : (OCR && 
 // report's reason there names intake's technical findings, which the section says in plain words (an older report says "not yet reviewed")
 const ocrShip = () => !(OCR.ship && OCR.ship.ocr) ? null : OCR.current ? OCR.ship.ocr : OCR.ship.ocr.replace(/^no \(not (?:yet )?reviewed:.*$/, 'no (not reviewed)');
 function ocrWord(w) {                                  // an OCR-word reading: the card's current choice here, else the AI's
-  const it = byId['ocr_words:' + w.id];
+  const it = byId[(w.key || 'ocr_words') + ':' + w.id];
   const reads = it ? current(it) : w.reads;
   const t = '“' + esc(w.text) + '”' + (reads ? ' read as “' + esc(reads) + '”' : ' (no reading)') + (w.count > 1 ? ' (' + w.count + ' times in the book)' : '');
   return it ? t + ' (' + stateNow(it.id) + ')' : t + (reads ? ' (the AI\'s reading, reviewed on the work-order review page)' : '');
@@ -1280,7 +1280,7 @@ function fixFrom(p) {
 // what the AI read on a page: the whole page, single words (as the cards stand here), or nothing
 function aiRead(p) {
   const c = fixOf(p.page);
-  return p.ai_reading || (c && c.ai_reading) ? 'page' : (p.words || []).some(w => { const it = byId['ocr_words:' + w.id]; return it ? current(it) : w.reads; }) ? 'words' : '';
+  return p.ai_reading || (c && c.ai_reading) ? 'page' : (p.words || []).some(w => { const it = byId[(w.key || 'ocr_words') + ':' + w.id]; return it ? current(it) : w.reads; }) ? 'words' : '';
 }
 // #224: a correction made before the box held the AI's readings took their place on its page: how to have them back
 function fixRedo(p, c) {
@@ -2409,12 +2409,14 @@ function explain(it) {
     case 'tables': return 'Marks ' + a.header_rows + ' row(s) and the first ' + a.header_cols + ' column(s) as headers, so screen readers announce them with each cell. Other cells tagged as headers become data cells.';
     case 'flatten': return 'Removes the list or table structure; its contents are read as plain paragraphs, in the same order.';
     case 'keep_lists': return 'Keeps this one-item list as a list (an automatic rule would otherwise turn it into a paragraph).';
+    case 'join': return 'Makes this line part of the heading “' + ((it.context || {}).into || '') + '”, in the order they are printed, so screen readers announce the two once. The words and the page do not change.';
     case 'merges': return 'Joins two pieces into one heading, for example a chapter number and its title, so they are read together. Nothing moves in the reading order. If you reject it, spoken text the AI wrote for those headings (for example “Chapter Two …”) no longer matches the print, and the pipeline will refuse it too.';
     case 'artifacts':
       return it.loc[1] === 'elements' ? 'Marks this figure as decoration, so screen readers skip it. This is appropriate for ornaments and backgrounds that hold no information.'
         : it.loc[1] === 'untagged' && (a || {}).where === 'in_figure' ? 'Screen readers skip the text inside these figures that has no tag. This is appropriate when the alt text of the figure says what this text says. If it doesn\'t, screen readers skip that information.'
         : 'Screen readers skip every line that this rule matches without altering the page\'s visual appearance. While appropriate for running heads and page numbers, the rule matches lines based on their pattern and page position, so it may also unintentionally catch headings or body text.';
     case 'ocr_words': return 'Tells screen readers to read this OCR word with the corrected spelling. The page does not change.';
+    case 'ocr_places': return (it.context || {}).unread ? 'Leaves this word as the OCR read it, in this place only, because the AI has no reading of this place. Compare it with the scan and change it if the scan prints it another way. If you reject it, the word here is read as it is everywhere else in the book.' : 'Tells screen readers to read this OCR word with the corrected spelling, in this place only. The page does not change. If you reject it, the word here is read as it is everywhere else in the book.';
     case 'move_section': return 'Moves the section on these pages so a screen reader reaches it just before the page named, inside the section that holds the pages around it. Nothing on the page changes. The pipeline makes the move only when exactly one section holds exactly these pages.';
     case 'move_to_document_start': return 'Moves this element to the start of the reading order, so a screen reader reaches it first (for a cover figure read at the end). Nothing on the page changes.';
     case 'adopt_orphans': return 'Adds the text on these pages that no tag owns to the tags, as paragraphs in the order it is drawn, after the last tagged block on each page, so screen readers can reach it. This is appropriate for notes, references or body text; running heads and page numbers should be decoration instead. Listen through these pages in the finished file: this changes the reading order.';
@@ -2502,6 +2504,7 @@ function entryLines(it) {                              // what one entry holds, 
       (by[r.lang] = by[r.lang] || []).push(r.page); return by; }, {})).map(([l, ps]) => esc(langWords(l)) + ': ' + plural(ps.length, 'passage', 'passages') + (isPages(ps) ? ' on ' + pageList(ps) : ''))],
   }[k];
   if (typeof a === 'string') return [esc(a)];
+  if (k === 'join' && isObj(a)) return ['Read as part of the heading ' + esc(quoted((it.context || {}).into || a.into || ''))];
   if (k === 'merges' && isObj(a)) return ['Each ' + styleWords(a.style) + ' element joins the ' + (a.direction === 'prev' ? 'previous' : 'next') + ' ' + asList(a.with).map(s => styleWords(s)).join(' or ') + ' element'];
   if (k === 'lists' && Array.isArray(a)) return a.map(l => !isObj(l) || !l.first_style ? esc(valueWords(l, '')) : 'A list ' + (LIST_MARKS[l.numbering] ? LIST_MARKS[l.numbering] + ', ' : '') + 'that begins with the style ' + styleWords(l.first_style) +
     (l.item_prefix ? ', goes on with styles whose name begins with ' + styleWords(l.item_prefix, true) : '') + (l.last_style ? ' and ends with the style ' + styleWords(l.last_style) : ''));
@@ -2560,8 +2563,8 @@ function editor(it, d) {
 }
 
 const WHAT = { retype: 'Text on the page', actual_text: 'Text on the page', rolemap: 'Style', alt: 'Figure', decoration: 'Figure', page_figures: 'Figure',
-               document: 'Document setting', tables: 'Table', ocr_words: 'OCR word', deferrals: 'What the AI left to a person',
-               notes_for_reviewer: 'From', artifacts: 'Rule', flatten: 'Element', keep_lists: 'Element', merges: 'Merge',
+               document: 'Document setting', tables: 'Table', ocr_words: 'OCR word', ocr_places: 'OCR word', deferrals: 'What the AI left to a person',
+               notes_for_reviewer: 'From', artifacts: 'Rule', flatten: 'Element', keep_lists: 'Element', merges: 'Merge', join: 'Text on the page',
                move_section: 'Section', move_to_document_start: 'Element', adopt_orphans: 'Pages' };
 const FINDING_WHAT = { away: 'Section', jump: 'Finding', across: 'Finding', late: 'Finding', figures: 'Decision' };
 // a figure the audit found drawn at a low resolution (issue #97): a person replaces it by hand, after the review
@@ -3053,10 +3056,11 @@ function card(it) {
   if (it.key !== 'reading_order') row('What this does', esc(explain(it)));
   if (it.key === 'retype' || it.key === 'rolemap')
     row('Change', 'Original: <b>' + esc(tagWord(it.before)) + '</b> → AI: <b>' + esc(tagWord(it.ai)) + '</b>');
-  else if (['alt', 'page_figures', 'actual_text', 'ocr_words', 'document'].includes(it.key)) {
+  else if (['alt', 'page_figures', 'actual_text', 'ocr_words', 'ocr_places', 'document'].includes(it.key)) {
     row('Original', it.before == null || it.before === '' ? 'None' : esc(show(it.before)));
-    row('AI\'s choice', '<b>' + (c.quote ? markedText(it.ai, c.quote.spans) : esc(show(it.ai))) + '</b>');
-    if ((it.key === 'actual_text' || it.key === 'ocr_words') && c.placed) row('Result', esc(c.placed));   // #180 L5: where the last result put it; #224: in how many of the word's places
+    row('AI\'s choice', '<b>' + (c.quote ? markedText(it.ai, c.quote.spans) : c.unread ? 'No reading' : esc(show(it.ai))) + '</b>');
+    if (it.key === 'ocr_places') row('Elsewhere', 'Read as “' + esc(c.form_reads || it.before) + '”');
+    if (['actual_text', 'ocr_words', 'ocr_places'].includes(it.key) && c.placed) row('Result', esc(c.placed));   // #180 L5: where the last result put it; #224: in how many of the word's places
   } else if (it.key === 'tables')
     row('Change', 'Original: <b>' + esc(show(it.before.header_cells)) + '</b> header cells → AI: <b>' + esc(it.ai.header_rows) + '</b> header rows, <b>' + esc(it.ai.header_cols) + '</b> header columns' + tableReading(c.row_reading));
   else if (it.key === 'deferrals') row('Why', esc(c.why || '—'));

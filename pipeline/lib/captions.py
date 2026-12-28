@@ -6,10 +6,12 @@ there to show the place.
 
     is_caption(tag, text)     tagged as a caption, or it begins as one is printed ("Figure 3.9", "Plate IV", "Map 2")
     after(figure, siblings)   {'next': …, 'later_caption': …?} from the elements that follow the figure
+    of_group(kids)            {'caption': {obj, text}} of a table or a list whose label is tagged as its caption
 
 siblings: [{'tag', 'style', 'text', 'page'}], the elements after the figure under the same parent, in order.
 """
 import re
+from collections.abc import Sequence
 
 CAPTION_MAX = 600                 # characters for each caption; a longer one is cut and says so ("cut": true)
 TEXT_MAX = 80                     # text that is no caption, as before
@@ -26,6 +28,16 @@ _one = lambda t: re.sub(r'\s+', ' ', t or '').strip()
 
 
 def is_caption(tag, text): return bool(_one(text)) and (tag == 'Caption' or bool(START.match(_one(text))))
+
+
+def of_group(kids: Sequence[tuple[str, str, str]]) -> dict[str, dict[str, str]]:
+    """{'caption': {obj, text}} for a table or a list, or {}. kids: (obj, tag, text) of each tag directly in it. A label over a false table is
+    often tagged as its caption, and it needs a tag of its own when the table goes. Of two captions neither is given: it can't be told whose they are."""
+    found = [(obj, _one(text)) for obj, tag, text in kids if tag == 'Caption' and _one(text)]
+    if len(found) != 1:
+        return {}
+    obj, text = found[0]
+    return {'caption': {'obj': obj, 'text': text if len(text) <= TEXT_MAX else text[:TEXT_MAX - 1] + '…'}}
 
 
 def _whole(sibs):

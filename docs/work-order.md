@@ -1223,7 +1223,22 @@ The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
-- **Figures that become text**, **Tags that leave a table**, **Contents entries that stand in a list** and **Tables** (below).
+- **Figures that become text**, **Labels and subtitles read with their title**, **Tags that leave a table**, **Captions of tables and lists taken apart**, **Contents entries that stand in a list** and **Tables** (below).
+- **`headings_kept`** names headings that are right as they are. Nothing is carried out for it: it tells a heading that was looked at from one that was left out (see [Headings the answer leaves out](digest.md#headings-the-answer-leaves-out)).
+
+### Labels and subtitles read with their title
+
+A chapter's label ("CHAPTER 3"), title and subtitle are often three tags, so a screen reader announces one chapter two or three times. `join` names a line and the heading it belongs to: `{"obj": "…", "into": "…"}` (#227). The line's text moves into the heading's tag, which keeps its level, and the empty tag goes. `merges` does the same for whole styles.
+
+- **The words are read as printed,** from the top down and from left to right. No printed text changes, and the bookmark of the heading says the whole title. A PDF that has bookmarks of its own keeps them.
+- **Both stand together:** on one page, in the same part of the tag tree, with nothing read between them but other headings that go into the same title. A paragraph is never stepped over, so the text of the chapter can't follow its subtitle into the title.
+- **Never in a table or a list,** at any depth.
+- **No level is skipped because of it.** An H4 subtitle with an H5 below it stays when the title is an H2. The levels are those after the other decisions of the same work order, and the line's own level is also the one it had before: when the same order makes that H4 a paragraph and joins it, both decisions are refused. This also holds when the H4 becomes a paragraph through its style (`rolemap`), and when the join is refused for another reason. The other tags of that style still change.
+- **A line never goes into a heading below it.** An H2 label isn't read as part of an H3 title, and the only H1 of a book never disappears into an H2.
+- **The line must read like part of a title.** A paragraph counts only as a chapter label ("CHAPTER 3") or, printed after the title, as a subtitle: at most 15 words and 120 characters, not several sentences, and no period, comma, semicolon or colon at the end. Whatever its tag, a line is refused when it is a byline ("by …", "Photos by …", "As told to …", "— Ann Example"), several sentences, more than 40 words, or a number alone after the title. A name alone looks like a subtitle, so check the pair's card on the review page.
+- **Bookmarks of the PDF keep their place.** When one points at the tag of a line that was joined, it points at the heading instead.
+- **What stays as it is:** a line in another language than its heading, one with a spoken text, a link or an ID of its own, one that holds tables or other blocks, and a line named for two headings.
+- **A pair that doesn't fit is refused** and listed with the reason. Those carried out are in `review.md` under "Labels and subtitles read as part of their chapter's title", and each has a card on the review page.
 
 ### Figures that become text
 
@@ -1242,6 +1257,17 @@ A table may hold only rows, row groups and one caption at its start or end. When
 - **What can't be placed stays a caption.** That is a tag between two rows whose place on the page doesn't tell the side either, a tag in a table with a spoken text of its own, and a row or row group given another type. The tag keeps the type it had, and the decision is listed for a reviewer with the reason.
 - **Every moved tag is listed** in review.md's "Tags Moved Out of a Table", with its page, its text, its new type and where it is read now.
 - **Faults of the original are not moved.** A tag that was already wrong in the table is listed for a reviewer, one item per page.
+
+### Captions of tables and lists taken apart
+
+When a table or list is taken apart (`flatten`), its caption has nothing left to belong to (#227).
+
+- **The AI decides what it is,** with a `retype` in the same work order: a heading when it names the text that follows, otherwise a paragraph. No other type is accepted.
+- **The request that decides the table decides its caption.** When a table is decided in an [additional request](digest.md#additional-requests), what the first answer or a request about headings says about its caption is dropped, also when the caption is listed among their `elements`. `validation.json` lists it.
+- **Without a decision it becomes a paragraph,** and `review.md` lists it under "Captions of lists and tables taken apart".
+- **A table that stays keeps its caption.** A decision about the caption of a table or list that isn't taken apart is dropped by the check, and the same holds when `apply.py` refuses to take the table apart. This also holds when the digest lists the caption among its `elements`. In an answer to a prompt before v20 such a caption can still be decided, because that prompt didn't say which table it belongs to.
+- **Its style can't be mapped either.** While any such caption stays, a `rolemap` or `notes.styles` entry for its style is dropped, because it would take the caption out of its table. When the digest doesn't say which style the caption has, this holds for every style that maps to `Caption`. The other captions of that style can still be decided one by one with `retype`. `captions`, `toc` and `lists` with that style pass over such a caption: it is not tied to a figure and becomes no entry of a list.
+- **A list that can't be taken apart keeps the captions of the lists inside it too,** except those of a list that is taken apart by its own name.
 
 ### Contents entries that stand in a list
 
@@ -1489,7 +1515,7 @@ A figure request's answer (a PDF with more than 100 images, see [Files](files.md
 
 The first request's `alt`, `artifacts.elements`, `retype` and `actual_text` for a figure a figure request was sent are dropped ("decided in figure request K, which saw the image"). Its structural decisions (`captions`, `move_to_document_start`, `fix_figure_order`, `artifacts.untagged`) stay. The answers are merged into one work order before the other checks.
 
-An [additional request](digest.md#additional-requests) (#227) is held to its own items in the same way: one for tables may hold only `tables`, `flatten` and `deferrals`, for the tables it was sent. Its deferrals name their items in one more field, `objs`, which is removed after the check.
+An [additional request](digest.md#additional-requests) (#227) is held to its own items in the same way: one for tables may hold only `tables`, `flatten`, `deferrals` and, for a table it takes apart, a `retype` of its caption, for the tables it was sent. One for headings may also hold `join` for its own lines, when the prompt is v20 or later. Its deferrals name their items in one more field, `objs`, which is removed after the check.
 
 Figure requests go out up to `AI_PARALLEL` at a time (default 16). An interruption (Ctrl+C in a terminal run) sends nothing more and waits for nothing already sent; the requests already sent count at their worst case. When the per-PDF limit has room for only some retries, which request is sent again depends on which asks first; with `AI_PARALLEL=1` it is the order of the requests. See [Sending](files.md#sending).
 

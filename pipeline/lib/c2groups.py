@@ -93,9 +93,12 @@ def find_words(forms, pages, skip=()):
 
 def word_groups(items, at, more, why):
     its = [it for it in items if it.get('key') == 'ocr_words']; twice = collections.Counter(str(it.get('before')) for it in its); rows = []
+    single = {str(it.get('before')) for it in items if it.get('key') == 'ocr_places'}
     for it in its:
-        f = str(it.get('before')); r = word_alone(it) or ('two readings name it' if twice[f] > 1 else 'it also stands inside a longer word, or on a page corrected as a whole' if f in more else
-                                                          'its places in the PDF are not the ones counted' if len(at.get(f, ())) != it['context']['count'] else None)
+        f = str(it.get('before'))
+        r = word_alone(it) or ('two readings name it' if twice[f] > 1 else 'one of its places has a reading of its own' if f in single else
+                               'it also stands inside a longer word, or on a page corrected as a whole' if f in more else
+                               'its places in the PDF are not the ones counted' if len(at.get(f, ())) != it['context']['count'] else None)
         if r: why[it['id']] = r; continue
         rows.append({'id': it['id'], 'page': at[f][0][0], 'ocr': f, 'reads': it['ai'], 'count': it['context']['count'], 'note': DOT if adds_dot(f, it['ai']) else None,
                      'places': [{'page': p, 'shot': f'w{it["context"].get("word_id")}-{k}.png', 'box': b} for k, (p, b) in enumerate(at[f])]})

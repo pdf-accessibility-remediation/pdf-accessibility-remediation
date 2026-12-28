@@ -17,6 +17,7 @@ Figure requests are numbered after the first: request 2, 3, …; ids are strings
 ("3a") without a new format. Nothing here reads the API key or opens a connection: decide.py passes `send`.
 """
 import re, copy, http.client, json, time, hashlib, threading
+from collections.abc import Callable
 from lib import aisend, costs
 
 FORMAT = 'figure-passes/1'
@@ -67,6 +68,21 @@ def plan(items, sheet_b64, max_images, budget, shrink):
             raise Refused(f'figure request {len(later) + 2}\'s {len(chunk)} images are over {budget / 1e6:.0f} MB even when reduced')
         later.append((chunk, e))
     return {'first': first, 'enc': enc, 'later': later}
+
+
+def plan_with_places(items: list, sheet_b64: list, place_b64: list, max_images: int, budget: int, shrink: Callable) -> dict:
+    """plan(), with room kept in the first request for the crops of single places (place_b64) as well.
+    Only when figures go to later requests anyway and it takes no further request: the figures that make room join those."""
+    usual = plan(items, sheet_b64, max_images, budget, shrink)
+    if not place_b64 or not usual['later']:
+        return usual
+    try:
+        roomy = plan(items, [*sheet_b64, *place_b64], max_images, budget, shrink)
+    except Refused:
+        return usual
+    if len(roomy['later']) > len(usual['later']):
+        return usual
+    return roomy
 
 # ------------------------------------------------------------------ what a figure request sees
 def in_figure_pages(wo1):
@@ -290,7 +306,7 @@ def sent(send, body):
 def one(send, req, budget, sleep, say):
     """Send one request (a figure request, or an additional one: req['name'], lib/morepasses.py); one retry after an uncharged failure, a charged unreadable reply or a timeout, when the
     book cap still has room. A reply cut off gets one retry of its own with twice the room, within the real limits (Budget.doubled_fits);
-    the doubled call is not retried, and a request is never charged more than twice. Only that retry's body differs. Returns the result."""
+    the doubled call is not retried, and a request is never charged more than twice. req['once']: no retry of any kind (lib/headcover.py). Only that retry's body differs. Returns the result."""
     name = f'{req.get("name") or NAME} {req["pass"]}'
     res = {'pass': req['pass'], **({'kind': req['kind']} if req.get('kind') else {}), 'items': req['items'], 'calls': [], 'usage': {}, 'outcome': 'failed', 'reason': None}
     body, worst, max_tokens = req['body'], req['worst'], req['max_tokens']
@@ -344,7 +360,8 @@ def one(send, req, budget, sleep, say):
             if req.get('on_retry'): req['on_retry'](req, known, unknown + worst, cut_off(res))
             say(f'  {name}: {why}; sending it once more with room for {max_tokens:,}')
             continue
-        if not retry or retried: break
+        if not retry or retried or req.get('once'):
+            break
         if (cost or out.get('timeout')) and not budget.retry_fits():
             res['reason'] = why + '; not retried: the book cap had no room left'; break
         retried = True

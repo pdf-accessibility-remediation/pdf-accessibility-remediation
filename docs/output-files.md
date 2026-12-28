@@ -489,7 +489,15 @@ Only when the run made [additional requests](digest.md#additional-requests) (#22
 - `failed`: each request that didn't finish, or whose answer couldn't be used, with its kind, the reason and the number of items; `stale`: on a replay, the requests with items that have changed since
 - `tables`: how many tables the book has (`total`), and how many the AI `decided`, `deferred`, answered in a way that doesn't fit the table (`refused`) or left without a decision (`undecided`). The four add up to the total, and every table but the decided ones is listed for a reviewer
 
+- `headings_again`: the one request about headings the answer left out (`pass`, `headings`, `outcome` and, when the AI left some to a person, `deferred`)
+
 `run.ocr_words.in_additional_requests` is the number of word forms they asked about, and `list_additional` names those that were read.
+
+`run.headings_left` holds the object numbers of the headings that no decision names after every request. It is there only when the answer was made with `workorder_v20.md` or later, and is empty when all are named. See [Headings the answer leaves out](digest.md#headings-the-answer-leaves-out).
+
+`run.blank_pictures` lists the white pictures that were not sent to the AI (`pictures`: object number, page, width and height) and the check that proved them (`proof`). See [Blank pictures](digest.md#blank-pictures).
+
+`apply.joined` lists each label or subtitle read with its title (`page`, `text`, `into`, and `reads`: what the heading says then), and `apply.flattened_captions` each caption that became a paragraph with no decision of its own (`obj`, `page`, `text`).
 
 #### raw_reply_passes
 

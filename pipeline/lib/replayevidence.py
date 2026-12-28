@@ -11,7 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 
-GROUPS = ('figures', 'page_figures', 'ocr_word_sheets')
+GROUPS = ('figures', 'page_figures', 'ocr_word_sheets', 'ocr_place_sheets')
 
 
 def short(data):
@@ -61,6 +61,8 @@ def digest_parts(digest):
     """Left out: the file's name and the validator's own version, which change without the evidence changing."""
     out = {}
     for name, value in digest.items():
+        if name == 'heading_siblings':                       # never shown to the AI: it only checks the answer (lib/headcover.py)
+            continue
         if name == 'source':
             value = {'pages': value.get('pages')}
         if name == 'pdfua_check' and isinstance(value, dict):

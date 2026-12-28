@@ -37,7 +37,7 @@ from lib import handedit, headgroups, tagdiff, pagemap, keeplines, latetext, mor
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
               'remove_empty_containers')
-WORDS = {'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
+WORDS = {'join': 'a label or subtitle joined to its title', 'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
          'move_section': 'section moves', 'adopt_orphans': 'orphan text', 'toc': 'contents entries', 'artifacts': 'running-head rules',
          'keep_lines': 'hidden lines a person decided on', 'page_numbers': 'additional page numbers a person decided on'}
 
@@ -189,6 +189,14 @@ def carry(parent_wo, base, child, pm=None):
             used.add(r[0]); out.append({**{k: v for k, v in it.items() if k != 'quote_decision'}, 'obj': r[0]})     # #227: decided for the other PDF's page
             items[f'{key}:{r[0]}'] = {'how': r[1], 'page_before': B.page(it['obj']), 'page': C.page(r[0])}
         if out: wo[key] = out
+    pairs = []
+    for it in parent_wo.get('join') or []:             # two tags each: a pair goes on only whole
+        ends = [move('join', it.get(end)) for end in ('obj', 'into')] if isinstance(it, dict) else [None, None]
+        if all(ends):
+            pairs.append({**it, 'obj': ends[0][0], 'into': ends[1][0]})
+            items[f'join:{ends[0][0]}'] = {'how': ends[0][1], 'page_before': B.page(it['obj']), 'page': C.page(ends[0][0])}
+    if pairs:
+        wo['join'] = pairs
     a = copy.deepcopy(parent_wo.get('artifacts') or {})
     els, used = [], set()
     for it in a.get('elements') or []:

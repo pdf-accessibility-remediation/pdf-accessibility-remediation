@@ -579,7 +579,7 @@ def from_summary(ai, final, rv, digest):
     wo = core.apply_decisions(ai, items, decisions)
     if core.add_entries(wo, additions, adds, rv.get('reviewer') or ''): return None
     from lib import workorder_check
-    workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []})
+    workorder_check.check(wo, digest, set(), {w['id'] for key in ('ocr_words', 'ocr_places') for w in digest.get(key) or []}, as_typed=True)
     kept = [c for c in rv.get('changes') or [] if not str(c.get('where') or '').startswith('language_parts')]   # recorded before review 12's M2
     if norm(core.diff(ai, wo)) != norm(kept): return None
     st = [core._status(it, decisions.get(it['id'])) for it in items if it.get('kind') != core.LANG_KIND]   # as finish(): cards only (review 08, M2)

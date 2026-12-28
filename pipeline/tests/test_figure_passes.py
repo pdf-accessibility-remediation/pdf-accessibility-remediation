@@ -14,7 +14,13 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-with open(os.path.join(PROMPTS, 'workorder_v19.md'), encoding='utf-8') as _f: V10 = _f.read()   # the current work-order prompt (name kept from v10)
+with open(os.path.join(PROMPTS, 'workorder_v20.md'), encoding='utf-8') as _f:
+    V10 = _f.read()                                              # the current work-order prompt (name kept from v10)
+# a blank picture is never in a figure request (lib/blankpics.py), so figures_v5.md says nothing about one
+for _blank in (', or `blank` and no image when every pixel of the picture is white',
+               ' A Figure marked `blank` is an empty white picture: list it under `artifacts.elements` with the label "blank picture", and never write alt text for it.'):
+    assert V10.count(_blank) == 1
+    V10 = V10.replace(_blank, '')
 with open(os.path.join(PROMPTS, 'figures_v5.md'), encoding='utf-8') as _f: FIG = _f.read()
 
 def fig(i, page=None, area=10.0, px=(400, 300)):

@@ -26,7 +26,7 @@ from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, provennumbers, prepinput, tablegroups, plainwhy, autoclear, c2groups, handedit  # noqa: E402
+from lib import auditrows, figuresleft, headfilter, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrfix, ocrwords, ruleheads, headlist, headgroups, keeplines, latetext, morenumbers, provennumbers, prepinput, tablegroups, plainwhy, autoclear, blankpics, c2groups, handedit  # noqa: E402
 
 from review import approvals, leftasis, restorelines  # noqa: E402  #227
 
@@ -97,8 +97,12 @@ def _index(digest):
     by_obj = {}
     for k in ('elements', 'heading_candidates', 'headings', 'figures', 'lists', 'tables', 'tables_not_shown', 'not_shown_lines'):     # the last: named by an answer from an earlier digest
         for x in digest.get(k) or []: by_obj.setdefault(x['obj'], {**x, '_from': k})
+    for k in ('lists', 'tables', 'tables_not_shown'):
+        for x in digest.get(k) or []:
+            if x.get('caption'):
+                by_obj.setdefault(x['caption']['obj'], {**x['caption'], 'style': 'Caption', 'page': x.get('page'), '_from': 'captions'})
     sheet_of = {}                                       # word id -> (sheet image, its cell on the sheet, when the audit recorded it)
-    for sh in digest.get('ocr_word_sheets') or []:
+    for sh in [*(digest.get('ocr_word_sheets') or []), *(digest.get('ocr_place_sheets') or [])]:      # a place's id is no form's
         for i in range(sh['ids'][0], sh['ids'][1] + 1): sheet_of[i] = (sh['image'], (sh.get('cells') or {}).get(str(i)))
     return (labels, by_obj, {s['style']: s for s in digest.get('styles') or []}, {f['obj']: f for f in digest.get('figures') or []},
             {pf['page']: pf for pf in digest.get('page_figures') or []}, {w['id']: w for w in digest.get('ocr_words') or []}, sheet_of)
@@ -296,6 +300,10 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
     for i, it in enumerate(wo.get('merges') or []):
         add(f'merges:{i}', 'merges', 'Heading merge', ['merges', i], it,
             f'Merge "{it.get("style")}" into the {it.get("direction")} {"/".join(it.get("with") or [])}', why=it.get('why'))
+    for i, it in enumerate(wo.get('join') or []):
+        line, head = by_obj.get(it.get('obj')) or {}, by_obj.get(it.get('into')) or {}
+        add(f'join:{it.get("obj")}', 'join', 'Heading merge', ['join', i], it, line.get('text') or it.get('obj'), page=line.get('page') or head.get('page'),
+            before=level_of(it.get('obj')), why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), into=head.get('text') or it.get('into'))
     d = wo.get('document') or {}
     for k, v in d.items():
         add(f'document.{k}', 'document', 'Document', ['document', k], v, {'title': 'Title', 'lang': 'Language', 'display_doc_title': 'Title shown in the window', 'remove_empty_acroform': 'Empty form definition'}.get(k, k),
@@ -327,7 +335,8 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
     for i, it in enumerate(a.get('elements') or []):
         f = figs.get(it.get('obj')) or {}
         add(f'artifacts.elements:{it.get("obj")}', 'artifacts', 'Decoration', ['artifacts', 'elements', i], it,
-            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'), notes=figure_notes(f))
+            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'),
+            notes=[*figure_notes(f), *([blankpics.NOTE] if it.get(blankpics.FOUND_BY) == blankpics.PIPELINE else [])])
     for sub in ('text_rules', 'untagged'):
         for i, it in enumerate(a.get(sub) or []):
             pr = it.get('pages') or [None, None]
@@ -340,6 +349,14 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
         add(f'ocr_words:{it.get("id")}', 'ocr_words', 'OCR words', ['ocr_words', i], it.get('reads'), f'OCR read "{it.get("text")}"',
             page=(w.get('pages') or [None])[0], before=it.get('text'), edit='text', field='reads', count=it.get('count') or w.get('count'),
             word=f'word/{it.get("id")}.png' if cell else None, sheet=None if cell else sheet, word_id=it.get('id'))
+    form_reads = {it.get('id'): it.get('reads') for it in wo.get('ocr_words') or []}
+    for i, it in enumerate(wo.get('ocr_places') or []):       # one place of a form, read otherwise than the form or not read at all
+        if ocrwords.as_its_form(it, form_reads):              # the form's card decides it (follow_forms)
+            continue
+        sheet, cell = sheet_of.get(it['id'], (None, None))
+        add(f'ocr_places:{it["id"]}', 'ocr_places', 'OCR words', ['ocr_places', i], it.get('reads'), f'OCR read "{it["text"]}" in this place',
+            page=it['page'], before=it['text'], edit='text', field='reads', form_reads=form_reads.get(it['of']), unread=it.get('unread'),
+            word=f'word/{it["id"]}.png' if cell else None, sheet=None if cell else sheet, word_id=it['id'])
     for i, it in enumerate(wo.get('page_readings') or []):    # read_pages.py (#49): a whole page transcribed by the AI
         pg_ = it.get('page') if isinstance(it, dict) else None
         add(f'page_readings:{i}', 'page_readings', 'Page readings', ['page_readings', i], (it or {}).get('text'),
@@ -410,8 +427,8 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
         refs = sorted({int(m.group(1)) for m in PAGE_REF.finditer(wo['notes_for_reviewer']) if 1 <= int(m.group(1)) <= N})
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
             'Note to the reviewer from the AI', page=refs[0] if refs else None, page_refs=refs)
-    listed = {'retype', 'rolemap', 'actual_text', 'merges', 'document', 'alt', 'page_figures', 'tables', 'flatten', 'keep_lists',
-              'artifacts', 'ocr_words', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', keeplines.KEY, morenumbers.KEY, latetext.KEY, *READING} | workorder_check.META
+    listed = {'retype', 'headings_kept', 'rolemap', 'actual_text', 'merges', 'join', 'document', 'alt', 'page_figures', 'tables', 'flatten', 'keep_lists',
+              'artifacts', 'ocr_words', 'ocr_places', 'page_readings', 'deferrals', 'notes_for_reviewer', 'schema', keeplines.KEY, morenumbers.KEY, latetext.KEY, *READING} | workorder_check.META
     if langreq.has_forms(lp): listed.add('language_parts')
     if figures_card(ro): listed.add('fix_figure_order')            # the "Figures and Tables Moved" card is that decision
     for k, v in wo.items():
@@ -425,6 +442,8 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
         if k == 'document' and it['id'] == 'document.title': it['priority'] = 1
         elif k in ('retype', 'rolemap') and ('H1' in (b, ai)) and b != ai: it['priority'] = 1
         elif k == 'rolemap': it['priority'] = 2
+        elif k == 'join':
+            it['priority'] = 3
         elif k == 'retype' and b != ai and (b in HEADING or ai in HEADING): it['priority'] = 3
         elif k == 'artifacts' and it['loc'][1] in ('text_rules', 'untagged'): it['priority'] = 4
         elif k in READING or k in MOVES_CONTENT or k == 'reading_order': it['priority'] = 5
@@ -432,7 +451,8 @@ def build_items(wo, digest, order=None, ro=None, contexts=None, printed=None):
             p = it['pages']
             it['priority'] = 6 if p and (p[1] - p[0] + 1) <= N / 2 else 7
         elif k == 'notes_for_reviewer': it['priority'] = 6 if it['context'].get('page_refs') else 7
-        elif k == 'ocr_words': it['priority'] = 8      # #224: each changes the spoken text everywhere the word is printed
+        elif k in ('ocr_words', 'ocr_places'):         # #224: each changes the spoken text everywhere the word is printed
+            it['priority'] = 8
     return items
 
 def order(items):
@@ -1768,6 +1788,8 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
             if (by or in_) and (how == 'kept' or quote_seen(was)): e['quote_decision'] = keptscans.decided(how, by, e['alt'], in_)
             continue
         if it.get('key') == 'alt' and (d or {}).get('kept') is True and d.get('value') == it['ai']: continue   # a text that can't be kept: the AI's still
+        if it['key'] == 'ocr_places' and st in ('approved', 'changed'):
+            wo['ocr_places'][it['loc'][1]].pop('unread', None)      # now a person has read this place
         if st == 'rejected' and it['key'] not in SEEN_ONLY: drop.append(it['loc'])
         elif st == 'changed' and it['edit']:
             v = d.get('value')
@@ -1804,7 +1826,8 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
         for k in loc[:-1]: parent = parent[k]
         if isinstance(parent, list): del parent[loc[-1]]
         else: parent.pop(loc[-1], None)
-    for k in ('retype', 'alt', 'page_figures', 'tables', 'actual_text', 'merges', 'flatten', 'keep_lists', 'ocr_words', 'page_readings', 'document', 'rolemap',
+    ocrwords.follow_forms(ai_wo, wo)
+    for k in ('retype', 'alt', 'page_figures', 'tables', 'actual_text', 'merges', 'join', 'headings_kept', 'flatten', 'keep_lists', 'ocr_words', 'ocr_places', 'page_readings', 'document', 'rolemap',
               'adopt_orphans', 'move_to_document_start', 'move_section'):
         if k in wo and wo[k] in ([], {}) and ai_wo.get(k): del wo[k]       # a key with every item rejected is left out, as the AI would
     return wo
@@ -2159,7 +2182,15 @@ def mark_spoken(items, R, run_dir):
     by = {x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)}
     ow = ((rec or {}).get('apply') or {}).get('ocr_words') or {} if isinstance(rec, dict) else {}
     forms = {x.get('text'): x for x in ow.get('by_form') or [] if isinstance(x, dict)}
+    single = {x['id']: x['outcome'] for x in ow.get('by_place') or []}
     for it in items or []:
+        if it.get('key') == 'ocr_places':
+            says = ocrwords.PLACE_SAYS.get(single.get(it['context'].get('word_id')))
+            if says:
+                it['context']['placed'] = says
+            else:
+                it['context'].pop('placed', None)
+            continue
         if it.get('key') not in ('actual_text', 'ocr_words'): continue
         c = it.setdefault('context', {}); word = it['key'] == 'ocr_words'
         x = forms.get(it.get('before')) if word else by.get(c.get('obj'))
@@ -2237,6 +2268,7 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
                  if addform.key(f['form']) not in have and addform.key(f['form']) not in filtered_keys and addform.key(f['form']) in held_keys]
     words = {w.get('id'): w for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
     rewritten = {r.get('page') for r in ai_wo.get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
+    rewritten |= {w['page'] for w in ai_wo.get('ocr_places') or []}
     for w in ai_wo.get('ocr_words') or []:
         if isinstance(w, dict): rewritten |= {p for p in (words.get(w.get('id')) or {}).get('pages') or [] if isinstance(p, int)}
     where = {}
@@ -3033,8 +3065,8 @@ def check(R, wo):
         if morenumbers.KEY in w: morenumbers.check_orders(w, ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(morenumbers.KIND), drop)
         if latetext.KEY in w: latetext.check_orders(w, [t.get('offer') for t in ((load(os.path.join(R, 'review_items.json')) or {}).get('addable') or {}).get(latetext.KIND) or []], drop)
         if headgroups.KEY in w: headgroups.check_orders(w, group_lines(R), drop)
-    return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
-                                 ft.get('reading_order'), ft.get('table_layout'), person=person)     # the order the page's findings use; each table's cells (#82)
+    return workorder_check.check(wo, digest, set(), {w['id'] for key in ('ocr_words', 'ocr_places') for w in digest.get(key) or []},
+                                 ft.get('reading_order'), ft.get('table_layout'), person=person, as_typed=True)     # the order the page's findings use; each table's cells (#82)
 
 def card_of(items, entry):
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
@@ -3117,6 +3149,11 @@ FIX = {
     'type not allowed': 'Choose one of the tags in the list.',
     'not a figure or empty alt': 'Write alt text that says what the figure shows. If it needs none, reject this choice instead.',
     'its image was not sent (over --max-images), so the alt was written unseen': 'The AI wrote this without seeing the figure. Look at it and write the alt text.',
+    'a blank picture whose image was not sent, so the alt was written unseen': 'Every pixel of this picture is white, so the AI was not sent it and wrote this without seeing it. '
+                                                                              'Reject this choice, or write the alt text yourself if the page shows something.',
+    workorder_check.HEADING_ELSEWHERE: 'The AI left a heading to a person but named another page for it. Look at the level of the heading itself.',
+    ocrwords.TOO_MANY: 'The scan may print this word with an ʻokina in one place and without in another, and the AI saw only one place. '
+                       'Compare the places with the scan. Add a reading only when all of them are printed alike.',
     'not PDF page numbers in range': 'Use page numbers from 1 to {pages}.',
     'not one of the topics': 'The AI did not choose one of the ten topics, so this deferral is listed under "Other".',
     'not a page listed in page_figures': 'The audit did not find this page as a whole-page figure. Reject this choice.',

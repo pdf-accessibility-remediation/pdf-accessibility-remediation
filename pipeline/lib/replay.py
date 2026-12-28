@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from lib import aistatus, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
+from lib import aistatus, blankpics, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
 
 FORMAT = 'saved-steps/1'
 PLAN = 'replay_plan.json'
@@ -540,7 +540,7 @@ def export(rec, reply, baseline=False):
         else:
             files[key].unlink(missing_ok=True)
     meta = {**{k: run[k] for k in ('model', 'temperature') if k in run},
-            **ocrwords.carried(run), **digestfit.carried(run), **origin.carried(rec), **replies.meta_keys(rec)}
+            **ocrwords.carried(run), **digestfit.carried(run), **blankpics.carried(run), **origin.carried(rec), **replies.meta_keys(rec)}
     bundle = {**info, 'baseline': baseline, 'outcomes': outcomes,
               'files': {k: sha(p) for k, p in files.items() if p.exists()}, 'reply': sha(reply)}
     meta['saved_steps'] = bundle

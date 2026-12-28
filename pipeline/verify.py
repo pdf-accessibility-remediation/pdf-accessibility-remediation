@@ -49,6 +49,12 @@ rewritten_ok = []
 _SAID = [[x['text'], x['reads']] for x in (_alog.get('ocr_words') or {}).get('by_form') or [] if x.get('text') and x.get('reads')]
 _SAID_AT = collections.defaultdict(list)
 for x in [*(_alog.get('page_readings') or []), *((_alog.get('ocr_corrections') or {}).get('pages') or [])]: _SAID_AT[x.get('page')] += x.get('changes') or []
+PLACES = collections.defaultdict(list)             # {page: what the log says became of single places of a form}: held against the PDF
+places_wrong, places_open = [], []
+for x in (_alog.get('ocr_words') or {}).get('by_place') or []:      # one place of a form, with a reading of its own
+    PLACES[x['page']].append(x)
+    if x.get('outcome') == 'placed':
+        _SAID_AT[x['page']].append([x['text'], x['reads']])
 gaps_changed = []                                  # [{page, words: [[before, after], …]}]: words joined or split by a rewrite, which the text check can't see
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 _CM = set()
@@ -84,9 +90,14 @@ _MATHF = {}                                        # #227: {page: the MCIDs whos
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
 with pdfplumber.open(AT) as pa: _np = len(pa.pages)
 # every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
-_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK)
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES))
 for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)), 1):
-    if not r.same: (rewritten_ok if r.rewritten else tdiff).append(pno)
+    if r.places_wrong or not (r.same or r.rewritten):      # places_wrong: the log says that a word was corrected, and the text there says otherwise
+        tdiff.append(pno)
+    elif not r.same:
+        rewritten_ok.append(pno)
+    places_wrong += r.places_wrong
+    places_open += [{'page': pno, 'id': i} for i in r.places_open]
     if r.gaps: gaps_changed.append({'page': pno, 'words': r.gaps})
     untag += r.untagged; art += r.artifacts
     _CMA.update((pno, m) for m in r.marked_in)
@@ -110,6 +121,8 @@ if _PREP or _alog.get('restored_text'):
     tdiff = sorted(set(tdiff) | {x['page'] for x in _rst['problems'] if x['kind'] == 'text'})      # a page whose text isn't the saved text is a page whose text changed
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if PLACES:
+    out['ocr_places'] = {'logged': sum(map(len, PLACES.values())), 'wrong': places_wrong, 'not_told': places_open}
 if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed
 if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
                                    'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0

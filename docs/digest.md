@@ -51,6 +51,17 @@ The object numbers of everything not shown are in `not_shown_objects`. That key 
 
 Lines that are most likely not headings (`unlikely`, below) are left out on purpose, not for lack of room. They aren't asked about again, and the report still names their pages.
 
+### Headings the answer leaves out
+
+From `workorder_v20.md` the AI names every heading once: with a new level (`retype`), as right as it is (`headings_kept`), in a `join`, or under its style. An answer that left headings out used to look like one that found them right (#227). Now `lib/headcover.py` compares the checked answer with the list.
+
+- **The answer is checked first,** so a decision that can't be used (a level that doesn't exist) doesn't count as one. A style in `merges` covers a heading only when the tag right before it (`prev`) or right after it (`next`) has a style it can be folded into. The audit records those neighbors in `heading_siblings`, which is never sent.
+- **A heading left to a person counts as covered** when a deferral names it in `objs`. The check drops an `obj` that the audit doesn't know, and a heading on another page than the deferral names. A deferral with only the page and the words covers nothing.
+- **One more request** asks about the headings left out where the outline has a fault: a level that skips another, a second title, or a line that may be a running head. It holds at most 150. The levels are those after the answer's own decisions, with its joins and merges. When the outline is sound, nothing is asked.
+- **It is sent once and never again,** also when it fails or is cut off. It is sent only when it fits into the Max Estimated Cost that was shown before the run, with what the run has spent so far.
+- **What is open after that** is listed for a person in `review.md`: "Headings without a decision by the AI", with the page, words and level of the first 20, and the number and pages of the others. Each keeps its level. This includes the headings that were not asked about again, and those whose decision `apply.py` could not carry out.
+- **A saved answer** is used with the answer of that request, and nothing is sent. An answer made with an older prompt was never asked to name every heading, so nothing is listed for it.
+
 ### How a heading is printed
 
 `heading_candidates` holds the body-tagged lines of 2 to 90 characters that look like a heading: 1.15 times the text size or more, at least half a point larger and no more than 40 characters long, or in bold without a full stop at the end. A bold line in the size of the text used to be left out over 70 characters, which dropped long subtitles (#227).
@@ -136,6 +147,20 @@ Some books print their headings in the size and weight of the text. No test of s
 - **They take no other line's place.** They are added after the list is chosen, count as shown, and stay when a very long list is cut to what fits into one request.
 - **For a person nothing changes.** The groups on the review page are the same.
 - A digest without such lines has no `plain`, and stays as it was.
+
+### Lines with the words of a heading
+
+`lib/samewords.py` compares lines with the book's headings (#227). Capitals, punctuation and a page number at either end don't count. A mark such as "(continued)" is never taken for a heading's words.
+
+| Mark | Which lines | Where |
+|---|---|---|
+| `same_as_heading` | A line alone in its tag, in the size of the text, with exactly the words of a heading elsewhere in the book. `same_as` gives that heading's page and level, `before` and `after` the text around the line. At most 20 a book, those that repeat the highest headings first | `heading_candidates` |
+| `one_page` | The outermost line at the top or bottom of a page, with exactly the words of a heading up to 10 pages before it, on one page or two | `repeated_lines` |
+
+- **They take no other line's place,** and lines on contents and index pages, in tables and in lists stay out.
+- **A heading that may be a running head** makes no other line a `same_as_heading`.
+- **Nothing is hidden because of `one_page`.** Such a line can be a running head, or a heading that comes back. The AI may write a rule for it. `review.md` lists the line for a person unless the log of `apply.py` shows that this very line was hidden. A rule alone is no proof: it may have reached only untagged text with the same words.
+- **On three pages or more** the line is an ordinary entry of `repeated_lines`. This also finds running feet whose page numbers are drawn with characters of the font's own, which look like a different line on every page.
 
 ### Titles of printed tables
 
@@ -269,6 +294,18 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 - Any other text after a figure stays at 80 characters. It only shows where the figure stands.
 - When one tag holds several captions ("Figure 2 (left). … Figure 3 (right). …"), each one keeps up to 600 characters, and `captions` says how many there are. The AI picks the one that fits the picture.
 - When up to four figures stand in a row before one caption, each gets it as `later_caption`, with the number of figures between. It may belong to any of them, so it is never given as the figure's own.
+
+## Captions of tables and lists
+
+A table or list with one tag for its caption carries `caption`, with the caption's `obj` and `text` (#227). When the AI has the table taken apart, the caption can't stay one, so the AI is asked to decide what it is. See [Captions of tables and lists taken apart](work-order.md#captions-of-tables-and-lists-taken-apart).
+
+## Blank pictures
+
+Some books hold pictures that are nothing but white. `lib/blankpics.py` marks a figure `blank` when its picture can be read completely, every pixel is white, and it has no mask, no caption, no text and nothing else drawn in it (#227). The AI gets the entry and no image, and lists it as decoration. Anything short of that proof is sent as before. An earlier answer still applies as it is, also when it described such a picture. Prompts before `workorder_v20.md` say nothing about `blank`, so they still get the image. A saved answer is always read with the pictures that its own prompt was sent.
+
+- **The pictures that were not sent are on record:** `blank_pictures` in `run.json` lists them, with what proved them blank. A saved answer keeps that list.
+- **The proof is made again each time.** When a saved answer calls a picture blank and today's audit can't prove it, the picture is not hidden. `review.md` lists it ("1 picture once found blank"), and a person decides, because the AI never saw it. The same holds when a finished work order is applied after a later step failed (`python3 -m lib.blankpics`, called by `run_api.sh`).
+- **A blank picture that the AI doesn't name** is marked as decoration by the pipeline. Its card on the review page and `review.md` say that the pipeline found it, so a person can undo it.
 
 ## Page scans kept as pictures
 

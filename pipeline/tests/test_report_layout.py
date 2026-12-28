@@ -823,6 +823,25 @@ def test_survey23_items_1_to_5(tmp_path):
     subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
     rec_ = json.loads((rd / 'record.json').read_text(encoding='utf-8'))
     assert rec_['low_resolution'] == {'figures': 25, 'pages': [1, 2]} and rec_['apply']['deferred'][0]['pages'] == [1, 2]
+    # #227 (row 47): places read one by one are counted apart from the form's own, and each names which one on its page it is
+    place = {'of': 1, 'text': 'moana', 'page': 2, 'at': [1, 2]}
+    lg['deferred'] = []
+    lg['ocr_words'] = {'by_form': [{'text': 'moana', 'reads': 'Moana', 'single_places': 2, 'unread_places': 1}],
+                       'by_place': [{**place, 'id': 3, 'nth': 1, 'reads': 'Moana', 'outcome': 'placed'}, {**place, 'id': 4, 'nth': 2, 'reads': 'moanā', 'outcome': 'placed'},
+                                    {**place, 'id': 5, 'nth': 3, 'reads': 'moana', 'outcome': 'no_reading', 'unread': 'w'}]}
+    (rd / 'b.pdf.log.json').write_text(json.dumps(lg), encoding='utf-8')
+    ver_ = json.loads((rd / 'b.pdf.verify.json').read_text(encoding='utf-8'))
+    ver_.update(text_pages_changed=[2], ocr_places={'logged': 3, 'wrong': [{'id': 4, 'page': 2, 'text': 'moana', 'reads': 'moanā', 'found': 'moana', 'why': 'w'}], 'not_told': [{'page': 1, 'id': 5}]})
+    (rd / 'b.pdf.verify.json').write_text(json.dumps(ver_), encoding='utf-8')
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
+    rmd = (rd / 'review.md').read_text(encoding='utf-8')
+    assert '(1 forms, 0 places and 2 places read one by one)' in rmd and '2 read one by one, 1 left as the OCR read it |' in rmd
+    assert '"moana", number 2 of this word on the page, was read from its own crop, as "moanā".' in rmd
+    assert '"moana", number 3 of this word on the page, has no reading of its own.' in rmd and 'number 1 of this word' not in rmd
+    assert '1 OCR word not corrected where the scan was read: PDF 2' in rmd
+    name = 'OCR words: each corrected where the scan was read'
+    assert f'| {name} | **CHECK** | 1 word read one by one could not be found again in the finished PDF, so a person compares it with the scan: PDF 1 |' in rmd
+    assert G.FAIL_LABEL[name] and TP.CHECK_ROWS[name] == 'OCR and Text' and name not in dict(G.SAFETY)
 
     # Item 3: running-head outer parens & mid/end "running head" without doubling, plus folding
     assert TP.clean_rh_label('running head (book title)') == 'book title'

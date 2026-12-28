@@ -18,8 +18,9 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import json, re, unicodedata
+from collections.abc import Callable, Collection
 from typing import Any
-from lib import readorder, langtag, langreq, ocrwords, tablegrid, latefig
+from lib import joinheads, readorder, langtag, langreq, ocrwords, tablegrid, latefig
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
@@ -29,10 +30,10 @@ STANDARD_TYPES = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 
                   'Index', 'NonStruct', 'Private', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'L', 'LI', 'Lbl', 'LBody', 'Table',
                   'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot', 'Span', 'Quote', 'Note', 'Reference', 'BibEntry', 'Code', 'Link',
                   'Annot', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP', 'Figure', 'Formula', 'Form', 'Title', 'FENote', 'Sub', 'Em', 'Strong'}
-KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',
+KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'join', 'actual_text', 'retype', 'headings_kept', 'flatten', 'alt',
          'move_to_document_start', 'captions', 'lists', 'toc', 'notes', 'language', 'links', 'move_section',
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
-         'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
+         'keep_lists', 'ocr_words', 'ocr_places', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
 PERSON = {'tables_from_scans', 'text_pages', 'rule_headings', 'keep_lines', 'page_numbers', 'heading_groups', 'figures_stay', 'figure_review', 'move_text', 'restore_hidden_lines'}        # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures, lib/restoreline.py). In the AI's order they are unknown keys
 
@@ -56,7 +57,7 @@ def pages_named(ps):
 WRONG_KIND = 'a value of the wrong kind'
 LIST_FLATTENED = 'a list that is also flattened'      # keep_lists and flatten both name it (review/core.py says what to do)
 FORM = {**dict.fromkeys(('artifacts', 'rolemap', 'document', 'captions', 'notes', 'sections', 'links', 'language'), dict),
-        **dict.fromkeys(('actual_text', 'retype', 'alt', 'deferrals', 'page_figures', 'flatten', 'tables', 'keep_lists', 'merges', 'move_to_document_start', 'adopt_orphans', 'lists'), list)}
+        **dict.fromkeys(('actual_text', 'retype', 'alt', 'deferrals', 'page_figures', 'flatten', 'tables', 'keep_lists', 'merges', 'join', 'headings_kept', 'move_to_document_start', 'adopt_orphans', 'lists'), list)}
 LISTS_IN = (('artifacts', 'elements'), ('artifacts', 'text_rules'), ('artifacts', 'untagged'), ('notes', 'styles'), ('sections', 'toc_pages'), ('links', 'toc_text_fixes'),
             ('language', 'runs'))
 
@@ -95,7 +96,213 @@ def flattened_around(obj: int | str, outer: dict[int | str, int | str | None], f
     return False
 
 
-def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None):
+def group_captions(digest: dict[str, Any]) -> dict[int | str, int | str]:
+    """{caption: its table or list}, for the labels that are tagged as the caption of one."""
+    rows = [x for key in ('tables', 'tables_not_shown', 'lists', 'lists_not_shown') for x in digest.get(key) or []]
+    return {x['caption']['obj']: x['obj'] for x in rows if x.get('caption')}
+
+
+CAPTION_STAYS = 'the caption of a table or list that stays one'
+STYLE_STAYS = 'the style of a caption whose table or list stays one'
+CAPTION_BECOMES = re.compile(r'P|H[1-6]')
+CAPTION_TYPE = 'the caption of a table or list that is taken apart becomes a heading or a paragraph'
+
+
+def why_caption_stays(group: int | str, wo: dict[str, Any], digest: dict[str, Any]) -> str | None:
+    """A caption gets another tag only when its table or list is taken apart: by name, with the list around it, or by the one-item rule."""
+    named = {it.get('obj') for it in wo.get('flatten') or []}
+    kept = {it.get('obj') for it in wo.get('keep_lists') or [] if isinstance(it, dict)}
+    lists = [row for key in ('lists', 'lists_not_shown') for row in digest.get(key) or []]
+    outer = {row['obj']: row.get('inside') for row in lists}
+    by_rule = {row['obj'] for row in lists if row.get('flattened_by_rule')}
+    if group in named or group not in kept and (group in by_rule or flattened_around(group, outer, named)):
+        return None
+    return CAPTION_STAYS
+
+
+def why_not_that_caption(row: dict[str, Any], caption_of: dict[int | str, int | str], wo: dict[str, Any], digest: dict[str, Any]) -> str | None:
+    """Why a `retype` of a caption can't be made, or None for one that can and for a tag that is no caption of a table or list."""
+    if row['obj'] not in caption_of:
+        return None
+    if stays := why_caption_stays(caption_of[row['obj']], wo, digest):
+        return stays
+    return None if CAPTION_BECOMES.fullmatch(str(row.get('type'))) else CAPTION_TYPE
+
+
+def styles_of_captions_that_stay(caption_of: dict[int | str, int | str], wo: dict[str, Any], digest: dict[str, Any]) -> set[str]:
+    """The styles that can't be mapped as a whole, because a caption of that style stays with its table or list. The digest names the style of a
+    caption only when it lists it among its elements too; for any other one, every style that maps to Caption may be its style."""
+    staying = [caption for caption, group in caption_of.items() if why_caption_stays(group, wo, digest)]
+    if not staying:
+        return set()
+    any_caption = {s['style'] for s in digest['styles'] if s.get('maps_to') == 'Caption'}
+    style_of = {x['obj']: x.get('style') for key in ('elements', 'headings', 'heading_candidates') for x in digest.get(key) or []}
+    out: set[str] = set()
+    for caption in staying:
+        style = style_of.get(caption)
+        out |= {style} if style else any_caption
+    return out
+
+
+def captions_go_with_groups(wo: dict[str, Any]) -> bool:
+    """Whether every caption that the digest gives with a table or list is held to it, also one that the digest lists among its elements too.
+    An answer to a prompt before v20 was never told of the pairs, so there only a caption that is listed nowhere else is held to its table."""
+    by = wo.get('decided_by')
+    if not by:
+        return True
+    asked = re.search(r'\bprompt (\S+)', str(by))
+    return topics.names_every_heading(asked[1] if asked else None)
+
+
+def check_joins(wo: dict[str, Any], digest: dict[str, Any], known: set[Any], drop: Callable[..., None]) -> list[dict[str, Any]]:
+    """The pairs of `join` that name two tags of the digest on one page. What only the tag tree can tell is apply.py's to check (lib/joinheads.py)."""
+    page = {x['obj']: x.get('page') for key in ('elements', 'headings', 'heading_candidates') for x in digest.get(key) or []}
+    pictures = {x['obj'] for x in digest.get('figures') or []}
+    hidden = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}
+    pairs = [(it.get('obj'), it.get('into')) if isinstance(it, dict) else (None, None) for it in wo['join']]
+    seen: set[str] = set()
+    out = []
+    for it, (line, head) in zip(wo['join'], pairs):
+        if not isinstance(line, str) or not isinstance(head, str):
+            why = joinheads.FORM
+        elif line == head:
+            why = joinheads.ITSELF
+        elif not {line, head} <= known or {line, head} & pictures:
+            why = 'unknown obj'
+        elif {line, head} & hidden:
+            why = 'the same order hides one of the two'
+        elif line in seen:
+            why = joinheads.TWICE
+        elif page.get(line) and page.get(head) and page[line] != page[head]:
+            why = joinheads.PAGES
+        else:
+            why = joinheads.CHAIN if any(head == other for other, _into in pairs) else None
+        if why:
+            drop('join', it, why)
+            continue
+        seen.add(line)
+        out.append(it)
+    return out
+
+
+HEADING_ELSEWHERE = 'a heading on another page than the ones this deferral names'
+
+
+def check_deferred_objs(deferral: dict[str, Any], known: Collection[Any], digest: dict[str, Any], drop: Callable[..., None]) -> None:
+    """Keeps in `objs` the tags that the audit found, and of the headings only those on a page that the deferral names, when it names any: a heading
+    named by mistake would count as decided, and nobody would look at it. The deferral itself always stays."""
+    named = deferral.pop('objs')
+    named = named if isinstance(named, list) else [named]
+    pages = set(deferral.get('pages') or [])
+    if span := deferral.get('page_range'):
+        pages |= set(range(span[0], span[1] + 1))
+    later = digest.get('headings_not_shown') or []
+    page_of = {h['obj']: h.get('page') for h in [*(digest.get('headings') or []), *later]}
+    good = []
+    for obj in named:
+        if not isinstance(obj, str) or obj not in known and obj not in page_of:
+            why = 'unknown obj'
+        elif pages and page_of.get(obj) and page_of[obj] not in pages:
+            why = HEADING_ELSEWHERE
+        else:
+            good.append(obj)
+            continue
+        drop('deferrals.objs', {'what': deferral.get('what'), 'obj': obj}, why)
+    if good:
+        deferral['objs'] = list(dict.fromkeys(good))
+
+
+def _reading_items(given: Any) -> list[Any]:
+    """The readings of an answer, {"id": "reading"}, or of a checked order, [{id, reads, ...}]."""
+    if isinstance(given, dict):
+        return [{'id': key, 'reads': value} for key, value in given.items()]
+    return given if isinstance(given, list) else []
+
+
+def _why_no_reading(text: str, reads: str, one_place: bool) -> str | None:
+    if not reads:
+        return 'empty'
+    if re.search(r'\s', reads) or len(reads) > 80:
+        return ocrwords.NOT_ONE_WORD
+    if reads == text:                                    # said of one place, it is an answer: the place doesn't take the reading of its form
+        return None if one_place else 'same as the OCR text'
+    if ocrwords.added_marks(text, reads):                # #224
+        return ocrwords.ADDS_MARK
+    if distance(text, reads) > max(2, 0.34 * len(skeleton(reads))):
+        return ocrwords.TOO_DIFFERENT
+    return None
+
+
+def _as_an_ai_reading(reads: str, entry: dict[str, Any], drop: Callable[..., None] | None) -> str:
+    """The reading with one character for the ʻokina. A quotation mark in front of the word is no letter of it, unless the OCR text has a mark there
+    too: it stands outside the word, where the OCR text has it if the page does. drop: None for an older answer, whose record lists no such mark."""
+    marked = bool(entry.get(ocrwords.MARK_BEFORE)) or entry['text'].startswith(ocrwords.OKINA)
+    out = ocrwords.one_okina(reads, marked)
+    if marked or not ocrwords.opens_with_a_quote(out):
+        return out
+    if drop:
+        drop('ocr_words', {'id': entry['id'], 'reads': reads}, ocrwords.QUOTE_LEFT_OUT, text=entry['text'], used=out[1:])
+    return out[1:]
+
+
+def check_ocr_readings(items: list[Any], digest: dict[str, Any], sent: set[int], drop: Callable[..., None], by_place: bool = True,
+                       as_typed: bool = False) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the readings of word forms [{id, text, reads, count}], those of single places [{id, of, text, reads, page, nth, at}]) for the executor. An
+    entry of the digest's ocr_places is one place of the form `of`: its reading holds there only, also when it is the reading of its form.
+
+    by_place: the answer was asked about the places. A place without a reading of its own then keeps its OCR text where the reading of a form would
+    be used, with the reason in `unread`: the print may spell it another way. A form with too many places for that gets no reading at all
+    (ocrwords.TOO_MANY). as_typed: a person's order. The spelling of a reading stays, a place that a person left without a reading is read as its form
+    is, and a person may give one reading to a form with many places."""
+    words = {w['id']: w for w in digest.get('ocr_words') or []}
+    places = {p['id']: p for p in digest.get('ocr_places') or []}
+    forms, single = [], []
+    why_open: dict[int, str] = {}
+    for it in items:
+        try:
+            i = int(it.get('id')) if isinstance(it, dict) else None
+        except (TypeError, ValueError, OverflowError):
+            i = None
+        entry = words.get(i) or places.get(i)
+        if entry is None:
+            drop('ocr_words', it, 'unknown id')
+            continue
+        reads = unicodedata.normalize('NFC', str(it.get('reads', '')).strip())
+        if i in places and it.get('unread') and reads == entry['text']:      # a checked order again: nobody has read this place since
+            why_open[i] = str(it['unread'])
+            if as_typed:
+                single.append({**_place_reading(entry, reads), 'unread': why_open[i]})
+            continue
+        reads = reads if as_typed else _as_an_ai_reading(reads, entry, drop if by_place else None)
+        why = 'its word sheet was not sent' if i not in sent else _why_no_reading(entry['text'], reads, i in places)
+        if not why and i not in places and by_place and not as_typed and ocrwords.reaches_too_many(entry['text'], digest):
+            why = ocrwords.TOO_MANY
+        if why:
+            drop('ocr_words', it, why, text=entry['text'], pages=entry.get('pages') or [p for p in [entry.get('page')] if p])
+            why_open[i] = ocrwords.PLACE_UNSENT if i not in sent else ocrwords.PLACE_REFUSED
+        elif i in places:
+            single.append(_place_reading(entry, reads))
+        else:
+            forms.append({'id': i, 'text': entry['text'], 'reads': reads, 'count': entry['count']})
+    if by_place and not as_typed:
+        told = {x['id'] for x in single}
+        for i, place in places.items():
+            if i not in told and any(form['text'] in place['text'] for form in forms):      # "Hawaii" is read in "Hawaii's" too (apply.py op_ocr_words)
+                why = why_open.get(i) or (ocrwords.PLACE_LEFT_OUT if i in sent else ocrwords.PLACE_UNSENT)
+                single.append({**_place_reading(place, place['text']), 'unread': why})
+    single.sort(key=lambda x: x['id'])
+    return forms, single
+
+
+def _place_reading(place: dict[str, Any], reads: str) -> dict[str, Any]:
+    return {**{k: place[k] for k in ('id', 'of', 'text')}, 'reads': reads, **{k: place[k] for k in ('page', 'nth', 'at')}}
+
+
+def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None, blanks_unseen: Collection[str] = (),
+          every_caption: bool | None = None, as_typed: bool = False):
+    """See the top of the file. blanks_unseen: the blank pictures (lib/blankpics.py) that the AI was told of without an image. every_caption: see
+    captions_go_with_groups(); None: as the order itself says. The same prompt (v20) brought the readings of single places. as_typed: see
+    check_ocr_readings()."""
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
@@ -105,9 +312,12 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     objs |= {*hid.get('headings', ()), *hid.get('heading_candidates', ())}
     all_tables = [*digest.get('tables', []), *digest.get('tables_not_shown', [])]      # the second: decided in additional requests (lib/morepasses.py)
     flat_objs = {x['obj'] for x in digest.get('lists', [])} | {x['obj'] for x in all_tables} | {*hid.get('lists', ()), *hid.get('settled_lists', ())}
+    caption_of = group_captions(digest)
+    told_of_captions = captions_go_with_groups(wo) if every_caption is None else every_caption
+    if not told_of_captions:
+        caption_of = {o: group for o, group in caption_of.items() if o not in objs}
     single = {f['obj'] for f in digest['figures'] if f.get('single_run')}
     styles = {s['style'] for s in digest['styles']}
-    words = {w['id']: w for w in digest.get('ocr_words') or []}
     dropped = []
     def drop(where, item, why, **more): dropped.append({'where': where, 'item': item, 'why': why, **more})
     def page_ok(p): return isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= N
@@ -171,7 +381,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             elif not isinstance(t, str) or t not in ALLOWED - {'Figure'}: drop('rolemap', {s_: t}, 'target not allowed'); del wo['rolemap'][s_]
     for key in ('actual_text', 'retype', 'alt'):
         if key in wo:
-            wo[key] = keep(key, wo[key], lambda it: None if it.get('obj') in objs else 'unknown obj')
+            known = objs | caption_of.keys() if key == 'retype' else objs
+            wo[key] = keep(key, wo[key], lambda it, known=known: None if it.get('obj') in known else 'unknown obj')
     if 'actual_text' in wo:                     # #59: empty spoken text reads the passage as silence
         wo['actual_text'] = keep('actual_text', wo['actual_text'], lambda it: None if isinstance(it.get('text'), str) and it['text'].strip() else 'empty spoken text')
         deco_at = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #125 (M3)
@@ -181,6 +392,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         figs = {f['obj'] for f in digest['figures']}
         wo['alt'] = keep('alt', wo['alt'], lambda it: WRONG_KIND if not isinstance(it.get('alt', ''), str) else None if it.get('obj') in figs and it.get('alt', '').strip() else 'not a figure or empty alt')
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'its image was not sent (over --max-images), so the alt was written unseen' if it.get('obj') in not_sent else None)
+        wo['alt'] = keep('alt', wo['alt'], lambda it: 'a blank picture whose image was not sent, so the alt was written unseen' if it.get('obj') in blanks_unseen else None)
         deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #59
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco else None)
     if 'deferrals' in wo:                       # optional "pages" (PDF page ints), "page_range" ([first, last], v17+), "topic" (v14+); deferral always kept
@@ -197,6 +409,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             if 'page_range' in d_:
                 why_r = range_why(d_['page_range'])
                 if why_r: drop('deferrals.page_range', {'what': d_.get('what'), 'page_range': d_.pop('page_range')}, why_r)
+            if 'objs' in d_ and told_of_captions:       # v20+: the headings it leaves to a person, by obj (lib/headcover.py)
+                check_deferred_objs(d_, objs | flat_objs | caption_of.keys(), digest, drop)
             if check_topics:                    # review 13 P4: drop note only on v14+ replies; older replies go to "Other" silently
                 norm = topics.normalize(d_.get('topic'))
                 if norm: d_['topic'] = norm
@@ -211,23 +425,13 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         wo['page_figures'] = keep('page_figures', wo['page_figures'], lambda it: 'not a page listed in page_figures' if not isinstance(it, dict) or it.get('page') not in pfs
                                   else WRONG_KIND if not isinstance(it.get('alt', ''), str) else 'empty alt' if not it.get('alt', '').strip()
                                   else 'its page image was not sent (over --max-images), so the alt was written unseen' if f'page {it["page"]}' in not_sent else None)
-    if 'ocr_words' in wo:                       # {"id": "reading"} → [{id, text, reads, count}] for the executor
-        raw_ow = wo.pop('ocr_words')
-        items = ([{'id': k, 'reads': v} for k, v in raw_ow.items()] if isinstance(raw_ow, dict) else raw_ow if isinstance(raw_ow, list) else [])
-        out = []
-        for it in items:
-            try: i = int(it.get('id')) if isinstance(it, dict) else None
-            except (TypeError, ValueError, OverflowError): i = None
-            reads = unicodedata.normalize('NFC', str(it.get('reads', '')).strip()) if isinstance(it, dict) else ''
-            why = ('unknown id' if i not in words else 'its word sheet was not sent' if i not in words_sent
-                   else 'empty' if not reads else ocrwords.NOT_ONE_WORD if re.search(r'\s', reads) or len(reads) > 80
-                   else 'same as the OCR text' if reads == words[i]['text']
-                   else ocrwords.ADDS_MARK if ocrwords.added_marks(words[i]['text'], reads)      # #224
-                   else ocrwords.TOO_DIFFERENT
-                   if distance(words[i]['text'], reads) > max(2, 0.34 * len(skeleton(reads))) else None)
-            if why: drop('ocr_words', it, why, **({'text': words[i]['text'], 'pages': words[i].get('pages') or []} if i in words else {})); continue
-            out.append({'id': i, 'text': words[i]['text'], 'reads': reads, 'count': words[i]['count']})
-        if out: wo['ocr_words'] = out
+    if 'ocr_words' in wo or 'ocr_places' in wo:
+        readings = _reading_items(wo.pop('ocr_words', None)) + _reading_items(wo.pop('ocr_places', None))
+        forms, single_places = check_ocr_readings(readings, digest, words_sent, drop, told_of_captions, as_typed)
+        if forms:
+            wo['ocr_words'] = forms
+        if single_places:
+            wo['ocr_places'] = single_places
     if 'page_readings' in wo:                   # whole-page readings of scanned pages (read_pages.py): [{page, text, kind?}], kind cjk for #119
         seen_p = set()
         def page_reading(it):
@@ -242,6 +446,12 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         if not wo['page_readings']: del wo['page_readings']
     if 'flatten' in wo:
         wo['flatten'] = keep('flatten', wo['flatten'], lambda it: None if isinstance(it, dict) and it.get('obj') in flat_objs else 'not a list or table listed in the digest')
+    if caption_of and 'retype' in wo:
+        wo['retype'] = keep('retype', wo['retype'], lambda it: why_not_that_caption(it, caption_of, wo, digest))
+    held_styles = styles_of_captions_that_stay(caption_of, wo, digest) if told_of_captions else set()
+    for style in sorted(held_styles & (wo.get('rolemap') or {}).keys()):
+        if wo['rolemap'][style] != 'Caption':
+            drop('rolemap', {style: wo['rolemap'].pop(style)}, STYLE_STAYS)
     if 'tables' in wo:                          # header rows / columns of a real table: [{obj, header_rows, header_cols}]
         flattened = {it.get('obj') for it in wo.get('flatten') or [] if isinstance(it, dict)}
         table_objs = {x['obj'] for x in all_tables}
@@ -289,6 +499,10 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'merges' in wo:
         wo['merges'] = keep('merges', wo['merges'], lambda r: None if r.get('style') in styles and r.get('direction') in ('next', 'prev')
                             and all(w in styles for w in r.get('with', [])) else 'unknown style or direction')
+    if 'headings_kept' in wo:                 # nothing is done with these: they say that a heading was looked at (lib/headcover.py)
+        wo['headings_kept'] = keep('headings_kept', wo['headings_kept'], lambda o: None if o in objs else 'unknown obj')
+    if 'join' in wo:
+        wo['join'] = check_joins(wo, digest, objs, drop)
     if 'move_to_document_start' in wo:
         wo['move_to_document_start'] = keep('move_to_document_start', wo['move_to_document_start'], lambda o: None if o in objs else 'unknown obj')
     if 'captions' in wo and not any(s_.startswith(str(wo['captions'].get('style', '\0'))) for s_ in styles): drop('captions', wo.pop('captions'), 'no such style')
@@ -310,6 +524,9 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'notes' in wo:
         bad = [s_ for s_ in wo['notes'].get('styles', []) if not isinstance(s_, str) or s_ not in styles]
         if bad: drop('notes', bad, 'unknown styles'); wo['notes']['styles'] = [s_ for s_ in wo['notes']['styles'] if isinstance(s_, str) and s_ in styles]
+        if held := [s_ for s_ in wo['notes'].get('styles', []) if s_ in held_styles]:
+            drop('notes', held, STYLE_STAYS)
+            wo['notes']['styles'] = [s_ for s_ in wo['notes']['styles'] if s_ not in held_styles]
     if 'sections' in wo:
         sec = wo['sections']
         for k in ('notes_pages',):

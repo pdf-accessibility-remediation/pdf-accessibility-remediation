@@ -33,6 +33,7 @@ from lib import contents, contentsheads  # #227: a contents page read from its p
 from lib import orphans                # #227: where on its page a text that no tag owns is read (op_adopt_orphans)
 from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
 from lib import headgroups             # #227: lines that a person made headings, many in one step (op_heading_groups)
+from lib import joinheads              # #227: a chapter's label or subtitle folded into its title (op_join)
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import pagenums, morenumbers  # #227: page numbers that the book confirms and the AI's rule missed
@@ -551,6 +552,7 @@ def pt_set_key(key, el):
 def detach(el):
     par = parent_of[el.objgen]; set_kids(par, without(kids(par), el))
 def mc_text(pg, m): return ''.join(c['text'] for c in RI.chars(pg, m))
+JOIN_STARTS: set[tuple] = set()        # (page, stream, MCID) where a new part of a joined heading begins (op_join): its words are not one word with those before
 def elem_text(el, depth=0, now=False):
     """The element's text in tree order, its form runs included (#166), each run read from its own stream. now: each run as
     a reader now gets it, with the OCR rewrites and a person's corrections made (run_text_now, #215: bookmarks)."""
@@ -561,6 +563,8 @@ def elem_text(el, depth=0, now=False):
         r = run_of(k, pg)
         if r and r[0]:
             t = ''.join(c['text'] for c in RI.chars_at(*r))
+            if r in JOIN_STARTS:
+                s += ' '
             s += run_text_now(r[0], r[2], t) if now else t
     return s
 # #168: the tag tree's references to nothing (lib/strays.py): removed before any step reads the tree, with the index slot each
@@ -3244,6 +3248,7 @@ STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption',
 # STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
 # "H1 → H3" for a publisher style literally named H1 is carried out as a retype of every element with that tag.
 PENDING_STD = {}
+CAPTION_KEPT = 'its table or list can\'t be taken apart, so it stays the caption'
 def op_rolemap(spec):
     if '/RoleMap' not in st: st.RoleMap = pikepdf.Dictionary()
     RM = st.RoleMap
@@ -3265,12 +3270,22 @@ def op_rolemap_standard(_spec):
     H1 → H2 and H2 → H3 in the same work order do not chain."""
     if not PENDING_STD: return
     reindex(); todo = [(e, PENDING_STD[S(e)]) for e, _ in all_elems() if S(e) in PENDING_STD and e.objgen not in KEPT_AS_TEXT | RESTORED_OG]
+    stays = captions_of_flattened()[1] if 'Caption' in PENDING_STD else set()
+    for e, v in todo:
+        if e.objgen in stays:
+            reject(f'rolemap Caption → {v}, {e.objgen[0]} {e.objgen[1]}', CAPTION_KEPT)
+    todo = [(e, v) for e, v in todo if e.objgen not in stays]
+    held = {e.objgen: (e, v) for e, v in todo if e.objgen in NOT_JOINED and v not in HEADING_LEVEL}
+    for e, v in held.values():
+        reject(f'rolemap {S(e)} → {v}, {e.objgen[0]} {e.objgen[1]}', joinheads.SKIPS)
+    todo = [(e, v) for e, v in todo if e.objgen not in held]
     cnt = collections.Counter()
     for e, v in todo: cnt[(S(e), v)] += 1; e.S = pikepdf.Name('/' + v)
     for k, v in PENDING_STD.items():
         n = cnt.get((k, v), 0); log['rolemap'][k] = {'to': v, 'how': 'retype (standard tag)', 'elements': n}
         if n: ok(f'heading: standard tag {k} → {v} (retyped)', n)
-        else: reject(f'rolemap {k}', 'no element carries this tag')
+        elif k not in {S(e) for e, _v in held.values()}:
+            reject(f'rolemap {k}', 'no element carries this tag')
     kept_caption('rolemap', settle_tables('rolemap', later_retypes())); drop_figure_speech(later_retypes())
     reindex()
 
@@ -3282,8 +3297,14 @@ def merge(el, direction, allowed):
         reject(f'merge {S(el)} {el.objgen}', f'{direction} sibling is not one of {allowed}'); return
     why = stm_refusal(kids(el))                       # #166: a form run moves only when its form's index entry can follow
     if why: reject(f'merge {S(el)} {el.objgen}', why); return
-    spg = eff_pg[el.objgen]; moved = []
-    opar = parent_of[other.objgen]
+    fold(el, other, direction == 'next')
+    ok(f'heading: merged into {direction}')
+
+
+def fold(el: pikepdf.Dictionary, other: pikepdf.Dictionary, first: bool) -> None:
+    """Everything in el becomes part of other, at its start (first) or its end, and el leaves the tree. stm_refusal(kids(el)) is asked before."""
+    par, opar = parent_of[el.objgen], parent_of[other.objgen]
+    spg, moved = eff_pg[el.objgen], []
     _kept['index'] = None; _index_drop(el); _index_drop(other)      # #167: no whole walk per merged element (index_fresh below)
     for k in kids(el):
         if isinstance(k, int): moved.append(mcr(spg, k)); pt_set_mcid(spg, k, other)
@@ -3295,18 +3316,156 @@ def merge(el, direction, allowed):
         else:
             if is_elem(k): tree_set(k, '/P', other)
             moved.append(k)
-    set_kids(other, moved + kids(other) if direction == 'next' else kids(other) + moved)
+    set_kids(other, moved + kids(other) if first else kids(other) + moved)
     set_kids(par, without(kids(par), el))
-    _index_add(other, opar); index_fresh(); ok(f'heading: merged into {direction}')
+    _index_add(other, opar)
+    index_fresh()
+
+
 def op_merges(spec):
     for rule in spec:
         for el, par in all_elems():
             if S(el) == rule['style']: merge(el, rule['direction'], tuple(rule['with']))
 
+
+JOINED: set[tuple[int, int]] = set()                   # the tags that op_join folded into a heading
+NOT_JOINED: set[tuple[int, int]] = set()               # headings that the order joins and makes text, by tag or by style: the join is refused, and the heading below needs them
+
+
+def _types_to_come() -> dict[tuple[int, int], str]:
+    """{tag: the type that a later step gives it}, one by one."""
+    out = {}
+    for row in wo.get('retype') or []:
+        out[obj(row['obj']).objgen] = row['type']
+    for group in wo.get('heading_groups') or []:
+        out.update({obj(r['obj']).objgen: group['level'] for r in group['lines'] if not r.get('cut')})
+    return out
+
+
+def _type_in_the_end(el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> str:
+    return mapped(new.get(el.objgen) or PENDING_STD.get(S(el)) or _style_becomes(S(el)) or S(el))
+
+
+def _style_becomes(style: str) -> str | None:
+    """The type that this order gives a style of the publisher's own (op_rolemap has written it into the RoleMap; mapped() still says what it was)."""
+    target = (wo.get('rolemap') or {}).get(style)
+    return target if style not in STANDARD_TYPES and target in STD_HEADINGS else None
+
+
+def _keep_its_level(line: joinheads.Piece, was: dict[tuple[int, int], int]) -> None:
+    """A line whose join was refused, and that the same order makes text, stays the heading it was: the heading below it would skip a level."""
+    NOT_JOINED.add(line.tag)
+    el = pdf.get_object(line.tag)
+    target = _style_becomes(S(el))
+    if target and target not in HEADING_LEVEL:                # the style as a whole is text now: this one tag gets its level by name
+        reject(f'rolemap {S(el)} → {target}, {line.tag[0]} {line.tag[1]}', joinheads.SKIPS)
+        el.S = pikepdf.Name(f'/H{was[line.tag]}')
+
+
+def _why_held(el: pikepdf.Dictionary) -> str | None:
+    """Why the words of a tag can't become part of another one, or can't take others."""
+    if any(k in el for k in ('/ActualText', '/Alt', '/E')):
+        return 'it has spoken text or a description of its own'
+    if '/ID' in el:
+        return 'other parts of the file can point at its tag'
+    if any(is_objr(k) or is_elem(k) and mapped(S(k)) not in HEAD_KIDS for k in kids(el)):
+        return 'it holds more than its line'
+    return stm_refusal(kids(el))
+
+
+def _holds_link(el: pikepdf.Dictionary) -> bool:
+    """Whether an annotation stands anywhere under a tag."""
+    return any(is_objr(k) or is_elem(k) and _holds_link(k) for k in kids(el))
+
+
+def _join_piece(name: str, new: dict[tuple[int, int], str]) -> joinheads.Piece | None:
+    try:
+        el = obj(name)
+    except Exception:
+        return None
+    parent = parent_of.get(el.objgen)
+    if parent is None:
+        return None
+    pages_ = frozenset(p for p, _stream, _mcid in desc_runs(el, eff_pg.get(el.objgen)))
+    box = box_of(el, next(iter(pages_))) if len(pages_) == 1 else None
+    at = next(i for i, k in enumerate(kids(parent)) if same(k, el))
+    lang = str(el['/Lang']) if '/Lang' in el else None
+    return joinheads.Piece(el.objgen, parent.objgen, at, pages_, _type_in_the_end(el, new), box, lang, _why_held(el), elem_gaptext(el), _in_cells(el))
+
+
+def _in_cells(el: pikepdf.Dictionary) -> bool:
+    """Whether a table or a list holds this tag, at any depth."""
+    above = parent_of.get(el.objgen)
+    while above is not None and is_elem(above):
+        if mapped(S(above)) in joinheads.CELLS:
+            return True
+        above = parent_of.get(above.objgen)
+    return False
+
+
+def _says_nothing(parent: tuple[int, int], i: int) -> bool:
+    """Whether a screen reader has nothing to say at this place among a tag's children."""
+    k = kids(pdf.get_object(parent))[i]
+    return is_elem(k) and not desc_runs(k, eff_pg.get(k.objgen)) and not _holds_link(k) and not any(x in k for x in ('/ActualText', '/Alt'))
+
+
+def bookmarks_follow(survivor: dict[tuple[int, int], tuple[int, int]]) -> None:
+    """A bookmark that points at a tag which became part of another one (/SE) points at that one. survivor: {the folded tag: the one that took it}."""
+    outline = pdf.Root.get('/Outlines')
+    waiting = [outline.get('/First')] if isinstance(outline, pikepdf.Dictionary) else []
+    seen = set()
+    while waiting:
+        item = waiting.pop()
+        if not isinstance(item, pikepdf.Dictionary) or item.objgen in seen:
+            continue
+        seen.add(item.objgen)
+        waiting += [item.get('/Next'), item.get('/First')]
+        tag = item.get('/SE')
+        if isinstance(tag, pikepdf.Dictionary) and tag.objgen in survivor:
+            item['/SE'] = pdf.get_object(survivor[tag.objgen])
+            ok('bookmark: points at the heading that its line was joined to')
+
+
+def op_join(spec: list[dict]) -> None:
+    """A chapter's label and subtitle become part of its title (lib/joinheads.py says which can)."""
+    reindex()
+    new = _types_to_come()
+    named = {x for row in spec for x in (row.get('obj'), row.get('into')) if isinstance(x, str)}
+    pieces = {name: piece for name in named if (piece := _join_piece(name, new))}
+    levels, was = [], {}
+    for el, _parent in all_elems():
+        then, now = HEADING_LEVEL.get(mapped(S(el)), 0), HEADING_LEVEL.get(_type_in_the_end(el, new), 0)
+        if then:
+            was[el.objgen] = then
+        if then or now:
+            levels.append((el.objgen, now))
+    joins, refused = joinheads.plan(spec, pieces, _says_nothing, levels, was)
+    gone = {tag for join in joins for tag in (*join.before, *join.after)}
+    for row, why in refused:
+        reject(f'join {row.get("obj")} into {row.get("into")}', why)
+        line = pieces.get(row.get('obj'))
+        if line and line.tag not in gone and line.tag in was and line.kind not in HEADING_LEVEL and joinheads.strands(line.tag, levels, was, gone):
+            _keep_its_level(line, was)
+    for join in joins:
+        head = pdf.get_object(join.into)
+        words = {tag: elem_gaptext(pdf.get_object(tag)) for tag in (*join.before, join.into, *join.after)}
+        for tag in (*join.before[1:], join.into, *join.after):
+            JOIN_STARTS.add(desc_runs(pdf.get_object(tag), eff_pg.get(tag))[0])
+        for tag, first in [(t, True) for t in reversed(join.before)] + [(t, False) for t in join.after]:
+            fold(pdf.get_object(tag), head, first)
+            JOINED.add(tag)
+            log.setdefault('joined', []).append({'page': eff_pg.get(join.into), 'text': words[tag], 'into': words[join.into], 'reads': elem_gaptext(head)})
+            ok('heading: a label or subtitle joined to its title')
+    if joins:
+        bookmarks_follow({tag: join.into for join in joins for tag in (*join.before, *join.after)})
+
 HIDDEN_GONE = set()   # 137b: tags the artifacts step took out of the tree because all their text became page furniture
 def superseded(what, o):
     """True (and counted as done) when o left the tree because the artifacts step hid its text as page furniture: a later
     decision on it (a retype of a running head the auto-tagger made a heading) is moot, never a rejection."""
+    if o.objgen in JOINED:
+        ok(f'{what}: not needed, its text is part of the heading it was joined to')
+        return True
     if o.objgen not in HIDDEN_GONE: return False
     ok(f'{what}: not needed, its text is hidden as page furniture'); return True
 @guarded('set')
@@ -3512,13 +3671,55 @@ def op_actual_text(spec):
         SPOKEN['items'].append(item)
         if norm_ws(spoken) != norm_ws(printed):
             res['accepted_different'].append({'obj': it['obj'], 'page': page, 'printed': shown, 'raw': printed, 'spoken': spoken})
-def op_retype(spec):
+def _own_captions(group: pikepdf.Dictionary) -> set[tuple[int, int]]:
+    return {k.objgen for k in kids(group) if is_elem(k) and mapped(S(k)) == 'Caption'}
+
+
+def _captions_that_stay(tag: pikepdf.Dictionary, apart: set[tuple[int, int]], depth: int = 0) -> set[tuple[int, int]]:
+    """The captions of a list that can't be taken apart, and of the lists and tables inside it, except those taken apart by their own name."""
+    if depth > 40 or tag.objgen in apart:
+        return set()
+    out = _own_captions(tag) if mapped(S(tag)) in ('L', 'Table') else set()
+    for k in kids(tag):
+        if is_elem(k):
+            out |= _captions_that_stay(k, apart, depth + 1)
+    return out
+
+
+def captions_of_flattened() -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
+    """(the captions whose table or list this order takes apart, those that would have gone with a list that can't be): the first get their tag
+    where they stand, the second stay captions."""
+    spec = wo.get('flatten') or []
+    refused = flatten_refusals(spec) if spec else {}
+    groups = {}
     for it in spec:
+        try:
+            group = obj(it['obj'])
+        except Exception:
+            continue                                     # op_flatten reports it
+        if mapped(S(group)) in ('L', 'Table'):
+            groups[group.objgen] = group
+    apart = groups.keys() - refused.keys()
+    goes = {c for g in apart for c in _own_captions(groups[g])}
+    stays = {c for g in groups.keys() & refused.keys() for c in _captions_that_stay(groups[g], apart)}
+    return goes, stays
+
+
+def op_retype(spec):
+    caption_goes, caption_stays = captions_of_flattened()
+    for it in spec:
+        if caption_stays and obj(it['obj']).objgen in caption_stays:
+            reject(f'retype {it["obj"]}', CAPTION_KEPT)
+            continue
         if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
+        if NOT_JOINED and it['type'] not in HEADING_LEVEL and obj(it['obj']).objgen in NOT_JOINED:
+            reject(f'retype {it["obj"]}', joinheads.SKIPS)
+            continue
         if KEPT_AS_TEXT and obj(it['obj']).objgen in KEPT_AS_TEXT: ok('retype: not needed, a number a person kept readable is read as text'); continue
         if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
-    back = settle_tables('retype'); kept_caption('retype', back)
+    back = settle_tables('retype', caption_goes)
+    kept_caption('retype', back)
     for _e, _why, t in back: log['applied'][f'retype → {t}'] -= 1       # set back to a caption, so not one that was written
     log['applied'] += collections.Counter()                             # no line with a 0
     drop_figure_speech()
@@ -3818,9 +4019,16 @@ class FigureMap:
             stack += [k for k in kids(e) if is_elem(k)]
 FIGS = FigureMap()
 def detach_from(par, el): set_kids(par, without(kids(par), el))
+def has_its_group(el: pikepdf.Dictionary) -> bool:
+    """Whether a tag is the caption of a table or list that stays: no decision about its style takes it out (those taken apart are gone by now)."""
+    group = parent_of.get(el.objgen)
+    return is_elem(group) and mapped(S(group)) in ('L', 'Table') and mapped(S(el)) == 'Caption'
+
+
 def op_captions(spec):
     reindex(); FIGS.build()
-    for cap in [e for e, _ in all_elems() if S(e) == spec['style']]: tie_caption(cap, spec.get('wrapper_style'))
+    for cap in [e for e, _ in all_elems() if S(e) == spec['style'] and not has_its_group(e)]:
+        tie_caption(cap, spec.get('wrapper_style'))
     kept_caption('caption', settle_tables('captions'))
 
 # ================================================================== 5. lists, contents, notes
@@ -3845,7 +4053,8 @@ def build_list(first, rule):
 def op_lists(spec):
     for rule in spec:
         reindex()
-        for el in [e for e, _ in all_elems() if S(e) == rule['first_style']]: build_list(el, rule)
+        for el in [e for e, _ in all_elems() if S(e) == rule['first_style'] and not has_its_group(e)]:
+            build_list(el, rule)
     kept_caption('list', settle_tables('lists'))
 
 TOC_MADE = set()                              # the contents lists op_toc makes: fix_contents() may write these again, never another tool's
@@ -3862,7 +4071,8 @@ def op_toc(spec):
     reindex()
     styles = set(spec.get('item_styles') or []); prefix = spec.get('item_prefix')
     def is_entry(e):
-        if not (S(e) in styles or (prefix and S(e).startswith(prefix))): return False
+        if not (S(e) in styles or (prefix and S(e).startswith(prefix))) or has_its_group(e):
+            return False
         if pr:
             pgs = pp(e)
             if not pgs or min(pgs) < pr[0] or max(pgs) > pr[1]: return False
@@ -5799,6 +6009,9 @@ def op_flatten(spec):
         if t in ('L', 'LI', 'Table', 'TR', 'THead', 'TBody', 'TFoot'): new = 'Div'
         elif t in ('LBody', 'TD', 'TH'): new = 'Div' if any(is_elem(k) and mapped(S(k)) in BLOCK | {'Div'} for k in kids(n)) else 'P'
         elif t == 'Lbl': new = 'Span'
+        elif t == 'Caption' and depth and mapped(S(parent_of[n.objgen])) in ('L', 'Table'):      # its table or list goes, and nothing gave it a tag
+            new = 'Div' if any(is_elem(k) and mapped(S(k)) in BLOCK | {'Div'} for k in kids(n)) else 'P'
+            log.setdefault('flattened_captions', []).append({'obj': f'{n.objgen[0]} {n.objgen[1]}', 'page': eff_pg.get(n.objgen), 'text': excerpt(elem_gaptext(n))})
         else: return
         FLAT_ORIG[n.objgen] = t                      # the back-matter rebuild reads a flattened list as the list it was
         n.S = pikepdf.Name('/' + new)
@@ -6973,6 +7186,35 @@ def _fit(cand, subs, words):
 _drawn = lambda words: [(w, opwords.runs(p)) for w, p in words if p]
 COMMON = 20                                              # a word the OCR ran together with a form must stand alone this often in the book
 GLUE, GLUED = ('the', 'of', 'and'), 5                    # split only after one of these words, and only from a form of this many letters (161r)
+def places_read() -> dict[int, list[dict[str, Any]]]:
+    """{page: [place]}: the places of a word form that have a reading of their own (lib/ocrwords.py), a note number put back as for a form."""
+    out = collections.defaultdict(list)
+    for it in wo.get('ocr_places') or []:
+        if not ocrwords.added_marks(it['text'], it['reads']):
+            out[it['page']].append({**it, 'reads': pagereads.with_note(it['text'], it['reads'])})
+    return out
+
+
+def _spoken_there(ins_list: list[Any], i: int, res: Any) -> str | None:
+    """The ActualText of the innermost span around text operator i. None when it has none, or when the span holds other text too."""
+    spans, found, alone = [], None, True
+    for j, ins in enumerate(ins_list):
+        op = str(ins.operator)
+        if op in ('BDC', 'BMC'):
+            props = tagfix.bdc_props(ins.operands, res) if op == 'BDC' else None
+            text = str(props.ActualText) if props is not None and '/ActualText' in props else None
+            spans.append({'text': text, 'operators': []})
+        elif op == 'EMC' and spans:
+            span = spans.pop()
+            if span['text'] is not None and i in span['operators']:
+                found, alone = span['text'], span['operators'] == [i]
+                break
+        elif op in TEXT_OPS:
+            for span in spans:
+                span['operators'].append(j)
+    return found if alone else None
+
+
 def op_ocr_words(spec):
     """Each work-order item names an OCR word form ("nibbiina") and how the scan prints it ("nibbāna"). The page's words are the
     audit's (ocrwords.words), each followed to the text operators that draw it (_page_words, #224): one operator or several, a
@@ -6986,11 +7228,19 @@ def op_ocr_words(spec):
     fixes = {t: r for t, r in fixes.items() if pagereads.with_note(t, r) != t}      # only its note number was left out: the OCR's text is right
     for t in [t for t, r in fixes.items() if ocrwords.added_marks(t, r)]:            # a work order that skipped lib/workorder_check.py
         reject(f'ocr_words "{t}"', f'the reading "{fixes.pop(t)}" adds a punctuation mark the OCR text does not have: the word keeps its OCR text')
-    if not fixes: return
+    for it in wo.get('ocr_places') or []:
+        if ocrwords.added_marks(it['text'], it['reads']):
+            reject(f'ocr_places {it["id"]}', f'the reading "{it["reads"]}" adds a punctuation mark the OCR text does not have: the word keeps its OCR text')
+    single = places_read()
+    if not fixes and not single:
+        return
+    by_place, apart_, left_ = [], collections.Counter(), collections.Counter()     # what became of each single place; how many a form has with a reading of their own, and without one
     expected = {it['text']: it.get('count') for it in spec if isinstance(it, dict) and it.get('text') in fixes}
     reads = {t: pagereads.with_note(t, r) for t, r in fixes.items()}
     found, covered, hidden, exact = (collections.Counter() for _ in range(4))      # covered: met in text a page reading or a person already gave its spelling
-    missed, glued, whole, per_page, no_decoder = collections.defaultdict(collections.Counter), [], [], {}, set(); n_rewritten = n_split = 0; n_spans, span_why = 0, collections.Counter()
+    missed, glued, whole, per_page, no_decoder = collections.defaultdict(collections.Counter), [], [], {}, set()
+    n_rewritten = n_split = n_places = n_spans = 0
+    span_why = collections.Counter()
     chars_of = lambda pg: PL.pages[pg - 1].chars
     def form(t):
         """The form the word t is: (form, start, end) of the part to respell, or None."""
@@ -7029,13 +7279,61 @@ def op_ocr_words(spec):
     for pno, page in enumerate(pages, 1):
         sp, st = [], {}; cand, conts = _page_text_ops(page, no_decoder, sp, st)
         hid = [{**c, 'mcid': 0 if c.get('tag') == 'Artifact' else None} for c in chars_of(pno)]
-        for w in ocrwords.words(hid) if any(c['mcid'] == 0 for c in hid) else ():
+        hidden_words = list(ocrwords.words(hid)) if any(c['mcid'] == 0 for c in hid) else []
+        for w in hidden_words:
             f = form(''.join(c['text'] for c in w))
             if f: hidden[f[0]] += 1
         wcs = list(ocrwords.words(chars_of(pno), chars_of)); words, loose, done = _page_words(pno, wcs, cand, conts, st, sp)
         subs, here, un = collections.defaultdict(list), collections.Counter(), collections.Counter()
         persons, held = _persons(pno, wcs, words, loose, done, cand + sp, conts, st)      # a word a person corrected or set back to the OCR's spelling is theirs
-        for t, p, theirs in ((*x, f_) for w, f_ in zip(words, persons) for x in apart(*w)):
+        owns, unsure = ocrwords.single_readings(wcs, single.get(pno, [])), set()      # unsure: forms with a place here that can't be followed
+        astray = [row_ for row_ in single.get(pno, []) if not any(row_ is o for o in owns.values())]
+        gone_ids = {o['id'] for o in ocrwords.single_readings(hidden_words, astray).values()}      # in text this run hid
+        by_place += [{**row_, 'outcome': 'hidden' if row_['id'] in gone_ids else 'not_found'} for row_ in astray]
+        away = {row_['text'] for row_ in astray if row_['id'] not in gone_ids}      # any other word here with this text may be that place: none gets the reading of its form
+        texts = [t for _ck, _i, t in cand + sp]
+        written = []                                 # [(its row in the log, its operators)] of the places that get their reading here
+        settled, unclear = set(), set()              # in a text that a page reading rewrote: (operator, start) of a place decided here, (operator, form) of one that can't be told
+        for n_, own in owns.items():                 # one place with a reading of its own: the reading of its form isn't used there
+            t, p = words[n_]
+            c = own['text']
+            a = t.find(c)
+            b = a + len(c)
+            exact[c] += 1
+            a -= bool(own['reads'].startswith(ocrwords.OKINA) and a and t[a - 1] in pagereads.OKINA_LIKE)
+            rs = opwords.runs(p[a:b]) if p is not None else []
+            parts = opwords.share_out([cand[k][2][x:y] for k, x, y in rs], own['reads']) if rs and all(k < len(cand) for k, *_ in rs) else None
+            how = ('person' if persons[n_] else 'no_reading' if own.get('unread') else 'not_placed' if parts is None else 'kept' if own['reads'] == c else 'placed')
+            if not persons[n_] and any(k >= len(cand) or k in done for k, *_ in rs):      # on a page read whole: what stands there now is the page's reading
+                now = [(k, ocrwords.word_now(done.get(k, texts[k]), texts[k], x)) for k, x, _y in rs]
+                said = []                            # as a reader gives it: a spoken text stands for the characters of its operator
+                for (k, x, _y), (_k, m) in zip(rs, now):
+                    if k >= len(cand):
+                        ck, i, _t = sp[k - len(cand)]
+                        m = ocrwords.word_now(done.get(k, texts[k]), _spoken_there(conts[ck][1], i, st[(ck, i)][4]['res']) or '', x)
+                    said.append(m)
+                alone = len(rs) == 1 and rs[0][0] < len(cand) and rs[0][0] not in held
+                how = 'in_page_reading' if own.get('unread') else ocrwords.beside_page_reading(own, said, alone)
+                settled |= {(k, m.start()) for k, m in now if m}
+                unclear |= {(k, c) for k, m in now if not m}
+                if how == 'placed':
+                    k, m = now[0]
+                    x = m.start() + m.group(0).find(c)
+                    before = own['reads'].startswith(ocrwords.OKINA) and texts[k][max(0, x - 1):x] in tuple(pagereads.OKINA_LIKE)
+                    rs, parts = [(k, x - before, x + len(c))], [own['reads']]
+            by_place.append({**own, 'outcome': how})
+            if how == 'placed':
+                written.append((by_place[-1], [cand[k][:2] for k, *_ in rs]))
+            (left_ if how == 'no_reading' else apart_)[c] += 1
+            if how in ('not_placed', 'no_reading') and parts is None:
+                unsure.add(c)
+            if how != 'placed':
+                continue
+            for (k, x, y), s_ in zip(rs, parts):
+                subs[k].append((x, y, s_))
+            n_split += len(rs) > 1
+            n_places += 1
+        for t, p, theirs in ((*x, f_) for n_, (w, f_) in enumerate(zip(words, persons)) if n_ not in owns for x in apart(*w)):
             f = form(t); glue = None
             if theirs:
                 if f and p is not None: exact[f[0]] += f[0] == ocrwords.core(t); here[f[0]] += 1
@@ -7047,6 +7345,9 @@ def op_ocr_words(spec):
             c, a, b = f; exact[c] += c == ocrwords.core(t)
             rs = opwords.runs(p[a:b]) if p is not None else []
             if any(k >= len(cand) or k in done for k, *_ in rs): here[c] += not glue; continue
+            if ocrwords.core(t) in away:
+                un[c] += 1
+                continue
             parts = opwords.share_out([cand[k][2][x:y] for k, x, y in rs], reads[c]) if rs else None
             if glue:
                 (glued if glue[4] and parts else whole).append({'page': pno, 'text': ocrwords.core(t), 'form': c, 'word': glue[3]})
@@ -7062,6 +7363,15 @@ def op_ocr_words(spec):
                 f = form(m.group(0))
                 if not f: continue
                 c, a, b = f; n = un if k in loose else here
+                if k in loose and c in unsure or (k, c) in unclear:      # it may be the place with a reading of its own: a person looks at it
+                    continue
+                if ocrwords.core(m.group(0)) in away:
+                    if k not in loose and here[c]:           # a page's reading left it as the OCR had it
+                        here[c] -= 1
+                        un[c] += 1
+                    continue
+                if (k, m.start()) in settled:
+                    continue
                 if n[c]: n[c] -= 1
                 if k >= len(cand) or k in held: covered[c] += 1; continue
                 subs[k].append((m.start() + a, m.start() + b, reads[c])); found[c] += 1
@@ -7072,17 +7382,41 @@ def op_ocr_words(spec):
         if wrap:
             rw, sp_n = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand}, fit=_fit(cand, subs, _drawn(words))); per_page[pno] = sum(len(w) for w in wrap.values())
             n_rewritten += rw; n_spans += sp_n; span_why.update(_SPAN_WHY if sp_n else {})
+        for row_, ops in written:                    # verify.py holds the run and the word against the place
+            row_['runs'] = [list(x) for x in dict.fromkeys((None if ck == 'page' else skey(conts[ck][0]), st[(ck, i)][3]) for ck, i in ops)]
     def row(t, r):
         gone = min(hidden[t], max(0, (expected.get(t) or 0) - exact[t]))      # on running heads and other text this run hid
         return {'text': t, 'reads': r, 'found': found[t], 'expected': expected.get(t), **({'in_page_readings': covered[t]} if covered[t] else {}),
-                **({'note': reads[t]} if reads[t] != r else {}), **({'hidden': gone} if gone else {}),
+                **({'single_places': apart_[t]} if apart_[t] else {}), **({'unread_places': left_[t]} if left_[t] else {}), **({'note': reads[t]} if reads[t] != r else {}), **({'hidden': gone} if gone else {}),
                 **({'not_placed': sum(missed[t].values()), 'not_placed_pages': sorted(missed[t])} if missed[t] else {})}
     log['ocr_words'] = {'forms': len(fixes), 'operators': sum(per_page.values()), 'pages': sorted(per_page), 'by_form': [row(t, r) for t, r in fixes.items()],
                         'rewritten': n_rewritten, **({'spans': n_spans, 'spans_why': dict(span_why)} if n_spans else {}),      # #224: why a place got spoken text
+                        **({'by_place': sorted(by_place, key=lambda x: x['id'])} if by_place else {}),
                         'fonts_without_map': sorted(no_decoder), **({'words_in_pieces': n_split} if n_split else {}), **({'run_together': glued} if glued else {}), **({'run_together_left': whole} if whole else {})}
-    if per_page: ok('OCR words: printed spelling written into the OCR text' if n_rewritten else 'OCR words: printed spelling given as ActualText', sum(found.values()))
+    if per_page:
+        ok('OCR words: printed spelling written into the OCR text' if n_rewritten else 'OCR words: printed spelling given as ActualText', sum(found.values()) + n_places)
+    lost = [x for x in by_place if x['outcome'] in ('not_found', 'not_placed')]
+    if lost:
+        log['deferred'].append({'what': f'OCR words with a reading of their own that were not corrected: {len(lost)}',
+                                'why': 'the pipeline can\'t follow the text there; a person checks each against the scan: '
+                                       + ', '.join(f'"{x["text"]}", read as "{x["reads"]}" (PDF {x["page"]})' for x in lost),
+                                'pages': sorted({x['page'] for x in lost})})
+    unread = [x for x in by_place if x['outcome'] == 'no_reading']
+    if unread:
+        log['deferred'].append({'what': f'OCR words left with their OCR spelling in single places: {len(unread)}',
+                                'why': 'the scan may print these words in two ways, and the AI gave no usable reading of these places. The reading of the same word elsewhere '
+                                       'was not used here. A person checks each against the scan: '
+                                       + ', '.join(f'"{x["text"]}" (PDF {x["page"]})' for x in unread),
+                                'pages': sorted({x['page'] for x in unread})})
+    other = [x for x in by_place if x['outcome'] == 'page_differs']
+    if other:
+        log['deferred'].append({'what': f'OCR words that the AI read in two ways: {len(other)}',
+                                'why': 'the AI read each of these words from its own crop and once more with its whole page. The page\'s reading stands, and it is another one '
+                                       'or can\'t be compared, so a person checks the word against the scan: '
+                                       + ', '.join(f'"{x["text"]}", from its crop "{x["reads"]}" (PDF {x["page"]})' for x in other),
+                                'pages': sorted({x['page'] for x in other})})
     rows = log['ocr_words']['by_form']; short = [x for x in rows if x.get('not_placed')]
-    missing = [x['text'] for x in rows if not x['found'] and not any(x.get(k) for k in ('in_page_readings', 'hidden', 'not_placed'))]      # met only on pages read whole, or hidden: handled there
+    missing = [x['text'] for x in rows if not x['found'] and not any(x.get(k) for k in ocrwords.MET)]      # met only on pages read whole, or hidden: handled there
     if short:
         log['deferred'].append({'what': f'OCR word forms not corrected in every place: {len(short)}',
                                 'why': 'the pipeline can\'t follow the text there; a person checks each page against the scan: ' + ', '.join(
@@ -7868,8 +8202,9 @@ def _without_gone(item: dict, at: list, cand: list, conts: dict) -> tuple[str, s
         lines = _ocr_lines(cand, conts)
         places = [_ocr_places(line, cand, pages[item['page'] - 1], conts, layouts) for line in lines]
     old = [word for _runs, word, _chars in at]
+    single = ocrwords.single_readings([chars for _runs, _word, chars in at], places_read().get(item['page'], []))
     now = ocrfix.readings_now(old, [runs for runs, _word, _chars in at], readings, ocrfix.forms_now(wo.get('ocr_words')),
-                              [text for _key, _index, text in cand], lines, places)
+                              [text for _key, _index, text in cand], lines, places, {n: (p['text'], p['reads']) for n, p in single.items()})
     return ocrfix.withdrawn(old, item['start'], item['text'], now)
 
 
@@ -11583,7 +11918,7 @@ def _nl_write(res, units, r, p, shared=None):
     reindex(); _bm_refresh_parents(created)
 
 # ================================================================== run, in a fixed order
-STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
+STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges), ('join', op_join),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
@@ -11591,6 +11926,8 @@ STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('off
          ('move_section', op_move_section), ('move_text', op_move_text), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
+if wo.get('ocr_places'):
+    wo.setdefault('ocr_words', [])         # one step writes the readings of forms and of single places
 if RESTORED_PAGES and (_rtp := restored_text_pages()): wo['text_pages'] = [*(wo.get('text_pages') or []), *_rtp]
 PICTURE_PAGES = {eff_pg.get(el.objgen) for el, _ in all_elems() if mapped(S(el)) == 'Figure'} - {None}   # as audit.py read them: a step may hide a picture before op_list_rule asks
 tables_as_they_were(); figures_as_they_were()      # before any step changes a type (settle_tables, drop_figure_speech)

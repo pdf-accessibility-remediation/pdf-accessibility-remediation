@@ -5,12 +5,13 @@ Synthetic books only, with a stand-in for the AI's answers: nothing leaves this 
     python -m pytest tests/test_more_requests.py -q
 """
 import http.client, json, sys, threading
+from collections import Counter
 import pytest
 from test_decide_allowance import live, load, stop
 from test_digestfit import long_audit, word_audit
 from test_figure_requests_run import HERE, book, decide, small_audit  # noqa: F401  (book is a fixture)
 sys.path.insert(0, HERE)
-from lib import digestcover, figpasses, morepasses as M, replies, tablegroups as T  # noqa: E402
+from lib import blankpics, digestcover, digestfit, figpasses, morepasses as M, ocrwords, replies, tablegroups as T  # noqa: E402
 from review import core  # noqa: E402
 
 
@@ -229,11 +230,213 @@ def test_a_stopped_run_keeps_the_answers_that_had_arrived(book, tmp_path, monkey
     assert replies.keep_stopped(str(R), run) is None                    # a run from before 2026-12-27
 
 
+def place_audit(book, tmp_path, figures):
+    """A book with one sheet of word forms and two sheets of single places of its first form."""
+    audit = word_audit(book, tmp_path, 31, figures)
+    d = load(audit / 'digest.json')
+    d['ocr_places'] = [{'id': 32 + i, 'of': 1, 'text': 'kii1', 'page': 1 + i, 'nth': 1, 'at': [10.0, 20.0]} for i in range(40)]
+    d['ocr_place_sheets'] = [{'ids': ids, 'image': 'sheet.png'} for ids in ([32, 62], [63, 71])]
+    (audit / 'digest.json').write_text(json.dumps(d))
+    return audit
+
+
+def labels(body):
+    return [c['text'] for c in json.loads(body)['messages'][1]['content'] if c['type'] == 'text']
+
+
+@pytest.mark.parametrize('figures, requests, sent', [
+    (130, 2, 40),       # 97 figures, the sheet of forms and the 2 of places; then 33 figures
+    (97, 1, 40),        # all of it fits
+    (98, 1, 0),         # one image too many, and no figure goes to a later request: none is added for the places
+    (199, 2, 0),        # the later request is full
+])
+def test_single_places_get_room_before_figures_when_that_takes_no_further_request(book, tmp_path, monkeypatch, figures, requests, sent):
+    if figures > 130:
+        base = load(book[1] / 'digest.json')
+        more = [{**f, 'obj': f'{f["obj"]}9'} for f in base['figures']]
+        book = (book[0], book[1], {**book[2], 'figures': base['figures'] + more})
+    audit, run_dir = place_audit(book, tmp_path, figures), tmp_path / 'r'
+    readings = {'ocr_words': {'1': 'kiʻi1', '33': 'kii1'}}
+    calls, code = live(audit, run_dir, monkeypatch, '--max-usd', '9', '--book-max-usd', '90', reply=answers(lambda _request: readings))
+    assert code is None and len(calls) == requests
+    run, texts = load(run_dir / 'run.json'), [labels(body) for body in calls]
+    assert (run['ocr_words']['places']['listed'], run['ocr_words']['places']['sent']) == (40, sent)
+    shown = [t.split('"')[1] for part in texts for t in part if t.startswith('Figure obj "')]
+    assert len(shown) == len(set(shown)) == figures
+    assert all(json.dumps(json.loads(body)).count('"image_url": {') <= 100 for body in calls)
+    order = load(run_dir / 'workorder.json')
+    assert [p['id'] for p in order['ocr_places']] == list(range(32, 72))      # each is on record, so none takes the reading of its form
+    assert open_places(order) == ({ocrwords.PLACE_LEFT_OUT: 39} if sent else {ocrwords.PLACE_UNSENT: 40})
+
+
+def open_places(order):
+    """{why: how many places have no reading of their own}."""
+    return dict(Counter(p['unread'] for p in order['ocr_places'] if p.get('unread')))
+
+
 # ------------------------------------------------------------------ saved answers
 def saved(R, tmp_path):
     from lib import replay
     out = tmp_path / 'reply.txt'; out.write_text((R / 'reply.txt').read_text()); (tmp_path / 'reply.txt.passes.json').write_text((R / 'passes.json').read_text())
     run = load(R / 'run.json'); (tmp_path / 'reply.txt.meta.json').write_text(json.dumps({'model': run['model'], 'figure_passes': run['figure_passes'], 'more_passes': run['more_passes']})); return out
+
+
+def saved_whole(run_dir, folder):
+    """A finished run's answer as a saved reply, with all that REPLY= and FROM= take along."""
+    run, reply = load(run_dir / 'run.json'), folder / 'whole.txt'
+    reply.write_text((run_dir / 'reply.txt').read_text())
+    call = {k: run.get(k) for k in ('model', 'prompt_file', 'prompt_sha256')}
+    meta = {'model': run['model'], **ocrwords.carried(run), **digestfit.carried(run), **blankpics.carried(run), 'original_call': call}
+    if passes := run.get('figure_passes'):
+        call.update({f'figure_{k}': passes[k] for k in ('prompt_file', 'prompt_sha256') if k in passes})      # neither without a request about figures
+        meta['figure_passes'] = {k: passes[k] for k in ('requests', 'fingerprint') if k in passes}
+        if run.get('more_passes'):
+            meta['more_passes'] = run['more_passes']
+        (folder / 'whole.txt.passes.json').write_text((run_dir / 'passes.json').read_text())
+    (folder / 'whole.txt.meta.json').write_text(json.dumps(meta))
+    return reply
+
+
+@pytest.mark.parametrize('figures, blank, requests', [
+    (130, (0, 1, 120), 2),
+    (102, (0, 1, 2, 3, 4), 1),      # 97 pictures and 3 sheets are 100 images: the blank ones must not take their room when the answer is used again
+    (20, (0, 19), 1),
+])
+def test_an_answer_with_places_and_blank_pictures_gives_the_same_work_order_again(book, tmp_path, monkeypatch, figures, blank, requests):
+    audit, run_dir = place_audit(book, tmp_path, figures), tmp_path / 'r'
+    d = load(audit / 'digest.json')
+    white = [d['figures'][i]['obj'] for i in blank]
+    for i in blank:
+        d['figures'][i]['blank'] = True
+    (audit / 'digest.json').write_text(json.dumps(d))
+
+    def reply(body, number):
+        out = stop(body)
+        if number > 1:
+            return out
+        shown = [t.split('"')[1] for t in labels(json.dumps(body)) if t.startswith('Figure obj "')]
+        order = {'alt': [{'obj': o, 'alt': 'A small coloured block.'} for o in shown], 'ocr_words': {'1': 'kiʻi1', '33': 'kii1'},
+                 'artifacts': {'elements': [{'obj': o, 'label': 'blank picture'} for o in white]}}
+        out['choices'][0]['message']['content'] = '```json\n' + json.dumps(order) + '\n```'
+        return out
+
+    calls, code = live(audit, run_dir, monkeypatch, '--max-usd', '9', '--book-max-usd', '90', reply=reply)
+    assert code is None and len(calls) == requests
+    first = load(run_dir / 'workorder.json')
+    assert len(first['alt']) == figures - len(blank) and [x['obj'] for x in first['artifacts']['elements']] == white
+    assert len(first['ocr_words']) == 1 and [p['id'] for p in first['ocr_places'] if not p.get('unread')] == [33]
+    replayed = decide(audit, tmp_path / 'again', '--response-file', saved_whole(run_dir, tmp_path))
+    assert replayed.returncode == 0, replayed.stderr
+    again = load(tmp_path / 'again' / 'workorder.json')
+    assert {k: again.get(k) for k in ('alt', 'artifacts', 'ocr_words', 'ocr_places', 'deferrals')} == \
+           {k: first.get(k) for k in ('alt', 'artifacts', 'ocr_words', 'ocr_places', 'deferrals')}
+
+
+def blank_run(book, tmp_path, monkeypatch, blank, named):
+    """A finished run of a book in which the pictures `blank` are white; the answer calls those in `named` decoration. (audit, run folder, their tags)"""
+    audit, run_dir = small_audit(book, tmp_path, 4), tmp_path / 'r'
+    white = whiten(audit, blank)
+    hidden = [{'obj': white[blank.index(i)], 'type': 'Layout', 'label': blankpics.LABEL} for i in named]
+    calls, code = live(audit, run_dir, monkeypatch, reply=answers(lambda _shown: {'artifacts': {'elements': hidden}}))
+    assert code is None and len(calls) == 1
+    return audit, run_dir, white
+
+
+def whiten(audit, blank):
+    """Only the pictures in `blank` are proven blank from now on."""
+    d = load(audit / 'digest.json')
+    for i, figure in enumerate(d['figures']):
+        figure.pop('blank', None)
+        if i in blank:
+            figure['blank'] = True
+    (audit / 'digest.json').write_text(json.dumps(d))
+    return [d['figures'][i]['obj'] for i in blank]
+
+
+def decoration(run_dir):
+    return {x['obj']: x.get('found_by') for x in (load(run_dir / 'workorder.json').get('artifacts') or {}).get('elements') or []}
+
+
+def test_a_blank_picture_that_the_answer_left_out_is_hidden_and_says_who_found_it(book, tmp_path, monkeypatch):
+    _audit, run_dir, white = blank_run(book, tmp_path, monkeypatch, [0, 2], [0])
+    assert decoration(run_dir) == {white[0]: None, white[1]: 'pipeline'}
+    record = load(run_dir / 'run.json')['blank_pictures']
+    assert [row[0] for row in record['pictures']] == white and record['proof'].startswith(blankpics.PROOF)
+
+
+@pytest.mark.parametrize('recorded', [True, False])
+def test_a_picture_that_is_not_proven_blank_any_more_is_decided_by_a_person(book, tmp_path, monkeypatch, recorded):
+    """The answer is used again after the audit stopped calling the first picture blank. Nobody has ever seen it, so it is not hidden."""
+    audit, run_dir, white = blank_run(book, tmp_path, monkeypatch, [0, 2], [0, 2])
+    saved_reply = saved_whole(run_dir, tmp_path)
+    if not recorded:                                                 # an answer from before the record: its own label says so
+        path = tmp_path / 'whole.txt.meta.json'
+        path.write_text(json.dumps({k: v for k, v in load(path).items() if k != blankpics.RECORD}))
+    whiten(audit, [2])
+    replayed = decide(audit, tmp_path / 'again', '--response-file', saved_reply)
+    assert replayed.returncode == 0, replayed.stderr
+    assert decoration(tmp_path / 'again') == {white[1]: None}
+    order, dropped = load(tmp_path / 'again' / 'workorder.json'), load(tmp_path / 'again' / 'validation.json')['dropped']
+    assert [x['item']['obj'] for x in dropped if x['why'] == blankpics.LOST] == [white[0]]
+    entry, = [x for x in order['deferrals'] if x['what'] == '1 picture once found blank']
+    assert entry['pages'] == [load(audit / 'digest.json')['figures'][0]['page']]
+
+
+# ------------------------------------------------------------------ a caption is decided with its table, by the request that decides the table
+def captioned(i):
+    """The 121st table has a caption. It stands past the first request's 100 tables, so an additional request decides it."""
+    return table(i, **({'obj': OWNER, 'caption': {'obj': CAPTION, 'text': 'DRILLS'}} if i == 120 else {}))
+
+
+CAPTION, OWNER = '10081 0', '3577 0'
+
+
+def caption_order(book, tmp_path, monkeypatch, first, owner):
+    """(the audit, the run folder). The digest lists the caption among its elements too, as in a book with a style for it."""
+    audit, run_dir = table_audit(book, tmp_path, 150, make=captioned), tmp_path / 'r'
+    d = load(audit / 'digest.json')
+    d['elements'] = [*d['elements'], {'obj': CAPTION, 'style': 'Caption', 'page': 31, 'text': 'DRILLS'}]
+    (audit / 'digest.json').write_text(json.dumps(d))
+    calls, code = live(audit, run_dir, monkeypatch, reply=answers(lambda x: {**heads(x), **first}, lambda x, _k: {**heads(x), **owner}))
+    assert code is None and len(calls) == 2
+    return audit, run_dir
+
+
+APART = {'flatten': [{'obj': OWNER, 'why': 'a frame'}]}
+
+
+@pytest.mark.parametrize('first, owner, kinds', [
+    ('P', {**APART, 'retype': [{'obj': CAPTION, 'type': 'H3'}]}, ['H3']),
+    ('P', APART, []),                                                # its owner gave it no type, so apply.py makes it a paragraph
+    ('P', {}, []),                                                   # the table stays, and so does its caption
+    ('H2', {'retype': [{'obj': CAPTION, 'type': 'H3'}]}, []),        # a type without the table's own decision
+    ('P', {**APART, 'retype': [{'obj': CAPTION, 'type': 'Span'}]}, []),
+])
+def test_the_request_that_decides_a_table_decides_its_caption(book, tmp_path, monkeypatch, first, owner, kinds):
+    audit, run_dir = caption_order(book, tmp_path, monkeypatch, {'retype': [{'obj': CAPTION, 'type': first}]}, owner)
+    order, dropped = load(run_dir / 'workorder.json'), load(run_dir / 'validation.json')['dropped']
+    assert [x['type'] for x in order.get('retype') or []] == kinds
+    assert M.CAPTION_ELSEWHERE in [x['why'] for x in dropped if x['item'] == {'obj': CAPTION, 'type': first}]
+    replayed = decide(audit, tmp_path / 'again', '--response-file', saved_whole(run_dir, tmp_path))
+    assert replayed.returncode == 0, replayed.stderr
+    assert load(tmp_path / 'again' / 'workorder.json').get('retype') == order.get('retype')
+
+
+def test_readings_of_places_that_changed_are_left_out_with_the_reason(book, tmp_path, monkeypatch):
+    """The form keeps its reading, the places keep their OCR text, and the record says why the two readings of single places are not used."""
+    audit, run_dir = place_audit(book, tmp_path, 20), tmp_path / 'r'
+    readings = {'ocr_words': {'1': 'kiʻi1', '33': 'kii1', '34': 'kii1'}}
+    _calls, code = live(audit, run_dir, monkeypatch, '--max-usd', '9', '--book-max-usd', '90', reply=answers(lambda _request: readings))
+    assert code is None
+    d = load(audit / 'digest.json')
+    d['ocr_places'][1]['at'] = [52.0, 20.0]
+    (audit / 'digest.json').write_text(json.dumps(d))
+    replayed = decide(audit, tmp_path / 'again', '--response-file', saved_whole(run_dir, tmp_path))
+    assert replayed.returncode == 0, replayed.stderr
+    order, dropped = load(tmp_path / 'again' / 'workorder.json'), load(tmp_path / 'again' / 'validation.json')['dropped']
+    assert [w['id'] for w in order['ocr_words']] == [1] and open_places(order) == {ocrwords.PLACE_UNSENT: 40}
+    assert [(x['item'], x['why']) for x in dropped if x['where'] == 'ocr_words'] == \
+           [('2 readings of single places', 'the places are not the ones the AI was asked about')]
 
 
 def test_a_replay_gives_the_same_work_order_and_a_changed_table_counts_as_not_answered(book, tmp_path, monkeypatch):

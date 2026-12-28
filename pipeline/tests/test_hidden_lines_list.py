@@ -251,7 +251,8 @@ FULL = {'document': {'title': 'A Made-Up Book', 'lang': 'en'}, 'retype': [{'obj'
         'alt': [{'obj': '9 0', 'alt': 'A box', 'confidence': 0.5}], 'page_figures': [{'page': 2, 'alt': 'A map'}],
         'tables': [{'obj': '7 0', 'header_rows': 1, 'header_cols': 0}], 'flatten': [{'obj': '7 0'}], 'keep_lists': [{'obj': '8 0'}],
         'artifacts': {'elements': [{'obj': '9 0', 'label': 'a line'}], 'text_rules': [TOWN], 'untagged': [{'where': 'in_figure', 'pages': [1, 3]}]},
-        'ocr_words': [{'id': 'w1', 'text': 'tbe', 'reads': 'the', 'count': 3}], 'page_readings': [{'page': 1, 'text': 'Words'}],
+        'ocr_words': [{'id': 'w1', 'text': 'tbe', 'reads': 'the', 'count': 3}], 'join': [{'obj': '6 0', 'into': '5 0'}],
+        'ocr_places': [{'id': 'w2', 'of': 'w1', 'text': 'tbe', 'reads': 'tbe', 'page': 1, 'nth': 1, 'at': [10, 20], 'unread': 'x'}], 'page_readings': [{'page': 1, 'text': 'Words'}],
         'deferrals': [{'what': 'A table', 'why': 'unclear', 'pages': [2]}], 'move_section': {'pages': [2, 2], 'before_page': 1, 'why': 'x'},
         'move_to_document_start': ['9 0'], 'adopt_orphans': [{'label': 'notes', 'pages': [1, 1]}], 'notes_for_reviewer': 'See PDF p. 2.',
         'captions': {'style': 'Caption'}, 'another_decision': True}

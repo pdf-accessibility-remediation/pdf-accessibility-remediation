@@ -33,7 +33,7 @@ from lib.glance import WCAG_NAMES
 from lib.workorder_check import pages_named
 from lib import glance as G0
 from lib import handedit as handedit_  # what a person changed in the PDF itself
-from lib import autoclear, c2groups  # #227 (wave C2): what was applied automatically, and what was approved in a group
+from lib import autoclear, blankpics, c2groups  # #227 (wave C2): what was applied automatically, and what was approved in a group
 from lib import dates as DT
 from lib import cjkocr  # #227: the numbers said about OCR lines that run across columns
 from lib import readorder
@@ -47,6 +47,7 @@ from lib import contrast as contrast_
 from lib import verarules
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
+from lib import headcover, samewords
 from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
 from lib import pagereads as pagereads_
@@ -546,6 +547,18 @@ def nc(v): return 'not counted' if v is None else v      # a count the verify fi
 # rule without a band names, 140r L1; numbered equations, 181c; math fonts; large first letters, from apply.py's log; what is left of the endnotes built from their
 # printed lines; notes marked *; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
+HEADS_ONCE = samewords.still_read(digest.get('repeated_lines') or [], log)
+if HEADS_ONCE and not any(str(d.get('what', '')).startswith(samewords.ONCE) for d in log.get('deferred') or []):
+    log.setdefault('deferred', []).append(samewords.once_deferral(HEADS_ONCE, pg))
+    record['apply']['deferred'] = log['deferred']
+HEADS_LEFT = []
+if 'headings_left' in run:                             # the AI was asked to name every heading
+    _open = set(run['headings_left']) & {h['obj'] for h in headcover.omitted(digest, wo, digest.get('headings_not_shown') or [])}
+    _open |= headcover.refused(log.get('rejected') or [], wo, digest)    # named, but the decision could not be carried out
+    HEADS_LEFT = [elems[h['obj']] for h in [*(digest.get('headings') or []), *(digest.get('headings_not_shown') or [])] if h['obj'] in _open and h['obj'] in elems]
+if HEADS_LEFT and not any(str(d.get('what', '')).startswith(headcover.LEFT) for d in log.get('deferred') or []):      # a person's review may have named some since
+    log.setdefault('deferred', []).append(headcover.deferral(HEADS_LEFT, pg))
+    record['apply']['deferred'] = log['deferred']
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
 SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'), 'items')     # the same for contents items that hold several entries (#227)
@@ -725,7 +738,11 @@ cjk_refused = sorted(x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('f
 cjk_applied = [x for x in prd_cjk if not x.get('draft')]; cjk_drafts = sorted(x['page'] for x in prd_cjk if x.get('draft'))
 cjk_part = [x for x in cjk_applied if x.get('unplaced')]      # #227: attached, but part of the reading is nowhere in the page's text (an older record doesn't say)
 cjk_unread = sorted({p.get('page') for p in pr_listed_cjk} - cjk_read - {x.get('page') for x in prd_cjk} - set(cjk_refused))
-ow = log.get('ocr_words') or {}; ow_forms = ow.get('by_form') or []; ow_missing = [x for x in ow_forms if not any(x.get(k) for k in ('found', 'in_page_readings', 'hidden', 'not_placed'))]
+ow = log.get('ocr_words') or {}
+ow_forms = ow.get('by_form') or []
+ow_missing = [x for x in ow_forms if not any(x.get(k) for k in ('found', *ocrwords_.MET))]
+ow_single = [x for x in ow.get('by_place') or [] if x['outcome'] == 'placed']      # places corrected one by one: never part of a form's own count
+ow_single_words = f' and {len(ow_single)} place{"" if len(ow_single) == 1 else "s"} read one by one' if ow_single else ''
 ow_short = [x for x in ow_forms if x.get('not_placed')]          # #224: corrected in only some of its places, or in none the pipeline can follow
 ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a person corrected on the review page
 ocx_on = [x for x in ocx if x.get('attached')]; ocx_off = [x for x in ocx if not x.get('attached')]
@@ -862,6 +879,25 @@ def untagged_detail(counts):
     if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts
+
+
+def places_wrong_words(verified: dict) -> str:
+    """For the row about the text: the OCR words that verify.py found corrected at another place than the one that was read."""
+    wrong = (verified.get('ocr_places') or {}).get('wrong') or []
+    if not wrong:
+        return ''
+    return f'; {len(wrong)} OCR word{"" if len(wrong) == 1 else "s"} not corrected where the scan was read: {pgs([x["page"] for x in wrong])}'
+
+
+def places_not_told_words(verified: dict) -> str:
+    """The OCR words read one by one whose place verify.py could not compare with the finished PDF: they are no failure, and no proof either."""
+    left = (verified.get('ocr_places') or {}).get('not_told') or []
+    if not left:
+        return ''
+    return (f'{len(left)} word{"" if len(left) == 1 else "s"} read one by one could not be found again in the finished PDF, so a person compares '
+            f'{"it" if len(left) == 1 else "them"} with the scan: {pgs([x["page"] for x in left])}')
+
+
 from lib import auditrows, intakerows, tablereview, textpages
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 from review import leftasis
@@ -875,7 +911,7 @@ alt_edit = altapplied.finished(he, os.path.join(R, PDF), rv) if he and rv and pr
 text_rows = intakerows.findings(intake, page_ranges, (ver.get('structure_rules') or {}).get('math_fonts') or ()) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver["pixel_pages_differing"])} pages differ' if ver.get('pixel_pages_differing') is not None else 'not checked'),
-    ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' if ver.get('text_pages_changed') is not None else 'not checked'),
+    ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver["text_pages_changed"])} pages changed' + places_wrong_words(ver) if ver.get('text_pages_changed') is not None else 'not checked'),
     *([('Text moved by a person is read where it was put', ok(len(_tm['problems']) == 0 and _tm['checked'] == len(log.get('text_moves') or [])),
         f'{_tm["checked"]:,} checked' + (''.join(f' · {pg(x["page"])}: {x["why"]}' for x in _tm['problems'])))] if (_tm := ver.get('text_moves')) else []),      # #227 (row 14)
     *([('Only alt texts differ from the PDF that was edited', ok(alt_edit['same']),
@@ -899,7 +935,7 @@ checks = [
         ('the saved reply\'s readings were not used' if ow_run.get('reply_readings_dropped') else 'the saved reply gave no readings')
         + f': {ow_stale_why}; {nc(ow_run.get("sent"))} suspect forms not read by the AI')] if ow_stale and (ow_forms or digest.get('ocr_words')) else
       [('OCR words: every printed spelling attached', ok(not ow_missing and not ow_short and not ow_run.get('not_sent') and not digest.get('ocr_words_not_sent')),
-        f'{len(ow_forms)} misread forms given their printed spelling in {sum(x.get("found") or 0 for x in ow_forms)} places'
+        f'{len(ow_forms)} misread forms given their printed spelling in {sum(x.get("found") or 0 for x in ow_forms)} places{ow_single_words}'
         + (lambda n_, ps: f' · not corrected in {n_} more place{"" if n_ == 1 else "s"}: {pgs(ps)}' if n_ else '')(
             sum(x['not_placed'] for x in ow_short), [p for x in ow_short for p in x.get('not_placed_pages') or []])          # #224
         + (f' · {len(ow_missing)} not found in the page text' if ow_missing else '')
@@ -909,6 +945,7 @@ checks = [
         '; '.join(f'{pg(x["page"])}: ' + ', '.join(f'"{a}" is now read as "{b}"'.replace('|', '/').replace('](', '] (') for a, b in x['words'][:5])
                   + (f' and {len(x["words"]) - 5} more' if len(x['words']) > 5 else '') for x in ver['ocr_words_joined_or_split']))]
       if ver.get('ocr_words_joined_or_split') else []),
+    *([('OCR words: each corrected where the scan was read', ok(False), places_not_told_words(ver))] if places_not_told_words(ver) else []),      # #227 (row 47)
     *([('Page readings: a person who reads Hawaiian checked each page read by the AI', ok(False),
         (f'{len(prd)} of {len(pr_listed)} {"pages with Hawaiian text" if pr_pass and len(pr_listed) != 1 else pagereads_.listed_noun(pr_listed)} read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
          f'check {pgs([x["page"] for x in prd])} against the scan'
@@ -1496,7 +1533,7 @@ if kept:
     L += [f'| {pg(f.get("page"))} | {f.get("alt") or "—"} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
-if ats or wo.get('rolemap'):
+if ats or wo.get('rolemap') or log.get('joined'):
     n += 1; L += [f'### {n}. Headings', '']
     if wo.get('rolemap'):
         cnt = {s['style']: s['count'] for s in digest.get('styles', [])}
@@ -1511,6 +1548,9 @@ if ats or wo.get('rolemap'):
         L.append('')
     if wo.get('merges'):
         L += ['Merged: ' + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']), '']
+    if log.get('joined'):
+        L += ['Labels and subtitles read as part of their chapter\'s title:', '', '| Page | Text | Heading as read now |', '|---|---|---|']
+        L += [f'| {pg(j.get("page"))} | {cell(j["text"])} | {cell(j["reads"])} |' for j in log['joined']] + ['']
     if ats:
         no_ = {str(x.get('op')) for k_ in ('rejected', 'failed') for x in log.get(k_) or []}      # each refused one by its object, or the whole step stopped by an error
         sp_ = (log.get('spoken_text') or {}).get('items') or []
@@ -1536,6 +1576,11 @@ if tk := (log.get('table_kids') or {}).get('moved'):      # #227: a caption that
     n += 1; L += [f'### {n}. Tags moved out of a table ({len(tk)})', '', 'Each was directly inside a table, and is no longer its caption. '
                   'It is now read just before the table or just after it, as it stands on the page.', '', '| Page | Text | Type | Read |', '|---|---|---|---|']
     L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} | {x["type"]} | {x["side"]} the table |') for x in by_page(tk, key=lambda x: x['page'])] + ['']
+if fc := log.get('flattened_captions'):
+    n += 1
+    L += [f'### {n}. Captions of lists and tables taken apart ({len(fc)})', '', 'Each was the caption of a list or a table that is now plain paragraphs, and nothing gave it '
+                  'another tag, so it is a paragraph too. If one heads the text below it, a person can make it a heading on the review page.', '', '| Page | Text |', '|---|---|']
+    L += [xl(lambda X: f'| {pg(x["page"])} | {X(x["text"]) if x.get("text") else "(no text)"} |') for x in by_page(fc, key=lambda x: x['page'])] + ['']
 # #227: headings from a rule are not in the work order, so the first review didn't show them. "Review again" does (lib/ruleheads.py),
 # and a heading that a person decided there leaves the open list
 _rh = log.get('rule_headings') or {}
@@ -1633,9 +1678,19 @@ ow_spans = bool((ver.get('actual_text_spans') or {}).get('result')) if isinstanc
 ow_ai = {w_.get('text'): x.get('reads') for x in (wo_ai or {}).get('ocr_words') or [] if isinstance(x, dict)          # #224: the AI's own readings, in a reviewed run
          for w_ in digest.get('ocr_words') or [] if w_.get('id') == x.get('id')} if isinstance(wo_ai, dict) else None
 def ow_by(x): return 'AI' if ow_ai is None or ow_ai.get(x['text']) == x['reads'] else 'AI, changed by a person' if x['text'] in ow_ai else 'Added by a person'
+
+
+def ow_where(x: dict) -> str:
+    """The places of a form for the table: those with the form's reading, then those read or left one by one."""
+    first = ('{} of {}'.format(*ocrwords_.placed(x)) if x.get('not_placed') else str(x['found']) if x.get('found') else
+             'on pages read whole' if x.get('in_page_readings') else 'hidden' if x.get('hidden') else '')
+    apart = [f'{x[key]} {says}' for key, says in (('single_places', 'read one by one'), ('unread_places', 'left as the OCR read it')) if x.get(key)]
+    return ', '.join([*([first] if first else []), *apart]) or '**not found**'
+
+
 if ow_forms or digest.get('ocr_words'):
     n += 1; checked = ow_run.get('sent', len(dw))
-    L += [f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {sum(x.get("found") or 0 for x in ow_forms)} places)', '',
+    L += [f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {sum(x.get("found") or 0 for x in ow_forms)} places{ow_single_words})', '',
           'The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan'
           + (', and a person changed or added some of the readings in review' if any(ow_by(x) != 'AI' for x in ow_forms) else '') + '. ' + ('The OCR text itself now has the printed spelling, so screen readers, copying and search all give it. ' + spans_note([ow]) if ow.get('rewritten') else
              'The OCR text itself now has the printed spelling (where the OCR layer is OCRmyPDF\'s), so screen readers, copying and search all give it'
@@ -1646,8 +1701,7 @@ if ow_forms or digest.get('ocr_words'):
              'still show the OCR spelling. ') + 'Check each reading against the scan on its first page.', '']
     if ow_forms:
         L += ['| OCR text | Printed | Read by | Places | First pages |', '|---|---|---|---:|---|']
-        L += [f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | ' + ('{} of {}'.format(*ocrwords_.placed(x)) if x.get('not_placed') else str(x['found']) if x.get('found') else
-                                                    'on pages read whole' if x.get('in_page_readings') else 'hidden' if x.get('hidden') else '**not found**')
+        L += [f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | {ow_where(x)}'
               + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |' for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))]
         L.append('')
     if ow_stale:                                 # the reply was written for another list: say what it read, not today's count
@@ -1659,10 +1713,12 @@ if ow_forms or digest.get('ocr_words'):
                       + f'None of today\'s {checked} forms counts as read by the AI: a person checks them against the scan, or a new AI request reads them.',
                       entry=False))
     else:
-        ref_ = len(ocrwords_.refused(val.get('dropped'), digest.get('ocr_words')) or {})                                        # #227: a reading given, not used
+        ow_refused = ocrwords_.refused(val.get('dropped'), digest.get('ocr_words')) or {}                                       # #227: a reading given, not used
+        ref_, many_ = len(ow_refused), sum(why == ocrwords_.REFUSED[ocrwords_.TOO_MANY] for why in ow_refused.values())
         no_ = max(0, checked - len(ow_forms if ow_ai is None else ow_ai) - ref_)
         L.append(line(f'- {checked} suspect forms were checked by the AI. {no_} {"was" if no_ == 1 else "were"} given no different reading ({ocrwords_.LEFT_OUT}) and left as the OCR read {"it" if no_ == 1 else "them"}.'
-                 + (f' {ref_} {"was" if ref_ == 1 else "were"} given a reading that was not used, because it did not fit the OCR text.' if ref_ else ''), entry=False))
+                 + (f' {ref_ - many_} {"was" if ref_ - many_ == 1 else "were"} given a reading that was not used, because it did not fit the OCR text.' if ref_ > many_ else '')
+                 + (f' {many_} {"was" if many_ == 1 else "were"} given one reading that was not used, because there are too many places to read one by one (below).' if many_ else ''), entry=False))
         ow_none = [w_ for w_ in digest.get('ocr_words') or [] if w_['text'] not in {x['text'] for x in ow_forms}]     # #224: the ones a person looks at first
         if ow_none:
             top_ = sorted(ow_none, key=lambda w_: -(w_.get('count') or 0))[:10]
@@ -1670,6 +1726,22 @@ if ow_forms or digest.get('ocr_words'):
                           + '; '.join(f'"{w_["text"]}" ({w_["count"]} place{"" if w_["count"] == 1 else "s"}{", first" if w_["count"] > len(w_.get("pages") or []) else ""}: {pgs(w_.get("pages") or [])})' if w_.get('count') else f'"{w_["text"]}"' for w_ in top_)
                           + (f'; and {len(ow_none) - len(top_)} more' if len(ow_none) > len(top_) else '') + '. A person can add a reading on the review page.',
                           pages=sorted({p for w_ in top_ for p in w_.get('pages') or []}), entry=False))
+    form_says = {x['text']: x['reads'] for x in ow_forms}
+    for x in ow.get('by_place') or []:           # one place of a form; one that was corrected as its form is only counted, above
+        if x['outcome'] == 'placed' and x['reads'] == form_says.get(x['text']):
+            continue
+        L.append(line(f'- {pg(x["page"])}: "{x["text"]}", number {x["nth"]} of this word on the page, '
+                      + ('has no reading of its own. ' if x.get('unread') else f'was read from its own crop, as "{x["reads"]}". ')
+                      + ocrwords_.PLACE_SAYS[x['outcome']], pages=[x['page']], entry=False))
+    one_each = {w_['text']: w_.get('pages') or [] for w_ in digest.get('ocr_words') or []}
+    for x in digest.get('ocr_forms_one_reading') or []:
+        says_ = 'has one reading for the whole book' if x['text'] in form_says else 'keeps its OCR spelling, because it has too many places to read one by one'
+        L.append(line(f'- "{x["text"]}" ({x["count"]} places) {says_}. The scan may print it with an ʻokina in one place and without in another. '
+                      f'A person compares its places with the scan, first on {pgs(one_each.get(x["text"]) or [])}.', pages=one_each.get(x['text']) or [], entry=False))
+    own_ = ow_run.get('places') or {}
+    if own_.get('listed') and not own_.get('sent') and not own_.get('in_additional_requests') and not run.get('response_from'):
+        L.append(line(f'- {own_["listed"]} places of words with "awaii" were to be read one by one, but their crops did not fit into the request. '
+                      'Each keeps its OCR spelling until a person reads it.', entry=False))
     for x in ow_short:                           # #224: each shortfall by name, with the pages left
         done, tot = ocrwords_.placed(x); ps = x.get('not_placed_pages') or []
         L.append(line(f'- **"{x["text"]}" was corrected in {done} of {tot} places.** A person checks {pgs(ps)}.', pages=ps, entry=False))
@@ -1783,6 +1855,9 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged') or (log.g
         art_labels = ', '.join(sorted({chr(34) + str(e.get('label') or '(no label given)') + chr(34) for e in art['elements']}))     # the AI's own labels, quoted
         L.append(f'- {len(art["elements"])} decorative elements ({art_labels}) on '
                  + pgs([figs.get(e['obj'], {}).get('page') for e in art['elements']]))
+        if by_pipeline := [e for e in art['elements'] if e.get(blankpics.FOUND_BY) == blankpics.PIPELINE]:
+            L.append(f'- {len(by_pipeline)} of them the AI did not name. The pipeline found every pixel of these pictures white: '
+                     + pgs([figs.get(e['obj'], {}).get('page') for e in by_pipeline]))
     br_ = {b['rule']: b for b in log.get('band_rules') or []}       # 70c A-report: what each top or bottom band rule did
     for i_, r in enumerate(art.get('text_rules', []), 1):
         L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')

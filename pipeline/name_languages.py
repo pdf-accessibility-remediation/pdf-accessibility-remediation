@@ -133,7 +133,12 @@ def spoken_of(wo, digest, corrected=None):
     'corrected': {page: {text, base, start}}}, or None. corrected: a person's corrections of the OCR text (corrections_of)."""
     forms = {it['text']: it['reads'] for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
     pages = {it['page']: {k: it[k] for k in ('text', 'passages') if k in it} for it in wo.get('page_readings') or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and it.get('text')}
-    return {'forms': forms, 'pages': pages, 'corrected': corrected or {}} if (forms or pages or corrected) else None
+    places = collections.defaultdict(list)           # one place of a form, with a reading of its own (lib/ocrwords.py)
+    for it in wo.get('ocr_places') or []:
+        places[it['page']].append(it)
+    if not (forms or pages or corrected or places):
+        return None
+    return {'forms': forms, 'pages': pages, 'corrected': corrected or {}, **({'places': dict(places)} if places else {})}
 
 def corrections_of(R):
     """#215: the corrections of the OCR text a person saved on the review page (RUN_DIR/_intake/intake.json, review/ocr.py),
@@ -515,7 +520,7 @@ def main():
     run_ow = ((_load(os.path.join(R, 'run.json')) if R else None) or {}).get('ocr_words') or {}      # #227: sent for a reading, none came back, dropped
     no_reading = langfilter.without_reading(
         fs, flt, [*(run_ow.get('list') or {}).values(), *(run_ow.get('list_additional') or {}).values()] or [w.get('text') for w in (digest_ or {}).get('ocr_words') or []],
-        [it.get('text') for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('reads')], words,
+        [it.get('text') for key in ('ocr_words', 'ocr_places') for it in wo.get(key) or [] if isinstance(it, dict) and it.get('reads')], words,
         ocrwords.refused(((_load(os.path.join(R, 'validation.json')) if R else None) or {}).get('dropped'), (digest_ or {}).get('ocr_words')))
     if no_reading:
         print(f'language step: {no_reading["count"]:,} word form{"" if no_reading["count"] == 1 else "s"} dropped as OCR damage with no reading from the AI '

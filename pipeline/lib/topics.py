@@ -69,8 +69,18 @@ def ai_topic(raw):
 
 def expects_topic(prompt_file):
     """True when `prompt_file` is workorder_v14.md or later (the prompt asks for a topic on each deferral)."""
+    return prompt_version(prompt_file) >= 14
+
+
+def prompt_version(prompt_file: str | None) -> int:
+    """The number of a work-order prompt file (workorder_v20.md: 20), 0 when the name doesn't say one."""
     m = re.search(r'workorder_v(\d+)', str(prompt_file or ''))
-    return bool(m and int(m.group(1)) >= 14)
+    return int(m.group(1)) if m else 0
+
+
+def names_every_heading(prompt_file: str | None) -> bool:
+    """workorder_v20.md or later: the answer names each heading that it leaves as it is, and no image of a blank picture is sent."""
+    return prompt_version(prompt_file) >= 20
 
 # ------------------------------------------------------------------ Automated Checks rows (report.py)
 CHECK_ROWS = {
@@ -79,6 +89,7 @@ CHECK_ROWS = {
     'Invisible OCR text: every glyph defined': 'OCR and Text',
     'OCR words: every printed spelling attached': 'OCR and Text',
     'OCR words: none joined or split by a rewrite': 'OCR and Text',
+    'OCR words: each corrected where the scan was read': 'OCR and Text',
     'Page readings: a person who reads Hawaiian checked each page read by the AI': 'OCR and Text',
     'CJK page readings: a person who reads the language checked each page read by the AI': 'OCR and Text',
     'OCR text corrected by a person': 'OCR and Text',
@@ -309,7 +320,8 @@ EXEC_PATTERNS = (
     # #227 (169d Gap 6): the lines a band rule names on pages outside its range, one item per book
     (re.compile(r'^(?:Running heads still read aloud|Lines (?:to check|that may be running heads)) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
     # 70c B-report: the grouped page-number item
-    (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
+    (re.compile(r'^Possible (?:page numbers still read as text|running heads on one page only): '), 'Page Furniture'),
+    (re.compile(r'^Headings without a decision by the AI: '), 'Headings and Contents'),      # lib/headcover.py
     # #227 (287): hidden lines that look like neither a running head nor a page number (lib/oddlines.py), and a line a person kept that is gone
     (re.compile(r"^(?:Lines hidden by the AI's rules that may be part of the text|Hidden lines that may be part of the text|Chapter and part labels (?:that screen readers read|kept readable)): |^.{1,40}: line (?:chosen to be read by screen readers|to keep readable) not found$"), 'Page Furniture'),      # the second of each: results saved before 2026-12-25
     # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
@@ -348,6 +360,9 @@ EXEC_PATTERNS = (
     (re.compile(r'^the role map looped \('), 'Tags and Structure'),
     (re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'), 'OCR and Text'),
     (re.compile(r'^OCR word forms not corrected in every place'), 'OCR and Text'),
+    (re.compile(r'^OCR words with a reading of their own that were not corrected'), 'OCR and Text'),
+    (re.compile(r'^OCR words left with their OCR spelling in single places'), 'OCR and Text'),
+    (re.compile(r'^OCR words that the AI read in two ways'), 'OCR and Text'),
     (re.compile(r'^\d+ corrections? of the OCR text by a person not attached'), 'OCR and Text'),
     (re.compile(r'^\d+ (?:Hawaiian )?pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^\d+ CJK pages read by the AI'), 'OCR and Text'),

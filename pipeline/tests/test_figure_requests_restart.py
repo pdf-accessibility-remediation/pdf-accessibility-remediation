@@ -12,6 +12,10 @@
 Synthetic book, network blocked, dummy key: nothing is sent.
 """
 import json, shutil
+
+import pytest
+
+from lib import blankpics
 from test_figure_requests_run import book, run_api   # noqa: F401  (book is a fixture)
 
 def stopped_folder(book, tmp_path, state):
@@ -52,6 +56,52 @@ def test_a_run_whose_requests_all_finished_is_applied_with_no_new_call(book, tmp
     assert '2/5' not in r.stdout and '3/5' not in r.stdout                   # decide.py was never started
     run = json.load(open(R / 'record.json'))['run'] if (R / 'record.json').exists() else json.load(open(R / 'run.json'))
     assert run.get('response_from') is None and run['usage']['cost_usd'] == 0.9 and len(run['passes']) == 2
+
+@pytest.mark.parametrize('recorded', [True, False])
+def test_a_restart_hides_no_picture_that_lost_its_blank_proof(book, tmp_path, recorded):  # noqa: F811
+    """The finished work order calls two pictures blank that the AI was not sent. Today's audit proves neither (they are coloured), so none is hidden. A
+    decoration that the AI saw stays."""
+    R = stopped_folder(book, tmp_path, 'merged')
+    first, second, seen = [f for f in book[2]['figures'] if f.get('single_run')][:3]
+    run = json.loads((R / 'run.json').read_text())
+    run['prompt_file'] = 'workorder_v20.md'
+    if recorded:
+        run[blankpics.RECORD] = {'proof': 'p', 'pictures': [[f['obj'], f['page'], 1, 1] for f in (first, second)]}
+    (R / 'run.json').write_text(json.dumps(run))
+    rows = [{'obj': first['obj'], 'type': 'Layout', 'label': blankpics.LABEL}, {'obj': second['obj'], 'type': 'Layout', 'label': blankpics.LABEL, 'found_by': 'pipeline'},
+            {'obj': seen['obj'], 'type': 'Layout', 'label': 'ornament'}]
+    (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'elements': rows}}))
+    (R / 'validation.json').write_text(json.dumps({'dropped': [], 'context': {}}))
+    r = run_api(book[0], R, KEEP=1)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '2 pictures that the AI was not sent are not proven blank any more: left to a person' in r.stdout
+    order = json.loads((R / 'workorder.json').read_text())
+    assert [x['obj'] for x in order['artifacts']['elements']] == [seen['obj']]
+    entry, = order['deferrals']
+    assert entry['what'] == '2 pictures once found blank' and entry['pages'] == sorted({first['page'], second['page']})
+    validation, run = (json.loads((R / name).read_text()) for name in ('validation.json', 'run.json'))
+    assert [x['item']['obj'] for x in validation['dropped']] == [first['obj'], second['obj']]
+    assert run['dropped_items'] == 2
+    assert '2 pictures once found blank' in (R / 'review.md').read_text()
+
+
+@pytest.mark.parametrize('prompt, blank', [('workorder_v19.md', False), ('workorder_v20.md', True)])
+def test_an_order_with_nothing_to_withdraw_is_not_written_again(tmp_path, prompt, blank):
+    """An older prompt sent every image, and a proof that still holds keeps its decision. A second look changes nothing either."""
+    figure = {'obj': '7 0', 'page': 1, 'w': 1, 'h': 1, 'image': 'a.png', **({'blank': True} if blank else {})}
+    files = {'digest.json': {'figures': [figure]}, 'run.json': {'prompt_file': prompt, blankpics.RECORD: {'pictures': [['7 0', 1, 1, 1]]}},
+             'workorder.json': {'artifacts': {'elements': [{'obj': '7 0', 'label': blankpics.LABEL}]}}, 'validation.json': {'dropped': []}}
+    for name, content in files.items():
+        (tmp_path / name).write_text(json.dumps(content))
+    before = (tmp_path / 'workorder.json').read_bytes()
+    assert blankpics.again(str(tmp_path), str(tmp_path)) == 0 and (tmp_path / 'workorder.json').read_bytes() == before
+    if blank:
+        (tmp_path / 'digest.json').write_text(json.dumps({'figures': [{**figure, 'blank': False}]}))
+        assert blankpics.again(str(tmp_path), str(tmp_path)) == 1
+        once = (tmp_path / 'workorder.json').read_bytes(), (tmp_path / 'validation.json').read_bytes()
+        assert blankpics.again(str(tmp_path), str(tmp_path)) == 1
+        assert ((tmp_path / 'workorder.json').read_bytes(), (tmp_path / 'validation.json').read_bytes()) == once
+
 
 def test_an_unreadable_first_reply_of_a_planned_book_is_not_replayed(book, tmp_path):
     R = tmp_path / 'r'; shutil.copytree(book[1], R / '_audit')

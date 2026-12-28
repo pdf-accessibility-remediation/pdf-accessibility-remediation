@@ -44,6 +44,7 @@ ends at a heading above its own, and at one of its own level only when it doesn'
 no references follow it or a later heading of that level (212b, 220r). The same PDF always gives the same result. A line's
 text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
 import re, collections
+from typing import Any
 from lib import gaptext, bands
 from lib.workorder_check import pages_named
 
@@ -435,17 +436,25 @@ def close(found, rules):
     return [L for L in (found or {}).get('close') or [] if named(L, rules, every) is None]
 
 
+def _end_pages(pages: list[Any]) -> list[int]:
+    """The first and last page of each range: [[5, 9], [30, 31]], or [5, 9] for one range (lib/samewords.py)."""
+    return [p for part in pages for p in (part if isinstance(part, list) else [part])]
+
+
 def possible_heads(found, repeated, band_rules):
     """The lines still read that may be running heads (#227, 199d Gap 2): find()'s 'maybe', and on a scan the pages the digest's
     repeated_lines call unclear and the first and last page of each of their ranges (pages between may not show the line), while
     their first or last line is still read. Not the pages where the line is the section's title, nor a line another item or a
     hiding rule's own result already names. repeated: the digest's, only when it holds whole lines."""
     on = (found or {}).get('read_edges') or {}; lines = {(L['page'], L['zone']): L for L in (found or {}).get('maybe') or []}
-    for r in repeated or []:
-        ends = [] if LABEL.match(clean(r['line']) + ' 1') else [p for ab in r.get('pages') or [] for p in ab]      # "Chapter" + 1: a chapter's label
+    repeated = [r for r in repeated or [] if not r.get('one_page')]                      # report.py lists those by themselves
+    for r in repeated:
+        text = r.get('line') or r['pattern']                                             # a line that audit.py grouped by its heading has no `line`
+        ends = [] if LABEL.match(clean(text) + ' 1') else _end_pages(r.get('pages') or [])      # "Chapter" + 1: a chapter's label
         for p in (r.get('unclear') or []) + ends:
-            if any(a <= p <= b for a, b in on.get(r['position']) or []): lines.setdefault((p, r['position']), {'page': p, 'zone': r['position'], 'text': r['line'][:80]})
-    told = {(p, r['position']) for r in repeated or [] for p in r.get('title_on') or []}
+            if any(a <= p <= b for a, b in on.get(r['position']) or []):
+                lines.setdefault((p, r['position']), {'page': p, 'zone': r['position'], 'text': text[:80]})
+    told = {(p, r['position']) for r in repeated for p in r.get('title_on') or []}
     told |= {(x['page'], b.get('band')) for b in band_rules or [] for k in ('left', 'outside', 'titles', 'still_read') for x in b.get(k) or []}
     told |= {(L['page'], L['zone']) for k in ('heads', 'close') for L in (found or {}).get(k) or []}
     return [lines[k] for k in sorted(set(lines) - told)]

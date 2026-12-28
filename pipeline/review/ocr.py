@@ -30,7 +30,7 @@ from collections.abc import Callable
 from typing import Any
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, prepinput
+from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, ocrwords, prepinput
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -967,6 +967,10 @@ def section(R, digest=None, wo=None):
     for w in (digest or {}).get('ocr_words') or []:
         for p in w.get('pages') or []:
             by_page.setdefault(p, []).append({'id': w['id'], 'text': w.get('text'), 'count': w.get('count'), 'reads': readings.get(w['id'])})
+    for w in (wo or {}).get('ocr_places') or []:              # one place read otherwise than its form
+        if ocrwords.as_its_form(w, readings):
+            continue
+        by_page.setdefault(w['page'], []).append({'id': w['id'], 'text': w['text'], 'count': 1, 'reads': w['reads'], 'key': 'ocr_places'})
 
     math = math_pages(rec); marked = intakerows.page_notes(intake, math)                     # #227
     # in plain words for library staff (no file names, codes or tool names); examples after "ex."

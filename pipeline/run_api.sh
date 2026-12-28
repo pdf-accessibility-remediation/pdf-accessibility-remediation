@@ -334,6 +334,8 @@ if [[ -n $SAVED ]]; then
   fi
 fi
 if [[ -n ${ESTIMATE:-} && ( -n ${REPLY:-} || -n $REVIEWED || -n $MERGED || ${DECIDE:-} == none ) ]]; then echo "estimate only: no cost, no new AI request will be made"; summary; exit 0; fi
+# this work order goes on without decide.py, which holds a saved answer against today's audit: a picture that is no longer proven blank is not hidden
+if [[ -n ${MERGED:-} ]]; then python3 -m lib.blankpics "$A" "$R"; fi
 # the folder's own reply, reused after a later step failed (156) or read again (REUSED): computed here, before the branch
 # below, so it keeps this folder's ai_outcome.json (#151, review 26 M1)
 OWN_REPLY=; [[ -n ${REPLY:-} && -f $R/response.json && $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$REPLY") == $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$R/response.json") ]] && OWN_REPLY=1

@@ -499,12 +499,14 @@ def forms_now(items: Any) -> dict[str, str]:
 
 
 def readings_now(ocr: list[str], pieces: list[list[tuple[int, int, int]]], page_readings: list[dict[str, Any]], forms: dict[str, str],
-                 texts: list[str], lines: list[list[int]], places: list[list[tuple]]) -> Readings:
+                 texts: list[str], lines: list[list[int]], places: list[list[tuple]], single: dict[int, tuple[str, str]] | None = None) -> Readings:
     """268r (a): what the AI's readings of now make of a page's OCR words, by the rules of the steps that write them (op_page_readings,
     cjk_page_reading, op_ocr_words). Read only.
 
     ocr: the words; pieces: where each stands, [(operator, start, end), …]; page_readings: the page's readings; forms: forms_now(); texts: the
-    page's text operators; lines, places: its OCR lines as numbers of operators, and as cjkocr.stretches takes them (for a CJK reading)."""
+    page's text operators; lines, places: its OCR lines as numbers of operators, and as cjkocr.stretches takes them (for a CJK reading). single:
+    {word: (its form, the reading of that one place)}, used there in place of the form's."""
+    single = single or {}
     out = Readings({}, [], forms)
     for reading in page_readings:
         if reading.get('kind') == 'cjk':
@@ -512,7 +514,7 @@ def readings_now(ocr: list[str], pieces: list[list[tuple[int, int, int]]], page_
         else:
             _words_now(ocr, reading, out)
     for n, word in enumerate(ocr):
-        found = None if n in out.now else _form_of(word, forms)
+        found = None if n in out.now else _form_of(word, dict([single[n]]) if n in single else forms)
         if found:
             out.now[n] = _put(word, *found)
     return out

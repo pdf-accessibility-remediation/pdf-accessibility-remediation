@@ -46,6 +46,7 @@ from lib import scripts, ocrwords
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORDLIST = os.path.join(HERE, 'data', 'english-words.txt')
 PASSAGE_SHARE, PASSAGE_MIN = 0.75, 6      # of the run's words of 2+ letters
+PUNCTUATION = 15.0                  # points: how much of an OCR word can stand before its letters ("(“‘Hawaii")
 HAW_RUN = 3                         # this many Hawaiian-shape words in a row make a phrase without marks
 
 ROMAN = re.compile(r'[āīūēōĀĪŪĒŌṃṁṇṭḍśṣṛṝḷḥṅŚṢṬḌṆṚḤṄǎěǐǒǔ]')
@@ -345,6 +346,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         forms_ = spoken.get('forms') or {}
         for w in words:
             if w['text'] in forms_: w['spoken'] = unicodedata.normalize('NFC', forms_[w['text']])
+        for k, place in ocrwords.single_readings([w['chars'] for w in words], spoken.get('places') or [], PUNCTUATION).items():
+            words[k]['spoken'] = unicodedata.normalize('NFC', place['reads'])
         if spoken.get('reading'):
             from lib import pagereads
             idx_ = [k for k, w in enumerate(words) if w['text']]
@@ -951,7 +954,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                                      words0=R.words if R else None, extra=extra, adjacent=adj, only=only,
                                      can_map=(lambda segs, _R=R: _R.can_map(segs, struct)) if R else (lambda segs, _r=runs_, _p=pno: langjoin.pieces_fill(_r, segs)
                                               and struct.in_order(_p, segs, {m_: ''.join(c['text'] for c in cs_) for m_, cs_ in _r.items()})) if adj else None,
-                                     spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)
+                                     spoken={'forms': (spoken or {}).get('forms') or {}, 'places': ((spoken or {}).get('places') or {}).get(pno), 'reading': ((spoken or {}).get('pages') or {}).get(pno)
                                              if pno not in ((spoken or {}).get('corrected') or {}) or spoken['corrected'][pno].get('start') else None,   # #215: apply.py doesn't attach it there; #224: with a start it does, on the words the person left
                                              'correction': ((spoken or {}).get('corrected') or {}).get(pno)} if spoken else None)
         if collect and info.get('caps'): capped[pno] = info['caps']

@@ -188,8 +188,10 @@ def test_a_table_named_by_the_role_map(tmp_path):
 
 def test_the_finished_tree_is_checked_once_more(tmp_path):
     """A step with no check of its own: apply.py without the one in op_retype. The heading is in the bookmarks, and the table it leaves empty goes."""
-    code = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read(); assert code.count("settle_tables('retype')") == 1
-    (tmp_path / 'apply.py').write_text(code.replace("settle_tables('retype')", '[]'), encoding='utf-8')
+    with open(os.path.join(PIPE, 'apply.py'), encoding='utf-8') as file:
+        code = file.read()
+    assert code.count("settle_tables('retype', caption_goes)") == 1
+    (tmp_path / 'apply.py').write_text(code.replace("settle_tables('retype', caption_goes)", '[]'), encoding='utf-8')
     tree = [E('H1', 'title', at=(1, 40, 72)), table(E('Caption', 'cap', **CAP), row('a', 120)), table(E('Caption', 'alone', at=(1, 200, 72)), name='other')]
     def look(pdf, _rm):
         with pdf.open_outline() as o: return [c.title for t in o.root for c in t.children]

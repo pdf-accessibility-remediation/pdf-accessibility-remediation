@@ -681,7 +681,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         text_urls.update(now)
         for u in [u for u in text_urls if u not in now]: text_urls.pop(u, None)
     text_pages_now()
-    cells = {i: (sh['image'], sh['cells'][str(i)]) for sh in digest.get('ocr_word_sheets') or [] if sh.get('cells')
+    cells = {i: (sh['image'], sh['cells'][str(i)]) for sh in [*(digest.get('ocr_word_sheets') or []), *(digest.get('ocr_place_sheets') or [])] if sh.get('cells')
              for i in range(sh['ids'][0], sh['ids'][1] + 1) if str(i) in sh['cells']}
     # what GET serves, keyed by URL. The file and its content type come from our own listing, never from the request
     static = {f'/_audit/{d}/{n}': (os.path.join(R, '_audit', d, n), mimetypes.guess_type(n)[0] or 'application/octet-stream')

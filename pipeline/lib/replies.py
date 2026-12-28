@@ -96,14 +96,14 @@ def write(rec, reply_path):
 
 def _stopped_meta(run: dict[str, Any], side: dict[str, Any]) -> dict[str, Any]:
     """The .meta.json of a stopped run's answers, with what REPLY= reads in any saved reply's."""
-    from lib import digestfit, figpasses, ocrwords
+    from lib import blankpics, digestfit, figpasses, ocrwords
     cost = figpasses.add_usage(run.get('usage'), run.get('resumed')).get('cost_usd')
     call = {'cost_usd': cost, 'model': run.get('model'), 'prompt_file': run.get('prompt_file'), 'prompt_sha256': run.get('prompt_sha256'), 'date': run.get('started')}
     for key in ('prompt_file', 'prompt_sha256'):
         if value := (run.get('figure_passes') or {}).get(key):
             call[f'figure_{key}'] = value
     keys = ('model', 'temperature', *(('finish_reason',) if run.get('resume') else ()))
-    return {**{key: run[key] for key in keys if key in run}, **ocrwords.carried(run), **digestfit.carried(run),
+    return {**{key: run[key] for key in keys if key in run}, **ocrwords.carried(run), **digestfit.carried(run), **blankpics.carried(run),
             'figure_passes': {'requests': len(side['passes']), 'fingerprint': figpasses.side_fingerprint(side)}, 'original_call': call}
 
 
