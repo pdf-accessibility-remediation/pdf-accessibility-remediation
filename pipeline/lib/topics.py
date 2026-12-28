@@ -159,6 +159,7 @@ CHECK_ROWS = {
     # Page Furniture
     'Text outside the visible page area marked as decoration': 'Page Furniture',
     'Running heads: no other printed line hidden like one': 'Page Furniture',   # #227: lib/auditrows.py
+    'Hidden lines read aloud again are read at their place': 'Page Furniture',  # lib/restorecheck.py
     # Tags and Structure
     'All content tagged or marked as decoration': 'Tags and Structure',
     'Untagged paths: none left': 'Tags and Structure',
@@ -171,6 +172,7 @@ CHECK_ROWS = {
     # Checks (explicit)
     'Every page looks the same as the original': 'Checks',
     'Auto-tagging kept every page as it was': 'Checks',
+    'Only alt texts differ from the PDF that was edited': 'Checks',             # lib/altonly.py
     'Work order reviewed by a person before it was applied': 'Checks',
     'Model reply held one work order': 'Checks',
     'The pipeline applied every decision': 'Checks',

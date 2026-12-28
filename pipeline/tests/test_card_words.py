@@ -153,7 +153,7 @@ def test_a_rule_with_its_list_of_lines_shows_no_picture_of_its_first_page(tmp_pa
 def test_every_value_of_a_card_begins_with_a_capital(tmp_path, monkeypatch):
     """The page's own words. Quoted text, codes and what the AI or a person wrote stay as they are."""
     by, _ = cards(tmp_path, monkeypatch, {**FULL, **ENTRIES}); own = {"AI's Reason", 'Why'}
-    small = [(i, name, said) for i, rows in by.items() if i != 'document.lang' and not i.startswith('ocr_words') for name, said in rows.items() if name not in own and re.match(r'[a-z]', re.sub('<[^>]*>', '', said).strip())]
+    small = [(i, name, said) for i, rows in by.items() if i != 'document.lang' and not i.startswith(('ocr_words', 'ocr_places')) for name, said in rows.items() if name not in own and re.match(r'[a-z]', re.sub('<[^>]*>', '', said).strip())]
     assert small == []
 
 
