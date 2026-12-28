@@ -356,6 +356,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/headcover.py` | Which headings an answer says nothing about, which of them one more request asks about, and what `review.md` says of those still open (#227). See [Headings the answer leaves out](digest.md#headings-the-answer-leaves-out) |
 | `lib/captionlevels.py` | One level for headings with the same words, also where they were the caption of a table or list that is taken apart (#227). See [Captions of tables and lists taken apart](work-order.md#captions-of-tables-and-lists-taken-apart) |
 | `lib/joinheads.py` | Which chapter labels and subtitles can be read as part of their chapter's title, and why another can't (#227). It only plans: `apply.py` moves the text. See [Labels and subtitles read with their title](work-order.md#labels-and-subtitles-read-with-their-title) |
+| `lib/rulemisses.py` | The hiding rules that hid nothing: one entry for a person for all rules with one label, with their pages and numbers (#227) |
+| `lib/unhiddenheads.py` | Which running heads, tagged as headings, become ordinary text because the rule for them hid nothing (#227). See [Running heads that a rule could not hide](work-order.md#running-heads-that-a-rule-could-not-hide) |
 | `lib/blankpics.py` | Which pictures are proven to be all white, so that the AI gets no image of them (#227). See [Blank pictures](digest.md#blank-pictures) |
 | `lib/captions.py` | The whole caption beside a figure, a caption that stands later, and the one caption of a table or a list (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |

@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 28, 2026, at 6:19 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.233 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 28, 2026, at 6:57 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.233 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 39.6s · reuse saved reply 0.3s · apply 38.5s · verify 28.7s · total 107.7s
+Time: intake 0.6s · audit 32.6s · reuse saved reply 0.2s · apply 32.1s · verify 25.4s · total 90.9s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.6s · audit 39.6s · reuse saved reply 0.3s · apply 38.5s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (5 deferred by the AI · 4 deferred by the pipeline · 10 CHECK rows)  
+**Needs a person:** 17 (5 deferred by the AI · 3 deferred by the pipeline · 9 CHECK rows)  
 **AI decisions:** 147 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
@@ -36,9 +36,9 @@ Automated checks are evidence, not sign-off.
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Links missing text or description: 1 unresolved | see §12 | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Nested links (a link inside another link): 11 | see §12 | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| The document doesn't have exactly one top-level heading: 2 are at that level, on PDF 4 (printed iii) | PDF 4 (printed iii) | [§4](#4-headings) |
-| Work-order decisions not applied: 6 spoken texts (it adds or changes words or punctuation) · 6 alt texts (not a Figure) · 2 other decisions (something else is read between the two) · 1 other decision (the two do not stand in the same part of the tag tree) | 8 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§21](#21-decisions-not-applied-15) |
-| … and 14 more | | §9, §16, §17, §19, §20 |
+| Work-order decisions not applied: 6 alt texts (not a Figure) · 5 spoken texts (it adds or changes words or punctuation) · 1 other decision (the two do not stand in the same part of the tag tree) | 7 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§21](#21-decisions-not-applied-12) |
+| Fonts not embedded or missing character maps: 1 not embedded | PDF 4 (printed iii), PDF 126 (printed 101), PDF 213 (printed 188), PDF 244 (printed 219) | [§9](#9-fonts) |
+| … and 12 more | | §9, §16, §17, §19, §20 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -64,14 +64,14 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | **CHECK** | 1 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | **CHECK** | 11 |
-| Headings: no skipped levels | OK | H1 2 · H2 16 · H3 49 · H4 5 |
-| Headings: exactly one H1 (the title) | **CHECK** | 2 H1 (several H1s usually mean parts or chapters were not demoted): PDF 4 (printed iii) |
+| Headings: no skipped levels | OK | H1 1 · H2 16 · H3 49 · H4 5 |
+| Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 21 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 60 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
-| The pipeline applied every decision | **CHECK** | 15 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the pipeline | **CHECK** | 4 deferred (listed under "Deferred by the Pipeline") |
+| The pipeline applied every decision | **CHECK** | 12 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Nothing deferred by the pipeline | **CHECK** | 3 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 1 not embedded · 0 without a character-to-text map |
@@ -154,11 +154,20 @@ Labels and subtitles read as part of their chapter's title:
 | Page | Text | Heading as read now |
 |---|---|---|
 | PDF 132 (printed 107) | and Indiscipline among | Discipline, Purification, and Indiscipline among |
+| PDF 132 (printed 107) | State Agents, Religious | Discipline, Purification, and Indiscipline among State Agents, Religious |
+| PDF 132 (printed 107) | Modernizers, and Fishers | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers |
+
+Headings the pipeline made ordinary text. Check that none of them is a heading:
+
+| Page | Text | Was | Reason |
+|---|---|---|---|
+| PDF 4 (printed iii) | Navigating State, Religion and the South China Sea in Central Vietnam | H1 | a part of the title "FISHERS, MONKS AND CADRES" that could not be joined to it; as a heading it would be read as a second title |
 
 Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
+| PDF 132 (printed 107) | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers |
 | page: not on this tag | UNIVERSITY OF HAWAI‘I PRESS |
 | page: not on this tag | The Coastal Society: Historical and Vernacular Geographies … |
 | page: not on this tag | 2. |
@@ -167,7 +176,7 @@ Spoken text set by the AI (should match what is printed):
 | page: not on this tag | 3. |
 | page: not on this tag | Bibliography … |
 
-Spoken text not applied (see "Decisions Not Applied"): PDF 56 (printed 31), "Cham and Việt legacies"; PDF 116 (printed 91), "Vạn as ‘guild’ and ‘territorial unit’"; PDF 126 (printed 101), "Growing status of the vạn"; PDF 132 (printed 107), "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers"; PDF 170 (printed 145), "Ancestors and ghosts of Lý Sơn"; PDF 175 (printed 150), "Local contestations of the Phạm’s female ancestor"
+Spoken text not applied (see "Decisions Not Applied"): PDF 56 (printed 31), "Cham and Việt legacies"; PDF 116 (printed 91), "Vạn as ‘guild’ and ‘territorial unit’"; PDF 126 (printed 101), "Growing status of the vạn"; PDF 170 (printed 145), "Ancestors and ghosts of Lý Sơn"; PDF 175 (printed 150), "Local contestations of the Phạm’s female ancestor"
 
 ### 5. Elements Retyped by the AI (87)
 
@@ -302,14 +311,14 @@ Real content that was marked but in no tag. It is now read after the text it fol
 - PDF 198 (printed 173) ("footnotes"): 2 runs → 2 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
 - PDF 209 (printed 184) ("footnotes"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
-### 11. Spoken Text (ActualText) Checked Against the Print (0 accepted with differences, 6 rejected)
+### 11. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 5 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
+- Accepted, PDF 132 (printed 107): the text in the PDF reads "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers" → spoken "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers". A space is added after “Discipline, Purification,” and after “and Indiscipline among” and after “State Agents, Religious”.
 - **Rejected**, PDF 56 (printed 31): the text in the PDF reads "Cham and Viê.t legacies" → spoken "Cham and Việt legacies"
 - **Rejected**, PDF 116 (printed 91): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’" → spoken "Vạn as ‘guild’ and ‘territorial unit’"
 - **Rejected**, PDF 126 (printed 101): the text in the PDF reads "Growing status of the va.n" → spoken "Growing status of the vạn"
-- **Rejected**, PDF 132 (printed 107): the text in the PDF reads "Discipline, Purification, and Indiscipline among" → spoken "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers"
 - **Rejected**, PDF 170 (printed 145): the text in the PDF reads "Ancestors and ghosts of Lý Sοn" → spoken "Ancestors and ghosts of Lý Sơn"
 - **Rejected**, PDF 175 (printed 150): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor" → spoken "Local contestations of the Phạm’s female ancestor"
 
@@ -413,19 +422,16 @@ Reviewer note from the AI: Contents text and the publisher name that were tagged
 
 - running foot "page number" (rule 1) left visible on PDF 23 (printed xxii): the rule matched it, but it was not hidden (1 line)
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
-- Headings without a decision by the AI: 1 heading: the AI was asked to name every heading. It did not name these, or its decision about them could not be carried out, so each keeps its level. A person compares the levels with the pages: PDF 4 (printed iii): "Navigating State, Religion and the South China Sea in Centra" (H1)
-- Structure to check: contents entries that appear to hold several entries (1 on PDF 8 (printed vii)); index pages not tagged as an index (PDF 270–283 (printed 245–258)); bibliography entries without a tag (13 on PDF 242 (printed 217), PDF 246 (printed 221), PDF 247 (printed 222), PDF 252 (printed 227), PDF 254 (printed 229), PDF 258 (printed 233), PDF 259 (printed 234), PDF 260 (printed 235), PDF 261 (printed 236), PDF 264 (printed 239), the first starting "UBND Tỉnh Quảng Ngãi and Sở văn Hoá Thôn", in 2 pieces); chapter labels read apart from their titles (6: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
+- Structure to check: contents entries that appear to hold several entries (1 on PDF 8 (printed vii)); index pages not tagged as an index (PDF 270–283 (printed 245–258)); bibliography entries without a tag (13 on PDF 242 (printed 217), PDF 246 (printed 221), PDF 247 (printed 222), PDF 252 (printed 227), PDF 254 (printed 229), PDF 258 (printed 233), PDF 259 (printed 234), PDF 260 (printed 235), PDF 261 (printed 236), PDF 264 (printed 239), the first starting "UBND Tỉnh Quảng Ngãi and Sở văn Hoá Thôn", in 2 pieces); chapter labels read apart from their titles (5: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 21. Decisions Not Applied (15)
+### 21. Decisions Not Applied (12)
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
 | What | Why | Count |
 |---|---|---:|
 | alt | not a Figure | 6 |
-| join | something else is read between the two | 2 |
 | join | the two do not stand in the same part of the tag tree | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Discipline, Purification, and Indiscipline among", the spoken text "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers" | 1 |
 | actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies" | 1 |
 | actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’" | 1 |
 | actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn" | 1 |
@@ -435,9 +441,6 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 Each one:
 
 - **join 9979 0 into 9977 0**: the two do not stand in the same part of the tag tree
-- **join 11764 0 into 11762 0**: something else is read between the two
-- **join 11765 0 into 11762 0**: something else is read between the two
-- **actual_text 11762 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Discipline, Purification, and Indiscipline among", the spoken text "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers"
 - **actual_text 11514 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies"
 - **actual_text 11712 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’"
 - **actual_text 11748 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn"
@@ -470,7 +473,8 @@ Words and passages in another language get a language tag, so a screen reader sw
 | orphans: adopted as paragraphs ("glossary entries") | 19 |
 | orphans: adopted as paragraphs ("footnotes") | 14 |
 | role map: style with no mapping mapped | 1 |
-| heading: a label or subtitle joined to its title | 1 |
+| heading: a part of the title that could not be joined to it made ordinary text | 1 |
+| heading: a label or subtitle joined to its title | 3 |
 | heading: spoken text not needed | 1 |
 | heading: ActualText | 6 |
 | retype → H2 | 16 |
@@ -495,6 +499,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | structure: empty tag removed (proven empty) | 166 |
 | structure: unused index entries of removed empty tags cleared | 3 |
 | hyphens: word joined across a line end (spoken text) | 699 |
+| spoken text: placed on the corrected words | 3 |
 | back matter: bibliography entry tagged BibEntry | 304 |
 | back matter: index wrapped in Index | 1 |
 | list: tag that stood directly in it given a list item | 14 |

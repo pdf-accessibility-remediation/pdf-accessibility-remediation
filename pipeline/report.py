@@ -437,7 +437,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's
-              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('restored_text', 'tables_from_scans', 'text_pages', 'cjk_checked', 'rule_headings', 'hidden_odd', 'lines_kept', 'rules_kept', 'drawing_lines', 'page_numbers', 'heading_groups', 'text_moves', 'made_text', restoreline.LOG) if log.get(k)},                   # #227: what a person approved, done or refused
               **({'link_alts': log['link_alts']} if log.get('link_alts') else {}),      # each alt text taken from a link: page, text, reason
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
@@ -553,8 +553,7 @@ if HEADS_ONCE and not any(str(d.get('what', '')).startswith(samewords.ONCE) for 
     record['apply']['deferred'] = log['deferred']
 HEADS_LEFT = []
 if 'headings_left' in run:                             # the AI was asked to name every heading
-    _open = set(run['headings_left']) & {h['obj'] for h in headcover.omitted(digest, wo, digest.get('headings_not_shown') or [])}
-    _open |= headcover.refused(log.get('rejected') or [], wo, digest)    # named, but the decision could not be carried out
+    _open = headcover.still_open(digest, wo, run['headings_left'], log)
     HEADS_LEFT = [elems[h['obj']] for h in [*(digest.get('headings') or []), *(digest.get('headings_not_shown') or [])] if h['obj'] in _open and h['obj'] in elems]
 if HEADS_LEFT and not any(str(d.get('what', '')).startswith(headcover.LEFT) for d in log.get('deferred') or []):      # a person's review may have named some since
     log.setdefault('deferred', []).append(headcover.deferral(HEADS_LEFT, pg))
@@ -565,8 +564,8 @@ SR_ITEMS = structrows.contents_said(ver.get('structure_rules'), wo.get('deferral
 SR_MATH = structrows.math_said(ver.get('structure_rules'), wo.get('deferrals'))     # and for pages with numbered equations or a math font an AI deferral about math names
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
-    _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
-                     and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
+    _any = frozenset(n for d in log.get('deferred') or [] for n in d.get('rules') or [d.get('rule')] if isinstance(n, int) and 0 < n <= len(_tr)
+                     and (_tr[n - 1].get('band') or 'any') == 'any')
     _kept = [{'band': x['edge'], 'titles': [x]} for x in (log.get('lines_kept') or []) + (log.get('hidden_odd') or []) if x.get('edge') and (x.get('kept') or x.get('found') and x.get('choice') == 'keep')]
     _kept += [{'band': z, 'titles': (log.get('drawing_lines') or []) + [x for b in log.get('band_rules') or [] if b['band'] == z for x in b.get('kept') or [] if x['by'] == 'drawing']} for z in ('top', 'bottom')]      # #227 (296r): read here too, with the drawing that is kept on another page
     _br = (log.get('band_rules') or []) + _kept                     # 287: a line kept on purpose isn't a running head that is still read
@@ -1533,7 +1532,7 @@ if kept:
     L += [f'| {pg(f.get("page"))} | {f.get("alt") or "—"} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
-if ats or wo.get('rolemap') or log.get('joined'):
+if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
     n += 1; L += [f'### {n}. Headings', '']
     if wo.get('rolemap'):
         cnt = {s['style']: s['count'] for s in digest.get('styles', [])}
@@ -1551,6 +1550,9 @@ if ats or wo.get('rolemap') or log.get('joined'):
     if log.get('joined'):
         L += ['Labels and subtitles read as part of their chapter\'s title:', '', '| Page | Text | Heading as read now |', '|---|---|---|']
         L += [f'| {pg(j.get("page"))} | {cell(j["text"])} | {cell(j["reads"])} |' for j in log['joined']] + ['']
+    if log.get('made_text'):
+        L += ['Headings the pipeline made ordinary text. Check that none of them is a heading:', '', '| Page | Text | Was | Reason |', '|---|---|---|---|']
+        L += [f'| {pg(m.get("page"))} | {cell(m["text"])} | {m["was"]} | {cell(plainwhy.made_text(m))} |' for m in log['made_text']] + ['']
     if ats:
         no_ = {str(x.get('op')) for k_ in ('rejected', 'failed') for x in log.get(k_) or []}      # each refused one by its object, or the whole step stopped by an error
         sp_ = (log.get('spoken_text') or {}).get('items') or []

@@ -2,6 +2,7 @@
 the validator keep their words; this module only reads them. A reason with no entry here is shown as the log wrote it, so a new reason
 is never lost."""
 import re, collections
+from typing import Any
 from lib import ocrpages as OP
 from lib import verarules
 
@@ -9,6 +10,7 @@ KEPT = 'Hiding the line would also hide other text of the book, so it was left. 
 MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
 WHY = [(re.compile(p, re.S), t) for p, t in (
     (r'^nothing was hidden by this rule', MISS),
+    (r'^nothing was hidden by these (\d+) rules on (\d+ pages?)', r'The \1 rules found no such line on \2. Compare their wording with the printed pages, and mark any running head or page number still read aloud as decoration.'),
     (r'^other text stands visible in its band', 'Other text stands at that place on the page, but not in the words the rule names. Compare the page, and mark any running head or page number still read aloud as decoration.'),
     (r"^its spacing differs from the rule's pattern", "The line is spaced differently from the words the rule names. Mark it as decoration in the PDF."),
     (r'^the rule matched it, but it was not hidden', 'The rule names this line, but it was not hidden. Mark it as decoration in the PDF.'),
@@ -38,6 +40,13 @@ RULE = re.compile(r'\brule \d+ \(("[^"]*"), (PDF [\d–]+(?: \(printed [^)]*\))?
 def rule_words(t):
     """rule 7 ("X", PDF 3–9) on PDF 11 → "X" on PDF 11 (hidden on PDF 3–9): a rule's number says nothing on the page."""
     return RULE.sub(r'\1 on \3 (hidden on \2)', t)
+
+def made_text(row: dict[str, Any]) -> str:
+    """Why apply.py made a heading ordinary text (its log's `made_text`), for review.md."""
+    if row.get('how') == 'title':
+        return f'a part of the title "{row.get("into")}" that could not be joined to it; as a heading it would be read as a second title'
+    return f'a running head: rule {row.get("rule")} names it but could not hide it, so it is still read aloud'
+
 
 def why(what, reason):
     """One reason of the log in plain words; the same reason is said once however many lines it stands for."""
@@ -329,6 +338,8 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('Invisible OCR text: ', 'Fonts: every glyph defined', 'Private-use characters', 'Characters with no Unicode', 'vera:7.21'), LISTEN),
     (('Fonts: embedded and mapped',), FONTS),
     (('Text moved by a person is read where it was put',), 'Listen to this text and to what stands around it. If it is read in the wrong place, choose its place in "Review again", or correct the order in the PDF\'s tags.'),
+    (('Hidden lines read aloud again are read at their place',), f'Listen to these lines. Where one is missing or read in the wrong place, correct its tag in the PDF, {BACK}.'),
+    (('Only alt texts differ from the PDF that was edited',), 'More than alt text differs from the PDF that was edited. Compare the whole PDF with it before the book ships.'),
     (('One printed page per PDF page',), 'Listen to these pages. The left page must be read before the right one: correct the order in the PDF\'s tags where it is not.'),
     (('Auto-tagging kept every page',), 'Compare these pages with the original before the book ships.'),
     # figures

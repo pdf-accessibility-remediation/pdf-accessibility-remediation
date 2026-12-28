@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 28, 2026, at 6:19 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 28, 2026, at 6:56 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 14.5s · reuse saved reply 0.4s · apply 6.4s · verify 6.0s · total 27.6s
+Time: intake 0.3s · audit 10.2s · reuse saved reply 0.4s · apply 6.3s · verify 5.0s · total 22.2s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.3s · audit 14.5s · reuse saved reply 0.4s · apply 6.4s · veri
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 42 (9 deferred by the AI · 26 deferred by the pipeline · 7 CHECK rows)  
+**Needs a person:** 21 (9 deferred by the AI · 6 deferred by the pipeline · 6 CHECK rows)  
 **AI decisions:** 176 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 23 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
+**Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | OCR text not reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Headings skip a level: H2 to H4 on PDF 14 (printed 5) | PDF 14 (printed 5) | [§3](#3-headings) |
 | Work-order decisions not applied: 1 text to hide as a running head, page number or other decoration (the tag holds more than that one piece of text) · 1 spoken text (it adds or changes words or punctuation) | PDF 22 (printed 13) | [§18](#18-decisions-not-applied-2) |
 | Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand | 14 pages, PDF 12 (printed 3) to PDF 49 (printed 40) | [§6](#6-pages-the-audit-marked-for-a-person) |
 | Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | 48 pages, PDF 1 to PDF 49 (printed 40) | [§10](#10-fonts) |
-| … and 37 more | | §1, §16, §17 |
+| Text layer not compared with OCR on enough pages: fewer than 5 sample pages could be compared | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
+| … and 16 more | | §1, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -65,15 +65,15 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | **CHECK** | H1 1 · H2 5 · H3 10 · H4 7 · skipped: H2 to H4 on PDF 14 (printed 5) |
+| Headings: no skipped levels | OK | H1 1 · H2 4 · H3 10 · H4 7 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 4 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
-| Bookmarks present (documents over 9 pages) | OK | 23 bookmarks (built from 23 heading tags) |
+| Bookmarks present (documents over 9 pages) | OK | 22 bookmarks (built from 22 heading tags) |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 2 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand |
-| Nothing deferred by the pipeline | **CHECK** | 26 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 6 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
@@ -148,6 +148,12 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 | PDF 40 (printed 31) | — | shêng¹-êrh |
 
 ### 3. Headings
+
+Headings the pipeline made ordinary text. Check that none of them is a heading:
+
+| Page | Text | Was | Reason |
+|---|---|---|---|
+| PDF 13 (printed 4) | Comparison of Yale and Pinyin Romanizations | H2 | a running head: rule 2 names it but could not hide it, so it is still read aloud |
 
 Spoken text set by the AI (should match what is printed):
 
@@ -435,27 +441,7 @@ Reviewer note from the AI: Full-page scans, including the cover and the blank pa
 - running head "book title" was not hidden on PDF 12–48 (printed 3–39): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "Yale and Pinyin" was not hidden on PDF 11–25 (printed 2–16): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "Pinyin and Wade-Giles" was not hidden on PDF 29–49 (printed 20–40): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 12 (printed 3): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 13 (printed 4): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 15 (printed 6): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 18 (printed 9): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 19 (printed 10): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 20 (printed 11): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 21 (printed 12): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 23 (printed 14): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 24 (printed 15): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 25 (printed 16): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 37 (printed 28): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 38 (printed 29): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 39 (printed 30): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 41 (printed 32): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 42 (printed 33): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 43 (printed 34): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 44 (printed 35): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 45 (printed 36): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 46 (printed 37): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 48 (printed 39): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 49 (printed 40): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "page number" was not hidden on PDF 12–13 (printed 3–4), PDF 15 (printed 6), PDF 18–21 (printed 9–12), PDF 23–25 (printed 14–16), PDF 37–39 (printed 28–30), PDF 41–46 (printed 32–37), PDF 48–49 (printed 39–40): nothing was hidden by these 21 rules on 21 pages, rules 10–11, 13, 16–19, 21–23, 35–37, 39–44, 46–47; check their patterns against the pages (spacing, split runs)
 - Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages: PDF 8 (printed vii) "Contents"; PDF 11 (printed 2) "2"; PDF 22 (printed 13) "13". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it, or its words don't look like a running head of the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
 - Notes marked * on 1 page are not tagged as notes: PDF 28 (printed 19): a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to
 
@@ -479,6 +465,7 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | document: title | 1 |
 | document: /Lang | 1 |
 | document: empty AcroForm removed | 1 |
+| heading: a running head that its rule could not hide made ordinary text | 1 |
 | OCR words: printed spelling written into the OCR text | 12 |
 | retype → P | 12 |
 | retype → H2 | 3 |
@@ -492,7 +479,7 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | figure: alt text | 4 |
 | heading: ActualText | 1 |
 | structure: empty tag removed (proven empty) | 9 |
-| bookmarks: built from heading tags | 23 |
+| bookmarks: built from heading tags | 22 |
 | contents: entries built from the printed lines | 4 |
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
 

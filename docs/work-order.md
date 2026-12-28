@@ -817,7 +817,8 @@ under "Deferred by the Pipeline":
   stayed (the line guard kept it, since body text shares its tag; or the rule's pattern didn't match it on that page), in the same
   counted row as the rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the
   executor matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was
-  not hidden on PDF …"); a line it names is counted there, not again in this row (135c). One that hid some of its lines but not
+  not hidden on PDF …"); a line it names is counted there, not again in this row (135c). Rules with one label, such as a "page
+  number" rule for each page, share one item that names all their pages and the rules' numbers (`lib/rulemisses.py`). One that hid some of its lines but not
   these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
 - **"Possible running heads still read aloud"** (topic "Page Furniture"), one row a book (#227): lines the row above can't count as
@@ -1231,16 +1232,29 @@ The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `
 A chapter's label ("CHAPTER 3"), title and subtitle are often three tags, so a screen reader announces one chapter two or three times. `join` names a line and the heading it belongs to: `{"obj": "…", "into": "…"}` (#227). The line's text moves into the heading's tag, which keeps its level, and the empty tag goes. `merges` does the same for whole styles.
 
 - **The words are read as printed,** from the top down and from left to right. No printed text changes, and the bookmark of the heading says the whole title. A PDF that has bookmarks of its own keeps them.
-- **Both stand together:** on one page, in the same part of the tag tree, with nothing read between them but other headings that go into the same title. A paragraph is never stepped over, so the text of the chapter can't follow its subtitle into the title.
+- **Both stand together:** on one page, in the same part of the tag tree, with nothing read between them but other lines that go into the same title.
+- **A title of several lines** can have a paragraph for each line. A line then joins the title past the paragraphs that joined it before, but only when all of them are printed as one title: at least 1.15 times the size of the book's text, in one font and size, evenly and closely spaced, and at most 40 words together. Otherwise a paragraph is never stepped over, so the text of the chapter can't follow its title or subtitle into the heading.
 - **Never in a table or a list,** at any depth.
 - **No level is skipped because of it.** An H4 subtitle with an H5 below it stays when the title is an H2. The levels are those after the other decisions of the same work order, and the line's own level is also the one it had before: when the same order makes that H4 a paragraph and joins it, both decisions are refused. This also holds when the H4 becomes a paragraph through its style (`rolemap`), and when the join is refused for another reason. The other tags of that style still change.
 - **The line takes the level of its title** when the work order gives the title a level (`retype`, `rolemap` or `headings_kept`) and the line none. When chapters become H3 inside their parts, a label or subtitle that the auto-tagger made an H1 or H2 is still read as part of its title.
 - **Otherwise a line never goes into a heading below it.** An H2 label isn't read as part of an H3 title when the work order gives the label that H2, or gives neither of them a level.
 - **The only H1 of a book never disappears into a lower heading.** An H1 doesn't count as one that stays when it is itself joined to another heading, or when the same work order makes it a contents entry, a note or a list item.
+- **A book has no second title because of a refused pair.** When an H1 can't join another H1, for example because it stands in another part of the tag tree, it becomes a paragraph: the AI said that it is part of that title. The title stays the H1. The line keeps its level when the work order or a person gives it that level by name, when a heading after it would skip a level, or when the pair itself is faulty. `review.md` lists it under "Headings the pipeline made ordinary text", and the refused pair under "Decisions Not Applied".
 - **The line must read like part of a title.** A paragraph counts only as a chapter label ("CHAPTER 3") or, printed after the title, as a subtitle: at most 15 words and 120 characters, not several sentences, and no period, comma, semicolon or colon at the end. Whatever its tag, a line is refused when it is a byline ("by …", "Photos by …", "As told to …", "— Ann Example"), several sentences, more than 40 words, or a number alone after the title. A name alone looks like a subtitle, so check the pair's card on the review page.
 - **Bookmarks of the PDF keep their place.** When one points at the tag of a line that was joined, it points at the heading instead.
 - **What stays as it is:** a line in another language than its heading, one with a spoken text, a link or an ID of its own, one that holds tables or other blocks, and a line named for two headings.
 - **A pair that doesn't fit is refused** and listed with the reason. Those carried out are in `review.md` under "Labels and subtitles read as part of their chapter's title", and each has a card on the review page.
+
+### Running heads that a rule could not hide
+
+On a scan the auto-tagger can tag a running head as a heading. When the AI writes a rule to hide it and the rule hides nothing, the line would stay a heading and break the outline (#227). It becomes a paragraph instead (`lib/unhiddenheads.py`), only when all of this is true:
+
+- **The rule is for a header or footer,** covers the page, and hid nothing. Its pattern takes the whole line, and doesn't take just any line.
+- **The audit's own test calls the line a likely running head** (`running_head` "likely" in the digest). That test runs on scans only.
+- **Nothing names the line itself:** it isn't in `headings_kept`, `retype` or `join`, and no person kept it or gave it a level.
+- **The outline doesn't need it:** it isn't the book's only H1, and no heading after it would skip a level.
+
+The line is still read aloud, so "running head … was not hidden" stays in the list for a person. `review.md` also lists the line under "Headings the pipeline made ordinary text", with the rule's number.
 
 ### Figures that become text
 

@@ -6,6 +6,7 @@ head. What is open after that is listed in review.md, also the headings that wer
 so nothing is listed for it (topics.names_every_heading).
 
     omitted(digest, wo)          the headings no decision names, in the book's order
+    still_open(...)              after apply.py: those of them that are open in the result, for review.md
     outline, read_outline        the headings after the order, and those of them that no rule hides
     ask(digest, wo, left)        those of them to ask about again, at most MOST
     refused(rejected)            the headings whose only decision apply.py could not carry out: they are open too
@@ -20,7 +21,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from lib import rankgroups, resumepass, samewords
+from lib import rankgroups, resumepass, rulemisses, samewords
 
 MOST = 150                 # headings one request asks about
 LEAST = 10                 # fewer are asked about only when no more are left: a smaller request is hardly cheaper
@@ -97,13 +98,16 @@ def _hidden(heading: dict[str, Any], rules: Iterable[dict[str, Any]]) -> bool:
     return any(samewords.rule_names(rule, text, page) and not samewords.rule_names(rule, OTHER_WORDS, page) for rule in rules)
 
 
-def omitted(digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+def omitted(digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str, Any]] = (), missed: Iterable[int] = ()) -> list[dict[str, Any]]:
     """The digest's headings that no decision names: not by themselves, not under their style, and not in a rule that hides their line. more: the headings
-    that additional requests showed."""
+    that additional requests showed. missed: the numbers, from 1, of the rules that hid nothing: they name no heading. Only apply.py's log says which
+    (rulemisses.missed), so before that step every rule counts."""
     objs = _objs(wo) | _merged(digest, wo)
     styles, openings = _styles(wo)
     artifacts = wo.get('artifacts')
-    rules = _rows(artifacts.get('text_rules')) if isinstance(artifacts, dict) else []
+    written = artifacts.get('text_rules') if isinstance(artifacts, dict) else None
+    without = set(missed)
+    rules = _rows([rule for n, rule in enumerate(written, 1) if n not in without]) if isinstance(written, list) else []
     out = []
     for h in [*(digest.get('headings') or []), *more]:
         style = str(h.get('style') or '')
@@ -111,6 +115,16 @@ def omitted(digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str,
             continue
         out.append(h)
     return out
+
+
+def still_open(digest: dict[str, Any], wo: dict[str, Any], left: Iterable[str], log: dict[str, Any]) -> set[str]:
+    """The headings without a decision once apply.py is done. left: those the answer didn't name (run.json's headings_left); a person's review may have named
+    some since. log: apply.py's. A heading that only a rule names which hid nothing is open too. One that apply.py made ordinary text is no heading now."""
+    more = digest.get('headings_not_shown') or []
+    unnamed = {h['obj'] for h in omitted(digest, wo, more)}
+    unnamed_now = {h['obj'] for h in omitted(digest, wo, more, rulemisses.missed(log.get('deferred')))}
+    open_ = (set(left) & unnamed) | (unnamed_now - unnamed) | refused(log.get('rejected') or [], wo, digest)
+    return open_ - {row['obj'] for row in log.get('made_text') or []}
 
 
 def outline(digest: dict[str, Any], wo: dict[str, Any]) -> list[dict[str, Any]]:

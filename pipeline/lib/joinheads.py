@@ -5,6 +5,8 @@ is folded in, "into": the heading that takes it}, and a screen reader then annou
 for tags whose styles say nothing.
 
     plan(rows, pieces, quiet, levels, was)      which pairs can be joined, and why each other one can't. Nothing is written here: apply.py folds the tags
+    second_titles(refused, ...)                 the H1 lines that could not go into an H1, and become ordinary text
+    look(chars, usual)                          the font and size of a line that is printed larger than the book's text
 
 A pair is joined only when both tags stand under one parent on one page with nothing read between them and outside every table and list, the survivor is a
 heading no lower than the line that goes into it, the words can move, and no heading after them is left more than one level below the one before it: held
@@ -13,8 +15,17 @@ the work order gives that one: chapters lowered to H3 keep their labels, which t
 heading. The line must also read like a part of a title. A paragraph is one only as a chapter's label ("CHAPTER 3") or, printed after the title, as a short
 line that is no sentence. A byline, a number alone after the title, several sentences and a text of many words are never part of a title. An author's name
 alone looks like a subtitle: the pair has a card on the review page, so a person sees it. The words themselves never change.
+
+A title of three or more lines can have a paragraph for each line. A line is then reached over the lines that went into the same title before it, also over
+paragraphs, only when all of them are printed as one title: larger than the book's text, in one font and size, evenly and closely spaced, and LONGEST words
+at most together. The text below a title is smaller or stands further off.
+
+A book's subtitle in a tag of its own part of the tree can't be moved, and as a second H1 it would read as a second title. The AI said that it is a part of
+the title, so it becomes a paragraph and the refused pair is still listed for a person. The title itself stays the H1.
 """
 import re
+import statistics
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -32,6 +43,10 @@ LETTERED = re.compile(r'(?:appendix|book|chapter|part|section|unit|volume)\s+[a-
 NUMBERED = re.compile(r'([^\W\d_]{3,12})\s+(?:\d{1,3}|[IVXL]{1,7})[.:]?')        # "MOKUNA 3": a label in a language that oddlines.LABEL doesn't know
 NO_DIVISION = {'chart', 'diagram', 'exercise', 'fig', 'figure', 'illustration', 'line', 'map', 'note', 'page', 'photo', 'plate', 'question', 'see', 'step', 'table', 'verse'}
 SENTENCES = re.compile(r'[.!?…]["”’)\]]*\s+\S')                                  # a sentence ends and something follows
+ALIKE = .05                                # sizes this close are one size: OCR gives each word its own
+LARGER = 1.15                              # a title's letters against the book's usual ones
+CLOSE = .8                                 # the space between two lines of one title, in sizes of its letters
+EVEN = .25                                 # and how far those spaces may differ
 OPEN_END = re.compile(r'[.,;:]["”’)\]]*$')
 ENDS = re.compile(r'[.!?…]["”’)\]]*$')
 ABBREVIATIONS = {'capt', 'co', 'col', 'dr', 'ed', 'eds', 'etc', 'fig', 'ft', 'gen', 'gov', 'hon', 'inc', 'jr', 'lt', 'ltd', 'mr', 'mrs', 'ms', 'mt', 'no', 'nos', 'pp',
@@ -64,6 +79,7 @@ AUTHOR = 'it names a person who made the book or the chapter, so it is no part o
 PROSE = 'it is a line of the text: neither a chapter label nor a short subtitle'
 NUMBER = 'it is a number alone after the title, such as a page number'
 SKIPS = 'a heading after it would then stand more than one level below the heading before it'
+NO_VERDICT = {FORM, ITSELF, TWICE, CHAIN, GONE, NO_HEADING, NO_LINE, NO_TEXT, PAGES, HIGHER, SKIPS}      # refused for the order's own fault, or because the line is needed
 
 
 @dataclass(frozen=True)
@@ -80,6 +96,7 @@ class Piece:
     text: str = ''                                       # its printed words
     inside: bool = False                                 # whether a table or a list holds it
     given: bool = False                                  # whether the work order says its level, by its tag or by its style
+    look: tuple[str, float] | None = None                # its font and size, when it is printed larger than the book's text: look()
 
 
 @dataclass(frozen=True)
@@ -241,11 +258,62 @@ def _same_line(a: Piece, b: Piece) -> bool:
     return shared > .5 * min(a.box[3] - a.box[1], b.box[3] - b.box[1])
 
 
+def look(chars: Iterable[dict[str, Any]], usual: float) -> tuple[str, float] | None:
+    """The font and the size of a line, or None when it is not printed larger than the book's text. usual: the size of most of the book's letters."""
+    seen = [c for c in chars if c['text'].strip()]
+    if not seen or not usual:
+        return None
+    size = statistics.median(c['size'] for c in seen)
+    font = Counter(str(c['fontname']).split('+')[-1] for c in seen).most_common(1)[0][0]
+    return (font, size) if size >= LARGER * usual else None
+
+
+def _one_title(lines: Sequence[Piece]) -> bool:
+    """Whether these are printed as the lines of one title."""
+    first = lines[0].look
+    if any(p.look is None or p.box is None for p in lines) or first is None:
+        return False
+    if any(p.look[0] != first[0] or abs(p.look[1] - first[1]) > ALIKE * first[1] for p in lines):
+        return False
+    if sum(len(p.text.split()) for p in lines) > LONGEST:
+        return False
+    read = sorted(lines, key=lambda p: p.at)
+    spaces = [below.box[1] - above.box[3] for above, below in zip(read, read[1:])]
+    return all(abs(space) <= CLOSE * first[1] for space in spaces) and max(spaces) - min(spaces) <= EVEN * first[1]
+
+
 def _reaches(line: Piece, head: Piece, taken: dict[int, Piece], quiet: Callable[[Any, int], bool]) -> bool:
-    """Whether nothing is read between the two but headings that go into the same title. A paragraph is never stepped over: paragraph after paragraph,
-    the text of the chapter would follow its title into the heading."""
+    """Whether nothing is read between the two but lines that go into the same title. A paragraph among them is stepped over only when all are printed as
+    one title: otherwise, paragraph after paragraph, the text of the chapter would follow its title into the heading."""
     low, high = sorted((line.at, head.at))
-    return all(i in taken and taken[i].kind != 'P' or quiet(head.parent, i) for i in range(low + 1, high))
+    passed = []
+    for i in range(low + 1, high):
+        if i in taken:
+            passed.append(taken[i])
+        elif not quiet(head.parent, i):
+            return False
+    return all(p.kind != 'P' for p in passed) or _one_title([head, *passed, line])
+
+
+def second_titles(refused: Iterable[tuple[Any, str]], pieces: dict[str, Piece], levels: Sequence[tuple[Any, int]], was: dict[Any, int], gone: set[Any],
+                  decided: set[str]) -> list[tuple[str, str]]:
+    """[(line, title)]: the lines that are an H1 in the end, were refused as a part of a title that stays an H1, and become ordinary text. gone: the tags
+    that were joined. decided: the tags whose level the work order, or a person, gives by name: those keep it. The title is never among them, so an
+    H1 always stays."""
+    level = dict(levels)
+    out: list[tuple[str, str]] = []
+    lost = set(gone)
+    for row, why in refused:
+        if why in NO_VERDICT:
+            continue
+        line, head = pieces[row['obj']], pieces[row['into']]
+        if row['obj'] in decided or line.kind != 'H1' or level.get(line.tag) != 1 or level.get(head.tag) != 1 or head.tag in lost:
+            continue
+        if strands(line.tag, levels, was, lost):
+            continue
+        lost.add(line.tag)
+        out.append((row['obj'], row['into']))
+    return out
 
 
 def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, int], bool], levels: Sequence[tuple[Any, int]],

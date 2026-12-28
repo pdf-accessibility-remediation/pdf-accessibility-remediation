@@ -13,7 +13,8 @@
    "figure: old alt text taken out of its spoken text": 4,
    "flatten: false list → paragraphs": 2,
    "heading: ActualText": 6,
-   "heading: a label or subtitle joined to its title": 1,
+   "heading: a label or subtitle joined to its title": 3,
+   "heading: a part of the title that could not be joined to it made ordinary text": 1,
    "heading: spoken text not needed": 1,
    "hyphens: word joined across a line end (spoken text)": 699,
    "links: /Contents set": 4277,
@@ -37,15 +38,16 @@
    "retype → P": 1,
    "retype → Span": 16,
    "role map: style with no mapping mapped": 1,
+   "spoken text: placed on the corrected words": 3,
    "structure: empty tag removed (proven empty)": 166,
    "structure: unused index entries of removed empty tags cleared": 3,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 7,
    "tag tree index: entries repaired": 53
   },
-  "deferred": 4,
+  "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 15
+  "rejected": 12
  },
  "validation_dropped": [],
  "verapdf": {
@@ -94,7 +96,7 @@
    "with_nul": 0
   },
   "headings": {
-   "H1": 2,
+   "H1": 1,
    "H2": 16,
    "H3": 49,
    "H4": 5
@@ -114,7 +116,7 @@
    "Div": 10,
    "Document": 1,
    "Figure": 21,
-   "H1": 2,
+   "H1": 1,
    "H2": 16,
    "H3": 49,
    "H4": 5,
@@ -125,11 +127,11 @@
    "Lbl": 21,
    "Link": 2693,
    "Note": 60,
-   "P": 1910,
+   "P": 1909,
    "Part": 1,
    "Reference": 40,
    "Sect": 2,
-   "Span": 1664,
+   "Span": 1667,
    "TOC": 1,
    "TOCI": 26
   },

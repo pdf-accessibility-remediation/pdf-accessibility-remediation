@@ -15,7 +15,7 @@ import collections
 import re
 from typing import Any
 
-from lib import glyphtext, headfilter, headgroups, plainwhy, tablegroups
+from lib import glyphtext, headfilter, headgroups, plainwhy, rulemisses, tablegroups
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
@@ -60,6 +60,8 @@ def symbols(full, digest):
 
 def still_heading(h, wo, log):
     o, text = h.get('obj'), str(h.get('text') or '').strip()
+    if any(row.get('obj') == o for row in log.get('made_text') or []):
+        return False
     for it in wo.get('retype') or []:
         if it.get('obj') == o: return str(it.get('type') or '').startswith('H')
     if o in headgroups.retypes(wo): return True
@@ -67,7 +69,10 @@ def still_heading(h, wo, log):
     to = (wo.get('rolemap') or {}).get(h.get('style'))
     if to and not str(to).startswith('H'): return False
     kept = {(x.get('page'), ' '.join(str(x.get('text') or '').split())) for x in log.get('text_rules_refused') or []}
-    for r in (wo.get('artifacts') or {}).get('text_rules') or []:            # a running-head rule whose words are the whole heading
+    missed = rulemisses.missed(log.get('deferred'))
+    for n, r in enumerate((wo.get('artifacts') or {}).get('text_rules') or [], 1):            # a running-head rule whose words are the whole heading
+        if n in missed:
+            continue
         ps = r.get('pages') or []
         try: hit = r.get('regex') and text and re.search(r['regex'], text)
         except re.error: hit = None

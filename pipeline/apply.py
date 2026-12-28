@@ -34,6 +34,7 @@ from lib import orphans                # #227: where on its page a text that no 
 from lib import headlist               # #227: every heading of the result in reading order, for the review page's check of the levels
 from lib import headgroups             # #227: lines that a person made headings, many in one step (op_heading_groups)
 from lib import joinheads              # #227: a chapter's label or subtitle folded into its title (op_join)
+from lib import rulemisses, unhiddenheads      # #227: the hiding rules that hid nothing, and the headings they were written for (op_unhidden_heads)
 from lib import ruleheads              # #227: what a person chose for the headings that a rule added or changed (fix_rule_headings)
 from lib import oddlines, keeplines    # #227: hidden lines that look like neither a running head nor a page number, and what a person chose for them
 from lib import pagenums, morenumbers  # #227: page numbers that the book confirms and the AI's rule missed
@@ -1770,19 +1771,8 @@ def op_artifacts(spec):
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
                                         'pages': list(pages_named(rule['pages']))})
         elif matched == 0 and let: log.setdefault('rules_kept', []).append({'rule': ri + 1, 'label': label, 'pages': sorted({m[0] for m in let}), **({} if any(titles.get(m) == KEPT or titles.get(m) is None and any(r == KEPT and k[1] == m[1] for k, r in titles.items()) for m in let) else {'made': True})})      # 249r: it did match
-        elif matched == 0:
-            if not rh_lbl:
-                log['deferred'].append({'what': f'running heads were not hidden on {rule_pages(rule["pages"])}',
-                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
-            elif rh_has:
-                log['deferred'].append({'what': f'"{rh_lbl}" was not hidden on {rule_pages(rule["pages"])}',
-                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
-            else:                                     # 'rule': its running heads still read are counted here, once (structrows)
-                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {rule_pages(rule["pages"])}',
-                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(pages_named(rule['pages'])), 'rule': ri + 1})
+        elif matched == 0:                            # one entry for every rule with this label; its running heads still read are counted there, once (structrows)
+            rulemisses.add(log['deferred'], rh_lbl, ri + 1, pages_named(rule['pages']), rule_pages(rule['pages']), pages_text)
     def more_numbers():
         """#227 (271b part 1): the page numbers that the book confirms (PROVEN), for whole_lines() to hide with the rule nearest to each: the one whose
         pattern takes it, then the one for its edge, then by pages. Without a review every one; after a review only those a person saw and approved.
@@ -3389,7 +3379,55 @@ def _holds_link(el: pikepdf.Dictionary) -> bool:
     return any(is_objr(k) or is_elem(k) and _holds_link(k) for k in kids(el))
 
 
-def _join_piece(name: str, new: dict[tuple[int, int], str]) -> joinheads.Piece | None:
+def _usual_size() -> float:
+    """The size of most letters of the book."""
+    sizes = collections.Counter(round(c['size'], 1) for page in PL.pages for c in page.chars if c['text'].strip())
+    return sizes.most_common(1)[0][0] if sizes else 0
+
+
+def _outline_levels(new: dict[tuple[int, int], str]) -> tuple[list[tuple[tuple[int, int], int]], dict[tuple[int, int], int]]:
+    """[(tag, its level in the end, 0 for none)] of every tag that is or becomes a heading, in reading order, and {tag: the level it has now}."""
+    levels, was = [], {}
+    for el, _parent in all_elems():
+        then, now = HEADING_LEVEL.get(mapped(S(el)), 0), HEADING_LEVEL.get(_type_in_the_end(el, new), 0)
+        if now and _leaves_outline(el, new):
+            now = 0
+        if then:
+            was[el.objgen] = then
+        if then or now:
+            levels.append((el.objgen, now))
+    return levels, was
+
+
+def _make_text(el: pikepdf.Dictionary, was: int, **why: Any) -> None:
+    """A heading becomes a paragraph; report.py lists it with the reason. was: the level it would have had."""
+    el.S = pikepdf.Name('/P')
+    log.setdefault('made_text', []).append({'obj': f'{el.objgen[0]} {el.objgen[1]}', 'page': eff_pg.get(el.objgen), 'text': excerpt(elem_gaptext(el)), 'was': f'H{was}', **why})
+
+
+def op_unhidden_heads(_spec: Any) -> None:
+    """A running head that a hiding rule names and could not hide becomes ordinary text (lib/unhiddenheads.py says which)."""
+    missed = rulemisses.missed(log['deferred'])
+    if not missed or not unhiddenheads.is_scan(PL.pages, str(pdf.docinfo.get('/Producer', ''))):
+        return
+    reindex()
+    new = _types_to_come()
+    levels, _was = _outline_levels(new)
+    level = dict(levels)
+    named = set(wo.get('headings_kept') or []) | {row.get(k) for row in wo.get('join') or [] for k in ('obj', 'into')}
+    lines = []
+    for el, _parent in all_elems():
+        runs = desc_runs(el, eff_pg.get(el.objgen)) if level.get(el.objgen) else []
+        if len({page for page, _stream, _mcid in runs}) == 1:
+            decided = f'{el.objgen[0]} {el.objgen[1]}' in named or el.objgen in new or not KEPT_RUNS.isdisjoint(runs)
+            lines.append(unhiddenheads.Line(el.objgen, runs[0][0], elem_gaptext(el), level[el.objgen], decided))
+    rules = (wo.get('artifacts') or {}).get('text_rules') or []
+    for line, number in unhiddenheads.find(lines, rules, missed, lambda asked: unhiddenheads.likely(asked, PL.pages), levels):
+        _make_text(pdf.get_object(line.tag), line.level, how='running_head', rule=number)
+        ok('heading: a running head that its rule could not hide made ordinary text')
+
+
+def _join_piece(name: str, new: dict[tuple[int, int], str], usual: float) -> joinheads.Piece | None:
     try:
         el = obj(name)
     except Exception:
@@ -3402,7 +3440,7 @@ def _join_piece(name: str, new: dict[tuple[int, int], str]) -> joinheads.Piece |
     at = next(i for i, k in enumerate(kids(parent)) if same(k, el))
     lang = str(el['/Lang']) if '/Lang' in el else None
     return joinheads.Piece(el.objgen, parent.objgen, at, pages_, _type_in_the_end(el, new), box, lang, _why_held(el), elem_gaptext(el), _in_cells(el),
-                           _level_is_given(el, name, new))
+                           _level_is_given(el, name, new), joinheads.look(elem_chars(el), usual))
 
 
 def _level_is_given(el: pikepdf.Dictionary, name: str, new: dict[tuple[int, int], str]) -> bool:
@@ -3449,16 +3487,9 @@ def op_join(spec: list[dict]) -> None:
     reindex()
     new = _types_to_come()
     named = {x for row in spec for x in (row.get('obj'), row.get('into')) if isinstance(x, str)}
-    pieces = {name: piece for name in named if (piece := _join_piece(name, new))}
-    levels, was = [], {}
-    for el, _parent in all_elems():
-        then, now = HEADING_LEVEL.get(mapped(S(el)), 0), HEADING_LEVEL.get(_type_in_the_end(el, new), 0)
-        if now and _leaves_outline(el, new):
-            now = 0
-        if then:
-            was[el.objgen] = then
-        if then or now:
-            levels.append((el.objgen, now))
+    usual = _usual_size()
+    pieces = {name: piece for name in named if (piece := _join_piece(name, new, usual))}
+    levels, was = _outline_levels(new)
     joins, refused = joinheads.plan(spec, pieces, _says_nothing, levels, was)
     gone = {tag for join in joins for tag in (*join.before, *join.after)}
     for row, why in refused:
@@ -3466,6 +3497,10 @@ def op_join(spec: list[dict]) -> None:
         line = pieces.get(row.get('obj'))
         if line and line.tag not in gone and line.tag in was and line.kind not in HEADING_LEVEL and joinheads.strands(line.tag, levels, was, gone):
             _keep_its_level(line, was)
+    decided = set(wo.get('headings_kept') or []) | {name for name, piece in pieces.items() if new.get(piece.tag) in HEADING_LEVEL}
+    for name, title in joinheads.second_titles(refused, pieces, levels, was, gone, decided):
+        _make_text(pdf.get_object(pieces[name].tag), 1, how='title', into=excerpt(pieces[title].text))
+        ok('heading: a part of the title that could not be joined to it made ordinary text')
     for join in joins:
         head = pdf.get_object(join.into)
         words = {tag: elem_gaptext(pdf.get_object(tag)) for tag in (*join.before, join.into, *join.after)}
@@ -11953,7 +11988,7 @@ def _nl_write(res, units, r, p, shared=None):
     reindex(); _bm_refresh_parents(created)
 
 # ================================================================== run, in a fixed order
-STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges), ('join', op_join),
+STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('unhidden_heads', op_unhidden_heads), ('merges', op_merges), ('join', op_join),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
          ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('heading_groups', op_heading_groups), ('missed_h1', op_missed_h1), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
@@ -11976,7 +12011,7 @@ for fn in (fix_root, fix_flags):
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 try: prove_numbers()
 except Exception as e: log['failed'].append({'op': 'prove_numbers', 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'leftover_text', 'offpage', 'missed_h1', 'list_rule', 'drop_caps', 'link_text', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections', 'move_text'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'unhidden_heads', 'missed_h1', 'list_rule', 'drop_caps', 'link_text', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections', 'move_text'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):
