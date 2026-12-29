@@ -289,6 +289,15 @@ Decoration rules are described in words (**Hides**, **Where on the page**, **Mar
 
 **An orphan-text card** shows the text no tag owns on its pages: up to six runs per page, from the audit.
 
+**The cover on its picture's card.** When PDF 1 is a [scanned page without OCR text](review-ocr.md#scanned-pages-without-ocr-text) that holds one picture, and the AI wrote an alt text for it, the picture's card has a part "Scanned Page without OCR Text". It shows why the page needs a look, what OCR read, and the alt text in a field. **Keep as a picture and approve the description** there does the same as the button on the page's card under "OCR Text":
+- **One press, two choices.** The page is kept as a picture first, and the description is approved only after that. Both cards then show both choices.
+- **"Approve", "Change" and "Reject" decide the description only,** never the page. The page's card then shows that description above "Keep as a picture", to read only, and a choice for the page does not change it.
+- **Words typed in one of the two fields** appear in the other at once. "Change" takes them over as the new value.
+- **"Clear choice"** on either card takes both choices back while they belong together. They no longer do once one of them was decided again, here or in another window, or when the review is opened again in a new session. "Clear choice" then takes back the choice of its own card, and the message says what the page still has. [Clearing several choices](#clearing-several-choices) and the "Undo" of a group never change the choice for the page.
+- **While the two are saved,** both cards and "Finish review" are off for a moment. The answer stands on the card where the button was pressed. When another window changed one of the two, nothing is written over it, and the message names the one to check. When the app does not answer at the end, the message says that the choices may or may not be saved, and asks for a reload.
+- **Without the button,** the part only says what was chosen for the page: when the description was decided on its own, when the page's text is restored, corrected or listed to add by hand, while the description differs between two windows, and after "Finish review".
+- **The part is not shown** when the page has more than one picture, or one that the AI marked as decoration.
+
 ### Changing a value
 
 The box for a new value appears only when **Change** is selected. Edits are limited to valid values:
@@ -1381,7 +1390,7 @@ The logic is in `pipeline/review/core.py` and the modules beside it that it gath
 - **Items** (`review_items.json`, from `core.build_items`): `{id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images, loc, field}`.
   - `id` is stable for a given AI work order (`retype:1154 0`, `rolemap:H4`, `alt:4081 0`, `document.title`, `artifacts.text_rules:0`, `deferrals:2`, `key:sections`).
   - `edit` is `level`, `text`, `lang`, `table` or null (approve or reject only). A `table` card's value has six fields (`core.table_value`): `header_rows`, `header_cols`, `title_rows`, `note_rows` and the row lists `group_rows`, `repeat_rows`. A list is the work order's (rows from 0); a string is what the reviewer typed, counted from 1, and `core._rows` turns it into the work order's rows, keeping anything that is not a whole number for the check to refuse (#82).
-- **Decisions** (`review_decisions.json`, taken by `core.apply_decisions`): `{id: {status: approved | changed | rejected | seen, value?, note?}}`. `value` has the item's `ai` shape.
+- **Decisions** (`review_decisions.json`, taken by `core.apply_decisions`): `{id: {status: approved | changed | rejected | seen, value?, note?}}`. `value` has the item's `ai` shape. An alt text approved together with PDF 1 also has `cover: true` and `cover_mark`, the `mark` of the page's choice (`/no-text`) that was made with it. The two are a pair only while the page still has that mark. Both keys are for the page alone, and a new session starts without them.
 - **Addable targets** (`review_items.json` → `addable`, from `core.addable`): `{kind: [{id, kind, target, label, page, page_label, before, default, edit, options, context, images}]}`. `id` is `add:<kind>:<target>`, for example `add:retype:1155 0`.
 - **Additions** (`review_decisions.json` → `additions`, taken by `core.add_entries`): `[{kind, target, value, note?}]`. `value` has the target's `default` shape. `add_entries` returns what it refused, `[{id, why}]`.
 - **Problems** (`core.problems(R, ai_wo, items, decisions, additions, adds, reviewer, set_in)`, returned by `/keep`, `/save` and a refused `/finish` as `problems`): `{fields: [{card, why, fix, origin, parts?}], conflicts: [{cards, why, fix, origin}], unplaced: [{where, why, fix}]}`.

@@ -2,7 +2,6 @@
 
 a page number that several rules hide   offered only when none of them hides it any more, and asked again when that changes
 lines that intake left hidden           one choice each, kept as the server takes it and as two windows join it
-the cover and its one picture           one card, two records, written in a fixed order
 an edit of alt texts alone              the short review, only with the proof
 "Fold decided sections"                 never while something is open
 "Clear the choices of N rows"           "Undo" keeps a newer choice
@@ -182,151 +181,10 @@ def test_a_restored_line_is_kept_as_the_server_takes_it_and_joins_two_windows(tm
     assert left == 1 and 'Not decided yet' in cleared
 
 
-# ------------------------------------------------------------------ the cover and its one picture
+# ------------------------------------------------------------------ one picture, for the tests below and test_review_cover.py
 def picture(obj: str = '9 0', page: int = 1, alt: str = 'A box') -> list[dict]:
     audit = {'source': {'pages': 3}, 'figures': [{'obj': obj, 'page': page, 'image': None}]}
     return core.build_items({'alt': [{'obj': obj, 'alt': alt}]}, audit)
-
-
-@pytest.mark.parametrize(
-    'items, decided, offered',
-    [
-        (picture(), {}, True),
-        (picture(), {'status': 'approved'}, False),
-        (picture(), {'status': 'approved', 'cover': True}, True),
-        (picture() + picture('10 0'), {}, False),
-        (picture(alt=' '), {}, False),
-        (picture(page=2), {}, False),
-    ],
-)
-def test_the_cover_card_has_the_alt_text_only_of_its_one_undecided_picture(
-    tmp_path, monkeypatch, items, decided, offered
-):
-    say = f'(state.decisions["alt:9 0"] = {json.dumps(decided)}, !!cvItem({{ page: 1 }}) && !cvItem({{ page: 2 }}))'
-    assert drawn(tmp_path, monkeypatch, say=say, items=items, addable={}) is offered
-
-
-COVER = """
-      const altTyped = {}, ntSaid = {}, did = [], it = { id: 'alt:9 0', ai: 'A box' }, twBase = 'r.1', document = { querySelector: () => null, getElementById: () => null };
-      const twCopy = v => JSON.parse(JSON.stringify(v)), twDiffs = st => (st.two_windows || {}).open || [], persist = () => {}, needName = () => { last = 'name'; }, twDraw = () => {}, ntDraw = () => {}, ntSays = t => { last = t; };
-      const settled = async () => {}, pressed = () => {}, dec = id => state.decisions[id] || (state.decisions[id] = {}), sgOwn = d => { delete d.cover; }, wipeChoice = d => { sgOwn(d); delete d.status; };
-      const cvText = it => { const d = state.decisions[it.id] || {}; return d.status === 'changed' ? d.value : it.ai; }, twInto = b => { state.decisions = twCopy(b.saved.decisions); state.two_windows = b.saved.two_windows; };
-      // what the run has: the page's decision and the draft's. page, words: 'saved', 'failed', or 'lost' (saved, but the answer never came). after: another window's change once the words are saved
-      const run = { page: null, mark: '', words: null, open: null }; let state, OCR, last = '', page = 'saved', words = 'saved', up = true, after = null, n = 0;
-      const ntAll = () => OCR.no_text.pages, shown = () => ({ pages: [{ page: 1, mark: run.mark, decision: run.page && twCopy(run.page) }] }), draft = () => ({ decisions: run.words ? { [it.id]: twCopy(run.words) } : {}, two_windows: run.open });
-      const put = d => { if (JSON.stringify(d) !== JSON.stringify(run.page)) { run.page = d; run.mark = d ? 'm' + ++n : ''; } };
-      const fetch = async path => { if (!up) throw new Error('closed'); return { ok: true, json: async () => path === '/no-text' ? { no_text: shown() } : { base: 'r.2', saved: draft() } }; };
-      const ntPost = async (_pages, x) => {
-        did.push('page ' + (ntAll()[0].mark === run.mark ? 'with the mark' : 'with an old mark')); if (page !== 'failed') put(x.remove ? null : { choice: x.choice, reviewer: state.reviewer });
-        if (page !== 'saved') { last = 'page not saved'; return; } OCR.no_text = shown(); return true;
-      };
-      const altSave = async change => {
-        did.push('words'); change(); if (words === 'failed') return false; const d = state.decisions[it.id]; run.words = d && d.status ? twCopy(d) : null;
-        if (words === 'lost') return false; if (after) after(); return true;
-      };
-      const start = d => { state = { reviewer: 'Kim', decisions: {} }; Object.assign(run, { page: null, mark: '', words: null, open: null }, d); twInto({ saved: draft() }); OCR = { no_text: shown() }; page = words = 'saved'; up = true; after = null; did.length = 0; delete altTyped[it.id]; };
-      const now = () => out.push([did.splice(0).join(', '), run.page && run.page.choice, run.words && (run.words.value || run.words.status), (state.decisions[it.id] || {}).status || null, altTyped[it.id] || null, last]), out = [];
-      const keep = async text => { if (text != null) altTyped[it.id] = text; await cvKeep(it, ntAll()[0]); now(); }, clear = async () => { await cvClear(it); now(); };
-"""
-
-
-def cover(tmp_path, steps: str) -> list:
-    code = part('const cvPage = ', "let cvDrawn = ''")
-    return json.loads(
-        ran(tmp_path, COVER + code + '(async () => { ' + steps + PRINT + '(JSON.stringify(out)); })();')[-1]
-    )
-
-
-BOTH = 'PDF 1 is kept as a picture, and its description is approved.'
-
-
-def test_the_page_is_decided_first_and_a_failed_step_keeps_the_words(tmp_path):
-    out = cover(
-        tmp_path,
-        """
-      start(); page = 'failed'; await keep('A red box');
-      start(); words = 'failed'; await keep('A red box'); words = 'saved'; await keep();
-      start(); await keep('A box'); start(); await keep(' '); start(); up = false; await keep('A red box'); start(); state.reviewer = ' '; await keep('A red box');""",
-    )
-    failed, half, again, plain, empty, closed, nobody = out
-    assert failed[:5] == [
-        'page with the mark',
-        None,
-        None,
-        None,
-        'A red box',
-    ]  # no alt text is chosen for a page that was not decided
-    assert (
-        half[:5] == ['page with the mark, words', 'picture_only', None, None, 'A red box']
-        and 'its description could not be saved yet' in half[5]
-    )
-    assert again == ['page with the mark, words', 'picture_only', 'A red box', 'changed', None, BOTH]
-    assert plain[2:] == ['approved', 'approved', None, BOTH]
-    assert empty[0] == '' and empty[5] == 'Enter a description first.'
-    assert closed == ['', None, None, None, 'A red box', 'Nothing changed, because the app did not answer. Try again.']
-    assert nobody[0] == '' and nobody[5] == 'name'
-
-
-def test_a_lost_answer_on_either_side_is_finished_by_the_next_press(tmp_path):
-    out = cover(
-        tmp_path,
-        """
-      start(); page = 'lost'; await keep('A red box'); page = 'saved'; await keep(); out.push(n);
-      start(); words = 'lost'; await keep('A red box'); words = 'saved'; await keep();""",
-    )
-    assert out[0][:4] == ['page with the mark', 'picture_only', None, None]
-    assert (
-        out[1] == ['page with the mark, words', 'picture_only', 'A red box', 'changed', None, BOTH] and out[2] == 1
-    )  # recorded once
-    assert out[3][3] is None and 'could not be saved yet' in out[3][5]
-    assert out[4][1:] == ['picture_only', 'A red box', 'changed', None, BOTH]
-
-
-def test_another_windows_choice_for_the_page_stops_the_press(tmp_path):
-    """The first press kept the page as a picture and could not save the words. Another window then asked for the page's text."""
-    out = cover(
-        tmp_path,
-        """
-      start(); words = 'failed'; await keep('A red box'); words = 'saved'; put({ choice: 'text', reviewer: 'Lee' }); await keep();
-      start(); after = () => put({ choice: 'text', reviewer: 'Lee' }); await keep('A red box');
-      start(); run.words = { status: 'changed', value: 'Theirs' }; await keep('A red box');
-      start(); run.open = { open: [{ key: 'decision:alt:9 0' }] }; await keep('A red box');""",
-    )
-    assert (
-        out[1][:3] == ['', 'text', None]
-        and out[1][4] == 'A red box'
-        and out[1][5].startswith('The choice for PDF 1 changed in another window')
-    )
-    assert (
-        out[2][1:3] == ['text', 'A red box']
-        and out[2][5]
-        == 'The description of PDF 1 is approved, but the choice for the page changed in another window. Check it.'
-    )
-    assert out[3][:3] == ['', None, 'Theirs'] and out[3][5].startswith(
-        'The description of PDF 1 changed in another window'
-    )
-    assert out[4][0] == '' and out[4][5].startswith('The description of PDF 1 changed in another window')
-
-
-def test_clear_says_so_only_when_both_are_cleared(tmp_path):
-    out = cover(
-        tmp_path,
-        """
-      const both = { page: { choice: 'picture_only', reviewer: 'Kim' }, mark: 'm0', words: { status: 'changed', value: 'A red box', cover: true } };
-      start(both); await clear(); out.push(state.decisions[it.id]);
-      start(both); words = 'failed'; await clear(); words = 'saved'; await clear();
-      start(both); page = 'lost'; await clear(); page = 'saved'; await clear();
-      start(both); put({ choice: 'text', reviewer: 'Lee' }); await clear();""",
-    )
-    cleared = 'The choices for PDF 1 and its description were cleared.'
-    assert out[0] == ['page with the mark, words', None, None, None, 'A red box', cleared]
-    assert out[1] == {}  # nothing is left of it, the mark of this card neither
-    assert out[2][1:4] == [None, 'A red box', 'changed'] and 'its description is still approved' in out[2][5]
-    assert out[3] == ['words', None, None, None, 'A red box', cleared]
-    assert out[4][5] == 'page not saved' and out[5] == ['words', None, None, None, 'A red box', cleared]
-    assert out[6][:3] == ['', 'text', 'A red box'] and out[6][5].startswith(
-        'The choice for PDF 1 changed in another window'
-    )
 
 
 # ------------------------------------------------------------------ an edit of alt texts alone

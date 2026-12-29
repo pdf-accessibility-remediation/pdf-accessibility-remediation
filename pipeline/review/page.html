@@ -321,6 +321,7 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 #clearBar { position: sticky; bottom: 0; z-index: 3; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; } #clearBar[hidden], #colTools[hidden] { display: none; } .clr-tick { white-space: nowrap; }
 body.alt-only .col > :not(#alt-only, #two-windows, #addPanel, .sr-only) { display: none; }
 textarea.alt-own { width: 100%; min-height: 5em; } .cv-alt { margin: 8px 0; }
+.cv-fig { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; } .cv-fig:empty { display: none; } .cv-fig ul { margin: 6px 0; padding-left: 20px; font-size: 14px; } .cv-fig p { margin: 6px 0; }
  .sg-lines { margin: 4px 0; padding-left: 22px; } .hg-card .rh-list .sg-lines li { border: 0; padding: 2px 0; }
 /* #227: one card for a page or a group: the picture on the left, its lines and their choices directly beside it, a thin line between them */
 .pg-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .pg-card h3 { margin: 4px 0 8px; font-size: 15px; } .rh-group > ul { list-style: none; margin: 0; padding: 0; }
@@ -554,7 +555,7 @@ const TW_DEFAULTS = { reviewer: DATA.reviewer_default || '', session_name: (SESS
 // this window has it (null: taken away).
 // Approved by hand counts before approved with a group's button: twFull is the text with the button (`bulk`, or `group` of a
 // heading set by a rule), so a hand's press on a group's approval is a change, and the group's "Undo" never takes it back.
-const TW_WHO = new Set(['cover', 'by', 'by_in', 'bulk', 'group', 'on', 'added_on', 'names']), twSkip = (k, v) => TW_WHO.has(k) && !(k === 'on' && Array.isArray(v));   // `on` is a day, but a heading group's `on` is its ticked lines
+const TW_WHO = new Set(['cover', 'cover_mark', 'by', 'by_in', 'bulk', 'group', 'on', 'added_on', 'names']), twSkip = (k, v) => TW_WHO.has(k) && !(k === 'on' && Array.isArray(v));   // `on` is a day, but a heading group's `on` is its ticked lines
 function twText(v) {                                   // a value as one text, the same for the same choice; '' for nothing
   if (v == null || v === '') return '';
   if (Array.isArray(v)) return '[' + v.map(twText).join() + ']';
@@ -1652,44 +1653,124 @@ async function hawTick(e) {
 // #227: an alt text that is typed outside its own card (the cover's card, the alt texts of an edit). altTyped: {id: the text in the field}, kept while the
 // section is drawn again and when a save fails, until it is chosen
 const altTyped = {};
-const altField = (id, now, label) => { const v = altTyped[id] ?? now, n = 'alt-field-' + id; return '<label class="edit-label" for="' + esc(n) + '">' + label + '</label><textarea class="alt-own" id="' + esc(n) + '" data-alt-field="' + esc(id) + '">' + esc(v) + '</textarea><div class="ctx" data-alt-count>' + altCount(v) + '</div>' + altBox(v); };
+const altField = (id, now, label, at = '') => { const v = altTyped[id] ?? now, n = 'alt-field-' + at + id; return '<label class="edit-label" for="' + esc(n) + '">' + label + '</label><textarea class="alt-own" id="' + esc(n) + '" data-alt-field="' + esc(id) + '">' + esc(v) + '</textarea><div class="ctx" data-alt-count>' + altCount(v) + '</div>' + altBox(v); };
 document.addEventListener('input', e => {
   const id = e.target.dataset && e.target.dataset.altField; if (!id) return;
-  altTyped[id] = e.target.value; const box = e.target.parentElement;
-  box.querySelector('[data-alt-count]').textContent = altCount(e.target.value); box.querySelector('.alt-note').innerHTML = altNote(e.target.value);
+  const v = e.target.value; if (byId[id] && v === cvText(byId[id])) delete altTyped[id]; else altTyped[id] = v;      // typed back to what is shown anyway: nothing is left to choose
+  document.querySelectorAll('textarea[data-alt-field]').forEach(x => {      // the cover's description has a field on two cards: both show the same words
+    if (x.dataset.altField !== id) return; const own = x === e.target, note = x.parentElement.querySelector('.alt-note'); if (!own) x.value = v;
+    x.parentElement.querySelector('[data-alt-count]').textContent = altCount(v); note.setAttribute('aria-live', own ? 'polite' : 'off'); note.innerHTML = altNote(v);
+  });
 });
 addEventListener('beforeunload', e => { if (!finished && Object.keys(altTyped).length) { e.preventDefault(); e.returnValue = ''; } });      // typed, not chosen
 async function altSave(put) {                           // the choice goes the way of every other one. True when the run has it
   put(); persist(); await settled(); return !saveFailed;
 }
-// The cover (PDF 1): its missing text and the description of its one picture ask the same question, so they stand on one card. Two records, so two steps in a
-// fixed order: the page's choice is written first (POST /no-text), and only then the alt text is chosen. d.cover marks an alt text that was chosen here.
+// The cover (PDF 1): its missing text and the description of its one picture ask the same question, so one button answers both, on the page's card and on the
+// picture's own card. Two records, so two steps in a fixed order: the page's choice is written first (POST /no-text), and only then the alt text is chosen.
+// d.cover marks an alt text that was chosen with this button, and d.cover_mark the page's choice that was made with it. While the page still has that very
+// choice, the two are a pair, and "Clear choice" takes both back. A choice made on its own, on either side, is never changed from the other side.
 const cvPictures = () => items.filter(it => it.page === 1 && (ALT_KEYS.has(it.key) || it.id.startsWith('artifacts.elements:'))).concat((ADDABLE.alt || []).filter(t => t.page === 1 && !t.context.decoration));
-function cvItem(p) {                                    // the alt text that belongs on this page's card, or null
-  if (OCR_ONLY || p.page !== 1) return null;
-  const all = cvPictures(), it = all[0], d = it && state.decisions[it.id] || {};
-  return all.length === 1 && it.key && !it.id.startsWith('add:') && ALT_KEYS.has(it.key) && typeof it.ai === 'string' && it.ai.trim() && !autoNow().has(it.id) && (!d.status || d.cover) ? it : null;
+function cvOnly(p) {                                    // the one picture of PDF 1, when the AI described it, whatever was decided; or null
+  if (OCR_ONLY || !p || p.page !== 1) return null;
+  const all = cvPictures(), it = all[0];
+  return all.length === 1 && it.key && !it.id.startsWith('add:') && ALT_KEYS.has(it.key) && typeof it.ai === 'string' && it.ai.trim() && !autoNow().has(it.id) ? it : null;
+}
+function cvBoth(it, p) {                                // whether the two choices that stand are a pair
+  const d = state.decisions[it.id] || {}, done = (p || {}).decision;
+  return !!d.status && !!d.cover && !!done && done.choice === 'picture_only' && !!p.mark && d.cover_mark === p.mark;
+}
+function cvItem(p) {                                    // the alt text that the one button decides together with the page, or null. Every place that offers it asks here
+  const it = finished ? null : cvOnly(p); if (!it || cvOpen(it)) return null;
+  const d = state.decisions[it.id] || {}, done = p.decision;
+  if (done && done.choice !== 'picture_only' || ((OCR || {}).corrections || []).some(c => c.page === 1) || ocrEdits[1]) return null;      // its text goes back, is corrected or is added by hand
+  return !d.status || cvBoth(it, p) || d.cover && !done ? it : null;      // the last: a clear that was saved for the page only
 }
 const cvText = it => { const d = state.decisions[it.id] || {}; return d.status === 'changed' && d.value != null ? d.value : it.ai; };
+const cvPageSays = (p, still = '') => { const c = ((p || {}).decision || {}).choice; return c === 'picture_only' ? 'PDF 1 is' + still + ' kept as a picture.' : c === 'repair' ? 'PDF 1 is' + still + ' listed to add by hand.' : c === 'text' ? 'The OCR text of PDF 1 is' + still + ' restored.' : 'The page is not decided yet.'; };
+// cvLost: the last look at the run after a press failed. Until the run answers, or a person decides one of the two again, neither card says that a choice stands
+let cvLost = false; const cvUnsure = () => cvLost && !finished, CV_OPEN = '<p class="st-status">The choices for PDF 1 and its description are not confirmed.</p>';
+function cvKnown() {                                    // an ordinary choice for PDF 1 or its description: what an earlier press left to say is over, on both cards
+  if (!cvLost && !cvFigSaid) return;
+  cvLost = false; cvFigSaid = ''; if (ntSaid[1] === CV_UNSURE) delete ntSaid[1]; cvDrawn = '';
+}
 function cvHtml(it) {
   const d = state.decisions[it.id] || {}, m = marks[it.id];
-  return '<div class="cv-alt">' + (finished ? '<div class="edit-label">Alt Text</div><p>' + esc(cvText(it)) + '</p>' : altField(it.id, cvText(it), 'Alt Text of the Picture')) +
-    '<p class="st-status' + (d.status ? ' yes' : '') + '">' + (d.status ? 'The description is approved' + (d.status === 'changed' ? ' as changed here.' : '.') : 'The description is not approved yet.') + '</p>' + (m ? '<div class="field-err">' + m.html.join('<br>') + '</div>' : '') + '</div>';
+  return '<div class="cv-alt">' + altField(it.id, cvText(it), 'Alt Text of the Picture') +
+    (cvUnsure() ? '' : '<p class="st-status' + (d.status ? ' yes' : '') + '">' + (d.status ? 'The description is approved' + (d.status === 'changed' ? ' as changed here.' : '.') : 'The description is not approved yet.') + '</p>') + (m ? '<div class="field-err">' + m.html.join('<br>') + '</div>' : '') + '</div>';
+}
+function cvShown(it) {                                  // on the page's card, to read only: a description that was decided on its own, or any after the review is finished
+  const s = (state.decisions[it.id] || {}).status, yes = s === 'approved' || s === 'changed'; if (!yes && (s || !finished)) return '';
+  return '<div class="cv-alt"><div class="edit-label">Alt Text of the Picture</div><p>' + esc(cvText(it)) + '</p><p class="st-status' + (yes ? ' yes' : '') + '">' + (!yes ? 'The description is not approved yet.' : 'The description is approved' + (s === 'changed' ? ' with changed words.' : '.')) + '</p>' +
+    (finished ? '' : '<p class="ctx">The description has a choice of its own. A choice for the page does not change it.</p>') + '</div>';
+}
+function cvFigHtml(it) {                                // on the picture's own card, above "Approve", "Change" and "Reject", which decide the description alone
+  const p = cvPage(); if (!p || (cvOnly(p) || {}).id !== it.id) return '';
+  const d = state.decisions[it.id] || {}, both = cvBoth(it, p), offer = cvItem(p) && !both, t = altTyped[it.id] ?? (d.status === 'approved' && typeof d.value === 'string' ? d.value : ''), left = !offer && !finished && t.trim() && t.trim() !== cvText(it);
+  return '<div class="edit-label">Scanned Page without OCR Text</div>' +
+    (offer ? '<p class="ctx">What OCR read on this page did not look like text, so it was not kept. Compare the page with its image. When it holds no text that has to be read, one button keeps the page as a picture and approves the description.</p>' + ntWhy(p) + ntReads(p) +
+        '<div class="cv-alt">' + altField(it.id, cvText(it), 'Alt Text of the Picture', 'fig-') + '</div>' : '') +
+    (cvUnsure() ? CV_OPEN : (offer && d.status ? '<p class="st-status yes">The description is approved' + (d.status === 'changed' ? ' as changed here.' : '.') + '</p>' : '') +
+      '<p class="st-status' + (p.decision ? ' yes' : '') + '">' + (both ? 'PDF 1 is kept as a picture, and the description is approved with it.' + (finished ? '' : ' "Clear choice" takes both back.') : cvPageSays(p)) + '</p>') +
+    (offer ? '<div class="st-acts"><button type="button" class="primary" data-cv="both">Keep as a picture and approve the description</button></div>' : '') +
+    (left ? '<p class="ctx">Typed for this description and not used: “' + esc(t.trim()) + '”.' + (d.status === 'changed' ? '' : ' To use it, select "Change".') + '</p>' : '') +
+    '<div class="ocr-fix-msg cv-said' + (cvFigSaid ? ' err' : '') + '" tabindex="-1">' + esc(cvFigSaid) + '</div>';
+}
+const cvSlot = it => it.page === 1 && ALT_KEYS.has(it.key) && !OCR_ONLY && cvPage() ? '<div class="cv-fig">' + cvFigHtml(it) + '</div>' : '';
+const cvClears = it => esc(cardName(it.id)) + (cvBoth(it, cvPage()) ? ' and the choice for PDF 1' : '');      // what "Clear choice" on the picture's card takes back
+const cvCard = it => { const el = it && document.getElementById('card-' + it.id); return el && el.matches('.card') ? el : null; };
+function cvFigDraw() {                                  // the part of the picture's card that follows the page
+  const it = cvOnly(cvPage()), el = cvCard(it), box = el && el.querySelector('.cv-fig'); if (!box) return;
+  redraw(box, cvFigHtml(it)); const c = el.querySelector('.controls [data-act=clear]'); if (c) c.setAttribute('aria-label', 'Clear choice: ' + cardName(it.id) + (cvBoth(it, cvPage()) ? ' and the choice for PDF 1' : ''));
+}
+function cvDraw(it) {                                   // the picture's card again, where it stands: a view that lists open cards only would drop it from under the person
+  const el = cvCard(it);
+  if (el) {
+    const box = document.createElement('div'); el.replaceWith(box); box.append(el); redraw(box, card(it)); const now = box.firstElementChild; box.replaceWith(now);
+    markCard(now); repeatLines(); clrDraw();
+  }
+  progress();
+}
+// An ordinary choice on the picture's own card. Words typed for it in the field beside the page's choice are not lost: "Change" uses them, and with "Approve" or
+// "Reject" they stay in "New Value". Words typed in "New Value" itself are newer, so they count
+function altTake(it, d, act, art) {
+  if ((cvOnly(cvPage()) || {}).id === it.id) cvKnown(); const t = altTyped[it.id]; if (t == null) return;
+  delete altTyped[it.id]; if (act !== 'status' || !t.trim()) return;
+  d.value = t; const f = art.querySelector('.edit [data-act=value]'); if (f) f.value = t; showCuts(art);
+}
+// One press at a time. While both records are read and written, neither card, "Finish review" nor anything else that could change the description takes another:
+// the listeners ask cvBusy, and cvHold() turns the controls off, again after each time they are drawn
+let cvBusy = false, cvFrom = 'page', cvTold = null, cvFigSaid = '', cvHeldIt = null;      // cvFrom: 'page' or 'figure', the card where the press was made: its answer is shown there
+function cvHold() {
+  if (!cvBusy) { document.querySelectorAll('[data-cv-held]').forEach(x => { x.disabled = false; x.removeAttribute('data-cv-held'); }); return; }
+  const parts = ['no-text', 'clearBar', 'two-windows', 'alt-only'].map(id => document.getElementById(id)).concat(cvCard(cvHeldIt));
+  for (const x of [finBtn, ...parts.flatMap(b => b ? [...b.querySelectorAll('button, input, select, textarea')] : [])]) if (!x.disabled) { x.disabled = true; x.setAttribute('data-cv-held', ''); }
+}
+async function cvRun(from, it, job) {
+  if (cvBusy || finishing || finished) return;
+  cvBusy = true; cvFrom = from; cvHeldIt = it; cvTold = null; cvFigSaid = ''; delete ntSaid[1]; cvHold();
+  try { await job(); } catch (e) { console.error(e); cvSay(CV_UNSURE, true); } finally { cvBusy = false; cvHold(); cvTell(); }
+}
+function cvSay(t, err) { cvTold = [t, err]; if (t === CV_UNSURE) cvLost = true; if (!cvBusy) cvTell(); }
+function cvTell() {                                     // the answer, on the card where the press was made
+  const [t, err] = cvTold || [], fig = cvFrom === 'figure'; cvTold = null;
+  cvFigSaid = t && err && fig ? t : ''; if (t && err && !fig) ntSaid[1] = t; else delete ntSaid[1];
+  ntDraw(); cvFigDraw(); if (!t) return;
+  const own = fig && cvCard(cvHeldIt), x = fig ? own && (err ? own.querySelector('.cv-said') : own) : document.querySelector(err ? '#no-text-1 .ocr-fix-msg' : '#no-text-1');
+  if (x) { if (!x.hasAttribute('tabindex')) x.setAttribute('tabindex', '-1'); x.focus({ preventScroll: true }); } else if (err) msg(esc(t), true, true);      // a change from another window took the card out of this view
+  ntSays(t);
 }
 // Another window, or a press whose answer was lost, can have changed either record. So both are read from the run again before each press, each write goes
 // with the mark that the run has now, and each side is said to be done only when the run has it. A side that failed is as it was before the press.
+const CV_UNSURE = 'The app did not answer, so the choices for PDF 1 and its description may or may not be saved. Reload the page to check the saved choices.';
 const cvPage = () => ntAll().find(p => p.page === 1), cvOpen = it => twDiffs(state).some(o => o.key === 'decision:' + it.id);
 const cvNow = it => { const { note, ...d } = state.decisions[it.id] || {}; return JSON.stringify(d); };
-function cvSay(t, err) {
-  if (err) ntSaid[1] = t; else delete ntSaid[1];
-  ntDraw(); const x = document.querySelector(err ? '#no-text-1 .ocr-fix-msg' : '#no-text-1'); if (x) x.focus({ preventScroll: true }); ntSays(t);
-}
 async function cvRead() {                               // both records, as the run has them now. False when the run can't be asked
   try {
     await settled();
     const [v, o] = await Promise.all([fetch('/version?from=' + encodeURIComponent(twBase)), fetch('/no-text')]); if (!v.ok || !o.ok) return false;
     const draft = await v.json(), page = await o.json(); if (draft.saved) twInto(draft); if (page.no_text) OCR.no_text = page.no_text;
-    return true;
+    cvLost = false; return true;
   } catch (e) { return false; }
 }
 async function cvFresh(it, was, page, words) {          // before a press: whether both are still as they were shown (was: the page's mark), or already what this press makes them (page, words)
@@ -1709,34 +1790,55 @@ async function cvKeep(it, p) {
   if (!text) return cvSay('Enter a description first.', true);
   altTyped[it.id] = text;
   if (!await cvFresh(it, p.mark, d => !!d && d.choice === 'picture_only' && d.reviewer === who, d => !!d.cover && cvText(it) === text)) return;
-  if (!await ntPost([1], { choice: 'picture_only', one_by_one: [1] }, 1, 'PDF 1 is kept as a picture.')) return;      // the same choice again records nothing (review/ocr.py)
-  const mark = cvPage().mark, ok = await cvAlt(it, () => {
+  if (!await ntPost([1], { choice: 'picture_only', one_by_one: [1] }, 1, '', cvSay)) return;      // the same choice again records nothing (review/ocr.py)
+  const page = cvPage() || {}, mark = page.mark;
+  if ((page.decision || {}).choice !== 'picture_only') return cvSay('The choice for PDF 1 changed in another window, so its description is not approved. Check it.', true);
+  const ok = await cvAlt(it, () => {
     const d = dec(it.id); sgOwn(d); delete d.kept; delete d.value;
     d.status = text === it.ai ? 'approved' : 'changed'; if (d.status === 'changed') d.value = text;
-    d.cover = true; pressed(it, d);
+    d.cover = true; d.cover_mark = mark; pressed(it, d);
   });
-  const chosen = cvNow(it); if (ok) delete altTyped[it.id];
-  if (!ok) { twDraw(['decision:' + it.id]); return cvSay('PDF 1 is kept as a picture, but its description could not be saved yet.' + again, true); }
-  const read = await cvRead(); twDraw(['decision:' + it.id]);
-  if (read && (cvPage() || {}).mark !== mark) return cvSay('The description of PDF 1 is approved, but the choice for the page changed in another window. Check it.', true);
-  if (cvNow(it) !== chosen || cvOpen(it)) return cvSay('PDF 1 is kept as a picture, but its description changed in another window. Check it.', true);
+  const chosen = cvNow(it); if (ok && altTyped[it.id] === text) delete altTyped[it.id];
+  if (!ok) { cvDraw(it); return cvSay('PDF 1 is kept as a picture, but its description could not be saved yet.' + again, true); }
+  const read = await cvRead(), other = (cvPage() || {}).mark !== mark, words = cvNow(it) !== chosen || cvOpen(it); cvDraw(it);
+  if (!read) return cvSay(CV_UNSURE, true);
+  if (other && words) return cvSay('The choice for PDF 1 and its description both changed in another window. Check them.', true);
+  if (other) return cvSay('The description of PDF 1 is approved, but the choice for the page changed in another window. Check it.', true);
+  if (words) return cvSay('PDF 1 is kept as a picture, but its description changed in another window. Check it.', true);
   cvSay('PDF 1 is kept as a picture, and its description is approved.');
 }
-async function cvClear(it) {                            // both choices, the page's first. The words stay in the field
+async function cvClear(it) {                            // both choices while they are a pair, the page's first; else the description's alone. The words stay in the field
   if (!state.reviewer.trim()) return needName();
-  const text = cvText(it); if (!await cvFresh(it, cvPage().mark, d => !d, d => !d.status)) return;
-  if (cvPage().decision && !await ntPost([1], { remove: true }, 1, 'The choice for PDF 1 was cleared.')) return;
-  if (text !== it.ai) altTyped[it.id] = text;
+  const text = cvText(it); if (!await cvFresh(it, (cvPage() || {}).mark, d => !d, d => !d.status)) return;
+  const pair = cvBoth(it, cvPage()); if (pair && !await ntPost([1], { remove: true }, 1, '', cvSay)) return;
+  const mark = (cvPage() || {}).mark, stays = !!(cvPage() || {}).decision;      // stays: the page was decided on its own since
+  if (text !== it.ai && altTyped[it.id] == null) altTyped[it.id] = text;      // words typed since are newer
   const ok = await cvAlt(it, () => { const d = state.decisions[it.id]; if (d) { wipeChoice(d); delete d.value; } });
-  twDraw(['decision:' + it.id]);
-  if (!ok) return cvSay('The choice for PDF 1 was cleared, but its description is still approved, because that change could not be saved yet. Select "Clear choice" again.', true);
-  cvSay('The choices for PDF 1 and its description were cleared.');
+  const still = 'its description is still approved, because that change could not be saved yet. Select "Clear choice" again.';
+  if (!ok) { cvDraw(it); return cvSay(stays ? 'Nothing was cleared: ' + still : 'The choice for PDF 1 was cleared, but ' + still, true); }
+  const read = await cvRead(), other = (cvPage() || {}).mark !== mark, words = !!(state.decisions[it.id] || {}).status || cvOpen(it); cvDraw(it);
+  if (!read) return cvSay(CV_UNSURE, true);
+  if (other && words) return cvSay('The choice for PDF 1 and its description both changed in another window. Check them.', true);
+  if (other) return cvSay('The choice for the description was cleared, but the choice for PDF 1 changed in another window. Check it.', true);
+  if (words) return cvSay((stays ? 'The' : 'The choice for PDF 1 was cleared, but its') + ' description changed in another window. Check it.', true);
+  cvSay(stays ? 'The choice for the description was cleared. ' + cvPageSays(cvPage(), ' still') : 'The choices for PDF 1 and its description were cleared.');
 }
 let cvDrawn = '';
-function cvFollow() {                                   // the alt text was decided on its own card, or in another window
-  const p = ntAll().find(x => x.page === 1), it = p && (OCR_ONLY ? null : cvPictures()[0]), now = it ? JSON.stringify([state.decisions[it.id], marks[it.id]]) : '';
-  if (now === cvDrawn || !document.getElementById('no-text-1') || document.activeElement && document.activeElement.dataset.altField) return;
-  cvDrawn = now; ntDraw();
+function cvFollow() {                                   // either side was decided on its own card, or in another window: both cards show it. A field that is typed in is left alone
+  const p = cvPage(), it = cvOnly(p), now = it ? JSON.stringify([state.decisions[it.id], marks[it.id], p.mark, cvOpen(it), finished]) : '', at = document.activeElement, typed = at && at.dataset.altField && at;
+  if (now !== cvDrawn) {
+    const page = document.getElementById('no-text-1'), fig = cvCard(it), here = b => !!(b && typed && b.contains(typed));
+    if (page && !here(page)) ntDraw(); if (fig && !here(fig)) cvFigDraw();
+    if (!here(page) && !here(fig)) cvDrawn = now;
+  }
+  if (cvBusy) cvHold();
+}
+function cvCardClear(art) {                             // "Clear choice" on the picture's own card, or a click on the option that is selected
+  const it = byId[art.dataset.id], d = state.decisions[(it || {}).id] || {}, cover = it && ALT_KEYS.has(it.key) && (cvOnly(cvPage()) || {}).id === it.id;
+  if (cover && cvBusy) return;
+  if (cover && d.status && d.cover) return cvRun('figure', it, () => cvClear(it));
+  if (cover) { cvKnown(); if (d.status === 'changed' && typeof d.value === 'string' && d.value.trim() && d.value !== it.ai && altTyped[it.id] == null) altTyped[it.id] = d.value; }      // the words stay in the field
+  clearChoice(art);
 }
 const NT_CARDS = 10, NT_SHEET = 20, ntForm = {}, ntSaid = {}, ntPicked = new Set(); let ntPage = 1, ntSheet = 1;
 const ntAll = () => ((OCR || {}).no_text || {}).pages || [], ntOne = () => ntAll().filter(p => !p.sheet), ntMany = () => ntAll().filter(p => p.sheet), ntOpen = () => ntAll().filter(p => !p.decision);
@@ -1758,14 +1860,15 @@ function ntFormHtml(p) {                                // "Restore OCR text": w
       : '<p class="ctx">The text is read as paragraphs. It is too long for one heading.</p>') +
     '<div class="st-acts"><button type="button" class="primary" data-nt="save">Restore this text</button><button type="button" data-nt="cancel">Cancel</button></div></div>';
 }
-function ntCard(p) {
-  const n = p.page, d = p.decision, is = d && d.choice, cover = cvItem(p), both = cover && (state.decisions[cover.id] || {}).cover, b = (v, w) => '<button type="button" data-nt="' + v + '" aria-pressed="' + (is === { picture: 'picture_only', restore: 'text', repair: 'repair' }[v]) + '">' + w + '</button>', said = ntSaid[n];
+const ntWhy = p => '<ul>' + p.flags.map(x => '<li>' + esc(x) + '.</li>').join('') + '</ul>';
+const ntReads = p => p.text ? '<div class="edit-label">What OCR Read</div><pre class="ocrtext"' + ocrLang() + '>' + esc(p.text) + '</pre>' : p.text === '' ? '<p class="ctx">OCR read no words on this page.</p>'
+  : p.pieces ? '<p class="ctx">OCR read ' + (p.words === 1 ? '1 word' : fmtN(p.words || 0) + ' words') + ' on this page. The text was not saved.</p>' : '<p class="ctx">No OCR text was saved for this page.</p>';
+function ntCard(p) {                                    // both: "Clear choice" takes the description's choice back too
+  const n = p.page, d = p.decision, is = d && d.choice, cover = cvItem(p), own = !cover && cvOnly(p), both = cover && (state.decisions[cover.id] || {}).cover, b =(v, w) => '<button type="button" data-nt="' + v + '" aria-pressed="' + (is === { picture: 'picture_only', restore: 'text', repair: 'repair' }[v]) + '">' + w + '</button>', said = ntSaid[n];
   return '<article class="card ocr-card" id="no-text-' + n + '" data-nt-page="' + n + '" tabindex="-1" aria-labelledby="no-text-' + n + '-h"><h4 id="no-text-' + n + '-h">' + pdfPage(n, p.label) + ' · No Text Kept</h4><div class="ocr-pair"><div>' + scanned(n, p.label) + '</div><div>' +
-    '<p class="ctx">This page is not part of a sheet:</p><ul>' + p.flags.map(x => '<li>' + esc(x) + '.</li>').join('') + '</ul>' +
-    (p.text ? '<div class="edit-label">What OCR Read</div><pre class="ocrtext"' + ocrLang() + '>' + esc(p.text) + '</pre>' : p.text === '' ? '<p class="ctx">OCR read no words on this page.</p>'
-      : p.pieces ? '<p class="ctx">OCR read ' + (p.words === 1 ? '1 word' : fmtN(p.words || 0) + ' words') + ' on this page. The text was not saved.</p>' : '<p class="ctx">No OCR text was saved for this page.</p>') +
+    '<p class="ctx">This page is not part of a sheet:</p>' + ntWhy(p) + ntReads(p) +
     (p.problem ? '<p class="ocr-notice">This text can\'t be restored: ' + esc(p.problem) + '.</p>' : '') +
-    (cover ? cvHtml(cover) : '') + '<p class="st-status' + (d ? ' yes' : '') + '">' + (cover && !d ? 'The page is not decided yet.' : ntStatus(p)) + '</p>' +
+    (cover ? cvHtml(cover) : own ? cvShown(own) : '') + ((cover || own) && cvUnsure() ? CV_OPEN : '<p class="st-status' + (d ? ' yes' : '') + '">' + (cover && !d ? 'The page is not decided yet.' : ntStatus(p)) + '</p>') +
     (finished ? '' : '<div class="st-acts">' + (cover ? '<button type="button" class="primary" data-nt="both" aria-pressed="' + (is === 'picture_only' && !!both) + '">Keep as a picture and approve the description</button>' : b('picture', 'Keep as a picture')) + (p.saved ? b('restore', 'Restore OCR text') : '') + b('repair', 'To add by hand') + (d || both ? clearBtn('data-nt="undo"', 'PDF ' + n + (both ? ' and the description of its picture' : '')) : '') + '</div>' + (ntForm[n] ? ntFormHtml(p) : '')) +
     '<div class="ocr-fix-msg' + (said ? ' err' : '') + '" role="status" tabindex="-1">' + (said ? esc(said) : '') + '</div></div></div></article>';
 }
@@ -1800,15 +1903,16 @@ function ocrKeep(draw) {                                // the section is drawn 
   const pick = v && ocrBox.querySelector('input[name=ocrV][value="' + v + '"]'); if (pick) { pick.checked = true; at('ocrToRow').hidden = v !== 'sent to a language reader'; }
   was.forEach(([x, t]) => { at(x).value = t; }); if (reads && at('ocrReads')) at('ocrReads').checked = true; ocrPagesTell(); if (every && !at('ocrEveryRow').hidden) at('ocrEvery').checked = true;
 }
-async function ntPost(pages, extra, at, say) {          // at: a page's number, or 'sheet': where an answer is shown
+async function ntPost(pages, extra, at, say, tell) {    // at: a page's number, or 'sheet': where an answer is shown. tell: a refusal goes there instead, and a success is left to the caller
   if (!state.reviewer.trim()) return needName();
   const by = new Map(ntAll().map(p => [p.page, p])), body = { pages, reviewer: state.reviewer, marks: Object.fromEntries(pages.map(n => [n, (by.get(n) || {}).mark || ''])), ...extra }, sec = document.getElementById('no-text');
-  const focus = () => { const el = at === 'sheet' ? document.getElementById(ntSaid.sheet ? 'ntSheetMsg' : 'ntSheetTitle') : document.getElementById('no-text-' + at); if (el) el.focus({ preventScroll: true }); }, no = t => { ntSaid[at] = t; ntDraw(); focus(); ntSays(t); };
+  const focus = () => { const el = at === 'sheet' ? document.getElementById(ntSaid.sheet ? 'ntSheetMsg' : 'ntSheetTitle') : document.getElementById('no-text-' + at); if (el) el.focus({ preventScroll: true }); }, no = t => { if (tell) return void tell(t, true); ntSaid[at] = t; ntDraw(); focus(); ntSays(t); };
   delete ntSaid[at]; sec.querySelectorAll('button, input, select').forEach(x => { x.disabled = true; });
   let r, b; try { r = await fetch('/no-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); b = await r.json(); } catch (e) { return no('Could not reach the review server: is it still running?'); }
   if (!r.ok) return no(b.error || 'The decision was not recorded.');
   pages.forEach(n => { delete ntForm[n]; delete ntSaid[n]; ntPicked.delete(n); [OCR_TEXT, OCR_FIN, OCR_FLOW, OCR_FROM, OCR_SEEN, OCR_FIXED].forEach(o => { delete o[n]; }); });      // a page whose text was asked for has a card with the text now, or no longer has one
-  ocrKeep(() => { OCR = b.ocr; renderOcr(); }); nav(); focus(); ntSays(say); return true;
+  if (!tell && by.has(1) && pages.includes(1)) cvKnown();
+  ocrKeep(() => { OCR = b.ocr; renderOcr(); }); nav(); if (LANG_READY) cvFollow(); if (!tell) { focus(); ntSays(say); } return true;
 }
 ocrBox.addEventListener('change', e => {
   const w = e.target.dataset.nt, x = e.target.closest('[data-nt-page]'); if (!w || !x) return; const n = Number(x.dataset.ntPage);
@@ -1817,7 +1921,7 @@ ocrBox.addEventListener('change', e => {
 ocrBox.addEventListener('click', e => {
   const b = e.target.closest('button[data-nt]'); if (!b) return; const w = b.dataset.nt, x = b.closest('[data-nt-page]'), n = x && Number(x.dataset.ntPage), name = 'PDF ' + n;
   if (w === 'page' || w === 'sheet') { if (w === 'page') ntPage = Number(b.dataset.page); else ntSheet = Number(b.dataset.page); ntDraw(); const h = document.getElementById(w === 'page' ? 'ntTitle' : 'ntSheetTitle'); h.scrollIntoView({ block: 'start' }); return h.focus({ preventScroll: true }); }
-  if (finished) return;
+  if (finished || cvBusy) return;
   if (w === 'all') { ntHere().filter(p => !p.decision).forEach(p => ntPicked.add(p.page)); ntBar(); return document.querySelector('#no-text [data-nt=keep]').focus({ preventScroll: true }); }
   if (w === 'none') { ntPicked.clear(); ntBar(); return document.querySelector('#no-text [data-nt=all]').focus({ preventScroll: true }); }
   if (w === 'keep') { const ps = [...ntPicked].sort((a, c) => a - c); return ntPost(ps, { choice: 'picture_only', sheet: true }, 'sheet', ntPages(ps.length, ' kept as ' + (ps.length === 1 ? 'a picture.' : 'pictures.'))); }
@@ -1825,9 +1929,10 @@ ocrBox.addEventListener('click', e => {
   if (w === 'picture') return ntPost([n], { choice: 'picture_only', one_by_one: [n] }, n, name + ' is kept as a picture.');
   if (w === 'repair') return ntPost([n], { choice: 'repair' }, n, name + ' is listed to add by hand.');
   const page = ntAll().find(x => x.page === n), cover = page && cvItem(page);
-  if (w === 'both' && cover) return cvKeep(cover, page);
-  if (w === 'undo' && cover && (state.decisions[cover.id] || {}).cover) return cvClear(cover);
-  if (w === 'undo') return ntPost([n], { remove: true }, n, 'The choice for ' + name + ' was cleared.');
+  if (w === 'both') return cover && cvRun('page', cover, () => cvKeep(cover, page));
+  if (w === 'undo' && cover && (state.decisions[cover.id] || {}).cover) return cvRun('page', cover, () => cvClear(cover));
+  const own = page && cvOnly(page), stays = own && ['approved', 'changed'].includes((state.decisions[own.id] || {}).status);
+  if (w === 'undo') return ntPost([n], { remove: true }, n, 'The choice for ' + name + ' was cleared.' + (stays ? ' The description of its picture is still approved.' : ''));
   if (w === 'cancel') { delete ntForm[n]; delete ntSaid[n]; ntDraw(); const o = document.querySelector('#no-text-' + n + ' [data-nt=restore]'); return o && o.focus({ preventScroll: true }); }
   const p = ntAll().find(q => q.page === n), d = p.decision || {};
   if (w === 'restore') { ntForm[n] = d.choice === 'text' ? { picture: d.picture, heading: d.heading ? String(d.heading) : 'p' } : { picture: '', heading: '' }; ntDraw(); return document.querySelector('#no-text-' + n + ' [data-nt=picture]').focus({ preventScroll: true }); }
@@ -2266,7 +2371,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button[data-ao]'); if (!b) return; const what = b.dataset.ao;
   if (what === 'full') { altFull(false); return goTo(document.querySelector('#edited h2') || firstContent()); }
   if (what === 'only') { altFull(true); return goTo(document.getElementById('aoTitle')); }
-  if (finished) return;
+  if (finished || cvBusy) return;
   const r = AO.rows.find(x => x.obj === b.closest('[data-ao-obj]').dataset.aoObj), t = aoTarget(r), id = 'ao:' + r.obj;
   if (what === 'clear') {
     const deco = addById['add:decoration:' + r.obj]; if (deco) drop(deco.id);
@@ -2531,7 +2636,7 @@ const altCount = v => fmtN(altN(v)) + (altN(v) === 1 ? ' character' : ' characte
 const altNote = v => altN(v) > ALT_LONG ? '<b>To Check:</b> This alt text is longer than ' + ALT_LONG + ' characters. A screen reader reads it without a pause, so shorten it if nothing is lost. It can also stay as it is.' : '';
 const altBox = v => '<div class="ctx alt-note" aria-live="polite">' + altNote(v) + '</div>';
 function altSay(root, v) {
-  const n = root.querySelector('.alt-count'), t = root.querySelector('.alt-note'), f = root.querySelector('.edit [data-act=value]');
+  const n = root.querySelector('.alt-count'), t = root.querySelector('.alt-note:not(.cv-fig .alt-note)'), f = root.querySelector('.edit [data-act=value]');
   if (n && f) n.textContent = altCount(f.value);
   if (t && t.innerHTML !== altNote(v)) t.innerHTML = altNote(v);
 }
@@ -3016,7 +3121,8 @@ function cutOut(btn) {
 function keepText(art) {
   const it = byId[art.dataset.id], old = state.decisions[it.id] || {};
   if (!state.reviewer.trim()) return needName();       // the choice carries a person's name
-  if (typeof old.value === 'string' && old.value.trim() && old.value !== it.ai && !confirm('This replaces the text you typed with the AI\'s text.')) return;
+  const own = altTyped[it.id] ?? old.value; if (typeof own === 'string' && own.trim() && own !== it.ai && !confirm('This replaces the text you typed with the AI\'s text.')) return;
+  delete altTyped[it.id]; sgOwn(dec(it.id));           // a choice of this card alone, also when the cover's button had made it
   Object.assign(dec(it.id), { status: 'changed', value: it.ai, kept: true }); pressed(it, dec(it.id));
   art.querySelectorAll('input[data-act=status]').forEach(r => { r.checked = r.value === 'changed'; });
   const ed = art.querySelector('.edit'); ed.hidden = false; ed.querySelector('[data-act=value]').value = it.ai; showCuts(art); if (ALT_KEYS.has(it.key)) altSay(art, it.ai);
@@ -3095,9 +3201,9 @@ function card(it) {
   h += (it.key === 'artifacts' && it.loc[1] === 'text_rules' ? '<div data-hlall="' + esc(it.id) + '">' + hlAll(it) + '</div>' : '') + (it.key === 'artifacts' && it.loc[1] === 'text_rules' && hlRows(it).length ? '' : imagesHtml(it)) + (more ? morePics(more) : '') + (figEach(it) ? figBox(it, d) : '');
   if (it.key === 'retype' || it.key === 'rolemap') h += '<div class="h1flag" hidden></div>';
   const opts = SEEN_ONLY.has(it.key) && it.id !== 'reading_order:figures' ? [['seen', 'Seen']] : it.id === 'document.display_doc_title' && it.ai === true && st !== 'rejected' ? [['approved', 'Approve']] : [['approved', 'Approve'], ...(it.edit ? [['changed', 'Change']] : []), ['rejected', 'Reject']];
-  h += '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
+  h += cvSlot(it) + '<div class="controls" role="radiogroup" aria-label="Decision">' + opts.map(([v, l]) =>
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
-    clearBtn('data-act="clear"' + (st ? '' : ' hidden') + ' title="Back to not reviewed"', esc(cardName(it.id))) + '</div>';
+    clearBtn('data-act="clear"' + (st ? '' : ' hidden') + ' title="Back to not reviewed"', cvClears(it)) + '</div>';
   if (figEach(it)) h += figFoot(it, d);
   if (it.id.startsWith('artifacts.text_rules:')) h += '<div class="ctx" role="status" data-pnstill="' + esc(it.id) + '" hidden></div>';
   if (more) h += '<div class="pn-choice" id="card-' + esc(more.id) + '" data-aid="' + esc(more.id) + '"' + (st === 'approved' ? '' : ' hidden') + '>' + moreChoice(more) + '</div>';
@@ -4292,7 +4398,7 @@ function sgGoTo(id) {
   li.scrollIntoView({ block: 'center' }); li.focus({ preventScroll: true });
 }
 document.addEventListener('click', e => { const b = e.target.closest('button[data-sg-to]'); if (b) sgGoTo(b.dataset.sgTo); });
-const sgLive = document.getElementById('sgLive'), sgOwn = d => { delete d.carried; delete d.cover; if (d.press) { delete d.press; delete d.bulk; } };      // decided by hand: the choice is no longer the group's
+const sgLive = document.getElementById('sgLive'), sgOwn = d => { delete d.carried; delete d.cover; delete d.cover_mark; if (d.press) { delete d.press; delete d.bulk; } };      // decided by hand: the choice is no longer the group's
 // a row counts as seen as one under "Converted to Text" does (ftPieces), with all of its pictures there
 let sgEye = null, sgNext = 0; const sgIn = new Set(), sgOf = li => SG.groups[li.closest('[data-sg-group]').dataset.sgGroup];
 const sgRowOf = (g, id) => g.rows.find(r => r.id === id) || (g.rest || []).find(r => r.shot === id) || (g.more || []).find(r => r.obj === id) || (g.left || []).find(r => r.id === id);
@@ -4832,6 +4938,7 @@ function onEdit(e) {
   const art = el.closest('.card');
   if (art.dataset.aid) return onAddEdit(el, art);
   const it = byId[art.dataset.id], d = dec(it.id);
+  if (ALT_KEYS.has(it.key) && act !== 'note') { if (cvBusy && cvHeldIt.id === it.id) return; altTake(it, d, act, art); }
   if (act === 'status') {
     d.status = el.value;
     if (el.value === 'changed' && !('value' in d)) d.value = it.ai;
@@ -4881,8 +4988,9 @@ onCards('click', e => {
     if (va.dataset.view !== view) { setView(va.dataset.view); render(); }
     return goTo(document.getElementById(va.getAttribute('href').slice(1)));
   }
-  if (t.dataset && t.dataset.act === 'status' && t.dataset.was === '1') { t.dataset.was = ''; clearChoice(t.closest('.card')); return; }
-  if (t.dataset && t.dataset.act === 'clear') { clearChoice(t.closest('.card')); return; }
+  if (t.dataset && t.dataset.act === 'status' && t.dataset.was === '1') { t.dataset.was = ''; cvCardClear(t.closest('.card')); return; }
+  if (t.dataset && t.dataset.act === 'clear') { cvCardClear(t.closest('.card')); return; }
+  if (t.dataset && t.dataset.cv === 'both') { const p = cvPage(), it = cvItem(p); if (it) cvRun('figure', it, () => cvKeep(it, p)); return; }
   if (t.dataset && t.dataset.act === 'keep-text') { keepText(t.closest('.card')); return; }
   if (t.dataset && t.dataset.act === 'cut') { cutOut(t); return; }
   if (t.dataset && t.dataset.figpage) { figTurn(t); return; }
@@ -5138,7 +5246,7 @@ document.addEventListener('change', e => {
   if (e.target.checked) clrPicked.set(id, clrIs(id)); else clrPicked.delete(id); document.querySelectorAll('input[data-clr="' + CSS.escape(id) + '"]').forEach(x => { x.checked = e.target.checked; }); clrSay();
 });
 clrBar.addEventListener('click', e => {
-  const b = e.target.closest('button[data-clear]'); if (!b) return; const what = b.dataset.clear;
+  const b = e.target.closest('button[data-clear]'); if (!b || cvBusy) return; const what = b.dataset.clear;
   if (what === 'go') return clrGo(); if (what === 'undo') return clrUndo();
   if (what === 'cancel') { clearing = false; clrPicked.clear(); clrDraw(); colSay('Nothing was cleared.'); } else { clrBack = null; clrSay(); }
   document.getElementById('clearPick').focus();
@@ -5425,7 +5533,7 @@ async function askFinish() {
 let finishing = false;
 const finishLine = () => msg('<span class="rv-spin" aria-hidden="true"></span>Finishing the review…');
 finBtn.addEventListener('click', async () => {
-  if (finishing) return;
+  if (finishing || cvBusy) return;                     // cvBusy: the cover's two choices are being saved
   msg('');                                             // what an earlier try said
   if (!state.reviewer.trim()) return needName();
   if (OCR && ocrUnsavedStop()) return;                 // #210: a correction typed but not saved
@@ -7210,7 +7318,7 @@ document.getElementById('twLine').addEventListener('click', e => {
   if (e.target.closest('a')) { e.preventDefault(); goTo(document.getElementById('twTitle')); }
 });
 document.getElementById('two-windows').addEventListener('click', e => {
-  const b = e.target.closest('button[data-tw]'); if (!b || finished) return;
+  const b = e.target.closest('button[data-tw]'); if (!b || finished || cvBusy) return;
   twDecide(b.dataset.i != null ? [twDiffs(state)[+b.dataset.i]] : [...twDiffs(state)], b.dataset.tw === 'use');
   goTo(document.getElementById(twDiffs(state).length ? 'twTitle' : 'title'));
 });
