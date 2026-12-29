@@ -11,8 +11,8 @@ from lib.apply_tree import S, all_elems, elem_text, norm_ws, reindex
 
 def setup(run: ApplyRun) -> None:
     run.OUTLINE_OF = {}  # heading -> (title, page, place) of its bookmark
-    # [(tag, its level)] of the headings that the bookmarks were last built from
-    run.OUTLINE_MADE_OF: list[tuple[tuple[int, int], int]] = []
+    # [(tag, its level, its entry in OUTLINE_OF)] of the headings that the bookmarks were last built from
+    run.OUTLINE_MADE_OF: list[tuple[tuple[int, int], int, tuple | None]] = []
 
 
 def headings_now(run: ApplyRun) -> list[tuple[pikepdf.Dictionary, int]]:
@@ -22,12 +22,33 @@ def headings_now(run: ApplyRun) -> list[tuple[pikepdf.Dictionary, int]]:
     return [(el, level) for el, level in levels if level]
 
 
+def _made_of(
+    run: ApplyRun, tree: list[tuple[pikepdf.Dictionary, int]]
+) -> list[tuple[tuple[int, int], int, tuple | None]]:
+    return [(el.objgen, level, run.OUTLINE_OF.get(el.objgen)) for el, level in tree]
+
+
 def finish_outline(run: ApplyRun) -> None:
-    """The bookmarks that fix_outline() built are built again when a later step added, removed or changed a heading."""
-    if (run.log['bookmarks'] or {}).get('built') and [
-        (el.objgen, level) for el, level in headings_now(run)
-    ] != run.OUTLINE_MADE_OF:
+    """The bookmarks that fix_outline() built are built again when a later step added, removed or changed a heading, or the words it begins with."""
+    if (run.log['bookmarks'] or {}).get('built') and _made_of(run, headings_now(run)) != run.OUTLINE_MADE_OF:
         fix_outline(run)
+
+
+def starts_with(run: ApplyRun, tag: tuple[int, int], words: str, top: float) -> None:
+    """A heading took other words at its start after its bookmark was made: the bookmark gets them too, and leads to where they are printed (top, on the page
+    of the heading). finish_outline() writes it. The rest of the title stays as it was read before the language step moved any text."""
+    if tag in run.OUTLINE_OF:
+        title, page, _place = run.OUTLINE_OF[tag]
+        run.OUTLINE_OF[tag] = (norm_ws(f'{words} {title}')[:200], page, _place_of(run, page, top))
+
+
+def _place_of(run: ApplyRun, page: int, top: float) -> dict[str, float]:
+    """Where a bookmark leads: a little above `top`, in the PDF's own coordinates."""
+    pc = run.PL.pages[page - 1]
+    x, _, _, y = plpages.in_pdf(pc, pc.mediabox[0], top, pc.mediabox[2], top)
+    above = -4 if pc.rotation in (90, 180) else 4
+    # a page on its side: its height is the PDF's x
+    return {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above}
 
 
 def fix_outline(run: ApplyRun):
@@ -43,7 +64,6 @@ def fix_outline(run: ApplyRun):
     reindex(run)
     heads = []
     tree = headings_now(run)
-    run.OUTLINE_MADE_OF[:] = [(el.objgen, level) for el, level in tree]
     for el, lvl in tree:
         if el.objgen in run.OUTLINE_OF:
             heads.append((lvl, *run.OUTLINE_OF[el.objgen]))
@@ -67,17 +87,10 @@ def fix_outline(run: ApplyRun):
             if p_ == pg
             for c in run.RI.chars_at(pg, sk, m)
         ]
-        pc = run.PL.pages[pg - 1]
-        top = min(tops, default=pc.mediabox[1])  # no text: the page's top
-        x, _, _, y = plpages.in_pdf(pc, pc.mediabox[0], top, pc.mediabox[2], top)
-        above = -4 if pc.rotation in (90, 180) else 4
-        # a page on its side: its height is the PDF's x
-        run.OUTLINE_OF[el.objgen] = (
-            title[:200],
-            pg,
-            {'left': x + above} if pc.rotation in (90, 270) else {'top': y + above},
-        )
+        top = min(tops, default=run.PL.pages[pg - 1].mediabox[1])  # no text: the page's top
+        run.OUTLINE_OF[el.objgen] = (title[:200], pg, _place_of(run, pg, top))
         heads.append((lvl, *run.OUTLINE_OF[el.objgen]))
+    run.OUTLINE_MADE_OF[:] = _made_of(run, tree)
     if not heads:
         if (run.log['bookmarks'] or {}).get('built'):  # a person turned the last heading into a paragraph
             with run.pdf.open_outline() as outline:

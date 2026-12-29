@@ -168,6 +168,7 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^rolemap'), ('tag name', 'tag names')),
     (re.compile(r'^move_section'), ('section move', 'section moves')),
     (re.compile(r'^move_text'), ('text that a person gave a place', 'texts that a person gave a place')),
+    (re.compile(r'^keep_apart'), ('chapter label to keep separate', 'chapter labels to keep separate')),
     (
         re.compile(r'^figures_stay'),
         ('choice to leave a figure or table where it is read', 'choices to leave a figure or table where it is read'),

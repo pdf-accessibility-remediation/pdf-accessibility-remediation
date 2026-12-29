@@ -387,7 +387,7 @@ def look(chars: Iterable[dict[str, Any]], usual: float) -> tuple[str, float] | N
     return (font, size) if size >= LARGER * usual else None
 
 
-def _in_one_column(a: Piece, b: Piece) -> bool:
+def in_one_column(a: Piece, b: Piece) -> bool:
     """Whether most of the shorter line stands over or under the other one."""
     shared = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0])
     return shared >= UNDER * min(a.box[2] - a.box[0], b.box[2] - b.box[0])
@@ -403,7 +403,7 @@ def _one_title(lines: Sequence[Piece]) -> bool:
     if sum(len(p.text.split()) for p in lines) > LONGEST:
         return False
     read = sorted(lines, key=lambda p: p.at)
-    if not all(_in_one_column(above, below) for above, below in zip(read, read[1:])):
+    if not all(in_one_column(above, below) for above, below in zip(read, read[1:])):
         return False
     spaces = [below.box[1] - above.box[3] for above, below in zip(read, read[1:])]
     return all(abs(space) <= CLOSE * first[1] for space in spaces) and max(spaces) - min(spaces) <= EVEN * first[1]

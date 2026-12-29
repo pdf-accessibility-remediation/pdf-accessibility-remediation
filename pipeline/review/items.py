@@ -19,6 +19,7 @@ from lib import (
     intakerows,
     keeplines,
     keptscans,
+    labeljoin,
     langreq,
     langtag,
     latetext,
@@ -67,6 +68,7 @@ ADD_KINDS = {
     'keep_line': 'Line that a hiding rule hides',  # #227: on the rule's card, or in a place of its own (lib/keeplines.py)
     'heading_group': 'Lines made headings',  # and this one (lib/headgroups.py)
     'move_text': 'Text read late',  # and this one (lib/latetext.py)
+    labeljoin.KIND: 'Chapter label joined to its title',  # and this one (lib/labeljoin.py)
 }
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
@@ -900,6 +902,7 @@ OWN_CARDS = {
     'notes_for_reviewer',
     'schema',
     keeplines.KEY,
+    labeljoin.KEY,
     morenumbers.KEY,
     latetext.KEY,
     *READING,

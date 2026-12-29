@@ -23,7 +23,7 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  holding L/LI and no Note
     backmatter   a page of an index section with no Index element, or of a bibliography, references or works-cited section
                  with no BibEntry (after the middle of the book)
-    labels       a read line that is only "chapter/part/appendix/book + a number", owned by a P, directly above a heading
+    labels       a read line that is only "chapter/part/appendix/book + a number", all that its P says (lib/labeljoin.py), directly above a heading
     items        a contents item (TOCI) that appears to hold several entries: crowded(), from the characters verify.py gives it
     built        the contents pages apply.py built from their printed lines (lib/contents.py), read again by verify.py: {'page',
                  'items', 'entries' (the items with a page number, also one that could not be read: review.md's count), 'no_page' (items
@@ -46,7 +46,7 @@ text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py re
 
 import re, collections
 from typing import Any
-from lib import gaptext, bands
+from lib import gaptext, bands, labeljoin
 from lib.workorder_check import pages_named
 
 REPEAT = 4
@@ -665,12 +665,11 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
         if last:
             cur = None
     # chapter labels apart from their titles
-    for x in pages:
-        for L, nxt in x['labels']:
-            if not nxt or not read(x['page'], L['runs']) or block_type(x['page'], L['runs']) != 'P':
-                continue
-            if HEADING.fullmatch(block_type(x['page'], nxt['runs']) or ''):
-                out['labels'].append({'page': x['page'], 'text': L['text'][:40]})
+    for x, L, nxt in labeljoin.whole_labels(pages, owner_of):
+        if not read(x['page'], L['runs']) or block_type(x['page'], L['runs']) != 'P':
+            continue
+        if HEADING.fullmatch(block_type(x['page'], nxt['runs']) or ''):
+            out['labels'].append({'page': x['page'], 'text': L['text'][:40]})
     return out
 
 

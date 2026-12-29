@@ -6,7 +6,7 @@
 A line is known by its page, its words and its place on the page (`box` in the log), never by its words alone.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from typing import Any
 
@@ -19,8 +19,16 @@ from lib import colorder, hiddenlines, pikeloops  # noqa: F401
 from lib.restoreline import LOG, same_place, spot
 
 
+HEADINGS = {f'/H{level}' for level in range(1, 7)}
+
+
 def _bare(text: Any) -> str:
     return ''.join(str(text or '').split())
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Whether two tags are one: by their number in the file, or, for a tag without a number, by what they hold."""
+    return a.objgen == b.objgen if a.is_indirect or b.is_indirect else a == b
 
 
 def _given_back(log: dict | None) -> list[dict]:
@@ -38,6 +46,11 @@ def _speech(el: Any, row: dict, roles: dict[str, str]) -> str:
     type_ = hiddenlines.standard(str(el.get('/S')), roles)
     if type_ != f'/{row.get("role") or "P"}' and not (row.get('joined') and type_ in hiddenlines.GOES_ON_IN):
         return f'it is read as another kind of tag ({type_[1:]})'
+    return _other_words(el)
+
+
+def _other_words(el: Any) -> str:
+    """What is wrong when a tag, or one above it, is read by other words than its own, or ''."""
     for _ in range(hiddenlines.DEEP):
         if not isinstance(el, pikepdf.Dictionary) or '/S' not in el:
             break
@@ -55,6 +68,7 @@ class _Finished:
         self.order = [(hiddenlines._key(pdf, w), w[3]) for w in hiddenlines._walk(pdf, colorder.document(pdf))]
         self.place = {key: i for i, (key, _) in enumerate(self.order)}
         self.roles = hiddenlines.roles_of(pdf)
+        self.words: dict[int, dict[tuple, str]] = {}  # {page: {its marked content: the words it prints}}
 
     def key(self, page: int, char: dict) -> tuple:
         return hiddenlines._key(self.pdf, (page, char.get('mcs'), char.get('mcid') or 0))
@@ -72,8 +86,58 @@ class _Finished:
         runs = {self.key(row['page'], c) for c in chars}
         if not runs <= self.place.keys():
             return 'no tag reads it', set()
+        if 'heading_join' in row:
+            return self._starts_heading(row, runs), runs
         said = [_speech(self.order[self.place[run]][1], row, self.roles) for run in runs]
         return next((why for why in said if why), ''), runs
+
+    def _heading_over(self, el: Any) -> Any:
+        """The heading that a tag is, or is a part of, or None."""
+        for _ in range(hiddenlines.DEEP):
+            if not isinstance(el, pikepdf.Dictionary) or '/S' not in el:
+                return None
+            if hiddenlines.standard(str(el.S), self.roles) in HEADINGS:
+                return el
+            el = el.get('/P')
+        return None
+
+    def _printed(self, key: tuple) -> str:
+        """The words that one piece of marked content prints, without spaces."""
+        page = key[0]
+        if page not in self.words:
+            found = self.words[page] = defaultdict(str)
+            for c in self.pl.pages[page - 1].chars:
+                if c.get('mcid') is not None and c.get('tag') != 'Artifact':
+                    found[self.key(page, c)] += _bare(c['text'])
+        return self.words[page].get(key, '')
+
+    def _starts_heading(self, row: dict, runs: set) -> str:
+        """What is wrong with a chapter label that was joined to the title below it (the row's `heading_join`), or ''. The heading must have the level that the log
+        gives, begin with the label, and hold the label and the title, each once and nothing else."""
+        join = row['heading_join'] if isinstance(row['heading_join'], dict) else {}
+        reads, level = join.get('reads'), join.get('level')
+        if row.get('joined') or not isinstance(reads, str) or type(level) is not int:
+            return 'what became of it was not recorded'
+        label, whole = _bare(row['text']), _bare(reads)
+        if not whole.startswith(label) or whole == label:
+            return 'the heading in the record does not begin with it'
+        first = self.order[min(self.place[run] for run in runs)][1]
+        heading = self._heading_over(first)
+        if heading is None:
+            return 'it is not a part of a heading'
+        type_ = hiddenlines.standard(str(heading.S), self.roles)
+        if type_ != f'/H{level}':
+            return f'its heading has another level ({type_[1:]})'
+        held = [
+            (key, el) for key, el in self.order if (over := self._heading_over(el)) is not None and _same(over, heading)
+        ]
+        if {key for key, _el in held[: len(runs)]} != runs or ''.join(
+            self._printed(key) for key, _ in held[: len(runs)]
+        ) != label:
+            return 'its heading does not begin with it'
+        if ''.join(self._printed(key) for key, _el in held) != whole:
+            return 'its heading does not have the words of the label and the title'
+        return next((why for _key, el in held[: len(runs)] if (why := _other_words(el))), '')
 
     def moved(self, row: dict, runs: set, new: set) -> bool:
         """Whether a line is read at another place than right after (or before) the text that apply.py put it next to. new: the marked content of every

@@ -9,7 +9,7 @@ earlier_review(he_raw)        the decisions of the run it came from, for referen
 import json, os, re
 from typing import Any
 
-from lib import handedit, keeplines, keptscans, latetext, morenumbers, pagemap, tagdiff
+from lib import handedit, keeplines, keptscans, labeljoin, latetext, morenumbers, pagemap, tagdiff
 from review.basics import load, save, sha256_file
 from review.items import with_caption_places
 
@@ -199,6 +199,8 @@ def carried_words(key: str, v: Any) -> str:
         return 'choices for additional page numbers'
     if key == latetext.KEY:
         return 'places chosen for text read late'
+    if key == labeljoin.KEY:
+        return 'chapter labels kept separate from their titles'
     return key
 
 
