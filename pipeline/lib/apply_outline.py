@@ -1,11 +1,13 @@
 """apply_outline.py: the bookmarks, made from the heading tags when the file has none."""
 
+from typing import Any
+
 import pikepdf
 
 from lib import plpages
 from lib.apply_parts import HEADING_LEVEL, live_types
 from lib.apply_run import ApplyRun, ok
-from lib.apply_text import desc_mcids, desc_runs
+from lib.apply_text import desc_mcids, desc_runs, elem_chars
 from lib.apply_tree import S, all_elems, elem_text, norm_ws, reindex
 
 
@@ -57,6 +59,18 @@ def _label_as_printed(run: ApplyRun, tag: tuple[int, int], title: str) -> str:
             return title
         end += 1
     return norm_ws(f'{label} {title[end:]}') if label else title
+
+
+def title_chars(run: ApplyRun, el: pikepdf.Dictionary) -> list[dict[str, Any]]:
+    """The characters of a tag, those of a heading without the chapter label that was joined to it automatically: for the steps that hold a heading's words
+    against a list of titles, the notes, the bibliography or the index. "CHAPTER 2 Harbor" is the title "Harbor" to them, as it was above it."""
+    chars = elem_chars(run, el)
+    left = len(''.join(run.LABEL_OF.get(el.objgen, '').split()))
+    at = 0
+    while left > 0 and at < len(chars):
+        left -= len(''.join(chars[at]['text'].split()))
+        at += 1
+    return chars[at:]
 
 
 def _place_of(run: ApplyRun, page: int, top: float) -> dict[str, float]:

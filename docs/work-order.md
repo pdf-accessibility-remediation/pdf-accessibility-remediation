@@ -1260,6 +1260,8 @@ A chapter label that stands alone in a paragraph directly above its title is joi
 
 What a tag is follows from the whole way through the role map, with this order's changes in it: a style can lead to another style and only then to a heading or a paragraph. When that way goes in a circle, for one of the two or for a tag around or inside them, the pair is left alone. A bookmark made from the joined heading keeps the space between "CHAPTER" and "3" when the label is printed on two lines.
 
+The steps that look up a heading by its words, such as those for the contents page, the endnotes and the bibliography, read the title without its joined label: an entry or a line in the notes that says "Harbor" still finds "Chapter 2 Harbor".
+
 The log's `joined` marks these pairs with `auto`. `label_joins` lists the pairs that were left alone, with the reason. A label that was hidden by mistake and is read again ([Hidden lines that are read aloud again](#hidden-lines-that-are-read-aloud-again)) is joined in the same way.
 
 **`keep_apart`** holds the pairs that a person kept separate on the review page ([Chapter labels and their titles](review-page.md#chapter-labels-and-their-titles)): `page`, `text` (the label), `into` (the title), `by` and `on`. The label then stays a paragraph above its heading. The AI can't give this key: it is dropped from its answer.

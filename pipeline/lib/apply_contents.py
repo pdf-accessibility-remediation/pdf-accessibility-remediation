@@ -14,7 +14,7 @@ import pikepdf
 
 from lib import backmatter, contents, contentsheads, structrows
 from lib.apply_back import BM_HEADS, BM_HOLDERS, _bm_listtype, _bm_refresh_parents, _bm_type
-from lib.apply_outline import fix_outline
+from lib.apply_outline import fix_outline, title_chars
 from lib.apply_parts import _ids_named, _reference_map, point_at, stm_refusal
 from lib.apply_run import ApplyRun, obj, ok
 from lib.apply_text import GT, ai_order, box_of, elem_chars, elem_gaptext, group_lines, pp
@@ -577,7 +577,8 @@ def fix_contents_heads(run: ApplyRun):
             plain.add(og)
         if t not in BM_HEADS and t != 'P':
             continue
-        cs = [c for c in elem_chars(run, e) if c['text'].strip()]
+        title = title_chars(run, e)
+        cs = [c for c in title if c['text'].strip()]
         if not cs:
             continue
         pg = run.eff_pg.get(og) or cs[0].get('pg')
@@ -585,7 +586,7 @@ def fix_contents_heads(run: ApplyRun):
         lines.append(
             {
                 'page': pg,
-                'text': elem_gaptext(run, e) if short else '',
+                'text': GT(run, title) if short else '',
                 'level': (BM_HEADS[t] or 0) if t in BM_HEADS else None,
                 'at': min(c['top'] for c in cs) - run.PL.pages[pg - 1].vis[1] if pg else 0,
                 'free': bool(pg)
