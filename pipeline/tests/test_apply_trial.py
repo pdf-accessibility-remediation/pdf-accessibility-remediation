@@ -21,7 +21,7 @@ from test_synthetic import figure_pdf, sections_pdf  # noqa: E402
 from test_lang_trial import _make_sample  # noqa: E402
 from review import core  # noqa: E402
 from lib import langtrial  # noqa: E402
-import langpdf  # noqa: E402
+import langpdf, pipesrc  # noqa: E402
 
 # A test-only way to make a step past the stop find a stale index: the step's first call runs apply.py's own _stale(),
 # as a kept index that differs would (no hook in apply.py itself)
@@ -223,10 +223,12 @@ def test_only_dry_run_asks_for_a_trial_in_the_source():
         text = pathlib.Path(PIPE, f).read_text(encoding='utf-8')
         assert '--trial' not in text, f
     assert 'trial' not in inspect.getsource(core.draft_pdf)
-    made = [n for n in ast.walk(ast.parse(inspect.getsource(core))) if isinstance(n, ast.Call)]
+    trees = [pipesrc.parsed(text) for text in pipesrc.MODULES.values() if 'run_apply' in text]
+    made = [n for tree in trees for n in ast.walk(tree) if isinstance(n, ast.Call)]
     calls = [ast.unparse(n) for n in made if ast.unparse(n.func).endswith('run_apply')]
     want = "run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)"
-    assert len(calls) == 2 and [c for c in calls if 'trial=' in c] == [want], calls
+    # the trial run, the draft, and the alt text of an edited copy (review/altapplied.py)
+    assert len(calls) == 3 and [c for c in calls if 'trial=' in c] == [want], calls
     # what comes back is taken in this order: the exit code, then the log
     taken = [ast.dump(n) for n in ast.walk(ast.parse(inspect.getsource(core.dry_run))) if isinstance(n, ast.Assign)]
     assert ast.dump(ast.parse(f'code, log = {want}').body[0]) in taken

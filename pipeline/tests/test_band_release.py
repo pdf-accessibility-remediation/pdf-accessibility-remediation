@@ -5,10 +5,11 @@ a line in a heading must look like other pages' running heads, a lone number mus
     python -m pytest tests/test_band_release.py -q
 """
 
-import ast, os, pathlib, re, sys
+import os, re, sys
 import pikepdf, pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pipesrc  # noqa: E402
 from test_band_rules import book, apply, artifacts  # noqa: E402
 from test_form_steps import apply_verify, five  # noqa: E402
 from test_strays import Book, slot  # noqa: E402
@@ -311,10 +312,7 @@ def test_a_refusal_of_one_tag_is_recorded_once_for_each_rule_name(tmp_path, monk
 
 def rejecter():
     """(apply.py's reject, the list it writes), taken from its source (apply.py is a script: importing it would run it). No tag is on a page."""
-    src = pathlib.Path(__file__).resolve().parent.parent.joinpath('apply.py').read_text(encoding='utf-8')
-    fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ('reject', 'op_page')]
-    ns = {'log': {'rejected': []}, 're': re, 'eff_pg': {}}
-    exec(compile(ast.Module(body=fns, type_ignores=[]), 'apply.py', 'exec'), ns)
+    ns = pipesrc.load(['reject', 'op_page'], 'apply.py', {'log': {'rejected': []}, 're': re, 'eff_pg': {}})
     return ns['reject'], ns['log']['rejected']
 
 

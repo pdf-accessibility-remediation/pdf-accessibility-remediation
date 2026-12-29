@@ -1,24 +1,11 @@
 """review.md's line-end hyphen line (report.py hyphen_line): a count of 1 takes the singular (#176 round 08, review 07 L2).
 report.py runs as a script, so the function and its table are read out of its source and run alone."""
 
-import os, ast
-
-PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import pipesrc
 
 
 def _hyphen_line():
-    src = open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
-    tree = ast.parse(src)
-    ns = {}
-    for node in tree.body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(getattr(t, 'id', None) == 'HY_GROUPS' for t in node.targets)
-            or isinstance(node, ast.FunctionDef)
-            and node.name == 'hyphen_line'
-        ):
-            exec(compile(ast.Module([node], []), 'report.py', 'exec'), ns)
-    return ns['hyphen_line']
+    return pipesrc.load(['HY_GROUPS', 'hyphen_line'], 'report.py')['hyphen_line']
 
 
 def test_counts_of_one_take_the_singular():

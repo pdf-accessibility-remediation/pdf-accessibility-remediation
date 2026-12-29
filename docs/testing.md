@@ -337,6 +337,8 @@ When you write a test, keep it independent of the ones that run at the same time
 - **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
 - **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
 
+Some tests read the pipeline's code, for example to check that every reason `apply.py` can give has words in the report. They find the code with `tests/pipesrc.py`, in the script or in the module of `lib/` or `review/` where it stands, so a function can move without its test losing sight of it. Use it for a new test of this kind.
+
 `tests/conftest.py` gives the workers one shared folder for page work and the auto-tagger's slots, and collects what each worker found. `test_conftest.py` and `test_repotests.py` test all this.
 
 ### Run a PDF or a batch from saved answers, without any cost

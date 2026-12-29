@@ -495,19 +495,10 @@ def test_section_read_out_of_order_is_flagged_and_moved_back(tmp_path):
 
 def test_the_report_names_a_paragraph_over_two_pages_before_a_moved_section_once():
     """It began on PDF 94 and ended on PDF 95, where the next text begins: "before PDF 95, after PDF 95" named that page twice."""
-    import ast
+    import pipesrc
 
     ns = {'pg': lambda n: f'PDF {n}', 'pgr': lambda a, b: f'PDF {a}–{b}'}
-    body = ast.parse(open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()).body
-    exec(
-        compile(
-            ast.Module([n for n in body if isinstance(n, ast.FunctionDef) and n.name == 'move_words'], []),
-            'report.py',
-            'exec',
-        ),
-        ns,
-    )
-    say = ns['move_words']
+    say = pipesrc.load(['move_words'], 'report.py', ns)['move_words']
     assert say({'before_page': 95, 'after_page': 95, 'after_first': 94}) == 'after the paragraph on PDF 94–95'
     assert (
         say({'before_page': 97, 'after_page': 95, 'after_first': 94}) == 'before PDF 97, after PDF 95'

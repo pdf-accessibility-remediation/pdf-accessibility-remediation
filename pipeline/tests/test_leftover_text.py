@@ -4,6 +4,7 @@ books, no book content; the tag-tree check mode is on (conftest), so a stale kep
 
 import os, sys, json, subprocess
 import pikepdf
+import pipesrc
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -576,16 +577,8 @@ def test_two_groups_are_placed_from_one_walk_of_the_tree(tmp_path):
 
 def test_the_read_after_quote_starts_at_a_word():
     """Review 04 L-b: review.md's "read after" quote is the end of the paragraph before, cut at a word, with "…"."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location('apply_tail', os.path.join(PIPE, 'apply.py'))
-    with open(spec.origin, encoding='utf-8') as f:
-        src = f.read()
-    i = src.index('def _tail(')
-    j = src.index('\ndef ', i + 1)
-    ns = {'norm_ws': lambda t: ' '.join(t.split())}
-    exec(src[i:j], ns)
-    tail = ns['_tail']
+    given = {'norm_ws': lambda t: ' '.join(t.split())}
+    tail = pipesrc.load(['_tail'], 'apply.py', given, apart=['lib/contents.py', 'lib/langjoin.py'])['_tail']
     assert tail('Short.') == 'Short.'
     assert tail('x' * 10 + ' ' + 'word ' * 12 + 'end.') == '…' + ('word ' * 9 + 'end.')
     assert tail('a ' + 'b' * 49 + ' end') == '…end'
@@ -774,15 +767,6 @@ def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
 )
 def test_the_sections_opening_matches_what_the_step_did(tagged, left, says):
     """07 (pearl, the 19-book rerun): the section's opening says the step tagged the text only when it tagged a page."""
-    import ast  # report.py runs as a script: load only the function and its one constant
-
-    with open(os.path.join(PIPE, 'report.py'), encoding='utf-8') as f:
-        tree = ast.parse(f.read())
-    ns = {}
-    for node in tree.body:
-        if (isinstance(node, ast.FunctionDef) and node.name == 'leftover_lines') or (
-            isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'LEFTOVER_LISTED'
-        ):
-            exec(compile(ast.Module([node], []), 'report.py', 'exec'), ns)
+    ns = pipesrc.load(['LEFTOVER_LISTED', 'leftover_lines'], 'report.py')  # the function and its one constant
     L = ns['leftover_lines']({'tagged': tagged, 'left': left}, lambda p: f'PDF {p}')
     assert says in L[0] and (('tagged it as paragraphs' in L[0]) == bool(tagged))

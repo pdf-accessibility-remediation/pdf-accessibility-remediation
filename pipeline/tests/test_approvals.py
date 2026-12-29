@@ -416,11 +416,13 @@ def test_a_heading_taken_into_the_table_is_not_retyped_afterwards(table, tmp_pat
 
 def test_only_one_call_builds_a_table_and_the_kept_index_is_stale_around_it():
     import ast
+    import pipesrc
 
-    tree = ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())
     calls = [
         (f, n)
-        for f in ast.walk(tree)
+        for text in pipesrc.MODULES.values()
+        if 'tablereview' in text
+        for f in ast.walk(pipesrc.parsed(text))
         if isinstance(f, ast.FunctionDef)
         for n in ast.walk(f)
         if isinstance(n, ast.Call) and ast.unparse(n.func) == 'tablereview.build'

@@ -3,24 +3,12 @@ words, the words left grouped by reason, the publisher's other marked spaces (th
 the line for a run with the step turned off. report.py runs as a script, so the function and its tables are read out of
 its source and run alone (as test_report_hyphen_line.py does)."""
 
-import os, ast
-
-PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import pipesrc
 
 
 def _split_line():
-    src = open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
-    tree = ast.parse(src)
-    ns = {}
-    for node in tree.body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(getattr(t, 'id', None) in ('SW_GROUPS', 'SW_JOINED_MARKS') for t in node.targets)
-            or isinstance(node, ast.FunctionDef)
-            and node.name == 'split_line'
-        ):
-            exec(compile(ast.Module([node], []), 'report.py', 'exec'), ns)
-    return ns['split_line']
+    names = ['SW_GROUPS', 'SW_JOINED_MARKS', 'split_line']
+    return pipesrc.load(names, 'report.py', apart=['lib/cjkocr.py'])['split_line']  # cjkocr's cuts a printed line
 
 
 def no_gaps(line):

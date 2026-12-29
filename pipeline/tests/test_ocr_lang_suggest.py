@@ -979,9 +979,12 @@ def test_the_stop_probed_pages_are_rebuilt_from_intake_json():
     assert OL.stop_probed({}, 8) == []
     import ast
     import intake  # one order: intake's stop calls the same function
+    import pipesrc
 
-    tree = ast.parse(open(intake.__file__, encoding='utf-8').read())
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+    trees = [pipesrc.parsed(text) for text in pipesrc.under('intake.py', 'lib').values() if 'cjk_probe_todo' in text]
+    calls = [
+        n for tree in trees for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    ]
     probes = [ast.unparse(n) for n in calls if n.func.attr == 'cjk_probe_todo']
     assert probes == ['ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)'] and intake.PROBE_SAMPLE == 8
 

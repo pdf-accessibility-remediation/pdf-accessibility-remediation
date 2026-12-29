@@ -215,22 +215,41 @@ def test_the_first_error_comes_in_page_order_whatever_fails(tmp_path, n, where):
 
 
 def test_pages_that_only_wait_for_a_place_are_not_read_after_the_caller_stops(tmp_path, monkeypatch):
-    """One place, a window of three: the first page's reading ends, the caller stops, and the two that were waiting never start."""
+    """One place, a window of three: the first page's reading ends, the caller stops, and the two that were waiting never start.
+    Page 1 has the place before page 2 can ask for one, and gives it back once page 3 is there too. A page that then begins is
+    held until the caller has stopped: until the pool is told to end, which comes after the pages were told to stop."""
+    from concurrent.futures import ThreadPoolExecutor
+
     monkeypatch.setenv('PAGE_PLACES', str(tmp_path / 'places'))
     monkeypatch.setattr(intake.places, 'count', lambda cores=None: 1)
-    read_, go_on = [], threading.Event()
+    read_, in_time = [], []
+    first_has_it, window_full, stopped = threading.Event(), threading.Event(), threading.Event()
+    image, end = imgs(tmp_path, []), ThreadPoolExecutor.shutdown
+
+    def img_of(p):
+        if p == 2:
+            in_time.append(first_has_it.wait(30))
+        if p == 3:
+            window_full.set()
+        return image(p)
 
     def read(p, path, env=None):
-        if p > 1:
-            go_on.wait(30)
+        if p == 1:
+            first_has_it.set()
+        in_time.append((window_full if p == 1 else stopped).wait(30))
         read_.append(p)
         return p
 
-    each = intake.read_each([1, 2, 3, 4], imgs(tmp_path, []), read, 3)
-    assert next(each)[1] == 1
-    threading.Timer(0.3, go_on.set).start()
+    def shutdown(pool, *a, **k):
+        stopped.set()
+        return end(pool, *a, **k)
+
+    monkeypatch.setattr(ThreadPoolExecutor, 'shutdown', shutdown)
+    each = intake.read_each([1, 2, 3, 4], img_of, read, 3)
+    assert next(each)[1] == 1 and not stopped.is_set()
     each.close()
-    assert len(read_) <= 2 and not list(tmp_path.glob('*.png'))  # at most the one that had already begun
+    assert len(read_) <= 2 and all(in_time)  # at most the one that had already begun; no wait ran out
+    assert not list(tmp_path.glob('*.png'))
 
 
 # ------------------------------------------------------------------ script detection and the text layers' own test

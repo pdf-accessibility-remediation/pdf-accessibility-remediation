@@ -7,10 +7,10 @@ What is tested: which cells count as empty (text, ActualText, Alt, a Figure or F
 whether a row can leave its table, and that apply.py and audit.py each call this one rule and keep none of their own.
 """
 
-import ast, os, pikepdf
+import ast, re, pikepdf
+import pipesrc
 from lib import tablecells as T
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 N = pikepdf.Name
 
 
@@ -91,8 +91,15 @@ def test_row_facts():
 
 
 def test_apply_and_audit_use_this_rule_and_keep_none_of_their_own():
-    for name in ('apply.py', 'audit.py'):
-        src = open(os.path.join(HERE, name), encoding='utf-8').read()
-        assert 'tablecells.cell_empty(' in src and 'tablecells.row_facts(' in src, name
-        # the test itself lives only in lib/tablecells.py (unparse: one line for each statement, whatever the layout)
-        assert "'/ActualText' in k or '/Alt' in k" not in ast.unparse(ast.parse(src)), name
+    for call in ('tablecells.cell_empty(', 'tablecells.row_facts('):
+        assert pipesrc.holding(call, 'audit.py') == ['audit.py'], call
+        steps = [name for name in pipesrc.holding(call, 'apply.py', 'lib') if name != 'lib/tablecells.py']
+        assert len(steps) == 1, (call, steps)  # apply.py's table step, wherever it stands
+    # the test itself lives only in lib/tablecells.py (unparse: one line for each statement, whatever the layout)
+    own = [
+        name
+        for name, text in pipesrc.MODULES.items()
+        if re.search(r'/ActualText.\s+in\s+k\b', text)
+        and "'/ActualText' in k or '/Alt' in k" in ast.unparse(pipesrc.parsed(text))
+    ]
+    assert own == ['lib/tablecells.py']

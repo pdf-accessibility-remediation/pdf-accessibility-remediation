@@ -31,11 +31,11 @@ def code_only(source: str) -> str:
 
 @pytest.mark.parametrize('row', [r for r in F.ROWS if r[3]], ids=lambda r: r[0])
 def test_every_matched_string_is_in_its_source(row):
-    """In a script: in what one of its strings says (\\' in a row is the apostrophe, in any quotes), or, for a row that names
-    a line of code, in its code. A docstring or a comment that says the same doesn't count."""
+    """In a script: in what one of its strings says, or, for a row that names a line of code, in its code. A docstring or a
+    comment that says the same doesn't count."""
     f, text = row[3]
     if f.endswith('.py'):
-        said = any(text.replace("\\'", "'") in s for s in python_strings(src(f)))
+        said = any(text in s for s in python_strings(src(f)))
         assert said or text in code_only(src(f)), (row[0], f, text)
     else:
         assert text in src(f), (row[0], f, text)

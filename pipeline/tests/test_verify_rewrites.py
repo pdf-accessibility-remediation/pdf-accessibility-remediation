@@ -98,10 +98,10 @@ def _fn(path, name, g):
 def test_apply_and_verify_key_a_form_as_plumb_fix_does():
     """review 10 F11: apply.py's skey, verify.py's _skey and lib/plumb_fix's `mcs` give one key for each form (a direct stream, plumb_fix's DIRECT, can't arise through pikepdf)."""
     import pikepdf
+    import pipesrc
     from lib import plumb_fix
 
-    root = os.path.dirname(SRC)
-    skey = _fn(os.path.join(root, 'apply.py'), 'skey', {})
+    skey = pipesrc.load(['skey', 'FORM_GEN'], 'apply.py')['skey']
     vkey = _fn(SRC, '_skey', {'pikepdf': pikepdf, 'plumb_fix': plumb_fix})
     pdf = pikepdf.new()
     form = pikepdf.Stream(pdf, b'')

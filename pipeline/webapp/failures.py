@@ -396,7 +396,7 @@ ROWS = [
         'C5',
         'intake',
         summ('CJK text on pages to be OCR'),
-        ('intake.py', "CJK text on pages to be OCR\\'d"),
+        ('intake.py', "CJK text on pages to be OCR'd"),
         'Pages that need OCR have Chinese, Japanese or Korean text.',
         'The OCR language is never guessed, so the run stopped before reading those pages. Nothing was sent.',
         'Start a new run of the book from the home page and choose its language under "OCR Language".',

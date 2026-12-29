@@ -12,7 +12,8 @@ no setattr() naming one. What a rule can't read is left to the check mode: a wri
 apply.py has over a hundred such writes on dicts and lists, and the code alone can't tell a pikepdf object from a dict),
 and an .update( on an object built elsewhere. The check mode (APPLY_TREE_CHECK=1, always on in pytest and
 tools/regression.py) walks again wherever the kept index would be used and stops on any difference.
-Rule 2, apply.py: /K is read only through kids(), which returns a Python list, so no /K array is ever changed in place.
+Rule 2, apply.py and lib/*.py: /K is read only through kids(), which returns a Python list, so no /K array is ever changed in
+place. The functions of lib/ that read it themselves are listed in OWN_READERS.
 Then, on a real apply.py run (runpy, its globals kept): a /MCID written through tree_set() after a kept walk is seen by the
 next reindex(), and a /MCID written around it is caught by the check mode, which prints its marker and stops with
 TreeIndexStale (a BaseException, so apply.py's `except Exception` handlers can't swallow it).
@@ -20,6 +21,7 @@ TreeIndexStale (a BaseException, so apply.py's `except Exception` handlers can't
 
 import os, re, ast, sys, json, runpy, contextlib, io
 import pikepdf
+import pipesrc
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,7 +112,8 @@ def test_rule_1_every_tree_write_goes_through_tree_set():
 def test_the_prepared_copy_is_closed_before_apply_opens_it():
     """Why lib/prepinput.py may write tags itself: put_back() has one caller, inside prepare()'s own `with pikepdf.open(src)`, and apply.py only calls prepare(), before it opens a PDF."""
     own = ast.parse(open(os.path.join(PIPE, 'lib', 'prepinput.py'), encoding='utf-8').read())
-    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
+    (opener,) = pipesrc.holding('prepinput.prepare(SRC)', 'apply.py', 'lib')
+    src = pipesrc.MODULES[opener]
     calls = lambda t, name: [
         n
         for n in ast.walk(t)
@@ -122,11 +125,9 @@ def test_the_prepared_copy_is_closed_before_apply_opens_it():
         len(calls(own, 'put_back')) == 1 == sum(len(calls(w, 'put_back')) for w in opened)
         and len(calls(own, '_set_children')) == 1
     )
-    assert (
-        'put_back' not in src
-        and '_set_children' not in src
-        and src.index('prepinput.prepare(SRC)') < src.index('support.open_or_stop(READ')
-    )
+    for name in ('put_back', '_set_children'):
+        assert pipesrc.holding(name, 'apply.py', 'lib') == ['lib/prepinput.py'], name
+    assert src.index('prepinput.prepare(SRC)') < src.index('support.open_or_stop(READ')
 
 
 def test_rule_1_sees_each_write_form():
@@ -154,29 +155,63 @@ def tree_set(n, key, value):
         os.remove(f.name)
 
 
-def test_rule_2_k_is_read_only_through_kids():
-    tree = ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())
-    allowed = set()
-    for f in ast.walk(tree):
-        if isinstance(f, ast.FunctionDef) and f.name in ('kids', '_kids', 'tree_set'):
-            allowed |= {id(n) for n in ast.walk(f)}  # _kids: kids' own reader (round 21)
-    bad = []
-    for n in ast.walk(tree):
-        if id(n) in allowed:
-            continue
-        if isinstance(n, ast.Attribute) and n.attr == 'K':
-            bad.append(n.lineno)
-        elif isinstance(n, ast.Subscript) and const(n.slice) == '/K':
-            bad.append(n.lineno)
-        elif (
-            isinstance(n, ast.Call)
-            and isinstance(n.func, ast.Attribute)
-            and n.func.attr == 'get'
-            and n.args
-            and const(n.args[0]) == '/K'
+def reads_k(tree):
+    """The outermost functions that read /K themselves ('' for the module's own lines)."""
+    found = set()
+
+    def look(node, function):
+        if isinstance(node, ast.FunctionDef) and not function:
+            function = node.name
+        if (
+            (isinstance(node, ast.Attribute) and node.attr == 'K')
+            or (isinstance(node, ast.Subscript) and const(node.slice) == '/K')
+            or (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == 'get'
+                and node.args
+                and const(node.args[0]) == '/K'
+            )
         ):
-            bad.append(n.lineno)
-    assert bad == [], bad
+            found.add(function)
+        for child in ast.iter_child_nodes(node):
+            look(child, function)
+
+    look(tree, '')
+    return found
+
+
+# The functions of lib/ that read /K themselves. Every other one, a new one too, is held to rule 2: use kids(), or, when that
+# can't be, make sure that no /K array is changed in place and add the function here.
+OWN_READERS = {
+    'autoclear.py': {'tag', 'blank_picture'},
+    'c2groups.py': {'picture_groups', '_runs'},
+    'colorder.py': {'document', 'owners', 'indexed', 'look', 'transfer'},
+    'flatgroups.py': {'parts'},
+    'formcopies.py': {'_refs'},
+    'handedit.py': {'_kids'},
+    'headlist.py': {'places'},
+    'hiddenlines.py': {'_kids', '_walk', '_write'},
+    'langboxes.py': {'_elements'},
+    'langcands.py': {'existing'},
+    'langjoin.py': {'why', 'why_hyphen', '__init__'},
+    'linkalts.py': {'kids_of'},
+    'prepinput.py': {'_kids', '_set_children'},
+    'strays.py': {'_kids'},
+    'tablereview.py': {'build'},
+    'tagdiff.py': {'_kids'},
+}
+
+
+def test_rule_2_k_is_read_only_through_kids():
+    readers = {name: reads_k(pipesrc.parsed(text)) for name, text in pipesrc.under('apply.py', 'lib').items()}
+    assert readers.pop('apply.py') <= {'kids', '_kids', 'tree_set'}  # _kids: kids' own reader (round 21)
+    assert {name.removeprefix('lib/'): found for name, found in readers.items() if found} == OWN_READERS
+
+
+def test_rule_2_sees_each_way_to_read_k():
+    snippet = "a.K\nb['/K']\ndef f():\n    def g(): return c.get('/K')\ndef h(): return kids(d), d.get('/P')\n"
+    assert reads_k(ast.parse(snippet)) == {'', 'f'} and reads_k(ast.parse('x = kids(n)')) == set()
 
 
 # ------------------------------------------------------------------ a real apply.py run, its globals kept

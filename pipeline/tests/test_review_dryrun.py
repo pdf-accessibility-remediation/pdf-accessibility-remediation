@@ -140,6 +140,14 @@ def test_review_again_reuses_the_copy_report_keeps(book):
     assert len(calls) == 1
 
 
+def test_every_module_of_lib_is_in_the_key():
+    """dryrun_code() lists lib/ itself, not the folders in it: a module in one would change the result and not the key."""
+    import pipesrc
+
+    listed = {os.path.relpath(f, core.HERE).replace(os.sep, '/') for f in core.dryrun_code()}
+    assert listed == set(pipesrc.under('apply.py', 'lib'))
+
+
 def test_every_variable_apply_reads_is_in_the_key():
     """A variable apply.py or lib/ reads changes what the trial run does, so it must be in DRYRUN_ENV."""
     names = set()
@@ -171,7 +179,7 @@ def test_every_variable_apply_reads_is_in_the_key():
             )
         )
     names -= NOT_OUTPUT
-    assert names and names <= set(core.DRYRUN_ENV), sorted(names - set(core.DRYRUN_ENV))
+    assert names == set(core.DRYRUN_ENV), sorted(names ^ set(core.DRYRUN_ENV))  # one this scan can't see fails too
 
 
 NOT_OUTPUT = {

@@ -128,10 +128,14 @@ def test_a_place_inside_a_fixed_rule_run_is_recorded_and_not_counted_twice(tmp_p
 def test_every_reason_the_executor_records_has_plain_words():
     """Review 25 N1: each reason apply.py passes to lang_refuse (directly, through run_at, or plan_phrase's no()) is worded."""
     import ast
+    import pipesrc
 
+    # apply.py, and each module of lib/ that refuses a place or works out why: other modules return three values too
+    marks = ('lang_refuse(', 'refuse_unit(', 'def plan_phrase(', 'def run_at(')
+    steps = [text for text in pipesrc.under('apply.py', 'lib').values() if any(mark in text for mark in marks)]
     given = []
-    for node in ast.walk(ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())):
-        if isinstance(node, ast.Call) and ast.unparse(node.func) in ('lang_refuse', 'refuse_unit'):
+    for node in (node for text in steps for node in ast.walk(pipesrc.parsed(text))):
+        if isinstance(node, ast.Call) and ast.unparse(node.func).split('.')[-1] in ('lang_refuse', 'refuse_unit'):
             given += node.args[2:3]  # (page, run, why)
         elif isinstance(node, ast.Return) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'no':
             given += node.value.args[:1]
@@ -139,10 +143,18 @@ def test_every_reason_the_executor_records_has_plain_words():
             given.append(node.value.elts[2])  # (None, None, why)
     given += [part for why in given if isinstance(why, ast.BoolOp) for part in why.values]  # why or 'a reason'
     whys = {why.value for why in given if isinstance(why, ast.Constant) and isinstance(why.value, str)}
-    whys.remove('list_items')  # the lists step's own code, not a language reason
+    whys -= {'list_items'}  # the lists step's own code, not a language reason
     assert len(whys) >= 15
     whys |= {SPOKEN, 'inside a Figure', 'inside a Formula', 'the page would look different'}
     assert not [w for w in whys if w not in langresult.WHY_WORDS]
+    # every other worded reason is found above: these five are picked in an if/else, named in lib/langreq.py, or an older result's
+    assert set(langresult.WHY_WORDS) - whys == {
+        'inside a link',
+        'page text rewritten from OCR: whole pieces of text only',
+        'the characters do not line up with the text',
+        'the language code is in question',
+        'the text is hidden from screen readers',
+    }
 
 
 def test_an_older_record_is_not_read_as_exact():
@@ -710,9 +722,12 @@ def test_a_piece_from_a_taken_back_rule_run_leaves_the_place_tagged_in_part():
     e = langresult.read(w, log)['forms']['x|v']
     assert e['tagged'] == [pid] and e['refused'] == {}
     assert e['part'] == {pid: {'tagged': 2, 'of': 3, 'why': 'the page would look different'}}
-    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()  # the take-back path passes the piece on
-    src = ' '.join(src.split())  # whatever the line breaks
-    i = src.index("LANG['local_rule_places'].remove( x ) # review 27 L1")
+    import pipesrc
+
+    taken = "LANG['local_rule_places'].remove( x ) # review 27 L1"  # the take-back path passes the piece on
+    (step,) = pipesrc.holding(taken, 'apply.py', 'lib')
+    src = ' '.join(pipesrc.MODULES[step].split())  # whatever the line breaks
+    i = src.index(taken)
     assert (
         "**({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {}), }, ) # review 31 L1"
         in src[i : i + 400]

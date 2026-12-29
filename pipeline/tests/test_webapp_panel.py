@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 from webapp import config, jobs, logs, runs, server as W, home as HM  # noqa: E402
 from review import sessions as S, server as RS  # noqa: E402
+import pipesrc  # noqa: E402
 from ports import free_port, printed, printed_port, serving  # noqa: E402
 from test_webapp import setup, settings, fake, wait, get, sha, app, unver  # noqa: E402,F401  (fixtures)
 from test_review_sessions import run_folder, ALL, digest, ai_order  # noqa: E402,F401
@@ -1812,7 +1813,8 @@ def test_after_body_finds_the_tag_without_a_regex():
     made = [ast.unparse(n) for n in ast.walk(ast.parse(src('webapp/server.py'))) if isinstance(n, ast.Call)]
     patterns = [call for call in made if call.startswith('re.')]
     assert patterns and not [call for call in patterns if '<body' in call]
-    assert 'SCRIPT = re.compile' not in plain('webapp/server.py')
+    for name, text in pipesrc.under('webapp').items():
+        assert 'SCRIPT' not in text or 'SCRIPT = re.compile' not in ast.unparse(pipesrc.parsed(text)), name
 
 
 def test_paths_are_checked_where_they_are_used(setup):
@@ -2030,7 +2032,8 @@ def test_review_10_plain_messages_from_python():
     assert Rn.reason(refused) == S.FALLBACK_PAGE and 'python3' not in S.FALLBACK_PAGE and '--replay-to' in S.FALLBACK
     assert 'server.log' not in W.ERROR_500 and 'runs/' not in W.ERROR_500
     srv = src('review/server.py')
-    assert 'the terminal printed' not in srv and 'timeout = 30' in srv  # review 10 L3: a stalled request gives up
+    assert pipesrc.holding('the terminal printed') == []
+    assert 'timeout = 30' in srv  # review 10 L3: a stalled request gives up
     assert 'Another review of this run is running' not in src('webapp/panel.js') and 'esc(s.lock.words)' in src(
         'webapp/panel.js'
     )
@@ -2066,7 +2069,7 @@ def test_review_10_boxes_and_report_wording():
         'OCR Text Approved:' not in page
         and 'Record: Previous Verdicts (' in page
         and 'I can read ' in page
-        and 'final sign-off' not in rh
+        and pipesrc.holding('final sign-off') == []
     )
     from lib import glance as G  # one wording from 2026-10-31: glance writes it
 
@@ -2238,10 +2241,8 @@ def test_review_14_and_the_last_pass():
         'if (ad) { e.preventDefault(); toAdd = [ad.dataset.addKind, ad.dataset.addTarget]; dlg.close(); return; }'
         in page
     )
-    assert (
-        'after each Save' not in srv
-        and '(Save, Keep' not in srv
-        and not any('Save message' in src(f) or 'Save does not know' in src(f) for f in REVIEW_DOCS)
+    assert pipesrc.holding('after each Save') == pipesrc.holding('(Save, Keep') == [] and not any(
+        'Save message' in src(f) or 'Save does not know' in src(f) for f in REVIEW_DOCS
     )
     assert "const unsaved = () => (dirty || saving) && !finished && DATA.mode !== 'ocr';" in page
     assert (
@@ -2276,8 +2277,9 @@ def test_the_ready_to_ship_card_and_select():
         and '<li class="met"><span class="mark" aria-hidden="true">✓</span>' in rh
     )
     assert '<ul class="steps" role="list">' in rh
-    for f in ('webapp/panel.js', 'webapp/runs.py', 'report_html.py', 'review/page.html'):
+    for f in ('webapp/panel.js', 'review/page.html'):
         assert 'press "' not in src(f) and 'and press ' not in src(f), f
+    assert pipesrc.holding('press "') == pipesrc.holding('and press ') == []
     assert 'stays open. Select "Continue review" to pick up where you left off.' in src('webapp/panel.js')
 
 

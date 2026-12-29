@@ -221,8 +221,25 @@ def test_the_name_of_a_rule_begins_with_a_capital(tmp_path, name, said):
     assert block(tmp_path, f'ruleName({json.dumps(name)})') == said
 
 
+# "readable" where it doesn't say what screen readers do with a line (a file, a form, a request), and the names of older results
+OTHER_SENSES = [
+    "^(?:Lines hidden by the AI's rules that may be part of the text|Hidden lines tha",
+    'every font readable',
+    'exec:Chapter and part labels kept readable',
+    'more than one font, or not readable',
+    'no readable Content-Length',
+    'page content not readable',
+    'retype: not needed, a number a person kept readable is read as text',
+    "the form's content is not readable",
+]
+
+
 def test_no_text_says_that_a_hidden_line_is_readable():
     """ "Readable" can mean the eye. The page, the report and its advice say what screen readers do instead."""
+    import ast
+    import pipesrc
+
+    says = re.compile(r'\breadable\b|(?:Hide|Leave) this line|Hide these')
     apart = re.compile(
         r"machine-readable|'No readable text'|kept readable\" in results saved before"
     )  # other senses, and the name of older results
@@ -234,12 +251,19 @@ def test_no_text_says_that_a_hidden_line_is_readable():
         *(os.path.join(root, 'lib', f + '.py') for f in ('carryover', 'keeplines', 'morenumbers', 'oddlines')),
     ]
     for path in files:
-        found = [
-            ln.strip()[:160]
-            for ln in open(path, encoding='utf-8')
-            if re.search(r'\breadable\b|(?:Hide|Leave) this line|Hide these', apart.sub('', ln))
-        ]
+        found = [ln.strip()[:160] for ln in open(path, encoding='utf-8') if says.search(apart.sub('', ln))]
         assert found == [], (os.path.basename(path), found)
+    found = []  # what any other module says: its strings, without the docstrings
+    for text in pipesrc.under('apply.py', 'report_html.py', 'lib', 'review').values():
+        if not says.search(text):
+            continue
+        nodes = list(ast.walk(pipesrc.parsed(text)))
+        docs = {id(n.value) for n in nodes if isinstance(n, ast.Expr)}
+        strings = [
+            n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
+        ]
+        found += [s[:80] for s in strings if says.search(s)]
+    assert sorted(set(found)) == OTHER_SENSES
     for name, act in (
         ('Chapter and part labels kept readable: 1 line on 1 page', 'skip'),
         ('Chapter and part labels that screen readers read: 1 line on 1 page', 'skip'),

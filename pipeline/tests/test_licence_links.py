@@ -1,12 +1,12 @@
 """A link that says only a Creative Commons address takes the licence's name as its page prints it (lib/licencelinks.py, apply.py licence_name): only the
 exact address, only printed words, and never where the page names another licence. Made-up pages."""
 
-import ast, collections, os, re, unicodedata
+import collections, os, re, unicodedata
 
 import pikepdf
 import pytest
 
-import hyphenpdf
+import hyphenpdf, pipesrc
 from lib import licencelinks as L, linkalts
 from test_hyphens import apply_verify, run
 from test_link_names import add_links, contents, find, read, web
@@ -316,24 +316,7 @@ def test_the_placeholder_step_never_puts_the_address_back(said, then):
         'ok': lambda *a: None,
         'dest_page': lambda a: None,
     }
-    with open(os.path.join(PIPE, 'apply.py'), encoding='utf-8') as f:
-        body = ast.parse(f.read()).body
-    exec(
-        compile(
-            ast.Module(
-                [
-                    n
-                    for n in body
-                    if isinstance(n, ast.FunctionDef)
-                    and n.name in ('name_links', 'link_target', 'own_entry', 'is_placeholder', 'names_a_link')
-                ],
-                [],
-            ),
-            'apply.py',
-            'exec',
-        ),
-        ns,
-    )
+    pipesrc.load(['name_links', 'link_target', 'own_entry'], 'apply.py', ns)
     ns['name_links']()
     assert str(area.Contents) == str(tag.Alt) == then
 
