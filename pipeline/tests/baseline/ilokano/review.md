@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 28, 2026, at 6:23 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 29, 2026, at 3:17 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.4s · audit 8.0s · reuse saved reply 0.2s · apply 8.6s · verify 4.2s · total 21.4s
+Time: intake 0.3s · audit 13.1s · reuse saved reply 0.2s · apply 12.0s · verify 4.6s · total 30.2s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.4s · audit 8.0s · reuse saved reply 0.2s · apply 8.6s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 5 (2 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row)  
+**Needs a person:** 4 (2 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row)  
 **AI decisions:** 36 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
@@ -34,10 +34,9 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Scanned pages without OCR text need a decision | PDF 1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages | PDF 6, PDF 7 | [§12](#12-deferred-by-the-pipeline) |
-| Structure to check: chapter labels read apart from their titles (2: PDF 8, PDF 9) | PDF 8, PDF 9 | [§12](#12-deferred-by-the-pipeline) |
-| The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as… | PDF 9, PDF 11 | [§11](#11-deferred-by-the-ai) |
-| Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of… | 7 pages, PDF 17 to PDF 49 | [§11](#11-deferred-by-the-ai) |
+| Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages | PDF 6, PDF 7 | [§13](#13-deferred-by-the-pipeline) |
+| The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as… | PDF 9, PDF 11 | [§12](#12-deferred-by-the-ai) |
+| Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of… | 7 pages, PDF 17 to PDF 49 | [§12](#12-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -71,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (1 more have none and need none: standard encoding, non-symbolic) |
@@ -144,7 +143,16 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 | PDF 4 | — | Humanities Open Book logo, with the logos of the National Endowment for the Humanities and the Andrew W. Mellon Foundation |
 | PDF 4 | — | Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo |
 
-### 3. Elements Retyped by the AI (14)
+### 3. Headings
+
+Labels and subtitles read as part of their chapter's title:
+
+| Page | Text | Heading as read now |
+|---|---|---|
+| PDF 8 | CHAPTER 1 | CHAPTER 1 INTRODUCTION |
+| PDF 9 | CHAPTER 2 | CHAPTER 2 PHONOLOGY |
+
+### 4. Elements Retyped by the AI (14)
 
 Check each one is (or is not) a heading as decided.
 
@@ -165,7 +173,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 44 | CHAPTER 10 NEGATIVE, INTERROGATIVE AND OTHER MODAL SENTENCES | H1 | H2 |
 | PDF 47 | CHAPTER 11 OTHER SYNTACTIC CONSTRUCTIONS | H1 | H2 |
 
-### 4. Lists and Tables
+### 5. Lists and Tables
 
 - Flattened list on PDF 9: "2.0. Introduction. The minimal phonological units of Ilokano described in this chapter consist of…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 14: "2.7. Pitch and intonation. The pitch of a normal Ilokano sen-tence or utterance generally stays on…" (numbered section paragraphs, not a list)
@@ -179,7 +187,7 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 43: "9.1.3. Adjectival complex sentences. An adjectival complex sentence is one whose predicate is an…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 45: "10.2.2. Suppletive questions. A suppletive question is a sen-tence whose subject is an interrogative…" (numbered section paragraphs, not a list)
 
-### 5. Hidden from Screen Readers (artifacts)
+### 6. Hidden from Screen Readers (artifacts)
 
 - Rule 1, "front matter page numbers": text matching `vi?` on PDF 6–7 (bottom band)
   - Hid 2 lines on PDF 6–7.
@@ -187,22 +195,22 @@ Check each one is (or is not) a heading as decided.
   - PDF 6 "v"
   - PDF 7 "vi"
 
-### 6. Hidden Lines Read Aloud Again (2 of 2)
+### 7. Hidden Lines Read Aloud Again (2 of 2)
 
 The words and the look of each page are the same. Only what a screen reader reads changed.
 
 Read aloud again by the pipeline. The automatic tagging had hidden these lines like running heads. The PDF came from an earlier run whose file could not change then, so they got their tags back now (2):
 
-- PDF 8 "CHAPTER 1", as a paragraph.
-- PDF 9 "CHAPTER 2", as a paragraph.
+- PDF 8 "CHAPTER 1", as the start of the level 2 heading below it.
+- PDF 9 "CHAPTER 2", as the start of the level 2 heading below it.
 
-### 7. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
+### 8. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
 
 The contents tags on these pages were built from the printed lines, one entry for each title and its page number. The text and the page look the same. An item without a page number can be a heading, such as a part title, or a piece of the entry beside it, such as an author's name or a second line. Compare those items with the page. This list is not counted. A page left as it was that should have contents tags is counted once: under "Deferred by the Pipeline", or in the AI's own item when it names the page.
 
 - PDF 6: 12 entries built, each with a page number that could be read
 
-### 8. One-item Lists Turned Into Paragraphs by Rule (15)
+### 9. One-item Lists Turned Into Paragraphs by Rule (15)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
 
@@ -222,7 +230,7 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 48: label "11.2.": "11.2. Coordination. A coordination construction consists of"
 - PDF 49: label "11.3.": "11.3. Comparison. A structure of comparison consists of an"
 
-### 9. Links Whose Description Was Only a URL (2)
+### 10. Links Whose Description Was Only a URL (2)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
@@ -231,7 +239,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) |
 | PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
 
-### 10. veraPDF (WCAG 2.2 machine profile), Before and After
+### 11. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
 
@@ -244,17 +252,16 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 
-### 11. Deferred by the AI
+### 12. Deferred by the AI
 
 - **The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as tables. Some labels and sound symbols run together.**: Row and column relationships are lost when the charts are read aloud. They need to be tagged by hand as tables or given an equivalent description. [PDF 9, PDF 11]
 - **Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of Speech”). Determine whether each is a running head, a chart title or a real heading.**: A running head should be hidden from screen readers, while a real title should stay and may need to be a heading. The available text does not show which these are, so they were left unchanged. [PDF 17, PDF 19, PDF 33, PDF 35, PDF 43, PDF 45, PDF 49]
 
 Reviewer note from the AI: The chapter titles and front-matter titles were moved to heading level 2 under the book title, and the copyright line is no longer a heading. Numbered section paragraphs that had been tagged as lists are now plain paragraphs. Where example sentences were nested inside those lists, they also become paragraphs and keep their printed numbers. The numbered example lists elsewhere and the contents list were kept as lists.
 
-### 12. Deferred by the Pipeline
+### 13. Deferred by the Pipeline
 
 - Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages: PDF 6 "v"; PDF 7 "vi". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
-- Structure to check: chapter labels read apart from their titles (2: PDF 8, PDF 9): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ## What Was Changed
 
@@ -276,6 +283,7 @@ Reviewer note from the AI: The chapter titles and front-matter titles were moved
 | links: URL-only description replaced by the sentence around it | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
 | contents: entries built from the printed lines | 12 |
+| heading: a chapter label joined to its title automatically | 2 |
 | hidden line read aloud again | 2 |
 | tab order: /Tabs /S set on pages with annotations | 3 |
 

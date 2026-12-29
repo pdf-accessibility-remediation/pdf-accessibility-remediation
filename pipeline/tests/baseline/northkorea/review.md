@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 28, 2026, at 6:22 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 29, 2026, at 3:16 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 21.0s · reuse saved reply 0.2s · apply 15.1s · verify 24.8s · total 62.1s
+Time: intake 0.7s · audit 29.5s · reuse saved reply 0.2s · apply 19.1s · verify 29.4s · total 78.9s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 1.0s · audit 21.0s · reuse saved reply 0.2s · apply 15.1s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 9 (2 deferred by the AI · 2 deferred by the pipeline · 5 CHECK rows)  
 **AI decisions:** 72 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 14 · empty tags removed 13 · title shown in the window 1 · Document root 1  
+**Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 15 · empty tags removed 13 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -197,13 +197,14 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 - PDF 6 (printed v): left as it was, because no printed line could be read on it
 
-### 7. Links Whose Description Was Only a URL (14)
+### 7. Links Whose Description Was Only a URL (15)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
 | Page | URL | Description now |
 |---|---|---|
 | PDF 152 (printed 139) | http://www.korea-dpr.info/lib/202.pdf | An English translation of the complete set is available in PDF format on North Korea’s official state website. |
+| PDF 210 (printed 197) | https://www.cao.go.jp/cool_japan/english/report_en/pdf/vision2-en.pdf | Online: (accessed February 5, 2019). |
 | PDF 210 (printed 197) | https://www.dailynk.com/english/north-korean-history-through-the-l/ | “North Korean History through the Lens of Soviet Power,”. |
 | PDF 213 (printed 200) | https://web.archive.org/web/20031217175315/ | Online: (retrieved February 22, 2019). |
 | PDF 213 (printed 200) | http://www.iaea.org/Publications/Documents/Infcircs/Others/infcirc457.pdf | Online: (retrieved February 22, 2019). |
@@ -289,7 +290,7 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | figure: moved into Document, first | 1 |
 | links: /Contents set | 1963 |
 | links: joined existing Link | 1963 |
-| links: URL-only description replaced by the sentence around it | 14 |
+| links: URL-only description replaced by the sentence around it | 15 |
 | structure: empty tag removed (proven empty) | 13 |
 | hyphens: word joined across a line end (spoken text) | 3 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 1994 |

@@ -1095,6 +1095,21 @@ carried over, because the edit may have changed the tags. The same groups are of
 A run that finished before this part existed has its lines read when the page is opened. That takes a minute or more for a long book. The rest
 of the page can be used in the meantime, and the lines are kept for the next review.
 
+### Chapter labels and their titles
+
+A chapter label such as "CHAPTER 3" often stands on a line of its own above its title. The pipeline joins the two, so screen readers read one heading:
+"CHAPTER 3 The Harbor". "Chapter Labels and Their Titles" lists these pairs. No choice is needed, so the list is folded, its count in the side list is only
+the number of pairs, and "Finish review" doesn't ask about it.
+
+- "All Labels and Titles (11)" opens the list, ten pairs at a time. Each row has the page and says how the pair is read now.
+- **"Keep separate"** leaves the label as a paragraph of its own above the heading, from "Finish review" on. It needs your name.
+- **"Clear choice"** takes the choice back, also in a later session.
+- **"Join again"** stands beside a pair that was kept separate in the review an edited PDF came from.
+- The "Finish review" dialog says how many labels will be kept separate or joined again.
+
+A label that was hidden by mistake and is read again is joined later than the others, when the result is built. It is listed when the review is opened again.
+[Work order](work-order.md#chapter-labels-joined-automatically) says which labels are joined.
+
 ### Text read late
 
 Some text is read long after the page it is printed on: a publisher's name from the title page after the first chapter, for example. No rule moves

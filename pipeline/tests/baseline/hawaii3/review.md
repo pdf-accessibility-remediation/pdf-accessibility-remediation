@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 28, 2026, at 6:19 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 29, 2026, at 3:12 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 38.9s · reuse saved reply 0.2s · apply 12.8s · verify 29.4s · total 81.8s
+Time: intake 0.5s · audit 42.7s · reuse saved reply 0.2s · apply 14.7s · verify 27.9s · total 86.0s
 
 ## Overview
 
@@ -326,8 +326,8 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 54 (printed 41) | https://www.civilbeat.org/2020/05/the-hotel-tax-should-be-raised-a-lot/ | “The Hotel Tax Should Be Raised — A Lot.” Civil Beat, 17 May 2020 |
 | PDF 54 (printed 41) | https://uhero.hawaii.edu/prevention-of-travel-related-reintroduction-of-covid-19-infection-in-the-state-of-hawaii/ | “Prevention of Travel-related Reintroduction of COVID-19 Infection in the State of Hawaii.” UHERO, 9 June 2020, infection-in-the-state-of-hawaii/. |
 | PDF 70 (printed 57) | https://www.americamagazine.org/politics-society/2020/05/01/cardinal-dolan-defends-comments-about-trump-argues-he-has-critics-both | “Cardinal Dolan Defends Comments About Trump, Argues He Has Critics on Both Sides.” America: The Jesuit Review, 1 May 2020, americamagazine.org/politics-society/2020/05/01/cardinal-dolan-defends-comments­about-trump-argues-he-has-critics-both. |
-| PDF 73 (printed 60) | https://www.ainaalohafutures.com/ | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19 ( 4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf). |
-| PDF 73 (printed 60) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | See ʻĀina Aloha Economic Futures ( and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
+| PDF 73 (printed 60) | https://www.ainaalohafutures.com/ | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
+| PDF 73 (printed 60) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
 | PDF 74 (printed 61) | https://hehiale.wordpress.com/2015/04/03/we-live-in-the-future-come-join-us/ | Come Join Us.” Ke Kaupu Hehi Ale, 3 April 2015 |
 | PDF 74 (printed 61) | https://health.hawaii.gov/coronavirusdisease2019/ | “Disease Outbreak Control Division | COVID-19,”. |
 | PDF 74 (printed 61) | https://covid19.who.int | “WHO Coronavirus Disease (COVID-19) Dashboard,”. |
@@ -361,7 +361,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 165 (printed 152) | https://www.youtube.com/watch?v=EA-P9_YlDLI | Kalani English: Mokulana, sacred floating islands of Hawaii.” YouTube, uploaded by seasteading, 19 June 2017 |
 | PDF 176 (printed 163) | https://www.facebook.com/ryan.mandado/posts/10217584061618908 | “Poor instructional design. ” Facebook, 30 June 2020 |
 | PDF 176 (printed 163) | https://www.facebook.com/sarah.miliantalaffin/posts/10115414963496449 | “I appreciate the requests. ” Facebook, 2 July 2020 |
-| PDF 176 (printed 163) | https://educationpost.org/teachers-must-hold-themselves-accountable-for-dismantling-racial-oppression/ | “Teachers Must Hold Themselves Accountable for Dismantling Racism.”Education Post, 29 May 2020, themselves-accountable-for-dismantling-racial-oppression/. |
+| PDF 176 (printed 163) | https://educationpost.org/teachers-must-hold-themselves-accountable-for-dismantling-racial-oppression/ | “Teachers Must Hold Themselves Accountable for Dismantling Racism.” Education Post, 29 May 2020, themselves-accountable-for-dismantling-racial-oppression/. |
 | PDF 180 (printed 167) | https://www.nytimes.com/2018/07/19/opinion/national-politics-localism-populism.html | “The Localist Revolution.” New York Times, 19 July 2018 |
 | PDF 180 (printed 167) | https://www.theatlantic.com/magazine/archive/2019/08/raj-chettys-american-dream/592804/ | “Raj Chetty’s American Dream.” The Atlantic, 17 July 2019 |
 | PDF 194 (printed 181) | https://onbeing.org/programs/wendell-berry-ellen-davis-the-art-of-being-creatures/ | “Wendell Berry and Ellen Davis: The Art of Being Creatures.” On Being, 10 June 2020 |

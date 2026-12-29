@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 28, 2026, at 6:23 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.235 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 29, 2026, at 3:17 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.235 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 34.9s · reuse saved reply 0.4s · apply 62.9s · verify 23.5s · total 122.3s
+Time: intake 0.7s · audit 44.2s · reuse saved reply 0.2s · apply 67.6s · verify 22.7s · total 135.4s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.6s · audit 34.9s · reuse saved reply 0.4s · apply 62.9s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 6 (3 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
 **AI decisions:** 123 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 1,648 · note IDs 410 · pages given tab order 194 · decorative lines marked 47 · figures moved to their page 4 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
+**Fixed automatically (no AI):** links tied and described 1,648 · note IDs 410 · pages given tab order 194 · decorative lines marked 47 · link descriptions that were only a URL 9 · figures moved to their page 4 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-pipeline) |
-| Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page | PDF 4 (printed iii) | [§17](#17-deferred-by-the-pipeline) |
-| The copyright and cataloging page has no tags, so a screen reader may skip it. It needs to be tagged by hand. | PDF 5 (printed iv) | [§16](#16-deferred-by-the-ai) |
-| Three pages of body text have no tags. Their text, including poetry and quotations, needs to be tagged in re… | PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
-| … and 1 more | | §16 |
+| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§18](#18-deferred-by-the-pipeline) |
+| Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page | PDF 4 (printed iii) | [§18](#18-deferred-by-the-pipeline) |
+| The copyright and cataloging page has no tags, so a screen reader may skip it. It needs to be tagged by hand. | PDF 5 (printed iv) | [§17](#17-deferred-by-the-ai) |
+| Three pages of body text have no tags. Their text, including poetry and quotations, needs to be tagged in re… | PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§17](#17-deferred-by-the-ai) |
+| … and 1 more | | §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -341,13 +341,29 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - Accepted, PDF 177 (printed 164): the text in the PDF reads "Chapter Five Teika after Teika A History of Reception" → spoken "Chapter Five Teika after Teika A History of Reception". A space is added after “Chapter Five” and after “Teika after Teika”.
 - Accepted, PDF 184 (printed 171): the text in the PDF reads "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu". Applied to “Con temporary” only.
 
-### 14. Empty Tags (1 removed, 0 kept)
+### 14. Links Whose Description Was Only a URL (9)
+
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+
+| Page | URL | Description now |
+|---|---|---|
+| PDF 233 (printed 220) | http://21dzk.l.u-tokyo.ac.jp/SAT/ | From SAT Daizōkyō Text Database, 2012 edition, (accessed November 19, 2015). |
+| PDF 246 (printed 233) | http://ctext.org/shang-shu/speech-at-bi | Adapted from the translation by James Legge published online by the Chinese Text Project, (accessed Novem-ber 19, 2015). |
+| PDF 246 (printed 233) | http://www.nijl.ac.jp | A copy of this five-volume woodblock edition of Sandai wakashū is in the collection of the National Insti-tute of Japanese Literature and may be viewed online (, call no. 12–250–1/5, accessed August 5, 2016). |
+| PDF 247 (printed 234) | http://ctext.org/shang-shu/punitive-expedition-of-yin | Adapted from the translation by James Legge published by the Chinese Text Project, (accessed No-vember 19, 2015). |
+| PDF 254 (printed 241) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | Unpaged. (accessed November 19, 2015). |
+| PDF 256 (printed 243) | http://www.meigetsu-hgc.co.jp | From the corporate website (accessed Novem-ber 19, 2015). |
+| PDF 260 (printed 247) | http://ctext.org | Chinese Text Project. |
+| PDF 266 (printed 253) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | “Nō ‘Teika’ sunken.” From an unpaged pamphlet to accom-pany a performance of the play Teika by Hirota Yukitoshi, October 5, 2008, Kongō Noh Theatre, Kyoto. |
+| PDF 267 (printed 254) | http://21dzk.l.u-tokyo.ac.jp/SAT/ | SAT Daizōkyō Text Database, 2012 edition. |
+
+### 15. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 TPCIT
 
-### 15. veraPDF (WCAG 2.2 machine profile), Before and After
+### 16. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Pages are from the first places veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 9 rules failing (the AI can act on 5, the pipeline on 4, only a person on 0). After: 1.
 
@@ -369,7 +385,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.2-33: language of the XMP metadata, not of the content (2 before → 0 after), fixed by the pipeline
 
-### 16. Deferred by the AI
+### 17. Deferred by the AI
 
 - **The copyright and cataloging page has no tags, so a screen reader may skip it. It needs to be tagged by hand.**: It holds real content that is neither tagged nor marked as decoration. [PDF 5 (printed iv)]
 - **Three pages of body text have no tags. Their text, including poetry and quotations, needs to be tagged in reading order, and their running heads and page numbers hidden.**: A screen reader may skip these pages entirely. [PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145)]
@@ -377,7 +393,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Reviewer note from the AI: Section headings within chapters share one printed style and are all set to H3. The three Roman-numbered groups on PDF 102–104 are set to H4 under 'Limits of Teika’s Theoretical Oeuvre'. Some headings, such as those under the Tale of Matsura discussion and the period headings in Chapter Five, may read as nested subsections, but their typography does not separate them.
 
-### 17. Deferred by the Pipeline
+### 18. Deferred by the Pipeline
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page: PDF 4 (printed iii) "P"; PDF 4 (printed iii) "P". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
@@ -433,6 +449,7 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | links: placed after shared text | 5 |
 | links: note reference wrapped | 7 |
 | links: joined existing Link | 1617 |
+| links: URL-only description replaced by the sentence around it | 9 |
 | heading: ActualText | 1 |
 | order: figure moved to its page | 4 |
 | contents: entry wrapped in Reference | 10 |
@@ -446,7 +463,6 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | hyphens: word joined across a line end (spoken text) | 1288 |
 | back matter: bibliography entry tagged BibEntry | 225 |
 | back matter: index wrapped in Index | 2 |
-| links: named by their own contents entry | 1 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 

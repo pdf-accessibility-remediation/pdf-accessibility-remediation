@@ -1245,6 +1245,21 @@ A chapter's label ("CHAPTER 3"), title and subtitle are often three tags, so a s
 - **What stays as it is:** a line in another language than its heading, one with a spoken text, a link or an ID of its own, one that holds tables or other blocks, and a line named for two headings.
 - **A pair that doesn't fit is refused** and listed with the reason. Those carried out are in `review.md` under "Labels and subtitles read as part of their chapter's title", and each has a card on the review page.
 
+### Chapter labels joined automatically
+
+A chapter label that stands alone in a paragraph directly above its title is joined to it without a decision of the AI (`lib/labeljoin.py`): "CHAPTER 3" and "The Harbor" are read as one heading, "CHAPTER 3 The Harbor". The rules above apply here too. In addition, a pair is joined only when all of this holds:
+
+- **The label is only a label:** a word such as Chapter, Part or Appendix with its number or letter, and nothing else in the paragraph.
+- **The title is a heading with words of its own,** and doesn't begin with a label already.
+- **The label is printed as the line above the title,** in the same column, close to it, and with no text between them.
+- **It is no running head:** no other page has the same label among its first lines.
+- **Nothing else was decided about the two:** the work order names neither of them, except for the title's level, and none of its hiding rules takes the label.
+- **Both are ordinary text of a chapter:** neither stands in a table, a list, a note, a contents entry or a picture, or on a page of the contents, the notes or the index. The label is no link, and the title has no spoken text of its own.
+
+The log's `joined` marks these pairs with `auto`. `label_joins` lists the pairs that were left alone, with the reason. A label that was hidden by mistake and is read again ([Hidden lines that are read aloud again](#hidden-lines-that-are-read-aloud-again)) is joined in the same way.
+
+**`keep_apart`** holds the pairs that a person kept separate on the review page ([Chapter labels and their titles](review-page.md#chapter-labels-and-their-titles)): `page`, `text` (the label), `into` (the title), `by` and `on`. The label then stays a paragraph above its heading. The AI can't give this key: it is dropped from its answer. A PDF edited by hand keeps the choices of the review it came from.
+
 ### Running heads that a rule could not hide
 
 On a scan the auto-tagger can tag a running head as a heading. When the AI writes a rule to hide it and the rule hides nothing, the line would stay a heading and break the outline (#227). It becomes a paragraph instead (`lib/unhiddenheads.py`), only when all of this is true:
@@ -1257,6 +1272,8 @@ On a scan the auto-tagger can tag a running head as a heading. When the AI write
 The line stays a paragraph when the same order gives every `P` another type (`rolemap`).
 
 The line is still read aloud, so "running head … was not hidden" stays in the list for a person. `review.md` also lists the line under "Headings the pipeline made ordinary text", with the rule's number.
+
+**A rule with nothing left to hide** is not on that list. When the line that a rule names was marked as decoration in the PDF already, on every page of the rule, screen readers skip it and nobody has to check the rule. It is recorded in the log's `rules_already_hidden` (the rule's number, its label and its pages). When one of these pages has no such line, or still has text that fits the rule and is read, the rule stays on the list. Such a rule still counts as one that hid nothing, so the test above looks at its running heads too.
 
 ### Figures that become text
 
