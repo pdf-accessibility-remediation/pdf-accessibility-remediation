@@ -37,7 +37,7 @@ def wait_for(body):
 
 
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import blankpics, digestfit, topics, keeplines, morenumbers, ocrwords
+from lib import blankpics, digestfit, topics, keeplines, morenumbers, ocrwords, settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -71,7 +71,7 @@ def load_env():
         d = parent
 
 
-KEY_IN_ENV = bool(os.environ.get('OPENROUTER_API_KEY'))  # for --check-key: set before .env, so .env did not supply it
+KEY_IN_ENV = bool(settings.get('OPENROUTER_API_KEY'))  # for --check-key: set before .env, so .env did not supply it
 ENV_FILE = load_env()
 
 
@@ -82,7 +82,7 @@ def available_credit():
     global key_limit_only
     from lib import costs
 
-    key = os.environ.get('OPENROUTER_API_KEY')
+    key = settings.get('OPENROUTER_API_KEY')
     if not key:
         return None
     vals, data = {}, {}
@@ -142,7 +142,7 @@ if sys.argv[1:2] == ['--credit']:  # credit left, for the end of a run; costs no
     print('' if c is None else f'{c:.2f}{note}')
     sys.exit(0)
 if sys.argv[1:] == ['--check-key']:
-    key = os.environ.get('OPENROUTER_API_KEY', '')
+    key = settings.text('OPENROUTER_API_KEY')
     if not key:
         sys.exit('no OPENROUTER_API_KEY found (environment or .env)')
     print('key found:', len(key), 'characters | from', 'environment' if KEY_IN_ENV else ENV_FILE)  # no part of the key
@@ -1593,7 +1593,7 @@ else:
         IS_CLAUDE and spent_before + total > args.book_max_usd and n_send
     ):  # with every answer there, nothing more can be spent
         sys.exit(
-            f'refusing before any request: '
+            'refusing before any request: '
             + (
                 f'the {n_send} request{"" if n_send == 1 else "s"} of this PDF that {"is" if n_send == 1 else "are"} still missing'
                 if back
@@ -1610,7 +1610,7 @@ else:
         sys.exit(
             f'refusing: ${credit:.2f} credit available, this run could cost up to ${costs.up(total):.2f} (OpenRouter would answer 402). Add credit'
         )
-    key = os.environ.get('OPENROUTER_API_KEY')
+    key = settings.get('OPENROUTER_API_KEY')
     if not key and n_send:
         sys.exit('no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it')
     if (

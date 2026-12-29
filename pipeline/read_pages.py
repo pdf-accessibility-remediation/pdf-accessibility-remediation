@@ -41,7 +41,7 @@ import sys, os, re, json, time, base64, hashlib, argparse, urllib.request, urlli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import pagereads, costhistory, costs, aisend, cjkocr
+from lib import pagereads, costhistory, costs, aisend, cjkocr, settings
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 CJK_MODEL = 'anthropic/claude-sonnet-5.6'  # CJK pages' own default, set apart from decide.py's DEFAULT_MODEL
@@ -58,13 +58,13 @@ ap.add_argument(
 ap.add_argument(
     '--max-usd',
     type=float,
-    default=float(os.environ.get('PAGE_READS_MAX_USD') or costs.DEFAULT_LIMITS['page_reads_usd']),
+    default=float(settings.get('PAGE_READS_MAX_USD') or costs.DEFAULT_LIMITS['page_reads_usd']),
     help='the limit on what this step could cost, in dollars',
 )
 ap.add_argument(
     '--book-max-usd',
     type=float,
-    default=float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
+    default=float(settings.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
     help="the PDF's limit, shared with the work order and the language step (review 06, M2)",
 )
 ap.add_argument(
@@ -72,7 +72,7 @@ ap.add_argument(
 )
 ap.add_argument(
     '--cjk-model',
-    default=os.environ.get('PAGE_READS_CJK_MODEL') or None,
+    default=settings.get('PAGE_READS_CJK_MODEL') or None,
     help=f"the model for CJK pages (#119; PAGE_READS_CJK_MODEL), set apart from the work order's (default: the one that made this run's last finished CJK reading, else {CJK_MODEL})",
 )
 ap.add_argument(
@@ -470,7 +470,7 @@ for K in KINDS.values():
 if not todo:
     print('page readings: every page was read before, no cost')
 else:
-    key = os.environ.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')
+    key = settings.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')
     try:
         k = get('https://openrouter.ai/api/v1/key', key).get('data', {})
         credit = k.get('limit_remaining')
@@ -542,7 +542,7 @@ else:
             charged = sum(1 for c in calls if c.get('cost') or c.get('worst_usd'))
             w2 = t['worst'] - args.max_tokens * pout_ + DOUBLED * pout_
             why = (
-                f'this page has already been charged twice'
+                'this page has already been charged twice'
                 if charged >= 2
                 else f'the model gives no more than {MAX_OUT:,} output tokens'
                 if DOUBLED <= args.max_tokens
