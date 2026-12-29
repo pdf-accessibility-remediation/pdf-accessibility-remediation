@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 29, 2026, at 4:05 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 29, 2026, at 12:39 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 40.5s · reuse saved reply 0.3s · apply 80.9s · verify 34.4s · total 156.8s
+Time: intake 1.4s · audit 59.8s · reuse saved reply 1.7s · apply 94.0s · verify 39.2s · total 196.1s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.7s · audit 40.5s · reuse saved reply 0.3s · apply 80.9s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 8 (4 deferred by the AI · 1 deferred by the pipeline · 3 CHECK rows)  
 **AI decisions:** 198 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 128 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 117 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 20 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 10 links whose only text is a web address (PDF 5 (printed iv), PDF 107 (printed 92), PDF 157 (printed 142), PDF 163 (printed 148), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 341 (printed 326), PDF 343 (printed 328)) | 9 pages, PDF 5 (printed iv) to PDF 343 (printed 328) | [§6](#6-links-whose-description-was-only-a-url-120) |
+| 13 links whose only text is a web address (PDF 5 (printed iv), PDF 107 (printed 92), PDF 154 (printed 139), PDF 157 (printed 142), PDF 163 (printed 148), PDF 166 (printed 151), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 296 (printed 281), PDF 341 (printed 326), PDF 343 (printed 328)) | 12 pages, PDF 5 (printed iv) to PDF 343 (printed 328) | [§6](#6-links-whose-description-was-only-a-url-130) |
 | Work-order decisions not applied: 7 spoken texts (it adds or changes words or punctuation) | 7 pages, PDF 12 (printed xi) to PDF 297 (printed 282) | [§15](#15-decisions-not-applied-7) |
 | 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§14](#14-deferred-by-the-pipeline) |
 | Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines a… | PDF 27 (printed 12) | [§13](#13-deferred-by-the-ai) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 10: PDF 5 (printed iv), PDF 107 (printed 92), PDF 157 (printed 142), PDF 163 (printed 148), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 341 (printed 326), PDF 343 (printed 328); 18 more named by their web address, listed under "Links Given a Name" |
+| No link whose only text is a URL | **CHECK** | 13: PDF 5 (printed iv), PDF 107 (printed 92), PDF 154 (printed 139), PDF 157 (printed 142), PDF 163 (printed 148), PDF 166 (printed 151), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 296 (printed 281), PDF 341 (printed 326), PDF 343 (printed 328); 18 more named by their web address, listed under "Links Given a Name" |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -192,7 +192,7 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - **Rejected**, PDF 241 (printed 226): the text in the PDF reads "Interleaf—­“Beyond­­English”" → spoken "Interleaf—“Beyond English”"
 - **Rejected**, PDF 297 (printed 282): the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes" → spoken "Interleaf—New Roots/New Routes"
 
-### 6. Links Whose Description Was Only a URL (120)
+### 6. Links Whose Description Was Only a URL (130)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -201,37 +201,38 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017605 | LC record available at |
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017606 | LC ebook record available at |
 | PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
-| PDF 64 (printed 49) | https://doi.org/10.1093/acrefore/9780190201098.013.782 | “(The) Transpacific Turns.” Oxford Research Encyclopedias, Janu-ary 30, 2020. |
+| PDF 64 (printed 49) | https://doi.org/10.1093/acrefore/9780190201098.013.782 | “(The) Transpacific Turns.” Oxford Research Encyclopedias, January 30, 2020. |
 | PDF 64 (printed 49) | https://doi.org/10.1017/S0021911821001595 | “Global Asias: Method, Architecture, Praxis.” Journal of Asian Studies 80, no. 4 (November): 997–1009. |
-| PDF 105 (printed 90) | https://newmaterialism.eu/almanac/v/vibration.html | “Vibration.” New Materi-alism, March 30, 2018. |
-| PDF 107 (printed 92) | http://decolonizationconversation.blogspot.com/ | The Decolonization Con-versation. |
+| PDF 105 (printed 90) | https://newmaterialism.eu/almanac/v/vibration.html | “Vibration.” New Materialism, March 30, 2018. |
+| PDF 107 (printed 92) | http://decolonizationconversation.blogspot.com/ | The Decolonization Conversation. |
 | PDF 107 (printed 92) | https://www.theguardian.com/music/2022/jan/12/how-japan-created-its-own-jazz | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 107 (printed 92) | https://www.washingtonpost.com/outlook/2021/01/14/south-vietnam-flag-capitol-riot/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 108 (printed 93) | http://www.lambdaliterary.org/interviews/08/26/monique-truong/ | Lamba Literary, August 26, 2010. |
 | PDF 117 (printed 102) | https://www.congress.gov/bill/117th-congress/house-bill/3525/text | H.R. 3525, 117th Cong. |
 | PDF 117 (printed 102) | https://www.knowledge.ca/program/british-columbia-untold-history?gclid=Cj0KCQjw1OmoBhDXARIsAAAYGSFWyTG-f6hFAJwRlxSTsfDD0X7ah5LG9i2GS_6D1OKuFK3TtTd0Aq0aAjrrEALw_wcB | Documentary. |
-| PDF 117 (printed 102) | https://asianamericanedu.org/about.html | The Asian American Education Stud-ies Project. |
+| PDF 117 (printed 102) | https://asianamericanedu.org/about.html | The Asian American Education Studies Project. |
 | PDF 153 (printed 138) | https://doi.org/10.1215/9781478022268 | Durham, NC: Duke University Press. |
 | PDF 154 (printed 139) | https://www.chicagomanualofstyle.org/qanda/data/faq/topics/Capitalization/faq0106.html | Chicago Manual of Style online. |
-| PDF 154 (printed 139) | https://www2.gov.bc.ca/gov/content/governments/services-for-government/service-experience-digital-delivery/web-content-development-guides/web-style-guide/writing-guide-for-indigenous-content/capitalization-and-formatting-of-indigenous-terms?keyword=capitalization-and-formatting-of-indigenous-terms | Updated February 24, 2023. |
+| PDF 154 (printed 139) | https://www2.gov.bc.ca/gov/content/governments/services-for-government/service-experience-digital-delivery/web-content-development-guides/web-style-guide/writing-guide-for-indigenous-content/capitalization-and-formatting-of-indigenous-terms?keyword=capitalization-and-formatting-of-indigenous-terms | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 154 (printed 139) | https://doi.org/10.2307/3773847 | “Politicizing Tradition: The Identity of Indigenous Inhabitants in Hong Kong.” Ethnology 37, no. 1:39–54. |
 | PDF 154 (printed 139) | https://www.taipeitimes.com/News/taiwan/archives/2022/06/19/2003780132 | Taipei Times, June 19, 2022. |
 | PDF 155 (printed 140) | https://www.nine.com.tw/index.aspx | Formosan Aboriginal Cultural Village. 2022. |
 | PDF 155 (printed 140) | https://doi.org/10.1111/j.1548-1360.2010.01060.x | “The Emergence of Indigeneity: Public Intellectuals and an Indigenous Space in Southwest China.” Cultural Anthropology 25, no. 2:301–333. |
-| PDF 155 (printed 140) | https://doi.org/10.3390/h5030054 | How Global Environmentalism Unintentionally Smuggled the Notion of Indigeneity into China.” Humani-ties 5, no. 3:1–17. |
+| PDF 155 (printed 140) | https://doi.org/10.3390/h5030054 | “China’s Indigenous Peoples? How Global Environmentalism Unintentionally Smuggled the Notion of Indigeneity into China.” Humanities 5, no. 3:1–17. |
 | PDF 155 (printed 140) | https://www.eastwestcenter.org/sites/default/files/private/ps061.pdf | “Is China’s Indigenous Innovation Strategy Compatible with Globalization?” Honolulu, HI: East-West Center Policy Studies. |
 | PDF 155 (printed 140) | https://lhakardiaries.com/2017/12/27/are-tibetans-indigenous/ | “Are Tibetans Indigenous?” Lhakar Diaries, December 27, 2017. |
-| PDF 156 (printed 141) | https://www.theatlantic.com/international/archive/2019/10/hong-kong-protests-edward-leung/601015/ | “Meet the Spiritual Leader of the Hong Kong Pro-tests.” Atlantic, October 30, 2019. |
+| PDF 156 (printed 141) | https://www.theatlantic.com/international/archive/2019/10/hong-kong-protests-edward-leung/601015/ | “Meet the Spiritual Leader of the Hong Kong Protests.” Atlantic, October 30, 2019. |
 | PDF 156 (printed 141) | https://doi.org/10.1080/09555803.2021.2018020 | “Nonencounters ‘In the Wake’: Re-inscribing a Black Transpacific in Tanin no kao and La Muerte de Artemio Cruz.” Japan Forum, 1–22, online. |
 | PDF 156 (printed 141) | https://doi.org/10.1086/597667 | “Indigeneity: Global and Local.” Current Anthropology 50, no. 3:303–333. |
-| PDF 156 (printed 141) | https://english.president.gov.tw/NEWS/4950 | “President Tsai Apol-ogizes to Indigenous Peoples on Behalf of Government.” Office of the Pres-ident, Republic of China (Taiwan), August 1, 2016. |
+| PDF 156 (printed 141) | https://english.president.gov.tw/NEWS/4950 | “President Tsai Apologizes to Indigenous Peoples on Behalf of Government.” Office of the President, Republic of China (Taiwan), August 1, 2016. |
 | PDF 157 (printed 142) | https://doi.org/10.1007/978-3-030-58685-0_6 | Cham: Springer International Publishing. |
-| PDF 157 (printed 142) | https://doi.org/10.1007/s10745-020-00207-8 | “Naturalized Violence: Affective Politics of China’s ‘Ecological Civ-ilization’ in Xinjiang.” Human Ecology 49, no. 1:1–10. |
+| PDF 157 (printed 142) | https://doi.org/10.1007/s10745-020-00207-8 | “Naturalized Violence: Affective Politics of China’s ‘Ecological Civilization’ in Xinjiang.” Human Ecology 49, no. 1:1–10. |
 | PDF 157 (printed 142) | https://www.niemanlab.org/2020/06/ap-style-is-now-to-capitalize-black-and-indigenous/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 158 (printed 143) | https://www.un.org/development/desa/Indigenouspeoples/wp-content/uploads/sites/19/2018/11/UNDRIP_E_web.pdf | “61/295 United Nations Declaration on the Rights of Indigenous Peoples.” Accessed September 13, 2023. |
 | PDF 158 (printed 143) | https://www.un.org/en/fight-racism/vulnerable-groups/indigenous-peoples | “Indigenous Peoples: Respect NOT Dehumanization.” |
-| PDF 158 (printed 143) | https://www.un.org/esa/socdev/unpfii/documents/5session_factsheet1.pdf | “Who Are Indig-enous Peoples?” |
+| PDF 158 (printed 143) | https://www.un.org/esa/socdev/unpfii/documents/5session_factsheet1.pdf | “Who Are Indigenous Peoples?” |
 | PDF 163 (printed 148) | https://parlinfo.aph.gov.au/parlInfo/download/library/prspub/EBG86/upload_binary/ebg865.pdf;fileType=application/pdf | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 166 (printed 151) | https://nzhistory.govt.nz/politics/treaty/read-the-treaty/english-text | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 167 (printed 152) | https://www.un.org/development/desa/Indigenouspeoples/wp-content/uploads/sites/19/2018/11/UNDRIP_E_web.pdf | “61/295 United Nations Declaration on the Rights of Indigenous Peoples.” Accessed September 13, 2023. |
 | PDF 168 (printed 153) | https://vimeo.com/308809004 | Video, 58:58. |
 | PDF 170 (printed 155) | http://alisitelengut.com/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
@@ -243,53 +244,58 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 210 (printed 195) | https://doi.org/10.1215/-12-2-1 | “Venus in Two Acts.” Small Axe 12, no. 2:1–14. |
 | PDF 210 (printed 195) | https://www.koreaexpose.com/halmeoni/ | Korea Exposé. |
 | PDF 210 (printed 195) | https://muse.jhu.edu/pub/23/article/807189 | “Asia–Latin America as Method: The Global South Project and the Dislocation of the West.” Verge: Studies in Global Asias 3, no. 2 (Fall): 97–117. |
+| PDF 211 (printed 196) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dic-tée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
 | PDF 211 (printed 196) | https://www.muse.jhu.edu/article/613186 | “On Being Area-Studied: A Litany of Complaint.” GLQ 22, no. 2 (April): 183–189. |
 | PDF 211 (printed 196) | https://doi.org/10.1215/01636545-2703742 | Special issue, Radical History Review 120 (Fall): 94–107. |
-| PDF 211 (printed 196) | https://doi.org/10.1017/S0021911821001583 | “Afterword: Transnational Asian Studies—toward More Inclusive Theory and Practice.” Journal of Asian Studies 80, no. 4 (Novem-ber): 1033–1044. |
+| PDF 211 (printed 196) | https://doi.org/10.1017/S0021911821001583 | “Afterword: Transnational Asian Studies—toward More Inclusive Theory and Practice.” Journal of Asian Studies 80, no. 4 (November): 1033–1044. |
 | PDF 212 (printed 197) | https://www.jstor.org/stable/10.5749/vergstudglobasia.5.2.0015 | “Forgettable Wars, Forgetful Diasporas.” Verge: Studies in Global Asias 5, no. 2 (Fall): 1–33. |
-| PDF 217 (printed 202) | https://www.ottomanhistorypodcast.com/2019/11/jewish-life-after-empire.html | Pod-cast, Soundcloud audio, 39:01. |
+| PDF 217 (printed 202) | https://www.ottomanhistorypodcast.com/2019/11/jewish-life-after-empire.html | Podcast, Soundcloud audio, 39:01. |
 | PDF 217 (printed 202) | https://www.ottomanhistorypodcast.com/2018/03/argentine-mahjar.html | Podcast, Soundcloud audio, 30:27. |
-| PDF 218 (printed 203) | https://www.ottomanhistorypodcast.com/2019/03/survivor-objects.html | Podcast, Sound-cloud audio, 48:44. |
-| PDF 218 (printed 203) | https://positionspolitics.org/indigeneity-diaspora-and-the-violent-business-of-atavism/ | “Indigeneity, Diaspora, and the Violent Business of Atavism.” Epis-teme 8 (May). |
+| PDF 218 (printed 203) | https://www.ottomanhistorypodcast.com/2019/03/survivor-objects.html | Podcast, Soundcloud audio, 48:44. |
+| PDF 218 (printed 203) | https://positionspolitics.org/indigeneity-diaspora-and-the-violent-business-of-atavism/ | “Indigeneity, Diaspora, and the Violent Business of Atavism.” Episteme 8 (May). |
 | PDF 219 (printed 204) | http://www.scielo.org.za/scielo.php?script=sci_arttext&pid=S0259-01902020000100006 | “The Brown Photo-Album: An Archive of Feminist Futurity.” Kronos: Southern African Histories 46, no. 1 (November): 95–128. |
-| PDF 219 (printed 204) | https://doi.org/10.1080/0740770X.2020.1791384 | “Chop Suey Surplus: Chinese Food, Sex, and the Political Econ-omy of Afro-Asia.” Women & Performance 30, no. 1:20–47. |
-| PDF 219 (printed 204) | https://doi.org/10.1215/01636545-2703742 | Special issue, Radical His-tory Review 120 (Fall): 94–107. |
+| PDF 219 (printed 204) | https://doi.org/10.1215/07990537-6985666 | “Albums of Inclusion: The Photographic Poetics of Caribbean Chinese Visual Kinship.” Small Axe 22, no. 2 (56): 35–56. |
+| PDF 219 (printed 204) | https://doi.org/10.1080/0740770X.2020.1791384 | “Chop Suey Surplus: Chinese Food, Sex, and the Political Economy of Afro-Asia.” Women & Performance 30, no. 1:20–47. |
+| PDF 219 (printed 204) | https://doi.org/10.1215/01636545-2703742 | Special issue, Radical History Review 120 (Fall): 94–107. |
 | PDF 220 (printed 205) | https://doi.org/10.1080/23277408.2018.1462934 | “Migritude’s Decolonial Lessons.” Eastern African Literary and Cultural Studies 4, nos. 3–4:221–243. |
 | PDF 220 (printed 205) | https://www.barrelhousemag.com/onlinelit/palvashay-sethi-barri-ammi | “Barri Ammi.” Barrelhouse, June 10, 2019. |
-| PDF 221 (printed 206) | https://doi.org/10.2979/meridians.13.1.129 | “Glorientalization: Specters of Asia and Feminized Cyborg Workers in the US–Mexico Borderlands.” Meridians: Feminism, Race, Trans-nationalism 13, no. 1:129–156. |
+| PDF 221 (printed 206) | https://doi.org/10.2979/meridians.13.1.129 | “Glorientalization: Specters of Asia and Feminized Cyborg Workers in the US–Mexico Borderlands.” Meridians: Feminism, Race, Transnationalism 13, no. 1:129–156. |
 | PDF 222 (printed 207) | https://doi.org/10.1215/02705346-2008-013 | Chun, Wendy Hui Kyong. 2009.“Race and/as Technology; or, How to Do Things to Race.” Camera Obscura 24, no. 1 (70): 7–35. |
-| PDF 222 (printed 207) | https://doi.org/10.1080/00447471.2019.1617625 | “‘Guano in Their Destiny’: Race, Geology, and a Phi-losophy of Indenture.” Amerasia Journal 45, no. 1:27–49. |
+| PDF 222 (printed 207) | https://doi.org/10.1080/00447471.2019.1617625 | “‘Guano in Their Destiny’: Race, Geology, and a Philosophy of Indenture.” Amerasia Journal 45, no. 1:27–49. |
 | PDF 225 (printed 210) | http://www.jstor.org/stable/43302998 | “Introduction: Curiosities of Middle East Studies in Queer Times.” International Journal of Middle East Studies 45, no. 2 (May): 331–335. |
 | PDF 226 (printed 211) | http://www.jstor.org/stable/43303003 | “Queering Citizenship, Queering Middle East Studies.” International Journal of Middle East Studies 45, no. 2 (May): 350–352. |
-| PDF 226 (printed 211) | https://doi.org/10.36583/kohl/5-1-5 | “Yaariyan, Baithak, Gupshup: Queer Fem-inist Formations and the Global South.” Kohl 5, no. 1 (Spring): 31–44. |
+| PDF 226 (printed 211) | https://doi.org/10.36583/kohl/5-1-5 | “Yaariyan, Baithak, Gupshup: Queer Feminist Formations and the Global South.” Kohl 5, no. 1 (Spring): 31–44. |
 | PDF 231 (printed 216) | https://www.nytimes.com/2018/12/26/podcasts/the-daily/korean-war-north-south-family-reunion.html | Podcast, 22:50. |
-| PDF 231 (printed 216) | https://doi.org/10.1080/00940798.2022.2026197 | “From ‘Best’ to Situational and Relational: Notes towards a Decol-onizing Praxis.” Oral History Review 49, no. 1:1–26. |
+| PDF 231 (printed 216) | https://vimeo.com/31083172?embedded=true&source=video_title&owner=820511 | “Christina Sun Kim.” A Selby Film, 10 min. |
+| PDF 231 (printed 216) | https://doi.org/10.1080/00940798.2022.2026197 | “From ‘Best’ to Situational and Relational: Notes towards a Decolonizing Praxis.” Oral History Review 49, no. 1:1–26. |
 | PDF 231 (printed 216) | https://www.nbcnews.com/news/us-news/native-american-language-preservation-rcna31396 | Then He Tried to Sell It Back to Them.” NBCNews, June 3, 2022. |
 | PDF 231 (printed 216) | https://radicalsoundslatinamerica.com/2020/11/24/decolonial-listening-sonorous-bodies-and-the-urban-unconscious-in-mexico-city/ | “Decolonial Listening: Sonorous Bodies and the Urban Unconscious in Mexico City.” Border-Listening/Escucha-Liminal 1:155–169. |
 | PDF 231 (printed 216) | https://sfonline.barnard.edu/ps/printacv.htm | “AIDS Activism and the Oral History Archive.” Scholar and Feminist Online 2, no. 1 (Summer). |
-| PDF 232 (printed 217) | https://www.radicalhistoryreview.org/abusablepast/teaching-race-and-oral-history-in-san-diego-during-covid-19-rethinking-community-storytelling-and-labor/ | “Teaching ‘Race and Oral History in San Diego’ during COVID-19: Rethink-ing Community, Storytelling, and Labor.” Abusable Past, September 30, 2020. |
+| PDF 232 (printed 217) | https://www.radicalhistoryreview.org/abusablepast/teaching-race-and-oral-history-in-san-diego-during-covid-19-rethinking-community-storytelling-and-labor/ | “Teaching ‘Race and Oral History in San Diego’ during COVID-19: Rethinking Community, Storytelling, and Labor.” Abusable Past, September 30, 2020. |
 | PDF 232 (printed 217) | https://cuny.manifoldapp.org/read/untitled-1102e586-8f09-4b60-835f-78634ad473dd/section/1d79368a-1467-42b4-810c-6d8457f31b45 | New York: Center for Humanities at the Graduate Center of City University of New York. |
-| PDF 232 (printed 217) | https://doi.org/10.1017/S0021911821001583 | “Afterword: Transnational Asian Studies—Toward More Inclusive Theory and Practice.” Journal of Asian Studies 80, no. 4 (Novem-ber): 1033–1044. |
-| PDF 232 (printed 217) | https://doi.org/10.1093/ohr/ohz004 | “Good Intentions: Grappling with Legacies of Con-flict and Distrust Surrounding a Native American Oral History Project One Generation Later.” Oral History Review 46, no. 1:104–133. |
-| PDF 233 (printed 218) | https://doi.org/10.17763/haer.79.3.n0016675661t3n15 | “Suspending Damage: Letter to Communities.” Harvard Edu-cational Review 79, no. 3:409–428. |
-| PDF 233 (printed 218) | https://jps.library.utoronto.ca/index.php/des/article/view/18630 | “Decolonization Is Not a Metaphor.” Decol-onization: Indigeneity, Education & Society 1, no. 1:1–40. |
-| PDF 233 (printed 218) | https://doi.org/10.1093/ohr/ohy099 | “Unexpected Trauma in Oral Interviewing.” Oral His-tory Review 46, no. 1:134–141. |
+| PDF 232 (printed 217) | https://doi.org/10.1215/-12-2-1 | “Venus in Two Acts.” Small Axe 12, no. 2:1–14. |
+| PDF 232 (printed 217) | https://doi.org/10.1017/S0021911821001583 | “Afterword: Transnational Asian Studies—Toward More Inclusive Theory and Practice.” Journal of Asian Studies 80, no. 4 (November): 1033–1044. |
+| PDF 232 (printed 217) | https://doi.org/10.1093/ohr/ohz004 | “Good Intentions: Grappling with Legacies of Conflict and Distrust Surrounding a Native American Oral History Project One Generation Later.” Oral History Review 46, no. 1:104–133. |
+| PDF 233 (printed 218) | https://doi.org/10.17763/haer.79.3.n0016675661t3n15 | “Suspending Damage: Letter to Communities.” Harvard Educational Review 79, no. 3:409–428. |
+| PDF 233 (printed 218) | https://jps.library.utoronto.ca/index.php/des/article/view/18630 | “Decolonization Is Not a Metaphor.” Decolonization: Indigeneity, Education & Society 1, no. 1:1–40. |
+| PDF 233 (printed 218) | https://doi.org/10.1093/ohr/ohy099 | “Unexpected Trauma in Oral Interviewing.” Oral History Review 46, no. 1:134–141. |
 | PDF 233 (printed 218) | https://www.jstor.org/stable/10.5749/vergstudglobasia.5.2.0015 | “Forgettable Wars, Forgetful Diasporas.” Verge: Studies in Global Asias 5, no. 2 (Fall): 1–33. |
 | PDF 234 (printed 219) | https://www.michaelvincekim.com/aenikkaeng | Photo series. |
 | PDF 235 (printed 220) | https://asapjournal.com/tag/unstable-identities-in-search-of-home/ | “Unstable Identities in Search of Home.” Cluster, ASAP Journal (June 28, 2021). |
-| PDF 235 (printed 220) | https://www.jstor.org/stable/41478251 | “Chinatowns and Borderlands: Inter-Asian Encoun-ters in the Diaspora.” Modern Asian Studies 46, no. 2 (March): 425–451. |
+| PDF 235 (printed 220) | https://www.jstor.org/stable/41478251 | “Chinatowns and Borderlands: Inter-Asian Encounters in the Diaspora.” Modern Asian Studies 46, no. 2 (March): 425–451. |
+| PDF 235 (printed 220) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dic-tée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
 | PDF 236 (printed 221) | https://doi.org/10.1353/jaas.2020.0034 | “Racial Transmittances: Hemispheric Viralities of Anti-Asian Racism and Resistance in Mexico.” Journal of Asian American Studies 23, no. 3 (October): 441–457. |
 | PDF 271 (printed 256) | https://post45.org/2019/02/introduction-forms-of-the-global-anglophone/ | Special issue, Post45 (February 22). |
 | PDF 271 (printed 256) | https://www.westsidestory.com/somewhere | “Somewhere.” West Side Story. |
 | PDF 275 (printed 260) | https://criticalasianstudies.org/commentary/2021/11/20/commentary-tharaphi-than-why-does-area-studies-need-decolonization | “Why Does Area Studies Need Decolonization?” Critical Asian Studies Commentary, November 20, 2021. |
-| PDF 294 (printed 279) | https://docs.google.com/document/d/1LAsfnDb3p6aB2_0BSxoEHT-I4hE4LUy5NGOrrVOPhZI/edit | Announcement of “Hybrid Hal-lucinations: A Virtual Workshop on the Theory and Practice of Japanese Literary Translation for Heritage Speakers and People of Color.” Accessed September 8, 2022. |
-| PDF 296 (printed 281) | https://tinyurl.com/4s3ec3a9 | The full worksheet is available at. |
-| PDF 339 (printed 324) | https://politicalandlegalanthro.org/2020/07/30/which-kashmir-pakistan-wala-ya-india-konsa-kashmir-pakistans-or-indias/ | Association for Political and Legal Anthropol-ogy, July 30, 2020. |
+| PDF 294 (printed 279) | https://docs.google.com/document/d/1LAsfnDb3p6aB2_0BSxoEHT-I4hE4LUy5NGOrrVOPhZI/edit | Announcement of “Hybrid Hallucinations: A Virtual Workshop on the Theory and Practice of Japanese Literary Translation for Heritage Speakers and People of Color.” Accessed September 8, 2022. |
+| PDF 296 (printed 281) | https://tinyurl.com/4s3ec3a9 | **still the URL: the sentence around the URL only points to it; a person must write the description** |
+| PDF 339 (printed 324) | https://politicalandlegalanthro.org/2020/07/30/which-kashmir-pakistan-wala-ya-india-konsa-kashmir-pakistans-or-indias/ | Association for Political and Legal Anthropology, July 30, 2020. |
 | PDF 340 (printed 325) | https://theculturetrip.com/asia/china/articles/han-bing-s-walking-the-cabbage-photographic-series/ | “Cabbage Man: Han Bing’s ‘Walking the Cabbage’ Art Project.” Culture Trip, August 13, 2021. |
 | PDF 341 (printed 326) | https://nasher.duke.edu/exhibitions/defining-lines-cartography-age-empire/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 342 (printed 327) | https://www.huffpost.com/entry/pro-palestine-ads-on-metronorth-platform-henry-clifford-anti-defamation-league_n_1671557 | “Pro-Palestine Ads on MetroNorth Platforms Cause Controversy in New York City.” |
-| PDF 342 (printed 327) | https://raiot.in/azadi-when-it-travels-memoirs-of-a-slogan/ | “Azadi—Memoirs of a Slogan.” RAIOT: Challenging the Con-sensus. |
-| PDF 342 (printed 327) | http://www.kashmirlit.org/reclaiming-kasheer-through-zalgur/ | “Reclaiming Kasheer through Zalgur.” Kashmir Lit: An Online Jour-nal of Kashmiri and Diasporic Writing (Summer). |
+| PDF 342 (printed 327) | https://raiot.in/azadi-when-it-travels-memoirs-of-a-slogan/ | “Azadi—Memoirs of a Slogan.” RAIOT: Challenging the Consensus. |
+| PDF 342 (printed 327) | http://www.kashmirlit.org/reclaiming-kasheer-through-zalgur/ | “Reclaiming Kasheer through Zalgur.” Kashmir Lit: An Online Journal of Kashmiri and Diasporic Writing (Summer). |
 | PDF 343 (printed 328) | https://www.thenews.com.pk/latest/695952-pakistan-rolls-out-new-map-includes-indian-occupied-kashmir | “Pakistan Unveils New Political Map Including Indian- Occupied Kashmir.” News International, August 4, 2020. |
 | PDF 343 (printed 328) | https://www.vice.com/en/article/7bd5wy/we-spoke-to-the-kashmiri-artist-who-walks-vegetables | “The Performance Artist Protesting a Decades-Long War by Walking a Cabbage.” Vice, April 13, 2016. |
 | PDF 343 (printed 328) | https://www.npr.org/2010/06/01/127348258/artist-tattoos-indelible-iraq-memorial-into-his-skin | “Artist Tattoos Indelible Iraq Memorial into His Skin.” NPR, June 1, 2010. |
@@ -299,18 +305,22 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 344 (printed 329) | https://www.theguardian.com/world/2014/apr/02/google-maps-gets-africa-wrong | “Why Google Maps Gets Africa Wrong.” Guardian, April 2, 2014. |
 | PDF 347 (printed 332) | https://www.youtube.com/watch?v=PFRCRi2xpzo | Video clip, 3:04. |
 | PDF 347 (printed 332) | https://www.trtworld.com/magazine/dropping-bars-slaying-stereotypes-the-rise-of-kashmiri-female-rappers-55904 | “Dropping Bars, Slaying Stereotypes: The Rise of Kashmiri Female Rappers.” TRT World, March 29, 2022. |
-| PDF 347 (printed 332) | https://www.trtworld.com/magazine/political-hip-hop-awakens-in-kashmir-45750 | “Political Hip-Hop Awak-ens Kashmir.” TRT World, April 9, 2021. |
+| PDF 347 (printed 332) | https://www.trtworld.com/magazine/political-hip-hop-awakens-in-kashmir-45750 | “Political Hip-Hop Awakens Kashmir.” TRT World, April 9, 2021. |
 | PDF 348 (printed 333) | https://www.voanews.com/a/episode_reviving-conscious-hip-hop-indian-administered-kashmir-4754651/6117763.html | Video clip, 3:14. |
 | PDF 348 (printed 333) | https://www.csmonitor.com/World/Asia-South-Central/2022/0428/Underground-but-undeterred-Why-Kashmir-s-rappers-sing-in-secret | “Underground, but Undeterred: Why Kashmiri Rappers Sing in Secret.” Christian Science Monitor, April 28, 2022. |
+| PDF 348 (printed 333) | https://thekashmirwalla.com/koshur-hip-hop-inside-an-underground-cypher-in-kashmir/ | “Koshur Hip-Hop: Inside an ‘Underground’ Cypher in Kashmir.” Kashmirwala, November 1, 2021. |
 | PDF 348 (printed 333) | https://www.asmancollective.org/rise-performance-photos | Asman Collective (Archive). |
 | PDF 348 (printed 333) | https://camp-album.com/about/ | Camp Album Project. |
+| PDF 348 (printed 333) | https://supchina.com/2020/05/05/preserving-uyghur-art-and-culture-amid-cultural-genocide/ | “Preserving Uyghur Art and Culture amid Cultural Genocide.” SupChina, May 5, 2020. |
 | PDF 348 (printed 333) | https://xinjiang.sppga.ubc.ca/teaching/visual-materials/peasant-paintings/ | “Peasant Paintings.” |
 | PDF 348 (printed 333) | https://xinjiang.sppga.ubc.ca/teaching/visual-materials/visual-storytelling/ | “Visual Storytelling.” |
+| PDF 349 (printed 334) | https://theconversation.com/how-to-be-an-ally-with-kashmir-war-stories-from-the-kitchen-121801 | “How to Be an Ally with Kashmir: War Stories from the Kitchen.” The Conversation, August 18, 2019. |
 | PDF 349 (printed 334) | https://www.himalmag.com/ways-of-eating-mini-series-food-in-southasia-2022/ | “Ways of Eating: A Mini-Series on Food in Southasia.” Himal Southasian, February 21, 2022. |
 | PDF 349 (printed 334) | https://interactive.aljazeera.com/aje/2018/commuting-through-israeli-checkpoints/index.html | “Checkpoints: A Photo Essay by Activestills.” Al- Jazeera. |
 | PDF 349 (printed 334) | https://www.btselem.org/freedom_of_movement/checkpoints_and_forbidden_roads | “List of Military Checkpoints in the West Bank and Gaza Strip.” |
+| PDF 350 (printed 335) | https://apdpkashmir.com/ | Association of Parents of Disappeared Persons (APDP). |
 | PDF 350 (printed 335) | https://apdpkashmir.com/the-dear-disappeared-2018-iffat-fatima/ | Documentary, 47:14. |
-| PDF 360 (printed 345) | https://vimeo.com/148158228 | Video clip, 1:27. |
+| PDF 360 (printed 345) | https://vimeo.com/148158228 | The trailer for the film can be viewed online |
 | PDF 360 (printed 345) | https://fristartmuseum.org/exhibition/ancestral-modern-australian-aboriginal-art-from-the-kaplan-levi-collection/ | See the exhibition’s web page: Ancestral Modern: Australian Aboriginal Art from the Kaplan & Levi Collection, Frist Art Museum. 2017 |
 | PDF 360 (printed 345) | https://www.youtube.com/watch?v=xA4B4TRA_fA | YouTube video, 1:45 |
 | PDF 360 (printed 345) | https://www.facebook.com/kfreerun?ref=br_rs | See Kashmir Freerunning and Parkour Family—KFPF Facebook page, Kashmir Freerunning and Parkour Family—KFPF, “Sunday Parkour,” October 25, 2020, Facebook, Peerzada Adil Iqbal Shah, “Parkour and Numaish. |
@@ -332,11 +342,11 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 9 (printed viii): "Syllabus 96"; "Transits as Methodology for Academic Dialogues and Programming 99"; "Works Cited 101"; "Interleaf—“Naturales tagalos”"; "Convergence 2 | INDIGENEITY 105 Articulating Indigeneity in Global Asias: Identity, Epistemology…"; "Research Forum 106"; "“Indigenous”: Reflections on a Term 109"; "Indigeneity and/as Method—Erin Suzuki 113"; "Indigenous Methods for Global Asias—Kyle Shernuk 120"; "Locating Indigeneity in the Graveyard of Empires—Diego Javier Luis 127"; "Indigenous, Everyone?—Jenny Chio 132"; "Works Cited 138"; "Pedagogy Forum 145"; "Guiding Questions for Indigeneity and Global Asias 146"; "Keyword: Colonialism 146"; "Keywords: Nation and Empire 149"; "Keywords: Race and Ethnicity 152"; "Keyword: Methodologies 154"; "Keyword: Environmental Stewardship 156"; "Keyword: Mobilities 157"; "Interleaf—Reorientations"; "Convergence 3 | EPISTEMOLOGY 164 Knowing from the Flesh: Disobedience, Epistemologies, and…"; "Research Forum 165"; "Disorientations: Un/ Knowing from an Area Studied—Naveen Minai 174"; "Offshoring Disciplinarity: Asia–Latin America as Method—Junyoung Verónica Kim, page 168" (from its description)
 - PDF 10 (printed ix): "Decomposing Global Asias—Carla Nappi 188"; "Works Cited 194"; "Pedagogy Forum 198"; "Pedagogies of Rebellion—Junyoung Verónica Kim and Naveen Minai 198"; "Module 1: Diaspora as Method—Naveen Minai 201"; "Module 2: Infrastructures as Method—Junyoung Verónica Kim 205"; "Module 3: Queer/ing as Method—Naveen Minai 209"; "Module 4: Intimacies as Method—Junyoung Verónica Kim 212"; "Module 5: Critical Listening as Method—Youngoh Jung 215"; "Module 6: Asia–Latin America as Method—Junyoung Verónica Kim 218"; "Module 7: Translation as Method—Carla Nappi 221"; "Works Cited 225"; "Interleaf—“Beyond English”"; "Convergence 4 | LANGUAGE 227 Out of English"; "Research Forum 228"; "Language as Such in Global Asias Inquiry: Searching for a Space out of English—Jerry Won Lee 231"; "Works Cited 256"; "Pedagogy Forum 261"; "Language Stories—Fiona Lee 261"; "Languaging a Global Asias Syllabus—Jerry Won Lee 266"; "Language for Community Translation Workshops—Andrew Way Leong 271"; "Works Cited 278"; "Listening to Murmurs and Silences in Living, Breathing Archives— Youngoh Jung, page 181" (from its description); "Malaysian Literature in English, Global Anglophone Literature? Imagining (a) Race out of…" (from its description); "The Buried Promise of Community Languages: There’s a Place out of English—Andrew Way Leong, page 246" (from its description)
 - PDF 11 (printed x): "Interleaf—New Roots / New Routes"; "Convergence 5 | A/GEOGRAPHY 283 Unsettling the Geographical Imagination of Global Asias"; "Research Forum 284"; "A&Q: Answers and Questions 285"; "Speculative A/Geographies of Kashmir—Omer Aijazi 309"; "A/Geographies of Decolonization—Jini Kim Watson 314"; "Works Cited 324"; "Pedagogy Forum 330"; "Unit 2: City 335"; "Unit 3: Mapping 341"; "Contributors 347"; "Index 353"; "Autobiographical Reflection on Global Asias–A/Geography— Shaolu Yu, page 318" (from its description); "Unit 1: Borderland, page 330" (from its description)
-- PDF 12 (printed xi): "Acknowl­edgments"
+- PDF 12 (printed xi): "Acknowledgments"
 - PDF 16 (printed 1): "Waymarks A Reader’s Guide Charlotte Eubanks and Tina Chen" (from its description)
-- PDF 27 (printed 12): "Interleaf—­Vortex: Global Asias, Where to Begin"
-- PDF 28 (printed 13): "Editors’­Introduction Acts of Suspension Tina Chen and Charlotte Eubanks" (from its description)
-- PDF 67 (printed 52): "Interleaf—O­ceanic­Transits"
+- PDF 27 (printed 12): "Interleaf—Vortex: Global Asias, Where to Begin"
+- PDF 28 (printed 13): "Editors’ Introduction Acts of Suspension Tina Chen and Charlotte Eubanks" (from its description)
+- PDF 67 (printed 52): "Interleaf—Oceanic Transits"
 - PDF 68 (printed 53): "CONVERGENCE 1 Transits Theorizing Transits Im/Mobility, Im/Materiality, Im/Permanence"
 - PDF 69 (printed 54): "Research Forum"
 - PDF 73 (printed 58): "Transborder Relational Geographies Desirée Valadares"
@@ -349,7 +359,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 111 (printed 96): "Syllabus"
 - PDF 114 (printed 99): "Transits as Methodology for Academic Dialogues and Programming"
 - PDF 116 (printed 101): "Works Cited"
-- PDF 119 (printed 104): "Interleaf–­“Naturales­tagalos”"
+- PDF 119 (printed 104): "Interleaf–“Naturales tagalos”"
 - PDF 120 (printed 105): "CONVERGENCE 2 Indigeneity Articulating Indigeneity in Global Asias: Identity, Epistemology, and…"
 - PDF 121 (printed 106): "Research Forum"
 - PDF 124 (printed 109): "“Indigenous”: Reflections on a Term"
@@ -366,7 +376,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 169 (printed 154): "Keyword: Methodologies"
 - PDF 171 (printed 156): "Keyword: Environmental Stewardship"
 - PDF 172 (printed 157): "Keyword: Mobilities"
-- PDF 177 (printed 162): "Interleaf—­Reorientations"
+- PDF 177 (printed 162): "Interleaf—Reorientations"
 - PDF 179 (printed 164): "CONVERGENCE 3 Epistemology Knowing from the Flesh: Disobedience, Epistemologies, and Disciplines"
 - PDF 180 (printed 165): "Research Forum"
 - PDF 183 (printed 168): "Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim" (from its description)
@@ -383,7 +393,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 233 (printed 218): "Module 6: Asia–Latin America as Method Junyoung Verónica Kim" (from its description)
 - PDF 236 (printed 221): "Module 7: Translation as Method Carla Nappi"
 - PDF 240 (printed 225): "Works Cited"
-- PDF 241 (printed 226): "Interleaf—­“Beyond­­English”"
+- PDF 241 (printed 226): "Interleaf—“Beyond English”"
 - PDF 242 (printed 227): "CONVERGENCE 4 Language Out of English"
 - PDF 243 (printed 228): "Research Forum"
 - PDF 246 (printed 231): "Language as Such in Global Asias Inquiry Searching for a Space out of English Jerry Won Lee"
@@ -394,7 +404,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 281 (printed 266): "Languaging a Global Asias Syllabus Jerry Won Lee"
 - PDF 286 (printed 271): "Language for Community Translation Workshops Andrew Way Leong"
 - PDF 293 (printed 278): "Works Cited"
-- PDF 297 (printed 282): "Interleaf—New ­ ­Roots/New­Routes"
+- PDF 297 (printed 282): "Interleaf—New Roots/New Routes"
 - PDF 298 (printed 283): "CONVERGENCE 5 A/Geography Unsettling the Geographical Imagination of Global Asias" (from its description)
 - PDF 299 (printed 284): "Research Forum"
 - PDF 300 (printed 285): "A&Q: Answers and Questions"
@@ -506,11 +516,14 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
 - PDF 107 (printed 92): a link's description is only its URL (https://www.theguardian.com/music/2022/jan/12/how)
 - PDF 107 (printed 92): a link's description is only its URL (https://www.washingtonpost.com/outlook/2021/01/14/south)
+- PDF 154 (printed 139): a link's description is only its URL (https://www2.gov.bc)
 - PDF 157 (printed 142): a link's description is only its URL (https://www.niemanlab)
 - PDF 163 (printed 148): a link's description is only its URL (https://parlinfo.aph.gov.au/parlInfo/download)
+- PDF 166 (printed 151): a link's description is only its URL (https://)
 - PDF 170 (printed 155): a link's description is only its URL (http://alisitelengut.com/)
 - PDF 171 (printed 156): a link's description is only its URL (https://www.youtube.com/watch?v=Zfp)
 - PDF 174 (printed 159): a link's description is only its URL (https://www.youtube.com/watch?v)
+- PDF 296 (printed 281): a link's description is only its URL (https://tinyurl.com/4s3ec3a9)
 - PDF 341 (printed 326): a link's description is only its URL (https://nasher.duke.edu)
 - PDF 343 (printed 328): a link's description is only its URL (https://oxfordre.com/anthropology/view/10.1093)
 
@@ -579,10 +592,11 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: /Contents set | 4247 |
 | links: joined existing Link | 4171 |
 | links: already tied to a Link inside the document | 76 |
-| links: URL-only description replaced by the sentence around it | 128 |
+| links: URL-only description replaced by the sentence around it | 117 |
+| links: the same description for the rest of an address on another line | 99 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
-| split words: word joined inside a line (spoken text) | 2401 |
+| split words: word joined inside a line (spoken text) | 2492 |
 | hyphens: word joined across a line end (spoken text) | 1791 |
 | spoken text: placed on the corrected words | 2 |
 | language: /Lang spelling tidied | 32 |
@@ -596,7 +610,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 
 Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).
 
-Words split inside a line: 2,401 of 2,430 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (878 are hyphenated compounds such as "thirty- one", read with the hyphen); 29 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 5 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 2,492 of 2,527 words drawn with a space inside them (2,289 with a space that the publisher marked, 238 with one that takes no room on the page) are given their whole spelling as spoken text, so a screen reader reads them whole (878 are hyphenated compounds such as "thirty- one", read with the hyphen); 35 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 7 sit inside a link or a tag with its own spoken or alt text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 4 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

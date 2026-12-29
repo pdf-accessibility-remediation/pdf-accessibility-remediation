@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 29, 2026, at 3:11 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 29, 2026, at 12:36 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 14.1s · reuse saved reply 0.5s · apply 9.9s · verify 7.4s · total 32.2s
+Time: intake 0.6s · audit 18.7s · reuse saved reply 1.9s · apply 11.9s · verify 7.7s · total 40.8s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.3s · audit 14.1s · reuse saved reply 0.5s · apply 9.9s · veri
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 20 (9 deferred by the AI · 5 deferred by the pipeline · 6 CHECK rows)  
+**Needs a person:** 17 (9 deferred by the AI · 2 deferred by the pipeline · 6 CHECK rows)  
 **AI decisions:** 176 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
+**Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 10 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand | 14 pages, PDF 12 (printed 3) to PDF 49 (printed 40) | [§6](#6-pages-the-audit-marked-for-a-person) |
 | Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | 48 pages, PDF 1 to PDF 49 (printed 40) | [§10](#10-fonts) |
 | Text layer not compared with OCR on enough pages: fewer than 5 sample pages could be compared | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| … and 15 more | | §1, §16, §17 |
+| … and 12 more | | §1, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -53,7 +53,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Invisible OCR text: every glyph defined | OK | HiddenHorzOCR: blank glyphs added for 12 glyph references on 2 pages (replay: no page changed) |
 | OCR words: every printed spelling attached | OK | 10 misread forms given their printed spelling in 12 places |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
-| Empty tags removed when proven empty | OK | 9 removed |
+| Empty tags removed when proven empty | OK | 10 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
 | No empty tags | OK | 0 empty tags |
@@ -72,8 +72,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks (built from 22 heading tags) |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 2 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Soft hyphens on scanned pages: each one at its line end | OK | 5 of 5 marked hyphens found at the end of their line |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand |
-| Nothing deferred by the pipeline | **CHECK** | 5 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
@@ -148,12 +149,6 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 | PDF 40 (printed 31) | — | shêng¹-êrh |
 
 ### 3. Headings
-
-Headings the pipeline made ordinary text. Check that none of them is a heading:
-
-| Page | Text | Was | Reason |
-|---|---|---|---|
-| PDF 13 (printed 4) | Comparison of Yale and Pinyin Romanizations | H2 | a running head: rule 2 names it but could not hide it, so it is still read aloud |
 
 Spoken text set by the AI (should match what is printed):
 
@@ -327,8 +322,7 @@ The OCR misread these words, mostly letters with diacritics (ā or ū read as "i
 - Rule 45, "page number": text matching `38` on PDF 47 (printed 38)
 - Rule 46, "page number": text matching `39` on PDF 48 (printed 39)
 - Rule 47, "page number": text matching `40` on PDF 49 (printed 40)
-- Hidden lines that look like neither a running head nor a page number (counted under "Deferred by the Pipeline"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed (3):
-  - PDF 8 (printed vii) "Contents"
+- Hidden lines that look like neither a running head nor a page number (counted under "Deferred by the Pipeline"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed (2):
   - PDF 11 (printed 2) "2.The following initials are the same:", hidden in part: "2"
   - PDF 22 (printed 13) "13.lau sung lyan tye gwar jwo", hidden in part: "13"
 
@@ -402,12 +396,13 @@ In 3 of them, the item also held tags of its own, such as a list of chapters. Th
 - PDF 47 (printed 38): label "Exercise 15A": "Exercise 15A. ch'ang4 ke1-erh p'i2-pao1-erh"
 - PDF 48 (printed 39): label "Exercise 15B": "Exercise 15B. xiao tur haomar kour shengr"
 
-### 14. Empty Tags (9 removed, 0 kept)
+### 14. Empty Tags (10 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
-- Removed: 9 P
+- Removed: 9 P, 1 LI
 - 9 of them were empty parts of tables or lists the work order flattened (e.g. cells whose content had been hidden as decoration)
+- Empty LI on PDF 16 (printed 7) removed (no content under them)
 
 ### 15. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -438,10 +433,7 @@ Reviewer note from the AI: Full-page scans, including the cover and the blank pa
 
 ### 17. Deferred by the Pipeline
 
-- running head "book title" was not hidden on PDF 12–48 (printed 3–39): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "Yale and Pinyin" was not hidden on PDF 11–25 (printed 2–16): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "Pinyin and Wade-Giles" was not hidden on PDF 29–49 (printed 20–40): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages: PDF 8 (printed vii) "Contents"; PDF 11 (printed 2) "2"; PDF 22 (printed 13) "13". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it, or its words don't look like a running head of the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
+- Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages: PDF 11 (printed 2) "2"; PDF 22 (printed 13) "13". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
 - Notes marked * on 1 page are not tagged as notes: PDF 28 (printed 19): a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to
 
 ### 18. Decisions Not Applied (2)
@@ -461,10 +453,12 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | artifact: "blank picture" | 1 |
 | artifact: "page number" | 23 |
 | artifact: "running head, contents" | 1 |
+| artifact: "running head, Yale and Pinyin" | 30 |
+| artifact: "running head, book title" | 32 |
+| artifact: "running head, Pinyin and Wade-Giles" | 36 |
 | document: title | 1 |
 | document: /Lang | 1 |
 | document: empty AcroForm removed | 1 |
-| heading: a running head that its rule could not hide made ordinary text | 1 |
 | OCR words: printed spelling written into the OCR text | 12 |
 | retype → P | 12 |
 | retype → H2 | 3 |
@@ -477,12 +471,13 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | table: cells wrongly tagged as headers set back to data cells | 4 |
 | figure: alt text | 4 |
 | heading: ActualText | 1 |
-| structure: empty tag removed (proven empty) | 9 |
+| structure: empty tag removed (proven empty) | 10 |
 | bookmarks: built from heading tags | 22 |
 | contents: entries built from the printed lines | 4 |
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
+| hyphens: line-end hyphen of scanned text marked as a soft hyphen | 5 |
 
-Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 6 are left as printed (1 sits at a page or column break, or has something between the halves; 5 are in OCR text).
+Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 5 on scanned pages have their hyphen marked as a soft hyphen, which means that it is there only because the line ends (the OCR text itself is not changed); 1 is left as printed (1 sits at a page or column break, or has something between the halves).
 
 ## Accessibility Evaluation
 

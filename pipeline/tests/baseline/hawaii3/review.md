@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 29, 2026, at 5:16 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 29, 2026, at 12:37 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 63.6s · reuse saved reply 1.7s · apply 18.9s · verify 38.5s · total 123.7s
+Time: intake 0.9s · audit 64.3s · reuse saved reply 1.6s · apply 17.8s · verify 42.4s · total 127.0s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 1.0s · audit 63.6s · reuse saved reply 1.7s · apply 18.9s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 18 (1 deferred by the AI · 16 deferred by the pipeline · 1 CHECK row)  
 **AI decisions:** 217 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 62 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -312,7 +312,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 298 (printed 285) | Works Cited | H2 | H4 |
 | PDF 299 (printed 286) | Dear Reader Making the Value of Hawaiʻi Together | H1 | H3 |
 
-### 3. Links Whose Description Was Only a URL (62)
+### 3. Links Whose Description Was Only a URL (63)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
@@ -321,11 +321,12 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 3 (printed ii) | http://blog.hawaii.edu/cbrhawaii/ | For further information about the Center or its publications, contact the Center for Biographical Research, University of Hawai‘i at Mānoa, Honolulu, Hawai‘i 96822 USA; biograph@hawaii.edu |
 | PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0) |
 | PDF 31 (printed 18) | https://www.kathyjetnilkijiner.com/a-poem-grounded/ | Originally published on Kathy Jetñil-Kijiner’s website on May 28, 2020, at. |
-| PDF 35 (printed 22) | https://www.wri.org/blog/2019/08/17-countries-home-one-quarter-world-population-face-extremely-high-water-stress | “17 Countries, Home to One-Quarter of the World’s Population, Face Extremely High Water Stress.” World Resources Institute, 6 Aug. 2019, world-population-face-extremely-high-water-stress. |
-| PDF 35 (printed 22) | https://www.worldweatherattribution.org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in-western-europe/ | “Human contribution to the record-breaking July 2019 heatwave in Western Europe.” 2 Aug. 2019, org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in­western-europe/. |
+| PDF 35 (printed 22) | https://www.wri.org/blog/2019/08/17-countries-home-one-quarter-world-population-face-extremely-high-water-stress | “17 Countries, Home to One-Quarter of the World’s Population, Face Extremely High Water Stress.” World Resources Institute, 6 Aug. 2019 |
+| PDF 35 (printed 22) | https://www.worldweatherattribution.org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in-western-europe/ | “Human contribution to the record-breaking July 2019 heatwave in Western Europe.” 2 Aug. 2019 |
 | PDF 54 (printed 41) | https://www.civilbeat.org/2020/05/the-hotel-tax-should-be-raised-a-lot/ | “The Hotel Tax Should Be Raised — A Lot.” Civil Beat, 17 May 2020 |
-| PDF 54 (printed 41) | https://uhero.hawaii.edu/prevention-of-travel-related-reintroduction-of-covid-19-infection-in-the-state-of-hawaii/ | “Prevention of Travel-related Reintroduction of COVID-19 Infection in the State of Hawaii.” UHERO, 9 June 2020, infection-in-the-state-of-hawaii/. |
-| PDF 70 (printed 57) | https://www.americamagazine.org/politics-society/2020/05/01/cardinal-dolan-defends-comments-about-trump-argues-he-has-critics-both | O’Loughlin, Michael J. “Cardinal Dolan Defends Comments About Trump, Argues He Has Critics on Both Sides.” America: The Jesuit Review, 1 May 2020, americamagazine.org/politics-society/2020/05/01/cardinal-dolan-defends-comments­about-trump-argues-he-has-critics-both. |
+| PDF 54 (printed 41) | https://uhero.hawaii.edu/prevention-of-travel-related-reintroduction-of-covid-19-infection-in-the-state-of-hawaii/ | “Prevention of Travel-related Reintroduction of COVID-19 Infection in the State of Hawaii.” UHERO, 9 June 2020 |
+| PDF 70 (printed 57) | https://www.americamagazine.org/politics-society/2020/05/01/cardinal-dolan-defends-comments-about-trump-argues-he-has-critics-both | O’Loughlin, Michael J. “Cardinal Dolan Defends Comments About Trump, Argues He Has Critics on Both Sides.” America: The Jesuit Review, 1 May 2020 |
+| PDF 70 (printed 57) | https://sojo.net/media/does-faithfulness-require-political-advocacy-conversation-eugene-cho | “Does Faithfulness Require Political Advocacy? A Conversation with Eugene Cho.” The Soul of the Nation with Jim Wallis, Sojourners, 12 May 2020 |
 | PDF 73 (printed 60) | https://www.ainaalohafutures.com/ | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
 | PDF 73 (printed 60) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
 | PDF 74 (printed 61) | https://hehiale.wordpress.com/2015/04/03/we-live-in-the-future-come-join-us/ | Come Join Us.” Ke Kaupu Hehi Ale, 3 April 2015 |
@@ -336,19 +337,19 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 95 (printed 82) | http://bit.ly/ainaaloha-tool | “AAEF Assessment Tool for Policies, Projects, and Programs.” ʻĀina Aloha Economic Futures |
 | PDF 95 (printed 82) | http://files.hawaii.gov/dbedt/op/sustainability/hawaii_2050_plan_final.pdf | Hawaiʻi 2050 Sustainability Task Force, State of Hawaiʻi, Jan. 2008 |
 | PDF 95 (printed 82) | https://www.ksbe.edu/assets/site/special_section/land/pdf/NRMP_Flier.pdf | Kamehameha Schools, 2011 |
-| PDF 103 (printed 90) | https://www.westhawaiitoday.com/2019/08/12/opinion/my-turn-maunakea-can-be-beacon-for-us-other-count | “My Turn: Maunakea can be beacon for us, other countries.” West Hawaii Today, 12 Aug. 2019, ries/. |
+| PDF 103 (printed 90) | https://www.westhawaiitoday.com/2019/08/12/opinion/my-turn-maunakea-can-be-beacon-for-us-other-count | “My Turn: Maunakea can be beacon for us, other countries.” West Hawaii Today, 12 Aug. 2019 |
 | PDF 119 (printed 106) | https://www.ainaalohafutures.com/declaration | “‘Āina Aloha Economic Futures Declaration.” ʻĀina Aloha Economic Futures, 19 May 2020 |
-| PDF 119 (printed 106) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | Hawaiʻi State Commission on the Status of Women and the Department of Human Services, State of Hawaiʻi, 14 Apr. 2020, wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic­Recovery-D1.pdf. |
+| PDF 119 (printed 106) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | Hawaiʻi State Commission on the Status of Women and the Department of Human Services, State of Hawaiʻi, 14 Apr. 2020 |
 | PDF 130 (printed 117) | https://dps.hawaii.gov/wp-content/uploads/2019/11/PSD-ANNUAL-REPORT-2019.pdf | State of Hawaii Department of Public Safety, 2019 |
 | PDF 130 (printed 117) | https://www.courts.state.hi.us/wp-content/uploads/2018/12/HCR-85_task_force_final_report.pdf | HCR 85 Task Force, Hawaiʻi Judiciary, Dec. 2018 |
 | PDF 130 (printed 117) | https://ag.hawaii.gov/cpja/crime-in-hawaii-2017/ | “Crime in Hawaii 2017.” State of Hawaii Crime Prevention and Justice Assistance Division, 11 Jan. 2019 |
 | PDF 130 (printed 117) | https://dps.hawaii.gov/wp-content/uploads/2020/02/Pop-Reports-EOM-2020-01-31.pdf | State of Hawaii Department of Public Safety, 31 Jan. 2020 |
-| PDF 130 (printed 117) | http://oeqc2.doh.hawaii.gov/EA_EIS_Library/2018-07-08-OA-FEIS-Replacement-of-Oahu-Community-Correctional-Center.pdf | State of Hawaii Department of Accounting and General Services (DAGS), 26 June 2018, gov/EA_EIS_Library/2018-07-08-OA-FEIS-Replacement-of-Oahu-Community­Correctional-Center.pdf. |
+| PDF 130 (printed 117) | http://oeqc2.doh.hawaii.gov/EA_EIS_Library/2018-07-08-OA-FEIS-Replacement-of-Oahu-Community-Correctional-Center.pdf | State of Hawaii Department of Accounting and General Services (DAGS), 26 June 2018 |
 | PDF 131 (printed 118) | https://www.courts.state.hi.us/wp-content/uploads/2018/12/POST_12-14-18_HCR134TF_REPORT.pdf | Criminal Pretrial Task Force, Hawai‘i State Judiciary, Dec. 2018 |
 | PDF 131 (printed 118) | https://www.ncjrs.gov/pdffiles1/digitization/111098ncjrs.pdf | Bureau of Justice Statistics, U.S. Department of Justice, May 1988 |
 | PDF 131 (printed 118) | http://www.safetyandjusticechallenge.org/wp-content/uploads/2015/01/incarcerations-front-door-report.pdf | Vera Institute of Justice, Feb. 2015 |
 | PDF 131 (printed 118) | https://icis.hawaii.gov/wp-content/uploads/2018/08/Hawaii-Revidivism-2017.pdf | State of Hawaii Interagency Council on Intermediate Sanctions (ICIS), July 2018 |
-| PDF 135 (printed 122) | https://hehiale.wordpress.com/2017/02/01/where-will-you-be-why-black-lives-matter-in-the-hawaiian-kingdom/ | Black Lives Matter in the Hawaiian Kingdom.” Ke Kaupu Hehi Ale, 1 Feb. 2017 |
+| PDF 135 (printed 122) | https://hehiale.wordpress.com/2017/02/01/where-will-you-be-why-black-lives-matter-in-the-hawaiian-kingdom/ | “Where will you be? Black Lives Matter in the Hawaiian Kingdom.” Ke Kaupu Hehi Ale, 1 Feb. 2017 |
 | PDF 139 (printed 126) | https://www.hawaiitourismauthority.org/media/4052/2019-annual-report-to-the-hawaii-state-legislature.pdf | Hawai‘i Tourism Authority. 2019 Annual Report to the Hawai‘i State Legislature |
 | PDF 139 (printed 126) | https://www.hawaiipublicradio.org/post/sports-tourism-hawai-i-2019 | “Sports Tourism in Hawai‘i in 2019.” Hawai‘i Public Radio, 4 Feb. 2019 |
 | PDF 161 (printed 148) | https://acluhi.org/sites/default/files/SJ-Blueprint-HI_1.pdf | American Civil Liberties Union, 2019 |
@@ -361,7 +362,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 165 (printed 152) | https://www.youtube.com/watch?v=EA-P9_YlDLI | “Senator J. Kalani English: Mokulana, sacred floating islands of Hawaii.” YouTube, uploaded by seasteading, 19 June 2017 |
 | PDF 176 (printed 163) | https://www.facebook.com/ryan.mandado/posts/10217584061618908 | “Poor instructional design. ” Facebook, 30 June 2020 |
 | PDF 176 (printed 163) | https://www.facebook.com/sarah.miliantalaffin/posts/10115414963496449 | “I appreciate the requests. ” Facebook, 2 July 2020 |
-| PDF 176 (printed 163) | https://educationpost.org/teachers-must-hold-themselves-accountable-for-dismantling-racial-oppression/ | “Teachers Must Hold Themselves Accountable for Dismantling Racism.” Education Post, 29 May 2020, themselves-accountable-for-dismantling-racial-oppression/. |
+| PDF 176 (printed 163) | https://educationpost.org/teachers-must-hold-themselves-accountable-for-dismantling-racial-oppression/ | “Teachers Must Hold Themselves Accountable for Dismantling Racism.” Education Post, 29 May 2020 |
 | PDF 180 (printed 167) | https://www.nytimes.com/2018/07/19/opinion/national-politics-localism-populism.html | “The Localist Revolution.” New York Times, 19 July 2018 |
 | PDF 180 (printed 167) | https://www.theatlantic.com/magazine/archive/2019/08/raj-chettys-american-dream/592804/ | “Raj Chetty’s American Dream.” The Atlantic, 17 July 2019 |
 | PDF 194 (printed 181) | https://onbeing.org/programs/wendell-berry-ellen-davis-the-art-of-being-creatures/ | “Wendell Berry and Ellen Davis: The Art of Being Creatures.” On Being, 10 June 2020 |
@@ -373,11 +374,11 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 243 (printed 230) | https://health.hawaii.gov/cab/files/2019/12/2016-Inventory_Final-Report_December2019-1.pdf | Prepared for the State of Hawai‘i Department of Health, 2019 |
 | PDF 243 (printed 230) | https://www.bbc.com/news/av/science-environment-52508829/coronavirus-and-climate-change-a-double-crisis | “Coronavirus and Climate Change a ‘Double Crisis.’” BBC News, 6 May 2020 |
 | PDF 243 (printed 230) | https://www.nature.com/articles/s41558-020-0797-x | “Temporary Reduction in Daily Global CO2 Emissions During the COVID-19 Forced Confinement.” Nature Climate Change, vol. 10, 2020, pp. 647–53 |
-| PDF 243 (printed 230) | https://earthobservatory.nasa.gov/images/146362/airborne-nitrogen-dioxide-plummets-over-china | “Airborne Nitrogen Dioxide Plummets Over China.” Earth Observatory, 2020, plummets-over-china. |
-| PDF 243 (printed 230) | https://www.bizjournals.com/pacific/news/2020/06/29/visitor-arrivals-continue-to-decline.html | “Hawai‘i Visitor Arrivals Drop by Nearly 100% for Second Consecu­tive Month.” Pacific Business News, 29 June 2020 |
+| PDF 243 (printed 230) | https://earthobservatory.nasa.gov/images/146362/airborne-nitrogen-dioxide-plummets-over-china | “Airborne Nitrogen Dioxide Plummets Over China.” Earth Observatory, 2020 |
+| PDF 243 (printed 230) | https://www.bizjournals.com/pacific/news/2020/06/29/visitor-arrivals-continue-to-decline.html | “Hawai‘i Visitor Arrivals Drop by Nearly 100% for Second Consecutive Month.” Pacific Business News, 29 June 2020 |
 | PDF 243 (printed 230) | https://uhero.hawaii.edu/wp-content/uploads/2019/08/Climate_Change_Overview_Oct20.pdf | “An Overview of U.S. Regional and National Climate Change Mitigation Strategies: Lessons for Hawai‘i.” 25 Aug. 2008 |
 | PDF 249 (printed 236) | http://www.ao-projects.com | Sean Connelly (b. 1984, Oʻahu, Hawaiʻi) is an artist-architect based in Honolulu. |
-| PDF 257 (printed 244) | http://dps.hawaii.gov/blog/2020/03/17/coronavirus-covid-19-information-and-resources/ | “Coronavirus (Covid-19) Information and Resources.” Department of Public Safety, State of Hawaiʻi, 17 Mar. 2020, covid-19-information-and-resources/. |
+| PDF 257 (printed 244) | http://dps.hawaii.gov/blog/2020/03/17/coronavirus-covid-19-information-and-resources/ | “Coronavirus (Covid-19) Information and Resources.” Department of Public Safety, State of Hawaiʻi, 17 Mar. 2020 |
 | PDF 294 (printed 281) | http://www.marimatsudapeaceorchestra.com | Mari Matsuda is a professor at the William S. Richardson School of Law and an artist |
 | PDF 298 (printed 285) | https://www.ft.com/content/10d8f5e8-74eb-11ea-95fe-fcd274e920ca | “The pandemic is a portal.” Financial Times, 3 Apr. 2020 |
 
@@ -496,8 +497,9 @@ Words and passages in another language get a language tag, so a screen reader sw
 | figure: alt text | 11 |
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |
-| links: URL-only description replaced by the sentence around it | 61 |
+| links: URL-only description replaced by the sentence around it | 62 |
 | links: named by the licence printed beside them | 1 |
+| links: the same description for the rest of an address on another line | 50 |
 | hyphens: word joined across a line end (spoken text) | 4 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |

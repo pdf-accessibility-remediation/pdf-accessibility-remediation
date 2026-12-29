@@ -9,7 +9,7 @@
    "flatten: false list → paragraphs": 1,
    "hyphens: word joined across a line end (spoken text)": 3,
    "links: /Contents set": 1963,
-   "links: URL-only description replaced by the sentence around it": 9,
+   "links: URL-only description replaced by the sentence around it": 1,
    "links: joined existing Link": 1963,
    "retype → Caption": 2,
    "retype → H2": 11,
@@ -78,7 +78,7 @@
    "captions_not_grouped": 2,
    "empty_tables": 0,
    "empty_tags": 0,
-   "links_url_only": 6,
+   "links_url_only": 14,
    "paragraphs_holding_only_figures": 0
   },
   "text_pages_changed": [],
