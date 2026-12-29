@@ -15,6 +15,7 @@ words; no decision names the line itself; it is not the book's only H1; and no h
 
 apply.py asks after `merges` was carried out: a merge can fold the book's other H1 into a lower heading, and then the running head is the only H1.
 """
+
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -23,21 +24,28 @@ from lib import bands, headcover, joinheads, runheads, samewords, scantables
 
 FURNITURE = ('Header', 'Footer')
 EDGES = ('top', 'bottom')
-ANY_WORDS = (headcover.OTHER_WORDS, 'Qzx jjq wvu', 'QZX JJQ WVU')      # a pattern that takes one of these takes any line, or any line in capitals
-PAGE_IMAGE = .8            # a scan's page image covers more of the page than this, as in audit.py
-SCAN_PAGES = .5            # and more than this share of the pages have one
+ANY_WORDS = (
+    headcover.OTHER_WORDS,
+    'Qzx jjq wvu',
+    'QZX JJQ WVU',
+)  # a pattern that takes one of these takes any line, or any line in capitals
+PAGE_IMAGE = 0.8  # a scan's page image covers more of the page than this, as in audit.py
+SCAN_PAGES = 0.5  # and more than this share of the pages have one
 
 
 @dataclass(frozen=True)
 class Line:
     """One heading, as it stands when the step runs."""
-    tag: Any                       # its number in the file
+
+    tag: Any  # its number in the file
     page: int
     text: str
-    level: int                     # the level it has in the end
-    decided: bool = False          # whether the work order, or a person, names this very line
-    runs: frozenset[tuple[int, int]] = frozenset()      # the marked content that prints it on its page: (stream, or 0 for the page's own; MCID)
-    bands: frozenset[str] = frozenset()                 # the edges of the page where it stands: bands_of()
+    level: int  # the level it has in the end
+    decided: bool = False  # whether the work order, or a person, names this very line
+    runs: frozenset[tuple[int, int]] = (
+        frozenset()
+    )  # the marked content that prints it on its page: (stream, or 0 for the page's own; MCID)
+    bands: frozenset[str] = frozenset()  # the edges of the page where it stands: bands_of()
 
 
 def _named_by(line: Line, rules: Sequence[Any], missed: Iterable[int]) -> int | None:
@@ -48,24 +56,37 @@ def _named_by(line: Line, rules: Sequence[Any], missed: Iterable[int]) -> int | 
             continue
         if rule.get('band') in EDGES and rule['band'] not in line.bands:
             continue
-        if samewords.rule_names(rule, line.text, line.page) and not any(samewords.rule_names(rule, words, line.page) for words in ANY_WORDS):
+        if samewords.rule_names(rule, line.text, line.page) and not any(
+            samewords.rule_names(rule, words, line.page) for words in ANY_WORDS
+        ):
             return number
     return None
 
 
-def find(lines: Iterable[Line], rules: Sequence[Any], missed: Iterable[int], likely: Callable[[list[Line]], set[Any]],
-         levels: Sequence[tuple[Any, int]]) -> list[tuple[Line, int]]:
+def find(
+    lines: Iterable[Line],
+    rules: Sequence[Any],
+    missed: Iterable[int],
+    likely: Callable[[list[Line]], set[Any]],
+    levels: Sequence[tuple[Any, int]],
+) -> list[tuple[Line, int]]:
     """rules: the work order's text rules. missed: the numbers of those that hid nothing (rulemisses.missed). likely(lines) -> the tags of the likely running heads;
     asked only when a line needs it, since it reads every page. levels: [(tag, level in the end)] of the book's headings in reading order."""
     missed = set(missed)
-    named = [(line, number) for line in lines if line.level and not line.decided and (number := _named_by(line, rules, missed))]
+    named = [
+        (line, number)
+        for line in lines
+        if line.level and not line.decided and (number := _named_by(line, rules, missed))
+    ]
     if not named:
         return []
     sure = likely([line for line, _number in named])
     out: list[tuple[Line, int]] = []
     gone: set[Any] = set()
     for line, number in named:
-        only_h1 = line.level == 1 and not any(level == 1 and tag != line.tag and tag not in gone for tag, level in levels)
+        only_h1 = line.level == 1 and not any(
+            level == 1 and tag != line.tag and tag not in gone for tag, level in levels
+        )
         if line.tag not in sure or only_h1 or joinheads.strands(line.tag, levels, {}, gone):
             continue
         gone.add(line.tag)
@@ -94,7 +115,9 @@ def is_scan(pages: Sequence[Any], producer: str) -> bool:
     """As audit.py judges it."""
     if 'Paper Capture' in producer or 'OCR' in producer:
         return True
-    return sum(any(_share(page, image) > PAGE_IMAGE for image in page.images) for page in pages) > SCAN_PAGES * len(pages)
+    return sum(any(_share(page, image) > PAGE_IMAGE for image in page.images) for page in pages) > SCAN_PAGES * len(
+        pages
+    )
 
 
 def _share(page: Any, image: dict[str, Any]) -> float:

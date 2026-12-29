@@ -1,4 +1,5 @@
 """#227 (rows 15a and 15b): a chapter's label and subtitle become part of its title (lib/joinheads.py, apply.py's op_join). Made-up books only."""
+
 import copy
 import dataclasses
 
@@ -47,7 +48,10 @@ def test_a_line_past_another_one_is_reached_through_it_only():
 def test_no_paragraph_is_reached_through_another_one():
     """Three paragraphs named for one title: the first goes into it, and the text of the chapter does not follow it."""
     pieces = piece('title', 0), *(piece(name, at, 'P') for at, name in enumerate('abc', 1))
-    assert planned([('a', 'title'), ('b', 'title'), ('c', 'title')], *pieces) == ({'title': ((), ('a',))}, [joinheads.BETWEEN] * 2)
+    assert planned([('a', 'title'), ('b', 'title'), ('c', 'title')], *pieces) == (
+        {'title': ((), ('a',))},
+        [joinheads.BETWEEN] * 2,
+    )
 
 
 @pytest.mark.parametrize('inside', ['line', 'title'])
@@ -61,21 +65,24 @@ def test_a_line_that_the_same_order_makes_a_paragraph_still_holds_the_heading_be
     pieces = piece('title', 0), piece('sub', 1, 'P')
     levels, was = [('book', 1), ('title', 2), ('sub', 0), ('child', 5)], {'title': 2, 'sub': 4, 'child': 5}
     assert planned([('sub', 'title')], *pieces, levels=levels, was=was) == ({}, [joinheads.SKIPS])
-    levels[-1] = ('child', 3)                                        # the child is raised too
+    levels[-1] = ('child', 3)  # the child is raised too
     assert planned([('sub', 'title')], *pieces, levels=levels, was=was) == ({'title': ((), ('sub',))}, [])
 
 
-@pytest.mark.parametrize('line, head, why', [
-    ({'page': 2}, {}, joinheads.PAGES),
-    ({'parent': 'box'}, {}, joinheads.APART),
-    ({'kind': 'Figure'}, {}, joinheads.NO_LINE),
-    ({}, {'kind': 'P'}, joinheads.NO_HEADING),
-    ({'page': None}, {}, joinheads.NO_TEXT),
-    ({'lang': 'ja'}, {}, joinheads.LANGUAGE),
-    ({}, {'lang': 'haw'}, joinheads.LANGUAGE),
-    ({'held': 'it holds a link'}, {}, 'it holds a link'),
-    ({}, {'held': 'it has a name'}, 'it has a name'),
-])
+@pytest.mark.parametrize(
+    'line, head, why',
+    [
+        ({'page': 2}, {}, joinheads.PAGES),
+        ({'parent': 'box'}, {}, joinheads.APART),
+        ({'kind': 'Figure'}, {}, joinheads.NO_LINE),
+        ({}, {'kind': 'P'}, joinheads.NO_HEADING),
+        ({'page': None}, {}, joinheads.NO_TEXT),
+        ({'lang': 'ja'}, {}, joinheads.LANGUAGE),
+        ({}, {'lang': 'haw'}, joinheads.LANGUAGE),
+        ({'held': 'it holds a link'}, {}, 'it holds a link'),
+        ({}, {'held': 'it has a name'}, 'it has a name'),
+    ],
+)
 def test_what_keeps_two_lines_apart(line, head, why):
     a = piece('a', 0, **{'kind': 'H3', **line})
     b = piece('b', 1, **{'kind': 'H2', **head})
@@ -85,7 +92,9 @@ def test_what_keeps_two_lines_apart(line, head, why):
 def test_rows_that_name_no_pair():
     pieces = piece('a', 0), piece('b', 1), piece('c', 2)
     assert planned([('a', 'a'), ('a', None), ('a', 'gone'), ('x', 'b')], *pieces) == (
-        {}, [joinheads.ITSELF, joinheads.FORM, joinheads.GONE, joinheads.GONE])
+        {},
+        [joinheads.ITSELF, joinheads.FORM, joinheads.GONE, joinheads.GONE],
+    )
     assert planned([('b', 'a'), ('b', 'c')], *pieces) == ({'a': ((), ('b',))}, [joinheads.TWICE])
     assert planned([('a', 'b'), ('b', 'c')], *pieces) == ({'c': (('b',), ())}, [joinheads.CHAIN])
 
@@ -112,17 +121,24 @@ def test_a_gap_that_was_there_before_is_no_reason():
 
 
 def test_the_words_come_in_printed_order():
-    pieces = piece('title', 0, top=200), piece('over', 1, 'H3', top=100, text='PART TWO'), piece('right', 2, 'P', top=201, x=300)
+    pieces = (
+        piece('title', 0, top=200),
+        piece('over', 1, 'H3', top=100, text='PART TWO'),
+        piece('right', 2, 'P', top=201, x=300),
+    )
     assert planned([('over', 'title'), ('right', 'title')], *pieces) == ({'title': (('over',), ('right',))}, [])
 
 
 # ------------------------------------------------------------------ which line belongs to a title
-@pytest.mark.parametrize('line, head, why', [
-    ('H2', 'H3', joinheads.HIGHER),
-    ('H1', 'H2', joinheads.HIGHER),                                  # the book's only H1
-    ('H2', 'H2', None),
-    ('H3', 'H2', None),
-])
+@pytest.mark.parametrize(
+    'line, head, why',
+    [
+        ('H2', 'H3', joinheads.HIGHER),
+        ('H1', 'H2', joinheads.HIGHER),  # the book's only H1
+        ('H2', 'H2', None),
+        ('H3', 'H2', None),
+    ],
+)
 def test_a_heading_never_goes_into_a_lower_one(line, head, why):
     pieces = piece('line', 0, line), piece('head', 1, head)
     joins, refused = planned([('line', 'head')], *pieces)
@@ -130,12 +146,15 @@ def test_a_heading_never_goes_into_a_lower_one(line, head, why):
     assert bool(joins) == (why is None)
 
 
-@pytest.mark.parametrize('line_given, head_given, why', [
-    (False, True, None),
-    (True, True, joinheads.HIGHER),
-    (True, False, joinheads.HIGHER),
-    (False, False, joinheads.HIGHER),
-])
+@pytest.mark.parametrize(
+    'line_given, head_given, why',
+    [
+        (False, True, None),
+        (True, True, joinheads.HIGHER),
+        (True, False, joinheads.HIGHER),
+        (False, False, joinheads.HIGHER),
+    ],
+)
 @pytest.mark.parametrize('kind', ['H1', 'H2'])
 def test_a_line_without_a_level_of_its_own_takes_the_level_given_to_its_title(kind, line_given, head_given, why):
     line_ = dataclasses.replace(piece('line', 2, kind), given=line_given)
@@ -145,11 +164,14 @@ def test_a_line_without_a_level_of_its_own_takes_the_level_given_to_its_title(ki
     assert bool(joins) == (why is None)
 
 
-@pytest.mark.parametrize('others, joined', [
-    ([], False),
-    ([('book', 1)], True),
-    ([('chapter', 2)], False),
-])
+@pytest.mark.parametrize(
+    'others, joined',
+    [
+        ([], False),
+        ([('book', 1)], True),
+        ([('chapter', 2)], False),
+    ],
+)
 def test_the_only_h1_is_never_folded_into_a_lower_heading(others, joined):
     line_, head = piece('line', 0, 'H1'), dataclasses.replace(piece('head', 1, 'H2'), given=True)
     joins, refused = planned([('line', 'head')], line_, head, levels=[*others, ('line', 1), ('head', 2)])
@@ -159,30 +181,38 @@ def test_the_only_h1_is_never_folded_into_a_lower_heading(others, joined):
 
 def test_two_h1s_that_are_both_folded_do_not_count_for_each_other():
     """Whichever pair comes first, neither the title of the book nor a label is taken for an H1 that stays."""
-    pieces = [piece('a', 0, 'H1'), dataclasses.replace(piece('x', 1, 'H2'), given=True), piece('b', 2, 'H1'), dataclasses.replace(piece('y', 3, 'H2'), given=True)]
+    pieces = [
+        piece('a', 0, 'H1'),
+        dataclasses.replace(piece('x', 1, 'H2'), given=True),
+        piece('b', 2, 'H1'),
+        dataclasses.replace(piece('y', 3, 'H2'), given=True),
+    ]
     assert planned([('a', 'x'), ('b', 'y')], *pieces) == ({}, [joinheads.HIGHER] * 2)
 
 
-LONG ='the boats came in before the rain and the men carried the nets up to the houses while it was still light'
+LONG = 'the boats came in before the rain and the men carried the nets up to the houses while it was still light'
 
 
-@pytest.mark.parametrize('text, above, below', [
-    ('CHAPTER 3', True, True),
-    ('Part Two', True, True),
-    ('Appendix A', True, True),
-    ('MOKUNA IV', True, True),
-    ('1941', True, True),
-    ('First Steps', False, True),
-    ('First Steps by the Water', False, True),
-    ('What Is a Harbor?', False, True),
-    ('Table 3', False, True),
-    ('The boats came in. The men carried the nets.', False, False),
-    ('The boats came in.', False, False),
-    ('1. Q. Is it far?', False, False),
-    ('Answer the following:', False, False),
-    (LONG, False, False),
-    ('', False, False),
-])
+@pytest.mark.parametrize(
+    'text, above, below',
+    [
+        ('CHAPTER 3', True, True),
+        ('Part Two', True, True),
+        ('Appendix A', True, True),
+        ('MOKUNA IV', True, True),
+        ('1941', True, True),
+        ('First Steps', False, True),
+        ('First Steps by the Water', False, True),
+        ('What Is a Harbor?', False, True),
+        ('Table 3', False, True),
+        ('The boats came in. The men carried the nets.', False, False),
+        ('The boats came in.', False, False),
+        ('1. Q. Is it far?', False, False),
+        ('Answer the following:', False, False),
+        (LONG, False, False),
+        ('', False, False),
+    ],
+)
 def test_a_paragraph_is_a_part_of_a_title_only_as_a_label_or_a_short_subtitle(text, above, below):
     head = piece('title', 1)
     for at, fits in ((0, above), (2, below)):
@@ -198,43 +228,61 @@ def test_a_number_alone_is_a_label_above_the_title_and_a_page_number_below_it(ki
     assert planned([('line', 'title')], piece('line', 2, kind, text=text), head) == ({}, [joinheads.NUMBER])
 
 
-@pytest.mark.parametrize('text, fits', [
-    ('The boats came in. The men carried the nets.', False),
-    ('The boats came in. The men carried the nets', False),
-    ('Why did they leave? Nobody knew.', False),
-    ('What Is a Harbor? An Introduction', True),
-    ('Dr. Example and the Boats', True),
-    ('A. B. Example and the Boats', True),
-    ('CHAPTER THREE. Setting Up', True),
-    ('3. Setting Up', True),
-    ('MIX', True),
-])
+@pytest.mark.parametrize(
+    'text, fits',
+    [
+        ('The boats came in. The men carried the nets.', False),
+        ('The boats came in. The men carried the nets', False),
+        ('Why did they leave? Nobody knew.', False),
+        ('What Is a Harbor? An Introduction', True),
+        ('Dr. Example and the Boats', True),
+        ('A. B. Example and the Boats', True),
+        ('CHAPTER THREE. Setting Up', True),
+        ('3. Setting Up', True),
+        ('MIX', True),
+    ],
+)
 def test_several_sentences_are_no_title_whatever_their_tag_says(text, fits):
     joins, refused = planned([('line', 'title')], piece('title', 0), piece('line', 1, 'H3', text=text))
     assert (bool(joins), refused) == (fits, [] if fits else [joinheads.PROSE])
 
 
-@pytest.mark.parametrize('text, kind, author', [
-    *[(text, kind, True) for kind in ('P', 'H3') for text in (
-        'Photos by Ann Example', 'Retold by Ann Example', 'Story by Ann Example', 'Translated by Ann Example', 'Text and photographs by Ann Example',
-        'Translated from the Japanese by Ann Example', 'As told to Ann Example', '— Ann Example', '— Ann Example, Harbor School')],
-    ('A true story told by Ann', 'P', True),
-    ('A Harbor Tale by Ann Example', 'P', True),
-    ('— Ann', 'P', True),
-    ('A Story by the Sea', 'H3', False),
-    ('Step by Step', 'P', False),
-    ('— A Memoir', 'P', False),
-    ('by Ann Example', 'P', True),
-    ('By the Sea', 'P', True),                                       # a paragraph that begins so stays a paragraph
-    ('With Ben Example', 'P', True),
-    ('Edited by Ann Example', 'H3', True),
-    ('Selected and translated by A. B. Example', 'H3', True),
-    ('BY ANN EXAMPLE', 'H3', True),
-    ('By Ann Example and Ben Sample', 'H3', True),
-    ('By the Sea', 'H3', False),
-    ('By Land and Sea', 'H3', False),
-    ('With Notes on the Boats', 'H3', False),
-])
+@pytest.mark.parametrize(
+    'text, kind, author',
+    [
+        *[
+            (text, kind, True)
+            for kind in ('P', 'H3')
+            for text in (
+                'Photos by Ann Example',
+                'Retold by Ann Example',
+                'Story by Ann Example',
+                'Translated by Ann Example',
+                'Text and photographs by Ann Example',
+                'Translated from the Japanese by Ann Example',
+                'As told to Ann Example',
+                '— Ann Example',
+                '— Ann Example, Harbor School',
+            )
+        ],
+        ('A true story told by Ann', 'P', True),
+        ('A Harbor Tale by Ann Example', 'P', True),
+        ('— Ann', 'P', True),
+        ('A Story by the Sea', 'H3', False),
+        ('Step by Step', 'P', False),
+        ('— A Memoir', 'P', False),
+        ('by Ann Example', 'P', True),
+        ('By the Sea', 'P', True),  # a paragraph that begins so stays a paragraph
+        ('With Ben Example', 'P', True),
+        ('Edited by Ann Example', 'H3', True),
+        ('Selected and translated by A. B. Example', 'H3', True),
+        ('BY ANN EXAMPLE', 'H3', True),
+        ('By Ann Example and Ben Sample', 'H3', True),
+        ('By the Sea', 'H3', False),
+        ('By Land and Sea', 'H3', False),
+        ('With Notes on the Boats', 'H3', False),
+    ],
+)
 def test_a_byline_is_no_part_of_a_title(text, kind, author):
     joins, refused = planned([('line', 'title')], piece('title', 0), piece('line', 1, kind, text=text))
     assert refused == ([joinheads.AUTHOR] if author else [])
@@ -253,30 +301,42 @@ def line(kind, name, y, page=1, **keys):
 
 def join(*pairs, retype=()):
     """A work order from names: join each pair, and give each (name, type) of retype its type."""
+
     def build(at):
         wo = {'join': [{'obj': at[a], 'into': at[b]} for a, b in pairs]}
         if retype:
             wo['retype'] = [{'obj': at[name], 'type': kind} for name, kind in retype]
         return wo
+
     return build
 
 
 def bookmarks(pdf, _rolemap):
     def walk(items):
         return [(item.title, walk(item.children)) for item in items]
+
     with pdf.open_outline() as outline:
         return walk(outline.root)
 
 
 def test_a_chapter_is_announced_once(tmp_path):
     """As an automatic tagger leaves it: the label a paragraph, the title and the subtitle two headings."""
-    tree = [line('H1', 'Book', 40), line('P', 'CHAPTER 3', 60, 2), line('H2', 'Setting Up', 80, 2), line('H3', 'First Steps', 100, 2),
-            line('P', 'text', 140, 2), line('H3', 'A Section', 180, 2)]
+    tree = [
+        line('H1', 'Book', 40),
+        line('P', 'CHAPTER 3', 60, 2),
+        line('H2', 'Setting Up', 80, 2),
+        line('H3', 'First Steps', 100, 2),
+        line('P', 'text', 140, 2),
+        line('H3', 'A Section', 180, 2),
+    ]
     wo = join(('CHAPTER 3', 'Setting Up'), ('First Steps', 'Setting Up'), retype=[('First Steps', 'H3')])
     got, log, marks = case(tmp_path, tree, wo, look=bookmarks)
     assert got == 'H1 Book, H2 Setting Up, P text, H3 A Section'
     assert marks == [('Book', [('CHAPTER 3 Setting Up First Steps', [('A Section', [])])])]
-    assert [(j['text'], j['into'], j['page']) for j in log['joined']] == [('CHAPTER 3', 'Setting Up', 2), ('First Steps', 'Setting Up', 2)]
+    assert [(j['text'], j['into'], j['page']) for j in log['joined']] == [
+        ('CHAPTER 3', 'Setting Up', 2),
+        ('First Steps', 'Setting Up', 2),
+    ]
     assert log['joined'][-1]['reads'].split() == ['CHAPTER', '3', 'Setting', 'Up', 'First', 'Steps']
     assert not log['rejected']
     assert log['applied']['retype: not needed, its text is part of the heading it was joined to'] == 1
@@ -311,10 +371,19 @@ def test_a_subtitle_that_becomes_a_paragraph_and_is_joined_strands_no_heading(tm
 def test_a_style_made_text_strands_no_heading_when_a_join_is_refused(tmp_path, style, target):
     """The same as above, with the whole style made text: H1, H2, H3, H4, H5 would end as H1, H2, H3, P, H5. Another line of that style, with no
     join and no heading below it, does become text."""
-    tree = [line('H1', 'Book', 40), line('H2', 'Part', 60), line('H3', 'Title', 80), line(style, 'Subtitle', 100), line('H5', 'Child', 140),
-            line('H3', 'Next', 180), line(style, 'Lone', 200)]
+    tree = [
+        line('H1', 'Book', 40),
+        line('H2', 'Part', 60),
+        line('H3', 'Title', 80),
+        line(style, 'Subtitle', 100),
+        line('H5', 'Child', 140),
+        line('H3', 'Next', 180),
+        line(style, 'Lone', 200),
+    ]
 
-    got, log, _ = case(tmp_path, tree, lambda at: {**join(('Subtitle', 'Title'))(at), 'rolemap': {style: target}}, {'Subhead': 'H4'})
+    got, log, _ = case(
+        tmp_path, tree, lambda at: {**join(('Subtitle', 'Title'))(at), 'rolemap': {style: target}}, {'Subhead': 'H4'}
+    )
     text = target if style == 'H4' else style
     assert got == f'H1 Book, H2 Part, H3 Title, H4 Subtitle, H5 Child, H3 Next, {text} Lone'
     join_refused, style_refused = log['rejected']
@@ -326,7 +395,14 @@ def test_a_style_made_text_strands_no_heading_when_a_join_is_refused(tmp_path, s
 
 def test_a_style_made_text_strands_no_heading_whatever_refused_the_join(tmp_path):
     """The join is refused because a line stands between the two, not because of the outline."""
-    tree = [line('H1', 'Book', 40), line('H2', 'Part', 60), line('H3', 'Title', 80), line('P', 'Between', 90), line('H4', 'Subtitle', 100), line('H5', 'Child', 140)]
+    tree = [
+        line('H1', 'Book', 40),
+        line('H2', 'Part', 60),
+        line('H3', 'Title', 80),
+        line('P', 'Between', 90),
+        line('H4', 'Subtitle', 100),
+        line('H5', 'Child', 140),
+    ]
     got, log, _ = case(tmp_path, tree, lambda at: {**join(('Subtitle', 'Title'))(at), 'rolemap': {'H4': 'P'}})
     assert got == 'H1 Book, H2 Part, H3 Title, P Between, H4 Subtitle, H5 Child'
     assert [r['why'] for r in log['rejected']] == [joinheads.BETWEEN, joinheads.SKIPS]
@@ -334,18 +410,27 @@ def test_a_style_made_text_strands_no_heading_whatever_refused_the_join(tmp_path
 
 def test_a_line_in_a_table_cell_is_never_joined(tmp_path):
     cell = E('TD', 'cell', line('H2', 'Title', 80), line('H3', 'Sub', 100))
-    _got, log, tags = case(tmp_path, [table(E('TR', 'cells', cell))], join(('Sub', 'Title')), look=lambda pdf, _: [str(e.S) for e in elems(pdf.Root.StructTreeRoot)])
+    _got, log, tags = case(
+        tmp_path,
+        [table(E('TR', 'cells', cell))],
+        join(('Sub', 'Title')),
+        look=lambda pdf, _: [str(e.S) for e in elems(pdf.Root.StructTreeRoot)],
+    )
     assert {'/H2', '/H3'} <= set(tags)
     assert [r['why'] for r in log['rejected']] == [joinheads.INSIDE]
     assert 'joined' not in log
 
 
-@pytest.mark.parametrize('after', [
-    [line('P', 'Between', 90), line('H3', 'Sub', 100)],
-    [line('H3', 'Sub', 100, ActualText='Spoken')],
-    [E('P', 'Sub', table(row('a', 120)), at=(1, 100, 72))],
-    [line('H3', 'Sub', 100, 2)],
-], ids=['a line between them', 'a spoken text of its own', 'a table in it', 'the next page'])
+@pytest.mark.parametrize(
+    'after',
+    [
+        [line('P', 'Between', 90), line('H3', 'Sub', 100)],
+        [line('H3', 'Sub', 100, ActualText='Spoken')],
+        [E('P', 'Sub', table(row('a', 120)), at=(1, 100, 72))],
+        [line('H3', 'Sub', 100, 2)],
+    ],
+    ids=['a line between them', 'a spoken text of its own', 'a table in it', 'the next page'],
+)
 def test_what_is_never_joined(tmp_path, after):
     got, log, _ = case(tmp_path, [line('H2', 'Title', 80), *after], join(('Sub', 'Title')))
     assert 'H2 Title' in got
@@ -363,11 +448,13 @@ def test_bookmarks_that_the_file_has_stay_as_they_are(tmp_path, monkeypatch):
             with pdf.open_outline() as outline:
                 outline.root.append(pikepdf.OutlineItem('Setting Up', 0))
             pdf.save(path)
-        with pikepdf.open(path) as pdf:                              # saving gives the objects new numbers
+        with pikepdf.open(path) as pdf:  # saving gives the objects new numbers
             return {str(e.T): f'{e.objgen[0]} 0' for e in elems(pdf.Root.StructTreeRoot)}
 
     monkeypatch.setattr(test_table_kids, 'make', with_bookmarks)
-    got, _log, marks = case(tmp_path, [line('H2', 'Title', 80), line('H3', 'Sub', 100)], join(('Sub', 'Title')), look=bookmarks)
+    got, _log, marks = case(
+        tmp_path, [line('H2', 'Title', 80), line('H3', 'Sub', 100)], join(('Sub', 'Title')), look=bookmarks
+    )
     assert got == 'H2 Title'
     assert marks == [('Setting Up', [])]
 
@@ -406,12 +493,20 @@ def test_a_bookmark_of_a_joined_line_points_at_its_title(tmp_path, monkeypatch):
     assert marks == ['Title', 'Title', 'Next']
 
 
-@pytest.mark.parametrize('tree, pair, why', [
-    ([line('H2', 'CHAPTER 3', 80), line('H3', 'Title', 100)], ('CHAPTER 3', 'Title'), joinheads.HIGHER),
-    ([line('H1', 'Book', 80), line('H2', 'Title', 100)], ('Book', 'Title'), joinheads.HIGHER),
-    ([line('H2', 'Title', 80), line('P', 'The boats came in. It rained.', 100)], ('The boats came in. It rained.', 'Title'), joinheads.PROSE),
-    ([line('H2', 'Title', 80), line('P', 'by Ann Example', 100)], ('by Ann Example', 'Title'), joinheads.AUTHOR),
-], ids=['H2 into H3', 'H1 into H2', 'a paragraph of the text', 'a byline'])
+@pytest.mark.parametrize(
+    'tree, pair, why',
+    [
+        ([line('H2', 'CHAPTER 3', 80), line('H3', 'Title', 100)], ('CHAPTER 3', 'Title'), joinheads.HIGHER),
+        ([line('H1', 'Book', 80), line('H2', 'Title', 100)], ('Book', 'Title'), joinheads.HIGHER),
+        (
+            [line('H2', 'Title', 80), line('P', 'The boats came in. It rained.', 100)],
+            ('The boats came in. It rained.', 'Title'),
+            joinheads.PROSE,
+        ),
+        ([line('H2', 'Title', 80), line('P', 'by Ann Example', 100)], ('by Ann Example', 'Title'), joinheads.AUTHOR),
+    ],
+    ids=['H2 into H3', 'H1 into H2', 'a paragraph of the text', 'a byline'],
+)
 def test_what_stays_a_line_of_its_own(tmp_path, tree, pair, why):
     got, log, _ = case(tmp_path, tree, join(pair))
     assert got == ', '.join(f'{e["S"]} {e["name"]}' for e in tree)
@@ -427,8 +522,14 @@ def test_the_level_of_a_title_that_the_same_order_raises_counts(tmp_path):
 
 def lowered(label='H1', title='H2', sub='H2'):
     """A chapter inside a part, tagged by an auto-tagger: its label, title and subtitle are headings of any level."""
-    return [line('H1', 'Book', 40), line('H2', 'Part', 60), line(label, 'CHAPTER 3', 80, 2), line(title, 'Title', 100, 2), line(sub, 'Subtitle', 120, 2),
-            line('H4', 'Section', 160, 2)]
+    return [
+        line('H1', 'Book', 40),
+        line('H2', 'Part', 60),
+        line(label, 'CHAPTER 3', 80, 2),
+        line(title, 'Title', 100, 2),
+        line(sub, 'Subtitle', 120, 2),
+        line('H4', 'Section', 160, 2),
+    ]
 
 
 CHAPTER = ('CHAPTER 3', 'Title'), ('Subtitle', 'Title')
@@ -446,7 +547,9 @@ def test_a_chapter_lowered_by_its_tag_keeps_its_label_and_subtitle(tmp_path, lab
 def test_a_chapter_lowered_by_its_style_keeps_its_label_and_subtitle(tmp_path, style, target, shown):
     """The style of the title becomes an H3: a style of the publisher's own, or a standard one."""
     roles = {'ChapTitle': 'H1'} if style == 'ChapTitle' else None
-    got, log, _ = case(tmp_path, lowered(title=style), lambda at: {**join(*CHAPTER)(at), 'rolemap': {style: target}}, roles)
+    got, log, _ = case(
+        tmp_path, lowered(title=style), lambda at: {**join(*CHAPTER)(at), 'rolemap': {style: target}}, roles
+    )
     assert got == f'H1 Book, H2 Part, {shown} Title, H4 Section'
     assert log['joined'][-1]['reads'].split() == ['CHAPTER', '3', 'Title', 'Subtitle']
     assert not log['rejected']
@@ -458,11 +561,15 @@ def test_a_title_that_is_right_as_it_is_gives_its_level_too(tmp_path):
     assert not log['rejected']
 
 
-@pytest.mark.parametrize('own', [
-    {'retype': [('CHAPTER 3', 'H2')]},
-    {'rolemap': {'H1': 'H1'}},
-    {'headings_kept': ['CHAPTER 3']},
-], ids=['by its tag', 'by its style', 'as right as it is'])
+@pytest.mark.parametrize(
+    'own',
+    [
+        {'retype': [('CHAPTER 3', 'H2')]},
+        {'rolemap': {'H1': 'H1'}},
+        {'headings_kept': ['CHAPTER 3']},
+    ],
+    ids=['by its tag', 'by its style', 'as right as it is'],
+)
 def test_a_line_with_a_higher_level_of_its_own_stays(tmp_path, own):
     def order(at):
         wo = join(('CHAPTER 3', 'Title'), retype=[('Title', 'H3'), *own.get('retype', ())])(at)
@@ -494,16 +601,22 @@ def titled(at, more, title=None):
 
 
 @pytest.mark.parametrize('was, title', [('H2', None), ('H1', 'H2')], ids=['title kept as H2', 'title retyped to H2'])
-@pytest.mark.parametrize('more, end', [
-    (ENTRY, 'H2 Title, TOC'),
-    ({'notes': {'styles': ['H1']}}, 'Note Entry'),
-], ids=['contents entry', 'note'])
+@pytest.mark.parametrize(
+    'more, end',
+    [
+        (ENTRY, 'H2 Title, TOC'),
+        ({'notes': {'styles': ['H1']}}, 'Note Entry'),
+    ],
+    ids=['contents entry', 'note'],
+)
 def test_an_h1_that_a_later_step_takes_does_not_count_as_one_that_stays(tmp_path, was, title, more, end):
     """The H1 on page 2 becomes a contents entry or a note, so the book's title would leave no H1 at all."""
     tree = [line('H1', 'Book', 40), line(was, 'Title', 60), line('H1', 'Entry', 80, 2)]
     if 'notes' in more:
         tree[0]['kind'] = 'BookTitle'
-    got, log, _ = case(tmp_path, tree, lambda at: titled(at, more, title), {'BookTitle': 'H1'} if 'notes' in more else None)
+    got, log, _ = case(
+        tmp_path, tree, lambda at: titled(at, more, title), {'BookTitle': 'H1'} if 'notes' in more else None
+    )
     assert [r['why'] for r in log['rejected'] if r['op'].startswith('join ')] == [joinheads.HIGHER]
     assert 'joined' not in log
     assert end in got
@@ -518,7 +631,12 @@ def test_an_h1_outside_the_contents_pages_still_counts(tmp_path):
 
 def test_the_last_h1_never_goes_into_a_title_that_becomes_a_contents_entry(tmp_path):
     tree = [line('H1', 'Book', 40), line('EntryHead', 'Title', 60), line('H2', 'Section', 100)]
-    got, log, _ = case(tmp_path, tree, lambda at: titled(at, {'toc': {'item_styles': ['EntryHead'], 'pages': [1, 1]}}), {'EntryHead': 'H1'})
+    got, log, _ = case(
+        tmp_path,
+        tree,
+        lambda at: titled(at, {'toc': {'item_styles': ['EntryHead'], 'pages': [1, 1]}}),
+        {'EntryHead': 'H1'},
+    )
     assert got.startswith('H1 Book')
     assert [r['why'] for r in log['rejected'] if r['op'].startswith('join ')] == [joinheads.HIGHER]
 
@@ -529,18 +647,28 @@ PAIR = {'obj': '2 0', 'into': '1 0'}
 
 def digest():
     lines = ((1, 1, 'Title'), (2, 1, 'Subtitle'), (3, 2, 'Other'))
-    return {'source': {'pages': 3}, 'elements': [], 'figures': [{'obj': '9 0', 'page': 1, 'single_run': True}], 'styles': [{'style': 'H2'}],
-            'headings': [{'obj': f'{n} 0', 'style': 'H2', 'level': 'H2', 'page': page, 'text': text} for n, page, text in lines]}
+    return {
+        'source': {'pages': 3},
+        'elements': [],
+        'figures': [{'obj': '9 0', 'page': 1, 'single_run': True}],
+        'styles': [{'style': 'H2'}],
+        'headings': [
+            {'obj': f'{n} 0', 'style': 'H2', 'level': 'H2', 'page': page, 'text': text} for n, page, text in lines
+        ],
+    }
 
 
-@pytest.mark.parametrize('obj, into, why', [
-    ('3 0', '1 0', joinheads.PAGES),
-    ('9 0', '1 0', 'unknown obj'),                                   # a figure
-    ('8 0', '1 0', 'unknown obj'),
-    ('1 0', '1 0', joinheads.ITSELF),
-    (2, '1 0', joinheads.FORM),
-    (['2 0'], '1 0', joinheads.FORM),
-])
+@pytest.mark.parametrize(
+    'obj, into, why',
+    [
+        ('3 0', '1 0', joinheads.PAGES),
+        ('9 0', '1 0', 'unknown obj'),  # a figure
+        ('8 0', '1 0', 'unknown obj'),
+        ('1 0', '1 0', joinheads.ITSELF),
+        (2, '1 0', joinheads.FORM),
+        (['2 0'], '1 0', joinheads.FORM),
+    ],
+)
 def test_the_check_refuses_a_pair(obj, into, why):
     wo = {'join': [{'obj': obj, 'into': into}]}
     dropped = workorder_check.check(wo, digest(), set(), set())

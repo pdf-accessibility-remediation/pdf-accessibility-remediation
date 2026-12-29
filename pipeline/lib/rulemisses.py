@@ -9,6 +9,7 @@ one label are one entry, with all their pages and their numbers.
 Only a rule for the whole page (band "any") gets such an entry. What a rule for the top or bottom band did is judged page by page (apply.py's
 band_outcomes()), and its entry has other words. missed() reads both.
 """
+
 import re
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -18,7 +19,9 @@ from lib import topics
 VERB = 'was not hidden'
 ONE = 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)'
 SEVERAL = 'nothing was hidden by these {count} rules on {pages}, rules {rules}; check their patterns against the pages (spacing, split runs)'
-IN_BAND = re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) hid nothing on ')      # the entry of a rule for the top or bottom band
+IN_BAND = re.compile(
+    r'^running (?:head|foot) ".*" \(rule \d+\) hid nothing on '
+)  # the entry of a rule for the top or bottom band
 
 
 def _rules(entry: dict[str, Any]) -> list[int]:
@@ -42,7 +45,14 @@ def _says_nothing_hidden(entry: dict[str, Any]) -> bool:
     return bool(_rules(entry)) and str(entry.get('why') or '').startswith('nothing was hidden by th')
 
 
-def add(deferred: list[dict[str, Any]], label: str, rule: int, pages: Iterable[int], single: str, pages_text: Callable[[Iterable[int]], str]) -> None:
+def add(
+    deferred: list[dict[str, Any]],
+    label: str,
+    rule: int,
+    pages: Iterable[int],
+    single: str,
+    pages_text: Callable[[Iterable[int]], str],
+) -> None:
     """label: without the words "running head" before it (topics.clean_rh_label), '' for none. rule: its number, from 1. single: its own pages in words, for an
     entry with one rule. pages_text(pages) -> "PDF 3, PDF 5–9"."""
     opening = topics.rh_deferred_what(label, VERB, '')
@@ -54,8 +64,12 @@ def add(deferred: list[dict[str, Any]], label: str, rule: int, pages: Iterable[i
     every = sorted({*same['pages'], *pages})
     count = f'{len(every)} page{"" if len(every) == 1 else "s"}'
     same.pop('rule', None)
-    same.update(what=opening + pages_text(every), pages=every, rules=numbers,
-                why=SEVERAL.format(count=len(numbers), pages=count, rules=_numbers_text(numbers)))
+    same.update(
+        what=opening + pages_text(every),
+        pages=every,
+        rules=numbers,
+        why=SEVERAL.format(count=len(numbers), pages=count, rules=_numbers_text(numbers)),
+    )
 
 
 def missed(deferred: Iterable[dict[str, Any]] | None) -> set[int]:

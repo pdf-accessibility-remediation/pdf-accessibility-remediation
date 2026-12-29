@@ -12,8 +12,10 @@ Whatever text still passes is read only through the Figure's alt text; review.md
 
     out, printed = pagefig.text_outside(page)       # a pdfplumber page: the characters outside, and every visible one
 """
+
 SLACK = 2.0
-FRAME = 0.5          # a painted path covering more than this share of the page is not a drawing
+FRAME = 0.5  # a painted path covering more than this share of the page is not a drawing
+
 
 def boxes(page):
     """(x0, top, x1, bottom) of each image, and of each painted path no larger than FRAME of the page."""
@@ -21,14 +23,23 @@ def boxes(page):
     out = [(float(o['x0']), float(o['top']), float(o['x1']), float(o['bottom'])) for o in page.images]
     for o in page.rects + page.lines + page.curves:
         b = (float(o['x0']), float(o['top']), float(o['x1']), float(o['bottom']))
-        if (b[2] - b[0]) * (b[3] - b[1]) <= FRAME * area: out.append(b)
+        if (b[2] - b[0]) * (b[3] - b[1]) <= FRAME * area:
+            out.append(b)
     return out
+
 
 def text_outside(page):
     """(the visible characters lying outside every drawing box, every visible character) of a pdfplumber page."""
     bx = boxes(page)
     printed = [c for c in page.chars if (c.get('text') or '').strip()]
+
     def inside(c):
-        return any(b[0] - SLACK <= c['x0'] and c['x1'] <= b[2] + SLACK and b[1] - SLACK <= c['top'] and c['bottom'] <= b[3] + SLACK
-                   for b in bx)
+        return any(
+            b[0] - SLACK <= c['x0']
+            and c['x1'] <= b[2] + SLACK
+            and b[1] - SLACK <= c['top']
+            and c['bottom'] <= b[3] + SLACK
+            for b in bx
+        )
+
     return [c for c in printed if not inside(c)], printed

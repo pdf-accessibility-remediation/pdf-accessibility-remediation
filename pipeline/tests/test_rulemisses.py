@@ -1,4 +1,5 @@
 """#227: the hiding rules that hid nothing are one entry for each label, with every page and every rule's number (lib/rulemisses.py). Made-up pages only."""
+
 import pytest
 
 from lib import glance, plainwhy, rulemisses, topics
@@ -20,21 +21,36 @@ def added(*rules):
 
 
 def test_one_rule_keeps_the_entry_it_had():
-    assert added(('marks', 3, [2, 4])) == [{'what': 'running head "marks" was not hidden on PDF 2, PDF 4', 'why': rulemisses.ONE, 'pages': [2, 4], 'rule': 3}]
+    assert added(('marks', 3, [2, 4])) == [
+        {
+            'what': 'running head "marks" was not hidden on PDF 2, PDF 4',
+            'why': rulemisses.ONE,
+            'pages': [2, 4],
+            'rule': 3,
+        }
+    ]
 
 
 def test_rules_with_one_label_are_one_entry_and_lose_nothing():
-    entry, other = added(('page number', 5, [9]), ('book title', 6, [2, 3]), ('page number', 7, [4]), ('page number', 8, [9, 10]))
+    entry, other = added(
+        ('page number', 5, [9]), ('book title', 6, [2, 3]), ('page number', 7, [4]), ('page number', 8, [9, 10])
+    )
     assert entry['what'] == 'running head "page number" was not hidden on PDF 4, PDF 9, PDF 10'
-    assert entry['why'] == 'nothing was hidden by these 3 rules on 3 pages, rules 5, 7–8; check their patterns against the pages (spacing, split runs)'
+    assert (
+        entry['why']
+        == 'nothing was hidden by these 3 rules on 3 pages, rules 5, 7–8; check their patterns against the pages (spacing, split runs)'
+    )
     assert (entry['pages'], entry['rules']) == ([4, 9, 10], [5, 7, 8])
     assert 'rule' not in entry
     assert (other['rule'], other['pages']) == (6, [2, 3])
 
 
-@pytest.mark.parametrize('label, words', [('', 'running heads were not hidden on '), ('Notes running head', '"Notes running head" was not hidden on ')])
+@pytest.mark.parametrize(
+    'label, words',
+    [('', 'running heads were not hidden on '), ('Notes running head', '"Notes running head" was not hidden on ')],
+)
 def test_each_wording_is_grouped(label, words):
-    entry, = added((label, 1, [2]), (label, 2, [3]))
+    (entry,) = added((label, 1, [2]), (label, 2, [3]))
     assert entry['what'] == words + 'PDF 2, PDF 3'
     assert topics.for_exec(entry['what'], strict=True) == 'Page Furniture'
 
@@ -45,23 +61,42 @@ def test_a_label_that_opens_like_another_one_is_apart():
 
 def test_which_rules_hid_nothing():
     deferred = added(('page number', 5, [9]), ('page number', 7, [4]), ('marks', 8, [4]))
-    deferred += [{'what': 'running head "A" (rule 2) hid nothing on PDF 1', 'why': 'other text stands visible in its band', 'rule': 2},
-                 {'what': 'running head "B" (rule 3) left visible on PDF 1', 'why': 'its tag holds other text too (1 line)', 'rule': 3},
-                 {'what': 'caption', 'why': 'nothing was hidden by this rule'}]
+    deferred += [
+        {
+            'what': 'running head "A" (rule 2) hid nothing on PDF 1',
+            'why': 'other text stands visible in its band',
+            'rule': 2,
+        },
+        {
+            'what': 'running head "B" (rule 3) left visible on PDF 1',
+            'why': 'its tag holds other text too (1 line)',
+            'rule': 3,
+        },
+        {'what': 'caption', 'why': 'nothing was hidden by this rule'},
+    ]
     assert rulemisses.missed(deferred) == {2, 5, 7, 8}
     assert rulemisses.missed(None) == set()
 
 
 def test_the_words_for_staff():
-    entry, = added(('page number', 5, [9]), ('page number', 7, [4]))
-    assert plainwhy.why(entry['what'], entry['why']).startswith('The 2 rules found no such line on 2 pages. Compare their wording')
+    (entry,) = added(('page number', 5, [9]), ('page number', 7, [4]))
+    assert plainwhy.why(entry['what'], entry['why']).startswith(
+        'The 2 rules found no such line on 2 pages. Compare their wording'
+    )
     assert glance._plain_exec(entry['what']) == 'Running head "page number" not found on PDF 4, PDF 9'
 
 
 def test_apply_writes_one_entry_for_one_label(tmp_path, monkeypatch):
     src = made(tmp_path, ['Other words'] * 8)
-    rules = [{'label': label, 'regex': 'Zebra', 'band': 'any', 'pages': pages, 'type': 'Pagination', 'subtype': 'Footer'}
-             for label, pages in (('page number', [2, 2]), ('marks', [1, 8]), ('page number', [3, 3]), ('page number', [6, 6]))]
+    rules = [
+        {'label': label, 'regex': 'Zebra', 'band': 'any', 'pages': pages, 'type': 'Pagination', 'subtype': 'Footer'}
+        for label, pages in (
+            ('page number', [2, 2]),
+            ('marks', [1, 8]),
+            ('page number', [3, 3]),
+            ('page number', [6, 6]),
+        )
+    ]
     log, _ = apply(tmp_path, src, rules, monkeypatch)
     numbers, marks = [d for d in log['deferred'] if 'was not hidden' in d['what']]
     assert numbers['what'] == 'running head "page number" was not hidden on PDF 2–3, PDF 6'
@@ -71,7 +106,10 @@ def test_apply_writes_one_entry_for_one_label(tmp_path, monkeypatch):
 
 def test_a_line_that_a_grouped_rule_names_is_counted_once(tmp_path):
     """The report counts such a line under the rules' own entry, not as a running head that is still read as well."""
-    rules = [{'label': 'running head', 'regex': words, 'pages': [page, page], 'band': 'any'} for page, words in ((1, 'Harbor Days'), (2, 'Island Days'))]
+    rules = [
+        {'label': 'running head', 'regex': words, 'pages': [page, page], 'band': 'any'}
+        for page, words in ((1, 'Harbor Days'), (2, 'Island Days'))
+    ]
     deferred = added(('', 1, [1]), ('', 2, [2]))
     heads = [{'page': 1, 'text': 'Harbor Days', 'zone': 'top'}, {'page': 2, 'text': 'Island Days', 'zone': 'top'}]
     text, record = report(tmp_path, rules, {'deferred': deferred}, {'structure_rules': {'heads': heads}})

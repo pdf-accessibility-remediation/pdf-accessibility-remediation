@@ -13,6 +13,7 @@ once, a place sharing an MCID with another form that a reviewer later leaves unt
 rarely behave differently on the real apply; the real apply's own record (`record.json`)
 always replaces `trial_lang.json` after Finish review.
 """
+
 import collections, copy, hashlib, json, os
 from lib import plumb_fix, langreq, langresult, langtag, plpages, scripts  # noqa: F401
 
@@ -38,8 +39,9 @@ def has_forms(ai_wo):
     lp = (ai_wo or {}).get('language_parts')
     if not isinstance(lp, dict) or not lp.get('forms'):
         return False
-    return any(isinstance(f, dict) and not (f.get('rule') == 'dictionary' and not f.get('dict_override'))
-               for f in lp['forms'])
+    return any(
+        isinstance(f, dict) and not (f.get('rule') == 'dictionary' and not f.get('dict_override')) for f in lp['forms']
+    )
 
 
 def _primary(tag):
@@ -161,8 +163,11 @@ def predict_local_rules(pdf_path, ai_wo):
         return {}
     doc_lang = ((ai_wo.get('document') or {}).get('lang') if isinstance(ai_wo.get('document'), dict) else None) or 'en'
     kana_runs = lp.get('kana_runs')
-    explicit = {(int(r['page']), int(r['mcid'])): r.get('lang')
-                for r in (lp.get('runs') or []) if isinstance(r, dict) and r.get('page') and r.get('mcid') is not None and r.get('lang')}
+    explicit = {
+        (int(r['page']), int(r['mcid'])): r.get('lang')
+        for r in (lp.get('runs') or [])
+        if isinstance(r, dict) and r.get('page') and r.get('mcid') is not None and r.get('lang')
+    }
     out = {}
     pl = None
     try:
@@ -191,6 +196,8 @@ def predict_local_rules(pdf_path, ai_wo):
         return {}
     finally:
         if pl is not None:
-            try: pl.close()
-            except Exception: pass
+            try:
+                pl.close()
+            except Exception:
+                pass
     return out

@@ -9,16 +9,25 @@ got only size and bold share, so it gave both one level. This adds what tells th
 
 It only describes. No level, tag or text is changed because of it, and an answer saved before these fields existed stays usable as it is.
 """
+
 import collections, re
 
-ADDED = re.compile(r'^(?:[A-Z]{6}\+)+')                       # a subset's prefix: "ABCDEF+MinionPro-It"
-ITALIC = re.compile(r'Ital|italic|ITALIC|(?i:obliq|[-,][a-z]*(?<!dig)(?<!cap)ital)|[-,][A-Za-z]*It(?![a-z])')      # "MinionPro-It", "MinionPro-BoldIt", "SERIF-ITAL" and "OBLIQUE" too, "Digital" not
-FORMAT = ('. size, bold, italic, caps and font say how it is printed: bold and italic are the share set in such a font, caps is the share of its letters in words all '
-          'in capitals, font is the one most of it is set in. On a scan the text recognition guesses the font')
+ADDED = re.compile(r'^(?:[A-Z]{6}\+)+')  # a subset's prefix: "ABCDEF+MinionPro-It"
+ITALIC = re.compile(
+    r'Ital|italic|ITALIC|(?i:obliq|[-,][a-z]*(?<!dig)(?<!cap)ital)|[-,][A-Za-z]*It(?![a-z])'
+)  # "MinionPro-It", "MinionPro-BoldIt", "SERIF-ITAL" and "OBLIQUE" too, "Digital" not
+FORMAT = (
+    '. size, bold, italic, caps and font say how it is printed: bold and italic are the share set in such a font, caps is the share of its letters in words all '
+    'in capitals, font is the one most of it is set in. On a scan the text recognition guesses the font'
+)
 
 
-def font(name): return ADDED.sub('', str(name or '')).strip() or None
-def is_italic(name): return bool(ITALIC.search(font(name) or ''))
+def font(name):
+    return ADDED.sub('', str(name or '')).strip() or None
+
+
+def is_italic(name):
+    return bool(ITALIC.search(font(name) or ''))
 
 
 def caps(text):
@@ -32,5 +41,10 @@ def caps(text):
 def look(chars, text):
     """chars: pdfplumber's characters of the line; text: the line as it reads. None for each when nothing prints, like size and bold."""
     names = [c.get('fontname') for c in chars if (c.get('text') or '').strip()]
-    if not names: return {'font': None, 'italic': None, 'caps': None}
-    return {'font': collections.Counter(map(font, names)).most_common(1)[0][0], 'italic': round(sum(map(is_italic, names)) / len(names), 2), 'caps': caps(text)}
+    if not names:
+        return {'font': None, 'italic': None, 'caps': None}
+    return {
+        'font': collections.Counter(map(font, names)).most_common(1)[0][0],
+        'italic': round(sum(map(is_italic, names)) / len(names), 2),
+        'caps': caps(text),
+    }

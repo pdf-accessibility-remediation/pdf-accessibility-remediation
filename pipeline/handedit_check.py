@@ -30,9 +30,13 @@ case. --reply FILE uses a saved answer instead of a request (no cost, no network
 are taken from the folder the command runs in. The API key comes from OPENROUTER_API_KEY or the nearest .env, as for decide.py.
 Exit 1: refused or failed, with the reason.
 """
+
 import sys, os, re, json, argparse, urllib.request, urllib.error
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from lib import hecheck, costs, aisend
+
 
 def load_env():
     d = HERE
@@ -42,137 +46,233 @@ def load_env():
             for line in open(p, encoding='utf-8'):
                 line = line.strip()
                 if line and not line.startswith('#') and '=' in line:
-                    k, v = line.split('=', 1); k = k.strip().removeprefix('export ').strip()
-                    if not os.environ.get(k): os.environ[k] = v.strip().strip('"').strip("'")
+                    k, v = line.split('=', 1)
+                    k = k.strip().removeprefix('export ').strip()
+                    if not os.environ.get(k):
+                        os.environ[k] = v.strip().strip('"').strip("'")
             return
-        if os.path.dirname(d) == d: return
+        if os.path.dirname(d) == d:
+            return
         d = os.path.dirname(d)
+
 
 def get(url, key=None):
     h = {'User-Agent': 'pdfremproto1', **({'Authorization': f'Bearer {key}'} if key else {})}
-    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r: return json.load(r)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r:
+        return json.load(r)
+
 
 def refresh(R):
     """The saved answers into the review page's data (review_items.json), so the page and a later apply read the same defaults."""
     try:
         from review import core
+
         core.refresh_ai_check(R)
-    except Exception as e: print(f'note: the review page\'s data was not updated ({type(e).__name__}: {e}); it reads the answers when it opens')
+    except Exception as e:
+        print(
+            f"note: the review page's data was not updated ({type(e).__name__}: {e}); it reads the answers when it opens"
+        )
+
 
 def say_unanswered(out):
     """The requests of the latest round that got no usable answer, in words (nothing is applied for them)."""
-    for u in ((out.get('asks') or [{}])[-1].get('unanswered') or []):
+    for u in (out.get('asks') or [{}])[-1].get('unanswered') or []:
         print(f'unanswered: {u["kind"]} {u["target"]}: {u["why"]}')
 
+
 def num(name, default):
-    try: return float(os.environ.get(name) or default)
-    except ValueError: sys.exit(f'refused: {name} must be a number: {os.environ.get(name)}')
+    try:
+        return float(os.environ.get(name) or default)
+    except ValueError:
+        sys.exit(f'refused: {name} must be a number: {os.environ.get(name)}')
+
 
 class AskAction(argparse.Action):
     """--ask KIND:TARGET, kept in order, so a --hint after it belongs to it."""
+
     def __call__(self, parser, ns, value, option_string=None):
         kind, _, target = value.partition(':')
-        if not target: parser.error(f'--ask takes KIND:TARGET, for example alt:12 0 or reread:3 (got {value!r})')
+        if not target:
+            parser.error(f'--ask takes KIND:TARGET, for example alt:12 0 or reread:3 (got {value!r})')
         ns.ask_list.append({'kind': kind.strip(), 'target': target.strip()})
+
 
 class HintAction(argparse.Action):
     def __call__(self, parser, ns, value, option_string=None):
-        if not ns.ask_list: parser.error('--hint goes after the --ask it belongs to')
+        if not ns.ask_list:
+            parser.error('--hint goes after the --ask it belongs to')
         ns.ask_list[-1]['hint'] = value
+
 
 def read_asks(args):
     """The requests of --ask and --asks FILE, uncleaned ([] when there are none); exits 1 when the file can't be read."""
     raw = list(args.ask_list)
     if args.asks:
         try:
-            with open(os.path.abspath(args.asks), encoding='utf-8') as f: more = json.load(f)
-        except (OSError, ValueError) as e: sys.exit(f'refused: the requests in {args.asks} cannot be read ({e})')
-        if not isinstance(more, list): sys.exit(f'refused: {args.asks} must hold a list of requests')
+            with open(os.path.abspath(args.asks), encoding='utf-8') as f:
+                more = json.load(f)
+        except (OSError, ValueError) as e:
+            sys.exit(f'refused: the requests in {args.asks} cannot be read ({e})')
+        if not isinstance(more, list):
+            sys.exit(f'refused: {args.asks} must hold a list of requests')
         raw += more
     return raw
 
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument('run_dir'); ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--reply', default=None)
-    ap.add_argument('--model', default=None); ap.add_argument('--yes', action='store_true')
-    ap.add_argument('--max-usd', type=float, default=None); ap.add_argument('--book-max-usd', type=float, default=None)
-    ap.add_argument('--ask', action=AskAction, metavar='KIND:TARGET'); ap.add_argument('--hint', action=HintAction)
-    ap.add_argument('--asks', default=None, metavar='FILE'); ap.set_defaults(ask_list=[])
+    ap.add_argument('run_dir')
+    ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--reply', default=None)
+    ap.add_argument('--model', default=None)
+    ap.add_argument('--yes', action='store_true')
+    ap.add_argument('--max-usd', type=float, default=None)
+    ap.add_argument('--book-max-usd', type=float, default=None)
+    ap.add_argument('--ask', action=AskAction, metavar='KIND:TARGET')
+    ap.add_argument('--hint', action=HintAction)
+    ap.add_argument('--asks', default=None, metavar='FILE')
+    ap.set_defaults(ask_list=[])
     args = ap.parse_args(argv)
-    R = os.path.abspath(args.run_dir)                         # from the folder the command runs in, as run_api.sh's paths are (#144)
+    R = os.path.abspath(args.run_dir)  # from the folder the command runs in, as run_api.sh's paths are (#144)
     reply_file = os.path.abspath(args.reply) if args.reply else None
     dry = args.dry_run or bool(os.environ.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('MAX_USD', costs.DEFAULT_LIMITS['per_call_usd'])
-    book_max = args.book_max_usd if args.book_max_usd is not None else num('BOOK_MAX_USD', costs.DEFAULT_LIMITS['per_book_usd'])
+    book_max = (
+        args.book_max_usd
+        if args.book_max_usd is not None
+        else num('BOOK_MAX_USD', costs.DEFAULT_LIMITS['per_book_usd'])
+    )
     prompt_file = hecheck.prompt_path(HERE)
-    if not prompt_file: sys.exit(f'refused: no prompt file {hecheck.PROMPT_FILE} in pipeline/prompts/ or prompts/')
+    if not prompt_file:
+        sys.exit(f'refused: no prompt file {hecheck.PROMPT_FILE} in pipeline/prompts/ or prompts/')
     prompt = open(prompt_file, encoding='utf-8').read()
-    model = args.model or os.environ.get('MODEL') or re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)
-    if model.startswith('auto:'): sys.exit(f'refused: {model} is a choice of the work order\'s step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.6)')
-    raw = read_asks(args); asks = None
+    model = (
+        args.model
+        or os.environ.get('MODEL')
+        or re.search(
+            r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M
+        ).group(1)
+    )
+    if model.startswith('auto:'):
+        sys.exit(
+            f"refused: {model} is a choice of the work order's step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.6)"
+        )
+    raw = read_asks(args)
+    asks = None
     if raw or args.asks:
-        try: asks, refused = hecheck.clean_asks(raw, hecheck.saved(R))
-        except hecheck.Stop as e: sys.exit(f'refused: {e}')
-        for r in refused: print(f'not sent: {r["kind"] or "request"} {r["target"] if r["target"] is not None else ""}: {r["why"]}')
-        if not asks: sys.exit('refused: no request is left to send')
-    try: p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model, asks=asks)
-    except hecheck.Stop as e: sys.exit(f'refused: {e}')
+        try:
+            asks, refused = hecheck.clean_asks(raw, hecheck.saved(R))
+        except hecheck.Stop as e:
+            sys.exit(f'refused: {e}')
+        for r in refused:
+            print(f'not sent: {r["kind"] or "request"} {r["target"] if r["target"] is not None else ""}: {r["why"]}')
+        if not asks:
+            sys.exit('refused: no request is left to send')
+    try:
+        p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model, asks=asks)
+    except hecheck.Stop as e:
+        sys.exit(f'refused: {e}')
     what = 'AI requests for the hand edit' if asks else 'AI check of the hand edit'
-    print(f'{what}: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text'
-          + ('' if asks else f', {len(p["orders"])} page(s) of changed reading order, {len(p["tabs"])} changed table(s)') + f' · {model}')
-    if p.get('note'): print('note: ' + p['note'])
+    print(
+        f'{what}: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text'
+        + ('' if asks else f', {len(p["orders"])} page(s) of changed reading order, {len(p["tabs"])} changed table(s)')
+        + f' · {model}'
+    )
+    if p.get('note'):
+        print('note: ' + p['note'])
     s = hecheck.saved(R)
     if not asks and hecheck.reusable(s, p) and not reply_file:
-        print(f'AI check of the hand edit: already made with the same figures, pages, model and instructions: no cost (${s.get("cost_usd") or 0:.4f} was paid before)')
-        refresh(R); return 0
+        print(
+            f'AI check of the hand edit: already made with the same figures, pages, model and instructions: no cost (${s.get("cost_usd") or 0:.4f} was paid before)'
+        )
+        refresh(R)
+        return 0
     if reply_file:
-        try: text = open(reply_file, encoding='utf-8').read()
-        except OSError as e: sys.exit(f'refused: the saved reply {reply_file} cannot be read ({e})')
-        try: out = hecheck.from_reply(R, p, text)
-        except hecheck.Stop as e: sys.exit(f'failed: {e}')
-        print(f'{what}: saved reply used, no cost ({hecheck.words(out)})'); say_unanswered(out); refresh(R)
+        try:
+            text = open(reply_file, encoding='utf-8').read()
+        except OSError as e:
+            sys.exit(f'refused: the saved reply {reply_file} cannot be read ({e})')
+        try:
+            out = hecheck.from_reply(R, p, text)
+        except hecheck.Stop as e:
+            sys.exit(f'failed: {e}')
+        print(f'{what}: saved reply used, no cost ({hecheck.words(out)})')
+        say_unanswered(out)
+        refresh(R)
         return 0 if not asks or out['asks'][-1]['outcome'] == 'done' else 1
     load_env()
     key = os.environ.get('OPENROUTER_API_KEY')
     try:
         m = next((x for x in get('https://openrouter.ai/api/v1/models')['data'] if x['id'] == model), None)
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e: sys.exit(f'refused: could not reach OpenRouter to look up the model: {e}')
-    if m is None: sys.exit(f'refused: model "{model}" is not on OpenRouter')
-    if 'image' not in ((m.get('architecture') or {}).get('input_modalities') or []): sys.exit(f'refused: {model} cannot take images')
+    except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
+        sys.exit(f'refused: could not reach OpenRouter to look up the model: {e}')
+    if m is None:
+        sys.exit(f'refused: model "{model}" is not on OpenRouter')
+    if 'image' not in ((m.get('architecture') or {}).get('input_modalities') or []):
+        sys.exit(f'refused: {model} cannot take images')
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion'])
-    est = hecheck.estimate(p, pin, pout, max_usd); worst = est['worst_case_usd']
+    est = hecheck.estimate(p, pin, pout, max_usd)
+    worst = est['worst_case_usd']
     credit = None
     if key:
-        try: credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
-        except (urllib.error.URLError, TimeoutError, ValueError): credit = None
-    if isinstance(credit, (int, float)) and not isinstance(credit, bool): est['credit_available_usd'] = round(float(credit), 4)
+        try:
+            credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            credit = None
+    if isinstance(credit, (int, float)) and not isinstance(credit, bool):
+        est['credit_available_usd'] = round(float(credit), 4)
     est_path = os.path.join(R, hecheck.ASK_ESTIMATE if asks else hecheck.ESTIMATE)
-    with open(est_path, 'w', encoding='utf-8') as f: json.dump(est, f, indent=1)
+    with open(est_path, 'w', encoding='utf-8') as f:
+        json.dump(est, f, indent=1)
     spent = costs.book_spent(R)
     print(f'{what}: Max Estimated Cost: ${worst:.2f} · Limit: ${max_usd:.2f}')
     if worst > max_usd:
-        sys.exit(f'refused before any AI request: the check could cost up to ${worst:.2f}, more than the limit of ${max_usd:.2f}. '
-                 f'To run it, raise the limit for this run: MAX_USD={int(worst) + 1}')
+        sys.exit(
+            f'refused before any AI request: the check could cost up to ${worst:.2f}, more than the limit of ${max_usd:.2f}. '
+            f'To run it, raise the limit for this run: MAX_USD={int(worst) + 1}'
+        )
     if not dry and spent + worst > book_max:
-        sys.exit(f'refused before any AI request: this PDF has spent ${spent:.2f} and the check could add ${worst:.2f}, more than the limit of '
-                 f'${book_max:.2f} per PDF. To run it, raise the limit for this run: BOOK_MAX_USD={int(spent + worst) + 1}')
-    if dry: print('dry run: nothing sent'); refresh(R); return 0               # the page shows the estimate
-    if not key: sys.exit('refused: no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it')
-    if credit is not None and float(credit) < worst: sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left')
+        sys.exit(
+            f'refused before any AI request: this PDF has spent ${spent:.2f} and the check could add ${worst:.2f}, more than the limit of '
+            f'${book_max:.2f} per PDF. To run it, raise the limit for this run: BOOK_MAX_USD={int(spent + worst) + 1}'
+        )
+    if dry:
+        print('dry run: nothing sent')
+        refresh(R)
+        return 0  # the page shows the estimate
+    if not key:
+        sys.exit(
+            'refused: no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it'
+        )
+    if credit is not None and float(credit) < worst:
+        sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left')
     if not (os.environ.get('AUTO') or args.yes):
-        try: ok = input(f'Send this to the AI now (up to ${worst:.2f})? [y/N] ')
-        except EOFError: ok = 'n'
-        if not ok.strip().lower().startswith('y'): print('not sent'); return 0
-    send = aisend.openrouter(key, 600)                        # the other AI steps' sender: its one retry rule, a timeout counted at its worst case
-    try: out = hecheck.execute(R, p, send, worst=worst, limits={'check': (max_usd, 0.0), 'per-PDF': (book_max, spent)})
-    except hecheck.Stop as e: sys.exit(f'failed: {e}')
+        try:
+            ok = input(f'Send this to the AI now (up to ${worst:.2f})? [y/N] ')
+        except EOFError:
+            ok = 'n'
+        if not ok.strip().lower().startswith('y'):
+            print('not sent')
+            return 0
+    send = aisend.openrouter(
+        key, 600
+    )  # the other AI steps' sender: its one retry rule, a timeout counted at its worst case
+    try:
+        out = hecheck.execute(R, p, send, worst=worst, limits={'check': (max_usd, 0.0), 'per-PDF': (book_max, spent)})
+    except hecheck.Stop as e:
+        sys.exit(f'failed: {e}')
     if asks:
         r = out['asks'][-1]
-        print(f'{what}: ${(r.get("cost_usd") or 0) + (r.get("worst_usd") or 0):.4f} · the reply was {"answered" if r["outcome"] == "done" else {"cut_off": "cut off", "unreadable": "unreadable", "failed": "a failure"}[r["outcome"]] + ", so the earlier answers stay as they were"}')
-        say_unanswered(out); refresh(R)
+        print(
+            f'{what}: ${(r.get("cost_usd") or 0) + (r.get("worst_usd") or 0):.4f} · the reply was {"answered" if r["outcome"] == "done" else {"cut_off": "cut off", "unreadable": "unreadable", "failed": "a failure"}[r["outcome"]] + ", so the earlier answers stay as they were"}'
+        )
+        say_unanswered(out)
+        refresh(R)
         return 0 if r['outcome'] == 'done' else 1
     print(f'{what}: ${out.get("cost_usd") or 0:.4f} · {hecheck.words(out)}')
     refresh(R)
     return 0 if out['outcome'] == 'done' else 1
 
-if __name__ == '__main__': sys.exit(main())
+
+if __name__ == '__main__':
+    sys.exit(main())

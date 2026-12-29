@@ -1,7 +1,9 @@
 """tools/lang_test.py send and probe (#142): any model on the live list, one max_tokens figure read by the body and the cap,
 a reply with no cost counted at its worst case (review 04 M2), the reasoning setting recorded, and the probe's made-up text
 sent under data_collection deny. No network: prices() and the POST are stubbed. Made-up words only."""
+
 import json, os, sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
 import pytest
 import lang_test as T  # noqa: E402
@@ -12,21 +14,47 @@ MODEL = 'example/made-up-model-1'
 def _setup(tmp_path, monkeypatch, replies, n_req=3, items=2):
     reqs = []
     for k in range(n_req):
-        its = [{'id': f'r{k}i{j}', 'form': f'velun{k}{j}', 'class': ['unknown'], 'italic': False, 'places': 1, 's': [1]} for j in range(items)]
-        reqs.append({'book': 'made-up', 'request': {'book': {'title': 'Made up', 'language': 'en'},
-                                                    'snippets': [{'s': 1, 'text': ' '.join(f'[[{i["id"]}|{i["form"]}]]' for i in its)}], 'items': its}})
+        its = [
+            {'id': f'r{k}i{j}', 'form': f'velun{k}{j}', 'class': ['unknown'], 'italic': False, 'places': 1, 's': [1]}
+            for j in range(items)
+        ]
+        reqs.append(
+            {
+                'book': 'made-up',
+                'request': {
+                    'book': {'title': 'Made up', 'language': 'en'},
+                    'snippets': [{'s': 1, 'text': ' '.join(f'[[{i["id"]}|{i["form"]}]]' for i in its)}],
+                    'items': its,
+                },
+            }
+        )
     (tmp_path / 'requests').mkdir()
     (tmp_path / 'requests' / 'W10.json').write_text(json.dumps(reqs), encoding='utf-8')
     (tmp_path / 'prompt.md').write_text('A made-up prompt.', encoding='utf-8')
     monkeypatch.setattr(T, 'api_key', lambda: 'k')
+
     def prices():
         T.SUPPORTED[MODEL] = ['max_tokens', 'reasoning']
         return {MODEL: (1e-6, 1e-5)}, 'live'
+
     monkeypatch.setattr(T, 'prices', prices)
     sent = []
+
     def post(key, b):
         sent.append(b)
-        return replies.pop(0) if replies else ({'usage': {'cost': 0.001}, 'provider': 'P', 'choices': [{'finish_reason': 'stop', 'message': {'content': '{}'}}]}, None)
+        return (
+            replies.pop(0)
+            if replies
+            else (
+                {
+                    'usage': {'cost': 0.001},
+                    'provider': 'P',
+                    'choices': [{'finish_reason': 'stop', 'message': {'content': '{}'}}],
+                },
+                None,
+            )
+        )
+
     monkeypatch.setattr(T, '_post', post)
     return sent
 
@@ -70,7 +98,8 @@ def test_the_summary_counts_replies_with_no_cost(tmp_path, monkeypatch, capsys):
 
 def test_reasoning_effort_is_sent_and_recorded(tmp_path, monkeypatch):
     sent = _setup(tmp_path, monkeypatch, [], n_req=1)
-    monkeypatch.setattr(T, 'REASONING_EFFORT', 'low'); monkeypatch.setattr(T, 'NO_REASONING', False)
+    monkeypatch.setattr(T, 'REASONING_EFFORT', 'low')
+    monkeypatch.setattr(T, 'NO_REASONING', False)
     T.send(str(tmp_path), MODEL, 1, 'W10', 5.0, str(tmp_path / 'prompt.md'))
     assert sent[0]['reasoning'] == {'effort': 'low'}
     assert json.load(open(tmp_path / 'spend.json'))['calls'][0]['reasoning'] == {'effort': 'low'}
@@ -98,6 +127,20 @@ def test_the_probe_sends_made_up_text_under_deny_and_a_refusal_skips_the_model(t
     assert b['provider'] == {'data_collection': 'deny'} and 'velunkarai' in b['messages'][1]['content']
     led = json.load(open(tmp_path / 'spend.json'))
     assert led['calls'][0]['set'] == 'probe' and led['calls'][0]['cost'] is None and led['calls'][0]['worst'] > 0
-    ok = ({'usage': {'cost': 0.0001}, 'provider': 'P', 'choices': [{'message': {'content': '{"decisions":[{"id":"p1","form":"velunkarai","lang":null,"confidence":"low","why":"unsure"}]}'}}]}, None)
-    sent.clear(); monkeypatch.setattr(T, '_post', lambda k, b: (sent.append(b), ok)[1])
+    ok = (
+        {
+            'usage': {'cost': 0.0001},
+            'provider': 'P',
+            'choices': [
+                {
+                    'message': {
+                        'content': '{"decisions":[{"id":"p1","form":"velunkarai","lang":null,"confidence":"low","why":"unsure"}]}'
+                    }
+                }
+            ],
+        },
+        None,
+    )
+    sent.clear()
+    monkeypatch.setattr(T, '_post', lambda k, b: (sent.append(b), ok)[1])
     assert T.probe(str(tmp_path), MODEL, 5.0, str(tmp_path / 'prompt.md')) is True

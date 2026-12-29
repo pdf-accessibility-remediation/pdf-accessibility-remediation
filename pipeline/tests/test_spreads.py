@@ -1,18 +1,25 @@
 """Tests for #130: detect_spreads() rejects single landscape pages and rotated portrait tables while keeping real spreads."""
+
 import os, sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pikepdf
 import intake
 
 
 def _font():
-    return pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1,
-                              BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
+    return pikepdf.Dictionary(
+        Type=pikepdf.Name.Font,
+        Subtype=pikepdf.Name.Type1,
+        BaseFont=pikepdf.Name.Helvetica,
+        Encoding=pikepdf.Name.WinAnsiEncoding,
+    )
 
 
 def _add_page(pdf, content, size, rotate=0):
     d = pikepdf.Dictionary(
-        Type=pikepdf.Name.Page, MediaBox=[0, 0, size[0], size[1]],
+        Type=pikepdf.Name.Page,
+        MediaBox=[0, 0, size[0], size[1]],
         Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=_font())),
         Contents=pikepdf.Stream(pdf, content.encode('latin-1')),
     )
@@ -29,7 +36,9 @@ def _two_col(left_text='Left column text filling half', right_text='Right column
     )
 
 
-def _spanning_line(y=575, text='A wide continuous title or running line that spans cleanly across the middle of the landscape page'):
+def _spanning_line(
+    y=575, text='A wide continuous title or running line that spans cleanly across the middle of the landscape page'
+):
     return f'BT /F1 11 Tf 40 {y} Td ({text}) Tj ET\n'
 
 

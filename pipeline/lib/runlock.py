@@ -15,6 +15,7 @@ per thread and per run (realpath).
 Lock order, never the reverse: reviews/.lock (review/sessions.py Lock: refuses, never waits) → _intake/.verdict.lock → <run>/.record.lock.
 runs/.app/dispatch.lock is never held while taking the record lock, and the record lock never while taking it.
 """
+
 import os, time, fcntl, threading, contextlib
 
 NAME = '.record.lock'
@@ -22,32 +23,42 @@ REQUEST_WAIT, COMMAND_WAIT = 5, 120
 BUSY = 'Another change to this book is being saved. Try again in a moment.'
 _mine = threading.local()
 
+
 class Busy(Exception):
     """The lock stayed taken for the whole wait: nothing was written."""
 
+
 def _held():
     s = getattr(_mine, 'runs', None)
-    if s is None: s = _mine.runs = set()
+    if s is None:
+        s = _mine.runs = set()
     return s
+
 
 def holding(R):
     """True while this thread holds R's record lock."""
     return os.path.realpath(R) in _held()
 
+
 @contextlib.contextmanager
 def record_lock(R, wait=COMMAND_WAIT):
-    key = os.path.realpath(R); held = _held()
-    if key in held: raise RuntimeError(f'record lock taken twice in one thread ({key})')
+    key = os.path.realpath(R)
+    held = _held()
+    if key in held:
+        raise RuntimeError(f'record lock taken twice in one thread ({key})')
     with open(os.path.join(key, NAME), 'a') as f:
         end = time.monotonic() + wait
         while True:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
             except BlockingIOError:
-                if time.monotonic() >= end: raise Busy(BUSY)
+                if time.monotonic() >= end:
+                    raise Busy(BUSY)
                 time.sleep(0.1)
         held.add(key)
-        try: yield
+        try:
+            yield
         finally:
             held.discard(key)
             fcntl.flock(f, fcntl.LOCK_UN)

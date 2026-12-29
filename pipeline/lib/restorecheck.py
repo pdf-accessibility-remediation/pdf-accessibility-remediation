@@ -5,6 +5,7 @@
 
 A line is known by its page, its words and its place on the page (`box` in the log), never by its words alone.
 """
+
 from collections import Counter
 from collections.abc import Iterable
 from typing import Any
@@ -82,12 +83,14 @@ class _Finished:
             return False
         step = -1 if side == 'read_after' else 1
         at = (min if step < 0 else max)(self.place[run] for run in runs) + step
-        while 0 <= at < len(self.order) and self.order[at][0] in new:            # another line given back at the same place
+        while 0 <= at < len(self.order) and self.order[at][0] in new:  # another line given back at the same place
             at += step
         if not 0 <= at < len(self.order):
             return True
         page, left, top = row[side]
-        return not any(spot(c)[1:] == (left, top) and self.key(page, c) == self.order[at][0] for c in self.pl.pages[page - 1].chars)
+        return not any(
+            spot(c)[1:] == (left, top) and self.key(page, c) == self.order[at][0] for c in self.pl.pages[page - 1].chars
+        )
 
 
 def misread(path: str, log: dict | None) -> list[dict[str, Any]]:
@@ -128,5 +131,9 @@ def without_given_back(found: dict, log: dict | None, pages: Iterable[dict] = ()
         back.setdefault(row.get('page'), []).append(row)
     entries = {entry['page']: entry for entry in pages if entry['page'] in back}
     for key in ('heads', 'close', 'maybe') if back else ():
-        found[key] = [x for x in found.get(key) or [] if not _is_given_back(x, entries.get(x.get('page')), back.get(x.get('page')) or [])]
+        found[key] = [
+            x
+            for x in found.get(key) or []
+            if not _is_given_back(x, entries.get(x.get('page')), back.get(x.get('page')) or [])
+        ]
     return found

@@ -18,7 +18,7 @@ There are five kinds of tests. None of them makes an AI request, and none costs 
 | **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced, or with `--case reorder` / `--case table` a section moved or a table header changed) and brought back for review, is applied again safely: the change is found, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
 | **Intake cases** | That intake sorts pages and tag trees correctly, using small synthetic PDFs | `python3 tools/intake_cases.py <out_dir>` | under a minute |
 
-Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest and pytest-xdist).
+Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest, pytest-xdist and ruff).
 
 ## Unit tests
 
@@ -597,6 +597,23 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 | Intake change, or a new OpenDataLoader version | — | Re-seed ilokano, romanization-ocr and ko-hanja-scan (small paid runs), since their frozen intake no longer matches | Update or add cases |
 | Refactor with no change in behaviour | Must pass unchanged | Must pass unchanged | Must pass unchanged |
 
+Some unit tests look for exact lines in a script's source. When a change or the formatter lays such a line out differently, update the text the test looks for.
+
+## Code format
+
+[Ruff](https://docs.astral.sh/ruff/formatter/) lays out all Python code the same way. Its settings are in `ruff.toml` at the repository's root: lines of up to 120 characters where the code can be wrapped, and single quotes. Its version is pinned in `pipeline/requirements-dev.txt`, because another version can lay out the same code differently.
+
+Before a commit, run this from the repository's root:
+
+```bash
+ruff format .            # lays out the files
+ruff format --check .    # changes nothing; fails when a file isn't laid out this way (CI runs this)
+```
+
+Only the format is checked. Ruff's lint rules and import sorting are not used.
+
+`.git-blame-ignore-revs` lists the commits on main that changed only the layout, so that `git blame` can name the commit that wrote a line instead. GitHub reads the file by itself. For your own clone, run this once: `git config blame.ignoreRevsFile .git-blame-ignore-revs`. A pull request that only changes the layout is added after its merge, because its commit on main has no SHA before that.
+
 ## In CI
 
 `ci.yml`, `pdf-validation.yml` and `codeql.yml` run on every PR and on every push to main. A new push to a PR stops the run of the one before; a run on main is never stopped. For a branch without a PR, start them by hand under Actions.
@@ -604,6 +621,7 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 - **`ci.yml`:**
   - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails names the failed tests and prints the command that runs it again; one that hangs is stopped after 45 minutes
   - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version
+  - `format-check`: installs the pinned ruff and runs `ruff format --check .` (see [Code format](#code-format)); a few seconds
   - a job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
 - **`pdf-validation.yml`, only when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample

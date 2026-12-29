@@ -9,6 +9,7 @@ processor, at low priority. Nothing is written beside the PDFs: the job and its 
 JSON has no tuples and only text as keys, so the places, the boxes and the kept rectangles are written as lists of pairs and read back
 in the form lib/langboxes.py gives them.
 """
+
 import json
 import os
 import shutil
@@ -19,7 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRAMES = '_frames'                     # the pages' frames, kept among the rectangles (langboxes.from_places)
+FRAMES = '_frames'  # the pages' frames, kept among the rectangles (langboxes.from_places)
 
 
 def _segments(segs: Any) -> tuple:
@@ -27,16 +28,25 @@ def _segments(segs: Any) -> tuple:
 
 
 def pack_places(places: dict) -> dict:
-    return {key: {**p, 'rows': [[page, [list(x) for x in segs]] for page, segs in p['rows']]} for key, p in places.items()}
+    return {
+        key: {**p, 'rows': [[page, [list(x) for x in segs]] for page, segs in p['rows']]} for key, p in places.items()
+    }
 
 
 def unpack_places(places: dict) -> dict:
-    return {key: {**p, 'rows': [(page, [tuple(x) for x in segs]) for page, segs in p['rows']]} for key, p in places.items()}
+    return {
+        key: {**p, 'rows': [(page, [tuple(x) for x in segs]) for page, segs in p['rows']]} for key, p in places.items()
+    }
 
 
 def pack_rects(rects: dict) -> dict:
-    return {'frames': [[page, frame] for page, frame in rects.get(FRAMES, {}).items()],
-            'places': [[page, [list(x) for x in segs], got] for (page, segs), got in ((k, v) for k, v in rects.items() if k != FRAMES)]}
+    return {
+        'frames': [[page, frame] for page, frame in rects.get(FRAMES, {}).items()],
+        'places': [
+            [page, [list(x) for x in segs], got]
+            for (page, segs), got in ((k, v) for k, v in rects.items() if k != FRAMES)
+        ],
+    }
 
 
 def unpack_rects(packed: dict) -> dict:
@@ -56,22 +66,45 @@ def unpack_result(res: dict) -> dict:
 def work(kind: str, pdf: str, input_pdf: str | None, places: dict, rects: dict) -> dict:
     """The boxes: at the recorded places of the input PDF, or from the tags of a draft or a result."""
     from lib import langboxes
+
     if kind == 'input':
         return langboxes.from_places(pdf, places, rects=rects)
     return langboxes.from_tags(pdf, input_pdf, places)
 
 
-def apart(kind: str, pdf: str, input_pdf: str | None, places: dict, rects: dict, folder: str,
-          hold: Callable[[subprocess.Popen], None]) -> tuple[dict, dict]:
+def apart(
+    kind: str,
+    pdf: str,
+    input_pdf: str | None,
+    places: dict,
+    rects: dict,
+    folder: str,
+    hold: Callable[[subprocess.Popen], None],
+) -> tuple[dict, dict]:
     """work() in a process of its own: (the result, the rectangles with the new ones). hold(process): for a server that stops
     meanwhile. Raises when the process fails."""
     handle, job = tempfile.mkstemp(prefix='boxes-', suffix='.json', dir=folder)
     made = job + '.made'
     try:
         with os.fdopen(handle, 'w', encoding='utf-8') as f:
-            json.dump({'kind': kind, 'pdf': pdf, 'input_pdf': input_pdf, 'places': pack_places(places), 'rects': pack_rects(rects)}, f, ensure_ascii=False)
+            json.dump(
+                {
+                    'kind': kind,
+                    'pdf': pdf,
+                    'input_pdf': input_pdf,
+                    'places': pack_places(places),
+                    'rects': pack_rects(rects),
+                },
+                f,
+                ensure_ascii=False,
+            )
         nice = ['nice', '-n', '10'] if shutil.which('nice') else []
-        p = subprocess.Popen(nice + [sys.executable, '-m', 'review.boxes', job], cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen(
+            nice + [sys.executable, '-m', 'review.boxes', job],
+            cwd=HERE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         hold(p)
         if p.wait():
             raise ValueError('the boxes ended with an error')

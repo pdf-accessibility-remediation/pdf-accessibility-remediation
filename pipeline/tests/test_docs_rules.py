@@ -11,33 +11,50 @@
   link check does this too, online; this one runs with the unit tests).
 Reads only README.md, docs/ and notes/; nothing is sent anywhere.
 """
+
 import os, re, collections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DOCS = os.path.join(ROOT, 'docs')
-TOP = {'index.md', 'get-started.md', 'review-and-ship.md', 'how-it-works.md', 'developers.md', 'troubleshooting.md',
-       'glossary.md'}         # the top level of the sidebar: Overview, the four groups, Troubleshooting and Glossary
+TOP = {
+    'index.md',
+    'get-started.md',
+    'review-and-ship.md',
+    'how-it-works.md',
+    'developers.md',
+    'troubleshooting.md',
+    'glossary.md',
+}  # the top level of the sidebar: Overview, the four groups, Troubleshooting and Glossary
 
-def read(*p): return open(os.path.join(ROOT, *p), encoding='utf-8').read()
 
-def pages(): return sorted(f for f in os.listdir(DOCS) if f.endswith('.md'))
+def read(*p):
+    return open(os.path.join(ROOT, *p), encoding='utf-8').read()
+
+
+def pages():
+    return sorted(f for f in os.listdir(DOCS) if f.endswith('.md'))
+
 
 def front(md):
     """The page's front matter as {key: value}, or None when it has none."""
     t = read('docs', md)
-    if not t.startswith('---\n'): return None
-    return dict(re.match(r'(\w+): *(.*)$', ln).groups() for ln in t[4:t.index('\n---', 3)].split('\n') if ln.strip())
+    if not t.startswith('---\n'):
+        return None
+    return dict(re.match(r'(\w+): *(.*)$', ln).groups() for ln in t[4 : t.index('\n---', 3)].split('\n') if ln.strip())
+
 
 def diagram(rel):
     """The first code block of the file: the pipeline diagram."""
     m = re.search(r'^```\n(.*?)^```$', read(rel), re.S | re.M)
     return m.group(1)
 
+
 def anchors(md):
     """The #anchors the docs site gives a page's headings (as test_webapp_panel.doc_anchors)."""
     out, seen, fence = [], {}, False
     for ln in read('docs', md).split('\n'):
-        if ln.startswith('```'): fence = not fence
+        if ln.startswith('```'):
+            fence = not fence
         m = None if fence else re.match(r'#{1,6} (.*)$', ln)
         if m:
             a = re.sub(r'[^\w\- ]', '', m.group(1).strip().lower()).replace(' ', '-')
@@ -45,11 +62,13 @@ def anchors(md):
             seen[a] = seen.get(a, 0) + 1
     return out
 
+
 def test_the_pipeline_diagram_is_the_same_in_the_readme_and_the_overview():
     d = diagram('README.md')
     assert d == diagram('docs/index.md')
     assert 'decide.py' in d and 'name_languages.py' in d
     assert [ln for ln in d.split('\n') if len(ln) > 46] == []
+
 
 def test_every_page_sits_in_the_sidebar_and_is_listed_where_it_belongs():
     fm = {p: front(p) for p in pages()}
@@ -73,10 +92,16 @@ def test_every_page_sits_in_the_sidebar_and_is_listed_where_it_belongs():
     for g, ns in orders.items():
         assert len(ns) == len(set(ns)), (g, sorted(ns))
 
+
 def test_no_checklist_numbers_in_the_docs_and_no_row_left_to_check():
-    bad = [(p, m.group(0)) for p in pages() for m in re.finditer(r'(?i)checklist \d+\.\d+|sponsor rule \d', read('docs', p))]
+    bad = [
+        (p, m.group(0))
+        for p in pages()
+        for m in re.finditer(r'(?i)checklist \d+\.\d+|sponsor rule \d', read('docs', p))
+    ]
     assert bad == []
     assert '| To check |' not in read('notes', 'checklist-coverage.md')
+
 
 def test_links_between_docs_pages_land_on_a_page_and_a_heading():
     known = {p: set(anchors(p)) for p in pages()}
@@ -85,6 +110,8 @@ def test_links_between_docs_pages_land_on_a_page_and_a_heading():
         t = re.sub(r'^```.*?^```$', '', read('docs', p), flags=re.S | re.M)
         for target, anchor in re.findall(r'\]\(([\w-]+\.md)?(?:#([\w-]+))?\)', t):
             target = target or p
-            if target not in known: bad.append((p, target))
-            elif anchor and anchor not in known[target]: bad.append((p, target + '#' + anchor))
+            if target not in known:
+                bad.append((p, target))
+            elif anchor and anchor not in known[target]:
+                bad.append((p, target + '#' + anchor))
     assert bad == []

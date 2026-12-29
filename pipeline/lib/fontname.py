@@ -7,12 +7,17 @@ PDF names are bytes. Most are ASCII, but Chinese tools write legacy encodings (C
 of verify.py. A name that is not UTF-8 is kept in the PDF's own #xx spelling: lossless, and no encoding is guessed.
 """
 
+
 def base(f, default=''):
     """The font's /BaseFont without the leading slash ('' when it has none)."""
     n = f.get('/BaseFont') if hasattr(f, 'get') else None
-    if n is None: return default
-    try: return str(n).lstrip('/')
-    except UnicodeDecodeError: return n.unparse().decode('latin-1').lstrip('/')
+    if n is None:
+        return default
+    try:
+        return str(n).lstrip('/')
+    except UnicodeDecodeError:
+        return n.unparse().decode('latin-1').lstrip('/')
+
 
 def short(f, default=''):
     """base() without a subset prefix: 'SimSun' for 'B3+SimSun'."""

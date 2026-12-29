@@ -23,6 +23,7 @@ one before it, and LONGEST words at most together. The text below a title is sma
 A book's subtitle in a tag of its own part of the tree can't be moved, and as a second H1 it would read as a second title. The AI said that it is a part of
 the title, so it becomes a paragraph and the refused pair is still listed for a person. The title itself stays the H1.
 """
+
 import re
 import statistics
 from collections import Counter
@@ -33,34 +34,128 @@ from typing import Any
 from lib import oddlines, runheads
 
 KEY = 'join'
-FOLDS = re.compile(r'H[1-6]?|P')           # the types of a line that can be part of a heading
+FOLDS = re.compile(r'H[1-6]?|P')  # the types of a line that can be part of a heading
 HEADING = re.compile(r'H([1-6])')
-CELLS = {'Table', 'THead', 'TBody', 'TFoot', 'TR', 'TH', 'TD', 'L', 'LI', 'Lbl', 'LBody'}      # a line inside one of these is a part of the table or list
+CELLS = {
+    'Table',
+    'THead',
+    'TBody',
+    'TFoot',
+    'TR',
+    'TH',
+    'TD',
+    'L',
+    'LI',
+    'Lbl',
+    'LBody',
+}  # a line inside one of these is a part of the table or list
 
-LONGEST = 40                               # words: a line with more is a text, whatever its tag says
-SUBTITLE = (15, 120)                       # words and characters of a paragraph that can still be a subtitle
+LONGEST = 40  # words: a line with more is a text, whatever its tag says
+SUBTITLE = (15, 120)  # words and characters of a paragraph that can still be a subtitle
 LETTERED = re.compile(r'(?:appendix|book|chapter|part|section|unit|volume)\s+[a-z][.:]?', re.I)
-NUMBERED = re.compile(r'([^\W\d_]{3,12})\s+(?:\d{1,3}|[IVXL]{1,7})[.:]?')        # "MOKUNA 3": a label in a language that oddlines.LABEL doesn't know
-NO_DIVISION = {'chart', 'diagram', 'exercise', 'fig', 'figure', 'illustration', 'line', 'map', 'note', 'page', 'photo', 'plate', 'question', 'see', 'step', 'table', 'verse'}
-SENTENCES = re.compile(r'[.!?…]["”’)\]]*\s+\S')                                  # a sentence ends and something follows
-ALIKE = .05                                # sizes this close are one size: OCR gives each word its own
-LARGER = 1.15                              # a title's letters against the book's usual ones
-CLOSE = .8                                 # the space between two lines of one title, in sizes of its letters
-EVEN = .25                                 # and how far those spaces may differ
-UNDER = .5                                 # the share of the shorter of two such lines that stands over or under the other one, centered and indented lines too
+NUMBERED = re.compile(
+    r'([^\W\d_]{3,12})\s+(?:\d{1,3}|[IVXL]{1,7})[.:]?'
+)  # "MOKUNA 3": a label in a language that oddlines.LABEL doesn't know
+NO_DIVISION = {
+    'chart',
+    'diagram',
+    'exercise',
+    'fig',
+    'figure',
+    'illustration',
+    'line',
+    'map',
+    'note',
+    'page',
+    'photo',
+    'plate',
+    'question',
+    'see',
+    'step',
+    'table',
+    'verse',
+}
+SENTENCES = re.compile(r'[.!?…]["”’)\]]*\s+\S')  # a sentence ends and something follows
+ALIKE = 0.05  # sizes this close are one size: OCR gives each word its own
+LARGER = 1.15  # a title's letters against the book's usual ones
+CLOSE = 0.8  # the space between two lines of one title, in sizes of its letters
+EVEN = 0.25  # and how far those spaces may differ
+UNDER = 0.5  # the share of the shorter of two such lines that stands over or under the other one, centered and indented lines too
 OPEN_END = re.compile(r'[.,;:]["”’)\]]*$')
 ENDS = re.compile(r'[.!?…]["”’)\]]*$')
-ABBREVIATIONS = {'capt', 'co', 'col', 'dr', 'ed', 'eds', 'etc', 'fig', 'ft', 'gen', 'gov', 'hon', 'inc', 'jr', 'lt', 'ltd', 'mr', 'mrs', 'ms', 'mt', 'no', 'nos', 'pp',
-                 'prof', 'rev', 'sen', 'sgt', 'sr', 'st', 'vol', 'vols', 'vs'}     # a period after one of these ends no sentence
-MADE = ('abridged|adapted|annotated|compiled|drawings|edited|foreword|illustrated|illustrations|introduced|introduction|narrated|photographed|photographs|photography|'
-        'photos|preface|retold|selected|transcribed|translated|written')
-CREDIT = re.compile(rf'(?:\w+(?:,| and| &)? ){{0,3}}(?:{MADE}) by\b|(?:\w+ and )?translated\b.* by\b|as told (?:to|by)\b', re.I)
+ABBREVIATIONS = {
+    'capt',
+    'co',
+    'col',
+    'dr',
+    'ed',
+    'eds',
+    'etc',
+    'fig',
+    'ft',
+    'gen',
+    'gov',
+    'hon',
+    'inc',
+    'jr',
+    'lt',
+    'ltd',
+    'mr',
+    'mrs',
+    'ms',
+    'mt',
+    'no',
+    'nos',
+    'pp',
+    'prof',
+    'rev',
+    'sen',
+    'sgt',
+    'sr',
+    'st',
+    'vol',
+    'vols',
+    'vs',
+}  # a period after one of these ends no sentence
+MADE = (
+    'abridged|adapted|annotated|compiled|drawings|edited|foreword|illustrated|illustrations|introduced|introduction|narrated|photographed|photographs|photography|'
+    'photos|preface|retold|selected|transcribed|translated|written'
+)
+CREDIT = re.compile(
+    rf'(?:\w+(?:,| and| &)? ){{0,3}}(?:{MADE}) by\b|(?:\w+ and )?translated\b.* by\b|as told (?:to|by)\b', re.I
+)
 BY = re.compile(r'\bby\s+', re.I)
-WORK = re.compile(r'(?:art|collected|essays|maps|music|pictures|poems|recorded|stories|story|text|told|words)\s+$', re.I)      # before "by": a credit, or words of a title
+WORK = re.compile(
+    r'(?:art|collected|essays|maps|music|pictures|poems|recorded|stories|story|text|told|words)\s+$', re.I
+)  # before "by": a credit, or words of a title
 DASH = re.compile(r'[—–―-]+\s*')
 BYLINE = re.compile(r'(?:by|with)\b', re.I)
 NAME = re.compile(r'(?:[^\W\d_]\.)+|[^\W\d_][\w.’ʻ\'-]*')
-SMALL_WORDS = {'a', 'about', 'across', 'after', 'all', 'an', 'at', 'for', 'from', 'her', 'his', 'in', 'my', 'of', 'on', 'our', 'the', 'their', 'this', 'to', 'way', 'which', 'your'}
+SMALL_WORDS = {
+    'a',
+    'about',
+    'across',
+    'after',
+    'all',
+    'an',
+    'at',
+    'for',
+    'from',
+    'her',
+    'his',
+    'in',
+    'my',
+    'of',
+    'on',
+    'our',
+    'the',
+    'their',
+    'this',
+    'to',
+    'way',
+    'which',
+    'your',
+}
 
 FORM = 'it must name two tags: obj and into'
 ITSELF = 'it names the same tag twice'
@@ -80,29 +175,43 @@ AUTHOR = 'it names a person who made the book or the chapter, so it is no part o
 PROSE = 'it is a line of the text: neither a chapter label nor a short subtitle'
 NUMBER = 'it is a number alone after the title, such as a page number'
 SKIPS = 'a heading after it would then stand more than one level below the heading before it'
-NO_VERDICT = {FORM, ITSELF, TWICE, CHAIN, GONE, NO_HEADING, NO_LINE, NO_TEXT, PAGES, HIGHER, SKIPS}      # refused for the order's own fault, or because the line is needed
+NO_VERDICT = {
+    FORM,
+    ITSELF,
+    TWICE,
+    CHAIN,
+    GONE,
+    NO_HEADING,
+    NO_LINE,
+    NO_TEXT,
+    PAGES,
+    HIGHER,
+    SKIPS,
+}  # refused for the order's own fault, or because the line is needed
 
 
 @dataclass(frozen=True)
 class Piece:
     """One tag, as it stands when the step runs."""
-    tag: Any                                             # its number in the file
+
+    tag: Any  # its number in the file
     parent: Any
-    at: int                                              # its place among its parent's children
+    at: int  # its place among its parent's children
     pages: frozenset[int]
-    kind: str                                            # the type it has in the end, after every decision about types
-    box: tuple[float, float, float, float] | None        # where its words are printed: left, top, right, bottom
+    kind: str  # the type it has in the end, after every decision about types
+    box: tuple[float, float, float, float] | None  # where its words are printed: left, top, right, bottom
     lang: str | None
-    held: str | None = None                              # why its words can't move, or can't take others
-    text: str = ''                                       # its printed words
-    inside: bool = False                                 # whether a table or a list holds it
-    given: bool = False                                  # whether the work order says its level, by its tag or by its style
-    look: tuple[str, float] | None = None                # its font and size, when it is printed larger than the book's text: look()
+    held: str | None = None  # why its words can't move, or can't take others
+    text: str = ''  # its printed words
+    inside: bool = False  # whether a table or a list holds it
+    given: bool = False  # whether the work order says its level, by its tag or by its style
+    look: tuple[str, float] | None = None  # its font and size, when it is printed larger than the book's text: look()
 
 
 @dataclass(frozen=True)
 class Join:
     """A heading and the lines it takes: `before` and `after` in the order they are read, the heading between them."""
+
     into: Any
     before: tuple[Any, ...]
     after: tuple[Any, ...]
@@ -148,11 +257,11 @@ def names_author(text: str, paragraph: bool) -> bool:
     after other words only when those name a work ("Story by Ann Example")."""
     if CREDIT.match(text) or paragraph and BYLINE.match(text):
         return True
-    if (dash := DASH.match(text)) and _names_people(text[dash.end():], least=1):
+    if (dash := DASH.match(text)) and _names_people(text[dash.end() :], least=1):
         return True
     for by in BY.finditer(text):
-        before = text[:by.start()]
-        if (paragraph or not before or WORK.search(before)) and _names_people(text[by.end():]):
+        before = text[: by.start()]
+        if (paragraph or not before or WORK.search(before)) and _names_people(text[by.end() :]):
             return True
         if paragraph and WORK.search(before):
             return True
@@ -165,7 +274,9 @@ def _names_people(text: str, least: int = 2) -> bool:
 
 def _is_name(words: list[str], least: int) -> bool:
     """Up to four words that could be a person's name; two or more for a first and a last name."""
-    return least <= len(words) <= 4 and all(NAME.fullmatch(w) and w[0].isupper() and w.casefold() not in SMALL_WORDS for w in words)
+    return least <= len(words) <= 4 and all(
+        NAME.fullmatch(w) and w[0].isupper() and w.casefold() not in SMALL_WORDS for w in words
+    )
 
 
 def is_number(text: str) -> bool:
@@ -177,7 +288,7 @@ def is_number(text: str) -> bool:
 def several_sentences(text: str) -> bool:
     """Whether a line tagged as a heading is really text. "Dr. Example", "3. Setting Up" and "What Is a Harbor? An Introduction" are no sentences."""
     for end in SENTENCES.finditer(text):
-        before = text[:end.start()]
+        before = text[: end.start()]
         if text[end.start()] != '.':
             if ENDS.search(text):
                 return True
@@ -202,7 +313,14 @@ def _why_no_title(line: Piece, head: Piece) -> str | None:
         return PROSE if words > LONGEST or several_sentences(text) else None
     if is_label(text):
         return None
-    if above or not text or words > SUBTITLE[0] or len(text) > SUBTITLE[1] or SENTENCES.search(text) or OPEN_END.search(text):
+    if (
+        above
+        or not text
+        or words > SUBTITLE[0]
+        or len(text) > SUBTITLE[1]
+        or SENTENCES.search(text)
+        or OPEN_END.search(text)
+    ):
         return PROSE
     return None
 
@@ -256,7 +374,7 @@ def _printed(pieces: Sequence[Piece]) -> list[Piece]:
 
 def _same_line(a: Piece, b: Piece) -> bool:
     shared = min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
-    return shared > .5 * min(a.box[3] - a.box[1], b.box[3] - b.box[1])
+    return shared > 0.5 * min(a.box[3] - a.box[1], b.box[3] - b.box[1])
 
 
 def look(chars: Iterable[dict[str, Any]], usual: float) -> tuple[str, float] | None:
@@ -304,8 +422,14 @@ def _reaches(line: Piece, head: Piece, taken: dict[int, Piece], quiet: Callable[
     return all(p.kind != 'P' for p in passed) or _one_title([head, *passed, line])
 
 
-def second_titles(refused: Iterable[tuple[Any, str]], pieces: dict[str, Piece], levels: Sequence[tuple[Any, int]], was: dict[Any, int], gone: set[Any],
-                  decided: set[str]) -> list[tuple[str, str]]:
+def second_titles(
+    refused: Iterable[tuple[Any, str]],
+    pieces: dict[str, Piece],
+    levels: Sequence[tuple[Any, int]],
+    was: dict[Any, int],
+    gone: set[Any],
+    decided: set[str],
+) -> list[tuple[str, str]]:
     """[(line, title)]: the lines that are an H1 in the end, were refused as a part of a title that stays an H1, and become ordinary text. gone: the tags
     that were joined. decided: the tags whose level the work order, or a person, gives by name: those keep it. The title is never among them, so an
     H1 always stays."""
@@ -316,7 +440,13 @@ def second_titles(refused: Iterable[tuple[Any, str]], pieces: dict[str, Piece], 
         if why in NO_VERDICT:
             continue
         line, head = pieces[row['obj']], pieces[row['into']]
-        if row['obj'] in decided or line.kind != 'H1' or level.get(line.tag) != 1 or level.get(head.tag) != 1 or head.tag in lost:
+        if (
+            row['obj'] in decided
+            or line.kind != 'H1'
+            or level.get(line.tag) != 1
+            or level.get(head.tag) != 1
+            or head.tag in lost
+        ):
             continue
         if strands(line.tag, levels, was, lost):
             continue
@@ -325,8 +455,13 @@ def second_titles(refused: Iterable[tuple[Any, str]], pieces: dict[str, Piece], 
     return out
 
 
-def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, int], bool], levels: Sequence[tuple[Any, int]],
-         was: dict[Any, int] | None = None) -> tuple[list[Join], list[tuple[Any, str]]]:
+def plan(
+    rows: Iterable[Any],
+    pieces: dict[str, Piece],
+    quiet: Callable[[Any, int], bool],
+    levels: Sequence[tuple[Any, int]],
+    was: dict[Any, int] | None = None,
+) -> tuple[list[Join], list[tuple[Any, str]]]:
     """rows: the work order's `join`. pieces: {obj: Piece} of the tags that are still in the tree. quiet(parent, i): whether the child in that place has nothing a
     screen reader says. levels: [(tag, level)] of the book's headings in reading order, with their levels in the end, 0 for one that is none then (text, a contents entry, a note). was: {tag: the
     level it has before this order}. Returns (the joins, [(row, why not)])."""
@@ -356,7 +491,9 @@ def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, in
                 refused.append((row, why))
             else:
                 waiting.append((row, piece))
-        for row, piece in sorted(waiting, key=lambda w: abs(w[1].at - head.at)):      # the nearest first: a line further off may be next to it then
+        for row, piece in sorted(
+            waiting, key=lambda w: abs(w[1].at - head.at)
+        ):  # the nearest first: a line further off may be next to it then
             if not _reaches(piece, head, taken, quiet):
                 refused.append((row, BETWEEN))
             elif strands(piece.tag, levels, was or {}, gone):
@@ -367,5 +504,5 @@ def plan(rows: Iterable[Any], pieces: dict[str, Piece], quiet: Callable[[Any, in
         if taken:
             order = [p.tag for p in _printed([head, *taken.values()])]
             here = order.index(head.tag)
-            joins.append(Join(head.tag, tuple(order[:here]), tuple(order[here + 1:])))
+            joins.append(Join(head.tag, tuple(order[:here]), tuple(order[here + 1 :])))
     return joins, refused

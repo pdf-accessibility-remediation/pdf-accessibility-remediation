@@ -2,26 +2,36 @@
 space inside them (a space glyph under spoken text U+00AD, often each piece in a text object of its own) get one Span
 over their pieces with the joined word as spoken text (apply.py op_split_words, plan_split_word; verify.py's
 split_words section). Tiny made-up pages (tests/hyphenpdf.py), no book content, veraPDF off."""
+
 import os, sys, json
 import pikepdf
 import pytest
+
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hyphenpdf  # noqa: E402
 from lib import langboxes  # noqa: E402
 from test_hyphens import apply_verify, spans  # noqa: E402
 from test_heading_spoken import lang_rows  # noqa: E402
 
-SOFT = ['/Span <</ActualText <FEFF00AD>>> BDC', '( ) Tj', 'EMC']   # U+00AD in UTF-16, as publishers write it
-SOFT_BACK = ['/Span <</ActualText <FEFF00AD>>> BDC', '[( ) 278] TJ', 'EMC']   # inside one text object: the next letter drawn over the space
-JAPA = {'objects': [(0, ['(The Japa) Tj']), (45.87, SOFT), (45.87, ['(nese poets wrote.) Tj'])]}   # "Japa" ends at 45.87 pt
+SOFT = ['/Span <</ActualText <FEFF00AD>>> BDC', '( ) Tj', 'EMC']  # U+00AD in UTF-16, as publishers write it
+SOFT_BACK = [
+    '/Span <</ActualText <FEFF00AD>>> BDC',
+    '[( ) 278] TJ',
+    'EMC',
+]  # inside one text object: the next letter drawn over the space
+JAPA = {
+    'objects': [(0, ['(The Japa) Tj']), (45.87, SOFT), (45.87, ['(nese poets wrote.) Tj'])]
+}  # "Japa" ends at 45.87 pt
 TAIL = ['NL', {'text': 'Plain words follow here.'}]
 
 
 def check(log, ver, joined, words=None):
     sw, vs = log.get('split_words') or {}, ver.get('split_words') or {}
     assert sw.get('joined', 0) == joined and vs.get('joined', 0) == joined and vs.get('all_match', True), (sw, vs)
-    if words is not None: assert vs.get('words') == words
+    if words is not None:
+        assert vs.get('words') == words
     assert ver.get('spoken_text', {}).get('under_spoken_text', 0) == 0
 
 
@@ -29,12 +39,22 @@ def test_word_drawn_across_text_objects(tmp_path):
     src = hyphenpdf.build(str(tmp_path / 'a.pdf'), [JAPA] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Japanese']
-    assert len(spans(out)[0][2]) == 3                   # "Japa", the marked space, "nese": one piece per text object
+    assert len(spans(out)[0][2]) == 3  # "Japa", the marked space, "nese": one piece per text object
     check(log, ver, 1, words=1)
 
 
 def test_several_marked_spaces_in_one_word(tmp_path):
-    word = {'objects': [(0, ['(pre) Tj']), (15.9, SOFT), (15.9, ['(de) Tj']), (28.13, SOFT), (28.13, ['(ces) Tj']), (45.25, SOFT), (45.25, ['(sor here.) Tj'])]}
+    word = {
+        'objects': [
+            (0, ['(pre) Tj']),
+            (15.9, SOFT),
+            (15.9, ['(de) Tj']),
+            (28.13, SOFT),
+            (28.13, ['(ces) Tj']),
+            (45.25, SOFT),
+            (45.25, ['(sor here.) Tj']),
+        ]
+    }
     src = hyphenpdf.build(str(tmp_path / 'b.pdf'), [word] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['predecessor']
@@ -42,7 +62,9 @@ def test_several_marked_spaces_in_one_word(tmp_path):
 
 
 def test_marked_space_inside_one_text_object(tmp_path):
-    src = hyphenpdf.build(str(tmp_path / 'c.pdf'), [{'raw': ['(World Chris) Tj', *SOFT_BACK, '(tian ity today.) Tj']}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'c.pdf'), [{'raw': ['(World Chris) Tj', *SOFT_BACK, '(tian ity today.) Tj']}] + TAIL
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Christian']
     check(log, ver, 1)
@@ -55,7 +77,10 @@ def test_marked_space_at_a_word_start_is_not_a_split_word(tmp_path):
 
 
 def test_word_across_two_runs(tmp_path):
-    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'objects': [(0, ['(The Japa) Tj'])]}, {'objects': [(45.87, SOFT), (45.87, ['(nese poets.) Tj'])]}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'e.pdf'),
+        [{'objects': [(0, ['(The Japa) Tj'])]}, {'objects': [(45.87, SOFT), (45.87, ['(nese poets.) Tj'])]}] + TAIL,
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Japanese']
     check(log, ver, 1)
@@ -70,7 +95,11 @@ def test_word_inside_a_form(tmp_path):
 
 def in_a_link(tmp_path, alt):
     """JAPA in a tag inside a link with this alt text."""
-    src = hyphenpdf.build(str(tmp_path / 'l.pdf'), [{**JAPA, 'parent': 'T'}] + TAIL, parents={'L': {'S': 'Link', 'in': None}, 'T': {'S': 'P', 'in': 'L'}})
+    src = hyphenpdf.build(
+        str(tmp_path / 'l.pdf'),
+        [{**JAPA, 'parent': 'T'}] + TAIL,
+        parents={'L': {'S': 'Link', 'in': None}, 'T': {'S': 'P', 'in': 'L'}},
+    )
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         doc = pdf.Root.StructTreeRoot.K
         doc = doc[0] if isinstance(doc, pikepdf.Array) else doc
@@ -83,30 +112,54 @@ def in_a_link(tmp_path, alt):
 
 def link_alt(path):
     with pikepdf.open(path) as pdf:
-        return [str(o.get('/Alt', '')) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link']
+        return [
+            str(o.get('/Alt', '')) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link'
+        ]
 
 
-@pytest.mark.parametrize('alt,joined,left', [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 0, 'link')])
+@pytest.mark.parametrize(
+    'alt,joined,left',
+    [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 0, 'link')],
+)
 def test_a_link_whose_alt_text_goes_has_its_words_joined(tmp_path, alt, joined, left):
     """304r: the alt text goes at the end of the run, so the words are read. Any other alt text hides them, and in a link without one they stay as they were."""
     out, log, ver = apply_verify(tmp_path, in_a_link(tmp_path, alt))
     check(log, ver, joined, words=1)
-    assert [s[0] for s in spans(out)] == ['Japanese'] * joined and link_alt(out) == ['' if joined or alt is None else alt] and (log['split_words'].get('left') or {}) == ({left: 1} if left else {})
+    assert (
+        [s[0] for s in spans(out)] == ['Japanese'] * joined
+        and link_alt(out) == ['' if joined or alt is None else alt]
+        and (log['split_words'].get('left') or {}) == ({left: 1} if left else {})
+    )
 
 
-@pytest.mark.parametrize('parents', [{'L': {'S': 'Link', 'in': 'P0'}}, {'L': {'S': 'Link', 'in': 'P0'}, 'T': {'S': 'Span', 'in': 'L'}}], ids=['the link', 'a tag inside it'])
-@pytest.mark.parametrize('alt,joined,left', [('link object', 1, None), ('1\0', 1, None), ('The hall, page 7', 0, 'spoken_owner'), (None, 0, 'link')])
+@pytest.mark.parametrize(
+    'parents',
+    [{'L': {'S': 'Link', 'in': 'P0'}}, {'L': {'S': 'Link', 'in': 'P0'}, 'T': {'S': 'Span', 'in': 'L'}}],
+    ids=['the link', 'a tag inside it'],
+)
+@pytest.mark.parametrize(
+    'alt,joined,left',
+    [('link object', 1, None), ('1\0', 1, None), ('The hall, page 7', 0, 'spoken_owner'), (None, 0, 'link')],
+)
 def test_a_link_whose_alt_text_goes_has_its_line_end_words_joined(tmp_path, parents, alt, joined, left):
     """The same for a word broken at a line's end: with the alt text gone, a reader would say it in two pieces."""
     at = 'T' if 'T' in parents else 'L'
-    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'text': 'See the inaugu-', 'parent': at}, 'NL', {'text': 'rated hall.', 'parent': at}], parents=parents)
+    src = hyphenpdf.build(
+        str(tmp_path / 'e.pdf'),
+        [{'text': 'See the inaugu-', 'parent': at}, 'NL', {'text': 'rated hall.', 'parent': at}],
+        parents=parents,
+    )
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
         ln = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link')
         if alt is not None:
             ln.Alt = pikepdf.String(alt)
         pdf.save(src)
     out, log, ver = apply_verify(tmp_path, src)
-    assert [s[0] for s in spans(out)] == ['inaugurated'] * joined and link_alt(out) == ['' if joined or alt is None else alt] and (log['hyphens'].get('left') or {}) == ({left: 1} if left else {})
+    assert (
+        [s[0] for s in spans(out)] == ['inaugurated'] * joined
+        and link_alt(out) == ['' if joined or alt is None else alt]
+        and (log['hyphens'].get('left') or {}) == ({left: 1} if left else {})
+    )
     assert ver['hyphens']['joined'] == joined and not ver['hyphens'].get('problems'), ver['hyphens']
 
 
@@ -115,7 +168,11 @@ def test_a_foreign_word_in_such_a_link_gets_its_language(tmp_path, alt, tagged):
     src = in_a_link(tmp_path, alt)
     out, log, ver = apply_verify(tmp_path, src, {'language_parts': lang_rows([[1, 0, 14, 18, 0]], 'poets')})
     with pikepdf.open(out) as pdf:
-        langs = [str(o.Lang) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Span' and '/Lang' in o]
+        langs = [
+            str(o.Lang)
+            for o in pdf.objects
+            if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Span' and '/Lang' in o
+        ]
     assert langs == ['ja-Latn'] * tagged and (langboxes.untaggable_runs(src) == {}) is tagged
 
 
@@ -139,12 +196,18 @@ def test_switch_off(tmp_path):
 
 def test_heading_spoken_text_takes_the_word_first(tmp_path):
     """A split word inside a corrected heading is the heading's group (#180), not a second Span."""
-    src = hyphenpdf.build(str(tmp_path / 'i.pdf'), [dict(JAPA, parent='H')] + TAIL, parents={'H': {'S': 'H2', 'in': None}})
+    src = hyphenpdf.build(
+        str(tmp_path / 'i.pdf'), [dict(JAPA, parent='H')] + TAIL, parents={'H': {'S': 'H2', 'in': None}}
+    )
     with pikepdf.open(src) as pdf:
         h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/H2')
-    out, log, ver = apply_verify(tmp_path, src, {'actual_text': [{'obj': f'{h.objgen[0]} {h.objgen[1]}', 'text': 'The Japanese poets wrote.'}]})
+    out, log, ver = apply_verify(
+        tmp_path, src, {'actual_text': [{'obj': f'{h.objgen[0]} {h.objgen[1]}', 'text': 'The Japanese poets wrote.'}]}
+    )
     assert [s[0] for s in spans(out)] == ['Japanese']
-    assert log['spoken_text']['narrowed'] == 1 and dict(log['split_words']['refused']) == {"a heading's spoken text covers the word": 1}
+    assert log['spoken_text']['narrowed'] == 1 and dict(log['split_words']['refused']) == {
+        "a heading's spoken text covers the word": 1
+    }
 
 
 def test_a_failing_split_word_does_not_cost_a_line_end_pair(tmp_path):
@@ -154,7 +217,11 @@ def test_a_failing_split_word_does_not_cost_a_line_end_pair(tmp_path):
     src = hyphenpdf.build(str(tmp_path / 'j.pdf'), [word, 'NL', {'text': 'rated a hall.'}] + TAIL)
     out, log, ver = apply_verify(tmp_path, src, env={'APPLY_TEST_PAIR_FAIL': 'Japanese'})
     assert [s[0] for s in spans(out)] == ['inaugurated']
-    assert log['hyphens']['joined'] == 1 and log['split_words']['joined'] == 0 and sum(log['split_words']['refused'].values()) == 1
+    assert (
+        log['hyphens']['joined'] == 1
+        and log['split_words']['joined'] == 0
+        and sum(log['split_words']['refused'].values()) == 1
+    )
 
 
 def test_a_marked_space_between_two_words_is_not_joined(tmp_path):
@@ -180,12 +247,18 @@ def test_a_failing_line_end_pair_does_not_cost_the_split_word_beside_it(tmp_path
 def test_verify_catches_a_tampered_split_word(tmp_path):
     """Review 04 M6: a split word's Span changed or stripped of its spoken text fails verify's split_words check."""
     from test_heading_spoken import _tampered, _objs
+
     src = hyphenpdf.build(str(tmp_path / 't.pdf'), [JAPA] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
+
     def other(pdf):
-        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'): o.ActualText = pikepdf.String('Japanes')
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'):
+            o.ActualText = pikepdf.String('Japanes')
+
     def removed(pdf):
-        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'): del o['/ActualText']
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'):
+            del o['/ActualText']
+
     for name, fn in (('other', other), ('removed', removed)):
         v = _tampered(tmp_path, src, out, name, fn)['split_words']
         assert v['mismatches'] == 1 and not v['all_match'], (name, v)
@@ -200,7 +273,8 @@ def test_split_word_in_remapped_standard_tag_matches_verify(tmp_path):
         st.RoleMap = pikepdf.Dictionary({'/Caption': pikepdf.Name('/P')})
         for o in pdf.objects:
             if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/P':
-                o.S = pikepdf.Name('/Caption'); break
+                o.S = pikepdf.Name('/Caption')
+                break
         pdf.save(src)
     out, log, ver = apply_verify(tmp_path, src)
     assert log['split_words']['written'][0]['parent_type'] == 'P'
@@ -211,6 +285,7 @@ def test_split_word_in_remapped_standard_tag_matches_verify(tmp_path):
 def width(t):
     """Helvetica 11 pt width of t in points (where hyphenpdf's next text object starts)."""
     from pdfminer.fontmetrics import FONT_METRICS
+
     return round(sum(FONT_METRICS['Helvetica'][1][c] for c in t) * 11 / 1000, 2)
 
 
@@ -229,7 +304,10 @@ def test_hyphen_compound_across_text_objects(tmp_path):
 
 def test_several_hyphens_in_one_compound(tmp_path):
     """migrant: "boom- and- bust" is one word with two marked spaces, one Span."""
-    src = hyphenpdf.build(str(tmp_path / 'hb.pdf'), [{'raw': ['(A boom-) Tj', *SOFT_BACK, '(and-) Tj', *SOFT_BACK, '(bust cycle.) Tj']}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'hb.pdf'),
+        [{'raw': ['(A boom-) Tj', *SOFT_BACK, '(and-) Tj', *SOFT_BACK, '(bust cycle.) Tj']}] + TAIL,
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['boom-and-bust']
     check(log, ver, 1, words=1)
@@ -246,7 +324,9 @@ def test_digit_before_hyphen(tmp_path):
 
 def test_separator_hyphen_is_not_joined(tmp_path):
     """migrant: "study - finds" (a space before the hyphen) is a separator between words, not a compound."""
-    src = hyphenpdf.build(str(tmp_path / 'hs.pdf'), [{'raw': ['(A study -) Tj', *SOFT_BACK, '(finds more.) Tj']}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'hs.pdf'), [{'raw': ['(A study -) Tj', *SOFT_BACK, '(finds more.) Tj']}] + TAIL
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert spans(out) == [] and 'split_words' not in log
 
@@ -254,22 +334,47 @@ def test_separator_hyphen_is_not_joined(tmp_path):
 def test_marks_counted_by_pattern(tmp_path):
     """The checklist's count of each pattern: every marked space on the page is counted by what sits either side, the
     joined ones and the ones between words; a marked space after a line-end hyphen is left to the line-end step."""
-    page = [{'raw': ['(The Japa) Tj', *SOFT_BACK, '(nese and the ) Tj', *SOFT, '(thirty-) Tj', *SOFT_BACK, '(one poems on large-) Tj', *SOFT]},
-            'NL', {'text': 'scale screens.'}] + TAIL
+    page = [
+        {
+            'raw': [
+                '(The Japa) Tj',
+                *SOFT_BACK,
+                '(nese and the ) Tj',
+                *SOFT,
+                '(thirty-) Tj',
+                *SOFT_BACK,
+                '(one poems on large-) Tj',
+                *SOFT,
+            ]
+        },
+        'NL',
+        {'text': 'scale screens.'},
+    ] + TAIL
     src = hyphenpdf.build(str(tmp_path / 'hm.pdf'), page)
     out, log, ver = apply_verify(tmp_path, src)
     assert sorted(r['spoken'] for r in log['split_words']['written']) == ['Japanese', 'thirty-one']
-    assert log['split_words']['marks'] == {'inside_word': 1, 'after_hyphen': 1, 'beside_space': 1, 'after_line_end_hyphen': 1}
+    assert log['split_words']['marks'] == {
+        'inside_word': 1,
+        'after_hyphen': 1,
+        'beside_space': 1,
+        'after_line_end_hyphen': 1,
+    }
     assert ver['split_words']['marks'] == log['split_words']['marks'] and ver['split_words']['compounds'] == 1
 
 
 def test_verify_catches_a_tampered_compound(tmp_path):
     """A compound's Span whose spoken text drops the hyphen ("thirtyone") changes a word: verify's check fails it."""
     from test_heading_spoken import _tampered, _objs
-    src = hyphenpdf.build(str(tmp_path / 'ht.pdf'), [{'raw': ['(The thirty-) Tj', *SOFT_BACK, '(one poems.) Tj']}] + TAIL)
+
+    src = hyphenpdf.build(
+        str(tmp_path / 'ht.pdf'), [{'raw': ['(The thirty-) Tj', *SOFT_BACK, '(one poems.) Tj']}] + TAIL
+    )
     out, log, ver = apply_verify(tmp_path, src)
+
     def dropped(pdf):
-        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'thirty-one'): o.ActualText = pikepdf.String('thirtyone')
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'thirty-one'):
+            o.ActualText = pikepdf.String('thirtyone')
+
     v = _tampered(tmp_path, src, out, 'dropped', dropped)['split_words']
     assert v['mismatches'] == 1 and not v['all_match'] and v['compounds'] == 0, v
 
@@ -280,8 +385,11 @@ def test_word_at_a_paragraph_end_is_not_glued_to_the_next_line(tmp_path):
     between the lines. The finder read "Lit er a ture.At" as one word, found its pieces under two tags and left it as
     printed, and NVDA read it in pieces. The word stops at the line change and is joined."""
     word = {'raw': ['(and Lit) Tj', *SOFT_BACK, '(er) Tj', *SOFT_BACK, '(a) Tj', *SOFT_BACK, '(ture.) Tj']}
-    src = hyphenpdf.build(str(tmp_path / 'pe.pdf'), [word, 'NL', {'text': 'At Montana State.', 'parent': 'P1'}] + TAIL,
-                          parents={'P1': {'S': 'P', 'in': None}})
+    src = hyphenpdf.build(
+        str(tmp_path / 'pe.pdf'),
+        [word, 'NL', {'text': 'At Montana State.', 'parent': 'P1'}] + TAIL,
+        parents={'P1': {'S': 'P', 'in': None}},
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Literature.']
     check(log, ver, 1, words=1)
@@ -300,11 +408,15 @@ def test_a_space_at_the_run_edge_stays_in_the_spoken_text(tmp_path):
     """teika PDF 11's running head: the folio "x" in its own run, then the run " Acknowl edgments", which starts with a space.
     The joined word's Span takes in the whole run, so its spoken text keeps that space (" Acknowledgments"): without it
     a screen reader reads "xAcknowledgments". Likewise a space at the run's end."""
-    src = hyphenpdf.build(str(tmp_path / 'ed.pdf'), [{'text': 'x'}, {'raw': ['( Acknowl) Tj', *SOFT_BACK, '(edgments) Tj']}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'ed.pdf'), [{'text': 'x'}, {'raw': ['( Acknowl) Tj', *SOFT_BACK, '(edgments) Tj']}] + TAIL
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == [' Acknowledgments']
     check(log, ver, 1)
-    src = hyphenpdf.build(str(tmp_path / 'et.pdf'), [{'raw': ['(Japa) Tj', *SOFT_BACK, '(nese ) Tj']}, {'text': 'poets wrote.'}] + TAIL)
+    src = hyphenpdf.build(
+        str(tmp_path / 'et.pdf'), [{'raw': ['(Japa) Tj', *SOFT_BACK, '(nese ) Tj']}, {'text': 'poets wrote.'}] + TAIL
+    )
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Japanese ']
     check(log, ver, 1)

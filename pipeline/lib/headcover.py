@@ -15,6 +15,7 @@ so nothing is listed for it (topics.names_every_heading).
 
 Nothing here reads the API key or opens a connection.
 """
+
 import json
 import os
 import re
@@ -23,13 +24,15 @@ from typing import Any
 
 from lib import rankgroups, resumepass, rulemisses, samewords
 
-MOST = 150                 # headings one request asks about
-LEAST = 10                 # fewer are asked about only when no more are left: a smaller request is hardly cheaper
+MOST = 150  # headings one request asks about
+LEAST = 10  # fewer are asked about only when no more are left: a smaller request is hardly cheaper
 LEFT = 'Headings without a decision by the AI: '
-AGAIN = 'headings_again'   # the additional request's name in run.json's more_passes
-OTHER_WORDS = 'zq 0 zq, qx'    # no book prints this line: a rule that matches it matches any line
-REFUSED = re.compile(r'(?P<what>retype|/S|join) (?P<obj>\d+ \d+)\b')      # how apply.py's log names a refused decision about one tag
-NOT_MERGED = re.compile(r'merge .*\((\d+), (\d+)\)')                      # and a tag that `merges` could not fold into its neighbor
+AGAIN = 'headings_again'  # the additional request's name in run.json's more_passes
+OTHER_WORDS = 'zq 0 zq, qx'  # no book prints this line: a rule that matches it matches any line
+REFUSED = re.compile(
+    r'(?P<what>retype|/S|join) (?P<obj>\d+ \d+)\b'
+)  # how apply.py's log names a refused decision about one tag
+NOT_MERGED = re.compile(r'merge .*\((\d+), (\d+)\)')  # and a tag that `merges` could not fold into its neighbor
 
 
 def _rows(value: Any) -> list[dict[str, Any]]:
@@ -82,9 +85,9 @@ def _objs(wo: dict[str, Any]) -> set[str]:
     hidden = wo.get('artifacts')
     if isinstance(hidden, dict):
         out |= {str(row.get('obj')) for row in _rows(hidden.get('elements'))}
-    for group in _rows(wo.get('heading_groups')):                    # a person's choice for many lines at once
+    for group in _rows(wo.get('heading_groups')):  # a person's choice for many lines at once
         out |= {str(row.get('obj')) for row in _rows(group.get('lines')) + _rows(group.get('left'))}
-    for row in _rows(wo.get('deferrals')):                           # left to a person, by obj; the check took out those that can't be meant
+    for row in _rows(wo.get('deferrals')):  # left to a person, by obj; the check took out those that can't be meant
         out |= _names(row.get('objs'))
     return out
 
@@ -95,10 +98,14 @@ def _hidden(heading: dict[str, Any], rules: Iterable[dict[str, Any]]) -> bool:
     page, text = heading.get('page'), str(heading.get('text') or '')
     if not isinstance(page, int):
         return False
-    return any(samewords.rule_names(rule, text, page) and not samewords.rule_names(rule, OTHER_WORDS, page) for rule in rules)
+    return any(
+        samewords.rule_names(rule, text, page) and not samewords.rule_names(rule, OTHER_WORDS, page) for rule in rules
+    )
 
 
-def omitted(digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str, Any]] = (), missed: Iterable[int] = ()) -> list[dict[str, Any]]:
+def omitted(
+    digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str, Any]] = (), missed: Iterable[int] = ()
+) -> list[dict[str, Any]]:
     """The digest's headings that no decision names: not by themselves, not under their style, and not in a rule that hides their line. more: the headings
     that additional requests showed. missed: the numbers, from 1, of the rules that hid nothing: they name no heading. Only apply.py's log says which
     (rulemisses.missed), so before that step every rule counts."""
@@ -155,7 +162,9 @@ def unsound(rows: list[dict[str, Any]], left: set[str]) -> set[str]:
     return out | (left.intersection(titles) if len(titles) > 1 else set())
 
 
-def ask(digest: dict[str, Any], wo: dict[str, Any], left: list[dict[str, Any]], most: int = MOST) -> list[dict[str, Any]]:
+def ask(
+    digest: dict[str, Any], wo: dict[str, Any], left: list[dict[str, Any]], most: int = MOST
+) -> list[dict[str, Any]]:
     """Of the headings left out, those to ask about, in the book's order: where the outline is not sound, and likely running heads. The others
     keep a level that fits, so no request is worth its cost for them. wo: checked, so every value has its form."""
     odd = unsound(outline(digest, wo), {h['obj'] for h in left})
@@ -178,12 +187,18 @@ def refused(rejected: Iterable[dict[str, Any]], wo: dict[str, Any], digest: dict
 def deferral(left: list[dict[str, Any]], page_words: Callable[[Any], str]) -> dict[str, Any]:
     """The entry for review.md: the first headings by name, the others by their number (run.json's headings_left names them all). page_words(page) ->
     "PDF 9 (printed 3)"."""
-    shown = samewords.first_named(left, lambda h: f'{page_words(h.get("page"))}: "{str(h.get("text") or "")[:60]}" ({h.get("level") or h.get("style")})',
-                                  [h.get('page') for h in left], page_words)
-    return {'what': f'{LEFT}{len(left)} heading{"" if len(left) == 1 else "s"}',
-            'why': 'the AI was asked to name every heading. It did not name these, or its decision about them could not be carried out, so each keeps its level. '
-                   f'A person compares the levels with the pages: {shown}',
-            'pages': sorted({h['page'] for h in left if isinstance(h.get('page'), int)})}
+    shown = samewords.first_named(
+        left,
+        lambda h: f'{page_words(h.get("page"))}: "{str(h.get("text") or "")[:60]}" ({h.get("level") or h.get("style")})',
+        [h.get('page') for h in left],
+        page_words,
+    )
+    return {
+        'what': f'{LEFT}{len(left)} heading{"" if len(left) == 1 else "s"}',
+        'why': 'the AI was asked to name every heading. It did not name these, or its decision about them could not be carried out, so each keeps its level. '
+        f'A person compares the levels with the pages: {shown}',
+        'pages': sorted({h['page'] for h in left if isinstance(h.get('page'), int)}),
+    }
 
 
 # ------------------------------------------------------------------ the request's cost while its charge is not known
@@ -198,7 +213,17 @@ def _attempts(folder: str) -> tuple[str, list[dict[str, Any]]]:
 def hold(folder: str, started: str, number: str, worst: float) -> None:
     """Before the request goes out: attempts.json counts its worst case, so a run that stops here has it on record. release() takes it away again."""
     path, rows = _attempts(folder)
-    rows.append({'started': started, 'pass': number, 'cost_usd': None, 'worst_usd': round(worst, 4), 'stopped': True, 'note': resumepass.IN_FLIGHT, 'held': AGAIN})
+    rows.append(
+        {
+            'started': started,
+            'pass': number,
+            'cost_usd': None,
+            'worst_usd': round(worst, 4),
+            'stopped': True,
+            'note': resumepass.IN_FLIGHT,
+            'held': AGAIN,
+        }
+    )
     resumepass.write_atomic(path, json.dumps(rows, indent=1))
 
 

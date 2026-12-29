@@ -8,29 +8,52 @@ its order stay. A list is left whole, for a person, when a part of it isn't clea
 may go on with it, or a tag that can't be told from another (stored inside the list, or in two places of the tag tree). A group that holds list items
 stays as well, and the rest of its list is still put right. apply.py passes its own ways to read and write the tag tree, so its kept index stays right.
 """
+
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, NamedTuple
 
 ALLOWED = {'L', 'LI', 'Caption'}
-LABELLED = {'LBody', 'P', 'Span', 'Div', 'Quote', 'BlockQuote', 'Note', 'Link', 'Reference', 'Code', 'Figure', 'Formula', 'Table'}   # what a label can stand for
-ELSEWHERE = {'TOCI', 'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot'}      # has a parent type of its own: a list item is no better place
+LABELLED = {
+    'LBody',
+    'P',
+    'Span',
+    'Div',
+    'Quote',
+    'BlockQuote',
+    'Note',
+    'Link',
+    'Reference',
+    'Code',
+    'Figure',
+    'Formula',
+    'Table',
+}  # what a label can stand for
+ELSEWHERE = {
+    'TOCI',
+    'TR',
+    'TH',
+    'TD',
+    'THead',
+    'TBody',
+    'TFoot',
+}  # has a parent type of its own: a list item is no better place
 DEEP = 40
 
 
 class Tree(NamedTuple):
-    role: Callable[[Any], str]                                # tag -> its type through the role map
+    role: Callable[[Any], str]  # tag -> its type through the role map
     kids: Callable[[Any], list]
     is_tag: Callable[[Any], bool]
-    new_tag: Callable[[str, Any, list], Any]                  # (type, parent, kids) -> a tag
+    new_tag: Callable[[str, Any, list], Any]  # (type, parent, kids) -> a tag
     set_kids: Callable[[Any, list], None]
-    set_parent: Callable[[Any, Any], None]                    # (tag, its parent)
+    set_parent: Callable[[Any, Any], None]  # (tag, its parent)
 
 
 class Repair(NamedTuple):
-    changed: list[tuple[Any, int]]                            # (list, how many of its tags got an item)
-    given: list[Any]                                          # those tags, in reading order
-    left: list[Any]                                           # lists with a part that isn't clear
+    changed: list[tuple[Any, int]]  # (list, how many of its tags got an item)
+    given: list[Any]  # those tags, in reading order
+    left: list[Any]  # lists with a part that isn't clear
 
 
 def items(roles: Sequence[str]) -> list[tuple[int | None, int]] | None:
@@ -46,7 +69,7 @@ def items(roles: Sequence[str]) -> list[tuple[int | None, int]] | None:
             at += 2
             continue
         if has_label and roles[at] != 'LBody':
-            return None                                       # it may go on with the body before it
+            return None  # it may go on with the body before it
         found.append((None, at))
         at += 1
     return found
@@ -109,7 +132,7 @@ def _holds_items(tag: Any, tree: Tree, depth: int = 0) -> bool:
 
 
 def _give_items(whole: Any, runs: list[list[Any]], plans: list[list[tuple[int | None, int]]], tree: Tree) -> None:
-    new_at, taken = {}, set()                                 # {the first tag of an item: the item}, every tag that goes into one
+    new_at, taken = {}, set()  # {the first tag of an item: the item}, every tag that goes into one
     for run, plan in zip(runs, plans):
         for label, body in plan:
             parts = [run[body]] if label is None else [run[label], run[body]]

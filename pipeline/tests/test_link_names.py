@@ -1,5 +1,6 @@
 """#227: a link that only says "link object" gets a name: the printed words beside it go into the link, else its description or the alt text of its picture
 is its name (a web link's address, where its description doesn't hold it), and a link whose target can't be read stays as it is and is listed. Made-up books (tests/hyphenpdf.py) with link areas added."""
+
 import pdfplumber
 import pikepdf
 import pytest
@@ -14,18 +15,42 @@ N = pikepdf.Name
 OBJ = 'link object'
 
 
-def page(n): return lambda pdf: {'A': pikepdf.Dictionary(S=N.GoTo, D=pikepdf.Array([pdf.pages[n - 1].obj, N.Fit]))}
-def web(uri): return lambda pdf: {'A': pikepdf.Dictionary(S=N.URI, URI=pikepdf.String(uri))}
-def dest(name): return lambda pdf: {'Dest': pikepdf.String(name)}
-def act(**k): return lambda pdf: {'A': pikepdf.Dictionary(**{a: N('/' + v) if a == 'S' or a == 'N' else pikepdf.String(v) for a, v in k.items()})}
+def page(n):
+    return lambda pdf: {'A': pikepdf.Dictionary(S=N.GoTo, D=pikepdf.Array([pdf.pages[n - 1].obj, N.Fit]))}
 
 
-def kids(e): return [] if '/K' not in e else list(e.K) if isinstance(e.K, pikepdf.Array) else [e.K]
-def is_el(k): return isinstance(k, pikepdf.Dictionary) and '/S' in k
+def web(uri):
+    return lambda pdf: {'A': pikepdf.Dictionary(S=N.URI, URI=pikepdf.String(uri))}
+
+
+def dest(name):
+    return lambda pdf: {'Dest': pikepdf.String(name)}
+
+
+def act(**k):
+    return lambda pdf: {
+        'A': pikepdf.Dictionary(**{a: N('/' + v) if a == 'S' or a == 'N' else pikepdf.String(v) for a, v in k.items()})
+    }
+
+
+def kids(e):
+    return [] if '/K' not in e else list(e.K) if isinstance(e.K, pikepdf.Array) else [e.K]
+
+
+def is_el(k):
+    return isinstance(k, pikepdf.Dictionary) and '/S' in k
+
+
 def shape(e):
     """A tag in words: ['P', 0, ['Link', 1, 'area']]; the text of a run is its MCID."""
-    return [str(e.S)[1:]] + [shape(k) if is_el(k) else int(k) if isinstance(k, int) else int(k.MCID) if '/MCID' in k else 'area' for k in kids(e)]
-def find(e, kind): return [x for k in kids(e) if is_el(k) for x in ([k] if str(k.S)[1:] == kind else []) + find(k, kind)]
+    return [str(e.S)[1:]] + [
+        shape(k) if is_el(k) else int(k) if isinstance(k, int) else int(k.MCID) if '/MCID' in k else 'area'
+        for k in kids(e)
+    ]
+
+
+def find(e, kind):
+    return [x for k in kids(e) if is_el(k) for x in ([k] if str(k.S)[1:] == kind else []) + find(k, kind)]
 
 
 def add_links(path, links, pages=3, note=None):
@@ -33,45 +58,112 @@ def add_links(path, links, pages=3, note=None):
     one area each), into (the tag's path from the Document, by position), at (its place there; None: last), alt, kids (a figure's alt text), says (the area's own
     description), words (the runs under the area go into the link's tag, after the area)."""
     with pdfplumber.open(path) as pl:
-        cs = pl.pages[0].chars; H = float(pl.pages[0].height)
+        cs = pl.pages[0].chars
+        H = float(pl.pages[0].height)
+
         def rect(ms, share=1.0, tall=0, up=0):
-            w = [c for c in cs if c.get('mcid') in ms and c['text'].strip()]; x0, x1 = min(c['x0'] for c in w), max(c['x1'] for c in w)
-            return [x0 - 1, H - max(c['bottom'] for c in w) - 1 - tall, x0 + (x1 - x0) * share + 1, H - min(c['top'] for c in w) + 1 + tall + up]
-        for l in links: l['rects'] = [rect(ms, l.get('share', 1.0), l.get('tall', 0), l.get('up', 0)) for ms in (l['over'] if isinstance(l['over'][0], (list, tuple)) else [l['over']])]
+            w = [c for c in cs if c.get('mcid') in ms and c['text'].strip()]
+            x0, x1 = min(c['x0'] for c in w), max(c['x1'] for c in w)
+            return [
+                x0 - 1,
+                H - max(c['bottom'] for c in w) - 1 - tall,
+                x0 + (x1 - x0) * share + 1,
+                H - min(c['top'] for c in w) + 1 + tall + up,
+            ]
+
+        for l in links:
+            l['rects'] = [
+                rect(ms, l.get('share', 1.0), l.get('tall', 0), l.get('up', 0))
+                for ms in (l['over'] if isinstance(l['over'][0], (list, tuple)) else [l['over']])
+            ]
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
-        while len(pdf.pages) < pages: pdf.add_blank_page(page_size=(612, 792))
-        st = pdf.Root.StructTreeRoot; nums = st.ParentTree.Nums; key = max(int(nums[i]) for i in range(0, len(nums), 2)) + 1; annots = []; pg = pdf.pages[0].obj
+        while len(pdf.pages) < pages:
+            pdf.add_blank_page(page_size=(612, 792))
+        st = pdf.Root.StructTreeRoot
+        nums = st.ParentTree.Nums
+        key = max(int(nums[i]) for i in range(0, len(nums), 2)) + 1
+        annots = []
+        pg = pdf.pages[0].obj
         for l in links:
             e = st.K if is_el(st.K) else st.K[0]
-            for i in l.get('into', (0,)): e = [k for k in kids(e) if is_el(k)][i]
-            ln = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Link, P=e, Pg=pg)); ks = []
-            if l.get('alt', OBJ) is not None: ln.Alt = pikepdf.String(l.get('alt', OBJ))
-            if 'picture' in l: ks.append(pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Figure, P=ln, Pg=pg, Alt=pikepdf.String(l['picture']), K=pikepdf.Array([]))))
-            to = l.get('to') or page(2); to = to if isinstance(to, list) else [to] * len(l['rects'])
+            for i in l.get('into', (0,)):
+                e = [k for k in kids(e) if is_el(k)][i]
+            ln = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Link, P=e, Pg=pg))
+            ks = []
+            if l.get('alt', OBJ) is not None:
+                ln.Alt = pikepdf.String(l.get('alt', OBJ))
+            if 'picture' in l:
+                ks.append(
+                    pdf.make_indirect(
+                        pikepdf.Dictionary(
+                            Type=N.StructElem,
+                            S=N.Figure,
+                            P=ln,
+                            Pg=pg,
+                            Alt=pikepdf.String(l['picture']),
+                            K=pikepdf.Array([]),
+                        )
+                    )
+                )
+            to = l.get('to') or page(2)
+            to = to if isinstance(to, list) else [to] * len(l['rects'])
             for r, t in zip(l['rects'], to):
-                a = pdf.make_indirect(pikepdf.Dictionary(Type=N.Annot, Subtype=N.Link, Rect=r, Border=[0, 0, 0], StructParent=key, **t(pdf))); annots.append(a)
-                if l.get('says'): a.Contents = pikepdf.String(l['says'])
-                nums.append(key); nums.append(ln); key += 1; ks.append(pikepdf.Dictionary(Type=N.OBJR, Obj=a, Pg=pg))
+                a = pdf.make_indirect(
+                    pikepdf.Dictionary(
+                        Type=N.Annot, Subtype=N.Link, Rect=r, Border=[0, 0, 0], StructParent=key, **t(pdf)
+                    )
+                )
+                annots.append(a)
+                if l.get('says'):
+                    a.Contents = pikepdf.String(l['says'])
+                nums.append(key)
+                nums.append(ln)
+                key += 1
+                ks.append(pikepdf.Dictionary(Type=N.OBJR, Obj=a, Pg=pg))
             if l.get('words'):
-                e.K = pikepdf.Array([k for k in kids(e) if k not in l['over']]); ks += l['over']; runs = next(nums[i + 1] for i in range(0, len(nums), 2) if int(nums[i]) == int(pg.StructParents))
-                for m in l['over']: runs[m] = ln
-            ln.K = pikepdf.Array(ks); own = kids(e); own.insert(len(own) if l.get('at') is None else l['at'], ln); e.K = pikepdf.Array(own)
-        st.ParentTreeNextKey = key; pg.Annots = pikepdf.Array(annots); pdf.save(path)
+                e.K = pikepdf.Array([k for k in kids(e) if k not in l['over']])
+                ks += l['over']
+                runs = next(nums[i + 1] for i in range(0, len(nums), 2) if int(nums[i]) == int(pg.StructParents))
+                for m in l['over']:
+                    runs[m] = ln
+            ln.K = pikepdf.Array(ks)
+            own = kids(e)
+            own.insert(len(own) if l.get('at') is None else l['at'], ln)
+            e.K = pikepdf.Array(own)
+        st.ParentTreeNextKey = key
+        pg.Annots = pikepdf.Array(annots)
+        pdf.save(path)
     return path
 
 
 def book(tmp_path, pieces, links, parents=None, wo=None, **kw):
     """(the Document's tags in words, the links' alt texts, the log, the result's path)"""
-    src = hyphenpdf.build(str(tmp_path / 'b.pdf'), pieces, parents=parents, **kw); add_links(src, links)
-    with pikepdf.open(src) as pdf: at = lambda i: '{} {}'.format(*kids(pdf.Root.StructTreeRoot.K if is_el(pdf.Root.StructTreeRoot.K) else pdf.Root.StructTreeRoot.K[0])[i].objgen); wo = wo(at) if callable(wo) else wo
+    src = hyphenpdf.build(str(tmp_path / 'b.pdf'), pieces, parents=parents, **kw)
+    add_links(src, links)
+    with pikepdf.open(src) as pdf:
+        at = lambda i: '{} {}'.format(
+            *kids(pdf.Root.StructTreeRoot.K if is_el(pdf.Root.StructTreeRoot.K) else pdf.Root.StructTreeRoot.K[0])[
+                i
+            ].objgen
+        )
+        wo = wo(at) if callable(wo) else wo
     out, log, ver = apply_verify(tmp_path, src, wo)
     assert ver['index']['dangling'] == 0 and ver['tree']['stale_OBJRs'] == 0 and not log['rejected'], log['rejected']
     return *read(out), log, out
+
+
 def read(path):
     with pikepdf.open(path) as pdf:
-        doc = pdf.Root.StructTreeRoot.K[0] if isinstance(pdf.Root.StructTreeRoot.K, pikepdf.Array) else pdf.Root.StructTreeRoot.K
+        doc = (
+            pdf.Root.StructTreeRoot.K[0]
+            if isinstance(pdf.Root.StructTreeRoot.K, pikepdf.Array)
+            else pdf.Root.StructTreeRoot.K
+        )
         return [shape(k) for k in kids(doc)], [str(e.Alt) if '/Alt' in e else None for e in find(doc, 'Link')]
-def named(log): return [(x['page'], x['name'], x['from']) for x in log.get('links_named') or []]
+
+
+def named(log):
+    return [(x['page'], x['name'], x['from']) for x in log.get('links_named') or []]
 
 
 LINE = [{'text': 'Chapter One 21'}, 'NL', {'text': 'Plain words after it', 'parent': 'Q'}]
@@ -84,32 +176,57 @@ Q = {'Q': {'S': 'P'}}
 def test_the_words_beside_a_link_go_into_it(tmp_path, at, form):
     """Before or after the link, on the page or inside a form."""
     got, alts, log, out = book(tmp_path, LINE, [{'over': [0], 'at': at}], Q, form=form)
-    assert got == [['P', ['Link', 0, 'area']], ['P', 1]] and alts == [None] and named(log) == [(1, 'Chapter One 21', 'words')]
+    assert (
+        got == [['P', ['Link', 0, 'area']], ['P', 1]]
+        and alts == [None]
+        and named(log) == [(1, 'Chapter One 21', 'words')]
+    )
     assert 'links_unnamed' not in log and 'link_placeholders' not in log
-    with pikepdf.open(out) as pdf:                                                      # the tag index names the link for its words
-        nums = pdf.Root.StructTreeRoot.ParentTree.Nums; slots = {int(nums[i]): nums[i + 1] for i in range(0, len(nums), 2)}
+    with pikepdf.open(out) as pdf:  # the tag index names the link for its words
+        nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+        slots = {int(nums[i]): nums[i + 1] for i in range(0, len(nums), 2)}
         assert str(slots[1 if form else 0][0].S) == '/Link' and str(slots[1 if form else 0][1].S) == '/P'
 
 
 def test_two_runs_with_a_space_between_them_go_in_together(tmp_path):
-    got, _, log, _ = book(tmp_path, [{'text': 'Chapter One'}, {'text': ' '}, {'text': '21'}, 'NL', {'text': 'Plain words', 'parent': 'Q'}], [{'over': [0, 2]}], Q)
+    got, _, log, _ = book(
+        tmp_path,
+        [{'text': 'Chapter One'}, {'text': ' '}, {'text': '21'}, 'NL', {'text': 'Plain words', 'parent': 'Q'}],
+        [{'over': [0, 2]}],
+        Q,
+    )
     assert got[0] == ['P', ['Link', 0, 1, 2, 'area']] and named(log) == [(1, 'Chapter One 21', 'words')]
 
 
 def test_words_beside_other_words_of_the_paragraph(tmp_path):
     """Only the run under the link's area goes in; the order of the text stays."""
-    got, _, log, _ = book(tmp_path, [{'text': 'See '}, {'text': 'page 2'}, {'text': ' for more'}], [{'over': [1], 'at': 2}])
+    got, _, log, _ = book(
+        tmp_path, [{'text': 'See '}, {'text': 'page 2'}, {'text': ' for more'}], [{'over': [1], 'at': 2}]
+    )
     assert got == [['P', 0, ['Link', 1, 'area'], 2]] and named(log) == [(1, 'page 2', 'words')]
 
 
 def test_a_span_that_holds_only_the_words_goes_in_whole(tmp_path):
-    got, _, log, _ = book(tmp_path, [{'text': 'Kokoro 21', 'child': {'S': 'Span', 'Lang': 'ja-Latn'}}, 'NL', {'text': 'Plain words', 'parent': 'Q'}], [{'over': [0]}], Q)
+    got, _, log, _ = book(
+        tmp_path,
+        [
+            {'text': 'Kokoro 21', 'child': {'S': 'Span', 'Lang': 'ja-Latn'}},
+            'NL',
+            {'text': 'Plain words', 'parent': 'Q'},
+        ],
+        [{'over': [0]}],
+        Q,
+    )
     assert got[0] == ['P', ['Link', ['Span', 0], 'area']] and named(log) == [(1, 'Kokoro 21', 'words')]
 
 
 def test_one_link_with_an_area_on_each_of_two_lines(tmp_path):
-    got, _, log, _ = book(tmp_path, [{'text': 'A long title that'}, 'NL', {'text': 'goes on 21'}], [{'over': [[0], [1]]}])
-    assert got == [['P', ['Link', 0, 1, 'area', 'area']]] and named(log) == [(1, 'A long title that goes on 21', 'words')]
+    got, _, log, _ = book(
+        tmp_path, [{'text': 'A long title that'}, 'NL', {'text': 'goes on 21'}], [{'over': [[0], [1]]}]
+    )
+    assert got == [['P', ['Link', 0, 1, 'area', 'area']]] and named(log) == [
+        (1, 'A long title that goes on 21', 'words')
+    ]
 
 
 def test_a_note_number_is_a_reference_to_its_note(tmp_path):
@@ -122,20 +239,44 @@ def test_a_note_number_is_a_reference_to_its_note(tmp_path):
 def test_a_foreign_word_beside_the_link_keeps_its_language(tmp_path):
     """In a run of its own, and as a part of a longer one."""
     for i, (text, a, b) in enumerate((('Kokoro', 0, 5), ('The Kokoro 21', 4, 9))):
-        d = tmp_path / str(i); d.mkdir()
-        got, alts, log, out = book(d, [{'text': text}, 'NL', {'text': 'Plain words', 'parent': 'Q'}], [{'over': [0]}], Q, wo={'language_parts': lang_rows([[1, 0, a, b, 0]], 'Kokoro')})
-        assert len(log['language_parts']['spans']) == 1 and not log['language_parts']['refused'] and alts == [None] and named(log) == [(1, text, 'words')]
+        d = tmp_path / str(i)
+        d.mkdir()
+        got, alts, log, out = book(
+            d,
+            [{'text': text}, 'NL', {'text': 'Plain words', 'parent': 'Q'}],
+            [{'over': [0]}],
+            Q,
+            wo={'language_parts': lang_rows([[1, 0, a, b, 0]], 'Kokoro')},
+        )
+        assert (
+            len(log['language_parts']['spans']) == 1
+            and not log['language_parts']['refused']
+            and alts == [None]
+            and named(log) == [(1, text, 'words')]
+        )
         with pikepdf.open(out) as pdf:
-            (ln,) = find(pdf.Root.StructTreeRoot.K[0], 'Link'); (sp,) = find(ln, 'Span'); assert str(sp.Lang) == 'ja-Latn'
+            (ln,) = find(pdf.Root.StructTreeRoot.K[0], 'Link')
+            (sp,) = find(ln, 'Span')
+            assert str(sp.Lang) == 'ja-Latn'
 
 
 def test_a_word_joined_across_a_line_end_inside_the_link_is_still_joined(tmp_path):
     """The two halves are runs of their own, which the link now holds: joined as they were in the paragraph."""
-    pieces = [{'text': 'The gov-'}, 'NL', {'text': 'ernment of the island'}, 'NL', {'text': 'The government and the government', 'parent': 'Q'}]
-    (tmp_path / 'a').mkdir(); src = hyphenpdf.build(str(tmp_path / 'a' / 'b.pdf'), pieces, parents=Q); _, plain, _ = apply_verify(tmp_path / 'a', src)
+    pieces = [
+        {'text': 'The gov-'},
+        'NL',
+        {'text': 'ernment of the island'},
+        'NL',
+        {'text': 'The government and the government', 'parent': 'Q'},
+    ]
+    (tmp_path / 'a').mkdir()
+    src = hyphenpdf.build(str(tmp_path / 'a' / 'b.pdf'), pieces, parents=Q)
+    _, plain, _ = apply_verify(tmp_path / 'a', src)
     _, _, log, out = book(tmp_path, pieces, [{'over': [[0], [1]]}], Q)
     assert plain['hyphens']['joined'] == log['hyphens']['joined'] == 1 and named(log)[0][2] == 'words'
-    with pikepdf.open(out) as pdf: (ln,) = find(pdf.Root.StructTreeRoot.K[0], 'Link'); assert [str(s.ActualText) for s in find(ln, 'Span')] == ['government']
+    with pikepdf.open(out) as pdf:
+        (ln,) = find(pdf.Root.StructTreeRoot.K[0], 'Link')
+        assert [str(s.ActualText) for s in find(ln, 'Span')] == ['government']
 
 
 def test_a_heading_that_is_a_link_keeps_its_bookmark_and_its_place(tmp_path):
@@ -143,43 +284,94 @@ def test_a_heading_that_is_a_link_keeps_its_bookmark_and_its_place(tmp_path):
     got, _, log, out = book(tmp_path, pieces, [{'over': [0]}], {'H': {'S': 'H1'}, **Q})
     assert got[0] == ['H1', ['Link', 0, 'area']]
     assert [(h['text'], h['level'], h['page']) for h in log[headlist.KEY]] == [('Chapter One', 1, 1)]
-    with pikepdf.open(out) as pdf, pdf.open_outline() as o: assert [x.title for x in o.root] == ['Chapter One']
+    with pikepdf.open(out) as pdf, pdf.open_outline() as o:
+        assert [x.title for x in o.root] == ['Chapter One']
 
 
 # ------------------------------------------------------------------ words that stay outside: the link is named by its description
-@pytest.mark.parametrize('why, pieces, links, parents, tags, name', [
-    ('half of a run', LINE, [{'over': [0], 'share': .5}], Q, ['P', 0, ['Link', 'area']], 'Chapter'),
-    ('a line above and below too', [{'text': 'Before it'}, 'NL', *LINE], [{'over': [1], 'at': 2, 'tall': 9}], Q, ['P', 0, 1, ['Link', 'area']], None),
-    ('words in another tag', LINE, [{'over': [0], 'into': (1,)}], Q, ['P', 0], 'Chapter One 21'),
-    ('a paragraph with its own spoken text', LINE, [{'over': [0]}], {'P0': {'S': 'P', 'ActualText': 'Chapter One 21'}, **Q}, ['P', 0, ['Link', 'area']], 'Chapter One 21'),
-    ('a run with its own spoken text', [{'text': 'Chapter One 21', 'at': 'Chapter 1'}, *LINE[1:]], [{'over': [0]}], Q, ['P', 0, ['Link', 'area']], 'Chapter One 21'),
-    ('a span with its own alt text', [{'text': 'Chapter One 21', 'child': {'Alt': 'One'}}, *LINE[1:]], [{'over': [0]}], Q, ['P', ['Span', 0], ['Link', 'area']], 'Chapter One 21')])
-def test_words_that_do_not_belong_to_the_link_alone_stay_outside(tmp_path, monkeypatch, why, pieces, links, parents, tags, name):
+@pytest.mark.parametrize(
+    'why, pieces, links, parents, tags, name',
+    [
+        ('half of a run', LINE, [{'over': [0], 'share': 0.5}], Q, ['P', 0, ['Link', 'area']], 'Chapter'),
+        (
+            'a line above and below too',
+            [{'text': 'Before it'}, 'NL', *LINE],
+            [{'over': [1], 'at': 2, 'tall': 9}],
+            Q,
+            ['P', 0, 1, ['Link', 'area']],
+            None,
+        ),
+        ('words in another tag', LINE, [{'over': [0], 'into': (1,)}], Q, ['P', 0], 'Chapter One 21'),
+        (
+            'a paragraph with its own spoken text',
+            LINE,
+            [{'over': [0]}],
+            {'P0': {'S': 'P', 'ActualText': 'Chapter One 21'}, **Q},
+            ['P', 0, ['Link', 'area']],
+            'Chapter One 21',
+        ),
+        (
+            'a run with its own spoken text',
+            [{'text': 'Chapter One 21', 'at': 'Chapter 1'}, *LINE[1:]],
+            [{'over': [0]}],
+            Q,
+            ['P', 0, ['Link', 'area']],
+            'Chapter One 21',
+        ),
+        (
+            'a span with its own alt text',
+            [{'text': 'Chapter One 21', 'child': {'Alt': 'One'}}, *LINE[1:]],
+            [{'over': [0]}],
+            Q,
+            ['P', ['Span', 0], ['Link', 'area']],
+            'Chapter One 21',
+        ),
+    ],
+)
+def test_words_that_do_not_belong_to_the_link_alone_stay_outside(
+    tmp_path, monkeypatch, why, pieces, links, parents, tags, name
+):
     if 'ActualText' in parents.get('P0', {}):
         real = hyphenpdf.build
+
         def build(path, *a, **k):
             real(path, *a, **k)
-            with pikepdf.open(path, allow_overwriting_input=True) as pdf: kids(pdf.Root.StructTreeRoot.K if is_el(pdf.Root.StructTreeRoot.K) else pdf.Root.StructTreeRoot.K[0])[0].ActualText = pikepdf.String('Chapter One 21'); pdf.save(path)
+            with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+                kids(pdf.Root.StructTreeRoot.K if is_el(pdf.Root.StructTreeRoot.K) else pdf.Root.StructTreeRoot.K[0])[
+                    0
+                ].ActualText = pikepdf.String('Chapter One 21')
+                pdf.save(path)
             return path
+
         monkeypatch.setattr(hyphenpdf, 'build', build)
     got, alts, log, out = book(tmp_path, pieces, links, parents)
     assert got[0] == tags and [x['from'] for x in log['links_named']] == ['target'], why
-    with pikepdf.open(out) as pdf: said = [str(a.Contents) for a in pdf.pages[0].Annots]
-    assert alts == said and (name is None or said == [name]), why                        # the name and the description agree
+    with pikepdf.open(out) as pdf:
+        said = [str(a.Contents) for a in pdf.pages[0].Annots]
+    assert alts == said and (name is None or said == [name]), why  # the name and the description agree
 
 
 def test_two_links_over_one_line_leave_the_words_where_they_are(tmp_path):
     got, alts, log, _ = book(tmp_path, LINE, [{'over': [0]}, {'over': [0], 'to': page(3)}], Q)
-    assert got[0] == ['P', 0, ['Link', 'area'], ['Link', 'area']] and {x['from'] for x in log['links_named']} == {'target'}
+    assert got[0] == ['P', 0, ['Link', 'area'], ['Link', 'area']] and {x['from'] for x in log['links_named']} == {
+        'target'
+    }
 
 
 def test_a_link_with_no_words_near_it_says_where_it_goes(tmp_path):
     """Its description as it was before (contents_for): the page as printed. The page it leads to may hold nothing that is read."""
-    src = hyphenpdf.build(str(tmp_path / 'b.pdf'), LINE, parents=Q); add_links(src, [{'over': [0], 'to': page(2)}])
+    src = hyphenpdf.build(str(tmp_path / 'b.pdf'), LINE, parents=Q)
+    add_links(src, [{'over': [0], 'to': page(2)}])
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
-        pdf.pages[0].Annots[0].Rect = [300, 20, 320, 40]; pdf.Root.PageLabels = pikepdf.Dictionary(Nums=[0, pikepdf.Dictionary(S=N.r), 1, pikepdf.Dictionary(S=N.D, St=12)]); pdf.save(src)
+        pdf.pages[0].Annots[0].Rect = [300, 20, 320, 40]
+        pdf.Root.PageLabels = pikepdf.Dictionary(
+            Nums=[0, pikepdf.Dictionary(S=N.r), 1, pikepdf.Dictionary(S=N.D, St=12)]
+        )
+        pdf.save(src)
     out, log, _ = apply_verify(tmp_path, src)
-    assert read(out) == ([['P', 0, ['Link', 'area']], ['P', 1]], ['Go to page 12']) and named(log) == [(1, 'Go to page 12', 'target')]
+    assert read(out) == ([['P', 0, ['Link', 'area']], ['P', 1]], ['Go to page 12']) and named(log) == [
+        (1, 'Go to page 12', 'target')
+    ]
 
 
 def test_the_alt_text_of_a_picture_is_the_name_of_its_link(tmp_path):
@@ -188,7 +380,8 @@ def test_the_alt_text_of_a_picture_is_the_name_of_its_link(tmp_path):
 
 
 def contents(path):
-    with pikepdf.open(path) as pdf: return [str(a.Contents) for a in pdf.pages[0].Annots]
+    with pikepdf.open(path) as pdf:
+        return [str(a.Contents) for a in pdf.pages[0].Annots]
 
 
 WEB = 'https://example.org/a'
@@ -196,33 +389,79 @@ WEB = 'https://example.org/a'
 
 def test_a_web_link_whose_words_are_not_its_address_is_named_by_the_address(tmp_path):
     """Two areas over parts of the line. The name and both descriptions are the address of the link itself."""
-    got, alts, log, out = book(tmp_path, LINE, [{'over': [[0], [1]], 'share': .5, 'to': web(WEB)}], Q)
-    assert alts == [WEB] and contents(out) == [WEB, WEB] and named(log) == [(1, WEB, 'address')] and got[0] == ['P', 0, ['Link', 'area', 'area']]
+    got, alts, log, out = book(tmp_path, LINE, [{'over': [[0], [1]], 'share': 0.5, 'to': web(WEB)}], Q)
+    assert (
+        alts == [WEB]
+        and contents(out) == [WEB, WEB]
+        and named(log) == [(1, WEB, 'address')]
+        and got[0] == ['P', 0, ['Link', 'area', 'area']]
+    )
 
 
-@pytest.mark.parametrize('text, to, alt', [(f'See {WEB}. It is short', WEB, OBJ), ('Write to the press', 'mailto:press@example.org', OBJ), ('Chapter One 21', WEB, 'The press')])
+@pytest.mark.parametrize(
+    'text, to, alt',
+    [
+        (f'See {WEB}. It is short', WEB, OBJ),
+        ('Write to the press', 'mailto:press@example.org', OBJ),
+        ('Chapter One 21', WEB, 'The press'),
+    ],
+)
 def test_a_link_that_keeps_its_description(tmp_path, text, to, alt):
     """The address stands in it already; the target is no web address; the link has a name of its own."""
-    got, alts, log, out = book(tmp_path, [{'text': text}, *LINE[1:]], [{'over': [0], 'into': (1,), 'to': web(to), 'alt': alt}], Q)
-    assert contents(out) == [text] and alts == [text if alt == OBJ else alt] and [x[2] for x in named(log)] == (['target'] if alt == OBJ else [])
+    got, alts, log, out = book(
+        tmp_path, [{'text': text}, *LINE[1:]], [{'over': [0], 'into': (1,), 'to': web(to), 'alt': alt}], Q
+    )
+    assert (
+        contents(out) == [text]
+        and alts == [text if alt == OBJ else alt]
+        and [x[2] for x in named(log)] == (['target'] if alt == OBJ else [])
+    )
 
 
 def test_a_link_named_by_its_address_is_listed_and_is_no_open_work(tmp_path):
     """The check for links that only say a URL counts the file's own such link, not the one this step named; both have the same address on one page."""
-    links = [{'over': [0], 'share': .5, 'to': web(WEB)}, {'over': [1], 'into': (1,), 'to': web(WEB), 'alt': None}]
+    links = [{'over': [0], 'share': 0.5, 'to': web(WEB)}, {'over': [1], 'into': (1,), 'to': web(WEB), 'alt': None}]
     pieces = [LINE[0], 'NL', {'text': WEB, 'parent': 'Q'}]
     for i, (ls, left) in enumerate(((links, 1), (links[:1], 0))):
-        d = tmp_path / str(i); R, A_ = d / 'run', d / 'audit'; R.mkdir(parents=True); A_.mkdir(); src = hyphenpdf.build(str(d / 'src.pdf'), pieces, parents=Q); add_links(src, ls)
-        (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}'); out = str(R / 'book.pdf'); run('apply.py', src, R / 'workorder.json', out); run('verify.py', src, out); run('report.py', R, A_, '--keep')
-        md = (R / 'review.md').read_text(encoding='utf-8'); row = next(l for l in md.splitlines() if l.startswith('| No link whose only text is a URL'))
-        assert contents(out) == [WEB] * len(ls) and md.count("a link's description is only its URL") == left and ('1 link whose only text is a web address (PDF 1)' in md) == bool(left)
-        assert row.split('|')[3].strip() == ('1: PDF 1' if left else 'none') + '; 1 more named by its web address, listed under "Links Given a Name"'
+        d = tmp_path / str(i)
+        R, A_ = d / 'run', d / 'audit'
+        R.mkdir(parents=True)
+        A_.mkdir()
+        src = hyphenpdf.build(str(d / 'src.pdf'), pieces, parents=Q)
+        add_links(src, ls)
+        (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}')
+        out = str(R / 'book.pdf')
+        run('apply.py', src, R / 'workorder.json', out)
+        run('verify.py', src, out)
+        run('report.py', R, A_, '--keep')
+        md = (R / 'review.md').read_text(encoding='utf-8')
+        row = next(l for l in md.splitlines() if l.startswith('| No link whose only text is a URL'))
+        assert (
+            contents(out) == [WEB] * len(ls)
+            and md.count("a link's description is only its URL") == left
+            and ('1 link whose only text is a web address (PDF 1)' in md) == bool(left)
+        )
+        assert (
+            row.split('|')[3].strip()
+            == ('1: PDF 1' if left else 'none') + '; 1 more named by its web address, listed under "Links Given a Name"'
+        )
 
 
 def test_a_sentence_that_a_link_no_longer_says_is_not_listed(tmp_path):
     """The same address twice on the page: one says "link object", one has a name. Only the first loses its sentence and its row."""
-    pieces = [{'text': 'The tide tables of the coast, '}, {'text': WEB}, {'text': ', were read.'}, 'NL', {'text': 'The old charts, ', 'parent': 'Q'}, {'text': WEB, 'parent': 'Q'}, {'text': ', were not.', 'parent': 'Q'}]
-    links = [{'over': [1], 'at': 2, 'to': web(WEB), 'alt': 'Charts'}, {'over': [5], 'share': .4, 'into': (1,), 'at': 2, 'to': web(WEB)}]
+    pieces = [
+        {'text': 'The tide tables of the coast, '},
+        {'text': WEB},
+        {'text': ', were read.'},
+        'NL',
+        {'text': 'The old charts, ', 'parent': 'Q'},
+        {'text': WEB, 'parent': 'Q'},
+        {'text': ', were not.', 'parent': 'Q'},
+    ]
+    links = [
+        {'over': [1], 'at': 2, 'to': web(WEB), 'alt': 'Charts'},
+        {'over': [5], 'share': 0.4, 'into': (1,), 'at': 2, 'to': web(WEB)},
+    ]
     _, alts, log, out = book(tmp_path, pieces, links, Q)
     assert alts == ['Charts', WEB] and [x['url'] for x in log['link_descriptions']] == [WEB]
     assert contents(out) == [log['link_descriptions'][0]['description'], WEB] and 'tide tables' in contents(out)[0]
@@ -230,57 +469,138 @@ def test_a_sentence_that_a_link_no_longer_says_is_not_listed(tmp_path):
 
 def test_a_contents_link_does_not_say_the_entry_above(tmp_path):
     """Its area reaches into the line above. Where its own entry can't be told from the words (the area takes the line below too), all of them stay."""
-    pieces = [{'text': 'Chapter One 21'}, 'NL', {'text': 'Chapter Two 35', 'parent': 'Q'}, 'NL', {'text': 'Chapter Three 48', 'parent': 'R'}]
+    pieces = [
+        {'text': 'Chapter One 21'},
+        'NL',
+        {'text': 'Chapter Two 35', 'parent': 'Q'},
+        'NL',
+        {'text': 'Chapter Three 48', 'parent': 'R'},
+    ]
     parents = {'P0': {'S': 'TOCI'}, 'Q': {'S': 'TOCI'}, 'R': {'S': 'TOCI'}}
-    for i, (reach, name) in enumerate((({'up': 12}, 'Chapter Two, page 35'), ({'tall': 12}, 'Chapter One 21 Chapter Two 35 Chapter Three, page 48'))):
-        d = tmp_path / str(i); d.mkdir()
-        _, alts, log, out = book(d, pieces, [{'over': [1], 'into': (1,), **reach}], parents, wo={'sections': {'toc_pages': [1]}})
+    for i, (reach, name) in enumerate(
+        (({'up': 12}, 'Chapter Two, page 35'), ({'tall': 12}, 'Chapter One 21 Chapter Two 35 Chapter Three, page 48'))
+    ):
+        d = tmp_path / str(i)
+        d.mkdir()
+        _, alts, log, out = book(
+            d, pieces, [{'over': [1], 'into': (1,), **reach}], parents, wo={'sections': {'toc_pages': [1]}}
+        )
         assert contents(out) == alts == [name] and named(log) == [(1, name, 'target')]
 
 
 # ------------------------------------------------------------------ a target that can't be read, and links left alone
-@pytest.mark.parametrize('to', [dest('nowhere'), act(S='JavaScript', JS='app.alert(1)'), act(S='Launch', F='other.exe'), act(S='Named', N='NextPage'), act(S='URI', URI='  ')])
+@pytest.mark.parametrize(
+    'to',
+    [
+        dest('nowhere'),
+        act(S='JavaScript', JS='app.alert(1)'),
+        act(S='Launch', F='other.exe'),
+        act(S='Named', N='NextPage'),
+        act(S='URI', URI='  '),
+    ],
+)
 def test_a_link_whose_target_cannot_be_read_stays_as_it_is_and_is_listed(tmp_path, to):
-    got, alts, log, _ = book(tmp_path, LINE, [{'over': [0], 'share': .5, 'to': to}], Q)
-    assert alts == [OBJ] and got[0] == ['P', 0, ['Link', 'area']] and not named(log) and log['links_unnamed'] == [{'page': 1}]
+    got, alts, log, _ = book(tmp_path, LINE, [{'over': [0], 'share': 0.5, 'to': to}], Q)
+    assert (
+        alts == [OBJ]
+        and got[0] == ['P', 0, ['Link', 'area']]
+        and not named(log)
+        and log['links_unnamed'] == [{'page': 1}]
+    )
 
 
 def test_a_link_with_two_targets_stays_as_it_is(tmp_path):
-    _, alts, log, _ = book(tmp_path, LINE, [{'over': [[0], [0]], 'share': .5, 'to': [page(2), web('https://example.org/')]}], Q)
+    _, alts, log, _ = book(
+        tmp_path, LINE, [{'over': [[0], [0]], 'share': 0.5, 'to': [page(2), web('https://example.org/')]}], Q
+    )
     assert alts == [OBJ] and log['links_unnamed'] == [{'page': 1}]
 
 
 @pytest.mark.parametrize('alt', ['link object for the map', 'Page 21', None])
 def test_a_link_with_another_name_or_none_is_left_alone(tmp_path, alt):
     got, alts, log, _ = book(tmp_path, LINE, [{'over': [0], 'alt': alt}], Q)
-    assert alts == [alt] and got[0] == ['P', 0, ['Link', 'area']] and 'links_named' not in log and 'links_unnamed' not in log
+    assert (
+        alts == [alt]
+        and got[0] == ['P', 0, ['Link', 'area']]
+        and 'links_named' not in log
+        and 'links_unnamed' not in log
+    )
 
 
 def test_a_link_beside_a_table_built_from_a_scan(tmp_path):
     """The words went into the table's cells; the link that stood after them gets its name, and the table is built as approved."""
     from lib import tablereview as tr
+
     src = scanpages.plain(str(tmp_path / 's.pdf'))
-    with pikepdf.open(src) as pdf: last = len(kids(pdf.Root.StructTreeRoot.K[0]))
-    with pdfplumber.open(src) as pl: total = next(c['mcid'] for w in pl.pages[0].extract_words(extra_attrs=['mcid']) if w['text'] == 'Total' for c in [w])
-    with pikepdf.open(src) as pdf: row = next(i for i, e in enumerate(kids(pdf.Root.StructTreeRoot.K[0])) if total in [int(k) for k in kids(e) if isinstance(k, int)]); assert row < last
-    add_links(src, [{'over': [total], 'into': (row,), 'to': page(2)}], pages=2); (o,) = offer_of(src)['offers']
-    out, log, _ = apply_verify(tmp_path, src, {'tables_from_scans': [{'offer': o, 'sha': tr.sha(o), 'header_rows': 1, 'header_cols': 1, 'approved': {'by': 'A person'}}]})
+    with pikepdf.open(src) as pdf:
+        last = len(kids(pdf.Root.StructTreeRoot.K[0]))
+    with pdfplumber.open(src) as pl:
+        total = next(
+            c['mcid'] for w in pl.pages[0].extract_words(extra_attrs=['mcid']) if w['text'] == 'Total' for c in [w]
+        )
+    with pikepdf.open(src) as pdf:
+        row = next(
+            i
+            for i, e in enumerate(kids(pdf.Root.StructTreeRoot.K[0]))
+            if total in [int(k) for k in kids(e) if isinstance(k, int)]
+        )
+        assert row < last
+    add_links(src, [{'over': [total], 'into': (row,), 'to': page(2)}], pages=2)
+    (o,) = offer_of(src)['offers']
+    out, log, _ = apply_verify(
+        tmp_path,
+        src,
+        {
+            'tables_from_scans': [
+                {'offer': o, 'sha': tr.sha(o), 'header_rows': 1, 'header_cols': 1, 'approved': {'by': 'A person'}}
+            ]
+        },
+    )
     got, alts = read(out)
-    assert len(log['tables_from_scans']['built']) == 1 and [x['from'] for x in log['links_named']] == ['target'] and alts == ['Total'] and ['P', ['Link', 'area']] in got
+    assert (
+        len(log['tables_from_scans']['built']) == 1
+        and [x['from'] for x in log['links_named']] == ['target']
+        and alts == ['Total']
+        and ['P', ['Link', 'area']] in got
+    )
 
 
 # ------------------------------------------------------------------ the whole
 def test_a_second_run_changes_nothing(tmp_path):
-    links = [{'over': [0]}, {'over': [1], 'into': (1,), 'share': .5, 'to': web('https://example.org/a')}]
-    got, alts, log, out = book(tmp_path, LINE, links, Q); d = tmp_path / 'again'; d.mkdir(); again, log2, _ = apply_verify(d, out)
-    assert len(named(log)) == 2 and read(again) == (got, alts) and 'links_named' not in log2 and 'link: given a name' not in log2['applied']
+    links = [{'over': [0]}, {'over': [1], 'into': (1,), 'share': 0.5, 'to': web('https://example.org/a')}]
+    got, alts, log, out = book(tmp_path, LINE, links, Q)
+    d = tmp_path / 'again'
+    d.mkdir()
+    again, log2, _ = apply_verify(d, out)
+    assert (
+        len(named(log)) == 2
+        and read(again) == (got, alts)
+        and 'links_named' not in log2
+        and 'link: given a name' not in log2['applied']
+    )
 
 
 def test_the_report_lists_every_link_with_its_page_and_name(tmp_path):
     """review.md: the words, the description, and the link that nothing names."""
-    links = [{'over': [0]}, {'over': [1], 'into': (1,), 'share': .5, 'to': web('https://example.org/a')}, {'over': [1], 'into': (1,), 'share': .1, 'to': dest('nowhere')}]
-    src = hyphenpdf.build(str(tmp_path / 'src.pdf'), LINE, parents=Q); add_links(src, links); R, A_ = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A_.mkdir()
-    (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}'); out = str(R / 'book.pdf'); run('apply.py', src, R / 'workorder.json', out); run('verify.py', src, out); run('report.py', R, A_, '--keep')
-    md = (R / 'review.md').read_text(encoding='utf-8'); part = md.split('Links Given a Name (2)')[1].split('###')[0]
-    assert '- PDF 1: "Chapter One 21"; "https://example.org/a" (its web address)' in part and '- PDF 1: This link has no name, because its target could not be read.' in part
+    links = [
+        {'over': [0]},
+        {'over': [1], 'into': (1,), 'share': 0.5, 'to': web('https://example.org/a')},
+        {'over': [1], 'into': (1,), 'share': 0.1, 'to': dest('nowhere')},
+    ]
+    src = hyphenpdf.build(str(tmp_path / 'src.pdf'), LINE, parents=Q)
+    add_links(src, links)
+    R, A_ = tmp_path / 'run', tmp_path / 'audit'
+    R.mkdir()
+    A_.mkdir()
+    (R / 'workorder.json').write_text('{"notes_for_reviewer": "-"}')
+    out = str(R / 'book.pdf')
+    run('apply.py', src, R / 'workorder.json', out)
+    run('verify.py', src, out)
+    run('report.py', R, A_, '--keep')
+    md = (R / 'review.md').read_text(encoding='utf-8')
+    part = md.split('Links Given a Name (2)')[1].split('###')[0]
+    assert (
+        '- PDF 1: "Chapter One 21"; "https://example.org/a" (its web address)' in part
+        and '- PDF 1: This link has no name, because its target could not be read.' in part
+    )
     assert 'links given a name 2' in md

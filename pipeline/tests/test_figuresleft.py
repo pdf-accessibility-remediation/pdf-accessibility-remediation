@@ -3,6 +3,7 @@
 
     python -m pytest tests/test_figuresleft.py -q
 """
+
 import hashlib
 import json
 
@@ -37,10 +38,16 @@ class Edited:
         self.run = tmp_path / 'first'
         (self.run / 'reviews').mkdir(parents=True)
         self.input = {'path': self.earlier, 'sha256': sha(self.earlier)}
-        self.record = {'document': {'output_sha256': 'result'},
-                       'workorder': {'figures_stay': [{'obj': objects(self.earlier)[which], 'page': 1, 'name': name, 'by': 'Kim'}]}}
+        self.record = {
+            'document': {'output_sha256': 'result'},
+            'workorder': {
+                'figures_stay': [{'obj': objects(self.earlier)[which], 'page': 1, 'name': name, 'by': 'Kim'}]
+            },
+        }
         self.edit = {'parent': {'run': str(self.run), 'output_sha256': 'result'}, 'page_map': dict(SAME_PAGE)}
-        self.moves = [{'obj': obj, 'page': 1, 'name': f'Figure {number}'} for number, obj in enumerate(objects(self.pdf), 1)]
+        self.moves = [
+            {'obj': obj, 'page': 1, 'name': f'Figure {number}'} for number, obj in enumerate(objects(self.pdf), 1)
+        ]
         self.context = {}
 
     def save(self):
@@ -51,28 +58,32 @@ class Edited:
         self.save()
         card = {'id': figuresleft.CARD, 'context': {'moves': self.moves, **self.context}}
         before = json.dumps(self.moves)
-        figuresleft.add_note([{'id': 'alt:1 0', 'context': {}}, card], self.edit, {'source': {'sha256': sha(self.pdf)}}, self.pdf)
+        figuresleft.add_note(
+            [{'id': 'alt:1 0', 'context': {}}, card], self.edit, {'source': {'sha256': sha(self.pdf)}}, self.pdf
+        )
         assert json.dumps(card['context']['moves']) == before
         return card['context'].get('notes')
 
 
 def test_a_figure_proven_by_its_image_and_place_is_named_as_the_same(tmp_path):
-    note, = Edited(tmp_path).notes()
-    assert note == ('In the earlier version of this PDF, a person left this figure where it was read: Figure 2 (PDF 1). '
-                    'It is selected to move here. Deselect it if it should stay.')
+    (note,) = Edited(tmp_path).notes()
+    assert note == (
+        'In the earlier version of this PDF, a person left this figure where it was read: Figure 2 (PDF 1). '
+        'It is selected to move here. Deselect it if it should stay.'
+    )
 
 
 def test_a_card_with_nothing_selected_does_not_ask_to_deselect(tmp_path):
     book = Edited(tmp_path)
     book.context = {'ai_off': True}
-    note, = book.notes()
+    (note,) = book.notes()
     assert note.endswith('read: Figure 2 (PDF 1).')
 
 
 def test_a_figure_without_a_name_is_the_same_only_by_its_own_image(tmp_path):
     book = Edited(tmp_path, name=None)
     book.moves[1]['name'] = None
-    note, = book.notes()
+    (note,) = book.notes()
     assert 'left this figure where it was read: a figure without a name (PDF 1)' in note
 
 
@@ -165,11 +176,28 @@ def a_tag_that_is_no_figure(tmp_path):
     return book
 
 
-@pytest.mark.parametrize('case', [two_alike, two_alike_without_names, second_copy_in_the_edited_file, another_image, images_changed_places, another_caption,
-                                  not_on_the_card, a_later_review_of_the_earlier_run, no_sha_in_the_record, another_book_confirmed, the_earlier_file_changed,
-                                  the_page_changed, the_page_was_removed, no_page_map, a_tag_that_is_no_figure])
+@pytest.mark.parametrize(
+    'case',
+    [
+        two_alike,
+        two_alike_without_names,
+        second_copy_in_the_edited_file,
+        another_image,
+        images_changed_places,
+        another_caption,
+        not_on_the_card,
+        a_later_review_of_the_earlier_run,
+        no_sha_in_the_record,
+        another_book_confirmed,
+        the_earlier_file_changed,
+        the_page_changed,
+        the_page_was_removed,
+        no_page_map,
+        a_tag_that_is_no_figure,
+    ],
+)
 def test_without_the_proof_only_the_earlier_page_is_named(tmp_path, case):
-    note, = case(tmp_path).notes()
+    (note,) = case(tmp_path).notes()
     assert '(PDF 1 of the earlier version)' in note
     assert NOT_SURE in note and 'this figure' not in note and 'selected' not in note and 'Kim' not in note
 
@@ -193,7 +221,7 @@ def test_a_page_is_followed_only_when_the_edit_left_it_as_it_was():
 
 def test_a_long_list_is_counted_after_twenty():
     rows = [{'page': page, 'name': f'Figure {page}'} for page in range(1, 26)]
-    note, = figuresleft.words(rows, {}, True)
+    (note,) = figuresleft.words(rows, {}, True)
     assert note.count('Figure ') == 20 and ', and 5 more.' in note
     same, others = figuresleft.words(rows[:3], {0: 4, 2: 6}, True)
     assert 'left these 2 figures where they were read: Figure 1 (PDF 4), Figure 3 (PDF 6). They are selected' in same
@@ -213,7 +241,7 @@ def test_the_note_stands_on_the_card_when_the_review_is_prepared(tmp_path, monke
     run('audit.py', book.pdf, child / '_audit')
     (child / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.1'}))
     data = core.prepare(str(child), book.pdf)
-    card, = [item for item in data['items'] if item['id'] == figuresleft.CARD]
-    note, = card['context']['notes']
+    (card,) = [item for item in data['items'] if item['id'] == figuresleft.CARD]
+    (note,) = card['context']['notes']
     assert 'left this figure where it was read: Figure 2 (PDF 1).' in note and 'Kim' not in json.dumps(data)
     assert card['context']['moves'] == moves

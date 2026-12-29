@@ -10,13 +10,15 @@ of the first row, and for the examples of an additional request (lib/morepasses.
     groups(tables)            the tables with the same number of columns and the same first row, two or more of them
     uneven(tables, wo)        those groups in which the decisions differ, or only some of the tables have one
 """
+
 import re
 
 NUMBER = re.compile(r'[\W\d]*\d[\W\d]*')
 KEYS = ('title_rows', 'header_rows', 'header_cols', 'note_rows', 'group_rows', 'repeat_rows', 'no_headers')
 
 
-def all_tables(digest): return (digest.get('tables') or []) + (digest.get('tables_not_shown') or [])
+def all_tables(digest):
+    return (digest.get('tables') or []) + (digest.get('tables_not_shown') or [])
 
 
 def _cell(c):
@@ -24,34 +26,44 @@ def _cell(c):
     return '.' if not c else '9' if NUMBER.fullmatch(c) else 'a'
 
 
-def pattern(t): return tuple(''.join(_cell(c) for c in str(r).split('|')) for r in (t.get('first_rows') or [])[:2])
+def pattern(t):
+    return tuple(''.join(_cell(c) for c in str(r).split('|')) for r in (t.get('first_rows') or [])[:2])
 
 
 def like(t, others):
     p, c = pattern(t), t.get('cols')
-    return sorted(others, key=lambda o: (pattern(o) != p, o.get('cols') != c))         # a stable sort: the book's order inside each step
+    return sorted(
+        others, key=lambda o: (pattern(o) != p, o.get('cols') != c)
+    )  # a stable sort: the book's order inside each step
 
 
 def decisions(wo):
     out = {}
     for d in wo.get('tables') or []:
-        if isinstance(d, dict) and d.get('obj'): out[d['obj']] = {k: d[k] for k in KEYS if d.get(k)}
+        if isinstance(d, dict) and d.get('obj'):
+            out[d['obj']] = {k: d[k] for k in KEYS if d.get(k)}
     for d in wo.get('flatten') or []:
-        if isinstance(d, dict) and d.get('obj'): out[d['obj']] = {'flatten': d.get('why') or True}
+        if isinstance(d, dict) and d.get('obj'):
+            out[d['obj']] = {'flatten': d.get('why') or True}
     return out
 
 
-def first_row(t): return ' '.join(str((t.get('first_rows') or [''])[0]).split())
+def first_row(t):
+    return ' '.join(str((t.get('first_rows') or [''])[0]).split())
 
 
 def groups(tables):
     by = {}
     for t in tables:
-        if re.search(r'\w', first_row(t)): by.setdefault((t.get('cols'), first_row(t)), []).append(t)
+        if re.search(r'\w', first_row(t)):
+            by.setdefault((t.get('cols'), first_row(t)), []).append(t)
     return [g for g in by.values() if len(g) > 1]
 
 
-def _headers(d): return None if d is None else 'flatten' if 'flatten' in d else (d.get('header_rows') or 0, d.get('header_cols') or 0)
+def _headers(d):
+    return (
+        None if d is None else 'flatten' if 'flatten' in d else (d.get('header_rows') or 0, d.get('header_cols') or 0)
+    )
 
 
 def uneven(tables, wo):
@@ -60,6 +72,8 @@ def uneven(tables, wo):
     said, out = decisions(wo), []
     for g in groups(tables):
         kinds = {}
-        for t in g: kinds.setdefault(_headers(said.get(t['obj'])), []).append(t)
-        if len(kinds) > 1: out.append(kinds)
+        for t in g:
+            kinds.setdefault(_headers(said.get(t['obj'])), []).append(t)
+        if len(kinds) > 1:
+            out.append(kinds)
     return out

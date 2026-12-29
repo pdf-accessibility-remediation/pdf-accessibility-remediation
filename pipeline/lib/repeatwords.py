@@ -10,6 +10,7 @@ come back near the edge more often than any running head. A single word is a hea
 - it stands in a short outermost line set apart from the text, on three pages and on half of its own pages: a head that changes every few
   pages, such as "LESSON TWENTY-FOUR"
 """
+
 import collections
 import json
 import os
@@ -18,15 +19,15 @@ import statistics
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-FILE = 'repeated_words_not_listed.json'          # local, for whoever checks the audit: no step reads it
-NUMBERS = re.compile(r'[0-9ivxlc]+')             # page numbers, so that one head is one pattern on all its pages
-PAGES = 3                                        # a head stands on this many pages or more
-SHORT = 60                                       # characters: a longer line is the text's own
-APART = 1.5                                      # times the page's usual line step: the space under a head
+FILE = 'repeated_words_not_listed.json'  # local, for whoever checks the audit: no step reads it
+NUMBERS = re.compile(r'[0-9ivxlc]+')  # page numbers, so that one head is one pattern on all its pages
+PAGES = 3  # a head stands on this many pages or more
+SHORT = 60  # characters: a longer line is the text's own
+APART = 1.5  # times the page's usual line step: the space under a head
 
-Run = tuple[int, Any, int]                       # (page, stream, MCID) of a piece of marked content
-Pattern = tuple[str, str]                        # (a text with its numbers masked, 'top' or 'bottom')
-Found = tuple[int, str, Run]                     # (page, the text as printed, its marked content)
+Run = tuple[int, Any, int]  # (page, stream, MCID) of a piece of marked content
+Pattern = tuple[str, str]  # (a text with its numbers masked, 'top' or 'bottom')
+Found = tuple[int, str, Run]  # (page, the text as printed, its marked content)
 
 
 class EdgeLine(NamedTuple):
@@ -39,7 +40,9 @@ def masked(text: str) -> str:
     return NUMBERS.sub('#', text.lower())
 
 
-def edge_line(rows: list[list[dict[str, Any]]], texts: list[str], edge: str, page: int, band: Callable[[int, float], str]) -> EdgeLine | None:
+def edge_line(
+    rows: list[list[dict[str, Any]]], texts: list[str], edge: str, page: int, band: Callable[[int, float], str]
+) -> EdgeLine | None:
     """The page's outermost printed line at the edge, a number alone aside. rows: the characters of each printed line, from the top.
     texts: the words of each. band(page, top): where on the page a line stands. None when that line isn't near the edge."""
     tops = [min(char['top'] for char in row) for row in rows]
@@ -54,13 +57,15 @@ def edge_line(rows: list[list[dict[str, Any]]], texts: list[str], edge: str, pag
             continue
         if band(page, tops[number]) != edge:
             return None
-        inner = order[place + 1:place + 2]
+        inner = order[place + 1 : place + 2]
         apart = bool(inner) and len(texts[number]) < SHORT and abs(tops[inner[0]] - tops[number]) > APART * usual
         return EdgeLine(' '.join(words), {(page, char.get('mcs'), char['mcid']) for char in rows[number]}, apart)
     return None
 
 
-def _of_a_head(edge: str, found: list[Found], edge_lines: dict[tuple[int, str], EdgeLine | None], again: collections.Counter) -> bool:
+def _of_a_head(
+    edge: str, found: list[Found], edge_lines: dict[tuple[int, str], EdgeLine | None], again: collections.Counter
+) -> bool:
     returning, apart = set(), set()
     for page, _text, run in found:
         line = edge_lines[page, edge]
@@ -74,7 +79,9 @@ def _of_a_head(edge: str, found: list[Found], edge_lines: dict[tuple[int, str], 
     return len(returning) >= PAGES or len(apart) >= PAGES and 2 * len(apart) >= len(pages)
 
 
-def body_words(repeated: dict[Pattern, list[Found]], edge_lines: dict[tuple[int, str], EdgeLine | None]) -> set[Pattern]:
+def body_words(
+    repeated: dict[Pattern, list[Found]], edge_lines: dict[tuple[int, str], EdgeLine | None]
+) -> set[Pattern]:
     """The patterns of one word that come back near an edge and belong to no running head."""
     again = collections.Counter((edge, line.words) for (_page, edge), line in edge_lines.items() if line)
     words = set()
@@ -97,6 +104,8 @@ def keep_record(folder: str, repeated: dict[Pattern, list[Found]], words: set[Pa
     rows = []
     for pattern, found in repeated.items():
         if pattern in words:
-            rows.append({'text': found[0][1], 'position': pattern[1], 'count': len(found), 'pages': [found[0][0], found[-1][0]]})
+            rows.append(
+                {'text': found[0][1], 'position': pattern[1], 'count': len(found), 'pages': [found[0][0], found[-1][0]]}
+            )
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(rows, f, ensure_ascii=False, indent=1)

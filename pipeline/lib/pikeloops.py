@@ -8,11 +8,21 @@ that stops early reads no more than before. Every list pikepdf hands out is a co
 Import it wherever pikepdf is imported (tests/test_pikeloops.py checks that every file does, by itself or through another
 file). It changes only the pikepdf version it was written for: with any other one pikepdf's own loops stay, and that test
 fails until the new version has been looked at."""
+
 import pikepdf
 from pikepdf import _core
+
 FOR = '10.5.1'
-def _items(self): return map(self.__getitem__, range(len(self)))
-def _pair(self): return iter((self.operands, self.operator))
+
+
+def _items(self):
+    return map(self.__getitem__, range(len(self)))
+
+
+def _pair(self):
+    return iter((self.operands, self.operator))
+
+
 if pikepdf.__version__ == FOR:
     _core._ObjectList.__iter__ = _items
     pikepdf.ContentStreamInstruction.__iter__ = pikepdf.ContentStreamInlineImage.__iter__ = _pair
