@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from lib import glance, langcands, ocrfix, ocrwords, okinaplaces  # noqa: E402
-from test_ocr_corrections import run, word  # noqa: E402
+from test_ocr_corrections import corrected, run, word  # noqa: E402
 from test_ocr_places import chars_of, places_of  # noqa: E402
 from test_ocr_word_pieces import heard, layer, words_run  # noqa: E402
 
@@ -155,6 +155,32 @@ def test_the_same_holds_for_a_correction_that_began_with_the_readings(tmp_path, 
     words, _forms = words_read(tmp_path, line, {'forms': {'aina': 'ʻāina'}, 'correction': correction})
     found = [w for w in words if 'ina' in w]
     assert found[says] == "'ʻāinaloa" and found[1 - says] == 'ʻāina'
+
+
+@pytest.mark.parametrize(
+    'typed, says',
+    [
+        (('ʻāina', "'ʻāina'"), ['ʻāina', "'ʻāina"]),
+        (("'ʻāina'", 'ʻāina'), ["'ʻāina", 'ʻāina']),
+        (("'ʻāina'", "'ʻāina'"), ["'ʻāina", "'ʻāina"]),
+        (('ʻāina', 'ʻāina'), ['ʻāina', 'ʻāina']),
+        (('ʻāina', '"ʻāina"'), ['ʻāina', 'ʻāina']),
+    ],
+    ids=['the second', 'the first', 'both', 'none', 'double marks'],
+)
+def test_quotation_marks_put_around_a_reading_are_read_beside_it(tmp_path, typed, says):
+    """The box began with the readings, and the person typed no letter: the PDF gets the marks, and the reading stays the AI's."""
+    line = ['the', "'aina", 'and', "'aina", 'lei']
+    text, start = 'the {} and {} lei'.format(*typed), 'the ʻāina and ʻāina lei'
+    order = {'schema': 'workorder/0.2', 'ocr_words': [{'id': 1, 'text': 'aina', 'reads': 'ʻāina', 'count': 2}]}
+    layer(str(tmp_path / 'src.pdf'), [line])
+    src, out, _log, _verified = corrected(tmp_path, text=text, wo=order, start=start)
+    assert heard(out).split() == text.split()
+    chars = chars_of(str(src))
+    spoken = {'forms': {'aina': 'ʻāina'}, 'correction': {'text': text, 'base': ' '.join(line), 'start': start}}
+    places, words = langcands.page_places(1, chars, lambda _page: chars, spoken=spoken)
+    assert [w.strip() for w in words if 'ina' in w] == says
+    assert [(p['form'], p['mcid'], p['first'], p['last']) for p in places] == [('ʻāina', 1, 1, 4), ('ʻāina', 3, 1, 4)]
 
 
 def test_two_marks_in_front_of_a_word_lose_the_one_that_the_okina_replaced(tmp_path):

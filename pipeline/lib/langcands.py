@@ -446,6 +446,25 @@ def _keeps_its_mark(word: dict[str, Any], share: list[str]) -> bool:
     return bool(share) and getattr(share[0], 'marks', 0) >= sum(before.count(mark) for mark in ocrwords.OKINA_LIKE)
 
 
+def _marks_put_beside(words: list[dict[str, Any]], start: list[_Typed], typed: list[_Typed], persons: set[int]) -> None:
+    """Where a person only typed a mark in front of a word that has its ʻokina already, both are read. The pairing compares the letters alone, so it calls
+    such a word unchanged. words: the page's OCR words; start: the text that the box began with; persons: the words that have the person's letters."""
+    from lib import ocrfix
+
+    shares = [share for share, _added in ocrfix.parts(start, typed)]
+    more = {
+        n for n, (word, share) in enumerate(zip(start, shares)) if share[:1] == [word] and share[0].marks > word.marks
+    }
+    if not more:
+        return
+    for begun, own, sure in ocrfix.align([w['text'] for w in words], start):
+        if not sure or len(begun) != 1 or len(own) != 1 or begun[0] not in more or own[0] in persons:
+            continue
+        word = words[own[0]]
+        if 'spoken' in word and _keeps_its_mark(word, shares[begun[0]]):
+            word['over_mark'] = False
+
+
 def corrected_words(words, runs, text):
     """#215: a person's correction of the page's OCR text (review/ocr.py; text: the corrected text, or {text, base}) as the
     words a screen reader speaks, for the finder (page_places' spoken['correction']). The page's words are paired with the
@@ -473,8 +492,11 @@ def corrected_words(words, runs, text):
         return
     mine = ()
     if start:
-        got, mine = ocrfix.from_start([w['text'] for w in ws], _typed_words(start), cores) or (None, ())
+        begun = _typed_words(start)
+        got, mine = ocrfix.from_start([w['text'] for w in ws], begun, cores) or (None, ())
         shares = got and [x for x, _ in got]
+        if got:
+            _marks_put_beside(ws, begun, cores, mine)
     else:
         shares = ocrfix.plan_change(
             [w['text'] for w in ws], _typed_words(base), cores
