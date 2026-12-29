@@ -8,6 +8,7 @@ and so do all numbers that nothing in the book confirms: they can be those of hy
     marked(trial, additions, path, digest, ai)   the trial run's log['page_numbers'] with `proven` on the numbers of that offer
     cards(offers)                                {the offer's id: its row for "Applied Automatically"} (lib/autoclear.py's rows)
 """
+
 from collections.abc import Iterable
 from typing import Any
 
@@ -24,7 +25,11 @@ def _place(row: dict[str, Any]) -> tuple[Any, ...]:
 
 def _confirmed(said: dict[str, Any]) -> list[dict[str, Any]]:
     """The numbers of the group `sure`: the trial run offers them, no rule names them, and the book confirms them."""
-    return [row for row in _rows(said.get('offered')) if row.get('group') == 'sure' and not row.get('rule') and not row.get('by')]
+    return [
+        row
+        for row in _rows(said.get('offered'))
+        if row.get('group') == 'sure' and not row.get('rule') and not row.get('by')
+    ]
 
 
 def _decided(rows: list[dict[str, Any]], additions: Any) -> bool:
@@ -32,8 +37,10 @@ def _decided(rows: list[dict[str, Any]], additions: Any) -> bool:
     try:
         whole = morenumbers.sha(sorted(rows, key=lambda row: (row['page'], row['edge'] == 'bottom')))
     except (KeyError, TypeError):
-        return True                                              # a number without its place can't be compared: nothing is applied automatically
-    values = [a.get('value') for a in _rows(additions) if a.get('kind') == morenumbers.KIND and a.get('target') == 'sure']
+        return True  # a number without its place can't be compared: nothing is applied automatically
+    values = [
+        a.get('value') for a in _rows(additions) if a.get('kind') == morenumbers.KIND and a.get('target') == 'sure'
+    ]
     return any(isinstance(value, dict) and value.get('sha') == whole for value in values)
 
 
@@ -41,6 +48,7 @@ def _page_labels(path: str) -> dict[int, str] | None:
     """{page: its label}, None for a PDF without any."""
     import pikepdf
     from lib import pikeloops  # noqa: F401
+
     with pikepdf.open(path) as pdf:
         if '/PageLabels' not in pdf.Root:
             return None
@@ -48,21 +56,48 @@ def _page_labels(path: str) -> dict[int, str] | None:
 
 
 def _evidence(rows: list[dict[str, Any]], labels: dict[int, str] | None) -> list[str]:
-    labelled = [row for row in rows if pagenums.alone(str((labels or {}).get(row['page']))) == pagenums.alone(row['text'])]
+    labelled = [
+        row for row in rows if pagenums.alone(str((labels or {}).get(row['page']))) == pagenums.alone(row['text'])
+    ]
     others = len(rows) - len(labelled)
-    said = ['Each line holds only a page number. It stands alone at the edge of its page, apart from the text.' if len(rows) > 1 else
-            'The line holds only a page number. It stands alone at the edge of its page, apart from the text.']
+    said = [
+        'Each line holds only a page number. It stands alone at the edge of its page, apart from the text.'
+        if len(rows) > 1
+        else 'The line holds only a page number. It stands alone at the edge of its page, apart from the text.'
+    ]
     if labelled:
-        said.append('The page labels stored in the PDF show ' + ('the same number.' if len(rows) == 1 else
-                                                                 'the same numbers.' if not others else f'the same number for {len(labelled)} of them.'))
+        said.append(
+            'The page labels stored in the PDF show '
+            + (
+                'the same number.'
+                if len(rows) == 1
+                else 'the same numbers.'
+                if not others
+                else f'the same number for {len(labelled)} of them.'
+            )
+        )
     if others:
-        said.append(('It counts' if len(rows) == 1 else 'They count' if not labelled else 'The others count' if others > 1 else 'The other one counts')
-                    + f' as the pages do, like the numbers in the same place on at least {autoclear.MANY} pages of the book.')
-    said.append(f'At least {autoclear.IN_A_ROW} other pages have their number in the same place and the same type size.')
+        said.append(
+            (
+                'It counts'
+                if len(rows) == 1
+                else 'They count'
+                if not labelled
+                else 'The others count'
+                if others > 1
+                else 'The other one counts'
+            )
+            + f' as the pages do, like the numbers in the same place on at least {autoclear.MANY} pages of the book.'
+        )
+    said.append(
+        f'At least {autoclear.IN_A_ROW} other pages have their number in the same place and the same type size.'
+    )
     return said
 
 
-def marked(trial: dict[str, Any] | None, additions: Any, path: str | None, digest: dict | None, ai: dict | None) -> dict[str, Any]:
+def marked(
+    trial: dict[str, Any] | None, additions: Any, path: str | None, digest: dict | None, ai: dict | None
+) -> dict[str, Any]:
     """trial: the saved trial run. additions: the choices already saved with the review. path: the PDF the decisions were made on. Nothing is marked for
     another PDF, or when it can't be read."""
     said = (trial or {}).get('page_numbers') or {}
@@ -91,7 +126,16 @@ def cards(offers: Iterable[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
         if offer.get('kind') != morenumbers.KIND or proof.get('version') != autoclear.VERSION:
             continue
         lines = [{key: number[key] for key in ('page', 'text', 'edge')} for number in offer['offer']['numbers']]
-        out[offer['id']] = {'rule': autoclear.OPTIONAL, 'version': proof['version'], 'label': autoclear.NAMES[autoclear.OPTIONAL], 'page': lines[0]['page'],
-                            'pages': sorted({line['page'] for line in lines}), 'was': 'Read aloud', 'now': 'Skipped by screen readers',
-                            'evidence': proof['evidence'], 'lines': lines, 'adds': [offer['id']]}
+        out[offer['id']] = {
+            'rule': autoclear.OPTIONAL,
+            'version': proof['version'],
+            'label': autoclear.NAMES[autoclear.OPTIONAL],
+            'page': lines[0]['page'],
+            'pages': sorted({line['page'] for line in lines}),
+            'was': 'Read aloud',
+            'now': 'Skipped by screen readers',
+            'evidence': proof['evidence'],
+            'lines': lines,
+            'adds': [offer['id']],
+        }
     return out

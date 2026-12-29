@@ -19,6 +19,7 @@ Everything else stays: a name in words ("University Library" on "University Libr
 that the link prints, another address than the link's own, every alt text of a link without print, one beside a spoken text of the tag's own (except
 "link object", when that text says something: it is what is read), and one on a tag that can't be told from another (stored inside its parent, or in
 two places of the tag tree)."""
+
 import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterator
@@ -29,24 +30,31 @@ import pikepdf
 from lib import pikeloops  # noqa: F401  quick loops over pikepdf's lists
 
 SCHEMES = {'http', 'https', 'www', 'ftp', 'mailto'}
-LONG_NAME = 8                                    # a host's name of so many letters shows that the link prints the address, also without "http" or "www"
-MORE = 6                                         # so many letters in words beside the address are words of the link's own
-DEEP = 30                                        # tags inside each other: more is a damaged tag tree
-REASONS = {'number': 'It was a number alone, and the link\'s printed words say more.',
-           'scheme': 'It was only the start of a web address.',
-           'address': 'It was only the web address, and the link prints other words too.'}
+LONG_NAME = 8  # a host's name of so many letters shows that the link prints the address, also without "http" or "www"
+MORE = 6  # so many letters in words beside the address are words of the link's own
+DEEP = 30  # tags inside each other: more is a damaged tag tree
+REASONS = {
+    'number': "It was a number alone, and the link's printed words say more.",
+    'scheme': 'It was only the start of a web address.',
+    'address': 'It was only the web address, and the link prints other words too.',
+}
 _HYPHENS = '-\u2010\xad'
-LINE = '\n'                                      # in the text of a link: a new printed line begins here
-NEXT_LINE = 3                                    # times the type size: a line that far below is still the next one
-BREAK = r'[^\S\n]*\n\s*'                         # from the end of a printed line to the first character of the next one
-PART_OF_ANOTHER = rf'\w(?:[@%=&/]|[{_HYPHENS}](?:{BREAK})?)?\Z'      # what stands before an address that is only the end of another one
+LINE = '\n'  # in the text of a link: a new printed line begins here
+NEXT_LINE = 3  # times the type size: a line that far below is still the next one
+BREAK = r'[^\S\n]*\n\s*'  # from the end of a printed line to the first character of the next one
+PART_OF_ANOTHER = (
+    rf'\w(?:[@%=&/]|[{_HYPHENS}](?:{BREAK})?)?\Z'  # what stands before an address that is only the end of another one
+)
 
 
 class Reader(NamedTuple):
     """How the caller reads its PDF: apply.py from its index of the tag tree, lib/langboxes.py from the file."""
-    page_of: Callable[[Any, int | None], int | None]              # (tag, the page of its parent) -> the page its content is on
-    run_of: Callable[[Any, int | None], tuple | None]             # (a kid that is no tag, that page) -> its run (page, stream, MCID), or None
-    chars_of: Callable[[tuple], list[dict[str, Any]]]             # run -> its characters, with their places on the page
+
+    page_of: Callable[[Any, int | None], int | None]  # (tag, the page of its parent) -> the page its content is on
+    run_of: Callable[
+        [Any, int | None], tuple | None
+    ]  # (a kid that is no tag, that page) -> its run (page, stream, MCID), or None
+    chars_of: Callable[[tuple], list[dict[str, Any]]]  # run -> its characters, with their places on the page
 
 
 def readable(char: dict[str, Any]) -> bool:
@@ -114,14 +122,14 @@ def suspect(alt: str) -> bool:
 def wrong(alt: str, said: str, destinations: Collection[str] = ()) -> str:
     """Why the alt text goes, or ''. said: speech(); destinations: destinations()."""
     if not names(said):
-        return ''                                # the alt text is all the link has
+        return ''  # the alt text is all the link has
     if placeholder(alt):
         return 'placeholder'
     text = shown(alt)
     if text.isdecimal():
         if _bare(text) == _bare(said):
             return ''
-        cut_off = alt.rstrip().endswith('\0')    # the producer's own mark: an author's number has none
+        cut_off = alt.rstrip().endswith('\0')  # the producer's own mark: an author's number has none
         printed = re.findall(r'\d+', unicodedata.normalize('NFKC', said))
         return 'number' if cut_off or unicodedata.normalize('NFKC', text) not in printed else ''
     if _is_scheme(alt):
@@ -133,16 +141,18 @@ def wrong(alt: str, said: str, destinations: Collection[str] = ()) -> str:
 
 class Form(NamedTuple):
     """One way a page prints an address."""
+
     text: str
-    least: int                                   # the length of the start that shows which address it is: to the end of the host's name
-    host: int                                    # the length up to the path: letter case means nothing before it, and tells addresses apart in it
+    least: int  # the length of the start that shows which address it is: to the end of the host's name
+    host: int  # the length up to the path: letter case means nothing before it, and tells addresses apart in it
 
 
 class Mark(NamedTuple):
     """A printed character that is no space."""
+
     char: str
-    place: int                                   # in the text
-    may_go: bool                                 # a hyphen at the end of a printed line: the address may have it, or the line break made it
+    place: int  # in the text
+    may_go: bool  # a hyphen at the end of a printed line: the address may have it, or the line break made it
 
 
 def _words_beside(address: str, said: str) -> int:
@@ -154,7 +164,7 @@ def _words_beside(address: str, said: str) -> int:
         for at, first in enumerate(marks):
             length, end = _match(form, marks, at)
             if length >= form.least and _stands_alone(text, first.place, end, form.text[length:]):
-                return _letters_of_words(text[:first.place]) + _letters_of_words(text[end:])
+                return _letters_of_words(text[: first.place]) + _letters_of_words(text[end:])
     return 0
 
 
@@ -162,7 +172,7 @@ def _marks(text: str) -> list[Mark]:
     out = []
     for place, char in enumerate(text):
         if char in _HYPHENS:
-            out.append(Mark('-', place, bool(re.match(BREAK, text[place + 1:]))))
+            out.append(Mark('-', place, bool(re.match(BREAK, text[place + 1 :]))))
         elif not char.isspace():
             out.append(Mark(char, place, False))
     return out
@@ -185,31 +195,31 @@ def _match(form: Form, marks: list[Mark], at: int) -> tuple[int, int]:
 def _printed_forms(address: str) -> Iterator[Form]:
     plain = unicodedata.normalize('NFKC', address)
     start = re.match(r'(?:\w+://)?[^/?#]*', plain)[0]
-    plain, host = start.lower() + plain[len(start):], len(start.lower())
+    plain, host = start.lower() + plain[len(start) :], len(start.lower())
     scheme, www, name = re.match(r'((?:\w+://)?)((?:www\.)?)([^./:?#]*)', plain).groups()
     if not name:
         return
     if scheme:
         yield Form(plain, len(scheme + www + name), host)
     if www:
-        yield Form(plain[len(scheme):], len(www + name), host - len(scheme))
+        yield Form(plain[len(scheme) :], len(www + name), host - len(scheme))
     if len(name.replace('-', '')) >= LONG_NAME:
-        yield Form(plain[len(scheme + www):], len(name), host - len(scheme + www))
+        yield Form(plain[len(scheme + www) :], len(name), host - len(scheme + www))
 
 
 def _stands_alone(text: str, begin: int, end: int, left: str) -> bool:
     """The address found in the print is no part of another one. left: what the print doesn't have of the address."""
     if re.search(PART_OF_ANOTHER, text[:begin]):
-        return False                             # "my-example.org"
+        return False  # "my-example.org"
     if re.search(r'\w\.\Z', text[:begin]) and not re.match(r'\w+\s*:\s*/', text[begin:]):
-        return False                             # "mail.example.org", but not a sentence's end right before "http://"
+        return False  # "mail.example.org", but not a sentence's end right before "http://"
     goes_on = re.match(r'\S*', text[end:])[0]
     if any(c.isalnum() for c in goes_on):
-        return False                             # "www.example.org/other", "examples"
+        return False  # "www.example.org/other", "examples"
     if re.match(rf'[{_HYPHENS}]{BREAK}\w', text[end:]) or text[end - 1] == '/' and re.match(rf'{BREAK}\w', text[end:]):
-        return False                             # it may go on in the next line
+        return False  # it may go on in the next line
     if left and text[end - 1] in './:' and text[end:].strip():
-        return False                             # "www . example . other": the rest may be another host's
+        return False  # "www . example . other": the rest may be another host's
     return True
 
 
@@ -226,7 +236,15 @@ def together(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for (alt, why), pages in groups.items():
         known = sorted({page for page in pages if page is not None})
-        out.append({'alt': alt, 'reason': REASONS.get(why, ''), 'count': len(pages), 'pages': known, 'no_page': pages.count(None)})
+        out.append(
+            {
+                'alt': alt,
+                'reason': REASONS.get(why, ''),
+                'count': len(pages),
+                'pages': known,
+                'no_page': pages.count(None),
+            }
+        )
     return sorted(out, key=lambda group: (-group['count'], group['pages'][:1] or [0], group['alt']))
 
 
@@ -241,10 +259,10 @@ def _is_tag(kid: Any) -> bool:
 
 def speech(tag: Any, page: int | None, reader: Reader) -> str:
     """What a reader says for the tag, its parts with a space between them, or LINE where the print goes on at the start of the next line."""
-    out, last = [], None                         # last: (page, character) that the part before ended with, when it was print
+    out, last = [], None  # last: (page, character) that the part before ended with, when it was print
     for part in _parts(tag, page, reader, 0):
         if isinstance(part, str):
-            out += [' ', part.replace(LINE, ' ')]      # the author's text: its line breaks say nothing about the page
+            out += [' ', part.replace(LINE, ' ')]  # the author's text: its line breaks say nothing about the page
             last = None
             continue
         on, chars = part

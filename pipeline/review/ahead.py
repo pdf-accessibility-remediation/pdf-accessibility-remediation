@@ -5,6 +5,7 @@
 
 Both are helps: when one can't be worked out here, the page works it out itself, as it did before.
 """
+
 import hashlib
 import json
 import os
@@ -15,9 +16,9 @@ from typing import Any
 from lib import c2groups
 from review import core
 
-FILE = 'lang_untaggable.json'          # in the review's _audit
+FILE = 'lang_untaggable.json'  # in the review's _audit
 PACKAGES = ('pikepdf', 'pdfplumber', 'pypdfium2')
-PAIRS = ('runs',)                      # {(page, MCID): words}: JSON has no such keys, so it is kept as a list of pairs
+PAIRS = ('runs',)  # {(page, MCID): words}: JSON has no such keys, so it is kept as a list of pairs
 
 
 def _code() -> str:
@@ -45,21 +46,29 @@ def untaggable_key(R: str, run_dir: str | None, data: dict, ai: dict, digest: di
     """Everything core.lang_untaggable() reads: the review's PDF; the finished PDF with the language decisions and results of its record; the
     AI's whole order; the trial run's file; the pages rewritten from OCR; the language rows; and the code."""
     from lib import langtrial
+
     rec = core.load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     rec = rec if isinstance(rec, dict) else {}
     out = (rec.get('document') or {}).get('output')
-    rows = [[c.get('form_key'), it.get('loc'), c.get('current')] for it in items or [] if it.get('kind') == core.LANG_KIND for c in [it.get('context') or {}]]
-    return core.sha_json({
-        'code': _code(),
-        'pdf': _file(data.get('pdf')),
-        'output': _file(os.path.join(run_dir, out)) if run_dir and out else None,
-        'decided': (rec.get('workorder') or {}).get('language_parts'),
-        'applied': (rec.get('apply') or {}).get('language_parts'),
-        'ai': ai,
-        'trial': _file(os.path.join(R, langtrial.TRIAL_FILE)),
-        'rewritten': sorted(core.rewritten_pages(ai, digest)),
-        'rows': rows,
-    })
+    rows = [
+        [c.get('form_key'), it.get('loc'), c.get('current')]
+        for it in items or []
+        if it.get('kind') == core.LANG_KIND
+        for c in [it.get('context') or {}]
+    ]
+    return core.sha_json(
+        {
+            'code': _code(),
+            'pdf': _file(data.get('pdf')),
+            'output': _file(os.path.join(run_dir, out)) if run_dir and out else None,
+            'decided': (rec.get('workorder') or {}).get('language_parts'),
+            'applied': (rec.get('apply') or {}).get('language_parts'),
+            'ai': ai,
+            'trial': _file(os.path.join(R, langtrial.TRIAL_FILE)),
+            'rewritten': sorted(core.rewritten_pages(ai, digest)),
+            'rows': rows,
+        }
+    )
 
 
 def pack(result: dict) -> dict:
@@ -83,14 +92,14 @@ def untaggable(R: str, run_dir: str | None, data: dict, ai: dict, digest: dict, 
         if isinstance(old, dict) and old.get('key') == key:
             return unpack(old['result'])
     except (OSError, ValueError, KeyError, TypeError):
-        pass                                                      # a damaged file: read again
+        pass  # a damaged file: read again
     trouble: list[str] = []
     got = core.lang_untaggable(R, run_dir, data, ai, digest, items, trouble=trouble)
     if not trouble and os.path.isdir(folder):
         try:
             core.save(path, {'key': key, 'result': pack(got)})
         except (OSError, TypeError, ValueError):
-            pass                                                  # not kept: the next start reads the PDF again
+            pass  # not kept: the next start reads the PDF again
     return got
 
 
@@ -110,5 +119,5 @@ def ready(R: str, run_dir: str | None = None, groups: bool = True) -> None:
             with open(job, 'w', encoding='utf-8') as f:
                 json.dump(core.suggested_job(R, data, ai, digest, auto), f, ensure_ascii=False)
             c2groups.apart(job, os.path.join(R, '_audit'))
-    except Exception as e:                                        # noqa: BLE001  a help, never a reason that a review can't open
+    except Exception as e:  # noqa: BLE001  a help, never a reason that a review can't open
         print(f'  the review page will work out its suggested groups itself ({type(e).__name__})', flush=True)

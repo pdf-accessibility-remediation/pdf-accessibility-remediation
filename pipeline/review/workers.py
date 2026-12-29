@@ -8,13 +8,14 @@
 
 The server closes, joins, and only then removes the folder that the workers write to.
 """
+
 import subprocess
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
-STOP_WAIT = 5                    # seconds a process has to end after it was told to
+STOP_WAIT = 5  # seconds a process has to end after it was told to
 
 
 class Workers:
@@ -30,7 +31,7 @@ class Workers:
                 return False
             thread = threading.Thread(target=work, args=args, daemon=True)
             self._threads = [t for t in self._threads if t.is_alive()] + [thread]
-            thread.start()                       # inside the lock, so that join() never meets a thread that has not started
+            thread.start()  # inside the lock, so that join() never meets a thread that has not started
         return True
 
     def hold(self, name: str, process: subprocess.Popen) -> None:

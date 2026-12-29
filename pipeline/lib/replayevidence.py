@@ -9,6 +9,7 @@ which figure, page, heading or list changed instead of only that something did (
 
 Both compare pictures pixel by pixel with by_pixels, which only a seal of today's PIXEL_VERSION allows, else byte for byte.
 """
+
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any
 from lib import captionplaces
 
 GROUPS = ('figures', 'page_figures', 'ocr_word_sheets', 'ocr_place_sheets')
-PIXEL_VERSION = 2            # which pixels() a seal was made with. The first left out a PNG's transparent color and palette and was not recorded
+PIXEL_VERSION = 2  # which pixels() a seal was made with. The first left out a PNG's transparent color and palette and was not recorded
 
 
 def short(data):
@@ -33,6 +34,7 @@ def pixels(path: str | Path) -> str:
     """The picture itself, so the same picture saved by another zlib or Pillow still counts as the same. A palette or a transparent
     color stands outside the pixel data, so such a picture is hashed as it looks: in RGBA."""
     from PIL import Image
+
     with Image.open(path) as im:
         if im.mode in ('P', 'PA') or 'transparency' in im.info:
             im = im.convert('RGBA')
@@ -77,7 +79,7 @@ def digest_parts(digest):
     """Left out: the file's name and the validator's own version, which change without the evidence changing."""
     out = {}
     for name, value in digest.items():
-        if name == 'heading_siblings':                       # never shown to the AI: it only checks the answer (lib/headcover.py)
+        if name == 'heading_siblings':  # never shown to the AI: it only checks the answer (lib/headcover.py)
             continue
         if name == 'source':
             value = {'pages': value.get('pages')}
@@ -92,16 +94,26 @@ def audit(folder):
     folder = Path(folder)
     digest = load(folder / 'digest.json')
     candidates, text = load(folder / 'lang_candidates.json'), load(folder / 'fulltext.json')
-    if isinstance(text.get('reading_order'), list):          # #227: the pages a section skips are recorded since, and never shown to the AI
-        text['reading_order'] = [{k: v for k, v in e.items() if k != 'ranges'} if isinstance(e, dict) else e for e in text['reading_order']]
-    text.pop(captionplaces.KEY, None)                        # #227: recorded since, for the review page and review.md, and never shown to the AI
+    if isinstance(
+        text.get('reading_order'), list
+    ):  # #227: the pages a section skips are recorded since, and never shown to the AI
+        text['reading_order'] = [
+            {k: v for k, v in e.items() if k != 'ranges'} if isinstance(e, dict) else e for e in text['reading_order']
+        ]
+    text.pop(
+        captionplaces.KEY, None
+    )  # #227: recorded since, for the review page and review.md, and never shown to the AI
     pictures = []
     for group in GROUPS:
         for n, item in enumerate(digest.get(group) or []):
             if isinstance(item, dict) and item.get('image'):
                 pictures.append([group, key_of(item, n), item.get('page'), *file_hashes(folder / item['image'])])
-    return {'digest': digest_parts(digest), 'images': pictures,
-            'candidates': short({k: v for k, v in candidates.items() if k != 'stats'}), 'fulltext': short(text)}
+    return {
+        'digest': digest_parts(digest),
+        'images': pictures,
+        'candidates': short({k: v for k, v in candidates.items() if k != 'stats'}),
+        'fulltext': short(text),
+    }
 
 
 def picture_hash(row: list[Any], by_pixels: bool) -> str | None:
@@ -122,15 +134,22 @@ def diff(old: dict[str, Any], new: dict[str, Any], by_pixels: bool = False) -> d
             out[name] = {'changed': ['all']}
             return
         both = [k for k in a if k in b]
-        row = {'changed': [k for k in both if a[k] != b[k]], 'gone': [k for k in a if k not in b], 'new': [k for k in b if k not in a]}
+        row = {
+            'changed': [k for k in both if a[k] != b[k]],
+            'gone': [k for k in a if k not in b],
+            'new': [k for k in b if k not in a],
+        }
         if both != [k for k in b if k in a]:
             row['order'] = True
         out[name] = {k: v for k, v in row.items() if v}
 
     for name in dict.fromkeys([*old['digest'], *new['digest']]):
         part(name, old['digest'].get(name, {}), new['digest'].get(name, {}))
-    part('images', {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing then'] for row in old['images']},
-         {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing now'] for row in new['images']})
+    part(
+        'images',
+        {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing then'] for row in old['images']},
+        {f'{row[0]} {row[1]}': [row[2], picture_hash(row, by_pixels) or 'missing now'] for row in new['images']},
+    )
     part('language candidates', old['candidates'], new['candidates'])
     part('full text', old['fulltext'], new['fulltext'])
     return out
@@ -142,13 +161,19 @@ def images(old: dict[str, Any], new: dict[str, Any], by_pixels: bool = False) ->
     a = {(row[0], row[1]): (row[2], picture_hash(row, by_pixels)) for row in old['images']}
     b = {(row[0], row[1]): (row[2], picture_hash(row, by_pixels)) for row in new['images']}
     out = {}
-    for (group, key) in dict.fromkeys([*a, *b]):
+    for group, key in dict.fromkeys([*a, *b]):
         x, y = a.get((group, key)), b.get((group, key))
-        status = ({'status': 'unmatched', 'why': 'no longer in the audit'} if y is None else
-                  {'status': 'uncovered', 'why': 'not shown to the AI when its answers were saved'} if x is None else
-                  {'status': 'skipped', 'why': 'the picture is missing'} if not (x[1] and y[1]) else
-                  {'status': 'same'} if x == y else
-                  {'status': 'skipped', 'why': 'on another page' if x[0] != y[0] else 'the picture changed'})
+        status = (
+            {'status': 'unmatched', 'why': 'no longer in the audit'}
+            if y is None
+            else {'status': 'uncovered', 'why': 'not shown to the AI when its answers were saved'}
+            if x is None
+            else {'status': 'skipped', 'why': 'the picture is missing'}
+            if not (x[1] and y[1])
+            else {'status': 'same'}
+            if x == y
+            else {'status': 'skipped', 'why': 'on another page' if x[0] != y[0] else 'the picture changed'}
+        )
         out[key] = {'group': group, **status}
     return out
 

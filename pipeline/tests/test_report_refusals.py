@@ -3,14 +3,19 @@ that was refused while its pages have contents tags, and a line a rule matched b
 
     python -m pytest tests/test_report_refusals.py -q
 """
+
 import os, sys
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_band_rules import HEAD  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
 
 ATS = {'actual_text': [{'obj': '5 0', 'text': 'Chapter 1 Boats'}, {'obj': '6 0', 'text': 'Chapter 2 Nets'}]}
 ELEMS = {'elements': [{'obj': '5 0', 'page': 1, 'type': 'H2'}, {'obj': '6 0', 'page': 2, 'type': 'H2'}]}
-SET, NOT = 'Spoken text set by the AI (should match what is printed):', 'Spoken text not applied (see "Decisions Not Applied"): '
+SET, NOT = (
+    'Spoken text set by the AI (should match what is printed):',
+    'Spoken text not applied (see "Decisions Not Applied"): ',
+)
 
 
 def spoken(tmp_path, **log):
@@ -19,7 +24,8 @@ def spoken(tmp_path, **log):
     return md
 
 
-def refused(o): return {'op': f'actual_text {o}', 'why': 'the spoken text adds or changes words or punctuation (sponsor rule 1)'}
+def refused(o):
+    return {'op': f'actual_text {o}', 'why': 'the spoken text adds or changes words or punctuation (sponsor rule 1)'}
 
 
 def test_a_refused_spoken_text_is_not_listed_as_set(tmp_path):
@@ -45,7 +51,12 @@ def test_a_step_stopped_by_an_error_sets_only_what_it_recorded(tmp_path):
 
 def test_a_spoken_text_left_out_for_a_corrected_word_is_not_listed_as_set(tmp_path):
     """210r F2: it isn't a refusal either, so "Decisions Not Applied" does not hold it."""
-    out = {'items': [{'obj': '5 0', 'page': 1, 'outcome': 'whole'}, {'obj': '6 0', 'page': 2, 'outcome': 'removed', 'why': 'a person corrected its words'}]}
+    out = {
+        'items': [
+            {'obj': '5 0', 'page': 1, 'outcome': 'whole'},
+            {'obj': '6 0', 'page': 2, 'outcome': 'removed', 'why': 'a person corrected its words'},
+        ]
+    }
     said = 'Spoken text left out because a person corrected its words: PDF 2, "Chapter 2 Nets"'
     for name, log in (('a', {}), ('b', {'failed': [{'op': 'actual_text', 'error': 'KeyError: x'}]})):
         md = spoken(tmp_path / name, spoken_text=out, **log)
@@ -61,13 +72,23 @@ def test_all_set_reads_as_before(tmp_path):
 def test_a_checked_spoken_text_names_the_text_in_the_pdf(tmp_path):
     """The PDF's own text can hold OCR errors the page does not print, so it isn't called "printed"."""
     row = {'obj': '5 0', 'page': 1, 'printed': 'ChaPter 1 Boats', 'spoken': 'Chapter 1 Boats'}
-    md, _ = report(tmp_path, [], {'actual_text_checked': {'accepted_different': [row], 'rejected': [dict(row, page=2, spoken='Chapter 1 Ships')]}})
+    md, _ = report(
+        tmp_path,
+        [],
+        {
+            'actual_text_checked': {
+                'accepted_different': [row],
+                'rejected': [dict(row, page=2, spoken='Chapter 1 Ships')],
+            }
+        },
+    )
     assert '- Accepted, PDF 1: the text in the PDF reads "ChaPter 1 Boats" → spoken "Chapter 1 Boats". ' in md
     assert '- **Rejected**, PDF 2: the text in the PDF reads "ChaPter 1 Boats" → spoken "Chapter 1 Ships"' in md
 
 
 def contents(tmp_path, pages, built, name):
-    d = tmp_path / name; d.mkdir()
+    d = tmp_path / name
+    d.mkdir()
     drop = [{'where': 'toc', 'item': {'pages': pages, 'entry_styles': ['P']}, 'why': 'these styles are not in the PDF'}]
     rows = [{'page': p, 'entries': 8, 'no_number': [], 'unread': [], 'layout': 'number_last'} for p in built]
     md, _ = report(d, [], {'contents': {'built': rows, 'refused': []}} if built else {}, dropped=drop)
@@ -85,5 +106,8 @@ def test_a_refused_contents_entry_says_when_the_pages_were_built(tmp_path):
 def test_a_line_left_visible_may_be_a_running_head(tmp_path):
     row = {'page': 1, 'rule': 'page number', 'index': 1, 'text': '12', 'line': '12 Boats and Nets'}
     md, _ = report(tmp_path, [dict(HEAD, pages=[1, 2])], {'text_rule_guard': [row]})
-    assert 'Such a line is usually part of the text, but it can be a running head that shares its line with a page number.' in md
+    assert (
+        'Such a line is usually part of the text, but it can be a running head that shares its line with a page number.'
+        in md
+    )
     assert 'They are body lines' not in md

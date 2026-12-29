@@ -55,14 +55,15 @@ existing publisher /Lang tags are NEVER excluded or covered by the dictionary ru
        post-POS [...] cognates (DR-08), and explicit third-language etymologies in the AI queue.
      - Unconfirmed dictionary forms always carry `tag: False` (fail-closed, H3) until confirmed on the review page.
 """
+
 import os, re, json, random, hashlib, unicodedata, collections
 from lib import langcands, langtag, langreq
 
 RULE = 'dictionary'
 SCOPES = ('entries', 'headwords', 'off')
 APOS = "'’ʻ‘ʼ`"
-HYPHEN_CHARS = '-\u2010\u2011'          # ASCII '-', Unicode hyphen '‐', non-breaking hyphen '‑' (H1)
-INTERIOR_DOTS = '.\u00b7'               # ASCII '.' and middle dot '·' (H1: Hawaiian headword syllable dots)
+HYPHEN_CHARS = '-\u2010\u2011'  # ASCII '-', Unicode hyphen '‐', non-breaking hyphen '‑' (H1)
+INTERIOR_DOTS = '.\u00b7'  # ASCII '.' and middle dot '·' (H1: Hawaiian headword syllable dots)
 
 LAT_END = re.compile(
     r'(us|um|is|ii|ae|ensis|ense|ica|icus|icum|ana|anus|inus|ella|ellus|ata|atus|ulus|ula|ulum|oides|'
@@ -83,11 +84,77 @@ BAD_ABBGEN = {'N.', 'V.', 'S.', 'E.', 'W.', 'I.', 'A.', 'O.', 'U.', 'P.'}
 VARS = {'var.', 'subsp.', 'ssp.', 'f.', 'forma', 'cv.', 'sect.', 'subg.', 'sp.', 'spp.', 'gen.'}
 RANK_TOKS = VARS | {'var', 'subsp', 'ssp', 'sect', 'subg'}
 PROSE_STOP = {
-    'the', 'and', 'of', 'in', 'to', 'for', 'with', 'from', 'on', 'at', 'by', 'or', 'is', 'are', 'was', 'were',
-    'like', 'into', 'over', 'under', 'near', 'about', 'after', 'before', 'between', 'through', 'during',
-    'der', 'die', 'das', 'und', 'ein', 'eine', 'des', 'dem', 'den', 'von', 'zu', 'im', 'mit', 'aus', 'bei',
-    'les', 'une', 'sur', 'dans', 'par', 'pour', 'avec', 'del', 'los', 'las', 'con', 'por', 'para',
-    'ka', 'ke', 'na', 'he', 'ma', 'mai', 'me', 'ua', 'ng', 'ra', 'er', 'not', 'also', 'see', 'new', 'old',
+    'the',
+    'and',
+    'of',
+    'in',
+    'to',
+    'for',
+    'with',
+    'from',
+    'on',
+    'at',
+    'by',
+    'or',
+    'is',
+    'are',
+    'was',
+    'were',
+    'like',
+    'into',
+    'over',
+    'under',
+    'near',
+    'about',
+    'after',
+    'before',
+    'between',
+    'through',
+    'during',
+    'der',
+    'die',
+    'das',
+    'und',
+    'ein',
+    'eine',
+    'des',
+    'dem',
+    'den',
+    'von',
+    'zu',
+    'im',
+    'mit',
+    'aus',
+    'bei',
+    'les',
+    'une',
+    'sur',
+    'dans',
+    'par',
+    'pour',
+    'avec',
+    'del',
+    'los',
+    'las',
+    'con',
+    'por',
+    'para',
+    'ka',
+    'ke',
+    'na',
+    'he',
+    'ma',
+    'mai',
+    'me',
+    'ua',
+    'ng',
+    'ra',
+    'er',
+    'not',
+    'also',
+    'see',
+    'new',
+    'old',
 }
 OCR_LIG_RE = re.compile(
     r'([a-z])f\s+(o\s*ia|olia|olium|olius|ormis|orme|lora|lorus|lorum|lore|era|erus|erum|ida|idus|idum|ic[au]s?|ic[ae]|il[ie]s?|in[aeu]s?)\b'
@@ -96,14 +163,39 @@ GEN_TOK = re.compile(r'^[A-Z][a-z]{3,}$')
 ABB_TOK = re.compile(r'^[A-Z]\.$')
 EP_TOK = re.compile(r'^[a-z][a-z\-]{2,}$')
 PAGE_NUM = re.compile(r'^[\dSlI]{1,4}[a-z]?[,.;]?$')
-PART = {'de', 'van', 'von', 'du', 'da', 'le', 'la', 'der', 'den', 'di', 'del', 'd', 'dos', 'des', 'ter', 'af', 'zur', 'and', '&', 'et', 'in', 'ex'}
+PART = {
+    'de',
+    'van',
+    'von',
+    'du',
+    'da',
+    'le',
+    'la',
+    'der',
+    'den',
+    'di',
+    'del',
+    'd',
+    'dos',
+    'des',
+    'ter',
+    'af',
+    'zur',
+    'and',
+    '&',
+    'et',
+    'in',
+    'ex',
+}
 POS_RE = re.compile(
     r'^(n|v|vt|vi|vs|adj|adv|prep|conj|pron|num|int|interj|part|dem|mod|aux|art|pref|suf|'
     r'nvi|nvt|nvs|v\.t|v\.i|v\.s|v\.r\.s|v\.a\.s|v\.pf|n\.poss)\.?$',
     re.I,
 )
 VERB_TABLE_RE = re.compile(r'\b(Inf\.|Perf\.|Imperf\.|Cont\.|Rec\.|Indicative|Aptative|Causative)\b')
-DICT_TITLE_RE = re.compile(r'\b(dictionary|wordbook|lexicon|vocabulary|glossary|verbs?|handbook\s+of\s+\w+\s+verbs?)\b', re.I)
+DICT_TITLE_RE = re.compile(
+    r'\b(dictionary|wordbook|lexicon|vocabulary|glossary|verbs?|handbook\s+of\s+\w+\s+verbs?)\b', re.I
+)
 ETYM_RE = re.compile(
     r'\b(PPN|PMP|POC|Tah\.|Sam\.|Maori|Māori|Japn?\.|Jp\.|Sp\.|Ger\.|Fr\.|Chin\.|Greek|Hebrew|Sanskrit|Latin)\b'
     r'|\[<\s*[A-Z]|\[[CJ]\s',
@@ -114,9 +206,22 @@ NON_LATIN_PREFIX = ('cjk:', 'script:')
 
 # Front-matter target-language matching: languages written in Latin script in bilingual dictionaries
 # use their plain tag (mh, haw, pau, pon, tl) or -Latn when their main script is non-Latin (ryu -> ryu-Latn).
-LATIN_ROMANIZE = {'ryu': 'ryu-Latn', 'ja': 'ja-Latn', 'zh': 'zh-Latn', 'ko': 'ko-Latn',
-                  'sa': 'sa-Latn', 'pi': 'pi-Latn', 'bo': 'bo-Latn', 'hi': 'hi-Latn',
-                  'ar': 'ar-Latn', 'el': 'el-Latn', 'grc': 'grc-Latn', 'yue': 'yue-Latn', 'bn': 'bn-Latn', 'he': 'he-Latn'}
+LATIN_ROMANIZE = {
+    'ryu': 'ryu-Latn',
+    'ja': 'ja-Latn',
+    'zh': 'zh-Latn',
+    'ko': 'ko-Latn',
+    'sa': 'sa-Latn',
+    'pi': 'pi-Latn',
+    'bo': 'bo-Latn',
+    'hi': 'hi-Latn',
+    'ar': 'ar-Latn',
+    'el': 'el-Latn',
+    'grc': 'grc-Latn',
+    'yue': 'yue-Latn',
+    'bn': 'bn-Latn',
+    'he': 'he-Latn',
+}
 SKIP_FRONT_LANGS = {'en', 'la', 'qaa'}
 
 
@@ -153,13 +258,13 @@ def _window(words, p, before, after):
 # words, with the address pieces the PDF prints beside them (a scheme, a path, a query), reach an anchor: a scheme or
 # "www.", an e-mail address, a domain (a generic top-level domain, or a country one after two or more dots and a label of
 # four or more characters, so dotted headwords such as "ka.la.ni" never count) or a file name.
-SECOND_LEVEL = {'go', 'ac', 'co', 'or', 'ne', 'gov', 'edu', 'com', 'org', 'net', 'gob', 'gc', 'govt'}   # dl.ndl.go.jp
+SECOND_LEVEL = {'go', 'ac', 'co', 'or', 'ne', 'gov', 'edu', 'com', 'org', 'net', 'gob', 'gc', 'govt'}  # dl.ndl.go.jp
 TLD_GENERIC = {'com', 'org', 'net', 'edu', 'gov', 'int', 'info', 'io', 'mil', 'biz'}
 DOMAIN = re.compile(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,6})$')
 FILE_EXT = re.compile(r'[a-z0-9]\.(?:pdf|html?|php|aspx?|jsp|cgi|xml|txt|docx?|xlsx?|jpe?g|png|gif|tiff?|zip)$', re.I)
 URL_MARK = re.compile(r'://|^(?:https?:?/*|www\.)|[a-z0-9]@[a-z0-9-]+\.[a-z]', re.I)
 URL_PIECE = re.compile(r'^/|/$|[A-Za-z0-9]/[A-Za-z0-9]|[?=#&_]')
-WEB_REACH = 6                                   # address pieces walked through on each side of a place
+WEB_REACH = 6  # address pieces walked through on each side of a place
 
 
 def _web_core(t):
@@ -178,8 +283,11 @@ def _web_anchor(t):
         m = DOMAIN.match(piece.lower())
         if m:
             labels = piece.split('.')
-            if m.group(1) in TLD_GENERIC or (len(m.group(1)) == 2 and len(labels) >= 3 and (
-                    any(len(x) >= 4 for x in labels[:-1]) or labels[-2].lower() in SECOND_LEVEL)):
+            if m.group(1) in TLD_GENERIC or (
+                len(m.group(1)) == 2
+                and len(labels) >= 3
+                and (any(len(x) >= 4 for x in labels[:-1]) or labels[-2].lower() in SECOND_LEVEL)
+            ):
                 return True
     return False
 
@@ -197,7 +305,7 @@ def _is_web_place(p, words):
     if w0 is None or w1 is None or w1 >= len(a):
         toks = (p.get('text') or p.get('form') or '').split()
         return bool(toks) and all(_web_piece(t) for t in toks) and any(_web_anchor(t) for t in toks)
-    own = a[w0:w1 + 1]
+    own = a[w0 : w1 + 1]
     if not own or not all(_web_piece(t) for t in own):
         return False
     if any(_web_anchor(t) for t in own):
@@ -214,9 +322,9 @@ def _is_web_place(p, words):
 # #220 part C, c1 by word: a word with digits of one of these shapes is a word of the text, when its letters are not English:
 # a counter after a number ("1150-nen", "4-kai", "2-ji"), a number after a word ("Dai-1"), or one digit after a word (a
 # dictionary's sense number, "tomika2", or a reduplication mark, "Tjeritera2")
-COUNTER = re.compile(r'\d{1,4}-([^\W\d_]{2,})')               # 1150-nen, 4-kai, 7-chōme, 188-TTg
-NUMBERED = re.compile(r'([^\W\d_][^\W\d_A-Z]+)-\d{1,2}')                # Dai-1, Ban-2 (not "ikko-1972", a misread year)
-SENSE = re.compile(r'([^\W\d_][^\W\d_A-Z]{2,})([1-9])')           # tomika2, Tjeritera2, yung4: lower case after the first letter
+COUNTER = re.compile(r'\d{1,4}-([^\W\d_]{2,})')  # 1150-nen, 4-kai, 7-chōme, 188-TTg
+NUMBERED = re.compile(r'([^\W\d_][^\W\d_A-Z]+)-\d{1,2}')  # Dai-1, Ban-2 (not "ikko-1972", a misread year)
+SENSE = re.compile(r'([^\W\d_][^\W\d_A-Z]{2,})([1-9])')  # tomika2, Tjeritera2, yung4: lower case after the first letter
 
 
 def _digit_word(tk, attested=frozenset(), ocr_book=False):
@@ -225,8 +333,12 @@ def _digit_word(tk, attested=frozenset(), ocr_book=False):
     book's words in lower case), so a digit misread for a letter ("Osak6" for Osaka, "factsheet1") stays out. In an OCR book
     a counter or a numbered word needs letters of Hepburn or pinyin shape ("7-chōme", "Dai-1"; "2-rtoma" is a misread)."""
     m = COUNTER.fullmatch(tk) or NUMBERED.fullmatch(tk)
-    if m and not (m.re is NUMBERED and m.group(1).isupper()) and not langcands.in_english(m.group(1)) \
-            and (not ocr_book or _romanized(m.group(1))):
+    if (
+        m
+        and not (m.re is NUMBERED and m.group(1).isupper())
+        and not langcands.in_english(m.group(1))
+        and (not ocr_book or _romanized(m.group(1)))
+    ):
         return m.group(1)
     m = SENSE.fullmatch(tk)
     if m and not langcands.in_english(m.group(1)):
@@ -241,7 +353,11 @@ def _digit_word(tk, attested=frozenset(), ocr_book=False):
 # word beside it is English ("curriculum,Yan", "water...are", "and..then"), the form has under four letters ("òk,l"), neither
 # side has three, or the first has one ("y,kotoba")
 JOINERS = re.compile(r'\.{2,}|…|[,=~\u2012\u2013›]')
-EN_FUNCTION = langcands.GROW_STOP | langcands.EN_SHORT | {'the', 'and', 'but', 'not', 'nor', 'yet', 'are', 'was', 'his', 'her', 'its', 'then', 'that', 'this', 'when'}
+EN_FUNCTION = (
+    langcands.GROW_STOP
+    | langcands.EN_SHORT
+    | {'the', 'and', 'but', 'not', 'nor', 'yet', 'are', 'was', 'his', 'her', 'its', 'then', 'that', 'this', 'when'}
+)
 
 
 def _english_side(w):
@@ -253,46 +369,57 @@ def _english_side(w):
 def _stray(form, attested=frozenset(), cat_mode=False):
     """c2 with joined words (#220): the form has a stray symbol other than JOINERS between two words that aren't English.
     An abbreviation's period before a hyphen ("St.-Étienne") counts as an interior dot when the word after it isn't English."""
-    form = re.sub(r'\b(St|Ste|Sta|Mt|Ft)\.(?=[' + re.escape(HYPHEN_CHARS) + r'](\w+))',
-                  lambda m: m.group(1) + ('.' if _english_side(m.group(2)) else ''), form)
+    form = re.sub(
+        r'\b(St|Ste|Sta|Mt|Ft)\.(?=[' + re.escape(HYPHEN_CHARS) + r'](\w+))',
+        lambda m: m.group(1) + ('.' if _english_side(m.group(2)) else ''),
+        form,
+    )
     if not _is_stray_symbol(form):
         return False
     ms = list(JOINERS.finditer(form))
-    if not ms or cat_mode:                       # a catalog's joined words are misreads ("gover,nment")
+    if not ms or cat_mode:  # a catalog's joined words are misreads ("gover,nment")
         return True
     ok = lambda ch: ch.isalpha() or ch in HYPHEN_CHARS or ch in APOS
     nl = lambda w: sum(ch.isalpha() for ch in w)
-    if nl(form) < 4:                             # "òk,l": too short to be two words
+    if nl(form) < 4:  # "òk,l": too short to be two words
         return True
     for m in ms:
         if m.start() == 0 or m.end() >= len(form) or not ok(form[m.start() - 1]) or not ok(form[m.end()]):
             return True
-        left = form[:m.start()].split()[-1:] or ['']
+        left = form[: m.start()].split()[-1:] or ['']
         left = JOINERS.split(left[0])[-1]
-        right = JOINERS.split(form[m.end():].split()[0])[0]
+        right = JOINERS.split(form[m.end() :].split()[0])[0]
         j = m.group()
-        if _english_side(left) or _english_side(right) or max(nl(left), nl(right)) < 3 or nl(left) < 2 \
-                or (nl(right) < 2 and not (j == ',' and right in ('n', 'v'))):   # one letter only after a comma (a dictionary's part of speech:
-            return True                                   # "kalo-pai,n"); "y,kotoba" is a misread
+        if (
+            _english_side(left)
+            or _english_side(right)
+            or max(nl(left), nl(right)) < 3
+            or nl(left) < 2
+            or (nl(right) < 2 and not (j == ',' and right in ('n', 'v')))
+        ):  # one letter only after a comma (a dictionary's part of speech:
+            return True  # "kalo-pai,n"); "y,kotoba" is a misread
         if any(nl(x) >= 2 and not any(_base(c) in VOWELS for c in _letters(x)) for x in (left, right)):
-            return True                                   # a side with no vowel: "Brahmajiilasuttanta,ll"
+            return True  # a side with no vowel: "Brahmajiilasuttanta,ll"
         if j == ',' and not form[m.end()].isalpha():
-            return True                                   # "Cank,-sutta"
+            return True  # "Cank,-sutta"
         if not (j == ',' and right in ('n', 'v')) and not all(
-                re.sub(r'^[^\w]+|[^\w]+$', '', x).lower() in attested for x in (left, right)):
-            return True                                   # both words must be printed elsewhere on their own: a comma
-                                                          # read inside a word ("gover,nment") stays out, and so does a
-                                                          # word the finder joined across a line ("maka-,ikafor": "ika- for")
+            re.sub(r'^[^\w]+|[^\w]+$', '', x).lower() in attested for x in (left, right)
+        ):
+            return True  # both words must be printed elsewhere on their own: a comma
+            # read inside a word ("gover,nment") stays out, and so does a
+            # word the finder joined across a line ("maka-,ikafor": "ika- for")
         if j == '~' and f'{left}-{right}'.lower() not in attested:
-            return True                                   # a tilde is a misread hyphen only where the book prints the
-                                                          # hyphenated spelling ("lo~chuan" beside "lo-chuan"); in
-                                                          # "pani~ads" it is a misread letter
+            return True  # a tilde is a misread hyphen only where the book prints the
+            # hyphenated spelling ("lo~chuan" beside "lo-chuan"); in
+            # "pani~ads" it is a misread letter
     return _is_stray_symbol(JOINERS.sub(' ', form))
 
 
 ROMAN = re.compile(r'^[IVXLCDM]+$')
-DIGRAPHS = re.compile(r'sch|tch|ch|sh|zh')      # never an aspirate (th, dh, bh): a Sanskrit word that lost its vowels to OCR
-                                                # ("paramdrtha") stays out
+DIGRAPHS = re.compile(
+    r'sch|tch|ch|sh|zh'
+)  # never an aspirate (th, dh, bh): a Sanskrit word that lost its vowels to OCR
+# ("paramdrtha") stays out
 
 
 def _segments(tk):
@@ -300,7 +427,7 @@ def _segments(tk):
     return [x for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk) if x]
 
 
-DIGRAPHS_OCR = re.compile(r'sch')               # in an OCR book only German and Dutch sch ("dnmchet" is a misread)
+DIGRAPHS_OCR = re.compile(r'sch')  # in an OCR book only German and Dutch sch ("dnmchet" is a misread)
 
 
 def _clusters(s, ocr_book=False):
@@ -309,9 +436,11 @@ def _clusters(s, ocr_book=False):
     or trigraph of one sound (DIGRAPHS: sch, tch, ch, sh, zh) counted as one consonant: "Tijdschrift",
     "Zeitschrift", "Scherenschnitt"."""
     out = []
-    for seg in ([s] if ocr_book else _segments(s)):   # an OCR book counts across hyphens, as before ("Phdp-Nam", "kdt-phal")
+    for seg in (
+        [s] if ocr_book else _segments(s)
+    ):  # an OCR book counts across hyphens, as before ("Phdp-Nam", "kdt-phal")
         b = ''.join(_base(c) for c in _letters(seg))
-        for m in re.finditer(r'[b-df-hj-np-tv-xz]+', b):    # ASCII consonants (y is a vowel here, as VOWELS has it)
+        for m in re.finditer(r'[b-df-hj-np-tv-xz]+', b):  # ASCII consonants (y is a vowel here, as VOWELS has it)
             out.append((len((DIGRAPHS_OCR if ocr_book else DIGRAPHS).sub('C', m.group())), m.group()))
     return out
 
@@ -324,12 +453,15 @@ def _triple(tk, ocr_book):
     parts = re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk)
     seq = [(_base(c), k) for k, x in enumerate(parts) for c in _letters(x)]
     for i in range(len(seq) - 2):
-        a, b, c = seq[i:i + 3]
+        a, b, c = seq[i : i + 3]
         if not (a[0] == b[0] == c[0]) or (not ocr_book and a[0] in VOWELS):
             continue
         ks = {a[1], b[1], c[1]}
-        if len(ks) == 1 or all(len(parts[k]) >= 3 and langcands.in_english(parts[k]) for k in ks) \
-                or any(not any(_base(ch) in VOWELS for ch in _letters(parts[k])) for k in ks):   # "kanofel'll"
+        if (
+            len(ks) == 1
+            or all(len(parts[k]) >= 3 and langcands.in_english(parts[k]) for k in ks)
+            or any(not any(_base(ch) in VOWELS for ch in _letters(parts[k])) for k in ks)
+        ):  # "kanofel'll"
             return True
     return False
 
@@ -341,22 +473,26 @@ def _repeated_word(tk, st):
     w = re.sub(r'^[^\w]+|[^\w]+$', '', tk).lower()
     if st.get('seen_n', {}).get(w, 0) < 3 or w in st.get('misread', ()) or ROMAN.match(w.upper()):
         return False
-    return any(re.search(r'([^\W\d_])\1\1', ''.join(_base(c) for c in _letters(x)))
-               for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk))
+    return any(
+        re.search(r'([^\W\d_])\1\1', ''.join(_base(c) for c in _letters(x)))
+        for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk)
+    )
 
 
 def _english_token(tk):
     """#220: the token is English: every part between periods, hyphens and slashes is on the English list, with a final 's
     or n't read off ("mother-in-law's", "wouldn't"), or is a closed compound of two listed words of three or more
     letters ("handscroll", "highschool"). Such a token keeps the old consonant-run rule ("Witchcraft", "nightclub")."""
+
     def en(x):
         x2 = re.sub(r"[’']s$|n[’']t$", '', x)
         if langcands.in_english(x) or (x2 != x and x2 and langcands.in_english(x2)):
             return True
         lw = x.lower()
         return any(langcands.in_english(lw[:i]) and langcands.in_english(lw[i:]) for i in range(3, len(lw) - 2))
-    parts = [x for x in re.split(r"[./\-‐‑]", tk) if x]
-    acro = lambda x: x.isupper() and x.isalpha() and len(x) >= 2      # "all-KMT": an acronym beside an English word
+
+    parts = [x for x in re.split(r'[./\-‐‑]', tk) if x]
+    acro = lambda x: x.isupper() and x.isalpha() and len(x) >= 2  # "all-KMT": an acronym beside an English word
     return bool(parts) and all(en(x) or acro(x) for x in parts) and any(en(x) for x in parts)
 
 
@@ -384,7 +520,7 @@ def _author_follow(p, words, cat):
         k += 1
     if not CAPW.match(nx[k]):
         return False
-    r = nx[k + 1:]
+    r = nx[k + 1 :]
     if any(YEAR.match(t) for t in r[:9]):
         return True
     return cat and any(CAPW.match(t) for t in r[:2]) and any(PAGE_NUM.match(t) and re.search(r'\d', t) for t in r[:4])
@@ -394,13 +530,25 @@ def _author_follow(p, words, cat):
 # boerenkermis", "Korean ttae"), and a candidate of Hepburn or pinyin shape after an abbreviated "genus" is a romanized word
 # after a language's abbreviation ("J. kekkai", "Ch. shanshui")
 LANG_WORDS = {n for n in langtag.NAMES.values() if ' ' not in n and '(' not in n} | {
-    'Mongol', 'Manchu', 'Ryukyuan', 'Polynesian', 'Melanesian', 'Micronesian', 'Austronesian', 'Caucasian', 'Sinitic', 'Taiwanese'}
+    'Mongol',
+    'Manchu',
+    'Ryukyuan',
+    'Polynesian',
+    'Melanesian',
+    'Micronesian',
+    'Austronesian',
+    'Caucasian',
+    'Sinitic',
+    'Taiwanese',
+}
 
 
 def _romanized(w):
     """Hepburn or pinyin shape, a doubled consonant read as one (kekkai, gakkō), as langcands.hyphen_english reads it."""
     w = w.lower()
-    return langcands.romanized_shape(w) or langcands.romanized_shape(langcands.GEMINATE.sub(r'\1', w.replace('tch', 'ch')))
+    return langcands.romanized_shape(w) or langcands.romanized_shape(
+        langcands.GEMINATE.sub(r'\1', w.replace('tch', 'ch'))
+    )
 
 
 def _genus_word(t):
@@ -415,17 +563,35 @@ def _a_strict(p, words):
     low = f[:1].islower()
     if TAXON_END.match(f.lower()):
         return 'higher-taxon'
-    if low and len(f) >= 4 and LAT_STRONG.search(f) and _genus_word(pr1) \
-            and not (_romanized(f) and _romanized(pr1.lstrip('([*')) and not LAT_END.search(pr1.lstrip('([*').lower())) and (p.get('italic') or CAPW.match(nx1) or nx1.startswith(')')):
+    if (
+        low
+        and len(f) >= 4
+        and LAT_STRONG.search(f)
+        and _genus_word(pr1)
+        and not (_romanized(f) and _romanized(pr1.lstrip('([*')) and not LAT_END.search(pr1.lstrip('([*').lower()))
+        and (p.get('italic') or CAPW.match(nx1) or nx1.startswith(')'))
+    ):
         return 'binomial'
-    if low and len(f) >= 4 and LAT_END.search(f) and ABBGEN.match(pr1) and pr1.lstrip('([*') not in BAD_ABBGEN and p.get('italic') \
-            and not (_romanized(f) and not LAT_STRONG.search(f)):
+    if (
+        low
+        and len(f) >= 4
+        and LAT_END.search(f)
+        and ABBGEN.match(pr1)
+        and pr1.lstrip('([*') not in BAD_ABBGEN
+        and p.get('italic')
+        and not (_romanized(f) and not LAT_STRONG.search(f))
+    ):
         return 'abbreviated genus'
     if low and len(f) >= 3 and pr1 in VARS:
         return 'infraspecific rank'
     if f[:1].isupper() and not f.isupper() and len(f) >= 4 and p.get('italic'):
         nx_clean = re.sub(r'[^\w]+$', '', nx1)
-        if nx_clean[:1].islower() and len(nx_clean) >= 4 and _ascii_alpha_word(nx_clean) and LAT_STRONG.search(nx_clean):
+        if (
+            nx_clean[:1].islower()
+            and len(nx_clean) >= 4
+            and _ascii_alpha_word(nx_clean)
+            and LAT_STRONG.search(nx_clean)
+        ):
             return 'genus before epithet'
     return None
 
@@ -438,19 +604,36 @@ def _join_ocr_splits(s):
     i = 0
     while i < len(toks):
         t = toks[i]
-        if len(t) == 1 and t.islower() and i + 1 < len(toks) and EP_TOK.match(toks[i + 1]) and LAT_STRONG.search(toks[i + 1]):
+        if (
+            len(t) == 1
+            and t.islower()
+            and i + 1 < len(toks)
+            and EP_TOK.match(toks[i + 1])
+            and LAT_STRONG.search(toks[i + 1])
+        ):
             out.append(t + toks[i + 1])
             i += 2
             continue
-        if (len(t) == 2 and t[0].isupper() and t[1].islower() and i + 2 < len(toks)
-                and toks[i + 1].islower() and len(toks[i + 1]) >= 2
-                and EP_TOK.match(toks[i + 2]) and LAT_END.search(toks[i + 2])):
+        if (
+            len(t) == 2
+            and t[0].isupper()
+            and t[1].islower()
+            and i + 2 < len(toks)
+            and toks[i + 1].islower()
+            and len(toks[i + 1]) >= 2
+            and EP_TOK.match(toks[i + 2])
+            and LAT_END.search(toks[i + 2])
+        ):
             out.append(t + toks[i + 1])
             i += 2
             continue
-        if (i + 1 < len(toks) and len(toks[i + 1]) <= 2 and toks[i + 1].islower()
-                and re.match(r'^[A-Za-z][a-z]{3,}$', t)
-                and (LAT_STRONG.search(t + toks[i + 1]) or (t[0].isupper() and len(t) >= 5))):
+        if (
+            i + 1 < len(toks)
+            and len(toks[i + 1]) <= 2
+            and toks[i + 1].islower()
+            and re.match(r'^[A-Za-z][a-z]{3,}$', t)
+            and (LAT_STRONG.search(t + toks[i + 1]) or (t[0].isupper() and len(t) >= 5))
+        ):
             out.append(t + toks[i + 1])
             i += 2
             continue
@@ -553,7 +736,14 @@ def _a_cat(p, words):
         return 'abbreviated genus'
     if low and len(f) >= 4 and _author_follow(p, words, True):
         return 'epithet before author'
-    if low and len(f) >= 4 and p.get('italic') and re.match(r'^[\dSlI]+[,;.]?$', nx1) and re.search(r'\d', nx1) and pr1 != '':
+    if (
+        low
+        and len(f) >= 4
+        and p.get('italic')
+        and re.match(r'^[\dSlI]+[,;.]?$', nx1)
+        and re.search(r'\d', nx1)
+        and pr1 != ''
+    ):
         return 'italic index entry'
     if f[:1].isupper() and not f.isupper() and len(f) >= 4:
         nx_clean = re.sub(r'[^\w]+$', '', nx1)
@@ -614,7 +804,25 @@ def _is_respelling_place(p, words, want_delim=None):
     if not prev_core or POS_RE.match(prev_core) or langcands.in_english(prev_core):
         return None
     if prev_core.isupper() or prev_core.lower() in (
-        'cf', 'see', 'var', 'also', 'lit', 'from', 'ppn', 'pmp', 'poc', 'eng', 'jap', 'jp', 'sp', 'ger', 'is', '3s', '1s', '2s', 'pe'
+        'cf',
+        'see',
+        'var',
+        'also',
+        'lit',
+        'from',
+        'ppn',
+        'pmp',
+        'poc',
+        'eng',
+        'jap',
+        'jp',
+        'sp',
+        'ger',
+        'is',
+        '3s',
+        '1s',
+        '2s',
+        'pe',
     ):
         return None
     if sum(c.isalpha() for c in prev_core) < 2:
@@ -626,7 +834,7 @@ def _in_square_brackets(p, words):
     a = words.get(str(p['page'])) or []
     if p.get('w0') is None or p.get('w1') is None or p['w1'] >= len(a):
         return False
-    joined = ' '.join(a[p['w0']:p['w1'] + 1])
+    joined = ' '.join(a[p['w0'] : p['w1'] + 1])
     if '[' in joined and ']' in joined:
         return True
     found_open = False
@@ -736,7 +944,11 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
     Returns a dict hint (or None). Never confirms a language automatically."""
     if cat_mode:
         return None
-    latin = [f for f in remaining if f.get('group') != 'existing' and not _is_non_latin(f) and f.get('group') != 'italic_english']
+    latin = [
+        f
+        for f in remaining
+        if f.get('group') != 'existing' and not _is_non_latin(f) and f.get('group') != 'italic_english'
+    ]
     n_forms = len(latin)
     if n_forms < 1500:
         return None
@@ -751,7 +963,9 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
         )
         title_signal = bool(DICT_TITLE_RE.search(blob))
     elif isinstance(words, dict):
-        blob = ' '.join(' '.join((words.get(str(pg)) or [])[:60]) for pg in sorted((int(k) for k in words if str(k).isdigit()))[:5])
+        blob = ' '.join(
+            ' '.join((words.get(str(pg)) or [])[:60]) for pg in sorted((int(k) for k in words if str(k).isdigit()))[:5]
+        )
         title_signal = bool(DICT_TITLE_RE.search(blob))
 
     # 2. POS / verb-paradigm density across pages
@@ -774,10 +988,12 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
     if pdf_path and os.path.isfile(pdf_path):
         try:
             from lib import dictlayout
+
             layout_stats = dictlayout.sample_layout(pdf_path, n=16)
             samp = max(1, layout_stats.get('sampled') or 1)
-            layout_signal = (layout_stats.get('two_col', 0) / samp >= 0.4 and layout_stats.get('entry_lines', 0) / samp >= 8) \
-                or (layout_stats.get('hanging', 0) / samp >= 0.25)
+            layout_signal = (
+                layout_stats.get('two_col', 0) / samp >= 0.4 and layout_stats.get('entry_lines', 0) / samp >= 8
+            ) or (layout_stats.get('hanging', 0) / samp >= 0.25)
         except Exception:
             layout_signal = False
 
@@ -789,7 +1005,8 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
 
     # 4. Systematic post-POS bracketed cognates (DR-08 pattern: >= 200 forms and >= 10% inside [...])
     sq_count = sum(
-        1 for f in latin
+        1
+        for f in latin
         if sum(1 for p in f['places'] if _in_square_brackets(p, words)) / max(1, len(f['places'])) >= 0.5
     )
     brackets_ai_default = sq_count >= 200 and (sq_count / max(1, n_forms)) >= 0.10
@@ -829,7 +1046,7 @@ def sample_forms(fs, words, n=30, seed=0):
     else:
         # 3 page bands (early, middle, late) + capitalized slice
         k = len(ordered)
-        bands = [ordered[:k // 3], ordered[k // 3:2 * k // 3], ordered[2 * k // 3:]]
+        bands = [ordered[: k // 3], ordered[k // 3 : 2 * k // 3], ordered[2 * k // 3 :]]
         picks, seen = [], set()
         per_band = max(1, n // 3)
         for b in bands:
@@ -846,19 +1063,31 @@ def sample_forms(fs, words, n=30, seed=0):
     out = []
     for f in picks[:n]:
         p0 = f['places'][0] if f.get('places') else {}
-        out.append({
-            'key': f'{f["group"]}|{f["form"]}',
-            'form': f['form'],
-            'places': len(f.get('places') or []),
-            'page': p0.get('page'),
-            'context': _place_context(p0, words) if p0 else '',
-        })
+        out.append(
+            {
+                'key': f'{f["group"]}|{f["form"]}',
+                'form': f['form'],
+                'places': len(f.get('places') or []),
+                'page': p0.get('page'),
+                'context': _place_context(p0, words) if p0 else '',
+            }
+        )
     return out
 
 
-KIND = {'a': 'scientific', 'web': 'web', 'respell': 'respellings', 'c1': 'fragments', 'c2': 'fragments',
-        'c3-triple': 'fragments', 'c3-novowel': 'fragments', 'c3-run': 'fragments', 'c4-oneletter': 'fragments',
-        'c4-edgehyphen': 'fragments', 'c4-rawhy': 'fragments'}
+KIND = {
+    'a': 'scientific',
+    'web': 'web',
+    'respell': 'respellings',
+    'c1': 'fragments',
+    'c2': 'fragments',
+    'c3-triple': 'fragments',
+    'c3-novowel': 'fragments',
+    'c3-run': 'fragments',
+    'c4-oneletter': 'fragments',
+    'c4-edgehyphen': 'fragments',
+    'c4-rawhy': 'fragments',
+}
 
 
 def without_reading(fs, flt, asked, read, words=None, refused=None):
@@ -869,37 +1098,65 @@ def without_reading(fs, flt, asked, read, words=None, refused=None):
     refused: {OCR spelling: why} for readings given but not used (ocrwords.refused), or None when that isn't known. When it is,
     a form with such a word has 'refused', and 'left_out' and 'refused' count the two kinds of form."""
     from lib import ocrwords
-    asked = {str(a) for a in asked or [] if a}; unread = asked - {str(r) for r in read or []}
-    if not unread or not fs: return None
+
+    asked = {str(a) for a in asked or [] if a}
+    unread = asked - {str(r) for r in read or []}
+    if not unread or not fs:
+        return None
     stay = {f['id'] for k in ('kept', 'dict_forms') for f in flt.get(k) or []}
-    other = {x['form'] for k, v in ((flt.get('excluded') or {}).get('forms') or {}).items() if k != 'fragments' for x in v}
+    other = {
+        x['form'] for k, v in ((flt.get('excluded') or {}).get('forms') or {}).items() if k != 'fragments' for x in v
+    }
     out = []
     for f in fs:
-        if f['id'] in stay or f['form'] in other: continue
+        if f['id'] in stay or f['form'] in other:
+            continue
         toks = [f['form'], *f['form'].split()]
         hit = list(dict.fromkeys(w for t in toks for w in (t, ocrwords.core(t)) if w in unread))
-        if not hit: continue
+        if not hit:
+            continue
         ps = f.get('places') or []
         why = next((refused[w] for w in hit if w in refused), None) if refused else None
-        out.append({'form': f['form'], 'words': hit, 'pages': sorted({p['page'] for p in ps}), 'places': len(ps),
-                    'context': _place_context(ps[0], words) if ps else '', **({'refused': why} if why else {})})
-    if not out: return None
+        out.append(
+            {
+                'form': f['form'],
+                'words': hit,
+                'pages': sorted({p['page'] for p in ps}),
+                'places': len(ps),
+                'context': _place_context(ps[0], words) if ps else '',
+                **({'refused': why} if why else {}),
+            }
+        )
+    if not out:
+        return None
     out.sort(key=lambda x: ((x['pages'] or [0])[0], x['form']))
     n = sum('refused' in x for x in out)
-    return {'asked': len(asked), 'no_reading': len(unread), 'count': len(out), **({} if refused is None else {'left_out': len(out) - n, 'refused': n}), 'forms': out}
+    return {
+        'asked': len(asked),
+        'no_reading': len(unread),
+        'count': len(out),
+        **({} if refused is None else {'left_out': len(out) - n, 'refused': n}),
+        'forms': out,
+    }
+
 
 def no_reading_said(nr):
     """without_reading's answer in words, for review.md and the review page: whether no different reading was given, or one was
     given and not used. A record from before the two were kept apart says only that no usable reading came back."""
     from lib import ocrwords
-    said = 'The AI was asked to read these words from the scan. '; of = f'{nr["no_reading"]:,} of the {nr["asked"]:,} words sent'
-    if nr.get('left_out') is None: return said + f'No usable reading came back for {of}.'
-    a, b = nr['left_out'], nr['refused']; whys = {x['refused'] for x in nr['forms'] if x.get('refused')}
+
+    said = 'The AI was asked to read these words from the scan. '
+    of = f'{nr["no_reading"]:,} of the {nr["asked"]:,} words sent'
+    if nr.get('left_out') is None:
+        return said + f'No usable reading came back for {of}.'
+    a, b = nr['left_out'], nr['refused']
+    whys = {x['refused'] for x in nr['forms'] if x.get('refused')}
     forms = lambda n: f'{n:,} word form{"" if n == 1 else "s"}'
     left = f'o different reading was given: {ocrwords.LEFT_OUT}.'
     used = 'reading was given but not used: ' + (whys.pop() if len(whys) == 1 else 'the list says why') + '.'
     said += f'For {forms(a)}, n{left} For {forms(b)}, a {used}' if a and b else 'N' + left if a else 'A ' + used
     return said + f' In all, {of} {"has" if nr["no_reading"] == 1 else "have"} no reading.'
+
 
 def rule(f, words, st):
     """The rule that keeps one Latin-script form from the AI request, or None (sent). st: the book-level values
@@ -928,8 +1185,14 @@ def rule(f, words, st):
             clean = re.sub(r'\d{1,2}$', '', form)
         else:
             toks = form.split()
-            kept = [_digit_word(t, st['attested'], st['ocr_book']) if re.search(r'\d', t) and not st['cat_mode'] else None
-                    if re.search(r'\d', t) else t for t in toks]   # a catalog's digits are its footnotes ("smithii1"): no digit words
+            kept = [
+                _digit_word(t, st['attested'], st['ocr_book'])
+                if re.search(r'\d', t) and not st['cat_mode']
+                else None
+                if re.search(r'\d', t)
+                else t
+                for t in toks
+            ]  # a catalog's digits are its footnotes ("smithii1"): no digit words
             if any(k is None for k in kept):
                 return 'c1'
             clean = ' '.join(kept)
@@ -945,8 +1208,8 @@ def rule(f, words, st):
         lat = [c for c in tls if c.isascii() or unicodedata.name(c, '').startswith('LATIN')]
         if len(tls) >= 3 and len(lat) == len(tls):
             bl = [_base(c) for c in tls]
-            if ROMAN.match(tk):                 # a roman numeral alone ("III") counts, as before #220; one in a title
-                hit = len(clean.split()) == 1 and _triple(tk, True)     # ("Genron III") is skipped
+            if ROMAN.match(tk):  # a roman numeral alone ("III") counts, as before #220; one in a title
+                hit = len(clean.split()) == 1 and _triple(tk, True)  # ("Genron III") is skipped
             else:
                 hit = _triple(tk, st['ocr_book']) and not _repeated_word(tk, st)
             if hit:
@@ -954,10 +1217,16 @@ def rule(f, words, st):
             if len(tls) >= 4 and not any(x in VOWELS for x in bl):
                 return 'c3-novowel'
             # #220: a born-digital word with a letter outside ASCII is the publisher's spelling ("Lindström"): no limit
-            if _consonant_run(tk) > st['runlim'] and (st['ocr_book'] or st['cat_mode'] or tk.isascii()) and (
-                    st['cat_mode'] or _english_token(tk) or any(
-                    n > st['runlim'] and cl not in st['clusters'] for n, cl in _clusters(tk, st['ocr_book']))):
-                return 'c3-run'             # #220: a run the book's repeated words also hold ("tamskrit") is no garble
+            if (
+                _consonant_run(tk) > st['runlim']
+                and (st['ocr_book'] or st['cat_mode'] or tk.isascii())
+                and (
+                    st['cat_mode']
+                    or _english_token(tk)
+                    or any(n > st['runlim'] and cl not in st['clusters'] for n, cl in _clusters(tk, st['ocr_book']))
+                )
+            ):
+                return 'c3-run'  # #220: a run the book's repeated words also hold ("tamskrit") is no garble
     # c4: tightened clear pieces (NO notwhole!; skip already-joined line-end hyphen wraps)
     if len(ls) <= 1:
         return 'c4-oneletter'
@@ -975,17 +1244,25 @@ def rule(f, words, st):
         unseen = 0
         if len(st['ref']) >= 500 and ls:
             sb = '^' + ''.join(_base(c) for c in ls) + '$'
-            unseen = sum(1 for i in range(len(sb) - 1) if st['big'][sb[i:i + 2]] == 0)
+            unseen = sum(1 for i in range(len(sb) - 1) if st['big'][sb[i : i + 2]] == 0)
         if mid:
             return 'c5-mid'
-        if unseen >= 3 and not _romanized(form):        # #220: "qiangzhi", "ryoogoku": pinyin and Hepburn are words
+        if unseen >= 3 and not _romanized(form):  # #220: "qiangzhi", "ryoogoku": pinyin and Hepburn are words
             return 'c5-bigram'
     return None
 
 
-def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
-                 dict_scope=None, dict_lang=None, dict_brackets_ai='auto',
-                 enabled=True):
+def filter_forms(
+    fs,
+    words,
+    digest=None,
+    run_dir=None,
+    pdf_path=None,
+    dict_scope=None,
+    dict_lang=None,
+    dict_brackets_ai='auto',
+    enabled=True,
+):
     """Run local exclusions and optional book-level dictionary rule on langreq.forms() list `fs`.
     Returns dict:
       kept:            forms still eligible for AI / Han reading rule
@@ -998,17 +1275,27 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
       dictionary_rule: dict to persist on language_parts['dictionary_rule'] when active, else None
     """
     empty_excl = {
-        'total': 0, 'catalog_mode': False, 'strict_scientific': 0, 'respelling_delim': None,
-        'by_kind': {}, 'samples': {},
+        'total': 0,
+        'catalog_mode': False,
+        'strict_scientific': 0,
+        'respelling_delim': None,
+        'by_kind': {},
+        'samples': {},
     }
     empty_mis = {'count': 0, 'forms': [], 'ocr_book': False}
-    if words and any(isinstance(t, dict) for toks in words.values() for t in toks):   # word boxes ({'text': …}) read as
-        words = {k: [t if isinstance(t, str) else str(t.get('text') or '') for t in toks]   # their text, as the saved
-                 for k, toks in words.items()}                                           # runs' word lists are
+    if words and any(isinstance(t, dict) for toks in words.values() for t in toks):  # word boxes ({'text': …}) read as
+        words = {
+            k: [t if isinstance(t, str) else str(t.get('text') or '') for t in toks]  # their text, as the saved
+            for k, toks in words.items()
+        }  # runs' word lists are
     if not enabled or not fs:
         return {
-            'kept': list(fs or []), 'dict_forms': [], 'excluded': empty_excl,
-            'ocr_misreads': empty_mis, 'dictionary_hint': None, 'dictionary_rule': None,
+            'kept': list(fs or []),
+            'dict_forms': [],
+            'excluded': empty_excl,
+            'ocr_misreads': empty_mis,
+            'dictionary_hint': None,
+            'dictionary_rule': None,
         }
 
     # Eligible forms for Latin local rules: never existing tags, never non-Latin scripts
@@ -1024,7 +1311,9 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         na = sum(1 for p in ps if _a_strict(p, words))
         if na >= 1 and na / len(ps) >= 0.5:
             strict_a += 1
-    cat_mode = (strict_a >= 50 and strict_a / total_latin >= 0.03) or (strict_a >= 20 and strict_a / total_latin >= 0.10)
+    cat_mode = (strict_a >= 50 and strict_a / total_latin >= 0.03) or (
+        strict_a >= 20 and strict_a / total_latin >= 0.10
+    )
 
     # 2. Pronunciation-respelling book-level density gate
     dcnt = collections.Counter()
@@ -1052,21 +1341,35 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         for x in ref:
             sb = '^' + ''.join(_base(c) for c in _letters(x)) + '$'
             for i in range(len(sb) - 1):
-                big[sb[i:i + 2]] += 1
+                big[sb[i : i + 2]] += 1
     ocr_book = is_ocr_book(run_dir, digest)
 
     # 4. Classify each form in order (rule(): which rule excludes it, KIND: where it is listed)
     excl_lists = {'scientific': [], 'fragments': [], 'respellings': [], 'web': []}
     misreads_all = []
     remaining = []
-    attested = set(); seen_n = collections.Counter()
+    attested = set()
+    seen_n = collections.Counter()
     for toks in (words or {}).values():
         for t in toks:
             c_ = re.sub(r'^[^\w]+|[^\w]+$', '', t).lower()
-            if c_: attested.add(c_); seen_n[c_] += 1
+            if c_:
+                attested.add(c_)
+                seen_n[c_] += 1
     misread = {str(x.get('text') or '').lower() for x in ((digest or {}).get('ocr_words') or []) if isinstance(x, dict)}
-    st = {'seen_n': seen_n, 'misread': misread, 'afn': _a_cat if cat_mode else _a_strict, 'runlim': runlim, 'clusters': clusters, 'attested': attested, 'cat_mode': cat_mode, 'ref': ref, 'big': big, 'ocr_book': ocr_book,
-          'dom_delim': dom_delim}
+    st = {
+        'seen_n': seen_n,
+        'misread': misread,
+        'afn': _a_cat if cat_mode else _a_strict,
+        'runlim': runlim,
+        'clusters': clusters,
+        'attested': attested,
+        'cat_mode': cat_mode,
+        'ref': ref,
+        'big': big,
+        'ocr_book': ocr_book,
+        'dom_delim': dom_delim,
+    }
     for f in fs:
         if f['id'] not in latin_ids:
             remaining.append(f)
@@ -1075,14 +1378,17 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         if r is None:
             remaining.append(f)
         elif r.startswith('c5'):
-            ps = f['places']; p0 = ps[0]
-            misreads_all.append({
-                'form': f['form'],
-                'places': len(ps),
-                'pages': sorted({p['page'] for p in ps})[:6],
-                'context': _place_context(p0, words),
-                'why': 'mid-word capital' if r == 'c5-mid' else 'unusual letter pairs',
-            })
+            ps = f['places']
+            p0 = ps[0]
+            misreads_all.append(
+                {
+                    'form': f['form'],
+                    'places': len(ps),
+                    'pages': sorted({p['page'] for p in ps})[:6],
+                    'context': _place_context(p0, words),
+                    'why': 'mid-word capital' if r == 'c5-mid' else 'unusual letter pairs',
+                }
+            )
         else:
             excl_lists[KIND[r]].append(f)
 
@@ -1130,19 +1436,26 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
 
     if scope == 'off' or (not hint and not dict_lang):
         return {
-            'kept': remaining, 'dict_forms': [], 'excluded': excluded,
-            'ocr_misreads': ocr_misreads, 'dictionary_hint': hint, 'dictionary_rule': None,
+            'kept': remaining,
+            'dict_forms': [],
+            'excluded': excluded,
+            'ocr_misreads': ocr_misreads,
+            'dictionary_hint': hint,
+            'dictionary_rule': None,
         }
 
     # Determine brackets_ai setting
     ba = str(dict_brackets_ai or 'auto').strip().lower()
-    brackets_ai = (hint['brackets_ai_default'] if hint else False) if ba == 'auto' else (ba in ('1', 'on', 'yes', 'true'))
+    brackets_ai = (
+        (hint['brackets_ai_default'] if hint else False) if ba == 'auto' else (ba in ('1', 'on', 'yes', 'true'))
+    )
 
     # Headword set only needed when scope == 'headwords'
     hw_by_page = None
     if scope == 'headwords' and pdf_path and os.path.isfile(pdf_path):
         try:
             from lib import dictlayout
+
             need_pages = sorted({p['page'] for f in remaining if f['id'] in latin_ids for p in f['places']})
             hw_by_page, _ = dictlayout.entries(pdf_path, pages=need_pages)
         except Exception:
@@ -1176,18 +1489,24 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
 
     if not dict_forms:
         return {
-            'kept': remaining, 'dict_forms': [], 'excluded': excluded,
-            'ocr_misreads': ocr_misreads, 'dictionary_hint': hint, 'dictionary_rule': None,
+            'kept': remaining,
+            'dict_forms': [],
+            'excluded': excluded,
+            'ocr_misreads': ocr_misreads,
+            'dictionary_hint': hint,
+            'dictionary_rule': None,
         }
 
     places_total = sum(len(f['places']) for f in dict_forms)
     samp30 = sample_forms(dict_forms, words, n=30, seed=162)
-    keys_sha = hashlib.sha256('\n'.join(sorted(f'{f["group"]}|{f["form"]}' for f in dict_forms)).encode()).hexdigest()[:16]
+    keys_sha = hashlib.sha256('\n'.join(sorted(f'{f["group"]}|{f["form"]}' for f in dict_forms)).encode()).hexdigest()[
+        :16
+    ]
     dict_rule = {
         'scope': scope,
         'lang': chosen_lang,
         'custom': bool(chosen_lang and not langtag.valid_part(chosen_lang) and langtag.registered(chosen_lang)),
-        'confirmed': False,                       # H3: ALWAYS unconfirmed until a person confirms on the review page
+        'confirmed': False,  # H3: ALWAYS unconfirmed until a person confirms on the review page
         'declined': False,
         'brackets_ai': brackets_ai,
         'forms': len(dict_forms),
@@ -1197,6 +1516,10 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         'sample': samp30,
     }
     return {
-        'kept': kept, 'dict_forms': dict_forms, 'excluded': excluded,
-        'ocr_misreads': ocr_misreads, 'dictionary_hint': hint, 'dictionary_rule': dict_rule,
+        'kept': kept,
+        'dict_forms': dict_forms,
+        'excluded': excluded,
+        'ocr_misreads': ocr_misreads,
+        'dictionary_hint': hint,
+        'dictionary_rule': dict_rule,
     }

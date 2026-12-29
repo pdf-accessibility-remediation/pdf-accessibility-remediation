@@ -18,41 +18,51 @@ The rules (handoff/166-form-text-tag-tree/08 §3–§4, 10 §3):
   (printed whole, or hyphenated inside a line), then the English word list; neither: can't tell;
 - a half cut short by a space glyph inside the word ("per-" "for" | "mance", "u-" of "hu-mors") is left as printed.
 """
+
 import re, collections, unicodedata
 from lib import langcands as L, ocrwords
 
 HY = '-‐‑'
-HYPH_ANY = '-‐‑­‒'            # rule 1: the characters that count as a hyphen
-LEAD = re.compile(r'^[\W_]+'); TRAIL = re.compile(r'[\W_]+$')
-NOTE = re.compile(r"(?<=[^\W\d_])[.,;:!?)\]”’\"']*\d+[a-z]?$")       # a note number after the word: "ing.12"
+HYPH_ANY = '-‐‑­‒'  # rule 1: the characters that count as a hyphen
+LEAD = re.compile(r'^[\W_]+')
+TRAIL = re.compile(r'[\W_]+$')
+NOTE = re.compile(r"(?<=[^\W\d_])[.,;:!?)\]”’\"']*\d+[a-z]?$")  # a note number after the word: "ing.12"
 POSS = re.compile(r"[’']s$")
-GLUE = re.compile(r'[—–/]|\.(?=[A-Za-z])')          # two words glued by a dash, a slash or a period: "ers—with"
-DY_MIN, DY_MAX, DX = 0.5, 2.0, 3.0                  # rule 2, in ems of the hyphen's font size (10 §3: 3 em, Patrick)
+GLUE = re.compile(r'[—–/]|\.(?=[A-Za-z])')  # two words glued by a dash, a slash or a period: "ers—with"
+DY_MIN, DY_MAX, DX = 0.5, 2.0, 3.0  # rule 2, in ems of the hyphen's font size (10 §3: 3 em, Patrick)
 LIGS = {'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st'}
 
 
-def core(t): return TRAIL.sub('', LEAD.sub('', t))
+def core(t):
+    return TRAIL.sub('', LEAD.sub('', t))
 
 
 def clean(t, side=None):
     """core(), with a trailing note number and an English possessive taken off. side 'a' (a first half): the part after
     the last dash or slash; 'b' (a second half): the part before the first dash, slash or glued period."""
     c = core(t)
-    if side == 'a': c = core(re.split(r'[—–/]', c)[-1])
-    elif side == 'b': c = core(GLUE.split(c)[0])
-    c = core(NOTE.sub('', c)); return core(POSS.sub('', c))
+    if side == 'a':
+        c = core(re.split(r'[—–/]', c)[-1])
+    elif side == 'b':
+        c = core(GLUE.split(c)[0])
+    c = core(NOTE.sub('', c))
+    return core(POSS.sub('', c))
 
 
 def spoken_matches_print(spoken, chars):
     """Sponsor rule 1: a spoken text (ActualText) may differ from the printed characters only in white space, letter case,
     and line-end hyphens (kept or dropped). Ligatures count as their letters (NFKC). A hyphen counts as a line end when the
     next visible character is lower on the page by half the font size."""
-    def norm(t): return unicodedata.normalize('NFKC', t).casefold().translate({ord(h): '-' for h in HYPH_ANY})
+
+    def norm(t):
+        return unicodedata.normalize('NFKC', t).casefold().translate({ord(h): '-' for h in HYPH_ANY})
+
     parts = []
     for i, c in enumerate(chars):
         t = norm(c['text'])
-        if not t.strip(): continue
-        nxt = next((d for d in chars[i + 1:] if d['text'].strip()), None)
+        if not t.strip():
+            continue
+        nxt = next((d for d in chars[i + 1 :] if d['text'].strip()), None)
         line_end = t == '-' and nxt is not None and nxt['top'] > c['top'] + 0.5 * max(float(c.get('size') or 0), 1.0)
         parts.append(re.escape(t) + ('?' if line_end else ''))
     return bool(parts) and re.fullmatch(''.join(parts), re.sub(r'\s+', '', norm(spoken))) is not None
@@ -68,38 +78,61 @@ def spellings(texts):
     hyphen) and printed with a hyphen inside a line. texts: every word's text, the whole book."""
     whole, inner = collections.Counter(), collections.Counter()
     for t in texts:
-        if t.rstrip()[-1:] in HY: continue
+        if t.rstrip()[-1:] in HY:
+            continue
         for part in GLUE.split(core(t)):
             c_ = clean(part).lower()
-            if not c_: continue
-            if re.search(f'[{HY}]', c_): inner[re.sub(f'[{HY}]', '-', c_)] += 1
-            else: whole[c_] += 1
+            if not c_:
+                continue
+            if re.search(f'[{HY}]', c_):
+                inner[re.sub(f'[{HY}]', '-', c_)] += 1
+            else:
+                whole[c_] += 1
     return whole, inner
 
 
 def decide(a, b, whole, inner):
     """('break' | 'printed' | 'unsure', rule): break drops the hyphen in the spoken text, printed keeps it, unsure leaves
     the pair as printed. The book's own spellings first, then the English word list (08 §4, Patrick)."""
-    if re.fullmatch(r'[\d.,]+', a) or re.fullmatch(r'[\d.,]+', b): return 'printed', 'number'
+    if re.fullmatch(r'[\d.,]+', a) or re.fullmatch(r'[\d.,]+', b):
+        return 'printed', 'number'
     j, h = (a + b).lower(), f'{a}-{b}'.lower()
-    if b[:1].isupper() and not b.isupper(): return 'printed', 'capital'
+    if b[:1].isupper() and not b.isupper():
+        return 'printed', 'capital'
     pw, ph = whole[j], inner[h]
-    if pw and not ph: return 'break', 'book_whole'
-    if ph and not pw: return 'printed', 'book_hyphen'
-    if pw and ph: return ('break', 'book_both_whole') if pw > ph else ('printed', 'book_both_hyphen') if ph > pw else ('unsure', 'book_both_tie')
+    if pw and not ph:
+        return 'break', 'book_whole'
+    if ph and not pw:
+        return 'printed', 'book_hyphen'
+    if pw and ph:
+        return (
+            ('break', 'book_both_whole')
+            if pw > ph
+            else ('printed', 'book_both_hyphen')
+            if ph > pw
+            else ('unsure', 'book_both_tie')
+        )
     ej, eh = L.in_english(j), L.in_english(h)
-    if ej and not eh: return 'break', 'list_whole'
-    if eh and not ej: return 'printed', 'list_hyphen'
-    if ej and eh: return 'break', 'list_both'
-    if not L.in_english(a): return 'unsure', 'neither_half_not_word'
+    if ej and not eh:
+        return 'break', 'list_whole'
+    if eh and not ej:
+        return 'printed', 'list_hyphen'
+    if ej and eh:
+        return 'break', 'list_both'
+    if not L.in_english(a):
+        return 'unsure', 'neither_half_not_word'
     return 'unsure', 'neither'
 
 
 def behind(i, hy, b0, left=None):
     """Image i lies behind both lines of a pair (a page's scan, a panel): it reaches past the hyphen's line and the second
     half's on every side, so it isn't drawn between them. left: where the hyphen's line starts, else the hyphen itself."""
-    return (i['x0'] <= min(hy['x0'] if left is None else left, b0['x0']) + 1 and i['x1'] >= max(hy['x1'], b0['x1']) - 1
-            and i['top'] <= hy['top'] + 1 and i['bottom'] >= b0['bottom'] - 1)
+    return (
+        i['x0'] <= min(hy['x0'] if left is None else left, b0['x0']) + 1
+        and i['x1'] >= max(hy['x1'], b0['x1']) - 1
+        and i['top'] <= hy['top'] + 1
+        and i['bottom'] >= b0['bottom'] - 1
+    )
 
 
 def geometry(hy, b0, chars, images, LI=None):
@@ -107,24 +140,46 @@ def geometry(hy, b0, chars, images, LI=None):
     column: 'up' (not below), 'far' (more than 2 em below), 'not_below' (more than 3 em from the hyphen line's start, which
     is found by walking left from the hyphen while each gap is under 1.5 em), 'between' (a character or image between; an
     image behind both lines is not)."""
-    em = L._em(hy); mid = (hy['top'] + hy['bottom']) / 2
-    near = LI.near(hy) if LI is not None else chars          # review 05 M2: the hyphen's line only, from the page's line index
-    line = sorted((c for c in near if c['text'].strip() and abs((c['top'] + c['bottom']) / 2 - mid) <= em / 2 and c['x1'] <= hy['x1'] + 0.5),
-                  key=lambda c: c['x0'])
+    em = L._em(hy)
+    mid = (hy['top'] + hy['bottom']) / 2
+    near = LI.near(hy) if LI is not None else chars  # review 05 M2: the hyphen's line only, from the page's line index
+    line = sorted(
+        (
+            c
+            for c in near
+            if c['text'].strip() and abs((c['top'] + c['bottom']) / 2 - mid) <= em / 2 and c['x1'] <= hy['x1'] + 0.5
+        ),
+        key=lambda c: c['x0'],
+    )
     start = hy['x0']
     for c in reversed(line):
-        if c['x1'] < start - 1.5 * em: break
+        if c['x1'] < start - 1.5 * em:
+            break
         start = min(start, c['x0'])
-    dx = (b0['x0'] - start) / em; dy = (b0['top'] - hy['top']) / em
-    if dy <= DY_MIN: return 'up', dx, dy
-    if dy > DY_MAX: return 'far', dx, dy
-    if dx < -DX or dx > DX: return 'not_below', dx, dy
-    lo, hi = hy['bottom'] + 0.5, b0['top'] - 0.5; x0, x1 = min(start, b0['x0']) - 0.5 * em, hy['x1']
-    for c in (LI.band(lo, hi) if LI is not None else chars):
-        if c['text'].strip() and c is not hy and c is not b0 and c['top'] >= lo and c['bottom'] <= hi and c['x1'] > x0 and c['x0'] < x1:
+    dx = (b0['x0'] - start) / em
+    dy = (b0['top'] - hy['top']) / em
+    if dy <= DY_MIN:
+        return 'up', dx, dy
+    if dy > DY_MAX:
+        return 'far', dx, dy
+    if dx < -DX or dx > DX:
+        return 'not_below', dx, dy
+    lo, hi = hy['bottom'] + 0.5, b0['top'] - 0.5
+    x0, x1 = min(start, b0['x0']) - 0.5 * em, hy['x1']
+    for c in LI.band(lo, hi) if LI is not None else chars:
+        if (
+            c['text'].strip()
+            and c is not hy
+            and c is not b0
+            and c['top'] >= lo
+            and c['bottom'] <= hi
+            and c['x1'] > x0
+            and c['x0'] < x1
+        ):
             return 'between', dx, dy
     for i in images:
-        if i['bottom'] > lo and i['top'] < hi and i['x1'] > x0 and i['x0'] < x1 and not behind(i, hy, b0, start): return 'between', dx, dy
+        if i['bottom'] > lo and i['top'] < hi and i['x1'] > x0 and i['x0'] < x1 and not behind(i, hy, b0, start):
+            return 'between', dx, dy
     return 'ok', dx, dy
 
 
@@ -132,24 +187,30 @@ def _span(chars, token, side):
     """The characters of `token` (a cleaned half) inside a word's characters: (first index, last index) or None when the
     token doesn't start (side 'b') or end before the hyphen (side 'a') on a character boundary."""
     t, at = '', []
-    for i, c in enumerate(chars): at.append(len(t)); t += c['text']
+    for i, c in enumerate(chars):
+        at.append(len(t))
+        t += c['text']
     if side == 'a':
         k = t.rfind(token)
-        tail = t[k + len(token):] if k >= 0 else ''
-        if k < 0 or len(tail) != 1 or tail not in HY or k not in at: return None
-        return at.index(k), len(chars) - 1           # through the hyphen
+        tail = t[k + len(token) :] if k >= 0 else ''
+        if k < 0 or len(tail) != 1 or tail not in HY or k not in at:
+            return None
+        return at.index(k), len(chars) - 1  # through the hyphen
     k = t.find(token)
-    if k < 0 or LEAD.sub('', t[:k]) or k not in at: return None
+    if k < 0 or LEAD.sub('', t[:k]) or k not in at:
+        return None
     e = k + len(token)
     last = max(i for i, s in enumerate(at) if s < e)
-    if at[last] + len(chars[last]['text']) != e: return None
+    if at[last] + len(chars[last]['text']) != e:
+        return None
     return at.index(k), last
 
 
 def spoken_of(chars, hy=None):
     """The joined spelling of a pair's characters: the line-end hyphen (hy) left out, and only it ("self-de-|fense" is
     "self-defense", review 05 L1); ligatures as their letters. Without hy, the last hyphen is the line-end one."""
-    if hy is None: hy = next((c for c in reversed(chars) if c['text'] in HY), None)
+    if hy is None:
+        hy = next((c for c in reversed(chars) if c['text'] in HY), None)
     return ''.join(LIGS.get(c['text'], c['text']) for c in chars if c is not hy and c['text'].strip())
 
 
@@ -164,57 +225,111 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
     texts = [''.join(c['text'] for c in w) for w in ws]
     LI = None
     for k, (w, t) in enumerate(zip(ws, texts)):
-        if t.rstrip()[-1:] not in HY: continue
+        if t.rstrip()[-1:] not in HY:
+            continue
         hy = next((c for c in reversed(w) if c['text'] in HY), None)
         a = clean(t, 'a')
-        if not a or not any(x.isalpha() or x.isdigit() for x in a): continue
+        if not a or not any(x.isalpha() or x.isdigit() for x in a):
+            continue
         LI = LI or L.LineIndex(chars)
-        right = any(abs((c['top'] + c['bottom']) / 2 - (hy['top'] + hy['bottom']) / 2) <= L._em(hy) / 2 and c['x1'] > hy['x1'] + 0.5
-                    and c['x0'] - hy['x1'] < L._em(hy) for c in LI.near(hy) if c is not hy and c['text'].strip())
+        right = any(
+            abs((c['top'] + c['bottom']) / 2 - (hy['top'] + hy['bottom']) / 2) <= L._em(hy) / 2
+            and c['x1'] > hy['x1'] + 0.5
+            and c['x0'] - hy['x1'] < L._em(hy)
+            for c in LI.near(hy)
+            if c is not hy and c['text'].strip()
+        )
         r = {'a': a, 'hy': hy}
-        if right: out.append(dict(r, why='mid_line')); continue
-        if k + 1 >= len(ws): out.append(dict(r, why='page_break')); continue
+        if right:
+            out.append(dict(r, why='mid_line'))
+            continue
+        if k + 1 >= len(ws):
+            out.append(dict(r, why='page_break'))
+            continue
         nxt, nt = ws[k + 1], texts[k + 1]
         b0 = next((c for c in nxt if c['text'].strip()), None)
-        if b0 is None: out.append(dict(r, why='no_second_half')); continue
-        if abs(b0['top'] - hy['top']) <= 3: out.append(dict(r, why='same_line_next')); continue
-        if not L.line_end(hy, b0, LI.near(hy, b0)): out.append(dict(r, why='not_line_end')); continue
+        if b0 is None:
+            out.append(dict(r, why='no_second_half'))
+            continue
+        if abs(b0['top'] - hy['top']) <= 3:
+            out.append(dict(r, why='same_line_next'))
+            continue
+        if not L.line_end(hy, b0, LI.near(hy, b0)):
+            out.append(dict(r, why='not_line_end'))
+            continue
         b = clean(nt, 'b')
-        if not b: out.append(dict(r, why='no_second_half')); continue
+        if not b:
+            out.append(dict(r, why='no_second_half'))
+            continue
         cls, rule = decide(a, b, whole, inner)
         r.update(b=b, cls=cls, rule=rule)
         g = geometry(hy, b0, chars, images, LI)[0] if b0['top'] > hy['top'] else 'up'
-        if g != 'ok': out.append(dict(r, why=g)); continue
+        if g != 'ok':
+            out.append(dict(r, why=g))
+            continue
         n_ = clean(texts[k + 2], 'b') if k + 2 < len(ws) else ''
         j2, j3 = (a + b).lower(), (a + b + n_).lower()
-        b_cut = bool(n_) and n_[:1].islower() and not (whole[j2] or L.in_english(j2)) and bool(whole[j3] or L.in_english(j3))
-        p_ = clean(texts[k - 1], 'a') if k > 0 and texts[k - 1][-1:].isalpha() and abs(ws[k - 1][-1]['top'] - w[0]['top']) <= 3 else ''
+        b_cut = (
+            bool(n_)
+            and n_[:1].islower()
+            and not (whole[j2] or L.in_english(j2))
+            and bool(whole[j3] or L.in_english(j3))
+        )
+        p_ = (
+            clean(texts[k - 1], 'a')
+            if k > 0 and texts[k - 1][-1:].isalpha() and abs(ws[k - 1][-1]['top'] - w[0]['top']) <= 3
+            else ''
+        )
         jp = (p_ + a + b).lower()
         a_cut = bool(p_) and not (whole[j2] or L.in_english(j2)) and bool(whole[jp] or L.in_english(jp))
-        if b_cut or a_cut: out.append(dict(r, why='cut_short')); continue
-        if cls == 'printed': out.append(dict(r, why='keep')); continue
-        if cls == 'unsure': out.append(dict(r, why='unsure')); continue
+        if b_cut or a_cut:
+            out.append(dict(r, why='cut_short'))
+            continue
+        if cls == 'printed':
+            out.append(dict(r, why='keep'))
+            continue
+        if cls == 'unsure':
+            out.append(dict(r, why='unsure'))
+            continue
         sa, sb = _span(w, a, 'a'), _span(nxt, b, 'b')
-        if sa is None or sb is None: out.append(dict(r, why='halves')); continue
-        first, second = w[sa[0]:sa[1] + 1], nxt[sb[0]:sb[1] + 1]
-        out.append(dict(r, why='ok', first=first, second=second, spoken=spoken_of(first + second, hy),
-                        text=''.join(c['text'] for c in first + second), words=f'{t} {nt}',
-                        over_picture=any(behind(i, hy, b0) for i in images)))
+        if sa is None or sb is None:
+            out.append(dict(r, why='halves'))
+            continue
+        first, second = w[sa[0] : sa[1] + 1], nxt[sb[0] : sb[1] + 1]
+        out.append(
+            dict(
+                r,
+                why='ok',
+                first=first,
+                second=second,
+                spoken=spoken_of(first + second, hy),
+                text=''.join(c['text'] for c in first + second),
+                words=f'{t} {nt}',
+                over_picture=any(behind(i, hy, b0) for i in images),
+            )
+        )
     return out
 
 
 def invisible_mcids(ins, res=None):
     """{MCID} of the marked content in a content stream drawn with an invisible text mode (Tr 3 or 7): an OCR layer."""
     from lib import mcsplit
+
     out, stack, gs, tr = set(), [], [], 0
     for x in ins:
         op = str(x.operator)
-        if op == 'q': gs.append(tr)
-        elif op == 'Q' and gs: tr = gs.pop()
-        elif op == 'Tr' and x.operands: tr = int(x.operands[0])
-        elif op in ('BDC', 'BMC'): stack.append(mcsplit._mcid(x, res) if op == 'BDC' else None)
-        elif op == 'EMC' and stack: stack.pop()
+        if op == 'q':
+            gs.append(tr)
+        elif op == 'Q' and gs:
+            tr = gs.pop()
+        elif op == 'Tr' and x.operands:
+            tr = int(x.operands[0])
+        elif op in ('BDC', 'BMC'):
+            stack.append(mcsplit._mcid(x, res) if op == 'BDC' else None)
+        elif op == 'EMC' and stack:
+            stack.pop()
         elif op in ('Tj', 'TJ', "'", '"') and tr in (3, 7):
             m = next((v for v in reversed(stack) if v is not None), None)
-            if m is not None: out.add(m)
+            if m is not None:
+                out.add(m)
     return out

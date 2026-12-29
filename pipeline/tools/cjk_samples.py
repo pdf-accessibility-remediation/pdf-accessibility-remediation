@@ -25,11 +25,17 @@ and fontTools (`pip install fonttools`: this tool's only, not in requirements.tx
 Chrome's output varies with its version, so the committed PDFs are the baseline's input, not this script's: run it
 again only to make a new sample, then re-seed its baseline.
 """
+
 import os, re, sys, argparse, subprocess, tempfile, shutil, html
 
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
-          '/usr/bin/chromium-browser']
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CHROME = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+]
 
 STYLE = """
 @font-face { font-family: Body; src: url("file://{font_dir}/{reg}"); font-weight: 400; }
@@ -122,20 +128,31 @@ body {{ font-size: 11.5pt; line-height: 1.9; }}
 늘고 있다. 이 글은 試驗을 위하여 새로 쓴 것이다.</p>
 </body></html>"""
 
-DOCS = {'ko-essay': (KO, 'NotoSerifKR-Regular.otf', 'NotoSerifKR-Bold.otf'),
-        'ja-tategaki': (re.sub(r'<p>.*?</p>', lambda m: m.group(0).replace('\n', ''), JA, flags=re.S),   # Japanese has no space at a line break
-                        'NotoSerifJP-Regular.otf', 'NotoSerifJP-Bold.otf')}   # its one hangul word (김치) in NotoSerifKR-Regular,
-                                                                                    #   with no lang attribute: the pipeline finds its language
+DOCS = {
+    'ko-essay': (KO, 'NotoSerifKR-Regular.otf', 'NotoSerifKR-Bold.otf'),
+    'ja-tategaki': (
+        re.sub(
+            r'<p>.*?</p>', lambda m: m.group(0).replace('\n', ''), JA, flags=re.S
+        ),  # Japanese has no space at a line break
+        'NotoSerifJP-Regular.otf',
+        'NotoSerifJP-Bold.otf',
+    ),
+}  # its one hangul word (김치) in NotoSerifKR-Regular,
+#   with no lang attribute: the pipeline finds its language
 DOCS['ko-hanja-scan'] = (KO_HANJA, 'NotoSerifKR-Regular.otf', 'NotoSerifKR-Bold.otf')
-SCANS = {'ko-hanja-scan'}       # printed, then turned into page images: no text layer, so intake OCRs it (samples/scanned/)
+SCANS = {'ko-hanja-scan'}  # printed, then turned into page images: no text layer, so intake OCRs it (samples/scanned/)
 DPI = 300
+
 
 def chrome(path=None):
     for p in ([path] if path else []) + CHROME:
-        if p and os.path.exists(p): return p
+        if p and os.path.exists(p):
+            return p
     sys.exit('refused: no Chrome found (pass --chrome PATH)')
 
+
 FONTS = ('NotoSerifKR-Regular.otf', 'NotoSerifKR-Bold.otf', 'NotoSerifJP-Regular.otf', 'NotoSerifJP-Bold.otf')
+
 
 def to_truetype(src, dst, text, family):
     """The font cut to `text` (layout features and vertical metrics kept, for vertical text and furigana), its CFF outlines
@@ -146,52 +163,113 @@ def to_truetype(src, dst, text, family):
     from fontTools.ttLib import TTFont, newTable
     from fontTools.pens.cu2quPen import Cu2QuPen
     from fontTools.pens.ttGlyphPen import TTGlyphPen
-    opts = subset.Options(); opts.layout_features = ['*']; opts.name_IDs = ['*']; opts.notdef_outline = True
-    f = TTFont(src); s = subset.Subsetter(opts); s.populate(text=text); s.subset(f)
-    gs = f.getGlyphSet(); order = f.getGlyphOrder()
-    glyf = newTable('glyf'); glyf.glyphOrder = order; glyf.glyphs = {}
+
+    opts = subset.Options()
+    opts.layout_features = ['*']
+    opts.name_IDs = ['*']
+    opts.notdef_outline = True
+    f = TTFont(src)
+    s = subset.Subsetter(opts)
+    s.populate(text=text)
+    s.subset(f)
+    gs = f.getGlyphSet()
+    order = f.getGlyphOrder()
+    glyf = newTable('glyf')
+    glyf.glyphOrder = order
+    glyf.glyphs = {}
     for g in order:
-        pen = TTGlyphPen(gs); gs[g].draw(Cu2QuPen(pen, 1.0, reverse_direction=True)); glyf[g] = pen.glyph()
-    f['glyf'] = glyf; f['loca'] = newTable('loca')
+        pen = TTGlyphPen(gs)
+        gs[g].draw(Cu2QuPen(pen, 1.0, reverse_direction=True))
+        glyf[g] = pen.glyph()
+    f['glyf'] = glyf
+    f['loca'] = newTable('loca')
     f['maxp'].tableVersion = 0x00010000
-    for k in ('maxZones', 'maxTwilightPoints', 'maxStorage', 'maxFunctionDefs', 'maxInstructionDefs', 'maxStackElements',
-              'maxSizeOfInstructions', 'maxComponentElements'): setattr(f['maxp'], k, 0)
+    for k in (
+        'maxZones',
+        'maxTwilightPoints',
+        'maxStorage',
+        'maxFunctionDefs',
+        'maxInstructionDefs',
+        'maxStackElements',
+        'maxSizeOfInstructions',
+        'maxComponentElements',
+    ):
+        setattr(f['maxp'], k, 0)
     f['maxp'].maxZones = 1
-    f['head'].glyphDataFormat = 0; f['head'].indexToLocFormat = 0
-    f['post'].formatType = 2.0; f['post'].extraNames = []; f['post'].mapping = {}; f['post'].glyphOrder = order
+    f['head'].glyphDataFormat = 0
+    f['head'].indexToLocFormat = 0
+    f['post'].formatType = 2.0
+    f['post'].extraNames = []
+    f['post'].mapping = {}
+    f['post'].glyphOrder = order
     for t in ('CFF ', 'VORG'):
-        if t in f: del f[t]
+        if t in f:
+            del f[t]
     f.sfntVersion = '\0\1\0\0'
     style = 'Bold' if 'Bold' in src else 'Regular'
     for r in f['name'].names:
-        if r.nameID in (1, 16): r.string = family
-        elif r.nameID == 4: r.string = f'{family} {style}'
-        elif r.nameID == 6: r.string = f'{family.replace(" ", "")}-{style}'
-        elif r.nameID == 3: r.string = f'{family.replace(" ", "")}-{style};cjk_samples'
+        if r.nameID in (1, 16):
+            r.string = family
+        elif r.nameID == 4:
+            r.string = f'{family} {style}'
+        elif r.nameID == 6:
+            r.string = f'{family.replace(" ", "")}-{style}'
+        elif r.nameID == 3:
+            r.string = f'{family.replace(" ", "")}-{style};cjk_samples'
     f.save(dst)
+
 
 def build(name, font_dir, out, exe):
     doc, reg, bold = DOCS[name]
     for f in FONTS:
-        if not os.path.exists(os.path.join(font_dir, f)): sys.exit(f'refused: {f} is not in {font_dir}')
+        if not os.path.exists(os.path.join(font_dir, f)):
+            sys.exit(f'refused: {f} is not in {font_dir}')
     tmp = tempfile.mkdtemp(prefix='cjk-samples-')
     try:
         text = re.sub(r'<[^>]+>', '', doc.split('</style>')[-1]) + '0123456789（）「」、。・ー'
         for f in FONTS:
-            to_truetype(os.path.join(font_dir, f), os.path.join(tmp, f.replace('.otf', '.ttf')), text,
-                        'CJK Sample Serif ' + ('KR' if 'KR' in f else 'JP') + (' Bold' if 'Bold' in f else ''))
+            to_truetype(
+                os.path.join(font_dir, f),
+                os.path.join(tmp, f.replace('.otf', '.ttf')),
+                text,
+                'CJK Sample Serif ' + ('KR' if 'KR' in f else 'JP') + (' Bold' if 'Bold' in f else ''),
+            )
         fd = html.escape(tmp)
-        style = STYLE.replace('{font_dir}', fd).replace('{reg}', reg.replace('.otf', '.ttf')).replace('{bold}', bold.replace('.otf', '.ttf'))
+        style = (
+            STYLE.replace('{font_dir}', fd)
+            .replace('{reg}', reg.replace('.otf', '.ttf'))
+            .replace('{bold}', bold.replace('.otf', '.ttf'))
+        )
         style = style.replace('{{', '{').replace('}}', '}')
-        page = doc.replace('{style}', style).replace('{font_dir}', fd).replace('NotoSerifKR-Regular.otf', 'NotoSerifKR-Regular.ttf')
+        page = (
+            doc.replace('{style}', style)
+            .replace('{font_dir}', fd)
+            .replace('NotoSerifKR-Regular.otf', 'NotoSerifKR-Regular.ttf')
+        )
         page = page.replace('{{', '{').replace('}}', '}')
-        src = os.path.join(tmp, f'{name}.html'); open(src, 'w', encoding='utf-8').write(page)
+        src = os.path.join(tmp, f'{name}.html')
+        open(src, 'w', encoding='utf-8').write(page)
         dst = os.path.join(out, f'{name}.pdf')
-        subprocess.run([exe, '--headless', '--disable-gpu', '--no-pdf-header-footer', f'--user-data-dir={tmp}/profile',
-                        f'--print-to-pdf={dst}', 'file://' + src], check=True, capture_output=True, timeout=120)
-        if name in SCANS: scan(dst)
+        subprocess.run(
+            [
+                exe,
+                '--headless',
+                '--disable-gpu',
+                '--no-pdf-header-footer',
+                f'--user-data-dir={tmp}/profile',
+                f'--print-to-pdf={dst}',
+                'file://' + src,
+            ],
+            check=True,
+            capture_output=True,
+            timeout=120,
+        )
+        if name in SCANS:
+            scan(dst)
         print(f'{dst}')
-    finally: shutil.rmtree(tmp, ignore_errors=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
 
 def scan(path):
     """The printed PDF turned into a scan in place: each page a 300-dpi grayscale image, slightly blurred and turned a
@@ -199,23 +277,39 @@ def scan(path):
     Deterministic: no random noise, so the same text and fonts give the same pages."""
     import pypdfium2 as pdfium
     from PIL import Image, ImageFilter
+
     sys.path.insert(0, os.path.dirname(HERE))
     from lib import pdfium_fix  # noqa: F401
-    doc = pdfium.PdfDocument(path); imgs = []
+
+    doc = pdfium.PdfDocument(path)
+    imgs = []
     for i in range(len(doc)):
         im = doc[i].render(scale=DPI / 72, grayscale=True).to_pil().convert('L')
-        im = im.rotate(0.35 if i % 2 == 0 else -0.25, resample=Image.BICUBIC, fillcolor=255).filter(ImageFilter.GaussianBlur(0.6))
-        imgs.append(im.point(lambda v: 30 if v < 110 else (242 if v > 200 else v)))   # ink not quite black, paper not quite white
+        im = im.rotate(0.35 if i % 2 == 0 else -0.25, resample=Image.BICUBIC, fillcolor=255).filter(
+            ImageFilter.GaussianBlur(0.6)
+        )
+        imgs.append(
+            im.point(lambda v: 30 if v < 110 else (242 if v > 200 else v))
+        )  # ink not quite black, paper not quite white
     doc.close()
     imgs[0].save(path, 'PDF', resolution=DPI, save_all=True, append_images=imgs[1:])
 
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument('--font-dir', required=True)
-    ap.add_argument('--out', default=os.path.join(ROOT, 'samples', 'tagged')); ap.add_argument('--chrome', default=None)
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--font-dir', required=True)
+    ap.add_argument('--out', default=os.path.join(ROOT, 'samples', 'tagged'))
+    ap.add_argument('--chrome', default=None)
     ap.add_argument('--scan-out', default=os.path.join(ROOT, 'samples', 'scanned'))
     ap.add_argument('--only', default=None, help='ko-essay, ja-tategaki or ko-hanja-scan')
-    a = ap.parse_args(argv); exe = chrome(a.chrome); os.makedirs(a.out, exist_ok=True)
-    for name in ([a.only] if a.only else DOCS):
-        out = a.scan_out if name in SCANS else a.out; os.makedirs(out, exist_ok=True); build(name, a.font_dir, out, exe)
+    a = ap.parse_args(argv)
+    exe = chrome(a.chrome)
+    os.makedirs(a.out, exist_ok=True)
+    for name in [a.only] if a.only else DOCS:
+        out = a.scan_out if name in SCANS else a.out
+        os.makedirs(out, exist_ok=True)
+        build(name, a.font_dir, out, exe)
 
-if __name__ == '__main__': main()
+
+if __name__ == '__main__':
+    main()

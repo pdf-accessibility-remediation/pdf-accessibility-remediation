@@ -19,6 +19,7 @@ The output holds text of the books: it stays on this computer. A folder that git
 --runs: folders of finished runs, one folder per book. The first one that has a book is used.
 --originals: where the PDFs are that a run read without changing them first. Every PDF is checked by its SHA-256.
 """
+
 import argparse
 import collections
 import csv
@@ -65,6 +66,7 @@ class ExportError(Exception):
 
 
 # ---------------------------------------------------------------- the forms of a run
+
 
 def sha256_file(path: str) -> str:
     """The SHA-256 of a file."""
@@ -121,11 +123,17 @@ def cite(page: int, printed: str | None) -> str:
     return f'PDF {page}'
 
 
-def candidate_items(items: list[dict[str, Any]], forms: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+def candidate_items(
+    items: list[dict[str, Any]], forms: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], str | None]:
     """The review items of the Han-only forms that a group approval could take, and the book's main East Asian language."""
     han = []
     for item in items:
-        if item['kind'] == core.LANG_KIND and item['ai'] and 'cjk:han_only' in (forms[item['loc'][2]].get('class') or []):
+        if (
+            item['kind'] == core.LANG_KIND
+            and item['ai']
+            and 'cjk:han_only' in (forms[item['loc'][2]].get('class') or [])
+        ):
             han.append(item)
     if not han:
         return [], None
@@ -181,7 +189,10 @@ def load_book(job: tuple[str, str]) -> dict[str, Any]:
     document = record.get('document') or {}
     original = document.get('sha256') or digest['source']['sha256']
     book = {
-        'book': name, 'run': run, 'main_language': main, 'forms': [],
+        'book': name,
+        'run': run,
+        'main_language': main,
+        'forms': [],
         'title': str((order.get('document') or {}).get('title') or name),
         'file': (document.get('pipeline_input') or {}).get('file') or document.get('file') or digest['source']['file'],
         'hashes': {
@@ -205,19 +216,31 @@ def load_book(job: tuple[str, str]) -> dict[str, Any]:
         rows = sorted(set(places[item['loc'][2]]))
         if not rows:
             raise ExportError(f'{name}: a form has no place')
-        book['forms'].append({
-            'id': 'f' + digest_of(original, form['key'])[:16],
-            'book': name, 'form': item['label'], 'form_key': form['key'], 'cohort': 'rest' if names_reading(explanation) else 'cohort',
-            'occurrences': [{
-                'id': 'p' + digest_of(book['hashes']['read_pdf_sha256'], form['key'], page, segments)[:16],
-                'page': page, 'cite': cite(page, labels.get(page)), 'segments': segments, 'ocr': page in ocr_pages,
-            } for page, segments in rows],
-            'ai': {'language': item['ai'], 'confidence': form.get('confidence'), 'explanation': explanation},
-        })
+        book['forms'].append(
+            {
+                'id': 'f' + digest_of(original, form['key'])[:16],
+                'book': name,
+                'form': item['label'],
+                'form_key': form['key'],
+                'cohort': 'rest' if names_reading(explanation) else 'cohort',
+                'occurrences': [
+                    {
+                        'id': 'p' + digest_of(book['hashes']['read_pdf_sha256'], form['key'], page, segments)[:16],
+                        'page': page,
+                        'cite': cite(page, labels.get(page)),
+                        'segments': segments,
+                        'ocr': page in ocr_pages,
+                    }
+                    for page, segments in rows
+                ],
+                'ai': {'language': item['ai'], 'confidence': form.get('confidence'), 'explanation': explanation},
+            }
+        )
     return book
 
 
 # ---------------------------------------------------------------- the sample, and the places shown
+
 
 def shares(sizes: dict[str, int], total: int) -> dict[str, int]:
     """How many of a sample of `total` each book gives, in proportion to its forms (largest remainder)."""
@@ -228,7 +251,7 @@ def shares(sizes: dict[str, int], total: int) -> dict[str, int]:
     exact = {name: size * total / everything for name, size in sizes.items()}
     out = {name: int(share) for name, share in exact.items()}
     by_remainder = sorted(sizes, key=lambda name: (out[name] - exact[name], name))
-    for name in by_remainder[:total - sum(out.values())]:
+    for name in by_remainder[: total - sum(out.values())]:
         out[name] += 1
     return out
 
@@ -240,7 +263,7 @@ def sample_rest(books: list[dict[str, Any]], total: int, seed: int) -> list[dict
     chosen = []
     for name, pool in pools.items():
         ranked = sorted(pool, key=lambda form: digest_of(seed, form['id']))
-        ids = {form['id'] for form in ranked[:counts[name]]}
+        ids = {form['id'] for form in ranked[: counts[name]]}
         chosen += [form for form in pool if form['id'] in ids]
     return chosen
 
@@ -274,6 +297,7 @@ def choose_places(occurrences: list[dict[str, Any]], wanted: int) -> list[dict[s
 
 # ---------------------------------------------------------------- the sentences
 
+
 def squeeze(text: str) -> str:
     """The text without white space."""
     return re.sub(r'\s+', '', text)
@@ -300,7 +324,7 @@ def sentence_around(words: list[str], first: int, last: int, form: str) -> tuple
     for extra in range(len(squeeze(form))):
         for start in range(max(0, first - extra), first + 1):
             end = min(len(words) - 1, last + extra - (first - start))
-            text = ' '.join(words[start:end + 1])
+            text = ' '.join(words[start : end + 1])
             at = find_form(text, form)
             if at:
                 window = (start, end, text, at)
@@ -312,7 +336,7 @@ def sentence_around(words: list[str], first: int, last: int, form: str) -> tuple
     start, end, text, (a, b) = window
     left, right = langreq.span(words, start, end, CONTEXT)
     before = ' '.join([cut_run(word, True) for word in words[left:start]] + [text[:a]])
-    after = ' '.join([text[b:]] + [cut_run(word, False) for word in words[end + 1:right + 1]])
+    after = ' '.join([text[b:]] + [cut_run(word, False) for word in words[end + 1 : right + 1]])
     return before, text[a:b], after
 
 
@@ -332,6 +356,7 @@ def source_pdf(book: dict[str, Any], originals: str | None) -> str:
 def read_sentences(job: tuple[dict[str, Any], list[dict[str, Any]], str | None]) -> dict[str, dict[str, str]]:
     """{place id: its sentence} for the places shown. Stops when a place or its word can't be found on its page."""
     import pikepdf
+
     book, forms, originals = job
     path = source_pdf(book, originals)
     pages = {place['page'] for form in forms for place in form['shown']}
@@ -353,13 +378,19 @@ def read_sentences(job: tuple[dict[str, Any], list[dict[str, Any]], str | None])
                 lost += 1
                 continue
             before, target, after = text
-            out[shown['id']] = {'before': before, 'target': target, 'after': after, 'context_sha256': digest_of(before, target, after)}
+            out[shown['id']] = {
+                'before': before,
+                'target': target,
+                'after': after,
+                'context_sha256': digest_of(before, target, after),
+            }
     if lost:
-        raise ExportError(f'{book["book"]}: {lost} places were not found in the PDF, so their word can\'t be marked')
+        raise ExportError(f"{book['book']}: {lost} places were not found in the PDF, so their word can't be marked")
     return out
 
 
 # ---------------------------------------------------------------- the output
+
 
 def not_shown(form: dict[str, Any]) -> list[dict[str, Any]]:
     """The places of the form that are not on the sheet."""
@@ -382,8 +413,19 @@ def csv_cell(value: Any) -> str:
     return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
 
 
-CSV_HEAD = ['No.', 'Form ID', 'Place ID', 'Book', 'Word Form', 'Place', 'Sentence (word in ⟦ ⟧)', 'Read by OCR',
-            f'Reader: Language at This Place ({", ".join(value for value, _ in CHOICES)})', 'Reader: Which Languages, for Both or Other', 'Reader: Comment']
+CSV_HEAD = [
+    'No.',
+    'Form ID',
+    'Place ID',
+    'Book',
+    'Word Form',
+    'Place',
+    'Sentence (word in ⟦ ⟧)',
+    'Read by OCR',
+    f'Reader: Language at This Place ({", ".join(value for value, _ in CHOICES)})',
+    'Reader: Which Languages, for Both or Other',
+    'Reader: Comment',
+]
 
 
 def write_csv(path: str, forms: list[dict[str, Any]]) -> None:
@@ -397,14 +439,32 @@ def write_csv(path: str, forms: list[dict[str, Any]]) -> None:
                 sentence = 'Not shown: this place stays unresolved'
                 if place['id'] in shown:
                     sentence = f'{place["before"]}⟦{place["target"]}⟧{place["after"]}'
-                row = [number, form['id'], place['id'], form['book'], form['form'], place['cite'], sentence, 'yes' if place['ocr'] else 'no', '', '', '']
+                row = [
+                    number,
+                    form['id'],
+                    place['id'],
+                    form['book'],
+                    form['form'],
+                    place['cite'],
+                    sentence,
+                    'yes' if place['ocr'] else 'no',
+                    '',
+                    '',
+                    '',
+                ]
                 writer.writerow([csv_cell(value) for value in row])
 
 
 def in_script(value: Any) -> str:
     """JSON that can stand inside a <script> element whatever text it holds."""
     text = json.dumps(value, ensure_ascii=False)
-    for char, escaped in (('<', '\\u003c'), ('>', '\\u003e'), ('&', '\\u0026'), ('\u2028', '\\u2028'), ('\u2029', '\\u2029')):
+    for char, escaped in (
+        ('<', '\\u003c'),
+        ('>', '\\u003e'),
+        ('&', '\\u0026'),
+        ('\u2028', '\\u2028'),
+        ('\u2029', '\\u2029'),
+    ):
         text = text.replace(char, escaped)
     return text
 
@@ -415,12 +475,15 @@ def place_html(place: dict[str, Any], key: str) -> str:
     name = f'{key}-{place["id"]}'
     radios = ''.join(
         f'<label><input type="radio" name="{name}" value="{value}"> <kbd aria-hidden="true">{n}</kbd> {html.escape(label)}</label>'
-        for n, (value, label) in enumerate(CHOICES, 1))
-    return (f'<li class="place" data-place="{place["id"]}" tabindex="-1"><span class="cite">{html.escape(place["cite"])}</span>{note}'
-            f'<p class="sentence">{html.escape(place["before"])}<mark lang="und">{html.escape(place["target"])}</mark>'
-            f'{html.escape(place["after"])}</p>'
-            f'<fieldset><legend>Which language is the marked word in here?</legend>{radios}'
-            f'<label class="detail" hidden>Which language or languages? <input type="text" maxlength="80" data-detail></label></fieldset></li>')
+        for n, (value, label) in enumerate(CHOICES, 1)
+    )
+    return (
+        f'<li class="place" data-place="{place["id"]}" tabindex="-1"><span class="cite">{html.escape(place["cite"])}</span>{note}'
+        f'<p class="sentence">{html.escape(place["before"])}<mark lang="und">{html.escape(place["target"])}</mark>'
+        f'{html.escape(place["after"])}</p>'
+        f'<fieldset><legend>Which language is the marked word in here?</legend>{radios}'
+        f'<label class="detail" hidden>Which language or languages? <input type="text" maxlength="80" data-detail></label></fieldset></li>'
+    )
 
 
 def card_html(number: int, form: dict[str, Any], kind: str) -> str:
@@ -432,13 +495,20 @@ def card_html(number: int, form: dict[str, Any], kind: str) -> str:
     rest = ''
     if left_out:
         count += f', {len(form["shown"])} shown'
-        rest = (f'<p class="more">{left_out} {"place is" if left_out == 1 else "places are"} not shown and stay{"s" if left_out == 1 else ""} unresolved: '
-                f'{html.escape(other_pages(form))}</p>')
+        rest = (
+            f'<p class="more">{left_out} {"place is" if left_out == 1 else "places are"} not shown and stay{"s" if left_out == 1 else ""} unresolved: '
+            f'{html.escape(other_pages(form))}</p>'
+        )
     evidence = ''
     if kind == 'rest':
-        evidence = ('<fieldset class="evidence"><legend>Does the text printed around the word support this explanation?</legend>'
-                    + ''.join(f'<label><input type="radio" name="{key}-evidence" value="{value}"> {label}</label>'
-                              for value, label in (('yes', 'Yes'), ('no', 'No'), ('unsure', 'Unsure'))) + '</fieldset>')
+        evidence = (
+            '<fieldset class="evidence"><legend>Does the text printed around the word support this explanation?</legend>'
+            + ''.join(
+                f'<label><input type="radio" name="{key}-evidence" value="{value}"> {label}</label>'
+                for value, label in (('yes', 'Yes'), ('no', 'No'), ('unsure', 'Unsure'))
+            )
+            + '</fieldset>'
+        )
     return (
         f'<article class="card" id="{key}" tabindex="-1" aria-labelledby="{key}-name">'
         f'<h3 id="{key}-name"><span class="number">{number}.</span> <span class="form" lang="und">{html.escape(form["form"])}</span></h3>'
@@ -447,7 +517,8 @@ def card_html(number: int, form: dict[str, Any], kind: str) -> str:
         f'<p class="needs" hidden></p>'
         f'<div class="ai"><button type="button" class="reveal" disabled aria-expanded="false" aria-controls="{key}-ai">'
         f'Submit and show the AI answer</button> <span class="locked">Available after you answer for every place</span>'
-        f'<div id="{key}-ai" class="answer" tabindex="-1" hidden><p class="said"></p>{evidence}</div></div></article>')
+        f'<div id="{key}-ai" class="answer" tabindex="-1" hidden><p class="said"></p>{evidence}</div></div></article>'
+    )
 
 
 STYLE = """
@@ -486,20 +557,26 @@ fieldset label.detail { display: block; } .comment { display: block; margin: .5r
 @media print { header, .ai, .comment, .skip { display: none; } .card { break-inside: avoid; } }
 """
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cjk_sheet_page.js'), encoding='utf-8') as script_file:
+with open(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cjk_sheet_page.js'), encoding='utf-8'
+) as script_file:
     SCRIPT = script_file.read()
 
 INTRO = {
     'cohort': '<p>For each word, read the sentences and choose its language at every place.</p>',
-    'rest': ('<p>For each word, read the sentences and choose its language at every place. When every word is answered, '
-             'open the AI answers and say whether the text printed around each word supports the explanation.</p>'),
+    'rest': (
+        '<p>For each word, read the sentences and choose its language at every place. When every word is answered, '
+        'open the AI answers and say whether the text printed around each word supports the explanation.</p>'
+    ),
 }
 TITLES = {'cohort': 'Words in Chinese Characters: Reader’s Sheet', 'rest': 'Words in Chinese Characters: Second Sample'}
 
 
 def sheet_id(kind: str, forms: list[dict[str, Any]]) -> str:
     """The same forms, places and sentences give the same id."""
-    return digest_of(SCHEMA, kind, [[form['id'], [[p['id'], p['context_sha256']] for p in form['shown']]] for form in forms])[:24]
+    return digest_of(
+        SCHEMA, kind, [[form['id'], [[p['id'], p['context_sha256']] for p in form['shown']]] for form in forms]
+    )[:24]
 
 
 def export_id(sheets: dict[str, list[dict[str, Any]]]) -> str:
@@ -510,11 +587,24 @@ def export_id(sheets: dict[str, list[dict[str, Any]]]) -> str:
 def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str], together: str) -> str:
     """The whole page: no AI answer, no file beside it, and no request to anywhere. together: the id of the export."""
     data = {
-        'schema': SCHEMA, 'sheet_id': sheet_id(kind, forms), 'export_id': together, 'kind': kind, 'file': SHEETS[kind], 'verdicts_schema': VERDICTS_SCHEMA,
-        'choices': [value for value, _ in CHOICES], 'detail_choices': list(DETAIL_CHOICES), 'language_names': LANGUAGE_NAMES,
-        'forms': [{'id': form['id'], 'book': form['book'],
-                   'places': [{'id': p['id'], 'context_sha256': p['context_sha256']} for p in form['shown']],
-                   'not_shown': [p['id'] for p in not_shown(form)]} for form in forms],
+        'schema': SCHEMA,
+        'sheet_id': sheet_id(kind, forms),
+        'export_id': together,
+        'kind': kind,
+        'file': SHEETS[kind],
+        'verdicts_schema': VERDICTS_SCHEMA,
+        'choices': [value for value, _ in CHOICES],
+        'detail_choices': list(DETAIL_CHOICES),
+        'language_names': LANGUAGE_NAMES,
+        'forms': [
+            {
+                'id': form['id'],
+                'book': form['book'],
+                'places': [{'id': p['id'], 'context_sha256': p['context_sha256']} for p in form['shown']],
+                'not_shown': [p['id'] for p in not_shown(form)],
+            }
+            for form in forms
+        ],
     }
     ocr_hint = ''
     if any(place['ocr'] for form in forms for place in form['shown']):
@@ -524,7 +614,9 @@ def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str], t
     for number, form in enumerate(forms, 1):
         if form['book'] != book:
             book = form['book']
-            body.append(f'<h2>{html.escape(titles.get(book, book))} ({counts[book]} {"word" if counts[book] == 1 else "words"})</h2>')
+            body.append(
+                f'<h2>{html.escape(titles.get(book, book))} ({counts[book]} {"word" if counts[book] == 1 else "words"})</h2>'
+            )
         body.append(card_html(number, form, kind))
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -549,30 +641,57 @@ def sheet_html(kind: str, forms: list[dict[str, Any]], titles: dict[str, str], t
 <p><label><input type="checkbox" id="keys" checked> Use the keyboard shortcuts:</label> 1 to {len(CHOICES)} choose for one place and go to the next,
  N next word, P previous word, U next unanswered</p>
 <noscript><p>This page needs JavaScript to keep your answers. Without it, use the spreadsheet that came with it.</p></noscript>
-<div id="words" tabindex="-1">{"".join(body)}</div></main>
+<div id="words" tabindex="-1">{''.join(body)}</div></main>
 <script type="application/json" id="sheet-data">{in_script(data)}</script><script>{SCRIPT}</script></body></html>
 """
 
 
-def manifest_of(books: list[dict[str, Any]], sheets: dict[str, list[dict[str, Any]]], options: dict[str, Any]) -> dict[str, Any]:
+def manifest_of(
+    books: list[dict[str, Any]], sheets: dict[str, list[dict[str, Any]]], options: dict[str, Any]
+) -> dict[str, Any]:
     """What the sheets were made from. The AI's answers stand apart from the forms, by form id."""
     described = {}
     for kind, forms in sheets.items():
         described[kind] = {
-            'sheet_id': sheet_id(kind, forms), 'html': SHEETS[kind] + '.html', 'csv': SHEETS[kind] + '.csv', 'count': len(forms),
+            'sheet_id': sheet_id(kind, forms),
+            'html': SHEETS[kind] + '.html',
+            'csv': SHEETS[kind] + '.csv',
+            'count': len(forms),
             'by_book': dict(collections.Counter(form['book'] for form in forms)),
-            'forms': [{
-                'id': form['id'], 'book': form['book'], 'form': form['form'], 'form_key': form['form_key'],
-                'occurrences': [{
-                    'id': place['id'], 'page': place['page'], 'cite': place['cite'], 'segments': place['segments'], 'ocr': place['ocr'],
-                    'shown': 'context_sha256' in place, 'context_sha256': place.get('context_sha256'),
-                } for place in form['occurrences']],
-            } for form in forms],
+            'forms': [
+                {
+                    'id': form['id'],
+                    'book': form['book'],
+                    'form': form['form'],
+                    'form_key': form['form_key'],
+                    'occurrences': [
+                        {
+                            'id': place['id'],
+                            'page': place['page'],
+                            'cite': place['cite'],
+                            'segments': place['segments'],
+                            'ocr': place['ocr'],
+                            'shown': 'context_sha256' in place,
+                            'context_sha256': place.get('context_sha256'),
+                        }
+                        for place in form['occurrences']
+                    ],
+                }
+                for form in forms
+            ],
         }
     return {
-        'schema': SCHEMA, 'verdicts_schema': VERDICTS_SCHEMA, 'export_id': export_id(sheets), 'created': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
-        'options': options, 'choices': [value for value, _ in CHOICES], 'reading_words': list(READING_WORDS),
-        'books': [{'book': book['book'], 'title': book['title'], 'run': book['run'], **book['hashes'], **totals(book)} for book in books],
+        'schema': SCHEMA,
+        'verdicts_schema': VERDICTS_SCHEMA,
+        'export_id': export_id(sheets),
+        'created': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+        'options': options,
+        'choices': [value for value, _ in CHOICES],
+        'reading_words': list(READING_WORDS),
+        'books': [
+            {'book': book['book'], 'title': book['title'], 'run': book['run'], **book['hashes'], **totals(book)}
+            for book in books
+        ],
         'sheets': described,
         'ai_answers': {form['id']: form['ai'] for forms in sheets.values() for form in forms},
     }
@@ -584,6 +703,7 @@ def totals(book: dict[str, Any]) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------- checks
+
 
 def check_counts(books: list[dict[str, Any]], path: str) -> None:
     """Stops when the counts differ from a saved count: forms, by_book, b1_would_group, ai_language, one_place."""
@@ -624,8 +744,12 @@ def refuse_tracked(out: str) -> None:
     while not os.path.isdir(parent):
         parent = os.path.dirname(parent)
     try:
-        inside = subprocess.run(['git', '-C', parent, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True)
-        ignored = subprocess.run(['git', '-C', parent, 'check-ignore', '-q', os.path.join(folder, MANIFEST)], capture_output=True)
+        inside = subprocess.run(
+            ['git', '-C', parent, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True
+        )
+        ignored = subprocess.run(
+            ['git', '-C', parent, 'check-ignore', '-q', os.path.join(folder, MANIFEST)], capture_output=True
+        )
     except FileNotFoundError:
         return
     if inside.stdout.strip() == 'true' and ignored.returncode != 0:
@@ -633,6 +757,7 @@ def refuse_tracked(out: str) -> None:
 
 
 # ---------------------------------------------------------------- the run
+
 
 def each(jobs: int, work: Any, tasks: list[Any]) -> list[Any]:
     """The results in order, with several processes when asked."""
@@ -642,8 +767,17 @@ def each(jobs: int, work: Any, tasks: list[Any]) -> list[Any]:
         return list(pool.map(work, tasks))
 
 
-def export(out: str, runs: dict[str, str], originals: str | None = None, rest: int = 100, seed: int = 42, places: int = 0,
-           jobs: int = 1, counts: str | None = None, forms_csv: str | None = None) -> dict[str, Any]:
+def export(
+    out: str,
+    runs: dict[str, str],
+    originals: str | None = None,
+    rest: int = 100,
+    seed: int = 42,
+    places: int = 0,
+    jobs: int = 1,
+    counts: str | None = None,
+    forms_csv: str | None = None,
+) -> dict[str, Any]:
     """Writes the sheets and the manifest into `out`, and returns the counts."""
     refuse_tracked(out)
     books = each(jobs, load_book, list(runs.items()))
@@ -682,22 +816,34 @@ def export(out: str, runs: dict[str, str], originals: str | None = None, rest: i
         json.dump(manifest, f, ensure_ascii=False, indent=1)
     return {
         'could_group': sum(len(book['forms']) for book in books),
-        **{kind: {'forms': len(forms), 'by_book': manifest['sheets'][kind]['by_book'],
-                  'places_shown': sum(len(form['shown']) for form in forms),
-                  'places_not_shown': sum(len(not_shown(form)) for form in forms)} for kind, forms in sheets.items()},
+        **{
+            kind: {
+                'forms': len(forms),
+                'by_book': manifest['sheets'][kind]['by_book'],
+                'places_shown': sum(len(form['shown']) for form in forms),
+                'places_not_shown': sum(len(not_shown(form)) for form in forms),
+            }
+            for kind, forms in sheets.items()
+        },
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     """The command line."""
-    parser = argparse.ArgumentParser(description='Sheets for a reader of Chinese, Japanese or Korean, from finished runs.')
+    parser = argparse.ArgumentParser(
+        description='Sheets for a reader of Chinese, Japanese or Korean, from finished runs.'
+    )
     parser.add_argument('--out', required=True, help='the folder for the sheets (local: they hold text of the books)')
-    parser.add_argument('--runs', required=True, action='append', help='a folder of finished runs; the first that has a book is used')
+    parser.add_argument(
+        '--runs', required=True, action='append', help='a folder of finished runs; the first that has a book is used'
+    )
     parser.add_argument('--originals', help='the folder of the PDFs that the runs read without changing them first')
     parser.add_argument('--book', action='append', help='only this book (may be repeated)')
     parser.add_argument('--sample-rest', type=int, default=100, help='forms in the second sheet (0: no second sheet)')
     parser.add_argument('--seed', type=int, default=42, help='the seed of the second sheet')
-    parser.add_argument('--places', type=int, default=0, help='places shown for each form, at most (0: all); the others stay unresolved')
+    parser.add_argument(
+        '--places', type=int, default=0, help='places shown for each form, at most (0: all); the others stay unresolved'
+    )
     parser.add_argument('--jobs', type=int, default=5, help='books read at a time')
     parser.add_argument('--check-counts', help='stop unless the counts are the ones in this JSON file')
     parser.add_argument('--check-forms', help='stop unless the forms are the ones in this CSV file')
@@ -705,8 +851,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.places < 0 or args.sample_rest < 0:
         parser.error('--places and --sample-rest must be 0 or more')
     try:
-        done = export(args.out, find_runs(args.runs, args.book), args.originals, args.sample_rest, args.seed, args.places,
-                      args.jobs, args.check_counts, args.check_forms)
+        done = export(
+            args.out,
+            find_runs(args.runs, args.book),
+            args.originals,
+            args.sample_rest,
+            args.seed,
+            args.places,
+            args.jobs,
+            args.check_counts,
+            args.check_forms,
+        )
     except ExportError as error:
         print(f'export_cjk_sheet.py: {error}', file=sys.stderr)
         return 1

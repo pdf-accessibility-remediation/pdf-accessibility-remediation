@@ -10,6 +10,7 @@ on for pages can stand on a later one. What a person sees beside a decision abou
 An older audit has no `captions`. Then the page is the one of the finished heading (apply.py's `headings`), and before there is a result the first page of
 the table or list.
 """
+
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -31,7 +32,9 @@ def _captioned(digest: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
                 yield group
 
 
-def found(digest: Mapping[str, Any], fulltext: Mapping[str, Any] | None, log: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
+def found(
+    digest: Mapping[str, Any], fulltext: Mapping[str, Any] | None, log: Mapping[str, Any] | None
+) -> dict[str, dict[str, Any]]:
     """fulltext: the audit's fulltext.json. log: apply.py's log, or `apply` of a finished run's record."""
     audited = (fulltext or {}).get(KEY) or {}
     finished = {row['obj']: row for row in (log or {}).get(headlist.KEY) or [] if row.get('obj')}
@@ -40,11 +43,18 @@ def found(digest: Mapping[str, Any], fulltext: Mapping[str, Any] | None, log: Ma
         obj = str(group['caption']['obj'])
         own = audited.get(obj) or {}
         page = own.get('page') or (finished.get(obj) or {}).get('page') or group.get('page')
-        out[obj] = {'obj': obj, 'page': page, 'text': own.get('text') or group['caption'].get('text'), 'style': own.get('style') or 'Caption'}
+        out[obj] = {
+            'obj': obj,
+            'page': page,
+            'text': own.get('text') or group['caption'].get('text'),
+            'style': own.get('style') or 'Caption',
+        }
     return out
 
 
-def with_places(digest: dict[str, Any], fulltext: Mapping[str, Any] | None, log: Mapping[str, Any] | None) -> dict[str, Any]:
+def with_places(
+    digest: dict[str, Any], fulltext: Mapping[str, Any] | None, log: Mapping[str, Any] | None
+) -> dict[str, Any]:
     """A copy in which each caption has its page and style. Only for what a person reads: the digest that was sent has a fingerprint."""
     places = found(digest, fulltext, log)
     if not places:

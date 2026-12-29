@@ -30,6 +30,7 @@ first cap, timeout, refusal or unreadable reply ends the run, and the rest is li
 Privacy. Every request asks for providers that don't collect the data, without a fallback to others. When there is none, OpenRouter
 refuses and the run ends. The API key is read from the environment or the nearest .env file of this repository, never printed or written.
 """
+
 import argparse
 import base64
 import collections
@@ -59,40 +60,52 @@ from lib.verifier import ALT, HAN, HEADING, OCR, VerifierError  # noqa: E402
 
 CATALOG_URL = 'https://openrouter.ai/api/v1/models'
 DEFAULT_MAX_USD = 1.20
-MAX_TOKENS = 4000                 # room for one answer, thinking included; an OCR word gets PLACE_TOKENS more for each place
+MAX_TOKENS = 4000  # room for one answer, thinking included; an OCR word gets PLACE_TOKENS more for each place
 PLACE_TOKENS = 40
-TIMEOUT = 600                     # seconds to wait for a reply
-MOST_BYTES = 20_000_000           # a request with its pictures
-PRICE_ROOM = 1.10                 # a provider may cost this much more than OpenRouter's list says; a dearer one is refused (max_price)
-FEE_ROOM = 1.06                   # OpenRouter's own fee when a key bills the provider's account (5%)
+TIMEOUT = 600  # seconds to wait for a reply
+MOST_BYTES = 20_000_000  # a request with its pictures
+PRICE_ROOM = 1.10  # a provider may cost this much more than OpenRouter's list says; a dearer one is refused (max_price)
+FEE_ROOM = 1.06  # OpenRouter's own fee when a key bills the provider's account (5%)
 # A key that bills your own Google account (BYOK) can pay more than OpenRouter's list says: 3.8 Flash cost twice its listed price in the trial of
 # 2026-12-27. Only the reply says which account was billed, so the hold always counts the higher price. `max_price` stays at the listed one.
 OWN_ACCOUNT_RATE = {'google/gemini-3.8-flash': 2.0}
-CHAT_TOKENS = 200                 # the words a chat interface adds around the messages
+CHAT_TOKENS = 200  # the words a chat interface adds around the messages
 # The most tokens a picture can take, by the start of the model's id: Google's "ultra_high" for Gemini 3 and Gemini 4, of which Helium is one
 # (ai.google.dev/gemini-api/docs/media-resolution, read 2026-12-27). A model without a figure here gets no picture.
 IMAGE_TOKENS_MOST = {'google/gemini-3': 2240, 'google/gemini-4': 2240, 'google/gemini-helium': 2240}
-IMAGE_TOKENS_USUAL = 1120                 # Google's default, and what 12 paid page readings were billed
+IMAGE_TOKENS_USUAL = 1120  # Google's default, and what 12 paid page readings were billed
 # An expected answer, thinking at low effort included. A guess: those 12 page readings took 199 to 815 tokens each. The first paid book corrects it.
 OUTPUT_USUAL = {OCR: 350, HEADING: 300, HAN: 300, ALT: 450}
 OUTPUT_EACH = {OCR: 20, HEADING: 60, HAN: 25, ALT: 0}
-OFFLINE_PRICE = {'prompt': 5e-6, 'completion': 25e-6}      # above every Gemini price on 2026-12-27; only a dry run may use it
+OFFLINE_PRICE = {
+    'prompt': 5e-6,
+    'completion': 25e-6,
+}  # above every Gemini price on 2026-12-27; only a dry run may use it
 CROP_DPI, HEADING_DPI = 300, 150
 FRAME_COLOUR = (29, 78, 216)
-LEAST_INK = 60                    # of 255: the difference between the darkest and the lightest point of a crop that shows print
+LEAST_INK = 60  # of 255: the difference between the darkest and the lightest point of a crop that shows print
 NO_FRAME = 'its place on the page was not found'
 SHEET_WIDTH, SHEET_HEIGHT, CELL_WIDTH = 1200, 1000, 600
 PICTURE_SIDE = 1600
-PAGE_TEXT = 3000                  # characters of the page's text sent beside a picture
-OUT_FILES = {'verify_plan.json', 'verify_shadow.json', 'verify_shadow_summary.md', 'manifest.json', 'spend_ledger.jsonl', 'replies.jsonl', 'crops',
-             '.verify.lock'}
+PAGE_TEXT = 3000  # characters of the page's text sent beside a picture
+OUT_FILES = {
+    'verify_plan.json',
+    'verify_shadow.json',
+    'verify_shadow_summary.md',
+    'manifest.json',
+    'spend_ledger.jsonl',
+    'replies.jsonl',
+    'crops',
+    '.verify.lock',
+}
 CROP_NAME = re.compile(r'[0-9a-f]{64}\.(png|jpg)(\.tmp)?')
-CAMPAIGN_START = b'{"event": "open", "campaign": '      # how a campaign ledger begins
-RELEASED = {'400', '401', '403', '404', '422'}      # OpenRouter's refusals before a model is asked: nothing is charged
+CAMPAIGN_START = b'{"event": "open", "campaign": '  # how a campaign ledger begins
+RELEASED = {'400', '401', '403', '404', '422'}  # OpenRouter's refusals before a model is asked: nothing is charged
 Transport = Callable[[dict[str, Any]], dict[str, Any]]
 
 
 # ---------------------------------------------------------------- the run, read only
+
 
 def load(path: str) -> Any:
     """A JSON file, or None when it isn't there."""
@@ -102,7 +115,7 @@ def load(path: str) -> Any:
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as error:
-        raise VerifierError(f'{os.path.basename(path)} of the run can\'t be read ({type(error).__name__})') from error
+        raise VerifierError(f"{os.path.basename(path)} of the run can't be read ({type(error).__name__})") from error
 
 
 def sha256_file(path: str) -> str:
@@ -134,7 +147,11 @@ def form_models(run: dict[str, Any]) -> dict[str, list[str]]:
         if isinstance(request, dict) and not request.get('error'):
             for key in (request.get('id_keys') or {}).values():
                 asked.setdefault(key, set()).add(request.get('model') or run.get('model'))
-    older = {key: entry for key, entry in (run.get('older_answers') or {}).items() if isinstance(entry, dict) and entry.get('used')}
+    older = {
+        key: entry
+        for key, entry in (run.get('older_answers') or {}).items()
+        if isinstance(entry, dict) and entry.get('used')
+    }
     out = {}
     for key in {*(run.get('decisions') or {}), *asked, *older}:
         models = {older[key].get('model')} if key in older else asked.get(key) or set(named) - {None}
@@ -146,7 +163,9 @@ def page_models(record: dict[str, Any], order: dict[str, Any]) -> dict[int, str 
     """{page: the model that read the whole page}, for the pages an AI read before the work order was made. None where the record doesn't
     say it for sure, also for a reading in the work order that the record of the readings doesn't have."""
     run = record.get('page_reads') or {}
-    out: dict[int, str | None] = {row['page']: None for row in verifier.dicts(order.get('page_readings')) if type(row.get('page')) is int}
+    out: dict[int, str | None] = {
+        row['page']: None for row in verifier.dicts(order.get('page_readings')) if type(row.get('page')) is int
+    }
     for row in verifier.dicts(run.get('pages')):
         if type(row.get('page')) is int:
             out[row['page']] = row.get('model') or reader_of(run, 'cjk' if row.get('kind') == 'cjk' else 'haw')
@@ -181,12 +200,16 @@ def whole_pages(order: dict[str, Any], readers: dict[int, str | None]) -> set[in
 def prompts_of(record: dict[str, Any]) -> dict[str, Any]:
     """The prompts behind the first answers, by name and SHA-256."""
     run, language = record.get('run') or {}, record.get('language_run') or {}
-    return {'work_order': [run.get('prompt_file'), run.get('prompt_sha256')], 'language': [language.get('prompt_file'), language.get('prompt_sha256')]}
+    return {
+        'work_order': [run.get('prompt_file'), run.get('prompt_sha256')],
+        'language': [language.get('prompt_file'), language.get('prompt_sha256')],
+    }
 
 
 def load_run(run_dir: str, pdf: str | None = None) -> dict[str, Any]:
     """A finished run's record, audit and AI answers, and the PDF they are about. Opens files for reading only."""
     from review import sessions
+
     record = load(os.path.join(run_dir, 'record.json'))
     if not isinstance(record, dict):
         raise VerifierError('this is not the folder of a finished run: it has no record.json')
@@ -194,28 +217,45 @@ def load_run(run_dir: str, pdf: str | None = None) -> dict[str, Any]:
     digest = load(os.path.join(audit, 'digest.json'))
     order = sessions.ai_order(record)
     if not isinstance(digest, dict) or not order:
-        raise VerifierError('the run has no audit, or the AI\'s own answers were not kept')
+        raise VerifierError("the run has no audit, or the AI's own answers were not kept")
     want = (digest.get('source') or {}).get('sha256')
     ordered = (order.get('source') or {}).get('sha256')
     if not want or (ordered and ordered != want):
-        raise VerifierError('the AI\'s answers and the audit are about different PDFs')
+        raise VerifierError("the AI's answers and the audit are about different PDFs")
     path = pdf or os.path.join(run_dir, '_intake', 'intake.pdf')
     if not os.path.isfile(path):
         raise VerifierError('the PDF that the run read is not in its folder. Name it with --pdf')
     if sha256_file(path) != want:
         raise VerifierError('the PDF is not the one that the run read (another SHA-256)')
     language, applied, readers = record.get('language_run') or {}, record.get('apply') or {}, page_models(record, order)
-    return {'pdf': path, 'digest': digest, 'order': order, 'final': record.get('workorder'), 'prompts': prompts_of(record),
-            'lines': load(os.path.join(audit, 'heading_lines.json')), 'applied': applied.get('headings'), 'refused': refused_targets(applied),
-            'quotes': {str(row.get('obj')) for row in applied.get('alt_quotes_page_text') or []}, 'language_status': record.get('language_status'),
-            'order_models': order_models(record), 'form_models': form_models(language), 'local_forms': set(language.get('local') or {}),
-            'page_models': readers, 'whole_pages': whole_pages(order, readers),
-            'hashes': {'read_pdf_sha256': want, 'original_pdf_sha256': (record.get('document') or {}).get('sha256') or want,
-                       'decisions_sha256': verifier.digest_of(order), 'digest_sha256': sha256_file(os.path.join(audit, 'digest.json')),
-                       'record_sha256': sha256_file(os.path.join(run_dir, 'record.json'))}}
+    return {
+        'pdf': path,
+        'digest': digest,
+        'order': order,
+        'final': record.get('workorder'),
+        'prompts': prompts_of(record),
+        'lines': load(os.path.join(audit, 'heading_lines.json')),
+        'applied': applied.get('headings'),
+        'refused': refused_targets(applied),
+        'quotes': {str(row.get('obj')) for row in applied.get('alt_quotes_page_text') or []},
+        'language_status': record.get('language_status'),
+        'order_models': order_models(record),
+        'form_models': form_models(language),
+        'local_forms': set(language.get('local') or {}),
+        'page_models': readers,
+        'whole_pages': whole_pages(order, readers),
+        'hashes': {
+            'read_pdf_sha256': want,
+            'original_pdf_sha256': (record.get('document') or {}).get('sha256') or want,
+            'decisions_sha256': verifier.digest_of(order),
+            'digest_sha256': sha256_file(os.path.join(audit, 'digest.json')),
+            'record_sha256': sha256_file(os.path.join(run_dir, 'record.json')),
+        },
+    }
 
 
 # ---------------------------------------------------------------- how the headings are printed
+
 
 class PagesByPlace:
     """The pages by their place in the book, as lib/flatgroups.py asks for them."""
@@ -236,7 +276,9 @@ class PageReader:
 
     def get(self, wanted: Any) -> dict[int, Any]:
         """The pages asked for, with all that were read before."""
-        missing = sorted({page for page in wanted if type(page) is int and 1 <= page <= self.count and page not in self.read})
+        missing = sorted(
+            {page for page in wanted if type(page) is int and 1 <= page <= self.count and page not in self.read}
+        )
         if missing:
             self.read.update(zip(missing, pagework.each(plpages.reading, (self.path,), missing), strict=True))
         return self.read
@@ -248,21 +290,36 @@ def add_looks(book: dict[str, Any]) -> None:
     import pikepdf
 
     from lib import flatgroups, pikeloops  # noqa: F401
+
     rows = [row for row in verifier.applied_headings(book)['rows'] if row['now']]
     with pikepdf.open(book['pdf']) as pdf:
         reader = PageReader(book['pdf'], len(pdf.pages))
-        tree = flatgroups.Tree(pdf, PagesByPlace(reader), {page.obj.objgen[0]: n for n, page in enumerate(pdf.pages, 1)})
+        tree = flatgroups.Tree(
+            pdf, PagesByPlace(reader), {page.obj.objgen[0]: n for n, page in enumerate(pdf.pages, 1)}
+        )
         runs = {}
         for obj in [obj for row in rows for obj in row['parts']]:
-            with contextlib.suppress(Exception):          # a tag that isn't there any more: its print stays unknown
+            with contextlib.suppress(Exception):  # a tag that isn't there any more: its print stays unknown
                 runs[obj] = c2groups._runs(tree, obj)
         pages = reader.get({page for parts in runs.values() for page, *_ in parts})
         looks, boxes = {}, {}
         for row in rows:
-            chars = {obj: [(page, char) for page, stream, mcid in runs.get(obj, []) if page in pages for char in tree._chars(page, stream, mcid)]
-                     for obj in row['parts']}
+            chars = {
+                obj: [
+                    (page, char)
+                    for page, stream, mcid in runs.get(obj, [])
+                    if page in pages
+                    for char in tree._chars(page, stream, mcid)
+                ]
+                for obj in row['parts']
+            }
             looks[row['obj']] = rankgroups.look([char for _, char in chars[row['obj']]])
-            letters = [char for obj in row['parts'] for page, char in chars[obj] if page == row['page'] and char['text'].strip()]
+            letters = [
+                char
+                for obj in row['parts']
+                for page, char in chars[obj]
+                if page == row['page'] and char['text'].strip()
+            ]
             if letters and spelled(letters, row['whole']):
                 boxes[row['obj']] = c2groups._on(pages[row['page']], c2groups._around(letters))
         book['contents'] = c2groups.contents(book['order'], reader.get, rankgroups.scanned(book['digest']))
@@ -277,6 +334,7 @@ def spelled(letters: list[dict[str, Any]], words: str) -> bool:
 
 # ---------------------------------------------------------------- what the second model is shown
 
+
 def picture(image: Any, kind: str) -> dict[str, Any]:
     """A picture ready to send, with its SHA-256. Print is kept without loss, photographs and pages as JPEG."""
     out = io.BytesIO()
@@ -286,7 +344,12 @@ def picture(image: Any, kind: str) -> dict[str, Any]:
         image.convert('RGB').save(out, 'JPEG', quality=90)
     data = out.getvalue()
     mime = 'image/png' if kind == 'png' else 'image/jpeg'
-    return {'sha256': hashlib.sha256(data).hexdigest(), 'data': data, 'type': kind, 'url': f'data:{mime};base64,{base64.b64encode(data).decode()}'}
+    return {
+        'sha256': hashlib.sha256(data).hexdigest(),
+        'data': data,
+        'type': kind,
+        'url': f'data:{mime};base64,{base64.b64encode(data).decode()}',
+    }
 
 
 def render(document: Any, page: int, scale: float) -> Any:
@@ -303,6 +366,7 @@ def render(document: Any, page: int, scale: float) -> Any:
 def contact_sheets(crops: list[Any]) -> list[dict[str, Any]]:
     """The crops of one word on numbered sheets, never made larger, and smaller only when one is wider than a sheet."""
     from PIL import Image, ImageDraw, ImageFont
+
     label = 60
     font = ImageFont.load_default(size=22)
     widest = max(crop.width for crop in crops) + label + 10
@@ -345,7 +409,11 @@ def show_ocr(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -
     for item in items:
         word, places = item['first']['ocr'], found.get(item['first']['ocr'], [])
         if word in longer:
-            left.append(verifier.left_out(OCR, item['target'], 'it also stands inside a longer word, or on a page read as a whole'))
+            left.append(
+                verifier.left_out(
+                    OCR, item['target'], 'it also stands inside a longer word, or on a page read as a whole'
+                )
+            )
         elif len(places) != item['first']['count']:
             left.append(verifier.left_out(OCR, item['target'], 'not all of its places were found'))
         else:
@@ -355,20 +423,29 @@ def show_ocr(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -
             item['cut'] = [None] * len(places)
             item['pages'] = sorted({page for page, _ in places})
     scale = CROP_DPI / 72
-    for page, jobs in sorted(wanted.items()):             # one page drawn at a time: a scan of 300 pages never sits in memory
+    for page, jobs in sorted(wanted.items()):  # one page drawn at a time: a scan of 300 pages never sits in memory
         drawn = render(document, page, scale)
         for item, n, (left_edge, top, right, bottom) in jobs:
-            at = [max(0, int((left_edge - 4) * scale)), max(0, int((top - 3) * scale)),
-                  min(drawn.width, math.ceil((right + 4) * scale)), min(drawn.height, math.ceil((bottom + 3) * scale))]
+            at = [
+                max(0, int((left_edge - 4) * scale)),
+                max(0, int((top - 3) * scale)),
+                min(drawn.width, math.ceil((right + 4) * scale)),
+                min(drawn.height, math.ceil((bottom + 3) * scale)),
+            ]
             if at[2] - at[0] < 4 or at[3] - at[1] < 4:
                 continue
             cut = drawn.crop(tuple(at))
             low, high = cut.convert('L').getextrema()
-            if high - low < LEAST_INK:                    # no print to read there
+            if high - low < LEAST_INK:  # no print to read there
                 continue
             item['cut'][n] = cut
-            item['crops'][n] = {'n': n + 1, 'page': page, 'box_pt': [round(v, 2) for v in (left_edge, top, right, bottom)], 'dpi': CROP_DPI,
-                                'sha256': hashlib.sha256(repr(cut.size).encode() + cut.tobytes()).hexdigest()}
+            item['crops'][n] = {
+                'n': n + 1,
+                'page': page,
+                'box_pt': [round(v, 2) for v in (left_edge, top, right, bottom)],
+                'dpi': CROP_DPI,
+                'sha256': hashlib.sha256(repr(cut.size).encode() + cut.tobytes()).hexdigest(),
+            }
     for item in items:
         cuts = item.pop('cut', None)
         if cuts is None:
@@ -378,7 +455,9 @@ def show_ocr(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -
             continue
         item['images'] = contact_sheets(cuts)
         for crop in item['crops']:
-            crop['sheet_sha256'] = next(sheet['sha256'] for sheet in item['images'] if sheet['first'] <= crop['n'] <= sheet['last'])
+            crop['sheet_sha256'] = next(
+                sheet['sha256'] for sheet in item['images'] if sheet['first'] <= crop['n'] <= sheet['last']
+            )
         item['ask'] = {'crops': len(cuts)}
     return left
 
@@ -387,6 +466,7 @@ def show_headings(items: list[dict[str, Any]], book: dict[str, Any], document: A
     """The part of the page around each heading, with the line framed. A heading whose place isn't known is left out: without the frame the
     second model would have to guess which line is meant."""
     from PIL import ImageDraw
+
     drawn, left = {}, []
     scale = HEADING_DPI / 72
     for item in sorted(items, key=lambda entry: entry['pages'][0]):
@@ -403,14 +483,25 @@ def show_headings(items: list[dict[str, Any]], book: dict[str, Any], document: A
         ImageDraw.Draw(cut).rectangle(frame, outline=FRAME_COLOUR, width=3)
         cut.thumbnail((PICTURE_SIDE, PICTURE_SIDE))
         item['images'] = [picture(cut, 'jpeg')]
-        item['crops'] = [{'page': page, 'box_pt': [round(v, 2) for v in box], 'dpi': HEADING_DPI, 'sha256': item['images'][0]['sha256']}]
+        item['crops'] = [
+            {
+                'page': page,
+                'box_pt': [round(v, 2) for v in box],
+                'dpi': HEADING_DPI,
+                'sha256': item['images'][0]['sha256'],
+            }
+        ]
     return left
 
 
 def marks_the_form(place: dict[str, Any], words: dict[str, list[str]], form: str) -> bool:
     """The words that place_text() puts in brackets are the form itself, give or take punctuation at their ends. That the form stands somewhere
     near is not enough: the second model would be asked about another word."""
-    marked = ''.join((words.get(str(place['page'])) or [])[place['w0']:place['w1'] + 1]) if place.get('w0') is not None else ''
+    marked = (
+        ''.join((words.get(str(place['page'])) or [])[place['w0'] : place['w1'] + 1])
+        if place.get('w0') is not None
+        else ''
+    )
     return re.sub(r'^\W+|\W+$', '', re.sub(r'\s+', '', marked)) == re.sub(r'^\W+|\W+$', '', re.sub(r'\s+', '', form))
 
 
@@ -421,6 +512,7 @@ def show_han(items: list[dict[str, Any]], book: dict[str, Any]) -> list[dict[str
     import pikepdf
 
     from lib import langcands
+
     wanted = {page for item in items for page, _ in item['places']}
     with pikepdf.open(book['pdf']) as pdf:
         language = str(pdf.Root.get('/Lang', '') or '')
@@ -434,7 +526,11 @@ def show_han(items: list[dict[str, Any]], book: dict[str, Any]) -> list[dict[str
         texts = []
         for page, segments in item.pop('places'):
             place = where.get((page, json.dumps(segments)))
-            texts.append(langreq.place_text(place, found['words']) if place and marks_the_form(place, found['words'], item['first']['form']) else '')
+            texts.append(
+                langreq.place_text(place, found['words'])
+                if place and marks_the_form(place, found['words'], item['first']['form'])
+                else ''
+            )
         if all(texts):
             item['ask'] = {**item['ask'], 'places': [{'n': n, 'text': text} for n, text in enumerate(texts, 1)]}
         else:
@@ -445,9 +541,14 @@ def show_han(items: list[dict[str, Any]], book: dict[str, Any]) -> list[dict[str
 def holds_math(page: Any, box: list[float] | None) -> bool:
     """A letter inside the picture's box is set in a math font."""
     from lib import equations
+
     area = box or [0, 0, page.width, page.height]
-    return any(equations.math_font(char.get('fontname')) for char in page.chars
-               if area[0] <= (char['x0'] + char['x1']) / 2 <= area[2] and area[1] <= (char['top'] + char['bottom']) / 2 <= area[3])
+    return any(
+        equations.math_font(char.get('fontname'))
+        for char in page.chars
+        if area[0] <= (char['x0'] + char['x1']) / 2 <= area[2]
+        and area[1] <= (char['top'] + char['bottom']) / 2 <= area[3]
+    )
 
 
 def show_alt(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -> list[dict[str, Any]]:
@@ -457,9 +558,16 @@ def show_alt(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -
         page = lazy.page(item['pages'][0])
         box, caption, captions = item.pop('box'), item.pop('caption'), item.pop('captions', [])
         if captions:
-            caption = verifier.nearest_caption(box, caption, {text: verifier.place_of(page.chars, text) for text in captions})
+            caption = verifier.nearest_caption(
+                box, caption, {text: verifier.place_of(page.chars, text) for text in captions}
+            )
         area = box or page.vis
-        area = [max(area[0], page.vis[0]), max(area[1], page.vis[1]), min(area[2], page.vis[2]), min(area[3], page.vis[3])]
+        area = [
+            max(area[0], page.vis[0]),
+            max(area[1], page.vis[1]),
+            min(area[2], page.vis[2]),
+            min(area[3], page.vis[3]),
+        ]
         width, height = area[2] - area[0], area[3] - area[1]
         if width < 1 or height < 1:
             left.append(verifier.left_out(ALT, item['target'], 'it lies outside the page'))
@@ -470,13 +578,26 @@ def show_alt(items: list[dict[str, Any]], book: dict[str, Any], document: Any) -
         scale = min(CROP_DPI / 72, PICTURE_SIDE / max(width, height), 5000 / max(page.width, page.height))
         whole = render(document, item['pages'][0], scale)
         edges = [area[0] - page.vis[0], area[1] - page.vis[1], area[2] - page.vis[0], area[3] - page.vis[1]]
-        cut = whole.crop((int(edges[0] * scale), int(edges[1] * scale), max(int(edges[0] * scale) + 1, math.ceil(edges[2] * scale)),
-                          max(int(edges[1] * scale) + 1, math.ceil(edges[3] * scale))))
+        cut = whole.crop(
+            (
+                int(edges[0] * scale),
+                int(edges[1] * scale),
+                max(int(edges[0] * scale) + 1, math.ceil(edges[2] * scale)),
+                max(int(edges[1] * scale) + 1, math.ceil(edges[3] * scale)),
+            )
+        )
         if all(low == high for low, high in cut.getextrema()):
             left.append(verifier.left_out(ALT, item['target'], 'the picture is blank'))
             continue
         item['images'] = [picture(cut, 'jpeg')]
-        item['crops'] = [{'page': item['pages'][0], 'box_pt': [round(v, 2) for v in area], 'dpi': round(scale * 72), 'sha256': item['images'][0]['sha256']}]
+        item['crops'] = [
+            {
+                'page': item['pages'][0],
+                'box_pt': [round(v, 2) for v in area],
+                'dpi': round(scale * 72),
+                'sha256': item['images'][0]['sha256'],
+            }
+        ]
         sheet = document[item['pages'][0] - 1]
         words = ' '.join(sheet.get_textpage().get_text_range().split())
         item['ask'] = {'caption': caption, 'text_of_the_page': words[:PAGE_TEXT], **item['ask']}
@@ -490,6 +611,7 @@ def prepare(book: dict[str, Any], verify_model: str, categories: tuple[str, ...]
     import pypdfium2 as pdfium
 
     from lib import pdfium_fix  # noqa: F401
+
     if HEADING in categories:
         add_looks(book)
     chosen = verifier.select(book, categories)
@@ -509,11 +631,17 @@ def prepare(book: dict[str, Any], verify_model: str, categories: tuple[str, ...]
     for request in requests:
         if request['kind'] == HEADING:
             request['looks'] = verifier.look_table(book, {item['target'] for item in request['items']})
-    return {'items': items, 'excluded': chosen['excluded'] + left, 'not_covered': chosen['not_covered'], 'unavailable': chosen['unavailable'],
-            'requests': requests}
+    return {
+        'items': items,
+        'excluded': chosen['excluded'] + left,
+        'not_covered': chosen['not_covered'],
+        'unavailable': chosen['unavailable'],
+        'requests': requests,
+    }
 
 
 # ---------------------------------------------------------------- the price
+
 
 def fetch_catalog() -> list[dict[str, Any]]:
     """OpenRouter's public list of models. No key is sent and nothing is charged."""
@@ -528,21 +656,31 @@ def number(value: Any) -> float:
     except (TypeError, ValueError):
         amount = math.nan
     if not math.isfinite(amount) or amount < 0:
-        raise VerifierError('OpenRouter lists no fixed price for this model, so its cost can\'t be limited')
+        raise VerifierError("OpenRouter lists no fixed price for this model, so its cost can't be limited")
     return amount
 
 
 def price_of(entry: dict[str, Any], picture_tokens: int) -> dict[str, float]:
     """USD per input token, per output token, per request and per picture, each at the highest the list names. A picture's listed price can be
     meant per token or per picture; the bound covers both at once."""
-    listed = [row for row in [entry.get('pricing'), *((entry.get('pricing') or {}).get('overrides') or [])] if isinstance(row, dict)]
-    most = {name: max([number(row[name]) for row in listed if row.get(name) is not None], default=None)
-            for name in ('prompt', 'completion', 'internal_reasoning', 'image', 'request')}
+    listed = [
+        row
+        for row in [entry.get('pricing'), *((entry.get('pricing') or {}).get('overrides') or [])]
+        if isinstance(row, dict)
+    ]
+    most = {
+        name: max([number(row[name]) for row in listed if row.get(name) is not None], default=None)
+        for name in ('prompt', 'completion', 'internal_reasoning', 'image', 'request')
+    }
     if not most['prompt'] or not most['completion']:
-        raise VerifierError('OpenRouter lists no price for this model, so its cost can\'t be limited')
+        raise VerifierError("OpenRouter lists no price for this model, so its cost can't be limited")
     image = most['image'] or 0.0
-    return {'prompt': most['prompt'], 'completion': max(most['completion'], most['internal_reasoning'] or 0.0), 'request': most['request'] or 0.0,
-            'picture': picture_tokens * max(most['prompt'], image) + image}
+    return {
+        'prompt': most['prompt'],
+        'completion': max(most['completion'], most['internal_reasoning'] or 0.0),
+        'request': most['request'] or 0.0,
+        'picture': picture_tokens * max(most['prompt'], image) + image,
+    }
 
 
 def picture_tokens(model: str) -> int | None:
@@ -555,33 +693,61 @@ def model_entry(model: str, catalog: list[dict[str, Any]] | None, needs_pictures
     Gemini's (a dry run only)."""
     tokens = picture_tokens(model)
     if needs_pictures and tokens is None:
-        raise VerifierError(f'how many tokens {model} counts for a picture is not known, so its cost can\'t be limited. '
-                            f'Leave out the kinds with pictures (--categories {HAN})')
+        raise VerifierError(
+            f"how many tokens {model} counts for a picture is not known, so its cost can't be limited. "
+            f'Leave out the kinds with pictures (--categories {HAN})'
+        )
     if catalog is None:
         price = price_of({'pricing': OFFLINE_PRICE}, tokens or 0)
-        return {'price': price, 'parameters': [], 'slugs': [model], 'most_output': None, 'context': None, 'source': 'assumed (OpenRouter not reached)'}
+        return {
+            'price': price,
+            'parameters': [],
+            'slugs': [model],
+            'most_output': None,
+            'context': None,
+            'source': 'assumed (OpenRouter not reached)',
+        }
     entry = next((row for row in catalog if row.get('id') == model), None)
     if entry is None:
         raise VerifierError(f'"{model}" is not on OpenRouter')
     if needs_pictures and 'image' not in ((entry.get('architecture') or {}).get('input_modalities') or []):
-        raise VerifierError(f'{model} can\'t take pictures')
-    most, parameters = (entry.get('top_provider') or {}).get('max_completion_tokens'), entry.get('supported_parameters') or []
+        raise VerifierError(f"{model} can't take pictures")
+    most, parameters = (
+        (entry.get('top_provider') or {}).get('max_completion_tokens'),
+        entry.get('supported_parameters') or [],
+    )
     if type(most) is not int or type(entry.get('context_length')) is not int or 'max_tokens' not in parameters:
-        raise VerifierError(f'OpenRouter does not say how long an answer of {model} can be, so its cost can\'t be limited')
-    return {'price': price_of(entry, tokens or 0), 'parameters': parameters, 'slugs': sorted({model, entry.get('canonical_slug') or model}),
-            'most_output': most, 'context': entry['context_length'], 'source': 'openrouter /models'}
+        raise VerifierError(
+            f"OpenRouter does not say how long an answer of {model} can be, so its cost can't be limited"
+        )
+    return {
+        'price': price_of(entry, tokens or 0),
+        'parameters': parameters,
+        'slugs': sorted({model, entry.get('canonical_slug') or model}),
+        'most_output': most,
+        'context': entry['context_length'],
+        'source': 'openrouter /models',
+    }
 
 
 def answer_room(request: dict[str, Any]) -> int:
     """max_tokens of a request."""
-    places = len(request['items'][0]['crops']) if request['kind'] == OCR else len(request['items'][0]['ask'].get('places') or [])
+    places = (
+        len(request['items'][0]['crops'])
+        if request['kind'] == OCR
+        else len(request['items'][0]['ask'].get('places') or [])
+    )
     return MAX_TOKENS + PLACE_TOKENS * places
 
 
 def settings_of(model: str, entry: dict[str, Any]) -> dict[str, Any]:
     """What every request of a model is sent with, besides its words, its room for the answer and the price limit. The provider settings are
     never relaxed: with require_parameters no provider may drop the limit on the answer without a word."""
-    out = {'model': model, 'usage': {'include': True}, 'provider': {'data_collection': 'deny', 'allow_fallbacks': False, 'require_parameters': True}}
+    out = {
+        'model': model,
+        'usage': {'include': True},
+        'provider': {'data_collection': 'deny', 'allow_fallbacks': False, 'require_parameters': True},
+    }
     if 'reasoning' in entry['parameters']:
         out['reasoning'] = {'effort': 'low'}
     if 'response_format' in entry['parameters']:
@@ -594,10 +760,18 @@ def settings_of(model: str, entry: dict[str, Any]) -> dict[str, Any]:
 def request_body(request: dict[str, Any], model: str, entry: dict[str, Any]) -> dict[str, Any]:
     """The request as sent. max_price: USD per million tokens, per request and per picture; OpenRouter refuses a dearer provider."""
     price, settings = entry['price'], settings_of(model, entry)
-    limit = {'prompt': round(price['prompt'] * PRICE_ROOM * 1e6, 6), 'completion': round(price['completion'] * PRICE_ROOM * 1e6, 6),
-             'request': round(price['request'] * PRICE_ROOM, 9), 'image': round(price['picture'] * PRICE_ROOM, 9)}
-    return {**settings, 'provider': {**settings['provider'], 'max_price': limit}, 'messages': verifier.messages(request),
-            'max_tokens': answer_room(request)}
+    limit = {
+        'prompt': round(price['prompt'] * PRICE_ROOM * 1e6, 6),
+        'completion': round(price['completion'] * PRICE_ROOM * 1e6, 6),
+        'request': round(price['request'] * PRICE_ROOM, 9),
+        'image': round(price['picture'] * PRICE_ROOM, 9),
+    }
+    return {
+        **settings,
+        'provider': {**settings['provider'], 'max_price': limit},
+        'messages': verifier.messages(request),
+        'max_tokens': answer_room(request),
+    }
 
 
 def words_of(body: dict[str, Any]) -> tuple[str, int]:
@@ -610,9 +784,18 @@ def words_of(body: dict[str, Any]) -> tuple[str, int]:
 def most_input(body: dict[str, Any]) -> tuple[int, int]:
     """(the most tokens of a request's words, how many pictures it holds). A token is at least one byte, and all that is sent except the
     pictures is counted, settings too."""
-    blank = [{**message, 'content': message['content'] if isinstance(message['content'], str) else [
-        {'type': 'image_url'} if part['type'] == 'image_url' else part for part in message['content']]} for message in body['messages']]
-    return len(json.dumps({**body, 'messages': blank}, ensure_ascii=False).encode('utf-8')) + CHAT_TOKENS, words_of(body)[1]
+    blank = [
+        {
+            **message,
+            'content': message['content']
+            if isinstance(message['content'], str)
+            else [{'type': 'image_url'} if part['type'] == 'image_url' else part for part in message['content']],
+        }
+        for message in body['messages']
+    ]
+    return len(json.dumps({**body, 'messages': blank}, ensure_ascii=False).encode('utf-8')) + CHAT_TOKENS, words_of(
+        body
+    )[1]
 
 
 def own_account_rate(model: str) -> float:
@@ -624,7 +807,12 @@ def highest_cost(body: dict[str, Any], entry: dict[str, Any]) -> float:
     """What a request can cost at the very most, if the provider keeps to max_tokens."""
     tokens, pictures = most_input(body)
     price = entry['price']
-    listed = tokens * price['prompt'] + body['max_tokens'] * price['completion'] + price['request'] + pictures * price['picture']
+    listed = (
+        tokens * price['prompt']
+        + body['max_tokens'] * price['completion']
+        + price['request']
+        + pictures * price['picture']
+    )
     return listed * own_account_rate(body['model']) * PRICE_ROOM * FEE_ROOM
 
 
@@ -632,7 +820,9 @@ def check_request(body: dict[str, Any], entry: dict[str, Any], highest_usd: floa
     """The last look before a request is sent: its answer and its size fit the model, and it is the request whose cost was worked out."""
     tokens, pictures = most_input(body)
     if entry['most_output'] is not None and body['max_tokens'] > entry['most_output']:
-        raise VerifierError(f'{body["model"]} can\'t write {body["max_tokens"]:,} tokens, which one of the requests may need')
+        raise VerifierError(
+            f"{body['model']} can't write {body['max_tokens']:,} tokens, which one of the requests may need"
+        )
     tokens += pictures * (picture_tokens(body['model']) or 0) + body['max_tokens']
     if entry['context'] is not None and tokens > entry['context']:
         raise VerifierError('a request is longer than the model can take')
@@ -659,11 +849,20 @@ def plan(prepared: dict[str, Any], model: str, entry: dict[str, Any]) -> list[di
         body = request_body(request, model, entry)
         key = verifier.digest_of([settings_of(model, entry), body['messages'], body['max_tokens']])
         check_request(body, entry, highest_cost(body, entry))
-        out.append({**request, 'body': body, 'sha256': key, 'highest_usd': highest_cost(body, entry), 'expected_usd': expected_cost(request, body, entry)})
+        out.append(
+            {
+                **request,
+                'body': body,
+                'sha256': key,
+                'highest_usd': highest_cost(body, entry),
+                'expected_usd': expected_cost(request, body, entry),
+            }
+        )
     return out
 
 
 # ---------------------------------------------------------------- this script's own files
+
 
 def open_own(path: str, create: bool = True, fresh: bool = False) -> BinaryIO:
     """A file of this script, open for reading and writing and never cut short. A link, also a second name of the same file (hard link), is
@@ -674,7 +873,9 @@ def open_own(path: str, create: bool = True, fresh: bool = False) -> BinaryIO:
     except FileNotFoundError:
         raise
     except OSError as error:
-        raise VerifierError(f'{os.path.basename(path)} is a link or can\'t be opened. Nothing was written to it') from error
+        raise VerifierError(
+            f"{os.path.basename(path)} is a link or can't be opened. Nothing was written to it"
+        ) from error
     state = os.fstat(number_of)
     if not stat.S_ISREG(state.st_mode) or state.st_nlink != 1:
         os.close(number_of)
@@ -698,7 +899,7 @@ def write_own(path: str, data: bytes) -> None:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    read_own(path)                                        # refuses a link in the place it is about to take
+    read_own(path)  # refuses a link in the place it is about to take
     os.replace(path + '.tmp', path)
 
 
@@ -720,13 +921,13 @@ def rows_in(f: BinaryIO, name: str) -> list[dict[str, Any]]:
     """The lines of an open file of lines. A last line that a crash cut off is taken out: it was never acted on."""
     f.seek(0)
     data = f.read()
-    whole = data[:data.rfind(b'\n') + 1]
+    whole = data[: data.rfind(b'\n') + 1]
     try:
         rows = [json.loads(line) for line in whole.decode('utf-8').split('\n') if line]
     except ValueError as error:
-        raise VerifierError(f'{name} can\'t be read, so what was spent is not known') from error
+        raise VerifierError(f"{name} can't be read, so what was spent is not known") from error
     if not all(isinstance(row, dict) for row in rows):
-        raise VerifierError(f'{name} can\'t be read, so what was spent is not known')
+        raise VerifierError(f"{name} can't be read, so what was spent is not known")
     if whole != data:
         f.truncate(len(whole))
     return rows
@@ -757,6 +958,7 @@ def append_own(path: str, row: dict[str, Any]) -> None:
 
 # ---------------------------------------------------------------- the money spent
 
+
 class NoRoom(Exception):
     """A limit has no room for the next request. The message is the word for `stopped`."""
 
@@ -772,11 +974,14 @@ def charge(usage: Any) -> float | None:
     provider's own account (BYOK) without the provider's charge, or with one of 0. OpenRouter's fee alone is not the cost."""
     if not isinstance(usage, dict):
         return None
-    fee = costs.reply_cost({**usage, 'is_byok': False})   # what OpenRouter itself charged, without a provider's own bill
+    fee = costs.reply_cost({**usage, 'is_byok': False})  # what OpenRouter itself charged, without a provider's own bill
     if not amount_ok(fee):
         return None
     details = usage.get('cost_details')
-    upstream, own_account = details.get('upstream_inference_cost') if isinstance(details, dict) else None, usage.get('is_byok')
+    upstream, own_account = (
+        details.get('upstream_inference_cost') if isinstance(details, dict) else None,
+        usage.get('is_byok'),
+    )
     if not isinstance(own_account, bool):
         return None
     if own_account and not (amount_ok(upstream) and upstream > 0):
@@ -794,9 +999,14 @@ def tally(rows: list[dict[str, Any]], name: str) -> tuple[dict[Any, dict[str, An
         if event == 'limit':
             continue
         known = mark in holds or mark in settled
-        if not amount_ok(row.get('usd')) or type(mark) not in (int, str) or event not in ('hold', 'settle') or known is (event == 'hold') or \
-                (event == 'settle' and mark in settled):
-            raise VerifierError(f'{name} doesn\'t add up, so what was spent is not known')
+        if (
+            not amount_ok(row.get('usd'))
+            or type(mark) not in (int, str)
+            or event not in ('hold', 'settle')
+            or known is (event == 'hold')
+            or (event == 'settle' and mark in settled)
+        ):
+            raise VerifierError(f"{name} doesn't add up, so what was spent is not known")
         if event == 'hold':
             holds[mark] = row
         else:
@@ -808,9 +1018,9 @@ def tally(rows: list[dict[str, Any]], name: str) -> tuple[dict[Any, dict[str, An
 def allowed(stored: float, asked: float | None) -> float:
     """The limit of this start: the one that was set first, or a lower one. A higher one is never taken over by itself."""
     if not amount_ok(stored):
-        raise VerifierError('the limit that was set first can\'t be read')
+        raise VerifierError("the limit that was set first can't be read")
     if asked is not None and asked > stored:
-        raise VerifierError(f'the limit was set to ${stored:.2f} and can\'t be raised to ${asked:.2f} by a new start')
+        raise VerifierError(f"the limit was set to ${stored:.2f} and can't be raised to ${asked:.2f} by a new start")
     return stored if asked is None else asked
 
 
@@ -832,8 +1042,10 @@ class Campaign:
             fcntl.flock(f, fcntl.LOCK_EX)
             first = f.readline()
             if first and not first.startswith(CAMPAIGN_START):
-                raise VerifierError('--campaign-ledger names a file that is no campaign ledger. Nothing was written to it')
-            if not first.endswith(b'\n'):                 # new, or a crash cut its first line off
+                raise VerifierError(
+                    '--campaign-ledger names a file that is no campaign ledger. Nothing was written to it'
+                )
+            if not first.endswith(b'\n'):  # new, or a crash cut its first line off
                 f.truncate(0)
                 add_row(f, {'event': 'open', 'campaign': uuid.uuid4().hex, 'limit_usd': asked})
 
@@ -844,8 +1056,10 @@ class Campaign:
         try:
             f = open_own(self.path, create=False)
         except FileNotFoundError as error:
-            raise VerifierError('there is no campaign ledger at this place. A new one needs --campaign-max-usd. If it was moved, put it back: what was '
-                                'spent is known only from it') from error
+            raise VerifierError(
+                'there is no campaign ledger at this place. A new one needs --campaign-max-usd. If it was moved, put it back: what was '
+                'spent is known only from it'
+            ) from error
         with f:
             fcntl.flock(f, fcntl.LOCK_EX)
             first = f.readline()
@@ -880,7 +1094,9 @@ class Campaign:
             tally([*rows, row], 'the campaign ledger')
             add_row(f, row)
 
-    def agree_with(self, experiment: str, holds: dict[int, dict[str, Any]], settled: dict[int, float]) -> list[dict[str, Any]]:
+    def agree_with(
+        self, experiment: str, holds: dict[int, dict[str, Any]], settled: dict[int, float]
+    ) -> list[dict[str, Any]]:
         """Brings the campaign's lines up to one folder's after a crash between the two, and returns the holds that the folder lacks, for it to
         take over. Such a hold is never freed: its request may have been sent, when the folder is an older copy. A cost that the folder lacks
         proves that it is one, and is refused."""
@@ -892,31 +1108,54 @@ class Campaign:
         if (set(holds) | set(settled)) - set(open_here) - set(paid_here):
             raise VerifierError('the campaign ledger lacks requests of this folder, so what was spent is not known')
         if any(settled.get(number_of) != usd for number_of, usd in paid_here.items()):
-            raise VerifierError('this folder is an older copy: the campaign ledger knows costs that it lacks. Use the newest copy of the folder')
+            raise VerifierError(
+                'this folder is an older copy: the campaign ledger knows costs that it lacks. Use the newest copy of the folder'
+            )
         for number_of in sorted(set(open_here) & set(settled)):
             self.settle(f'{start}{number_of}', settled[number_of])
-        return [{**open_here[number_of], 'id': number_of} for number_of in sorted(set(open_here) - set(holds) - set(settled))]
+        return [
+            {**open_here[number_of], 'id': number_of}
+            for number_of in sorted(set(open_here) - set(holds) - set(settled))
+        ]
 
 
 class Ledger:
     """The money of one folder: one book, one second model and one frozen list of questions, in a file that outlives a crash. Each hold is on
     the disk before its request is sent, here and in the campaign's ledger."""
 
-    def __init__(self, path: str, asked: float | None, owner: dict[str, str], raise_from: float | None = None, campaign: Campaign | None = None) -> None:
+    def __init__(
+        self,
+        path: str,
+        asked: float | None,
+        owner: dict[str, str],
+        raise_from: float | None = None,
+        campaign: Campaign | None = None,
+    ) -> None:
         self.path, self.campaign, self.lock = path, campaign, threading.Lock()
         rows = own_rows(path)
         if not rows:
             if raise_from is not None:
                 raise VerifierError('--raise-from is for a folder that was started before')
-            rows = [{'event': 'open', 'owner': owner, 'experiment': uuid.uuid4().hex, 'limit_usd': DEFAULT_MAX_USD if asked is None else asked,
-                     'campaign': campaign.identity if campaign else None}]
+            rows = [
+                {
+                    'event': 'open',
+                    'owner': owner,
+                    'experiment': uuid.uuid4().hex,
+                    'limit_usd': DEFAULT_MAX_USD if asked is None else asked,
+                    'campaign': campaign.identity if campaign else None,
+                }
+            ]
             append_own(path, rows[0])
         first = rows[0]
         if first.get('event') != 'open' or not first.get('experiment') or first.get('owner') != owner:
-            raise VerifierError('this folder was started with another book, another second model or other questions. Its money and its replies belong '
-                                'to those')
+            raise VerifierError(
+                'this folder was started with another book, another second model or other questions. Its money and its replies belong '
+                'to those'
+            )
         if first.get('campaign') != (campaign.identity if campaign else None):
-            raise VerifierError('this folder was started with another campaign ledger, or without one. Name the same one')
+            raise VerifierError(
+                'this folder was started with another campaign ledger, or without one. Name the same one'
+            )
         self.experiment = first['experiment']
         self.holds, self.settled = tally(rows[1:], 'the ledger')
         stored = [first.get('limit_usd'), *[row.get('to_usd') for row in rows if row.get('event') == 'limit']][-1]
@@ -925,12 +1164,14 @@ class Ledger:
             append_own(path, {'event': 'limit', 'from_usd': stored, 'to_usd': asked})
             stored = asked
         elif raise_from is not None:
-            raise VerifierError(f'--raise-from must name the limit that was set, ${stored:.2f}, and --max-usd a higher one')
+            raise VerifierError(
+                f'--raise-from must name the limit that was set, ${stored:.2f}, and --max-usd a higher one'
+            )
         self.limit = allowed(stored, asked)
         for row in campaign.agree_with(self.experiment, self.holds, self.settled) if campaign else []:
             append_own(path, row)
             self.holds[row['id']], self.keys[row['id']] = row, row.get('request_sha256')
-        self.last = max(self.keys, default=0)             # a number is never used twice
+        self.last = max(self.keys, default=0)  # a number is never used twice
 
     def spent(self) -> float:
         """What the settled requests cost."""
@@ -963,7 +1204,7 @@ class Ledger:
             return
         with self.lock:
             if mark not in self.holds:
-                raise VerifierError('a request can\'t be settled twice')
+                raise VerifierError("a request can't be settled twice")
             append_own(self.path, {'event': 'settle', 'id': mark, 'usd': usd})
             del self.holds[mark]
             self.settled[mark] = usd
@@ -978,16 +1219,21 @@ def saved_replies(path: str, ledger: Ledger) -> dict[str, dict[str, Any]]:
     for row in rows:
         mark = row.get('id')
         if mark in seen or ledger.keys.get(mark) is None or ledger.keys[mark] != row.get('request_sha256'):
-            raise VerifierError('the saved replies and the ledger don\'t belong together, so what was spent is not known')
+            raise VerifierError(
+                "the saved replies and the ledger don't belong together, so what was spent is not known"
+            )
         seen.add(mark)
         if mark in ledger.holds and amount_ok(row.get('usd')):
             ledger.settle(mark, row['usd'])
     if any(usd > 0 and mark not in seen for mark, usd in ledger.settled.items()):
-        raise VerifierError('a reply that was paid for is gone from replies.jsonl. Nothing is sent, because it would be paid again')
+        raise VerifierError(
+            'a reply that was paid for is gone from replies.jsonl. Nothing is sent, because it would be paid again'
+        )
     return {row['request_sha256']: row for row in rows}
 
 
 # ---------------------------------------------------------------- asking
+
 
 def outcome(out: dict[str, Any], slugs: list[str]) -> dict[str, Any]:
     """What came back: {'usd': the charge, or None when it is not known, 'text', 'stop': why the run has to end or None, 'answered': whether
@@ -1001,8 +1247,18 @@ def outcome(out: dict[str, Any], slugs: list[str]) -> dict[str, Any]:
             return {'usd': None, 'text': None, 'stop': 'timeout', 'answered': False}
         if code not in RELEASED:
             return {'usd': None, 'text': None, 'stop': f'error {code or "without a reply"}', 'answered': False}
-        refused = 'data policy' in message or 'data_collection' in message or 'no endpoints' in message or 'no allowed providers' in message
-        return {'usd': 0.0, 'text': None, 'stop': 'no provider allowed' if refused else f'error {code}', 'answered': False}
+        refused = (
+            'data policy' in message
+            or 'data_collection' in message
+            or 'no endpoints' in message
+            or 'no allowed providers' in message
+        )
+        return {
+            'usd': 0.0,
+            'text': None,
+            'stop': 'no provider allowed' if refused else f'error {code}',
+            'answered': False,
+        }
     usd = charge(reply.get('usage'))
     choices = reply.get('choices')
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict) or aisend.failed_reply(reply):
@@ -1018,7 +1274,13 @@ def outcome(out: dict[str, Any], slugs: list[str]) -> dict[str, Any]:
 
 def result_of(item: dict[str, Any], **more: Any) -> dict[str, Any]:
     """An item's line in the results."""
-    return {**{key: item[key] for key in ('id', 'kind', 'pages', 'reasons', 'first', 'origin_models', 'input_sha256', 'crops')}, **more}
+    return {
+        **{
+            key: item[key]
+            for key in ('id', 'kind', 'pages', 'reasons', 'first', 'origin_models', 'input_sha256', 'crops')
+        },
+        **more,
+    }
 
 
 def results_for(request: dict[str, Any], text: str | None, stop: str | None) -> tuple[list[dict[str, Any]], str | None]:
@@ -1027,16 +1289,27 @@ def results_for(request: dict[str, Any], text: str | None, stop: str | None) -> 
     if text is not None:
         try:
             verdicts = verifier.judge(request, text)
-            return [result_of(item, **verdict, **shared) for item, verdict in zip(request['items'], verdicts, strict=True)], None
+            return [
+                result_of(item, **verdict, **shared) for item, verdict in zip(request['items'], verdicts, strict=True)
+            ], None
         except verifier.BadReply as error:
             stop, why = 'malformed reply', str(error)
     else:
         why = stop
-    return [result_of(item, second=None, verdict=verifier.CANNOT_TELL, error=why, **shared) for item in request['items']], stop
+    return [
+        result_of(item, second=None, verdict=verifier.CANNOT_TELL, error=why, **shared) for item in request['items']
+    ], stop
 
 
-def ask_all(requests: list[dict[str, Any]], transport: Transport, ledger: Ledger, replies_path: str, entry: dict[str, Any],
-            results: list[dict[str, Any]], again: bool) -> str | None:
+def ask_all(
+    requests: list[dict[str, Any]],
+    transport: Transport,
+    ledger: Ledger,
+    replies_path: str,
+    entry: dict[str, Any],
+    results: list[dict[str, Any]],
+    again: bool,
+) -> str | None:
     """Sends the requests one after another and adds their results. Returns why it stopped before the end, or None. A reply saved by an
     earlier start is used again, free of charge. A request that was sent before and has no reply is passed over: sending it again could
     pay twice, so only `again` (--retry-open) does it, and its first hold stays."""
@@ -1046,7 +1319,15 @@ def ask_all(requests: list[dict[str, Any]], transport: Transport, ledger: Ledger
         kept = saved.get(request['sha256'])
         if kept:
             rows, _ = results_for(request, kept.get('text'), kept.get('stop'))
-            results += [{**row, 'request_usd': kept.get('usd'), 'response_id': kept.get('response_id'), 'from_an_earlier_start': True} for row in rows]
+            results += [
+                {
+                    **row,
+                    'request_usd': kept.get('usd'),
+                    'response_id': kept.get('response_id'),
+                    'from_an_earlier_start': True,
+                }
+                for row in rows
+            ]
             continue
         if request['sha256'] in open_before and not again:
             continue
@@ -1061,8 +1342,15 @@ def ask_all(requests: list[dict[str, Any]], transport: Transport, ledger: Ledger
     return None
 
 
-def ask_one(request: dict[str, Any], transport: Transport, ledger: Ledger, mark: int, replies_path: str, slugs: list[str],
-            results: list[dict[str, Any]]) -> str | None:
+def ask_one(
+    request: dict[str, Any],
+    transport: Transport,
+    ledger: Ledger,
+    mark: int,
+    replies_path: str,
+    slugs: list[str],
+    results: list[dict[str, Any]],
+) -> str | None:
     """Sends one request, once. Its reply is on the disk before its cost is settled, so a crash between the two loses neither."""
     try:
         raw = transport(request['body'])
@@ -1075,9 +1363,21 @@ def ask_one(request: dict[str, Any], transport: Transport, ledger: Ledger, mark:
     reply = raw.get('resp') if isinstance(raw, dict) and isinstance(raw.get('resp'), dict) else {}
     if got['answered']:
         usage = reply.get('usage')
-        append_own(replies_path, {'id': mark, 'request_sha256': request['sha256'], 'items': [item['id'] for item in request['items']],
-                                  'response_id': reply.get('id'), 'model': reply.get('model'), 'provider': reply.get('provider'),
-                                  'usage': usage if isinstance(usage, dict) else None, 'usd': got['usd'], 'text': got['text'], 'stop': got['stop']})
+        append_own(
+            replies_path,
+            {
+                'id': mark,
+                'request_sha256': request['sha256'],
+                'items': [item['id'] for item in request['items']],
+                'response_id': reply.get('id'),
+                'model': reply.get('model'),
+                'provider': reply.get('provider'),
+                'usage': usage if isinstance(usage, dict) else None,
+                'usd': got['usd'],
+                'text': got['text'],
+                'stop': got['stop'],
+            },
+        )
     ledger.settle(mark, got['usd'])
     stop = got['stop']
     if got['answered']:
@@ -1090,6 +1390,7 @@ def ask_one(request: dict[str, Any], transport: Transport, ledger: Ledger, mark:
 
 
 # ---------------------------------------------------------------- the output
+
 
 def outside_git(folder: str, names: list[str]) -> bool:
     """git tracks none of these files: there is no repository, or it ignores each of them."""
@@ -1116,12 +1417,24 @@ def check_entries(folder: str) -> None:
         state = os.lstat(path)
         if name == 'crops' and stat.S_ISDIR(state.st_mode):
             crops = [os.path.join(path, crop) for crop in os.listdir(path) if crop != '.DS_Store']
-            foreign = [crop for crop in crops if not CROP_NAME.fullmatch(os.path.basename(crop)) or not own_file(os.lstat(crop))]
+            foreign = [
+                crop
+                for crop in crops
+                if not CROP_NAME.fullmatch(os.path.basename(crop)) or not own_file(os.lstat(crop))
+            ]
         else:
-            foreign = [] if name == '.DS_Store' else [] if name.removesuffix('.tmp') in OUT_FILES - {'crops'} and own_file(state) else [name]
+            foreign = (
+                []
+                if name == '.DS_Store'
+                else []
+                if name.removesuffix('.tmp') in OUT_FILES - {'crops'} and own_file(state)
+                else [name]
+            )
         if foreign:
-            raise VerifierError(f'--out holds a file that is not this script\'s own, or a link: {os.path.basename(foreign[0])}. Take it out, or name '
-                                'another folder if none of this was started here')
+            raise VerifierError(
+                f"--out holds a file that is not this script's own, or a link: {os.path.basename(foreign[0])}. Take it out, or name "
+                'another folder if none of this was started here'
+            )
 
 
 def own_file(state: os.stat_result) -> bool:
@@ -1148,11 +1461,15 @@ def check_campaign(path: str, folder: str, run_dir: str) -> str:
     place = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(path))), os.path.basename(path))
     parent = os.path.dirname(place)
     if not os.path.isdir(parent) or overlap(place, os.path.realpath(run_dir)) or overlap(place, folder):
-        raise VerifierError('--campaign-ledger must be a file outside the run and outside --out, in a folder that exists')
+        raise VerifierError(
+            '--campaign-ledger must be a file outside the run and outside --out, in a folder that exists'
+        )
     if not outside_git(parent, [os.path.basename(place)]):
         raise VerifierError('git would track --campaign-ledger. Choose a place under runs/')
     saved = read_own(place)
-    if saved and not saved.startswith(CAMPAIGN_START):    # looked at before anything opens it as a ledger and tidies its last line
+    if saved and not saved.startswith(
+        CAMPAIGN_START
+    ):  # looked at before anything opens it as a ledger and tidies its last line
         raise VerifierError('--campaign-ledger names a file that is no campaign ledger. Nothing was written to it')
     return place
 
@@ -1185,34 +1502,74 @@ def save_crops(out: str, items: list[dict[str, Any]]) -> None:
 
 # ---------------------------------------------------------------- what is frozen
 
-def identity_of(book: dict[str, Any], prepared: dict[str, Any], requests: list[dict[str, Any]], model: str, entry: dict[str, Any],
-                categories: tuple[str, ...]) -> dict[str, Any]:
+
+def identity_of(
+    book: dict[str, Any],
+    prepared: dict[str, Any],
+    requests: list[dict[str, Any]],
+    model: str,
+    entry: dict[str, Any],
+    categories: tuple[str, ...],
+) -> dict[str, Any]:
     """All that makes this experiment what it is: the decisions, who made them, each question with its pictures, and the second model's
     settings. Today's prices are not part of it: they set the holds, not the questions."""
-    targets = [{**{key: item[key] for key in ('id', 'pages', 'reasons', 'skipped', 'origin_models', 'input_sha256', 'crops')},
-                'first_sha256': verifier.digest_of(item['first'])} for item in prepared['items']]
-    return {'schema': 'verify_manifest/1', 'sources': {key: value for key, value in book['hashes'].items() if key != 'record_sha256'},
-            'first_prompts': book['prompts'], 'first_models': book['order_models'], 'settings': settings_of(model, entry), 'model_ids': entry['slugs'],
-            'prompts_sha256': {kind: verifier.prompt_sha256(kind) for kind in categories}, 'categories': list(categories), 'targets': targets,
-            'requests': [{'sha256': request['sha256'], 'kind': request['kind'], 'items': [item['id'] for item in request['items']],
-                          'max_tokens': request['body']['max_tokens']} for request in requests],
-            'excluded': prepared['excluded'], 'not_covered': prepared['not_covered'], 'unavailable': prepared['unavailable']}
+    targets = [
+        {
+            **{
+                key: item[key]
+                for key in ('id', 'pages', 'reasons', 'skipped', 'origin_models', 'input_sha256', 'crops')
+            },
+            'first_sha256': verifier.digest_of(item['first']),
+        }
+        for item in prepared['items']
+    ]
+    return {
+        'schema': 'verify_manifest/1',
+        'sources': {key: value for key, value in book['hashes'].items() if key != 'record_sha256'},
+        'first_prompts': book['prompts'],
+        'first_models': book['order_models'],
+        'settings': settings_of(model, entry),
+        'model_ids': entry['slugs'],
+        'prompts_sha256': {kind: verifier.prompt_sha256(kind) for kind in categories},
+        'categories': list(categories),
+        'targets': targets,
+        'requests': [
+            {
+                'sha256': request['sha256'],
+                'kind': request['kind'],
+                'items': [item['id'] for item in request['items']],
+                'max_tokens': request['body']['max_tokens'],
+            }
+            for request in requests
+        ],
+        'excluded': prepared['excluded'],
+        'not_covered': prepared['not_covered'],
+        'unavailable': prepared['unavailable'],
+    }
 
 
 def check_history(out: str, identity: dict[str, Any]) -> None:
     """A folder with replies or a manifest must still have its ledger, and its manifest must be today's. The message names what changed."""
     saved, ledger = read_own(os.path.join(out, 'manifest.json')), own_rows(os.path.join(out, 'spend_ledger.jsonl'))
     if not ledger and (saved or own_rows(os.path.join(out, 'replies.jsonl'))):
-        raise VerifierError('the ledger of this folder is gone, so what was spent is not known. Nothing more can be asked here')
+        raise VerifierError(
+            'the ledger of this folder is gone, so what was spent is not known. Nothing more can be asked here'
+        )
     if saved:
         try:
             before = json.loads(saved)['identity']
         except (ValueError, KeyError, TypeError) as error:
-            raise VerifierError('manifest.json can\'t be read') from error
-        changed = [key for key in identity if not isinstance(before, dict) or verifier.digest_of(before.get(key)) != verifier.digest_of(identity[key])]
+            raise VerifierError("manifest.json can't be read") from error
+        changed = [
+            key
+            for key in identity
+            if not isinstance(before, dict) or verifier.digest_of(before.get(key)) != verifier.digest_of(identity[key])
+        ]
         if changed:
-            raise VerifierError(f'this folder was started with other questions or settings (changed: {", ".join(changed)}). Its saved replies would not '
-                                'answer today\'s questions')
+            raise VerifierError(
+                f'this folder was started with other questions or settings (changed: {", ".join(changed)}). Its saved replies would not '
+                "answer today's questions"
+            )
 
 
 def counts_of(prepared: dict[str, Any], requests: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -1221,59 +1578,104 @@ def counts_of(prepared: dict[str, Any], requests: list[dict[str, Any]]) -> dict[
     for kind in verifier.KINDS:
         items = [item for item in prepared['items'] if item['kind'] == kind]
         mine = [request for request in requests if request['kind'] == kind]
-        out[kind] = {'items': len(items), 'skipped': sum(bool(item['skipped']) for item in items), 'requests': len(mine),
-                     'excluded': sum(row['kind'] == kind for row in prepared['excluded']),
-                     'unavailable': next((row['why'] for row in prepared['unavailable'] if row['kind'] == kind), None),
-                     'expected_usd': round(sum(request['expected_usd'] for request in mine), 4),
-                     'highest_usd': round(sum(request['highest_usd'] for request in mine), 4)}
+        out[kind] = {
+            'items': len(items),
+            'skipped': sum(bool(item['skipped']) for item in items),
+            'requests': len(mine),
+            'excluded': sum(row['kind'] == kind for row in prepared['excluded']),
+            'unavailable': next((row['why'] for row in prepared['unavailable'] if row['kind'] == kind), None),
+            'expected_usd': round(sum(request['expected_usd'] for request in mine), 4),
+            'highest_usd': round(sum(request['highest_usd'] for request in mine), 4),
+        }
     return out
 
 
-def head(book: dict[str, Any], args: argparse.Namespace, entry: dict[str, Any], categories: tuple[str, ...]) -> dict[str, Any]:
+def head(
+    book: dict[str, Any], args: argparse.Namespace, entry: dict[str, Any], categories: tuple[str, ...]
+) -> dict[str, Any]:
     """What both output files begin with."""
-    return {'written': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'), **book['hashes'],
-            'decider': book['order_models'], 'language_decider': sorted({model for models in book['form_models'].values() for model in models}),
-            'first_prompts': book['prompts'], 'verifier': args.verify_model,
-            'prompts_sha256': {kind: verifier.prompt_sha256(kind) for kind in categories}, 'categories': list(categories),
-            'price': entry['price'], 'price_source': entry['source']}
+    return {
+        'written': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+        **book['hashes'],
+        'decider': book['order_models'],
+        'language_decider': sorted({model for models in book['form_models'].values() for model in models}),
+        'first_prompts': book['prompts'],
+        'verifier': args.verify_model,
+        'prompts_sha256': {kind: verifier.prompt_sha256(kind) for kind in categories},
+        'categories': list(categories),
+        'price': entry['price'],
+        'price_source': entry['source'],
+    }
 
 
 def summary(shadow: dict[str, Any]) -> str:
     """verify_shadow_summary.md."""
-    lines = ['# Second Model Check (Trial)', '',
-             'This is a trial. It changed nothing in the PDF, the review or the report.', '',
-             f'- **First model:** {", ".join(shadow["decider"]) or "not known"}',
-             f'- **Second model:** {shadow["verifier"]}',
-             f'- **Cost:** ${shadow["cost_usd"]:.4f} of at most ${shadow["book_cap_usd"]:.2f}'
-             + (f', and up to ${shadow["held_usd"]:.4f} more for requests whose charge is not known' if shadow['held_usd'] else ''),
-             f'- **Items:** {shadow["selected"]:,} selected, {shadow["asked"]:,} asked, {len(shadow["not_asked"]):,} not asked']
+    lines = [
+        '# Second Model Check (Trial)',
+        '',
+        'This is a trial. It changed nothing in the PDF, the review or the report.',
+        '',
+        f'- **First model:** {", ".join(shadow["decider"]) or "not known"}',
+        f'- **Second model:** {shadow["verifier"]}',
+        f'- **Cost:** ${shadow["cost_usd"]:.4f} of at most ${shadow["book_cap_usd"]:.2f}'
+        + (
+            f', and up to ${shadow["held_usd"]:.4f} more for requests whose charge is not known'
+            if shadow['held_usd']
+            else ''
+        ),
+        f'- **Items:** {shadow["selected"]:,} selected, {shadow["asked"]:,} asked, {len(shadow["not_asked"]):,} not asked',
+    ]
     if shadow['unresolved']:
-        lines.append(f'- **Not known:** {len(shadow["unresolved"]):,} requests were sent before and no reply was saved. They are not sent again by themselves.')
+        lines.append(
+            f'- **Not known:** {len(shadow["unresolved"]):,} requests were sent before and no reply was saved. They are not sent again by themselves.'
+        )
     if shadow['stopped']:
         lines.append(f'- **Stopped early:** {shadow["stopped"]}. The items not asked stay with a person.')
-    lines += ['', '| Kind | Asked | Agree | Differ | Cannot Tell | Agreement (95% Range) |', '|---|---:|---:|---:|---:|---:|']
+    lines += [
+        '',
+        '| Kind | Asked | Agree | Differ | Cannot Tell | Agreement (95% Range) |',
+        '|---|---:|---:|---:|---:|---:|',
+    ]
     for kind, row in shadow['totals'].items():
         share, span = row['agreement']['share'], row['agreement']['interval_95']
         words = f'{share:.1%} ({span[0]:.1%} to {span[1]:.1%})' if span else 'none asked'
-        lines.append(f'| {verifier.NAMES[kind]} | {row["asked"]:,} | {row["agree"]:,} | {row["differ"]:,} | {row["cannot_tell"]:,} | {words} |')
+        lines.append(
+            f'| {verifier.NAMES[kind]} | {row["asked"]:,} | {row["agree"]:,} | {row["differ"]:,} | {row["cannot_tell"]:,} | {words} |'
+        )
     flags = {name: count for row in shadow['totals'].values() for name, count in row['flags'].items()}
     lines += [''] if flags else []
     loose = (shadow['totals'].get(OCR) or {}).get('agreement_relaxed')
     if loose and loose['of']:
-        lines += ['', f'- {loose["hits"]:,} of {loose["of"]:,} OCR readings match when the kind of apostrophe or ʻokina and punctuation at the ends don\'t '
-                      'count. The table counts only readings with exactly the same characters.']
+        lines += [
+            '',
+            f"- {loose['hits']:,} of {loose['of']:,} OCR readings match when the kind of apostrophe or ʻokina and punctuation at the ends don't "
+            'count. The table counts only readings with exactly the same characters.',
+        ]
     if verifier.ONE_LEVEL in flags:
-        lines.append(f'- {flags[verifier.ONE_LEVEL]:,} of the headings that differ are one level apart. '
-                     'Many in one book can mean one choice about its whole outline.')
+        lines.append(
+            f'- {flags[verifier.ONE_LEVEL]:,} of the headings that differ are one level apart. '
+            'Many in one book can mean one choice about its whole outline.'
+        )
     if verifier.GROUPING in flags:
-        lines.append(f'- {flags[verifier.GROUPING]:,} headings have the same level, but the second model says that the words don\'t belong together as one.')
+        lines.append(
+            f"- {flags[verifier.GROUPING]:,} headings have the same level, but the second model says that the words don't belong together as one."
+        )
     if verifier.WARNING in flags:
-        lines.append(f'- {flags[verifier.WARNING]:,} alt texts passed all checks with a warning. They count as a difference.')
-    lines += ['', 'Agreement is not proof: both models can be wrong. How often they are right together is known only after people have checked the items.', '']
+        lines.append(
+            f'- {flags[verifier.WARNING]:,} alt texts passed all checks with a warning. They count as a difference.'
+        )
+    lines += [
+        '',
+        'Agreement is not proof: both models can be wrong. How often they are right together is known only after people have checked the items.',
+        '',
+    ]
     skipped = sum(row[name] for row in shadow['totals'].values() for name in verifier.SKIPPED)
     if skipped:
-        lines += [f'{skipped:,} items were not sent because the second model\'s own family had a part in the first answer, models of several '
-                  'families had one, or the first model is not known.', '']
+        lines += [
+            f"{skipped:,} items were not sent because the second model's own family had a part in the first answer, models of several "
+            'families had one, or the first model is not known.',
+            '',
+        ]
     for row in shadow['unavailable']:
         why = 'the language step was off' if row['why'] == verifier.LANGUAGE_OFF else 'the run has no language answers'
         lines += [f'{verifier.NAMES[row["kind"]]}: nothing could be asked, because {why}.', '']
@@ -1290,13 +1692,20 @@ def print_plan(counts: dict[str, dict[str, Any]], prepared: dict[str, Any], args
     """The dry run's lines in the terminal."""
     expected, highest = (sum(row[name] for row in counts.values()) for name in ('expected_usd', 'highest_usd'))
     for kind, row in counts.items():
-        print(f'{kind:<12} {row["items"]:>4} items  {row["requests"]:>4} requests  {row["skipped"]:>4} skipped  {row["excluded"]:>4} excluded  '
-              f'expected ${row["expected_usd"]:.4f}  highest ${row["highest_usd"]:.4f}' + (f'  ({row["unavailable"]})' if row['unavailable'] else ''))
+        print(
+            f'{kind:<12} {row["items"]:>4} items  {row["requests"]:>4} requests  {row["skipped"]:>4} skipped  {row["excluded"]:>4} excluded  '
+            f'expected ${row["expected_usd"]:.4f}  highest ${row["highest_usd"]:.4f}'
+            + (f'  ({row["unavailable"]})' if row['unavailable'] else '')
+        )
     print(f'headings without a frame: {sum(row["why"] == NO_FRAME for row in prepared["excluded"])}')
-    print(f'{"all":<12} {len(prepared["items"]):>4} items  {sum(row["requests"] for row in counts.values()):>4} requests  '
-          f'expected ${expected:.2f} (an estimate)  highest ${highest:.2f}')
+    print(
+        f'{"all":<12} {len(prepared["items"]):>4} items  {sum(row["requests"] for row in counts.values()):>4} requests  '
+        f'expected ${expected:.2f} (an estimate)  highest ${highest:.2f}'
+    )
     limit = DEFAULT_MAX_USD if args.max_usd is None else args.max_usd
-    print(f'limit ${limit:.2f}: this folder can hold and spend at most ${min(highest, limit):.2f} in one pass, if the provider keeps to max_tokens')
+    print(
+        f'limit ${limit:.2f}: this folder can hold and spend at most ${min(highest, limit):.2f} in one pass, if the provider keeps to max_tokens'
+    )
 
 
 def load_key() -> str:
@@ -1320,22 +1729,52 @@ def load_key() -> str:
 
 # ---------------------------------------------------------------- the command
 
+
 def arguments(argv: list[str] | None) -> argparse.Namespace:
     """The command line, checked."""
-    parser = argparse.ArgumentParser(description='A trial: a second AI model answers some decisions of a finished run again. Changes nothing in the run.')
+    parser = argparse.ArgumentParser(
+        description='A trial: a second AI model answers some decisions of a finished run again. Changes nothing in the run.'
+    )
     parser.add_argument('--run', required=True, help='the folder of a finished run (read only)')
-    parser.add_argument('--verify-model', required=True, help='the OpenRouter id of the second model, from another company than the first')
-    parser.add_argument('--out', required=True, help='a folder of its own for the results, outside the run and outside git')
-    parser.add_argument('--max-usd', type=float, help=f'the most this folder may spend in all, over every start (at first {DEFAULT_MAX_USD:.2f}; later '
-                        'starts keep the first amount)')
-    parser.add_argument('--raise-from', type=float, help='allows a higher --max-usd in a folder that was started before: names the limit it has now')
-    parser.add_argument('--campaign-ledger', help='a file that several folders share, so that all of them together stay under --campaign-max-usd')
-    parser.add_argument('--campaign-max-usd', type=float, help='the most all folders of the campaign may spend; set by the first and never raised')
-    parser.add_argument('--retry-open', action='store_true', help='sends requests again that were sent before without a known reply. They can be paid twice')
-    parser.add_argument('--dry-run', action='store_true', help='builds the requests and prints their cost; sends nothing')
+    parser.add_argument(
+        '--verify-model',
+        required=True,
+        help='the OpenRouter id of the second model, from another company than the first',
+    )
+    parser.add_argument(
+        '--out', required=True, help='a folder of its own for the results, outside the run and outside git'
+    )
+    parser.add_argument(
+        '--max-usd',
+        type=float,
+        help=f'the most this folder may spend in all, over every start (at first {DEFAULT_MAX_USD:.2f}; later '
+        'starts keep the first amount)',
+    )
+    parser.add_argument(
+        '--raise-from',
+        type=float,
+        help='allows a higher --max-usd in a folder that was started before: names the limit it has now',
+    )
+    parser.add_argument(
+        '--campaign-ledger',
+        help='a file that several folders share, so that all of them together stay under --campaign-max-usd',
+    )
+    parser.add_argument(
+        '--campaign-max-usd',
+        type=float,
+        help='the most all folders of the campaign may spend; set by the first and never raised',
+    )
+    parser.add_argument(
+        '--retry-open',
+        action='store_true',
+        help='sends requests again that were sent before without a known reply. They can be paid twice',
+    )
+    parser.add_argument(
+        '--dry-run', action='store_true', help='builds the requests and prints their cost; sends nothing'
+    )
     parser.add_argument('--categories', default=','.join(verifier.KINDS), help='some of ' + ','.join(verifier.KINDS))
     parser.add_argument('--pdf', help='the PDF the run read, when the run has no _intake/intake.pdf')
-    parser.add_argument('--catalog', help='a saved copy of OpenRouter\'s model list, for a dry run')
+    parser.add_argument('--catalog', help="a saved copy of OpenRouter's model list, for a dry run")
     args = parser.parse_args(argv)
     for name in ('max_usd', 'raise_from', 'campaign_max_usd'):
         value = getattr(args, name)
@@ -1347,7 +1786,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     if unknown:
         parser.error(f'--categories: choose from {", ".join(verifier.KINDS)}')
     if args.catalog and not args.dry_run:
-        parser.error('--catalog is for a dry run: a real run needs today\'s prices')
+        parser.error("--catalog is for a dry run: a real run needs today's prices")
     return args
 
 
@@ -1361,7 +1800,9 @@ def catalog_for(args: argparse.Namespace) -> list[dict[str, Any]] | None:
         return fetch_catalog()
     except (OSError, ValueError, KeyError) as error:
         if not args.dry_run:
-            raise VerifierError('OpenRouter\'s prices can\'t be read, so the cost can\'t be limited. Nothing was sent') from error
+            raise VerifierError(
+                "OpenRouter's prices can't be read, so the cost can't be limited. Nothing was sent"
+            ) from error
         print('OpenRouter was not reached: the costs below use an assumed price')
         return None
 
@@ -1378,8 +1819,15 @@ def only_one(out: str) -> Iterator[None]:
         yield
 
 
-def spend(args: argparse.Namespace, book: dict[str, Any], prepared: dict[str, Any], requests: list[dict[str, Any]], entry: dict[str, Any],
-          start: dict[str, Any], transport: Transport | None) -> str | None:
+def spend(
+    args: argparse.Namespace,
+    book: dict[str, Any],
+    prepared: dict[str, Any],
+    requests: list[dict[str, Any]],
+    entry: dict[str, Any],
+    start: dict[str, Any],
+    transport: Transport | None,
+) -> str | None:
     """The paid part: asks, and writes the results also when it is interrupted. Returns why it stopped early, or None."""
     identity = identity_of(book, prepared, requests, args.verify_model, entry, tuple(start['categories']))
     check_history(args.out, identity)
@@ -1387,12 +1835,22 @@ def spend(args: argparse.Namespace, book: dict[str, Any], prepared: dict[str, An
         transport = aisend.openrouter(load_key(), TIMEOUT)
     path = os.path.join(args.out, 'spend_ledger.jsonl')
     known = [row.get('campaign') for row in own_rows(path)[:1]]
-    campaign = Campaign(args.campaign_ledger, args.campaign_max_usd, known[0] if known else None) if args.campaign_ledger else None
-    owner = {'pdf_sha256': book['hashes']['read_pdf_sha256'], 'verifier': args.verify_model, 'manifest_sha256': verifier.digest_of(identity)}
+    campaign = (
+        Campaign(args.campaign_ledger, args.campaign_max_usd, known[0] if known else None)
+        if args.campaign_ledger
+        else None
+    )
+    owner = {
+        'pdf_sha256': book['hashes']['read_pdf_sha256'],
+        'verifier': args.verify_model,
+        'manifest_sha256': verifier.digest_of(identity),
+    }
     ledger = Ledger(path, args.max_usd, owner, args.raise_from, campaign)
     replies = os.path.join(args.out, 'replies.jsonl')
-    saved_replies(replies, ledger)                        # refuses what doesn't belong together before any result is written over
-    write_json(os.path.join(args.out, 'manifest.json'), {'manifest_sha256': owner['manifest_sha256'], 'identity': identity})
+    saved_replies(replies, ledger)  # refuses what doesn't belong together before any result is written over
+    write_json(
+        os.path.join(args.out, 'manifest.json'), {'manifest_sha256': owner['manifest_sha256'], 'identity': identity}
+    )
     save_crops(args.out, [item for request in requests for item in request['items']])
     results = [result_of(item, second=None, verdict=item['skipped']) for item in prepared['items'] if item['skipped']]
     stopped = 'interrupted'
@@ -1402,22 +1860,47 @@ def spend(args: argparse.Namespace, book: dict[str, Any], prepared: dict[str, An
         done = {row['id'] for row in results}
         place = {item['id']: n for n, item in enumerate(prepared['items'])}
         results.sort(key=lambda row: place[row['id']])
-        silent = [request for request in requests if request['sha256'] in ledger.unresolved() and not {item['id'] for item in request['items']} <= done]
-        unresolved = [{'request_sha256': request['sha256'], 'items': [item['id'] for item in request['items']]} for request in silent]
-        shadow = {'schema': verifier.SCHEMA, **start, 'manifest_sha256': owner['manifest_sha256'], 'book_cap_usd': ledger.limit,
-                  'campaign_cap_usd': campaign.limit if campaign else None, 'cost_usd': round(ledger.spent(), 6), 'held_usd': round(ledger.held(), 6),
-                  'stopped': stopped, 'unresolved': unresolved, 'selected': len(prepared['items']),
-                  'asked': sum(row['verdict'] in verifier.JUDGED for row in results),
-                  'not_asked': [item['id'] for item in prepared['items'] if item['id'] not in done], 'totals': verifier.totals(results),
-                  'items': results, 'excluded': prepared['excluded'], 'not_covered': prepared['not_covered'], 'unavailable': prepared['unavailable']}
+        silent = [
+            request
+            for request in requests
+            if request['sha256'] in ledger.unresolved() and not {item['id'] for item in request['items']} <= done
+        ]
+        unresolved = [
+            {'request_sha256': request['sha256'], 'items': [item['id'] for item in request['items']]}
+            for request in silent
+        ]
+        shadow = {
+            'schema': verifier.SCHEMA,
+            **start,
+            'manifest_sha256': owner['manifest_sha256'],
+            'book_cap_usd': ledger.limit,
+            'campaign_cap_usd': campaign.limit if campaign else None,
+            'cost_usd': round(ledger.spent(), 6),
+            'held_usd': round(ledger.held(), 6),
+            'stopped': stopped,
+            'unresolved': unresolved,
+            'selected': len(prepared['items']),
+            'asked': sum(row['verdict'] in verifier.JUDGED for row in results),
+            'not_asked': [item['id'] for item in prepared['items'] if item['id'] not in done],
+            'totals': verifier.totals(results),
+            'items': results,
+            'excluded': prepared['excluded'],
+            'not_covered': prepared['not_covered'],
+            'unavailable': prepared['unavailable'],
+        }
         write_json(os.path.join(args.out, 'verify_shadow.json'), shadow)
         write_own(os.path.join(args.out, 'verify_shadow_summary.md'), summary(shadow).encode('utf-8'))
-        print(f'{shadow["asked"]:,} of {shadow["selected"]:,} items asked, ${shadow["cost_usd"]:.4f} spent'
-              + (f', up to ${shadow["held_usd"]:.4f} more not known' if shadow['held_usd'] else '') + (f'. Stopped early: {stopped}' if stopped else ''))
+        print(
+            f'{shadow["asked"]:,} of {shadow["selected"]:,} items asked, ${shadow["cost_usd"]:.4f} spent'
+            + (f', up to ${shadow["held_usd"]:.4f} more not known' if shadow['held_usd'] else '')
+            + (f'. Stopped early: {stopped}' if stopped else '')
+        )
     return stopped or ('requests without a known reply' if silent else None)
 
 
-def main(argv: list[str] | None = None, transport: Transport | None = None, catalog: list[dict[str, Any]] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, transport: Transport | None = None, catalog: list[dict[str, Any]] | None = None
+) -> int:
     """Runs the command. transport and catalog: stand-ins for OpenRouter in the tests. 0: done, 1: refused, 2: stopped early."""
     args = arguments(argv)
     categories = tuple(kind for kind in verifier.KINDS if kind in args.categories.split(','))
@@ -1439,14 +1922,37 @@ def main(argv: list[str] | None = None, transport: Transport | None = None, cata
         with only_one(args.out):
             if args.dry_run:
                 print_plan(counts, prepared, args)
-                items = [{key: item[key] for key in ('id', 'kind', 'pages', 'reasons', 'skipped', 'input_sha256')} for item in prepared['items']]
-                write_json(os.path.join(args.out, 'verify_plan.json'), {
-                    'schema': 'verify_plan/1', **start, 'counts': counts, 'items': items,
-                    'excluded': prepared['excluded'], 'not_covered': prepared['not_covered'],
-                    'unavailable': prepared['unavailable'], 'headings_without_a_frame': sum(row['why'] == NO_FRAME for row in prepared['excluded']),
-                    'manifest_sha256': verifier.digest_of(identity_of(book, prepared, requests, args.verify_model, entry, categories)),
-                    'requests': [{'sha256': r['sha256'], 'kind': r['kind'], 'items': [item['id'] for item in r['items']], 'max_tokens': r['body']['max_tokens'],
-                                  'expected_usd': round(r['expected_usd'], 6), 'highest_usd': round(r['highest_usd'], 6)} for r in requests]})
+                items = [
+                    {key: item[key] for key in ('id', 'kind', 'pages', 'reasons', 'skipped', 'input_sha256')}
+                    for item in prepared['items']
+                ]
+                write_json(
+                    os.path.join(args.out, 'verify_plan.json'),
+                    {
+                        'schema': 'verify_plan/1',
+                        **start,
+                        'counts': counts,
+                        'items': items,
+                        'excluded': prepared['excluded'],
+                        'not_covered': prepared['not_covered'],
+                        'unavailable': prepared['unavailable'],
+                        'headings_without_a_frame': sum(row['why'] == NO_FRAME for row in prepared['excluded']),
+                        'manifest_sha256': verifier.digest_of(
+                            identity_of(book, prepared, requests, args.verify_model, entry, categories)
+                        ),
+                        'requests': [
+                            {
+                                'sha256': r['sha256'],
+                                'kind': r['kind'],
+                                'items': [item['id'] for item in r['items']],
+                                'max_tokens': r['body']['max_tokens'],
+                                'expected_usd': round(r['expected_usd'], 6),
+                                'highest_usd': round(r['highest_usd'], 6),
+                            }
+                            for r in requests
+                        ],
+                    },
+                )
                 print('dry run: nothing was sent')
                 return 0
             return 2 if spend(args, book, prepared, requests, entry, start, transport) else 0

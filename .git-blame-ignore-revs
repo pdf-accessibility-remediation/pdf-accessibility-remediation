@@ -1,0 +1,10 @@
+# Commits on main that only changed the layout of the code (`ruff format`), never what it does.
+# `git blame` skips them, so that a line still names the commit that wrote it:
+#
+#     git blame --ignore-revs-file .git-blame-ignore-revs <file>
+#     git config blame.ignoreRevsFile .git-blame-ignore-revs     (once per clone, for every blame)
+#
+# GitHub's blame view reads this file by itself. Each entry is a commit's full SHA under a comment that names it.
+#
+# No entry yet: a pull request is squashed when it is merged, so its commit on main gets its SHA only then. The SHA of
+# the merged `format-ruff` pull request is added here by the first commit of `refactor-pipeline-structure`.

@@ -230,7 +230,9 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/cjk_sheet_page.js` | The script of those sheets' web page |
 | `tools/shard_tests.py` | The unit test files of one part of the suite (`1/2`), for CI |
 | `tests/` | The unit tests (`bash tools/repotests.sh <test files>`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
-| `requirements-dev.txt` | `requirements.txt` plus pytest and pytest-xdist, pinned: `pip install -r requirements-dev.txt` to run the tests |
+| `requirements-dev.txt` | `requirements.txt` plus pytest, pytest-xdist and ruff, pinned: `pip install -r requirements-dev.txt` to run the tests and format the code |
+| `ruff.toml` (repository root) | The settings of `ruff format`, which lays out the Python code (see [Testing](testing.md#code-format)) |
+| `.git-blame-ignore-revs` (repository root) | The commits that changed only the code's layout, for `git blame` to skip (see [Testing](testing.md#code-format)) |
 
 ### scan.py
 

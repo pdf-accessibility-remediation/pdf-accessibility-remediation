@@ -1,9 +1,10 @@
 """ruleowners.py (#227): which of the work order's hiding rules a line of a page belongs to. Rules are numbered from 1, as in the log and on the cards.
 
-    all_covering(rule, named)           every rule that hides a page number, for its row in log['page_numbers']
-    specs(rules, rows)                  what these rules are, by number, so that a reader of the log can tell a rule that was changed since
-    card_of_kept(named, alike, taking, edited)    the rule whose card shows a line that a person keeps readable, or None
+all_covering(rule, named)           every rule that hides a page number, for its row in log['page_numbers']
+specs(rules, rows)                  what these rules are, by number, so that a reader of the log can tell a rule that was changed since
+card_of_kept(named, alike, taking, edited)    the rule whose card shows a line that a person keeps readable, or None
 """
+
 from collections.abc import Iterable, Sequence
 from typing import Any
 

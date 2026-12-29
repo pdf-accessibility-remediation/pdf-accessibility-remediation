@@ -11,24 +11,33 @@ where the words stand in rows and columns, so the AI and a person know that a ta
 It only looks. Nothing is tagged, moved or hidden because of it, and a region is never called more than likely: rows, columns and headers
 read from positions alone can be wrong, so a person checks each one against the page.
 """
+
 import re, statistics
 
-NUM = re.compile(r'^[\[($£¥€]*[-+–—]?[\dOolI]*\d[\d,.\'’:/%\-–—]*[\])%*†‡a-e]?$|^[-–—.…·•*]{1,6}$|^n\.?a\.?$|^nil$', re.I)
+NUM = re.compile(
+    r'^[\[($£¥€]*[-+–—]?[\dOolI]*\d[\d,.\'’:/%\-–—]*[\])%*†‡a-e]?$|^[-–—.…·•*]{1,6}$|^n\.?a\.?$|^nil$', re.I
+)
 CAP = re.compile(r'^\W{0,3}(table|tab\.|appendix table)\s*([0-9]+|[ivxl]+)\b', re.I)
-PROSE = re.compile(r'^\W{0,3}table\s+(?:[0-9]+|[ivxl]+)(?:[.\-–][0-9]+)*[a-z]?[,)]?\s+(shows?|showed|gives?|gave|lists?|listed|presents?|summari[sz]es|indicates?|reports?|compares?|traces?|contains?|provides?|illustrates?|and|or|is|are|was|were|in|for|of|to|that|which|also|below|above|\)|,)(\s|$)', re.I)
+PROSE = re.compile(
+    r'^\W{0,3}table\s+(?:[0-9]+|[ivxl]+)(?:[.\-–][0-9]+)*[a-z]?[,)]?\s+(shows?|showed|gives?|gave|lists?|listed|presents?|summari[sz]es|indicates?|reports?|compares?|traces?|contains?|provides?|illustrates?|and|or|is|are|was|were|in|for|of|to|that|which|also|below|above|\)|,)(\s|$)',
+    re.I,
+)
 CONT = re.compile(r'\bcontin(ued|uation)\b|\bcont[’\'.]?d\b|\(cont\.?\)', re.I)
 LEAD = re.compile(r'[.…·_]{3,}|(?:\. ){3,}')
 NOTE = re.compile(r'^\W{0,3}(sources?|notes?|based on|adapted from)\b|^[*†‡]|^[a-e1-9]?\s?[A-Z][a-z]+ .{60,}', re.I)
 LISTS = re.compile(r'contents|illustrations|figures|tables|plates|maps', re.I)
-CONTENTS = re.compile(r'\W*(?:table of |list of )?(?:contents|illustrations|figures|tables|plates|maps)\W*', re.I)      # a line that is only this
-ENTRY = re.compile(r'\(\d{1,3}[a-z]?\)\.?')                                # "(12)" alone in the first cell: a numbered example
-GOES = re.compile(r'p{1,2}\.\s*\d+')                                      # "p. 169": where a step of an identification key goes
-STEP = re.compile(r'\d{1,3}[a-z]?[.)]?')                                   # "6." in the first column: the number of a key's step
-WORDS_MIN = 12                                                           # a page with fewer words holds no table this can see
+CONTENTS = re.compile(
+    r'\W*(?:table of |list of )?(?:contents|illustrations|figures|tables|plates|maps)\W*', re.I
+)  # a line that is only this
+ENTRY = re.compile(r'\(\d{1,3}[a-z]?\)\.?')  # "(12)" alone in the first cell: a numbered example
+GOES = re.compile(r'p{1,2}\.\s*\d+')  # "p. 169": where a step of an identification key goes
+STEP = re.compile(r'\d{1,3}[a-z]?[.)]?')  # "6." in the first column: the number of a key's step
+WORDS_MIN = 12  # a page with fewer words holds no table this can see
 
-isnum = lambda t: bool(t.split()) and sum(bool(NUM.match(q)) for q in t.split()) >= .6 * len(t.split())
+isnum = lambda t: bool(t.split()) and sum(bool(NUM.match(q)) for q in t.split()) >= 0.6 * len(t.split())
 numeric_row = lambda r: sum(isnum(c['t']) for c in r) >= 2
 text_of = lambda line: ' '.join(w[4] for w in line['w'])
+
 
 def page_words(chars, vis=None, hidden=False):
     """The page's words as [x0, top, x1, bottom, text, {(stream, MCID)}], in the order the file draws them. A scan's layer may cut a word
@@ -36,221 +45,491 @@ def page_words(chars, vis=None, hidden=False):
     the file hides from a reader."""
     out, last = [], None
     for c in chars:
-        if c.get('tag') == 'Artifact' and not hidden: continue
-        if c['text'].isspace(): last = None; continue
+        if c.get('tag') == 'Artifact' and not hidden:
+            continue
+        if c['text'].isspace():
+            last = None
+            continue
         y = (c['top'] + c['bottom']) / 2
-        if last is not None and abs(y - last['y']) < 3 and -3 < c['x0'] - last['w'][2] < .28 * max(c['bottom'] - c['top'], 4):
-            w = last['w']; w[2] = max(w[2], c['x1']); w[1] = min(w[1], c['top']); w[3] = max(w[3], c['bottom']); w[4] += c['text']
-        else: last = {'w': [c['x0'], c['top'], c['x1'], c['bottom'], c['text'], set()], 'y': y}; out.append(last['w'])
-        if c.get('mcid') is not None: last['w'][5].add((c.get('mcs') or 0, c['mcid']))
-    if vis is not None: out = [w for w in out if vis[0] <= (w[0] + w[2]) / 2 <= vis[2] and vis[1] <= (w[1] + w[3]) / 2 <= vis[3]]
+        if (
+            last is not None
+            and abs(y - last['y']) < 3
+            and -3 < c['x0'] - last['w'][2] < 0.28 * max(c['bottom'] - c['top'], 4)
+        ):
+            w = last['w']
+            w[2] = max(w[2], c['x1'])
+            w[1] = min(w[1], c['top'])
+            w[3] = max(w[3], c['bottom'])
+            w[4] += c['text']
+        else:
+            last = {'w': [c['x0'], c['top'], c['x1'], c['bottom'], c['text'], set()], 'y': y}
+            out.append(last['w'])
+        if c.get('mcid') is not None:
+            last['w'][5].add((c.get('mcs') or 0, c['mcid']))
+    if vis is not None:
+        out = [w for w in out if vis[0] <= (w[0] + w[2]) / 2 <= vis[2] and vis[1] <= (w[1] + w[3]) / 2 <= vis[3]]
     return out
+
 
 def lines_of(W):
     """(lines, letter height): words grouped in printed lines by their middles, each line's words left to right."""
-    hs = [w[3] - w[1] for w in W if any(c.isalnum() for c in w[4])] or [8]; H = max(statistics.median(hs), 1); L = []
+    hs = [w[3] - w[1] for w in W if any(c.isalnum() for c in w[4])] or [8]
+    H = max(statistics.median(hs), 1)
+    L = []
     for w in sorted(W, key=lambda w: (w[1] + w[3]) / 2):
         m = (w[1] + w[3]) / 2
         for q in reversed(L[-4:]):
-            if abs(q['m'] - m) < .55 * H: q['w'].append(w); q['m'] += (m - q['m']) / len(q['w']); break
-        else: L.append({'m': m, 'w': [w]})
-    for q in L: q['w'].sort(key=lambda w: w[0])
+            if abs(q['m'] - m) < 0.55 * H:
+                q['w'].append(w)
+                q['m'] += (m - q['m']) / len(q['w'])
+                break
+        else:
+            L.append({'m': m, 'w': [w]})
+    for q in L:
+        q['w'].sort(key=lambda w: w[0])
     return sorted(L, key=lambda q: q['m']), H
+
 
 def cells_of(line, H, gap):
     """Cells of a line: words parted by a gap wider than gap, or by a dot leader."""
     out = []
     for w in line['w']:
-        s = LEAD.sub('', w[4]); lead = bool(LEAD.search(w[4])) or re.fullmatch(r'[.…·_\s]+', w[4]) is not None; ids = w[5:6]
+        s = LEAD.sub('', w[4])
+        lead = bool(LEAD.search(w[4])) or re.fullmatch(r'[.…·_\s]+', w[4]) is not None
+        ids = w[5:6]
         if lead and not s.strip('.… '):
-            if out: out[-1]['lead'] = True; out[-1]['i'] += ids
+            if out:
+                out[-1]['lead'] = True
+                out[-1]['i'] += ids
             continue
         x1 = w[0] + (w[2] - w[0]) * max(len(s), 1) / max(len(w[4]), 1) if lead else w[2]
-        if out and not out[-1].get('lead') and w[0] - out[-1]['x1'] < gap: out[-1]['x1'] = max(out[-1]['x1'], x1); out[-1]['t'] += ' ' + s; out[-1]['i'] += ids
-        else: out.append({'x0': w[0], 'x1': x1, 't': s, 'i': list(ids)})
-        if lead: out[-1]['lead'] = True
+        if out and not out[-1].get('lead') and w[0] - out[-1]['x1'] < gap:
+            out[-1]['x1'] = max(out[-1]['x1'], x1)
+            out[-1]['t'] += ' ' + s
+            out[-1]['i'] += ids
+        else:
+            out.append({'x0': w[0], 'x1': x1, 't': s, 'i': list(ids)})
+        if lead:
+            out[-1]['lead'] = True
     return [c for c in out if c['t'].strip()]
+
 
 def columns(rows, x0, x1, H):
     """Column intervals: x ranges left blank in at least 85% of the rows, at least .6 letter heights wide, part them."""
-    n = int(x1 - x0) + 1; cov = [0] * n
+    n = int(x1 - x0) + 1
+    cov = [0] * n
     for r in rows:
         for c in r:
-            for x in range(max(0, int(c['x0'] - x0)), min(n, int(c['x1'] - x0) + 1)): cov[x] += 1
-    lim = .15 * len(rows); cols, a = [], None
+            for x in range(max(0, int(c['x0'] - x0)), min(n, int(c['x1'] - x0) + 1)):
+                cov[x] += 1
+    lim = 0.15 * len(rows)
+    cols, a = [], None
     for x in range(n + 1):
         on = x < n and cov[x] > lim
-        if on and a is None: a = x
+        if on and a is None:
+            a = x
         if not on and a is not None:
-            if cols and a - cols[-1][1] < max(3, .6 * H): cols[-1][1] = x
-            else: cols.append([a, x])
+            if cols and a - cols[-1][1] < max(3, 0.6 * H):
+                cols[-1][1] = x
+            else:
+                cols.append([a, x])
             a = None
     return [(x0 + a, x0 + b) for a, b in cols if b - a > 2]
 
-def is_title(L, k): t = text_of(L[k]); return bool(CAP.match(t)) and not PROSE.match(t) and not re.match(r'\)?\s*;|\)\s*,', t[CAP.match(t).end():])
+
+def is_title(L, k):
+    t = text_of(L[k])
+    return bool(CAP.match(t)) and not PROSE.match(t) and not re.match(r'\)?\s*;|\)\s*,', t[CAP.match(t).end() :])
+
 
 def find(W, w, h):
     """The regions of a page of width w and height h (top-left origin) where words stand in rows and columns."""
-    if not W: return []
+    if not W:
+        return []
     L, H = lines_of(W)
-    gaps = sorted(b[0] - a[2] for q in L for a, b in zip(q['w'], q['w'][1:]) if b[0] - a[2] > .15 * H); g = gaps[int(.3 * len(gaps))] if gaps else 0
-    read = lambda gap: _read(L, [cells_of(q, H, gap) for q in L], H, w, h); widest = max(1.35 * H, min(1.9 * g, 2.8 * H))    # wider on a typewritten page, whose word gaps are wide
+    gaps = sorted(b[0] - a[2] for q in L for a, b in zip(q['w'], q['w'][1:]) if b[0] - a[2] > 0.15 * H)
+    g = gaps[int(0.3 * len(gaps))] if gaps else 0
+    read = lambda gap: _read(L, [cells_of(q, H, gap) for q in L], H, w, h)
+    widest = max(1.35 * H, min(1.9 * g, 2.8 * H))  # wider on a typewritten page, whose word gaps are wide
     out = read(widest)
-    if g < H: return out
+    if g < H:
+        return out
     # on a page that is nearly all grid g is a gap between columns, wider than a letter is high, and the wide limit joins columns: an area of 10 rows
     # or more read at the plain limit takes the place of what the wide one made of it, never of a table it only calls unclear
     on = lambda a, b: a['bbox'][1] < b['bbox'][3] and b['bbox'][1] < a['bbox'][3]
-    near = [r for r in read(1.35 * H) if r['grid'] and r['rows'] >= 10 and (r['kind'] == 'table' or r['kind'] == 'unclear' and not any(q['kind'] == 'table' and on(r, q) for q in out))]
+    near = [
+        r
+        for r in read(1.35 * H)
+        if r['grid']
+        and r['rows'] >= 10
+        and (r['kind'] == 'table' or r['kind'] == 'unclear' and not any(q['kind'] == 'table' and on(r, q) for q in out))
+    ]
     return sorted([r for r in out if not any(on(r, q) for q in near)] + near, key=lambda r: r['bbox'][1])
+
 
 def _read(L, C, H, w, h):
     """The regions of a page's lines, once each is cut into cells."""
-    out = []; title = [bool(CAP.match(text_of(q))) for q in L]
-    tx0 = min((c['x0'] for r in C for c in r), default=0); tx1 = max((c['x1'] for r in C for c in r), default=w); TW = max(tx1 - tx0, 1)
-    wide = lambda r: any(c['x1'] - c['x0'] > .62 * TW for c in r)
+    out = []
+    title = [bool(CAP.match(text_of(q))) for q in L]
+    tx0 = min((c['x0'] for r in C for c in r), default=0)
+    tx1 = max((c['x1'] for r in C for c in r), default=w)
+    TW = max(tx1 - tx0, 1)
+    wide = lambda r: any(c['x1'] - c['x0'] > 0.62 * TW for c in r)
     i = 0
     while i < len(C):
-        if len(C[i]) < 2 or wide(C[i]): i += 1; continue
+        if len(C[i]) < 2 or wide(C[i]):
+            i += 1
+            continue
         j, last, miss = i + 1, i, 0
-        while j < len(C) and not (title[j] and j > i + 1):                # a new title starts a new region; up to 2 one-cell or wide lines
-            if len(C[j]) >= 2 and not wide(C[j]): last, miss = j, 0       #   may stand between two rows
-            else: miss += 1
-            if miss > (3 if len(C[last]) >= 3 else 2) or L[j]['m'] - L[last]['m'] > (11 if len(C[last]) >= 3 else 7) * H: break
+        while j < len(C) and not (
+            title[j] and j > i + 1
+        ):  # a new title starts a new region; up to 2 one-cell or wide lines
+            if len(C[j]) >= 2 and not wide(C[j]):
+                last, miss = j, 0  #   may stand between two rows
+            else:
+                miss += 1
+            if (
+                miss > (3 if len(C[last]) >= 3 else 2)
+                or L[j]['m'] - L[last]['m'] > (11 if len(C[last]) >= 3 else 7) * H
+            ):
+                break
             j += 1
         start, i = i, last + 1
-        R = C[start:last + 1]; ts = {k for k in range(len(R)) if CAP.match(' '.join(c['t'] for c in R[k]))}
-        if ts: R = [r for k, r in enumerate(R) if k > max(x for x in ts if x <= len(R) // 2)] if min(ts) <= len(R) // 2 else R[:min(ts)]   # the title is no row
+        R = C[start : last + 1]
+        ts = {k for k in range(len(R)) if CAP.match(' '.join(c['t'] for c in R[k]))}
+        if ts:
+            R = (
+                [r for k, r in enumerate(R) if k > max(x for x in ts if x <= len(R) // 2)]
+                if min(ts) <= len(R) // 2
+                else R[: min(ts)]
+            )  # the title is no row
         M = [r for r in R if len(r) >= 2 and not wide(r)]
-        if len(M) < 4: continue
-        n_ = sorted(map(len, M))[int(.75 * (len(M) - 1))]; core = [r for r in M if len(r) >= max(2, .7 * n_)]      # the fullest rows show the columns
-        a, b = min(c['x0'] for r in M for c in r), max(c['x1'] for r in M for c in r); cols = columns(core, a, b, H)
-        if len(cols) < 2: continue
+        if len(M) < 4:
+            continue
+        n_ = sorted(map(len, M))[int(0.75 * (len(M) - 1))]
+        core = [r for r in M if len(r) >= max(2, 0.7 * n_)]  # the fullest rows show the columns
+        a, b = min(c['x0'] for r in M for c in r), max(c['x1'] for r in M for c in r)
+        cols = columns(core, a, b, H)
+        if len(cols) < 2:
+            continue
         reg = _region(L, C, H, cols, a, b, start, last, R, M, title, wide, h)
-        if reg: out.append(reg)
+        if reg:
+            out.append(reg)
     return out + _titled(L, C, H, out, h)
+
 
 def _titled(L, C, H, found, h):
     """A printed table title with two or more rows under it and no region of its own: too few or too uneven rows to say more, so it is "unclear" for a
     person, never left out in silence. A contents page or a list of tables (three titles or more) is neither."""
-    half = {}; mid = (min(z['x0'] for y in C for z in y) + max(z['x1'] for y in C for z in y)) / 2      # a title in one column of a two-column page: only that column's words count
+    half = {}
+    mid = (
+        min(z['x0'] for y in C for z in y) + max(z['x1'] for y in C for z in y)
+    ) / 2  # a title in one column of a two-column page: only that column's words count
     for k, r in enumerate(C):
-        c = next((c for i, c in enumerate(r) if len(r) > 1 and CAP.match(c['t']) and not (i and c['t'].startswith('table')) and (not re.search(r'\w', c['t'][CAP.match(c['t']).end():])
-                  or i and c['x0'] > mid - 2 * H and re.match(r'\s*[.:]\s*[A-Z]', c['t'][CAP.match(c['t']).end():]))), None)
-        if c: half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
+        c = next(
+            (
+                c
+                for i, c in enumerate(r)
+                if len(r) > 1
+                and CAP.match(c['t'])
+                and not (i and c['t'].startswith('table'))
+                and (
+                    not re.search(r'\w', c['t'][CAP.match(c['t']).end() :])
+                    or i
+                    and c['x0'] > mid - 2 * H
+                    and re.match(r'\s*[.:]\s*[A-Z]', c['t'][CAP.match(c['t']).end() :])
+                )
+            ),
+            None,
+        )
+        if c:
+            half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
     inside = lambda k, x: [c for c in C[x] if k not in half or ((c['x0'] + c['x1']) / 2 < half[k][1]) == half[k][0]]
     pitch = statistics.median([b['m'] - a['m'] for a, b in zip(L, L[1:])] or [0])
-    def runs_on(k):                                                        # the sentence on the line before goes on into it ("... as shown in / Table 9."), at the text's own spacing
-        top = next((c for c in C[k] if CAP.match(c['t'])), C[k][0])           # only a line that stands over the title counts, not prose beside it
-        x = next((x for x in range(k - 1, -1, -1) if any(c['x0'] < top['x1'] and c['x1'] > top['x0'] for c in inside(k, x))), None)
+
+    def runs_on(
+        k,
+    ):  # the sentence on the line before goes on into it ("... as shown in / Table 9."), at the text's own spacing
+        top = next(
+            (c for c in C[k] if CAP.match(c['t'])), C[k][0]
+        )  # only a line that stands over the title counts, not prose beside it
+        x = next(
+            (x for x in range(k - 1, -1, -1) if any(c['x0'] < top['x1'] and c['x1'] > top['x0'] for c in inside(k, x))),
+            None,
+        )
         t = ' '.join(c['t'] for c in inside(k, x)) if x is not None else ''
         return len(t) > 25 and not re.search(r'[.:!?]\W*$', t) and L[k]['m'] - L[x]['m'] < 1.3 * pitch
+
     ks = sorted(k for k in {k for k in range(len(L)) if is_title(L, k)} | set(half) if not runs_on(k))
-    if not ks or len(ks) > 2 or any(LISTS.search(text_of(q)) and CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return []
-    out = []; told = [r for r in found if r['kind'] in ('table', 'unclear')]
+    if not ks or len(ks) > 2 or any(LISTS.search(text_of(q)) and CONTENTS.fullmatch(text_of(q)) for q in L[:3]):
+        return []
+    out = []
+    told = [r for r in found if r['kind'] in ('table', 'unclear')]
     for k in ks:
-        end = next((x for x in ks if x > k), len(L)); y = L[k]['m']
-        if any(r['bbox'][3] > y and (r['top_line'] < end) for r in told): continue
-        rows = []; last = k
+        end = next((x for x in ks if x > k), len(L))
+        y = L[k]['m']
+        if any(r['bbox'][3] > y and (r['top_line'] < end) for r in told):
+            continue
+        rows = []
+        last = k
         for x in range(k + 1, min(end, k + 30)):
-            if NOTE.match(' '.join(c['t'] for c in inside(k, x))) and rows or L[x]['m'] - L[last]['m'] > 6 * H: break
-            if len(inside(k, x)) >= 2: rows.append(x)
+            if NOTE.match(' '.join(c['t'] for c in inside(k, x))) and rows or L[x]['m'] - L[last]['m'] > 6 * H:
+                break
+            if len(inside(k, x)) >= 2:
+                rows.append(x)
             last = x
-        if len(rows) < 2: continue
-        cells = [c for x in rows for c in inside(k, x)]; n = max(len(inside(k, x)) for x in rows); a, b = min(c['x0'] for c in cells), max(c['x1'] for c in cells)
-        out.append({'bbox': [round(a, 1), round(L[rows[0]]['m'] - H, 1), round(b, 1), round(L[rows[-1]]['m'] + H, 1)], 'cols': [(round(a, 1), round(b, 1))] * n, 'rows': len(rows),
-                    'kind': 'unclear', 'why': ['a table title', 'too few or uneven rows to read'], 'caption': next(c['t'] for c in inside(k, k) if CAP.match(c['t'])) if k in half else text_of(L[k]), 'continued': bool(CONT.search(text_of(L[k]))),
-                    'num': 0, 'words': 0, 'fill': 0, 'grid': [], 'ids': [], 'ys': [], 'spans': [], 'H': round(H, 1), 'top_line': k})
+        if len(rows) < 2:
+            continue
+        cells = [c for x in rows for c in inside(k, x)]
+        n = max(len(inside(k, x)) for x in rows)
+        a, b = min(c['x0'] for c in cells), max(c['x1'] for c in cells)
+        out.append(
+            {
+                'bbox': [round(a, 1), round(L[rows[0]]['m'] - H, 1), round(b, 1), round(L[rows[-1]]['m'] + H, 1)],
+                'cols': [(round(a, 1), round(b, 1))] * n,
+                'rows': len(rows),
+                'kind': 'unclear',
+                'why': ['a table title', 'too few or uneven rows to read'],
+                'caption': next(c['t'] for c in inside(k, k) if CAP.match(c['t'])) if k in half else text_of(L[k]),
+                'continued': bool(CONT.search(text_of(L[k]))),
+                'num': 0,
+                'words': 0,
+                'fill': 0,
+                'grid': [],
+                'ids': [],
+                'ys': [],
+                'spans': [],
+                'H': round(H, 1),
+                'top_line': k,
+            }
+        )
     return out
 
+
 def _region(L, C, H, cols, a, b, start, last, R, M, title, wide, h):
-    n = len(cols); own = {id(r) for r in R}
+    n = len(cols)
+    own = {id(r) for r in R}
     K = [k for k in range(start, last + 1) if id(C[k]) in own]
-    while K and len(K) > 4 and K[0] <= 1 and L[K[1]]['m'] - L[K[0]]['m'] > 1.8 * H and L[K[0]]['m'] < .16 * h \
-          and sum(isnum(c['t']) for c in C[K[0]]) == 1 and len(C[K[0]]) <= 3: K.pop(0)       # the running head and its page number
-    cut = next((x for x, k in enumerate(K) if x >= 4 and NOTE.match(' '.join(c['t'] for c in C[k])) and not numeric_row(C[k])), None)
-    if cut: K = K[:cut]                                                    # the source line and the notes below the table
-    k = K[0] - 1; up = 0                                                   # header lines just above: short cells over the columns
-    while k >= 0 and up < 4 and not title[k] and L[k + 1]['m'] - L[k]['m'] < 2.1 * H and C[k] and not wide(C[k]) \
-          and all(a - 4 * H < c['x0'] and c['x1'] < b + 4 * H and len(c['t'].split()) <= 4 for c in C[k]) \
-          and sum(c['x1'] - c['x0'] for c in C[k]) < .6 * (b - a): K.insert(0, k); k -= 1; up += 1
-    if up > 1 and any(title[x] for x in range(max(0, K[0] - 3), K[0])) and len(C[K[0]]) == 1 \
-       and abs((C[K[0]][0]['x0'] + C[K[0]][0]['x1']) / 2 - (a + b) / 2) < 2 * H: K.pop(0)     # the centred second line of a title
-    R = [C[k] for k in K]; ys = [L[k]['m'] for k in K]; grid, ids, spans, cross = [], [], [], 0
+    while (
+        K
+        and len(K) > 4
+        and K[0] <= 1
+        and L[K[1]]['m'] - L[K[0]]['m'] > 1.8 * H
+        and L[K[0]]['m'] < 0.16 * h
+        and sum(isnum(c['t']) for c in C[K[0]]) == 1
+        and len(C[K[0]]) <= 3
+    ):
+        K.pop(0)  # the running head and its page number
+    cut = next(
+        (x for x, k in enumerate(K) if x >= 4 and NOTE.match(' '.join(c['t'] for c in C[k])) and not numeric_row(C[k])),
+        None,
+    )
+    if cut:
+        K = K[:cut]  # the source line and the notes below the table
+    k = K[0] - 1
+    up = 0  # header lines just above: short cells over the columns
+    while (
+        k >= 0
+        and up < 4
+        and not title[k]
+        and L[k + 1]['m'] - L[k]['m'] < 2.1 * H
+        and C[k]
+        and not wide(C[k])
+        and all(a - 4 * H < c['x0'] and c['x1'] < b + 4 * H and len(c['t'].split()) <= 4 for c in C[k])
+        and sum(c['x1'] - c['x0'] for c in C[k]) < 0.6 * (b - a)
+    ):
+        K.insert(0, k)
+        k -= 1
+        up += 1
+    if (
+        up > 1
+        and any(title[x] for x in range(max(0, K[0] - 3), K[0]))
+        and len(C[K[0]]) == 1
+        and abs((C[K[0]][0]['x0'] + C[K[0]][0]['x1']) / 2 - (a + b) / 2) < 2 * H
+    ):
+        K.pop(0)  # the centred second line of a title
+    R = [C[k] for k in K]
+    ys = [L[k]['m'] for k in K]
+    grid, ids, spans, cross = [], [], [], 0
     for r in R:
         g, gi = [''] * n, [[] for _ in cols]
         for c in r:
-            hit = [k for k, (p, q) in enumerate(cols) if min(q, c['x1']) - max(p, c['x0']) > .25 * min(q - p, c['x1'] - c['x0'])]
-            if len(hit) > 1: cross += 1; spans.append((len(grid), hit[0], hit[-1]))
-            k = hit[0] if hit else min(range(n), key=lambda k: abs((cols[k][0] + cols[k][1]) / 2 - (c['x0'] + c['x1']) / 2))   # no column: the nearest
-            g[k] = (g[k] + ' ' + c['t']).strip(); gi[k] += c['i']
-        grid.append(g); ids.append(gi)
-    full = [g for g in grid if sum(map(bool, g)) >= 2]; cells = [t for g in full for t in g if t]
-    if len(full) < 4: return None
-    numc = [k for k in range(n) if sum(bool(g[k]) for g in full) >= max(3, .35 * len(full)) and sum(isnum(g[k]) for g in full if g[k]) >= .6 * sum(bool(g[k]) for g in full)]
-    words = statistics.mean(len(t.split()) for t in cells); share = sum(map(isnum, cells)) / len(cells)
-    fill = statistics.median([(min(c['x1'], q) - max(c['x0'], p)) / (q - p) for r in M for c in r for p, q in cols if min(c['x1'], q) - max(c['x0'], p) > 0] or [0])
+            hit = [
+                k
+                for k, (p, q) in enumerate(cols)
+                if min(q, c['x1']) - max(p, c['x0']) > 0.25 * min(q - p, c['x1'] - c['x0'])
+            ]
+            if len(hit) > 1:
+                cross += 1
+                spans.append((len(grid), hit[0], hit[-1]))
+            k = (
+                hit[0]
+                if hit
+                else min(range(n), key=lambda k: abs((cols[k][0] + cols[k][1]) / 2 - (c['x0'] + c['x1']) / 2))
+            )  # no column: the nearest
+            g[k] = (g[k] + ' ' + c['t']).strip()
+            gi[k] += c['i']
+        grid.append(g)
+        ids.append(gi)
+    full = [g for g in grid if sum(map(bool, g)) >= 2]
+    cells = [t for g in full for t in g if t]
+    if len(full) < 4:
+        return None
+    numc = [
+        k
+        for k in range(n)
+        if sum(bool(g[k]) for g in full) >= max(3, 0.35 * len(full))
+        and sum(isnum(g[k]) for g in full if g[k]) >= 0.6 * sum(bool(g[k]) for g in full)
+    ]
+    words = statistics.mean(len(t.split()) for t in cells)
+    share = sum(map(isnum, cells)) / len(cells)
+    fill = statistics.median(
+        [
+            (min(c['x1'], q) - max(c['x0'], p)) / (q - p)
+            for r in M
+            for c in r
+            for p, q in cols
+            if min(c['x1'], q) - max(c['x0'], p) > 0
+        ]
+        or [0]
+    )
     cap = next((k for k in range(max(0, start - 6), start + 3) if k < len(L) and is_title(L, k)), None)
     kind, why = _kind(L, start, grid, full, cells, cols, numc, words, share, fill, cross, M, cap)
     captext = None
-    if cap is not None:                                                    # the title, with its further lines down to the first row
+    if cap is not None:  # the title, with its further lines down to the first row
         more = [text_of(L[k]) for k in range(cap + 1, min(cap + 4, K[0])) if L[k]['m'] - L[k - 1]['m'] < 2.1 * H]
         captext = ' '.join([text_of(L[cap]), *more])
     near = ' '.join(text_of(L[k]) for k in range(max(0, start - 6), start + 1))
-    return {'bbox': [round(a, 1), round(ys[0] - H, 1), round(b, 1), round(ys[-1] + H, 1)], 'cols': [(round(p, 1), round(q, 1)) for p, q in cols],
-            'rows': len(full), 'kind': kind, 'why': why, 'caption': captext, 'continued': bool(CONT.search(near)), 'num': round(share, 2), 'words': round(words, 1),
-            'fill': round(fill, 2), 'grid': grid, 'ids': ids, 'ys': [round(y, 1) for y in ys], 'spans': spans, 'H': round(H, 1), 'top_line': K[0]}
+    return {
+        'bbox': [round(a, 1), round(ys[0] - H, 1), round(b, 1), round(ys[-1] + H, 1)],
+        'cols': [(round(p, 1), round(q, 1)) for p, q in cols],
+        'rows': len(full),
+        'kind': kind,
+        'why': why,
+        'caption': captext,
+        'continued': bool(CONT.search(near)),
+        'num': round(share, 2),
+        'words': round(words, 1),
+        'fill': round(fill, 2),
+        'grid': grid,
+        'ids': ids,
+        'ys': [round(y, 1) for y in ys],
+        'spans': spans,
+        'H': round(H, 1),
+        'top_line': K[0],
+    }
+
 
 def _kind(L, start, grid, full, cells, cols, numc, words, share, fill, cross, M, cap):
     """'table' or 'unclear' with what speaks for it, or what else the region is."""
-    n = len(cols); why = []
+    n = len(cols)
+    why = []
     idx = sum(bool(re.search(r'[A-Za-z][^\d]*,\s*\d{1,3}([,\-–; ]|$)', t)) for t in cells) / len(cells)
     tail = [int(v) for v in (re.sub(r'\D', '', g[-1]) for g in full if g[-1]) if v and len(v) < 5]
-    contents = n <= 3 and len(tail) >= 4 and sum(p <= q for p, q in zip(tail, tail[1:])) >= .8 * (len(tail) - 1) and numc == [n - 1]
-    big = max(range(n), key=lambda k: cols[k][1] - cols[k][0]); pages = [g for g in full if g[-1] and re.fullmatch(r'[\divxl]{1,5}', g[-1].replace(' ', ''))]
-    top = ' '.join(text_of(q) for q in L[:2])[:120] + ' ' + ' '.join(text_of(L[k]) for k in range(max(0, start - 4), start))
-    toc = n <= 4 and len(tail) >= 4 and all(p <= q for p, q in zip(tail, tail[1:])) and len(pages) >= .8 * sum(bool(g[-1]) for g in full) and big != n - 1 \
-          and not [k for k in numc if 0 < k < n - 1] and statistics.mean(len(' '.join(g[:-1]).split()) for g in full) > 3 and LISTS.search(top)
-    if n == 2 and fill > .75 and words > 3.5 and not numc: return 'prose columns', why
-    if idx > .3 and share < .3: return 'index', why
-    if contents and cap is None or toc: return 'contents', why
-    if cap is None and any(CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return 'contents', why      # two-column contents, or entries over several lines
+    contents = (
+        n <= 3
+        and len(tail) >= 4
+        and sum(p <= q for p, q in zip(tail, tail[1:])) >= 0.8 * (len(tail) - 1)
+        and numc == [n - 1]
+    )
+    big = max(range(n), key=lambda k: cols[k][1] - cols[k][0])
+    pages = [g for g in full if g[-1] and re.fullmatch(r'[\divxl]{1,5}', g[-1].replace(' ', ''))]
+    top = (
+        ' '.join(text_of(q) for q in L[:2])[:120]
+        + ' '
+        + ' '.join(text_of(L[k]) for k in range(max(0, start - 4), start))
+    )
+    toc = (
+        n <= 4
+        and len(tail) >= 4
+        and all(p <= q for p, q in zip(tail, tail[1:]))
+        and len(pages) >= 0.8 * sum(bool(g[-1]) for g in full)
+        and big != n - 1
+        and not [k for k in numc if 0 < k < n - 1]
+        and statistics.mean(len(' '.join(g[:-1]).split()) for g in full) > 3
+        and LISTS.search(top)
+    )
+    if n == 2 and fill > 0.75 and words > 3.5 and not numc:
+        return 'prose columns', why
+    if idx > 0.3 and share < 0.3:
+        return 'index', why
+    if contents and cap is None or toc:
+        return 'contents', why
+    if cap is None and any(CONTENTS.fullmatch(text_of(q)) for q in L[:3]):
+        return 'contents', why  # two-column contents, or entries over several lines
     first, ends = [g[0].strip() for g in full if g[0].strip()], [g[-1].strip() for g in grid if g[-1].strip()]
-    if cap is None and len(first) == 1 and full[0][0].strip() == first[0] and ENTRY.fullmatch(first[0]): return 'numbered example', why
+    if cap is None and len(first) == 1 and full[0][0].strip() == first[0] and ENTRY.fullmatch(first[0]):
+        return 'numbered example', why
     steps = sum(STEP.fullmatch(g[0].strip()) is not None for g in grid)
-    if cap is None and steps > 1 and 2 <= sum(GOES.fullmatch(t) is not None for t in ends) <= .6 * len(ends): return 'key', why      # names and pages in turn, not a column of pages
-    if cross > .35 * len(M) and not (cap is not None and numc): return 'scattered', why
+    if cap is None and steps > 1 and 2 <= sum(GOES.fullmatch(t) is not None for t in ends) <= 0.6 * len(ends):
+        return 'key', why  # names and pages in turn, not a column of pages
+    if cross > 0.35 * len(M) and not (cap is not None and numc):
+        return 'scattered', why
     s = 0
-    if cap is not None: s += 2; why.append('a table title')
-    if len(numc) >= 2: s += 2; why.append(f'{len(numc)} columns of numbers')
-    elif numc: s += 1; why.append('1 column of numbers')
-    if n >= 3: s += 1; why.append(f'{n} columns')
-    if len(full) >= 6: s += 1; why.append(f'{len(full)} rows')
-    if words <= 3: s += 1; why.append('short cells')
-    if sum(sum(map(bool, g)) >= max(2, n - 1) for g in full) >= .5 * len(full): s += 1; why.append('most cells filled')
-    if words > 6 and not numc: s -= 2
+    if cap is not None:
+        s += 2
+        why.append('a table title')
+    if len(numc) >= 2:
+        s += 2
+        why.append(f'{len(numc)} columns of numbers')
+    elif numc:
+        s += 1
+        why.append('1 column of numbers')
+    if n >= 3:
+        s += 1
+        why.append(f'{n} columns')
+    if len(full) >= 6:
+        s += 1
+        why.append(f'{len(full)} rows')
+    if words <= 3:
+        s += 1
+        why.append('short cells')
+    if sum(sum(map(bool, g)) >= max(2, n - 1) for g in full) >= 0.5 * len(full):
+        s += 1
+        why.append('most cells filled')
+    if words > 6 and not numc:
+        s -= 2
     return 'table' if s >= 5 else 'unclear' if s >= 4 else 'weak', why
 
 
-ALONE = re.compile(r'\W*C?(?:contin(?:ued|uation)|cont[’\'.]?d|cont\.)\W*', re.I)      # a line that is only this; OCR reads its first bracket as a C, too
+ALONE = re.compile(
+    r'\W*C?(?:contin(?:ued|uation)|cont[’\'.]?d|cont\.)\W*', re.I
+)  # a line that is only this; OCR reads its first bracket as a C, too
+
+
 def says_continued(regions, chars, vis=None):
     """Marks the page's first likely or unclear table with 'headed' when a line that says only "(continued)" stands right above it or above its column
     names (at most two lines of them). The auto-tagger often hides that line, and the names with it, as a page header: hidden words count too."""
     r = next((r for r in regions if r['kind'] in ('table', 'unclear')), None)
-    if r is None: return regions
-    L, H = lines_of(page_words(chars, vis, hidden=True)); top = r['ys'][0] if r['ys'] else r['bbox'][1] + r['H']
-    at = next((k for k, q in enumerate(L) if q['m'] > top - .55 * H), len(L))              # the region's first line; it may be that line itself
-    if any(ALONE.fullmatch(text_of(L[k])) and top - L[k]['m'] < 8 * H for k in range(max(0, at - 3), min(at + 1, len(L)))): r['headed'] = True
+    if r is None:
+        return regions
+    L, H = lines_of(page_words(chars, vis, hidden=True))
+    top = r['ys'][0] if r['ys'] else r['bbox'][1] + r['H']
+    at = next(
+        (k for k, q in enumerate(L) if q['m'] > top - 0.55 * H), len(L)
+    )  # the region's first line; it may be that line itself
+    if any(
+        ALONE.fullmatch(text_of(L[k])) and top - L[k]['m'] < 8 * H for k in range(max(0, at - 3), min(at + 1, len(L)))
+    ):
+        r['headed'] = True
     return regions
 
 
 # ---- the whole book: the digest's scan_tables
 NUMBER = re.compile(r'^\W{0,3}(?:table|tab\.|appendix table)\s*([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[ivxl]+)\b', re.I)
 
+
 def _columns_match(a, b):
     """The same number of columns in the same places, each page's own width and left edge allowed for (facing pages are shifted)."""
-    if len(a['cols']) != len(b['cols']) or not a['grid'] or not b['grid']: return False
-    def rel(r): x0, x1 = r['bbox'][0], r['bbox'][2]; return [((p + q) / 2 - x0) / max(x1 - x0, 1) for p, q in r['cols']]
-    return all(abs(x - y) < .06 for x, y in zip(rel(a), rel(b)))
+    if len(a['cols']) != len(b['cols']) or not a['grid'] or not b['grid']:
+        return False
+
+    def rel(r):
+        x0, x1 = r['bbox'][0], r['bbox'][2]
+        return [((p + q) / 2 - x0) / max(x1 - x0, 1) for p, q in r['cols']]
+
+    return all(abs(x - y) < 0.06 for x, y in zip(rel(a), rel(b)))
+
 
 def book(pages):
     """pages: [(page number, label, regions, page height)] in order. -> the digest's entries, one a region that is a likely table or unclear:
@@ -261,17 +540,38 @@ def book(pages):
     for page, label, regions, h in pages:
         now = [r for r in regions if r['kind'] in ('table', 'unclear')]
         for n, r in enumerate(now):
-            num = NUMBER.match(r['caption'] or ''); cont = None
-            for b in (before[-1:] if n == 0 else []):
-                if b['page'] != page - 1: continue
+            num = NUMBER.match(r['caption'] or '')
+            cont = None
+            for b in before[-1:] if n == 0 else []:
+                if b['page'] != page - 1:
+                    continue
                 old = NUMBER.match(b['caption'] or '')
-                if num and old and num.group(1).casefold() == old.group(1).casefold(): cont = 'the same table number'
-                elif r['continued'] and not (num and old): cont = 'the page says continued'
-                elif not r['caption'] and not num and _columns_match(b['region'], r) and b['region']['bbox'][3] > .6 * b['h'] and r['bbox'][1] < .25 * h:
+                if num and old and num.group(1).casefold() == old.group(1).casefold():
+                    cont = 'the same table number'
+                elif r['continued'] and not (num and old):
+                    cont = 'the page says continued'
+                elif (
+                    not r['caption']
+                    and not num
+                    and _columns_match(b['region'], r)
+                    and b['region']['bbox'][3] > 0.6 * b['h']
+                    and r['bbox'][1] < 0.25 * h
+                ):
                     cont = 'the page says continued' if r.get('headed') else 'the same columns, no title of its own'
-                if cont: cont = {'page': b['page'], 'why': cont}
+                if cont:
+                    cont = {'page': b['page'], 'why': cont}
             cap = re.sub(r'\s+', ' ', r['caption'] or '').strip()
-            out.append({'page': page, 'label': label, 'kind': r['kind'], 'rows': r['rows'], 'cols': len(r['cols']), 'why': r['why'],
-                        **({'caption': cap if len(cap) <= 200 else cap[:199] + '…'} if cap else {}), **({'continues': cont} if cont else {})})
+            out.append(
+                {
+                    'page': page,
+                    'label': label,
+                    'kind': r['kind'],
+                    'rows': r['rows'],
+                    'cols': len(r['cols']),
+                    'why': r['why'],
+                    **({'caption': cap if len(cap) <= 200 else cap[:199] + '…'} if cap else {}),
+                    **({'continues': cont} if cont else {}),
+                }
+            )
         before = [{'page': page, 'region': r, 'caption': r['caption'], 'h': h} for r in now]
     return out

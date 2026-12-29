@@ -12,18 +12,26 @@ words in order, whatever the area covers. It is used only where the entry proves
 other page number stands between them, and the link leads to the page that prints that number. A name that the PDF had already
 stays, unless it says nothing or another page.
 """
+
 import re
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 from lib import linkalts
 
-NUMBER = re.compile(r'(?P<words>.*?)(?P<gap>\s*(?:[.·•…_]\s*){2,}|\s*…\s*|\s*)(?P<number>\d+|[ivxlcdm]+|[IVXLCDM]+)', re.S)
-SEVERAL = re.compile(r'\d\s*[,;&–—-]\s*$')                # "5, 7" and "12–14" are not one page number
-OTHERS_END = re.compile(r'\d|(?:^|\s)[ivxlcdm]+\s*$')     # a number, or a roman one at the end: the end of another entry
-COUNTED = re.compile(r'(?:^|\W)(?:chapter|part|section|volume|vol|book|unit|lesson|number|no|act|scene|appendix|figure|table|plate|map|war|phase|stage|'
-                     r'level|grade|day|week|article|module|step|case|study|type)\W*$', re.I)      # a number after one of these belongs to the title
-INSIDE = re.compile(r'(?<![\w.,:/–—-])(\d+|[ivxlcdm]+)(?=\s+[^\W\d_])')      # a number between words, as the end of an entry before the next one has it
+NUMBER = re.compile(
+    r'(?P<words>.*?)(?P<gap>\s*(?:[.·•…_]\s*){2,}|\s*…\s*|\s*)(?P<number>\d+|[ivxlcdm]+|[IVXLCDM]+)', re.S
+)
+SEVERAL = re.compile(r'\d\s*[,;&–—-]\s*$')  # "5, 7" and "12–14" are not one page number
+OTHERS_END = re.compile(r'\d|(?:^|\s)[ivxlcdm]+\s*$')  # a number, or a roman one at the end: the end of another entry
+COUNTED = re.compile(
+    r'(?:^|\W)(?:chapter|part|section|volume|vol|book|unit|lesson|number|no|act|scene|appendix|figure|table|plate|map|war|phase|stage|'
+    r'level|grade|day|week|article|module|step|case|study|type)\W*$',
+    re.I,
+)  # a number after one of these belongs to the title
+INSIDE = re.compile(
+    r'(?<![\w.,:/–—-])(\d+|[ivxlcdm]+)(?=\s+[^\W\d_])'
+)  # a number between words, as the end of an entry before the next one has it
 SAYS_PAGE = re.compile(r'\bpage\s+(\w+)\W*$', re.I)
 
 
@@ -37,7 +45,7 @@ def several(words: str, numbers: Collection[str], above: str | None = None) -> b
     of the entry before this one, where it is known. The pages of a contents list go up, so a lower number ends no entry."""
     text = _one_line(words)
     for m in INSIDE.finditer(text):
-        before = text[:m.start()]
+        before = text[: m.start()]
         if m[1] not in numbers or not any(c.isalpha() for c in before) or COUNTED.search(before):
             continue
         if above and above.isdigit() and m[1].isdigit() and int(m[1]) < int(above):
@@ -66,7 +74,7 @@ def said(words: str, printed: str | None) -> str | None:
     if not any(c.isalpha() for c in title) or SEVERAL.search(title):
         return None
     if not printed.isdigit() and not m['gap'] and title[-1:].isalpha():
-        return None                                       # "Civil": a word that only ends like a roman number
+        return None  # "Civil": a word that only ends like a roman number
     return f'{title}, page {printed}'
 
 
@@ -84,8 +92,13 @@ def with_own_words(now: str, new: str) -> str:
     return f'{before}{new}' if before.endswith(' ') and not OTHERS_END.search(before) else new
 
 
-def links_of(entry: Any, kids: Callable[[Any], Iterable], is_tag: Callable[[Any], bool], is_link_area: Callable[[Any], bool],
-             role: Callable[[Any], str]) -> list[tuple[Any, Any]]:
+def links_of(
+    entry: Any,
+    kids: Callable[[Any], Iterable],
+    is_tag: Callable[[Any], bool],
+    is_link_area: Callable[[Any], bool],
+    role: Callable[[Any], str],
+) -> list[tuple[Any, Any]]:
     """[(the Link tag that holds it, the link's area)] for every link area in one contents entry, without those of an entry or a list inside it.
     An area under another tag, or another kind of annotation under a Link tag, is none."""
     out, stack = [], [entry]

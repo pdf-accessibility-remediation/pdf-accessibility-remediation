@@ -1,4 +1,5 @@
 """#227 (row 39): the caption of a table or a list that is taken apart gets a tag of its own, and one that stays keeps its caption. Made-up books only."""
+
 import json
 
 import pytest
@@ -16,11 +17,13 @@ def grid():
 
 def order(level=None):
     """A work order that takes the table apart, and gives its caption a level when one is named."""
+
     def build(at):
         wo = {'flatten': [{'obj': at['grid']}]}
         if level:
             wo['retype'] = [{'obj': at['DRILLS'], 'type': level}]
         return wo
+
     return build
 
 
@@ -47,11 +50,15 @@ def test_a_table_that_stays_keeps_its_caption(tmp_path):
 FIGURE_CAPTION = E('Caption', 'A boat', at=(2, 160, 72))
 
 
-@pytest.mark.parametrize('decision', [
-    {'captions': {'style': 'Caption'}},
-    {'toc': {'item_styles': ['Caption'], 'pages': [1, 1]}},
-    {'lists': [{'first_style': 'Caption', 'item_prefix': 'Caption'}]},
-], ids=['captions', 'toc', 'lists'])
+@pytest.mark.parametrize(
+    'decision',
+    [
+        {'captions': {'style': 'Caption'}},
+        {'toc': {'item_styles': ['Caption'], 'pages': [1, 1]}},
+        {'lists': [{'first_style': 'Caption', 'item_prefix': 'Caption'}]},
+    ],
+    ids=['captions', 'toc', 'lists'],
+)
 def test_no_decision_about_its_style_takes_a_caption_out_of_a_table_that_stays(tmp_path, decision):
     """One figure stands on the table's page: the caption was tied to it, or became an entry of a contents list."""
     figure = E('Figure', 'pic', at=(1, 300, 72), Alt='A boat')
@@ -69,7 +76,9 @@ def test_a_figure_caption_of_the_same_style_is_still_tied(tmp_path):
 
 # ------------------------------------------------------------------ the digest and the check
 def test_one_caption_is_given_and_two_are_not():
-    assert captions.of_group([('5 0', 'Caption', ' DRILLS '), ('6 0', 'TR', 'x')]) == {'caption': {'obj': '5 0', 'text': 'DRILLS'}}
+    assert captions.of_group([('5 0', 'Caption', ' DRILLS '), ('6 0', 'TR', 'x')]) == {
+        'caption': {'obj': '5 0', 'text': 'DRILLS'}
+    }
     assert captions.of_group([('5 0', 'Caption', 'DRILLS'), ('6 0', 'Caption', 'NOTES')]) == {}
     assert captions.of_group([('5 0', 'Caption', ' ')]) == {}
 
@@ -82,9 +91,15 @@ def group(obj, page, caption=None, **keys):
 
 
 def digest():
-    return {'source': {'pages': 9}, 'elements': [], 'figures': [], 'headings': [], 'styles': [{'style': 'P'}],
-            'tables': [group('20 0', 1, '21 0'), group('30 0', 2, '31 0')],
-            'lists': [group('40 0', 3, '41 0', inside='50 0'), group('50 0', 3)]}
+    return {
+        'source': {'pages': 9},
+        'elements': [],
+        'figures': [],
+        'headings': [],
+        'styles': [{'style': 'P'}],
+        'tables': [group('20 0', 1, '21 0'), group('30 0', 2, '31 0')],
+        'lists': [group('40 0', 3, '41 0', inside='50 0'), group('50 0', 3)],
+    }
 
 
 def heading(obj):
@@ -106,7 +121,9 @@ def test_an_additional_request_decides_the_captions_of_its_own_tables_and_nothin
     assert [d['item']['obj'] for d in dropped] == ['31 0', '20 0']
 
 
-@pytest.mark.parametrize('flatten, kept', [([{'obj': '30 0'}], ['31 0']), ([], []), (None, []), (['30 0', {'obj': [1]}], [])])
+@pytest.mark.parametrize(
+    'flatten, kept', [([{'obj': '30 0'}], ['31 0']), ([], []), (None, []), (['30 0', {'obj': [1]}], [])]
+)
 def test_an_additional_request_decides_no_caption_of_a_table_that_stays(flatten, kept):
     answer = {'retype': [heading('21 0'), heading('31 0')], 'flatten': flatten}
     got, dropped, _ = morepasses.scope(answer, 'tables', digest()['tables'], '2')
@@ -123,7 +140,9 @@ def test_an_additional_request_takes_a_list_apart_with_the_list_around_it():
 def test_the_request_that_takes_a_table_apart_decides_its_caption():
     """The first answer saw the caption as a line of its own, and not the table it belongs to."""
     wo = {'retype': [{'obj': '21 0', 'type': 'P'}, heading('60 0')]}
-    morepasses.merge(wo, [{'kind': 'tables', 'outcome': 'done', 'kept': {'flatten': [{'obj': '20 0'}], 'retype': [heading('21 0')]}}])
+    morepasses.merge(
+        wo, [{'kind': 'tables', 'outcome': 'done', 'kept': {'flatten': [{'obj': '20 0'}], 'retype': [heading('21 0')]}}]
+    )
     assert wo['retype'] == [heading('60 0'), heading('21 0')]
 
 
@@ -133,18 +152,26 @@ def listed_digest():
     given = digest()
     given['lists'][0].pop('inside')
     given['lists'][0]['flattened_by_rule'] = True
-    given['elements'] = [{'obj': obj, 'style': 'Caption', 'page': page, 'text': 'DRILLS', 'next': 'Q. Is it far?'}
-                         for obj, page in (('21 0', 1), ('31 0', 2), ('41 0', 3))]
+    given['elements'] = [
+        {'obj': obj, 'style': 'Caption', 'page': page, 'text': 'DRILLS', 'next': 'Q. Is it far?'}
+        for obj, page in (('21 0', 1), ('31 0', 2), ('41 0', 3))
+    ]
     return given
 
 
-V20, V19 = ({'decided_by': f'a model via OpenRouter · prompt workorder_{name}.md (0123456789abcdef)'} for name in ('v20', 'v19'))
+V20, V19 = (
+    {'decided_by': f'a model via OpenRouter · prompt workorder_{name}.md (0123456789abcdef)'} for name in ('v20', 'v19')
+)
 
 
 @pytest.mark.parametrize('level', ['P', 'H3'])
 @pytest.mark.parametrize('source', [{}, V20], ids=['a fresh answer', 'a finished order'])
 def test_the_caption_of_a_table_that_stays_is_never_retyped(source, level):
-    wo = {**source, 'flatten': [{'obj': '20 0'}], 'retype': [{'obj': obj, 'type': level} for obj in ('21 0', '31 0', '41 0')]}
+    wo = {
+        **source,
+        'flatten': [{'obj': '20 0'}],
+        'retype': [{'obj': obj, 'type': level} for obj in ('21 0', '31 0', '41 0')],
+    }
     dropped = workorder_check.check(wo, listed_digest(), set(), set())
     assert [r['obj'] for r in wo['retype']] == ['21 0', '41 0']
     assert [(d['where'], d['item']['obj'], d['why']) for d in dropped] == [('retype', '31 0', STAYS)]
@@ -156,13 +183,22 @@ STYLE_STAYS = 'the style of a caption whose table or list stays one'
 def styled_digest(listed=True):
     """The style Caption, and one of the publisher's own that maps to it. listed: whether `elements` names the captions with their styles."""
     given = listed_digest()
-    given['styles'] = [{'style': 'Caption', 'maps_to': 'Caption'}, {'style': 'TTitle', 'maps_to': 'Caption'}, {'style': 'P', 'maps_to': 'P'}]
+    given['styles'] = [
+        {'style': 'Caption', 'maps_to': 'Caption'},
+        {'style': 'TTitle', 'maps_to': 'Caption'},
+        {'style': 'P', 'maps_to': 'P'},
+    ]
     given['elements'] = given['elements'] if listed else []
     return given
 
 
 def mapping(flatten=(), **source):
-    return {**source, 'flatten': [{'obj': obj} for obj in flatten], 'rolemap': {'Caption': 'P', 'P': 'Span'}, 'notes': {'styles': ['Caption', 'P']}}
+    return {
+        **source,
+        'flatten': [{'obj': obj} for obj in flatten],
+        'rolemap': {'Caption': 'P', 'P': 'Span'},
+        'notes': {'styles': ['Caption', 'P']},
+    }
 
 
 @pytest.mark.parametrize('flatten', [(), ('20 0',)], ids=['nothing taken apart', 'one of two tables taken apart'])
@@ -172,11 +208,14 @@ def test_the_style_of_a_caption_that_stays_is_never_mapped(listed, source, flatt
     wo = mapping(flatten, **source)
     dropped = workorder_check.check(wo, styled_digest(listed), set(), set())
     assert (wo['rolemap'], wo['notes']['styles']) == ({'P': 'Span'}, ['P'])
-    assert [(d['where'], d['item'], d['why']) for d in dropped] == [('rolemap', {'Caption': 'P'}, STYLE_STAYS), ('notes', ['Caption'], STYLE_STAYS)]
+    assert [(d['where'], d['item'], d['why']) for d in dropped] == [
+        ('rolemap', {'Caption': 'P'}, STYLE_STAYS),
+        ('notes', ['Caption'], STYLE_STAYS),
+    ]
 
 
 def test_the_style_is_mapped_when_every_caption_loses_its_table():
-    wo = mapping(('20 0', '30 0'))                                   # the list 40 goes by the one-item rule
+    wo = mapping(('20 0', '30 0'))  # the list 40 goes by the one-item rule
     assert workorder_check.check(wo, styled_digest(), set(), set()) == []
     assert (wo['rolemap'], wo['notes']['styles']) == ({'Caption': 'P', 'P': 'Span'}, ['Caption', 'P'])
 
@@ -206,12 +245,15 @@ def caption_type(pdf, _rolemap):
     return next(str(e.S)[1:] for e in elems(pdf.Root.StructTreeRoot) if str(e.get('/T', '')) == 'DRILLS')
 
 
-@pytest.mark.parametrize('flatten, by_style, kind', [
-    (('middle',), False, 'Caption'),
-    (('middle',), True, 'Caption'),
-    (('middle', 'inner'), False, 'P'),                               # its own list is taken apart by name
-    (('outer',), False, 'P'),
-])
+@pytest.mark.parametrize(
+    'flatten, by_style, kind',
+    [
+        (('middle',), False, 'Caption'),
+        (('middle',), True, 'Caption'),
+        (('middle', 'inner'), False, 'P'),  # its own list is taken apart by name
+        (('outer',), False, 'P'),
+    ],
+)
 def test_a_caption_in_a_list_inside_one_that_cannot_be_taken_apart(tmp_path, flatten, by_style, kind):
     """Three lists in each other, the innermost with a caption. Without the middle one the outer one would have no item left, so it stays."""
     inner = E('L', 'inner', E('Caption', 'DRILLS', at=(1, 100, 72)), item('one', 120), item('two', 140))
@@ -232,12 +274,18 @@ def test_a_caption_stays_when_the_table_is_not_taken_apart_after_all():
     """`flatten` names something that is no table, or a list that the same order keeps."""
     given = listed_digest()
     given['lists'][1]['caption'] = {'obj': '51 0', 'text': 'NOTES'}
-    wo = {'flatten': [{'obj': '99 0'}], 'keep_lists': [{'obj': '40 0'}], 'retype': [heading('31 0'), heading('41 0'), heading('51 0')]}
+    wo = {
+        'flatten': [{'obj': '99 0'}],
+        'keep_lists': [{'obj': '40 0'}],
+        'retype': [heading('31 0'), heading('41 0'), heading('51 0')],
+    }
     workorder_check.check(wo, given, set(), set())
     assert wo['retype'] == []
 
 
-@pytest.mark.parametrize('source, given', [(V19, None), ({'decided_by': 'not recorded in the saved work order'}, None), (V20, False)])
+@pytest.mark.parametrize(
+    'source, given', [(V19, None), ({'decided_by': 'not recorded in the saved work order'}, None), (V20, False)]
+)
 def test_an_answer_to_an_older_prompt_keeps_its_result(source, given):
     """It was never told that these captions belong to tables."""
     wo = {**source, 'retype': [heading('21 0'), heading('31 0')]}

@@ -1,7 +1,8 @@
 """Pictures that are white in every pixel, found by the audit so that no image of them is sent (lib/blankpics.py).
 
-    python -m pytest tests/test_blankpics.py -q
+python -m pytest tests/test_blankpics.py -q
 """
+
 import json
 import os
 import sys
@@ -45,25 +46,36 @@ def test_a_crop_with_faint_ink_is_never_marked(tmp_path):
     assert 'blank' not in marked(tmp_path, crop=(254, 255, 255))
 
 
-FIGURES = [{'obj': '7 0', 'page': 1, 'w': 40, 'h': 60, 'image': 'a.png', 'blank': True, 'single_run': True},
-           {'obj': '8 0', 'page': 2, 'w': 40, 'h': 60, 'image': 'b.png', 'single_run': True}]
+FIGURES = [
+    {'obj': '7 0', 'page': 1, 'w': 40, 'h': 60, 'image': 'a.png', 'blank': True, 'single_run': True},
+    {'obj': '8 0', 'page': 2, 'w': 40, 'h': 60, 'image': 'b.png', 'single_run': True},
+]
 
 
 def test_the_card_says_that_the_pipeline_found_the_picture():
     order = {}
     assert blankpics.settle(order, FIGURES, {'7 0'}, True) == ([], [])
-    entry, = order['artifacts']['elements']
+    (entry,) = order['artifacts']['elements']
     digest = {'source': {'pages': 2}, 'elements': [], 'styles': [], 'tables': [], 'lists': [], 'figures': FIGURES}
-    assert wc.check(order, digest, set(), set(), blanks_unseen={'7 0'}) == [] and order['artifacts']['elements'] == [entry]
-    card, = core.build_items(order, digest)
+    assert wc.check(order, digest, set(), set(), blanks_unseen={'7 0'}) == [] and order['artifacts']['elements'] == [
+        entry
+    ]
+    (card,) = core.build_items(order, digest)
     assert blankpics.NOTE in card['context']['notes']
     order['artifacts']['elements'][0].pop('found_by')
-    card, = core.build_items(order, digest)
+    (card,) = core.build_items(order, digest)
     assert blankpics.NOTE not in (card['context'].get('notes') or [])
 
 
-@pytest.mark.parametrize('order', [{'retype': [{'obj': '7 0', 'type': 'P'}]}, {'deferrals': [{'what': 'w', 'objs': ['7 0']}]},
-                                   {'artifacts': {'elements': [{'obj': '7 0', 'label': 'ornament'}]}}, {'artifacts': 'x'}])
+@pytest.mark.parametrize(
+    'order',
+    [
+        {'retype': [{'obj': '7 0', 'type': 'P'}]},
+        {'deferrals': [{'what': 'w', 'objs': ['7 0']}]},
+        {'artifacts': {'elements': [{'obj': '7 0', 'label': 'ornament'}]}},
+        {'artifacts': 'x'},
+    ],
+)
 def test_a_decision_of_the_answer_about_the_picture_stands(order):
     before = json.loads(json.dumps(order))
     assert blankpics.settle(order, FIGURES, {'7 0'}, True) == ([], [])
@@ -77,7 +89,14 @@ def test_no_answer_can_claim_that_the_pipeline_found_a_picture():
 
 
 def test_alt_text_for_a_picture_that_was_not_seen_is_dropped():
-    digest = {'source': {'pages': 1}, 'elements': [], 'styles': [], 'tables': [], 'lists': [], 'figures': [{'obj': '7 0', 'page': 1, 'blank': True}]}
+    digest = {
+        'source': {'pages': 1},
+        'elements': [],
+        'styles': [],
+        'tables': [],
+        'lists': [],
+        'figures': [{'obj': '7 0', 'page': 1, 'blank': True}],
+    }
     order = {'alt': [{'obj': '7 0', 'alt': 'An empty page'}]}
     dropped = wc.check(order, digest, set(), set(), blanks_unseen={'7 0'})
     assert not order.get('alt') and 'blank picture' in dropped[0]['why']

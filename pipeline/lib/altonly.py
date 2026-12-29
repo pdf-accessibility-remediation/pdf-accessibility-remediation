@@ -12,6 +12,7 @@ how the file is stored (object numbers, compression, how the page tree and the n
 
 Read-only. It never raises: a file that can't be read, or anything unexpected, is "not proven" (`same` is False).
 """
+
 from collections import Counter
 from typing import Any
 
@@ -29,17 +30,42 @@ CHECKED = [
     'the document title and its other metadata, but for the dates and the file identity',
 ]
 INHERITED = ('/Resources', '/MediaBox', '/CropBox', '/Rotate')
-STORAGE = {'/Length', '/Filter', '/DecodeParms', '/DL'}              # how a stream is packed, not what it holds
+STORAGE = {'/Length', '/Filter', '/DecodeParms', '/DL'}  # how a stream is packed, not what it holds
 INFO_DATES = {'/CreationDate', '/ModDate'}
 NUMBER_TREES = {'/ParentTree', '/PageLabels'}
 NAME_TREE = '/IDTree'
-MOST_NODES = 100_000                                                  # of one such tree
+MOST_NODES = 100_000  # of one such tree
 # Texts that a person reads or hears: the same text may be stored in another encoding. Every other string is compared byte by byte, since it is
 # looked up by its bytes (the name of a place that a link leads to, an ID) or means something as they stand.
-TEXT_KEYS = {'/ActualText', '/Alt', '/Author', '/Contents', '/Creator', '/E', '/Keywords', '/Lang', '/Producer', '/Subject', '/TU', '/Title'}
+TEXT_KEYS = {
+    '/ActualText',
+    '/Alt',
+    '/Author',
+    '/Contents',
+    '/Creator',
+    '/E',
+    '/Keywords',
+    '/Lang',
+    '/Producer',
+    '/Subject',
+    '/TU',
+    '/Title',
+}
 # An object with one of these keys or types is a thing of its own: which one another object points at matters, even when two
 # of them hold the same values. Fonts, images and settings are only ever used for what they hold.
-OWN_KEYS = {'/P', '/Parent', '/K', '/Kids', '/T', '/Title', '/Rect', '/StructParent', '/StructParents', '/Popup', '/IRT'}
+OWN_KEYS = {
+    '/P',
+    '/Parent',
+    '/K',
+    '/Kids',
+    '/T',
+    '/Title',
+    '/Rect',
+    '/StructParent',
+    '/StructParents',
+    '/Popup',
+    '/IRT',
+}
 OWN_TYPES = {'/StructElem', '/StructTreeRoot', '/Page', '/Annot', '/OCG', '/OCMD', '/Outlines'}
 XMP_IDENTITY = '{http://ns.adobe.com/xap/1.0/mm/}'
 XMP_DATES = {'{http://ns.adobe.com/xap/1.0/}' + name for name in ('CreateDate', 'ModifyDate', 'MetadataDate')}
@@ -57,7 +83,7 @@ def prove_alt_only(parent_pdf: str, child_pdf: str) -> dict[str, Any]:
             reasons = _Comparison(parent, child).run()
     except Unreadable as e:
         reasons = [str(e)]
-    except Exception as e:                                             # fail safe: whatever went wrong, nothing is proven
+    except Exception as e:  # fail safe: whatever went wrong, nothing is proven
         reasons = [f'the two PDFs could not be compared ({type(e).__name__})']
     return {'same': not reasons, 'reasons': reasons, 'checked': list(CHECKED)}
 
@@ -150,12 +176,13 @@ def _page_bytes(page: pikepdf.Object) -> list[bytes]:
 def _xmp(stream: pikepdf.Object) -> Counter:
     """The metadata's properties, but for the dates and the file identity. A property is written as an attribute or as an element."""
     from lxml import etree
+
     parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
     root = etree.fromstring(stream.read_bytes().strip(), parser)
     out = Counter()
     for block in root.iter(RDF + 'Description'):
         if any(up.tag == RDF + 'Description' for up in block.iterancestors()):
-            continue                                                   # part of a property, which is read whole
+            continue  # part of a property, which is read whole
         for name, value in block.attrib.items():
             if name not in (RDF + 'about', 'about'):
                 out[(name, value)] += 1
@@ -180,8 +207,8 @@ class _Comparison:
         self.roles = (_roles(parent), _roles(child))
         self.reasons: list[str] = []
         self.todo: list[tuple[Any, Any, str]] = []
-        self.met: set[tuple] = set()                                   # pairs compared, or waiting to be
-        self.there: dict[tuple, tuple] = {}                            # an object with an identity -> its counterpart
+        self.met: set[tuple] = set()  # pairs compared, or waiting to be
+        self.there: dict[tuple, tuple] = {}  # an object with an identity -> its counterpart
         self.back: dict[tuple, tuple] = {}
         self.pages: tuple[dict, dict] = ({}, {})
 
@@ -193,7 +220,7 @@ class _Comparison:
     def run(self) -> list[str]:
         a, b = self.files
         if a.is_encrypted or b.is_encrypted:
-            raise Unreadable('one of the PDFs is protected, so it can\'t be compared')
+            raise Unreadable("one of the PDFs is protected, so it can't be compared")
         if a.pdf_version.split('.')[0] != b.pdf_version.split('.')[0]:
             self.differ('the PDF version')
         ours, theirs = [p.obj for p in a.pages], [p.obj for p in b.pages]
@@ -221,7 +248,7 @@ class _Comparison:
         if x is None and y is None:
             return
         if x is None or y is None or _xmp(x) != _xmp(y):
-            self.differ('the document\'s metadata (title, language, standard)')
+            self.differ("the document's metadata (title, language, standard)")
 
     def walk(self) -> None:
         while self.todo and len(self.reasons) < MOST_REASONS:
@@ -284,13 +311,16 @@ class _Comparison:
             for u, v in zip(list(x), list(y)):
                 self.value(u, v, where)
             return
-        page = (self.pages[0].get(x.objgen) if x.is_indirect else None, self.pages[1].get(y.objgen) if y.is_indirect else None)
-        if page != (None, None):                                       # a place that names a page: its content has its own turn
+        page = (
+            self.pages[0].get(x.objgen) if x.is_indirect else None,
+            self.pages[1].get(y.objgen) if y.is_indirect else None,
+        )
+        if page != (None, None):  # a place that names a page: its content has its own turn
             if page[0] != page[1]:
                 self.differ(f'{where} (page {page[0]} and page {page[1]})')
             return
         if str(x.get('/Type')) == str(y.get('/Type')) == '/Pages':
-            return                                                     # how the pages are grouped
+            return  # how the pages are grouped
         if not self.counterparts(x, y):
             self.differ(where)
             return
@@ -348,7 +378,7 @@ def same_stream(x: pikepdf.Stream, y: pikepdf.Stream) -> bool:
         return True
     try:
         a, b = x.read_bytes(), y.read_bytes()
-    except pikepdf.PdfError:                                           # a picture format that is not unpacked: only its raw bytes can tell
+    except pikepdf.PdfError:  # a picture format that is not unpacked: only its raw bytes can tell
         return False
     if a == b:
         return True

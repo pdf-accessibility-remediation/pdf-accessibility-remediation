@@ -6,6 +6,7 @@ resident memory in bytes there at exit, keeping the larger of what is already in
 processes). The peak is the larger of the process's own and its largest child's (a Java step: the tagger, veraPDF).
 Nothing happens without PEAK_FILE. ru_maxrss is bytes on macOS and kilobytes on Linux: normalised here.
 """
+
 import os, sys, atexit, resource
 
 
@@ -18,11 +19,15 @@ def peak_bytes():
 
 def _record():
     p = os.environ.get('PEAK_FILE')
-    if not p: return
+    if not p:
+        return
     try:
-        try: old = int(open(p).read().strip() or 0)
-        except (OSError, ValueError): old = 0
-        with open(p, 'w') as f: f.write(str(max(old, peak_bytes())))
+        try:
+            old = int(open(p).read().strip() or 0)
+        except (OSError, ValueError):
+            old = 0
+        with open(p, 'w') as f:
+            f.write(str(max(old, peak_bytes())))
     except OSError:
         pass
 

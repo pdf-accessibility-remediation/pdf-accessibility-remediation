@@ -1,5 +1,6 @@
 """Unit tests for #162: local pre-AI filters (scientific names, OCR fragments, respellings,
 suspected OCR misreads, dictionary detection/scopes) and U+00AD soft-hyphen line-end joins."""
+
 import json
 import os
 import sys
@@ -12,8 +13,17 @@ from lib import langcands, langfilter, langtag
 
 
 def _mk_form(fid, form, page=1, mcid=0, w0=0, w1=0, italic=False, whole=True, group='single', extra_places=None):
-    p0 = {'form': form, 'page': page, 'mcid': mcid, 'first': 0, 'last': max(0, len(form) - 1),
-          'w0': w0, 'w1': w1, 'italic': italic, 'whole': whole}
+    p0 = {
+        'form': form,
+        'page': page,
+        'mcid': mcid,
+        'first': 0,
+        'last': max(0, len(form) - 1),
+        'w0': w0,
+        'w1': w1,
+        'italic': italic,
+        'whole': whole,
+    }
     places = [p0] + list(extra_places or [])
     return {'id': fid, 'form': form, 'group': group, 'class': ['marked'], 'places': places}
 
@@ -24,6 +34,7 @@ def _words_from(tokens, page=1):
 
 
 # ------------------------------------------------------------------ H1: c1-c4 fragments & negative tests
+
 
 def test_c2_allows_spaces_unicode_hyphens_and_middle_dot_in_phrases():
     """H1: multi-word Hawaiian, Palauan, and romanized phrases with spaces, Unicode hyphens, and interior dots stay."""
@@ -65,13 +76,36 @@ def test_c2_drops_stray_symbols_and_c1_handles_digits_vs_marked_footnotes():
 
 # ------------------------------------------------------------------ Scientific names (group a) & group b kept
 
+
 def test_scientific_names_excluded_while_german_and_pacific_names_kept():
     """Strict binomials and taxonomic ranks are excluded; German bibliography words and Hawaiian/Pacific
     vernacular or proper names stay in candidates."""
     toks = [
-        'Metrosideros', 'polymorphus', 'Gaud.', 'is', 'called', 'ʻōhiʻa', 'on', 'Kahoʻolawe', 'near', 'Kīlauea',
-        'Cyanea', 'superbis', 'subsp.', 'regina', 'and', 'Hibiscus', 'arnottianus', 'var.', 'immaculatus',
-        'historische', 'politische', 'soziologische', 'Pele', 'Māui', 'Asteraceae',
+        'Metrosideros',
+        'polymorphus',
+        'Gaud.',
+        'is',
+        'called',
+        'ʻōhiʻa',
+        'on',
+        'Kahoʻolawe',
+        'near',
+        'Kīlauea',
+        'Cyanea',
+        'superbis',
+        'subsp.',
+        'regina',
+        'and',
+        'Hibiscus',
+        'arnottianus',
+        'var.',
+        'immaculatus',
+        'historische',
+        'politische',
+        'soziologische',
+        'Pele',
+        'Māui',
+        'Asteraceae',
     ]
     words = _words_from(toks)
     fs = [
@@ -100,10 +134,13 @@ def test_scientific_names_excluded_while_german_and_pacific_names_kept():
 
 # ------------------------------------------------------------------ M2: c5 OCR-only gate + vocab floor
 
+
 def test_is_ocr_book_checks_intake_and_digest_scan_detector(tmp_path):
     """M2: c5 OCR gate triggers on intake.ocr, intake.ocr_layer_test, or digest scan signals; false on born-digital."""
     assert not langfilter.is_ocr_book(None, {'source': {'pages': 100}})
-    assert not langfilter.is_ocr_book(str(tmp_path), {'source': {'pages': 100}, 'text_quality': {'pages_with_full_page_image': 5}})
+    assert not langfilter.is_ocr_book(
+        str(tmp_path), {'source': {'pages': 100}, 'text_quality': {'pages_with_full_page_image': 5}}
+    )
     assert langfilter.is_ocr_book(None, {'source': {'pages': 100}, 'text_quality': {'producer_says_ocr': True}})
     assert langfilter.is_ocr_book(None, {'source': {'pages': 100}, 'text_quality': {'pages_with_full_page_image': 60}})
     inc = tmp_path / '_intake'
@@ -127,7 +164,9 @@ def test_c5_misreads_gated_on_ocr_and_vocabulary_size():
 
     # OCR book: mid-word capital moved to ocr_misreads
     out_ocr = langfilter.filter_forms(
-        fs, words, digest={'source': {'pages': 10}, 'text_quality': {'producer_says_ocr': True}},
+        fs,
+        words,
+        digest={'source': {'pages': 10}, 'text_quality': {'producer_says_ocr': True}},
     )
     assert out_ocr['ocr_misreads']['count'] == 1
     assert out_ocr['ocr_misreads']['forms'][0]['form'] == 'mounTain'
@@ -136,6 +175,7 @@ def test_c5_misreads_gated_on_ocr_and_vocabulary_size():
 
 
 # ------------------------------------------------------------------ M3: U+00AD soft hyphen at line end vs continuation
+
 
 def test_soft_hyphen_line_end_only_not_in_continuation():
     """M3: U+00AD is in LINE_END_HYPHENS for line-end joins, and NOT in HYPHENS used by same-line continuation."""
@@ -149,6 +189,7 @@ def test_soft_hyphen_line_end_only_not_in_continuation():
 
 # ------------------------------------------------------------------ Dictionary detection, scopes, brackets, langtag
 
+
 def test_langtag_palauan_and_ponapean():
     assert langtag.NAMES['pau'] == 'Palauan'
     assert langtag.from_name('Palauan') == 'pau'
@@ -158,8 +199,23 @@ def test_langtag_palauan_and_ponapean():
 def test_dictionary_rule_scopes_and_brackets_guard():
     """Dictionary rule assigns rule='dictionary' under scope='entries'; respects scope='off',
     keeps non-Latin scripts out of the dictionary rule, and sends post-POS [...] cognates to AI when dict_brackets_ai=True."""
-    toks = ['aloha', 'n.', 'love', 'mahalo', 'n.', 'thanks', 'kōkua', 'v.', 'help',
-            'shuri', 'n.', '[', 'nihongo', ']', '漢字']
+    toks = [
+        'aloha',
+        'n.',
+        'love',
+        'mahalo',
+        'n.',
+        'thanks',
+        'kōkua',
+        'v.',
+        'help',
+        'shuri',
+        'n.',
+        '[',
+        'nihongo',
+        ']',
+        '漢字',
+    ]
     words = _words_from(toks, page=1)
     fs = [
         _mk_form(0, 'aloha', w0=0, w1=0),
@@ -172,8 +228,12 @@ def test_dictionary_rule_scopes_and_brackets_guard():
 
     # Explicit target language + scope='entries', brackets sent to AI
     out = langfilter.filter_forms(
-        fs, words, digest=digest,
-        dict_scope='entries', dict_lang='haw', dict_brackets_ai='1',
+        fs,
+        words,
+        digest=digest,
+        dict_scope='entries',
+        dict_lang='haw',
+        dict_brackets_ai='1',
     )
     assert out['dictionary_rule'] is not None
     assert out['dictionary_rule']['lang'] == 'haw'
@@ -187,8 +247,12 @@ def test_dictionary_rule_scopes_and_brackets_guard():
 
     # Scope 'off' sends all forms to AI
     out_off = langfilter.filter_forms(
-        fs, words, digest=digest,
-        dict_scope='off', dict_lang='haw', dict_brackets_ai='0',
+        fs,
+        words,
+        digest=digest,
+        dict_scope='off',
+        dict_lang='haw',
+        dict_brackets_ai='0',
     )
     assert out_off['dictionary_rule'] is None
     assert out_off['dict_forms'] == []
@@ -196,6 +260,7 @@ def test_dictionary_rule_scopes_and_brackets_guard():
 
 
 # ------------------------------------------------------------------ Finding A: rawhy joined vs unjoined line wraps
+
 
 def test_c4_rawhy_keeps_joined_line_wraps_and_drops_unjoined_fragments():
     """Finding A: langcands-joined line-end hyphen/soft-hyphen words (form extended past text) stay;
@@ -209,12 +274,12 @@ def test_c4_rawhy_keeps_joined_line_wraps_and_drops_unjoined_fragments():
         return f
 
     fs = [
-        _p(0, 'inumaki', 'inuma', 0),        # joined ASCII hyphen -> KEPT
-        _p(1, 'aheahea', 'ahea', 1),         # joined U+00AD soft hyphen -> KEPT
-        _p(2, "Makapu'u", 'Maka', 2),        # joined U+00AD Hawaiian place -> KEPT
-        _p(3, 'senti', 'senti', 3),          # unjoined ASCII hyphen -> DROPPED
-        _p(4, 'lepi', 'lepi', 4),            # unjoined U+00AD soft hyphen -> DROPPED
-        _p(5, 'frag', None, 5),              # unjoined without text field -> DROPPED
+        _p(0, 'inumaki', 'inuma', 0),  # joined ASCII hyphen -> KEPT
+        _p(1, 'aheahea', 'ahea', 1),  # joined U+00AD soft hyphen -> KEPT
+        _p(2, "Makapu'u", 'Maka', 2),  # joined U+00AD Hawaiian place -> KEPT
+        _p(3, 'senti', 'senti', 3),  # unjoined ASCII hyphen -> DROPPED
+        _p(4, 'lepi', 'lepi', 4),  # unjoined U+00AD soft hyphen -> DROPPED
+        _p(5, 'frag', None, 5),  # unjoined without text field -> DROPPED
     ]
     out = langfilter.filter_forms(fs, words, digest={'source': {'pages': 20}})
     kept = {f['form'] for f in out['kept']}
@@ -224,6 +289,7 @@ def test_c4_rawhy_keeps_joined_line_wraps_and_drops_unjoined_fragments():
 
 
 # ------------------------------------------------------------------ Finding B: multi-word binomials (catalog_mode only)
+
 
 def test_multiword_binomials_excluded_only_in_catalog_mode_and_phrases_kept():
     """Finding B: multi-word ASCII scientific binomials (including OCR ligature splits) are excluded
@@ -295,35 +361,84 @@ def _kept(fs, words, digest=None):
 def test_web_addresses_and_file_names_have_their_own_kind():
     """A URL's pieces (a domain, a path, a file name), with an anchor within reach, are "web", never fragments or sent;
     dotted headwords and OCR words with a dot stay what they were."""
-    toks = ['at', 'https://', 'english.vov.vn', '/society', '/buddhist-sangha-proposes-paper-', 'and',
-            '//colbase.nich.go.jp', '/collection_items', '/kyuhaku', 'also', 'mr22mar10.pdf', 'and', 'ka.la.ni', 'R.tem', '/uvo']
+    toks = [
+        'at',
+        'https://',
+        'english.vov.vn',
+        '/society',
+        '/buddhist-sangha-proposes-paper-',
+        'and',
+        '//colbase.nich.go.jp',
+        '/collection_items',
+        '/kyuhaku',
+        'also',
+        'mr22mar10.pdf',
+        'and',
+        'ka.la.ni',
+        'R.tem',
+        '/uvo',
+    ]
     words = _words_from(toks)
-    fs = [_mk_form(0, 'english.vov.vn', w0=2, w1=2), _mk_form(1, 'buddhist-sangha-proposes-paper', w0=4, w1=4),
-          _mk_form(2, 'colbase.nich.go.jp collection_items kyuhaku', w0=6, w1=8), _mk_form(3, 'mr22mar10.pdf', w0=10, w1=10),
-          _mk_form(4, 'ka.la.ni', w0=12, w1=12), _mk_form(5, 'R.tem uvo', w0=13, w1=14)]
+    fs = [
+        _mk_form(0, 'english.vov.vn', w0=2, w1=2),
+        _mk_form(1, 'buddhist-sangha-proposes-paper', w0=4, w1=4),
+        _mk_form(2, 'colbase.nich.go.jp collection_items kyuhaku', w0=6, w1=8),
+        _mk_form(3, 'mr22mar10.pdf', w0=10, w1=10),
+        _mk_form(4, 'ka.la.ni', w0=12, w1=12),
+        _mk_form(5, 'R.tem uvo', w0=13, w1=14),
+    ]
     kept, out = _kept(fs, words)
     web = {x['form'] for x in out['excluded']['forms']['web']}
-    assert web == {'english.vov.vn', 'buddhist-sangha-proposes-paper', 'colbase.nich.go.jp collection_items kyuhaku', 'mr22mar10.pdf'}
-    assert 'ka.la.ni' in kept                       # a dotted headword: .ni is a country domain, but no label of four letters
+    assert web == {
+        'english.vov.vn',
+        'buddhist-sangha-proposes-paper',
+        'colbase.nich.go.jp collection_items kyuhaku',
+        'mr22mar10.pdf',
+    }
+    assert 'ka.la.ni' in kept  # a dotted headword: .ni is a country domain, but no label of four letters
     assert not langfilter._web_anchor('remem.ber') and langfilter._web_anchor('dl.ndl.go.jp')
-    assert langfilter._web_anchor('xroads.php') and langfilter._web_anchor('//www.oﬀoﬀ.com')   # a font's own digit, ligatures
+    assert langfilter._web_anchor('xroads.php') and langfilter._web_anchor(
+        '//www.oﬀoﬀ.com'
+    )  # a font's own digit, ligatures
 
 
 def test_c1_digit_words_by_shape():
     """c1 judged word by word: counters ("1150-nen", "4-kai", "7-chōme") and numbered words ("Dai-1") pass when their
     letters are not English; a sense number passes when the book prints the same letters with another number; years,
     English and misreads stay out."""
-    toks = ['kichō', '1150-nen', 'tokubetsuten', 'Dai', '4-kai', 'Kokusai', 'mid-1950s', 'cobalt-60', 'ikko-1972',
-            'tomika1', 'tomika2', 'Osak6', 'Dai-1', 'kai', '7-chōme']
+    toks = [
+        'kichō',
+        '1150-nen',
+        'tokubetsuten',
+        'Dai',
+        '4-kai',
+        'Kokusai',
+        'mid-1950s',
+        'cobalt-60',
+        'ikko-1972',
+        'tomika1',
+        'tomika2',
+        'Osak6',
+        'Dai-1',
+        'kai',
+        '7-chōme',
+    ]
     words = _words_from(toks)
-    fs = [_mk_form(0, 'kichō 1150-nen tokubetsuten', w0=0, w1=2), _mk_form(1, 'Dai 4-kai Kokusai', w0=3, w1=5),
-          _mk_form(2, 'mid-1950s', w0=6, w1=6), _mk_form(3, 'cobalt-60', w0=7, w1=7), _mk_form(4, 'ikko-1972', w0=8, w1=8),
-          _mk_form(5, 'tomika2', w0=10, w1=10), _mk_form(6, 'Osak6', w0=11, w1=11), _mk_form(7, 'Dai-1 kai', w0=12, w1=13),
-          _mk_form(8, '7-chōme', w0=14, w1=14)]
+    fs = [
+        _mk_form(0, 'kichō 1150-nen tokubetsuten', w0=0, w1=2),
+        _mk_form(1, 'Dai 4-kai Kokusai', w0=3, w1=5),
+        _mk_form(2, 'mid-1950s', w0=6, w1=6),
+        _mk_form(3, 'cobalt-60', w0=7, w1=7),
+        _mk_form(4, 'ikko-1972', w0=8, w1=8),
+        _mk_form(5, 'tomika2', w0=10, w1=10),
+        _mk_form(6, 'Osak6', w0=11, w1=11),
+        _mk_form(7, 'Dai-1 kai', w0=12, w1=13),
+        _mk_form(8, '7-chōme', w0=14, w1=14),
+    ]
     kept, _ = _kept(fs, words)
     assert {'kichō 1150-nen tokubetsuten', 'Dai 4-kai Kokusai', 'tomika2', 'Dai-1 kai', '7-chōme'} <= kept
     assert not kept & {'mid-1950s', 'cobalt-60', 'ikko-1972', 'Osak6'}
-    assert langfilter._digit_word('2-rtoma', ocr_book=True) is None      # in an OCR book a counter needs a romanized shape
+    assert langfilter._digit_word('2-rtoma', ocr_book=True) is None  # in an OCR book a counter needs a romanized shape
     assert langfilter._digit_word('3-chōme', ocr_book=True) == 'chōme'
 
 
@@ -331,11 +446,19 @@ def test_c2_words_joined_without_a_space():
     """A comma, an equals sign, an ellipsis or a tilde between two words that are not English joins them; English beside
     it, too few letters, or a word the book never prints on its own keeps the form out."""
     s = langfilter._stray
-    seen = {'maka', 'ma', 'kalu', 'mena', 'lani', 'kalpana'}       # each word printed on its own elsewhere in the book
-    assert not s('maka-,ma', seen) and not s('kalu...mena', seen) and not s('lani=kalpana', seen) and not s('kalo-pai,n')
-    assert s('maka-,ma') and s('maka-,ikafor', seen)       # never printed alone: a word the finder joined across a line ("ika- for")
-    assert s('curriculum,Yan') and s('water...are') and s('and..then') and s('òk,l') and s('y,kotoba') and s('Cank,-sutta')
-    assert not s('lo~chuan', {'lo-chuan', 'lo', 'chuan'}) and s('pani~ads', {'pani', 'ads'})   # a tilde for a hyphen only where the book prints it
+    seen = {'maka', 'ma', 'kalu', 'mena', 'lani', 'kalpana'}  # each word printed on its own elsewhere in the book
+    assert (
+        not s('maka-,ma', seen) and not s('kalu...mena', seen) and not s('lani=kalpana', seen) and not s('kalo-pai,n')
+    )
+    assert s('maka-,ma') and s(
+        'maka-,ikafor', seen
+    )  # never printed alone: a word the finder joined across a line ("ika- for")
+    assert (
+        s('curriculum,Yan') and s('water...are') and s('and..then') and s('òk,l') and s('y,kotoba') and s('Cank,-sutta')
+    )
+    assert not s('lo~chuan', {'lo-chuan', 'lo', 'chuan'}) and s(
+        'pani~ads', {'pani', 'ads'}
+    )  # a tilde for a hyphen only where the book prints it
     assert not s('St.-Étienne') and s('U.S.-China') and s('Jf.-gveda')
     assert s('gover,nment', {'gover'}) and not s('vovit,Sororem', {'vovit', 'sororem'})
     assert s('maka-,ma', seen, cat_mode=True)
@@ -350,7 +473,7 @@ def test_c3_triples_across_okina_and_vowel_triples():
     assert not t('naaaráman', False) and t('naaaráman', True) and t('unremittting', False)
     words = _words_from(['Kōgai', 'Genron', 'III', 'III'])
     kept, _ = _kept([_mk_form(0, 'Kōgai Genron III', w0=0, w1=2), _mk_form(1, 'III', w0=3, w1=3)], words)
-    assert 'Kōgai Genron III' in kept and 'III' not in kept          # a title's volume numeral, not a numeral alone
+    assert 'Kōgai Genron III' in kept and 'III' not in kept  # a title's volume numeral, not a numeral alone
 
 
 def test_c3_triple_in_a_word_the_book_repeats():
@@ -358,30 +481,39 @@ def test_c3_triple_in_a_word_the_book_repeats():
     invented); printed twice, a roman numeral, or a word the audit lists as an OCR misread, it stays out."""
     toks = ['hooolu', 'hooolu', 'hooolu', 'kaaalo', 'kaaalo', 'Iii', 'Iii', 'Iii', 'kraaal', 'kraaal', 'kraaal']
     words = _words_from(toks)
-    fs = [_mk_form(0, 'hooolu', w0=0, w1=0), _mk_form(1, 'kaaalo', w0=3, w1=3), _mk_form(2, 'Iii', w0=5, w1=5),
-          _mk_form(3, 'kraaal', w0=8, w1=8)]
+    fs = [
+        _mk_form(0, 'hooolu', w0=0, w1=0),
+        _mk_form(1, 'kaaalo', w0=3, w1=3),
+        _mk_form(2, 'Iii', w0=5, w1=5),
+        _mk_form(3, 'kraaal', w0=8, w1=8),
+    ]
     kept, out = _kept(fs, words, digest={**OCR, 'ocr_words': [{'text': 'kraaal'}]})
     assert kept == {'hooolu'}, out['excluded']
-    assert langfilter._repeated_word('hooolu', {'seen_n': {'hooolu': 3}}) \
-        and not langfilter._repeated_word("hoo'olu", {'seen_n': {"hoo'olu": 3}})     # across parts: _triple decides
+    assert langfilter._repeated_word('hooolu', {'seen_n': {'hooolu': 3}}) and not langfilter._repeated_word(
+        "hoo'olu", {'seen_n': {"hoo'olu": 3}}
+    )  # across parts: _triple decides
 
 
 def test_c3_consonant_runs_read_sch_and_hyphens():
     """German and Dutch sch and words between hyphens keep real words; English and vowel-less Sanskrit misreads stay out."""
     toks = ['Tijdschrift', 'voor', 'Indië', 'Zeitschrift', 'Witchcraft', 'paramdrtha', 'Scherenschnitt-Erzählungen']
     words = _words_from(toks)
-    fs = [_mk_form(0, 'Tijdschrift voor Indië', w0=0, w1=2), _mk_form(1, 'Zeitschrift', w0=3, w1=3),
-          _mk_form(2, 'Witchcraft', w0=4, w1=4), _mk_form(3, 'paramdrtha', w0=5, w1=5),
-          _mk_form(4, 'Scherenschnitt-Erzählungen', w0=6, w1=6)]
+    fs = [
+        _mk_form(0, 'Tijdschrift voor Indië', w0=0, w1=2),
+        _mk_form(1, 'Zeitschrift', w0=3, w1=3),
+        _mk_form(2, 'Witchcraft', w0=4, w1=4),
+        _mk_form(3, 'paramdrtha', w0=5, w1=5),
+        _mk_form(4, 'Scherenschnitt-Erzählungen', w0=6, w1=6),
+    ]
     kept, _ = _kept(fs, words)
     assert {'Tijdschrift voor Indië', 'Zeitschrift', 'Scherenschnitt-Erzählungen'} <= kept
     assert not kept & {'Witchcraft', 'paramdrtha'}
-    words = _words_from(['Lindströms', 'Förlag', 'Kndstrom'])        # a run of five, past the floor of four
+    words = _words_from(['Lindströms', 'Förlag', 'Kndstrom'])  # a run of five, past the floor of four
     fs = [_mk_form(0, 'Lindströms Förlag', w0=0, w1=1), _mk_form(1, 'Kndstrom', w0=2, w1=2)]
     kept, _ = _kept(fs, words)
-    assert kept == {'Lindströms Förlag'}                              # a diacritic: the publisher's own spelling
+    assert kept == {'Lindströms Förlag'}  # a diacritic: the publisher's own spelling
     kept, _ = _kept(fs, words, digest=OCR)
-    assert 'Lindströms Förlag' not in kept                            # an OCR book keeps the limit
+    assert 'Lindströms Förlag' not in kept  # an OCR book keeps the limit
     assert langfilter._english_token('handscroll') and langfilter._english_token('all-KMT')
     assert not langfilter._english_token('Tijdschrift')
 
@@ -397,7 +529,7 @@ def test_c4_an_inline_hyphen_is_no_line_end_half():
     fs[2]['places'][0].update(text='frag')
     kept, _ = _kept(fs, words)
     assert kept == {'maka'}
-    kept, _ = _kept(fs, words, digest=OCR)       # an OCR book: the mark is not read ("grandpar- ents" on one OCR line)
+    kept, _ = _kept(fs, words, digest=OCR)  # an OCR book: the mark is not read ("grandpar- ents" on one OCR line)
     assert kept == set()
 
 
@@ -405,26 +537,37 @@ def test_c4_rawhy_sends_a_born_digital_title_whose_other_words_the_book_repeats(
     """#220: a form of two words or more ending in an unjoined line-end half is sent on a born-digital book when every
     word before the half is printed twice or more in the book; a word printed once, a one-word half and any OCR book's
     form stay excluded as before."""
-    words = {'1': ['Kalo', 'mana', 'loa', 'pai-', 'Ruvo', 'teska', 'pai-', 'senti-'],
-             '2': ['Kalo', 'mana', 'loa', 'Ruvo']}
-    fs = [_mk_form(0, 'Kalo mana loa pai', w0=0, w1=3), _mk_form(1, 'Ruvo teska pai', w0=4, w1=6),
-          _mk_form(2, 'senti', w0=7, w1=7)]
+    words = {
+        '1': ['Kalo', 'mana', 'loa', 'pai-', 'Ruvo', 'teska', 'pai-', 'senti-'],
+        '2': ['Kalo', 'mana', 'loa', 'Ruvo'],
+    }
+    fs = [
+        _mk_form(0, 'Kalo mana loa pai', w0=0, w1=3),
+        _mk_form(1, 'Ruvo teska pai', w0=4, w1=6),
+        _mk_form(2, 'senti', w0=7, w1=7),
+    ]
     for f in fs:
         f['places'][0].update(text=f['form'], hy_end=True)
     kept, out = _kept(fs, words)
-    assert kept == {'Kalo mana loa pai'}                 # "teska" is printed once: still a fragment
+    assert kept == {'Kalo mana loa pai'}  # "teska" is printed once: still a fragment
     assert out['excluded']['by_kind'].get('fragments') == 2
-    kept, _ = _kept(fs, words, digest=OCR)               # an OCR book keeps the c4 rule
+    kept, _ = _kept(fs, words, digest=OCR)  # an OCR book keeps the c4 rule
     assert kept == set()
 
 
 def test_scientific_rule_skips_language_names_and_romanized_words():
     """A word after a language's name ("the Hawaiian alii") or a romanized word after a language abbreviation
     ("J. kekkai") is no binomial; real binomials stay scientific."""
-    words = _words_from(['the', 'Hawaiian', 'alii', 'J.', 'kekkai', 'Barringtonia', 'racemosa', 'C.', 'album', 'Gufeng', 'wujia'])
-    fs = [_mk_form(0, 'alii', w0=2, w1=2, italic=True), _mk_form(1, 'kekkai', w0=4, w1=4, italic=True),
-          _mk_form(2, 'racemosa', w0=6, w1=6, italic=True), _mk_form(3, 'album', w0=8, w1=8, italic=True),
-          _mk_form(4, 'wujia', w0=10, w1=10, italic=True)]
+    words = _words_from(
+        ['the', 'Hawaiian', 'alii', 'J.', 'kekkai', 'Barringtonia', 'racemosa', 'C.', 'album', 'Gufeng', 'wujia']
+    )
+    fs = [
+        _mk_form(0, 'alii', w0=2, w1=2, italic=True),
+        _mk_form(1, 'kekkai', w0=4, w1=4, italic=True),
+        _mk_form(2, 'racemosa', w0=6, w1=6, italic=True),
+        _mk_form(3, 'album', w0=8, w1=8, italic=True),
+        _mk_form(4, 'wujia', w0=10, w1=10, italic=True),
+    ]
     kept, out = _kept(fs, words)
     assert {'alii', 'kekkai', 'wujia'} <= kept
     assert not kept & {'racemosa', 'album'}
@@ -436,12 +579,28 @@ def test_scientific_rule_skips_language_names_and_romanized_words():
 
 def test_the_six_new_names_in_the_word_filter_and_the_suggested_language():
     """215r condition 6: the table also decides which words go to the AI and which language a dictionary's title suggests."""
-    for name, sent in (('Bislama', True), ('Rotuman', True), ('Bengali', True), ('Wangka', False), ('Barringtonia', False)):     # a name of one word, like the others
-        kept, _ = _kept([_mk_form(0, 'racemosa', w0=2, w1=2, italic=True)], _words_from(['the', name, 'racemosa', 'and']))
+    for name, sent in (
+        ('Bislama', True),
+        ('Rotuman', True),
+        ('Bengali', True),
+        ('Wangka', False),
+        ('Barringtonia', False),
+    ):  # a name of one word, like the others
+        kept, _ = _kept(
+            [_mk_form(0, 'racemosa', w0=2, w1=2, italic=True)], _words_from(['the', name, 'racemosa', 'and'])
+        )
         assert ('racemosa' in kept) == sent, name
     said = lambda t: langfilter.suggest_target_lang({'document': {'title': t}})
-    for t, code in (('A Bengali Word Book', 'bn-Latn'), ('A Hebrew Word Book', 'he-Latn'), ('A Japanese Word Book', 'ja-Latn'), ('A Bislama Word Book', 'bi'),
-                    ('A Rotuman Word Book', 'rtm'), ('Martu Wangka Words', 'mpj'), ('Bengali and Hebrew Words', None), ('A Word Book', None)):
+    for t, code in (
+        ('A Bengali Word Book', 'bn-Latn'),
+        ('A Hebrew Word Book', 'he-Latn'),
+        ('A Japanese Word Book', 'ja-Latn'),
+        ('A Bislama Word Book', 'bi'),
+        ('A Rotuman Word Book', 'rtm'),
+        ('Martu Wangka Words', 'mpj'),
+        ('Bengali and Hebrew Words', None),
+        ('A Word Book', None),
+    ):
         assert said(t) == code, t
 
 
@@ -449,7 +608,12 @@ def test_a_book_about_pidgin_gets_the_language_hint_it_got_before():
     """#227 (274): Hawaiʻi Creole English is in the table under a name with parentheses, which a title is not searched for. "Pidgin" in a
     title may be another country's, and "Hawaiʻi" stays the hint for Hawaiian."""
     said = lambda t: langfilter.suggest_target_lang({'document': {'title': t}})
-    for t, code in (('A Pidgin Word Book', None), ('Creole English Words', None), ('Pidgin Words of Hawaiʻi', 'haw'), ('Pidgin and Tok Pisin Words', 'tpi')):
+    for t, code in (
+        ('A Pidgin Word Book', None),
+        ('Creole English Words', None),
+        ('Pidgin Words of Hawaiʻi', 'haw'),
+        ('Pidgin and Tok Pisin Words', 'tpi'),
+    ):
         assert said(t) == code, t
     assert not {'Pidgin', 'Creole'} & langfilter.LANG_WORDS
 

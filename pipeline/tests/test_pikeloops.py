@@ -1,7 +1,11 @@
 """lib/pikeloops.py: pikepdf's loops without the hidden exception give the same items, in the same order, as the same types."""
+
 import ast, os, subprocess, sys
 import pikepdf, pytest
-HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE); sys.path.insert(0, PIPE)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PIPE = os.path.dirname(HERE)
+sys.path.insert(0, PIPE)
 from lib import pikeloops  # noqa: E402
 
 READ = r'''
@@ -46,7 +50,9 @@ def test_version():
 
 
 def test_same_items():
-    read = lambda how: subprocess.run([sys.executable, '-c', READ, how, PIPE], capture_output=True, text=True, check=True).stdout
+    read = lambda how: subprocess.run(
+        [sys.executable, '-c', READ, how, PIPE], capture_output=True, text=True, check=True
+    ).stdout
     plain, ours = read('without'), read('with')
     assert len(plain) > 3000 and 'INLINE IMAGE' in plain and plain == ours
 
@@ -58,18 +64,22 @@ def test_in_use():
 
 
 def test_an_item_that_fails_fails_the_loop():
-    ls = pikepdf.Array([1, 2]).as_list(); it = iter(ls)
+    ls = pikepdf.Array([1, 2]).as_list()
+    it = iter(ls)
     assert next(it) == 1 and next(it) == 2
-    with pytest.raises(StopIteration): next(it)
+    with pytest.raises(StopIteration):
+        next(it)
 
 
 def _imports(nodes, pkg):
     out = set()
     for n in nodes:
-        if isinstance(n, ast.Import): out |= {a.name for a in n.names}
+        if isinstance(n, ast.Import):
+            out |= {a.name for a in n.names}
         elif isinstance(n, ast.ImportFrom):
             base = n.module or ''
-            if n.level: base = '.'.join(x for x in (pkg, base) if x)
+            if n.level:
+                base = '.'.join(x for x in (pkg, base) if x)
             out |= {base} | {f'{base}.{a.name}' for a in n.names}
     return out
 
@@ -80,18 +90,25 @@ def test_every_file_that_imports_pikepdf_gets_it():
     for d, sub, fs in os.walk(PIPE):
         sub[:] = [s for s in sub if s not in ('tests', '__pycache__', 'node_modules') and not s.startswith('.')]
         for f in fs:
-            if f.endswith('.py'): names[os.path.relpath(os.path.join(d, f), PIPE)[:-3].replace(os.sep, '.')] = os.path.join(d, f)
+            if f.endswith('.py'):
+                names[os.path.relpath(os.path.join(d, f), PIPE)[:-3].replace(os.sep, '.')] = os.path.join(d, f)
     top, every = {}, {}
     for m, f in names.items():
-        with open(f, encoding='utf-8') as h: tree = ast.parse(h.read())
+        with open(f, encoding='utf-8') as h:
+            tree = ast.parse(h.read())
         pkg = m.rpartition('.')[0]
-        top[m] = _imports(tree.body, pkg); every[m] = _imports(ast.walk(tree), pkg)
+        top[m] = _imports(tree.body, pkg)
+        every[m] = _imports(ast.walk(tree), pkg)
+
     def reaches(m):
         seen, todo = set(), [m]
         while todo:
             for x in top[todo.pop()]:
-                if x in names and x not in seen: seen.add(x); todo.append(x)
+                if x in names and x not in seen:
+                    seen.add(x)
+                    todo.append(x)
         return 'lib.pikeloops' in seen
+
     uses = [m for m in names if 'pikepdf' in every[m]]
     assert len(uses) > 30
     assert [m for m in uses if m != 'lib.pikeloops' and 'lib.pikeloops' not in every[m] and not reaches(m)] == []

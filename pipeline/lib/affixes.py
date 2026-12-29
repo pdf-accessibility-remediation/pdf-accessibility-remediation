@@ -8,6 +8,7 @@ Such a hyphen breaks no word, but "ma-" | "in the infinitive" was joined to "mai
 Two signs have to agree. The first alone is common in English prose: beside one "pre- and post-war", "pre-" | "serve" is still one word. The second
 alone is a word's own end at times ("Ameri-" | "can"). A place where the page doesn't show that the hyphen stands inside a line counts for nothing.
 """
+
 import re
 import unicodedata
 from collections import Counter
@@ -16,11 +17,31 @@ from typing import Any
 
 from lib import hyphens, langcands, titles
 
-LEAST = 2                                        # so many places in the book cite it
-GAP = 0.12                                       # ems: a space the page shows. Less is the letters' own spacing, or a compound drawn in parts
-WIDEST = 1.0                                     # ems: further on, the line has ended (as in langcands.line_end) and the next column begins
-NEXT = titles.SMALL | {'is', 'are', 'was', 'were', 'has', 'have', 'can', 'may', 'this', 'that', 'which', 'when', 'before', 'instead', 'indicates', 'means', 'plus'}
-ALONE = re.compile(rf'^[\W_]*([^\W\d_]+)[{re.escape(hyphens.HY)}]([^\w{re.escape(hyphens.HY)}]*)$')      # "ma-", "(ma-)", "ma-,": letters, one hyphen, closing marks
+LEAST = 2  # so many places in the book cite it
+GAP = 0.12  # ems: a space the page shows. Less is the letters' own spacing, or a compound drawn in parts
+WIDEST = 1.0  # ems: further on, the line has ended (as in langcands.line_end) and the next column begins
+NEXT = titles.SMALL | {
+    'is',
+    'are',
+    'was',
+    'were',
+    'has',
+    'have',
+    'can',
+    'may',
+    'this',
+    'that',
+    'which',
+    'when',
+    'before',
+    'instead',
+    'indicates',
+    'means',
+    'plus',
+}
+ALONE = re.compile(
+    rf'^[\W_]*([^\W\d_]+)[{re.escape(hyphens.HY)}]([^\w{re.escape(hyphens.HY)}]*)$'
+)  # "ma-", "(ma-)", "ma-,": letters, one hyphen, closing marks
 
 
 def cited(words: Sequence[Sequence[dict[str, Any]]]) -> Counter[str]:
@@ -28,7 +49,10 @@ def cited(words: Sequence[Sequence[dict[str, Any]]]) -> Counter[str]:
     found, before = Counter(), ''
     for number, word in enumerate(words):
         text = ''.join(char['text'] for char in word).strip()
-        affix, drawn_on = ALONE.match(text), before.endswith(tuple(hyphens.HY))      # drawn_on: "son- in- law", drawn in parts
+        affix, drawn_on = (
+            ALONE.match(text),
+            before.endswith(tuple(hyphens.HY)),
+        )  # drawn_on: "son- in- law", drawn in parts
         before = text
         if not affix or drawn_on:
             continue

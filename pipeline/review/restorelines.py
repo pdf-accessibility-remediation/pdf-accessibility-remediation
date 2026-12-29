@@ -11,6 +11,7 @@ A choice names the line by its page and its words. Two lines with the same page 
 
 What a line's id is, which reasons are offered and what a choice can say come from lib/restoreline.py, which carries the choices out in apply.py.
 """
+
 import collections
 from typing import Any
 
@@ -25,7 +26,18 @@ SAY = {
 
 def offers(intake: dict | None) -> list[dict[str, Any]]:
     left = ((intake or {}).get('hidden_lines') or {}).get('left')
-    rows = [r for r in left if isinstance(r, dict) and type(r.get('page')) is int and isinstance(r.get('text'), str) and r['text'].strip()] if isinstance(left, list) else []
+    rows = (
+        [
+            r
+            for r in left
+            if isinstance(r, dict)
+            and type(r.get('page')) is int
+            and isinstance(r.get('text'), str)
+            and r['text'].strip()
+        ]
+        if isinstance(left, list)
+        else []
+    )
     ids = [row_id(r['page'], r['text']) for r in rows]
     times = collections.Counter(ids)
     out = []
@@ -87,5 +99,11 @@ def ordered(rows: list[dict[str, Any]], reviewer: str, day: str | None) -> list[
     out = []
     for row in rows:
         who = _who(row) or {'by': reviewer, **({'on': day} if day else {})}
-        out.append({**{key: value for key, value in row.items() if key not in ('by', 'on')}, 'reviewer': who['by'], **({'on': who['on']} if who.get('on') else {})})
+        out.append(
+            {
+                **{key: value for key, value in row.items() if key not in ('by', 'on')},
+                'reviewer': who['by'],
+                **({'on': who['on']} if who.get('on') else {}),
+            }
+        )
     return out

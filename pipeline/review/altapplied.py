@@ -10,6 +10,7 @@ changed alt texts alone (core.alt_only()). In every other case, and on any error
     after_apply(run, pdf)      writes the answer into hand_edit.json (core.ALT_APPLIED) and returns it; None when there is nothing to ask
     finished(he, pdf, review)  the same comparison with the finished PDF, for the report
 """
+
 import os
 import sys
 import tempfile
@@ -20,7 +21,7 @@ if __name__ == '__main__':
 from lib import altonly, handedit
 from review import core, restorelines
 
-ORDER = 'workorder.ai.json'                      # the order that the review starts from
+ORDER = 'workorder.ai.json'  # the order that the review starts from
 
 
 def _parent_pdf(he: dict) -> str | None:
@@ -34,8 +35,13 @@ def _parent_pdf(he: dict) -> str | None:
 
 def _applied(run: str, he: dict, pdf: str) -> dict[str, Any]:
     order = os.path.join(run, ORDER)
-    out: dict[str, Any] = {'same': False, 'reasons': [], 'input_sha256': core.sha256_file(pdf), 'parent_sha256': he['base_sha256'],
-                           'workorder_sha256': core.sha256_file(order)}
+    out: dict[str, Any] = {
+        'same': False,
+        'reasons': [],
+        'input_sha256': core.sha256_file(pdf),
+        'parent_sha256': he['base_sha256'],
+        'workorder_sha256': core.sha256_file(order),
+    }
     parent = _parent_pdf(he)
     if parent is None:
         out['reasons'] = ['the PDF that it was made from is not there any more, or it changed']
@@ -84,7 +90,7 @@ def main(argv: list[str]) -> None:
     if got['same']:
         print('  the edit changed alt texts only: the review opens with them')
     else:
-        print(f'  the pipeline\'s steps change more than alt texts ({got["reasons"][0]}): the review opens in full')
+        print(f"  the pipeline's steps change more than alt texts ({got['reasons'][0]}): the review opens in full")
 
 
 if __name__ == '__main__':

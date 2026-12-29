@@ -10,6 +10,7 @@ run at the line start counts as the headword) or, when the line starts in a regu
 the first word of that line (position mode). Two columns are detected by a near-empty vertical
 gutter in the middle 35–65% of the page.
 """
+
 import re, collections
 from lib import plumb_fix  # noqa: F401
 import pdfplumber
