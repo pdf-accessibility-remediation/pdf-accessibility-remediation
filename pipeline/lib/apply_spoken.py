@@ -62,6 +62,8 @@ def setup(run: ApplyRun) -> None:
         'retried_pages': [],
         'restored_pages': [],
     }
+    # page -> [(x0, top, why)] of the hyphens of the words left as printed: lib/apply_scanhyphens.py marks some of them later
+    run.HY_LEFT_AT = collections.defaultdict(list)
     # this pass's planned pairs, phrase-shaped (gid ('h', hid)); cleared with _LANG_PHRASES by #172's second pass
     run._HY_PHRASES = []
     run._HY_BY = {}  # hid -> its plan
@@ -108,6 +110,8 @@ def setup(run: ApplyRun) -> None:
 
 def hy_left(run: ApplyRun, pno, why, r=None, detail=None):
     run.HYR['left'][why] += 1
+    if r and r.get('hy'):
+        run.HY_LEFT_AT[pno].append((r['hy']['x0'], r['hy']['top'], why))
     if len(run.HYR['left_examples']) < 200 and why not in ('mid_line', 'keep', 'same_line_next', 'not_line_end'):
         run.HYR['left_examples'].append(
             {
@@ -1136,6 +1140,11 @@ def plan_heading_spoken(run: ApplyRun, og):
 # A second listen to the fixed output heard it, and the run-edge space case (plan_split_word), read whole.
 
 
+# why a planned word is not written after all
+IN_A_LINK = 'inside a link'
+ENTRY_MOVED = "the text's tag entry moved before the split was written"
+
+
 def sw_left(run: ApplyRun, pno, why, word=''):
     run.SPLITR['left'][why] += 1
     if len(run.SPLITR['left_examples']) < 200:
@@ -1268,16 +1277,22 @@ def _sw_words(
 
 
 def _sw_unmarked(
-    run: ApplyRun, pno: int, cs: list[dict[str, Any]], gm: list[tuple[int | None, int | None]]
+    run: ApplyRun, pno: int, cs: list[dict[str, Any]], gm: list[tuple[int | None, int | None]], form: Any
 ) -> set[int]:
     """The indexes of the spaces of one stream that have no publisher's mark and take no room inside a word (lib/noroomwords.py). A word
     whose spaces may be real ones is counted under `left` by that reason and isn't a word found. Letters in no tag are left out: they aren't read.
-    A word that is read but whose space is in no tag is found, and plan_split_word leaves it as it is."""
+    A word that is read but whose space is in no tag is found, and plan_split_word leaves it as it is.
+    form: the form the stream is, None for the page's own content. OCR text is no word drawn by a publisher: the places of its characters are
+    the OCR program's guess, so nothing in it is looked for."""
+    if pno in rewritten_pages(run):
+        return set()
     marked = {k for k, (soft, _m) in enumerate(gm) if soft is not None}
     found: set[int] = set()
     for word in noroomwords.split_words(cs, marked):
         chars = cs[word.first : word.last + 1]
         if any(c['text'].strip() and (c.get('mcid') is None or c.get('tag') == 'Artifact') for c in chars):
+            continue
+        if any(c.get('mcid') in _hy_invisible(run, pno, form) for c in chars if c['text'].strip()):
             continue
         if word.refused:
             sw_left(run, pno, word.refused, ''.join(c['text'] for c in chars))
@@ -1315,21 +1330,21 @@ def _sw_page(run: ApplyRun, pno):
     if run._CONTENT[pno] is None:
         return
     res = _inherited(run.pages[pno - 1], '/Resources') or {}
-    streams = [(None, run._CONTENT[pno], res, None)]
+    streams = [(None, run._CONTENT[pno], res, None, None)]
     info = _page_forms(run, pno)
     for og, d in (info.get('direct') or {}).items():
         f = d['form']
         fi = _form_ins(run, f)
         if fi is None:
             continue
-        streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses']))
+        streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses'], f))
     pchars = run.PL.pages[pno - 1].chars
     taken, heads = set(), set()
     for ph in run._HY_PHRASES:
         if ph['page'] == pno and run.HY_ON.get(ph['hyphen']):
             places = heads if ph.get('kind') == 'heading' else taken
             places.update((m, j) for m, a_, b_, _w in ph['segs'] for j in range(a_, b_ + 1))
-    for mk, ins, sres, uses in streams:
+    for mk, ins, sres, uses, form in streams:
         nsoft = sum(
             1
             for x in ins
@@ -1345,7 +1360,7 @@ def _sw_page(run: ApplyRun, pno):
             run.SPLITR['marks']['unread'] += nsoft
             sw_left(run, pno, 'glyphs')
             continue
-        unmarked = _sw_unmarked(run, pno, cs, gm)
+        unmarked = _sw_unmarked(run, pno, cs, gm, form)
         if not nsoft and not unmarked:
             continue
         words, inside, hyph, marks = _sw_words(cs, gm, unmarked)
@@ -1521,9 +1536,9 @@ def _sw_after_links(run: ApplyRun) -> None:
             if unspoken_owner(run, ph['owner']) or any(
                 not in_its_link(run, link, ph['owner'], 'split') for link in _links_over(run, ph['owner'])
             ):
-                hy_off(run, ph['hyphen'], 'inside a link')
+                hy_off(run, ph['hyphen'], IN_A_LINK)
             elif not all(_sw_in_place(run, ph, m) for m, _a, _b, _w in ph['segs']):
-                hy_off(run, ph['hyphen'], "the text's tag entry moved before the split was written")
+                hy_off(run, ph['hyphen'], ENTRY_MOVED)
 
 
 def _sw_in_place(run: ApplyRun, ph: dict[str, Any], m: int) -> bool:

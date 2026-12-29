@@ -373,24 +373,71 @@ def found(marked_, verified=None, problems=(), **more):
     }
 
 
-def test_the_line_says_what_is_marked_and_promises_no_speech():
-    assert hyphenlines.scan_line({}, {}) == [] == hyphenlines.scan_line(found(0), {})
-    (_, many) = hyphenlines.scan_line(found(1234), {'left': 2000})
-    assert many == (
-        'Line-end hyphens on scanned pages (checklist 3.3): 1,234 line-end hyphens on scanned pages are marked as soft hyphens, '
-        'which means that they are there only because the line ends. The OCR text itself is not changed. These words have no '
-        'spoken text, so the line above counts them as left as printed.'
+MARKED = (
+    'on scanned pages have their hyphen marked as a soft hyphen, which means that it is there only because the line ends '
+    '(the OCR text itself is not changed)'
+)
+
+
+def test_the_line_counts_every_word_once():
+    """1,300 words seen first, 1,100 of them in OCR text. 1,000 of the marks are such words, and 234 are on words that the first count
+    didn't have (the spelling of a corrected page told them)."""
+    words = {'line_end_words': 1300, 'joined': 150, 'left_by_reason': {'ocr_invisible': 1100, 'keep': 50}}
+    (_, line) = hyphenlines.hyphen_line({}, words, found(1234, counted_as_left={'ocr_invisible': 1000}))
+    assert line == (
+        'Line-end hyphens (checklist 3.3): 150 of 1,534 words broken at a line end are given their whole spelling as spoken text, so a '
+        f'screen reader reads them whole; 1,234 {MARKED}; 150 are left as printed (50 keep their hyphen; 100 are in OCR text).'
     )
-    (_, one) = hyphenlines.scan_line(found(1), {})
-    assert '1 line-end hyphen on scanned pages is marked as a soft hyphen, which means that it is there' in one
-    for line in (many, one):
-        assert 'screen reader' not in line and 'read whole' not in line and 'line above' not in one
+    assert 150 + 1234 + 150 == 1534
 
 
-def test_the_line_counts_only_marks_that_were_found():
+def test_a_book_without_marks_has_the_line_it_had():
+    words = {'line_end_words': 9, 'joined': 8, 'left_by_reason': {'keep': 1}}
+    assert hyphenlines.hyphen_line({}, words) == hyphenlines.hyphen_line({}, words, found(0, counted_as_left={}))
+    assert hyphenlines.hyphen_line({}, {}, found(0)) == [] == hyphenlines.hyphen_line({}, {})
+
+
+def test_marks_on_words_that_only_the_last_step_saw():
+    (_, one) = hyphenlines.hyphen_line({}, {}, found(1))
+    assert ': 0 of 1 words' in one and '; 1 on scanned pages has its hyphen marked as a soft hyphen' in one
+    assert 'left as printed' not in one
+
+
+def test_the_line_and_the_row_count_only_marks_that_were_found():
     problem = {'page': 3, 'word': 'har-bor', 'why': 'the marked character is not a hyphen'}
-    (_, line) = hyphenlines.scan_line(found(5, 4, [problem]), {})
-    assert '4 of 5 line-end hyphens' in line and '**The check after the run found 1 problem with these marks.**' in line
+    checked = found(5, 4, [problem], counted_as_left={'ocr_invisible': 4})
+    words = {'line_end_words': 5, 'joined': 0, 'left_by_reason': {'ocr_invisible': 5}}
+    (_, line) = hyphenlines.hyphen_line({}, words, checked)
+    assert f'; 4 {MARKED}; 1 is left as printed (1 is in OCR text).' in line
+    assert '**The check after the run found 1 problem with the soft hyphens marked on scanned pages.**' in line
+    assert hyphenlines.scan_detail(checked, lambda ns: ', '.join(f'PDF {n}' for n in ns)) == (
+        '4 of 5 marked hyphens found at the end of their line · 1 problem on PDF 3 (see "Marks for Broken Words")'
+    )
+
+
+@pytest.mark.parametrize('counted, first', [('ocr_invisible', {'ocr_invisible': 1}), ('mid_line', {}), (None, {})])
+def test_the_first_count_of_a_mark_is_kept(tmp_path, counted, first):
+    """A hyphen that op_hyphens took for one inside a line isn't among the words it counted."""
+    checked = check(tmp_path, [{**FIRST, 'counted': counted}], now=content(first=marked()))
+    assert checked['verified'] == 1 and checked['counted_as_left'] == first, checked
+
+
+def test_a_problem_is_a_row_and_a_finding(tmp_path):
+    problem = {'page': 1, 'word': 'har-bor', 'why': 'the marked character is not a hyphen'}
+    log = {'scan_hyphens': log_of(FIRST, THIRD)}
+    name = 'Soft hyphens on scanned pages: each one at its line end'
+    for folder, checked, sign in (('good', found(2), 'OK'), ('bad', found(2, 1, [problem]), 'CHECK')):
+        (tmp_path / folder).mkdir()
+        md, rec = report(tmp_path / folder, [], log, checks={'scan_hyphens': checked})
+        (line,) = [x for x in md.splitlines() if x.startswith(f'| {name} |')]
+        assert sign in line and f'{checked["verified"]} of 2 marked hyphens found' in line, line
+        rows = [x for x in rec['glance']['issues'] if x['src'] == f'check:{name}']
+        assert len(rows) == (sign == 'CHECK')
+    (finding,) = rows
+    assert finding['pages'] == [1] and finding['where']['title'].startswith('Marks for Broken Words'), finding
+    (tmp_path / 'none').mkdir()
+    md, _rec = report(tmp_path / 'none', [], {})
+    assert name not in md
 
 
 def test_soft_hyphens_are_not_counted_as_spoken_ocr_words():
@@ -415,7 +462,7 @@ def test_the_report_names_the_marks_and_what_is_wrong_with_them(tmp_path):
         (tmp_path / name).mkdir()
     log = {'scan_hyphens': log_of(FIRST, THIRD)}
     md, rec = report(tmp_path / 'good', [], log, checks={'scan_hyphens': found(2)})
-    assert '2 line-end hyphens on scanned pages are marked as soft hyphens' in md
+    assert f'; 2 {MARKED}.' in md
     assert 'Marks for Broken Words' not in md
     assert rec['apply']['scan_hyphens']['written'] == [FIRST, THIRD] and rec['verify']['scan_hyphens']['verified'] == 2
 
@@ -423,7 +470,7 @@ def test_the_report_names_the_marks_and_what_is_wrong_with_them(tmp_path):
     md, rec = report(tmp_path / 'bad', [], log, checks={'scan_hyphens': found(2, 1, [problem])})
     assert 'Marks for Broken Words (1)' in md
     assert '- PDF 1, "remedi-ation": the marked character is not a hyphen.' in md
-    assert '1 of 2 line-end hyphens' in md and 'found 1 problem with these marks' in md
+    assert '; 1 on scanned pages has its hyphen marked' in md and 'found 1 problem with the soft hyphens marked' in md
     assert rec['verify']['scan_hyphens']['problems'] == [problem]
 
     nothing, rec = report(tmp_path / 'none', [], {})

@@ -2244,12 +2244,11 @@ def _sp_chars(n, pg, d=0):
 
 
 def _sp_under_count():
-    """Spans apply.py wrote (language, line-end pair, heading) that sit under another element with its own spoken or alt
-    text; a Span with spoken text that carries the same language (case A) may hold a language Span. Must be 0."""
+    """Spans apply.py wrote (language, line-end pair, heading, word split inside a line) that sit under another element with its
+    own spoken or alt text; a Span with spoken text that carries the same language (case A) may hold a language Span. Must be 0."""
     bad, seen = [], set()
-    recs = [('lang', r) for r in (_alog.get('language_parts') or {}).get('spans') or []] + [
-        ('spoken', r) for r in _HYW + _SPW + _SWW
-    ]
+    recs = [('lang', r) for r in (_alog.get('language_parts') or {}).get('spans') or []]
+    recs += [('spoken', r) for r in _HYW + _SPW] + [('split', r) for r in _SWW]
     for kind, r in recs:
         ms = r.get('mcids') or [r.get('mcid')]
         og = own_of((r['page'], ms[0])) if ms and ms[0] is not None else None
@@ -2261,7 +2260,7 @@ def _sp_under_count():
             if kind == 'lang' and str(x.get('/Lang', '')) == r['lang']:
                 sp = x
                 break
-            if kind == 'spoken' and str(x.get('/ActualText', '')) == r['spoken']:
+            if kind != 'lang' and str(x.get('/ActualText', '')) == r['spoken']:
                 sp = x
                 break
         if sp is None or sp.objgen in seen:
@@ -2281,7 +2280,8 @@ def _sp_under_count():
     return bad
 
 
-def _spoken_section():
+def _spoken_section(under):
+    """under: what _sp_under_count found."""
     if not _SPL:
         return None
     mism = _span_mism(_SPW)
@@ -2303,7 +2303,6 @@ def _spoken_section():
                     'why': 'it reads otherwise than the accepted spoken text',
                 }
             )
-    under = _sp_under_count()
     oc = collections.Counter(it.get('outcome') for it in _SPL.get('items') or [])
     return {
         'items': len(_SPL.get('items') or []),
@@ -2325,9 +2324,12 @@ def _spoken_section():
     }
 
 
-_spk = _spoken_section()
+_under = _sp_under_count()
+_spk = _spoken_section(_under)
 # a book with no spoken text from the work order has such Spans too: the count is taken all the same, and given when it isn't 0
-if _spk is None and (_under := _sp_under_count()):
+if out.get('split_words'):  # built above, before the tags could be asked
+    out['split_words'] = verifyhyphens.with_tags_around(out['split_words'], [x for x in _under if x['kind'] == 'split'])
+if _spk is None and _under:
     _spk = {'under_spoken_text': len(_under), 'under_spoken_text_examples': _under[:20], 'all_match': False}
 if _spk is not None:
     out['spoken_text'] = _spk

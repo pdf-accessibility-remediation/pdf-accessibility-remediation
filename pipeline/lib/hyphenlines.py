@@ -1,8 +1,10 @@
 """hyphenlines.py: what review.md says about words broken by a hyphen at a line end and words split inside a line.
 
-    hyphen_line(log, checked)        the words joined at a line end (#176, checklist 3.3)
-    split_line(log, checked)         the words split by a marked space inside a line (#177)
-    scan_line(checked, joined)       the line-end hyphens marked as soft hyphens on scanned pages
+    hyphen_line(log, checked, scan)  the words joined at a line end (#176, checklist 3.3)
+                                     and, on scanned pages, those whose hyphen is marked as a soft hyphen (scan)
+    split_line(log, checked)         the words split by a space inside a line (#177)
+    scan_checked(checks)             whether "Automated Checks" has a row for those marks
+    scan_detail(checked, pages)      what that row says
     scan_check(number, checks, pg)   the section for a person, when the check after the run found a problem with those marks
     other_spoken_texts(checks)       spoken texts in the page content that are not such marks
 
@@ -83,8 +85,21 @@ SW_JOINED_MARKS = ('inside_word', 'after_hyphen')
 LISTED = 30  # problems listed in review.md; the record holds them all
 
 
+def _drawn_with(words: int, unmarked: int) -> str:
+    """How the words split inside a line were drawn: with a space that the publisher marked, or with one that only takes no room."""
+    if not unmarked:
+        return 'the publisher drew with a marked space inside them'
+    if unmarked >= words:
+        return 'drawn with a space inside them that takes no room on the page'
+    marked = words - unmarked
+    return (
+        f'drawn with a space inside them ({marked:,} with a space that the publisher marked, {unmarked:,} with one that takes no '
+        'room on the page)'
+    )
+
+
 def split_line(h, vh):
-    """#177: review.md's one line on words the publisher split with a marked space inside a line (by verify.py's count): the
+    """#177: review.md's one line on words split by a space inside a line (by verify.py's count): the
     words joined, the hyphenated compounds among them, the words left by reason (grouped as hyphen_line does), and the
     publisher's other marked spaces, which sit between words and need no change (the checklist's count of each pattern)."""
     if h.get('off'):
@@ -106,8 +121,8 @@ def split_line(h, vh):
     left = words - (joined or 0)
     comp = vh.get('compounds') or 0
     line = (
-        f'Words split inside a line: {joined or 0:,} of {words:,} words the publisher drew with a marked space '
-        f'inside them are given their whole spelling as spoken text, so a screen reader reads them whole'
+        f'Words split inside a line: {joined or 0:,} of {words:,} words {_drawn_with(words, vh.get("words_unmarked") or 0)} '
+        f'are given their whole spelling as spoken text, so a screen reader reads them whole'
         + (
             f' ({comp:,} {"is a hyphenated compound" if comp == 1 else "are hyphenated compounds"} such as "thirty- one", read with the hyphen)'
             if comp
@@ -134,18 +149,31 @@ def split_line(h, vh):
         )
     if vh.get('mismatches'):
         line += f' **The check after the run found {vh["mismatches"]} that do not match their word.**'
+    if under := vh.get('under_spoken_text'):
+        line += (
+            f' **The check after the run found {under:,} inside text with its own spoken or alt text, '
+            f'which is read instead of {"it" if under == 1 else "them"}.**'
+        )
     return ['', line]
 
 
-def hyphen_line(h, vh):
+def hyphen_line(h: dict[str, Any], vh: dict[str, Any], scan: dict[str, Any] | None = None) -> list[str]:
     """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
-    A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
+    A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check").
+    scan: what verify.py found of the soft hyphens marked on scanned pages. Those words aren't left as printed, and the ones that vh didn't
+    count are added to all the words. The line says what is in the PDF, and nothing about how a screen reader says such a hyphen: that is
+    for the listening test."""
     if h.get('off'):
         return ['', 'Line-end hyphens: not joined (the step was turned off for this run).']
-    words, joined = vh.get('line_end_words'), vh.get('joined')
-    if not words:
+    scan = scan or {}
+    marked, counted = scan.get('verified') or 0, scan.get('counted_as_left') or {}
+    words, joined = (vh.get('line_end_words') or 0) + marked - sum(counted.values()), vh.get('joined')
+    problems = scan.get('mismatches') or 0
+    if not words:  # with problems, "Marks for Broken Words" and the row in "Automated Checks" name them
         return []
     by = dict(vh.get('left_by_reason') or {})
+    for reason, count in counted.items():
+        by[reason] = by.get(reason, 0) - count
     parts = []
     for _k, (many, one), keys in HY_GROUPS:
         n_ = sum(by.pop(k, 0) for k in keys)
@@ -154,40 +182,49 @@ def hyphen_line(h, vh):
     rest = sum(by.values())
     if rest:
         parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
-    left = words - (joined or 0)
+    left = words - (joined or 0) - marked
     line = (
         f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
         f'spoken text, so a screen reader reads them whole'
+        + (
+            f'; {marked:,} on scanned pages {"has its" if marked == 1 else "have their"} hyphen marked as a soft hyphen, which means that '
+            'it is there only because the line ends (the OCR text itself is not changed)'
+            if marked
+            else ''
+        )
         + (f'; {left:,} {"is" if left == 1 else "are"} left as printed ({"; ".join(parts)})' if left else '')
         + '.'
     )
     if vh.get('mismatches'):
         line += f' **The check after the run found {vh["mismatches"]} that do not match their pair.**'
+    if problems:
+        found = f'{problems:,} {"problem" if problems == 1 else "problems"}'
+        line += f' **The check after the run found {found} with the soft hyphens marked on scanned pages.**'
     return ['', line]
 
 
 # ------------------------------------------------------------------ the marks on scanned pages
-def scan_line(checked: dict[str, Any], joined: dict[str, Any]) -> list[str]:
-    """The line after hyphen_line's. joined: what verify.py found of the joined pairs, whose words "left as printed" hold these too.
-    It says what is in the PDF, and nothing about how a screen reader says it: that is for the listening test."""
+def scan_checked(checks: dict[str, Any]) -> bool:
+    """Whether the book has marks on scanned pages, or problems with them: then "Automated Checks" has a row for them."""
+    checked = checks.get('scan_hyphens') or {}
+    return bool(checked.get('marked') or checked.get('mismatches'))
+
+
+def scan_detail(checked: dict[str, Any], pages: Callable[[list[int]], str]) -> str:
+    """That row's detail. pages: page numbers in words; lib/glance.py reads the pages of the row from them."""
     marked, good = checked.get('marked') or 0, checked.get('verified') or 0
-    if not marked and not checked.get('mismatches'):
-        return []
-    count = f'{good:,}' if good == marked else f'{good:,} of {marked:,}'
-    one = marked == 1
-    text = (
-        f'Line-end hyphens on scanned pages (checklist 3.3): {count} line-end {"hyphen" if one else "hyphens"} on scanned pages '
-        f'{"is marked as a soft hyphen" if one else "are marked as soft hyphens"}, which means that '
-        f'{"it is" if one else "they are"} there only because the line ends. The OCR text itself is not changed.'
-    )
-    if good and (joined.get('left') or 0) >= good:
-        text += (
-            f' {"This word has" if good == 1 else "These words have"} no spoken text, so the line above counts '
-            f'{"it" if good == 1 else "them"} as left as printed.'
+    detail = f'{good:,} of {marked:,} marked {"hyphen" if marked == 1 else "hyphens"} found at the end of {"its" if marked == 1 else "their"} line'
+    problems = checked.get('problems') or []
+    if problems:
+        named = sorted({p['page'] for p in problems if p.get('page')})
+        detail += (
+            f' · {len(problems):,} {"problem" if len(problems) == 1 else "problems"}'
+            + (f' on {pages(named)}' if named else '')
+            + ' (see "Marks for Broken Words")'
         )
-    if n := checked.get('mismatches'):
-        text += f' **The check after the run found {n:,} {"problem" if n == 1 else "problems"} with these marks.**'
-    return ['', text]
+    if under := checked.get('under_spoken_text'):
+        detail += f' · {under:,} {"tag" if under == 1 else "tags"} inside text with its own spoken text'
+    return detail
 
 
 def _problem_line(problem: dict[str, Any], pg: Callable[[Any], str]) -> str:

@@ -1470,6 +1470,7 @@ FAIL_LABEL = {
     'OCR text: the checks covered every page': 'OCR checks that did not cover everything',
     'OCR text: the language chosen fits the characters on the page': 'Characters that the OCR language chosen does not cover',
     'OCR text: marks on the sample pages are in the text': 'Sample pages whose OCR text may lack marks such as ā or ō',
+    'Soft hyphens on scanned pages: each one at its line end': 'Soft hyphens on scanned pages that need a look',
     'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',  # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',
     'Fonts: every embedded font program could be read': 'Embedded font programs that could not be read',
@@ -2836,10 +2837,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 else (sec('Decisions not applied') or sec('Language Tags'))
                 if name in APPLIED_ROWS
                 else sec('AI alt text that quotes')
-                if name.startswith('Figures: no AI alt text')
-                # 102c: the To-Do links to its section
-                else sec('OCR words')
-                if name.startswith('OCR words')
+                if name.startswith('Figures: no AI alt text')  # 102c: the To-Do links to its section
+                else sec('OCR words' if name.startswith('OCR words') else 'Marks for broken words')
+                if name.startswith(('OCR words', 'Soft hyphens'))
                 else sec('Intake')
                 if name.startswith(
                     (

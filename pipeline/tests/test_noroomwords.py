@@ -13,7 +13,8 @@ import pikepdf
 import pytest
 
 import hyphenpdf
-from lib import noroomwords
+from lib import apply_spoken, noroomwords
+from test_heading_spoken import _tampered
 from test_hyphens import PIPE, apply_verify, run, spans
 from test_licence_links import NAME, ND
 from test_link_names import add_links, contents, web
@@ -198,18 +199,23 @@ def test_across_two_runs(tmp_path):
         (words('The Lang', space(0.046), 'system here.'), None),
         # each letter 0.24 of the size over the one before, and "of" 0.028 after "Duties"
         ({'raw': ['-2.64 Tc', '[(Duties ) -230 (of)] TJ', '0 Tc']}, {LETTER: 1}),
-        (words('The poets and', space(0.019), 'Japan here.', before=['3 Tr'], after=['0 Tr']), {'rule1': 1}),
+        (words('The poets and', space(0.019), 'Japan here.', before=['3 Tr'], after=['0 Tr']), None),
+        (words('The specifi', space(0), 'c poets.', before=['3 Tr'], after=['0 Tr']), None),
         (words('The', space(0.08), 'Japa', space(0), 'nese poets wrote.'), {LINE: 1}),
         (words('Resist', space(0), 'ance'), {LINE: 1}),
     ],
-    ids=['See also farming', 'Gaia arrive', 'Lang system', 'Duties of', 'hidden text', 'doubtful line', 'one word'],
-)
+    ids=[
+        'See also farming', 'Gaia arrive', 'Lang system', 'Duties of', 'hidden text', 'hidden word', 'doubtful line', 'one word',
+    ],
+)  # fmt: skip
 def test_two_words_are_never_joined(tmp_path, piece, left):
     out, log, ver = apply_verify(tmp_path, page(tmp_path, piece))
     assert spans(out) == [] and (log.get('split_words') or {}).get('left') == left
     split = log.get('split_words') or {}
     assert split.get('joined', 0) == split.get('joined_unmarked', 0) == 0
-    assert split.get('found', 0) == (left == {'rule1': 1})  # a space that may be real makes no word found
+    assert (
+        split.get('found', 0) == 0
+    )  # a space that may be real makes no word found, and none is looked for in hidden text
 
 
 def test_text_in_no_tag_is_not_counted(tmp_path):
@@ -276,8 +282,8 @@ def test_the_switch_turns_off_both_kinds(tmp_path):
 
 # ------------------------------------------------------------------ inside links
 def said_over(path):
-    """The joined words that no reader gets, since a tag around them has an alt text or a spoken text of its own. Read from the finished PDF:
-    verify.py counts them only for a book with corrected headings."""
+    """The joined words that no reader gets, since a tag around them has an alt text or a spoken text of its own. Read from the finished PDF,
+    without verify.py's own count."""
     found = []
     with pikepdf.open(path) as pdf:
         for tag in pdf.objects:
@@ -358,14 +364,49 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 """
 
 
-def test_the_late_pass_asks_about_the_link_too(tmp_path):
-    """Without the question after op_links, as if the link got its name later: still nothing is written under it."""
+MOVED = """
+from lib import apply_langsplit
+at_its_place = apply_langsplit._phrase_moved
+apply_langsplit._phrase_moved = lambda run, ph, pno: (
+    apply_langsplit.ENTRY_MOVED if ph.get('spoken') == 'Japanese' else at_its_place(run, ph, pno)
+)
+"""
+
+
+@pytest.mark.parametrize(
+    'more, joined, refused',
+    [
+        ('', ['Japanese', 'Resistance', 'inaugurated'], {'inside a link': 1}),
+        (MOVED, ['Resistance', 'inaugurated'], {'inside a link': 1, apply_spoken.ENTRY_MOVED: 1}),
+    ],
+    ids=['a link', 'a link and a moved text'],
+)
+def test_the_late_pass_takes_out_only_the_word_that_moved(tmp_path, more, joined, refused):
+    """Without the question after op_links, as if the link got its name later: nothing is written under it, and the page's other words,
+    split inside a line or broken at its end, are joined all the same."""
     src, order, out = licence_page(tmp_path), tmp_path / 'wo.json', str(tmp_path / 'out.pdf')
     order.write_text('{}')
-    (tmp_path / 'not_asked.py').write_text(NOT_ASKED)
+    (tmp_path / 'not_asked.py').write_text(more + NOT_ASKED)
     run(tmp_path / 'not_asked.py', os.path.join(PIPE, 'apply.py'), src, order, out, env={'PYTHONPATH': PIPE})
     run('verify.py', src, out)
     log, ver = (json.loads((tmp_path / f'out.pdf.{name}.json').read_text()) for name in ('log', 'verify'))
-    assert contents(out) == [NAME] and not log['failed'] and not any(ND[:20] in s[0] for s in spans(out))
-    assert 'inside a link' in log['split_words']['refused']
-    assert said_over(out) == [] and ver['split_words']['mismatches'] == 0
+    assert contents(out) == [NAME] and not log['failed'] and sorted(s[0] for s in spans(out)) == joined
+    assert log['split_words']['refused'] == refused and not log['hyphens']['refused']
+    assert said_over(out) == [] and ver['split_words']['all_match'] and ver['split_words']['under_spoken_text'] == 0
+    assert ver['pixel_pages_differing'] == ver['text_pages_changed'] == [] and ver['index']['dangling'] == 0
+
+
+def test_a_tag_that_speaks_for_a_joined_word_fails_the_check(tmp_path):
+    """A name given to the link later would be read instead of the word: verify.py says so, in a book with no corrected heading too."""
+    src = in_a_link(tmp_path, None)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert ver['split_words']['all_match'] and ver['split_words']['under_spoken_text'] == 0 and 'spoken_text' not in ver
+    joined = ver['split_words']['joined']
+
+    def named(pdf):
+        for link in (o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link'):
+            link.Alt = pikepdf.String('A book about poets')
+
+    split = _tampered(tmp_path, src, out, 'named', named)['split_words']
+    assert split['under_spoken_text'] == joined == 1 and not split['all_match'] and split['joined'] == 0, split
+    assert split['mismatches'] == 0 and split['under_spoken_text_examples'][0]['text'] == 'Japa nese'

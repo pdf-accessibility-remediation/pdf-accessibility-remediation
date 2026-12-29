@@ -16,12 +16,13 @@ approval and its corrections stay what they were. Words in visible text are op_h
 - Splitting an operator moves nothing: see split_show(). Each page changed is read again, and one whose characters or word boundaries
   are not exactly as before gets its old content back.
 
-run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, a, b, hyphen}]}
+run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, a, b, hyphen, counted}]}
     found      the broken words the rules would join, in scanned text; found = marked + what is left
     stream     'page', or the form's object number in the PDF that apply.py has open ('12 0')
     op_index   which of the soft-hyphen marks of that (page, stream, mcid) it is, from 0, in drawing order. Marks that were there before
                count too
     a, b       the letters of the two halves as they are drawn, without the hyphen
+    counted    why op_hyphens left the word as printed (a reason of log['hyphens']['left']), None when it didn't see it
 """
 
 import collections
@@ -62,6 +63,7 @@ NONBREAKING = '\u2011'
 HIDDEN_RX = re.compile(rb'(?<![\d.])3(?:\.0*)?\s+Tr\b')  # a content stream that may draw hidden text
 DEEPEST = 8  # forms inside forms
 MOVED = 0.001  # points: a character's edge may not differ by more
+SAME_PLACE = 1.5  # points: a hyphen that op_hyphens saw is the same one when it stands this near, also after the OCR text was corrected
 # PDFium reads a hyphen that breaks a word as U+FFFE and goes on with the next line; one it doesn't see as such stays a hyphen, with a
 # line break. Drawn by an operator of its own it is sometimes seen where it wasn't: the text is the same
 BROKEN_LINE = re.compile('[-\u2010]\r?\n')
@@ -852,6 +854,19 @@ def _records(run: ApplyRun, edits: dict[int, tuple[PageEdit, list[Site]]]) -> li
                     'a': ''.join(c['text'] for c in first if c is not site.pair['hy']),
                     'b': ''.join(c['text'] for c in second),
                     'hyphen': site.pair['hy']['text'],
+                    'counted': _first_reason(run, pno, site.pair['hy']),
                 }
             )
     return out
+
+
+def _first_reason(run: ApplyRun, pno: int, hyphen: Char) -> str | None:
+    """The reason under which op_hyphens left this word as printed, or None when it didn't see it: the report counts each word once."""
+    return next(
+        (
+            why
+            for x0, top, why in run.HY_LEFT_AT.get(pno, ())
+            if abs(x0 - hyphen['x0']) <= SAME_PLACE and abs(top - hyphen['top']) <= SAME_PLACE
+        ),
+        None,
+    )

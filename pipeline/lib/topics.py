@@ -120,6 +120,7 @@ CHECK_ROWS = {
     'OCR text: the checks covered every page': 'OCR and Text',
     'OCR text: the language chosen fits the characters on the page': 'OCR and Text',
     'OCR text: marks on the sample pages are in the text': 'OCR and Text',
+    'Soft hyphens on scanned pages: each one at its line end': 'OCR and Text',  # lib/hyphenlines.py
     # Languages
     'Language tags hold their words': 'Languages',
     'OCR words sent for a reading were read': 'OCR and Text',

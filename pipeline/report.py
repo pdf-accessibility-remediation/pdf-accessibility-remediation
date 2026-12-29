@@ -2533,6 +2533,17 @@ checks = [
     *(
         [
             (
+                'Soft hyphens on scanned pages: each one at its line end',
+                ok(ver['scan_hyphens'].get('all_match')),
+                hyphenlines.scan_detail(ver['scan_hyphens'], pgs),
+            )
+        ]
+        if hyphenlines.scan_checked(ver)
+        else []
+    ),
+    *(
+        [
+            (
                 "Language codes agree with the AI's explanations",
                 ok(False),  # #227: decided as a group on the review page
                 ' · '.join(
@@ -7139,8 +7150,7 @@ L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [
     f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()
 ]
 # #176 (line-end hyphens, checklist 3.3), those marked on scanned pages, and #177 (words split inside a line)
-L += hyphenlines.hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})
-L += hyphenlines.scan_line(ver.get('scan_hyphens') or {}, ver.get('hyphens') or {})
+L += hyphenlines.hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {}, ver.get('scan_hyphens') or {})
 L += hyphenlines.split_line(log.get('split_words') or {}, ver.get('split_words') or {})
 if AQ_DONE and not AQ_OPEN:  # #227: nothing to check any more, so not among the numbered sections
     L += [

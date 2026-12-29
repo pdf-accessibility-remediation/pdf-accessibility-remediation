@@ -1,7 +1,8 @@
 """verifyhyphens.py: verify.py's checks of the words broken by a hyphen at a line end and of those split inside a line.
 
     hyphen_section(log, mismatches)      the joined line-end pairs (#176, checklist 3.3), counted
-    split_section(log, mismatches)       the joined words with a marked space inside (#177), counted
+    split_section(log, mismatches)       the joined words with a space inside (#177), counted
+    with_tags_around(section, under)     split_section's result, with the joined words that a tag's own spoken text hides
     scan_section(before, after, …)       the soft hyphens apply.py marked on scanned pages, each one found again in the finished PDF
     page_marks(before, after, …)         opened: page number -> what scan_section needs of that page (for lib/pagework.each)
 
@@ -27,7 +28,7 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page
-from lib import contentops, hyphens, mcsplit, pagework, tagfix
+from lib import contentops, hyphens, mcsplit, noroomwords, pagework, tagfix
 
 import pdfplumber
 import pikepdf
@@ -42,6 +43,9 @@ Path = tuple[str, ...]
 
 
 # ------------------------------------------------------------------ the tags of joined words
+NOT_WORDS = ('mid_line', 'same_line_next', 'not_line_end')  # reasons of a hyphen that breaks no word at a line end
+
+
 def hyphen_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> dict[str, Any] | None:
     """#176 (line-end hyphens, checklist 3.3): every Span apply.py wrote over a word broken at a line end is in the tree,
     carries the joined word as its spoken text, holds exactly the pair's runs (its own, and the publisher's hyphen Span as
@@ -52,9 +56,7 @@ def hyphen_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> d
     written = log.get('written') or []
     mism = mismatches(written)
     left = dict(log.get('left') or {})
-    not_words = {
-        k: left.pop(k) for k in ('mid_line', 'same_line_next', 'not_line_end') if k in left
-    }  # not a word broken at a line end
+    not_words = {k: left.pop(k) for k in NOT_WORDS if k in left}
     refused = dict(log.get('refused') or {})
     words = (log.get('line_end') or 0) - sum(not_words.values())
     joined = len(written) - len(mism)
@@ -72,20 +74,37 @@ def hyphen_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> d
     }
 
 
+HYPHEN_SPACE = re.compile(f'[{re.escape("".join(hyphens.HYPH_ANY))}]\\s')
+MAY_BE_REAL = (noroomwords.LINE_SPACING, noroomwords.LETTER_SPACING)
+
+
 def _compound(record: dict[str, Any]) -> bool:
+    """A compound whose hyphen has a space after it ("thirty- one"). A word that is split elsewhere ("well-kn own") may hold a hyphen too."""
+    if record.get('unmarked'):
+        return bool(HYPHEN_SPACE.search(record.get('text') or ''))
     return any(h in (record.get('spoken') or '') for h in hyphens.HYPH_ANY)
 
 
 def split_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> dict[str, Any] | None:
-    """#177 (words split inside a line): every Span apply.py wrote over a word the publisher split with a
-    marked space is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1; plus the
-    count before and after: the words found, joined, and left by reason, the compounds among them ("thirty- one"), and
-    every marked space by pattern (apply.py's SW_MARKS)."""
+    """#177 (words split inside a line): every Span apply.py wrote over a word drawn with a space inside it, one the publisher
+    marked or one that takes no room, is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1;
+    plus the count before and after: the words found, joined, and left by reason, the compounds among them ("thirty- one"), and
+    every marked space by pattern (apply.py's SW_MARKS). Words whose narrow spaces may be real ones aren't words found: they have a
+    count of their own (may_be_real_spaces), so the reasons add up to the words left."""
     if not log:
         return None
     written = log.get('written') or []
     mism = mismatches(written)
+    wrong = collections.Counter((x['page'], x['word']) for x in mism)
+    compounds = 0
+    for record in written:
+        word = (record['page'], record['text'])
+        if wrong[word]:
+            wrong[word] -= 1
+        else:
+            compounds += _compound(record)
     left = dict(log.get('left') or {})
+    may_be_real = {k: left.pop(k) for k in MAY_BE_REAL if k in left}
     refused = dict(log.get('refused') or {})
     joined = len(written) - len(mism)
     return {
@@ -96,10 +115,27 @@ def split_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> di
         'words': log.get('found') or 0,
         'joined': joined,
         'left': (log.get('found') or 0) - joined,
-        'compounds': sum(map(_compound, written)) - sum(map(_compound, mism)),
+        'compounds': compounds,
         'marks': dict(log.get('marks') or {}),
         'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}},
+        **({'words_unmarked': log['found_unmarked']} if log.get('found_unmarked') else {}),
+        **({'may_be_real_spaces': may_be_real} if may_be_real else {}),
         'off': bool(log.get('off')),
+    }
+
+
+def with_tags_around(section: dict[str, Any], under: list[dict[str, Any]]) -> dict[str, Any]:
+    """split_section's result with the joined words that sit inside a tag with a spoken or alt text of its own, which is read instead of
+    them. under: those words, from verify.py's walk up the finished tag tree. They don't count as joined; one that doesn't match its word
+    either was taken out already."""
+    known = {(x['page'], str(x['word'])[:60]) for x in section['mismatch_examples']}
+    lost = min(section['joined'], sum((x['page'], x['text']) not in known for x in under))
+    return {
+        **section,
+        'under_spoken_text': len(under),
+        **({'under_spoken_text_examples': under[:20], 'all_match': False} if under else {}),
+        'joined': section['joined'] - lost,
+        'left': section['left'] + lost,
     }
 
 
@@ -491,11 +527,14 @@ def scan_section(
                 holding.append((row, form))
         problems += [_problem({'page': pno}, 'a soft hyphen that the original marks is gone')] * got['gone']
         problems += [_problem({'page': pno}, 'a soft hyphen is marked that is not in the record')] * got['new']
+    counted: collections.Counter[str] = collections.Counter()
     for row, form in holding:
         if form is not None and draws[form] != 1:
             problems.append(_problem(row, 'its text is drawn more than once'))
         else:
             verified += 1
+            if row.get('counted') and row['counted'] not in NOT_WORDS:
+                counted[row['counted']] += 1
     expected = totals['before'] + len(written)
     if totals['after'] != expected and not problems:
         problems.append(_problem({}, 'the PDF has more or fewer marked soft hyphens than it should'))
@@ -504,6 +543,7 @@ def scan_section(
         'found': log.get('found') or 0,
         'marked': len(written),
         'verified': verified,
+        'counted_as_left': dict(counted),  # those of them that hyphen_section counts too, by its reason
         'all_match': not problems and not under_spoken_text,
         'mismatches': len(problems),
         'problems': problems,  # all of them: with the record's list of marks, each mark's own result

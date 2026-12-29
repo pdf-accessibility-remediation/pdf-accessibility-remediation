@@ -321,7 +321,16 @@ def test_the_hyphen_is_marked_and_the_page_stays_the_same(
         'marked': 1,
         'left': {},
         'written': [
-            {'page': 1, 'stream': 'page', 'mcid': 0, 'op_index': 0, 'a': 'adminis', 'b': 'tration', 'hyphen': '-'}
+            {
+                'page': 1,
+                'stream': 'page',
+                'mcid': 0,
+                'op_index': 0,
+                'a': 'adminis',
+                'b': 'tration',
+                'hyphen': '-',
+                'counted': 'ocr_invisible',  # op_hyphens saw the word and left it: OCR text
+            }
         ],
     }
     assert marks(out) == [want]

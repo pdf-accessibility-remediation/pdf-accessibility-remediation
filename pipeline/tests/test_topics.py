@@ -148,6 +148,9 @@ def test_every_apply_deferred_append_has_a_named_topic():
                 sites.append((at, _fill_fstring(w)))
             elif module == 'lib/rulemisses.py' and ast.unparse(w) == 'opening + single':
                 sites.append((at, TP.rh_deferred_what('Chapter 1', rulemisses.VERB, 'PDF 4')))
+            elif isinstance(w, ast.Call) and ast.unparse(w.func) == 'topics.rh_deferred_what':  # (label, verb, pages)
+                assert isinstance(w.args[1], ast.Constant), f'{at}: its verb is not written out'
+                sites.append((at, TP.rh_deferred_what('Chapter 1', w.args[1].value, 'PDF 4')))
             elif isinstance(w, ast.Name) and w.id == 'val':  # scripts.action() defer values
                 for k_ in ('mixed_with_latin', 'han_only'):
                     act, val = scripts.action(k_, '漢字abc' if k_ == 'mixed_with_latin' else '漢字', 'en')
