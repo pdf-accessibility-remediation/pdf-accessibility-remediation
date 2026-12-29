@@ -9,9 +9,10 @@ from lib import apply_hiding, auditrows, headcover, unhiddenheads
 from test_band_rules import apply, book
 from test_band_whole_lines import report
 
+# It leaves out the page number that stands on the same line, so the line isn't its own and stays (with it: tests/test_ocr_split_heads.py).
 RULE = {
     'label': 'running head, chapter',
-    'regex': r'\d* ?Harbor Days ?\d*',
+    'regex': 'Harbor Days',
     'pages': [2, 8],
     'band': 'any',
     'type': 'Pagination',

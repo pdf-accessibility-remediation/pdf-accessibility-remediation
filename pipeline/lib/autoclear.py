@@ -16,7 +16,7 @@ beside what a person approved and what was accepted without review.
     draft(x, rows, decisions)   the cards a person took over ("Decide this yourself"), as review_decisions.json keeps them
     records(rows, ids, ai)      for review.json
     of(review) / count(review) / words(n)          for the report, "At a Glance" and the release gate
-    check_numbers(pdf, path, log)                  for verify.py: whether the finished PDF really skips the page numbers without a rule
+    check_numbers(pdf, path, log)                  for verify.py: whether the finished PDF really skips the page numbers and the blank pictures
     reconcile(records, apply, verify, order)       what the finished PDF hides, against what was proven, both ways: [(card, why)]
     unproven(review) / unproven_words(review)      what report.py found so, for the same readers: such a review isn't approved
 
@@ -25,7 +25,7 @@ Every test fails closed: what can't be read, isn't proven or is contradicted any
 import collections, hashlib, json, os, re, tempfile
 from collections.abc import Iterable
 from typing import Any, NamedTuple
-from lib import bands, gaptext, pagenums
+from lib import bands, gaptext, keeplines, pagenums
 from lib.workorder_check import pages_named
 
 VERSION = 2  # of the rules below: a new number reads every book again
@@ -47,6 +47,7 @@ OUTER, APART, SAME_AT, SAME_SIZE, IN_A_ROW = (
 MANY = 10  # pages that count alike confirm a number that the PDF has no label for
 SAME_X = 20.0  # pt between the middles of numbers in one column; odd and even pages have a column each
 MOST_PIXELS = 80_000_000  # a larger picture isn't read
+SAME_BOX = 0.9  # share of the larger box that both cover when they are one picture: a small one on a scan is another
 ROLES = pagenums.NOT_IN | {'Title', 'TOF'}
 HEADING = re.compile(r'H[1-6]?$')
 OBJ = re.compile(r'\d+ \d+')
@@ -962,18 +963,81 @@ def _state(page: Any, row: dict) -> str:
     return 'hidden' if all(line['state'] == 'hidden' for line in lines) else 'read'
 
 
+def _rule_numbers(log: dict | None) -> list[dict]:
+    """The page numbers that apply.py's log says a rule hid, each alone on its line. A running head in words is left out: _state() finds numbers only.
+    So is a line that a person keeps readable, which the log lists with the rule all the same."""
+    kept = {_where(x) for x in _rows((log or {}).get('lines_kept')) if x.get('choice') != 'hide'}
+    return [
+        x
+        for x in _rows((log or {}).get('hidden_lines'))
+        if x.get('card')
+        and not any(x.get(k) for k in ('added', 'read', 'part'))
+        and keeplines.number_only(str(x.get('text') or ''))
+        and _where(x) not in kept
+    ]
+
+
+def _shared(a: tuple, b: tuple) -> float:
+    """How much of the larger of two boxes (x0, top, x1, bottom) both cover."""
+    wide, high = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    larger = max((box[2] - box[0]) * (box[3] - box[1]) for box in (a, b))
+    return max(wide, 0) * max(high, 0) / larger if larger > 0 else 0
+
+
+def _picture_state(page: Any, box: list[float]) -> str:
+    """What the finished PDF does with the picture that stood in this box of its page: 'hidden', 'read' (a tag announces it), 'unmarked' (it is neither) or
+    'lost' (no picture stands there). page: lib/plpages.py's."""
+    there = [i for i in page.images if _shared((i['x0'], i['top'], i['x1'], i['bottom']), tuple(box)) >= SAME_BOX]
+    if not there:
+        return 'lost'
+    if any(i.get('tag') != 'Artifact' and i.get('mcid') is not None for i in there):
+        return 'read'
+    return 'hidden' if all(i.get('tag') == 'Artifact' for i in there) else 'unmarked'
+
+
 def check_numbers(pdf: Any, path: str, log: dict | None) -> dict[str, Any] | None:
-    """For verify.py: the book's proven page numbers that apply.py hid, looked at in the finished PDF itself. {'checked': how many, 'problems': [{page, text,
-    edge, state}]}, or None when there is none. pdf: the finished PDF, open; path: its file."""
+    """For verify.py: what apply.py hid without a person's choice, looked at in the finished PDF itself, or None when there is nothing to look at.
+    pdf: the finished PDF, open; path: its file.
+
+        checked, problems   the book's proven page numbers that no rule names: how many, and [{page, text, edge, state}] of those not hidden
+        lines               the same for the page numbers that a rule hides
+        pictures            the same for the pictures on pages without text (apply.py's `hidden_pictures`): [{page, obj, state}]"""
     rows = [x for x in _hidden_numbers(log) if x.get('auto') or x.get('group') == 'sure']
-    if not rows:
+    lines, pictures = _rule_numbers(log), _rows((log or {}).get('hidden_pictures'))
+    if not (rows or lines or pictures):
         return None
-    pages = _read(pdf, path, sorted({x['page'] for x in rows}))
-    states = [(x, _state(pages[x['page']], x)) for x in rows]
+    pages = _read(pdf, path, sorted({x['page'] for x in (*rows, *lines, *pictures)}))
+
+    def looked_at(numbers: list[dict]) -> dict[str, Any]:
+        states = [(x, _state(pages[x['page']], x)) for x in numbers]
+        return {
+            'checked': len(numbers),
+            'problems': [{**_shown(x), 'state': state} for x, state in states if state != 'hidden'],
+        }
+
+    seen = [(x, _picture_state(pages[x['page']], x['box'])) for x in pictures]
+    problems = [{'page': x['page'], 'obj': x['obj'], 'state': state} for x, state in seen if state != 'hidden']
     return {
-        'checked': len(rows),
-        'problems': [{**_shown(x), 'state': state} for x, state in states if state != 'hidden'],
+        **looked_at(rows),
+        **({'lines': looked_at(lines)} if lines else {}),
+        **({'pictures': {'checked': len(pictures), 'problems': problems}} if pictures else {}),
     }
+
+
+NOT_LOOKED_FOR = 'unknown: its lines could not be looked for in the finished PDF'
+ANNOUNCED = 'the picture is still announced'
+
+
+def _not_hidden(wanted: set, missed: set, found: dict | None) -> str:
+    """Why the lines of a record are not all hidden, or ''. wanted: its lines, as _where() gives them. missed: those that apply.py's log doesn't
+    list as hidden. found: what check_numbers() saw of such lines in the finished PDF."""
+    state = {_where(x): x['state'] for x in _rows((found or {}).get('problems'))}
+    read = missed | {x for x in wanted if state.get(x) == 'read'}
+    lost = {x for x in wanted - read if state.get(x) == 'lost'}
+    said = [(read, 'still read'), (lost, 'not found in the finished PDF')]
+    return ' and '.join(
+        f'{len(lines)} of its lines {"is" if len(lines) == 1 else "are"} {what}' for lines, what in said if lines
+    )
 
 
 def _still_read(row: dict, apply: dict | None, verify: dict | None = None) -> str:
@@ -982,21 +1046,24 @@ def _still_read(row: dict, apply: dict | None, verify: dict | None = None) -> st
     wanted = {_where(x) for x in row.get('lines') or []}
     found = (verify or {}).get('hidden_numbers') or {}
     if found.get('error'):
-        return 'unknown: its lines could not be looked for in the finished PDF'
-    lost = wanted & {_where(x) for x in found.get('problems') or [] if x['state'] == 'lost'}
-    read = wanted - {_where(x) for x in _hidden_numbers(apply)} | wanted & {
-        _where(x) for x in found.get('problems') or [] if x['state'] == 'read'
-    }
-    said = [(read, 'still read'), (lost, 'not found in the finished PDF')]
-    return ' and '.join(
-        f'{len(lines)} of its lines {"is" if len(lines) == 1 else "are"} {what}' for lines, what in said if lines
-    )
+        return NOT_LOOKED_FOR
+    return _not_hidden(wanted, wanted - {_where(x) for x in _hidden_numbers(apply)}, found)
+
+
+def _picture_announced(obj: str, verify: dict | None) -> str:
+    """Why the finished PDF doesn't bear out that a blank picture is hidden, or ''. A result that didn't look at the picture says nothing."""
+    found = (verify or {}).get('hidden_numbers') or {}
+    states = {x.get('state') for x in _rows((found.get('pictures') or {}).get('problems')) if x.get('obj') == obj}
+    if 'read' in states:
+        return ANNOUNCED
+    return 'unknown: the picture was not found hidden in the finished PDF' if states else ''
 
 
 def reconcile(rows, apply=None, verify=None, order=None):
     """[(card, why)]: the records that the finished PDF doesn't bear out. apply: apply.py's log; verify: verify.py's; order: the work order that was applied,
     whose own numbers the log gives the hiding rules. A log that doesn't list the hidden lines says nothing about them, and nothing is claimed: `unknown` in
-    the reason. The same for a picture that isn't in the log's list of the tags it hid (`artifact_elements`): no refusal is no proof. A line that is hidden like a running head beside the rule (`added`) isn't the rule's."""
+    the reason. The same for a picture that isn't in the log's list of the tags it hid (`artifact_elements`): no refusal is no proof. A line that is hidden like a running head beside the rule (`added`) isn't the rule's.
+    Whatever the log says, what check_numbers() saw in the finished PDF counts. A result from before it looked at them has only the log."""
     out = []
     lines = (apply or {}).get('hidden_lines')
     no = _rows((apply or {}).get('rejected')) + _rows((apply or {}).get('failed'))
@@ -1024,8 +1091,10 @@ def reconcile(rows, apply=None, verify=None, order=None):
                 {at(x) for x in _rows(lines) if x.get('card') == n and not x.get('added')},
                 {at(x) for x in r.get('lines') or []},
             )
-            if n_ := len(then - now):
-                out.append((r['id'], f'{n_} of its lines {"is" if n_ == 1 else "are"} still read'))
+            found = (verify or {}).get('hidden_numbers') or {}
+            why = _not_hidden(then, then - now, found.get('lines')) or (NOT_LOOKED_FOR if found.get('error') else '')
+            if why:
+                out.append((r['id'], why))
             if now - then:
                 out.append((r['id'], f'it hides {len(now - then)} more than was proven'))
         elif r['rule'] == BLANK:
@@ -1033,7 +1102,9 @@ def reconcile(rows, apply=None, verify=None, order=None):
                 r'(?<!\d)%s,? %s(?!\d)' % tuple(r['id'].split(':', 1)[1].split())
             )  # apply.py writes both "18 0" and "(18, 0)"
             if step or any(ref.search(json.dumps(x, ensure_ascii=False)) for x in no):
-                out.append((r['id'], 'the picture is still announced'))
+                out.append((r['id'], ANNOUNCED))
             elif r['id'].split(':', 1)[1] not in ((apply or {}).get('artifact_elements') or []):
                 out.append((r['id'], 'unknown: the list of hidden pictures does not name it'))
+            elif why := _picture_announced(r['id'].split(':', 1)[1], verify):
+                out.append((r['id'], why))
     return out

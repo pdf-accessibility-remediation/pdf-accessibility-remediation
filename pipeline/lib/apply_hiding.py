@@ -73,7 +73,7 @@ from lib.apply_tree import (
     skey,
     without,
 )
-from lib.apply_wholelines import whole_lines
+from lib.apply_wholelines import _line_runs, marked_alt, whole_lines
 from lib.sections import excerpt
 from lib.workorder_check import pages_named
 
@@ -297,9 +297,13 @@ class _Plan:
     all_hidden: list[dict]  # every hidden line, as lib/oddlines.py compares them
     numbers: list[dict]  # _more_numbers()
     number_runs: set[tuple]  # the runs of those that are hidden
+    judged: tuple[dict[int, list[dict]], dict[int, str]] | None  # _judged_lines(), once asked for
+    left_whole: list[tuple]  # (rule, page, line, why, at the edge?) of the lines that _hide_whole_lines() left readable
 
     def __init__(self, spec):
         self.spec = spec
+        self.judged = None
+        self.left_whole = []
 
 
 class _RuleWork:
@@ -669,6 +673,17 @@ def _lines_chosen(run: ApplyRun, plan: _Plan):
         row['as'] = 'heading' if _heading_after(run, plan, ks) else 'text'
 
 
+def _judged_lines(run: ApplyRun, plan: _Plan) -> tuple[dict[int, list[dict]], dict[int, str]]:
+    """({page: the lines at its top and bottom}, what lib/topheads.py says of them, by id()). Read once, and only when a line needs it."""
+    if plan.judged is None:
+        rows = {
+            pno: edgelines.page_lines(p.chars, pno, p.vis, lambda sk, m: ()) + edgelines.hidden(p.chars, pno, p.vis)
+            for pno, p in enumerate(run.PL.pages, 1)
+        }
+        plan.judged = rows, topheads.judge([x for xs in rows.values() for x in xs])
+    return plan.judged
+
+
 def _made_headings(run: ApplyRun, plan: _Plan):
     """#227 (320): {run: MADE} for the lines a hiding rule matches in a tag that the work order makes a heading: the heading keeps its text.
     A line that is a running head or a page number (lib/topheads.py) is hidden all the same."""
@@ -695,10 +710,7 @@ def _made_headings(run: ApplyRun, plan: _Plan):
     heads = [ms for ms, _ps in heads if any(r in matched[r[0]] for r in ms)]
     if not heads:
         return out
-    rows = collections.defaultdict(list)
-    for pno, p in enumerate(run.PL.pages, 1):
-        rows[pno] = edgelines.page_lines(p.chars, pno, p.vis, lambda sk, m: ()) + edgelines.hidden(p.chars, pno, p.vis)
-    told = topheads.judge([x for xs in rows.values() for x in xs])
+    rows, told = _judged_lines(run, plan)
     for r in (r for ms in heads for r in ms):
         tops = [c['top'] for c in _runs_by_cached(run, plan, r[0]).get(r, ()) if c['text'].strip()]
         if topheads.of_tag(tops, rows[r[0]], told) not in ('running_head', 'page_number'):
@@ -912,6 +924,7 @@ def _apply_rule(run: ApplyRun, plan: _Plan, ri, rule):
         _hide_on_page(run, plan, job, pno)
     if job.band in ('top', 'bottom'):
         return  # 70c A-report: judged below, page by page, once every rule is planned
+    _hide_whole_lines(run, plan, job)
     _say_unmatched(run, plan, job)
 
 
@@ -1162,6 +1175,240 @@ def _hide_split_line(run: ApplyRun, plan: _Plan, job: _RuleWork, view: _PageWork
         job.matched += 1
     else:  # 70c A-report: the line's tags hold more than its matched runs
         _leave(plan, job.ri, cl['ms'], 'the line is split across tags that also hold other runs')
+
+
+# ------------------------------------------------------------------ whole lines of a rule without a band
+EDGE_OF = {'Header': 'top', 'Footer': 'bottom'}
+# a line inside one of these is a part of it, whatever its words are
+NO_HEAD_IN = {'Table', 'TOC', 'Link', 'Note', 'Figure', 'Formula', 'Caption'}
+MAY_BE_A_HEADING = 'it may be a heading: the pages around it do not show that it is a running head'
+
+
+def _hide_whole_lines(run: ApplyRun, plan: _Plan, job: _RuleWork) -> None:
+    """A running head or foot that OCR drew as several runs, none of which holds the words that the rule names. A rule without a band looks
+    at each run by itself, so the first (Header) or last (Footer) printed line of each page is read here as a whole, and hidden when it
+    is one of the book's running heads (_edge_line_why()). Any other line stays as it is."""
+    edge = EDGE_OF.get(job.rule.get('subtype'))
+    if edge is None or job.orphans or not job.rule.get('regex') or job.rule.get('type', 'Pagination') != 'Pagination':
+        return
+    hid, left = 0, []
+    for pno in pages_named(job.rule['pages']):
+        outermost = _outermost_line(run, plan, pno, edge)
+        for line in _split_lines_named(run, plan, job, pno):
+            if any(plan.titles.get(k) in (KEPT, MADE) for k in line['keys']):
+                job.let += line['keys']
+                continue
+            if line is not outermost:
+                left.append((job, pno, line, 'it is not at the edge of the page', False))
+                continue
+            tags, why = _line_tags(run, plan, pno, line)
+            why = why or _edge_line_why(run, plan, job, edge, pno, line)
+            if why:
+                left.append((job, pno, line, why, True))
+                continue
+            for n, par, ms in tags:
+                for r in ms:
+                    plan.targets[r] = (n, par, job.props, job.label)
+                    plan.target_rule[r] = job.ri
+                    # the whole line is this rule's: whole_lines() has nothing to close or to take back
+                    plan.band_match[pno].add(r)
+            hid += 1
+    job.matched += hid
+    if hid:  # with none, the rule itself is listed, with its pages (_say_unmatched())
+        plan.left_whole += left
+
+
+def _split_lines_named(run: ApplyRun, plan: _Plan, job: _RuleWork, pno: int) -> list[dict[str, Any]]:
+    """The printed lines of a page that are drawn by two or more runs, that the rule names as a whole, and that it does not hide yet."""
+    found = []
+    for line in _visible_lines(run, plan, pno):
+        if (
+            len(line['keys']) < 2
+            or line['top'] >= job.rule.get('top_max', 1e9)
+            or plan.targets.keys() >= {*line['keys']}
+        ):
+            continue
+        chars = sorted(line['text_chars'], key=lambda c: c['x0'])
+        pieces = collections.defaultdict(str)  # each run's part of this line, from left to right
+        for c in chars:
+            pieces[c.get('mcs'), c.get('mcid')] += c['text']
+        gap_text = GT(run, chars)
+        readings = gap_text, norm_ws(' '.join(p.strip() for p in pieces.values())), norm_ws(''.join(pieces.values()))
+        if _names(job, readings) and not gaptext.excluded(job.rule['regex'], [gap_text]):
+            found.append(line)
+    return found
+
+
+def _names(job: _RuleWork, readings) -> bool:
+    return any(rx.fullmatch(t) for rx in job.rxs for t in readings)
+
+
+def _outermost_line(run: ApplyRun, plan: _Plan, pno: int, edge: str) -> dict[str, Any] | None:
+    """The page's first (last) printed line, when it stands where a rule for that edge looks. None when a line that is hidden already stands
+    farther out."""
+    for line in _visible_lines(run, plan, pno):
+        if _in_band(run, plan, edge, line['top'], pno):
+            outer = plan.edges_[pno][0 if edge == 'top' else 1]
+            if outer is not None and line['top'] <= outer < line['bot']:
+                return line
+    return None
+
+
+def _line_tags(run: ApplyRun, plan: _Plan, pno: int, line: dict[str, Any]) -> tuple[list[tuple], str]:
+    """(the tags that go with the line, as entries of elems, ''), or ([], why it can't be hidden): nothing else may stand on the line or in
+    its tags."""
+    runs, glyphs = _line_runs(run, pno, line)
+    if line['untagged']:
+        return [], 'part of the line is in no tag'
+    if any(
+        c.get('tag') == 'Artifact' and c['text'].strip() and _on_line(c, line) for c in run.PL.pages[pno - 1].chars
+    ) or not plan.form_mcids[pno].isdisjoint(runs):
+        return [], 'part of the line is hidden already'
+    if not plan.targets.keys().isdisjoint(runs):
+        return [], 'part of the line is hidden by another rule'
+    if any(c['text'].strip() and not _on_line(c, line) for k in line['keys'] for c in glyphs[k]):
+        return [], 'a run on the line goes on past it'
+    for k in line['keys']:
+        why = form_run_why(run, k) if k[1] is not None else None
+        if why:
+            return [], f"part of the line is drawn inside a form that can't be changed: {why}"
+        if len(plan.elems_at.get(k, ())) != 1:
+            return [], 'part of the line has no tag of its own'
+    if marked_alt(run, pno) & {k[2] for k in runs if k[1] is None}:
+        return [], 'a run on the line carries its own spoken or alternate text'
+    tags = {e[0].objgen: e for k in line['keys'] for e in plan.elems_at[k]}
+    if not all(_holds_only(run, e, runs) for e in tags.values()):
+        return [], SHARED_TAG if len(tags) == 1 else 'the line is split across tags that also hold other runs'
+    # a space between two words can be a run in a tag of its own, which would stay behind empty
+    for k in runs.difference(line['keys']):
+        for e in plan.elems_at.get(k, ()):
+            if _holds_only(run, e, runs):
+                tags[e[0].objgen] = e
+    return list(tags.values()), ''
+
+
+def _on_line(c: dict[str, Any], line: dict[str, Any]) -> bool:
+    return min(line['bot'], c['bottom']) - max(line['top'], c['top']) > 0.05
+
+
+def _holds_only(run: ApplyRun, entry: tuple, runs: set[tuple]) -> bool:
+    n, _par, ms = entry
+    return len(kids(run, n)) == len(ms) and runs.issuperset(ms)
+
+
+def _edge_line_why(run: ApplyRun, plan: _Plan, job: _RuleWork, edge: str, pno: int, line: dict[str, Any]) -> str:
+    """Why the first or last line of a page is not hidden as a running head although its words are the rule's, or ''."""
+    if not plan.titles.keys().isdisjoint(line['keys']):
+        return 'it is set like the title of a section'
+    above = _tags_of(run, plan, line['keys'])
+    if any(k in n for n in above for k in ('/Alt', '/ActualText', '/E')):
+        return 'its tag carries spoken or alternate text'
+    if not NO_HEAD_IN.isdisjoint(mapped(run, S(n)) for n in above):
+        return 'it is part of a table, a list of contents, a link, a note or a picture'
+    if any(_heading_by_order(run, plan, n) for n in above):
+        return 'the work order makes it a heading'
+    rows, told = _judged_lines(run, plan)
+    mine = topheads.line_at(line['top'], rows[pno])
+    said = told.get(id(mine))
+    if said in ('running_head', 'page_number') or said == 'unclear' and _opens_its_heads(run, plan, job, edge, mine):
+        return ''
+    return MAY_BE_A_HEADING
+
+
+def _heading_by_order(run: ApplyRun, plan: _Plan, n) -> bool:
+    """The work order names this tag as a heading, or makes one of it. A heading that only the tagger made is none by the order's word."""
+    name = f'{n.objgen[0]} {n.objgen[1]}'
+    if name in (run.wo.get('headings_kept') or ()):
+        return True
+    made = _type_after(run, plan, n) in HEADING_TYPES
+    return made and (mapped(run, S(n)) not in HEADING_TYPES or name in plan.later['made'])
+
+
+def _opens_its_heads(run: ApplyRun, plan: _Plan, job: _RuleWork, edge: str, mine: dict[str, Any]) -> bool:
+    """The first page of a running head: nothing before it has the same line, so lib/topheads.py can't tell it from a title. It is a running
+    head all the same when the pages after it show the same line, as large and as high, as one, and its words stand on an earlier page as
+    a heading in larger type: the section began there."""
+    rows, told = _judged_lines(run, plan)
+    pages = [p for p in pages_named(job.rule['pages']) if p in rows]
+    like = [x for p in pages for x in rows[p] if x['where'] == edge and _names(job, [x['text']])]
+    if min((x['page'] for x in like), default=None) != mine['page']:
+        return False
+    after = {
+        x['page']
+        for x in like
+        if 0 < x['page'] - mine['page'] <= topheads.NEAR
+        and told.get(id(x)) == 'running_head'
+        and abs(x['at'] - mine['at']) <= topheads.PLACE
+        and max(x['size'], mine['size']) <= bandlines.LARGER * min(x['size'], mine['size'])
+        and x['capitals'] == mine['capitals']
+        and bandlines.same_letters(x['letters'], mine['letters'])
+    }
+    return len(after) >= topheads.MIN and _titled_before(run, plan, mine)
+
+
+def _titled_before(run: ApplyRun, plan: _Plan, mine: dict[str, Any]) -> bool:
+    """A heading on an earlier page nearby has exactly the line's words, but for its page number, in clearly larger type. "Chapter 2" may
+    stand above them in the same heading."""
+    words = mine['text'].split()
+    wanted = {_letters_and_digits(words)}
+    wanted |= {_letters_and_digits(words[1:])} if words[0].isdigit() else set()
+    wanted |= {_letters_and_digits(words[:-1])} if words[-1].isdigit() else set()
+    wanted.discard('')
+    return any(
+        _letters_and_digits(title[i:]) in wanted
+        for pno in range(max(1, mine['page'] - topheads.NEAR), mine['page'])
+        for title in _large_headings(run, plan, pno, bandlines.TITLE_HEAD * mine['size'])
+        for i in range(len(title))
+    )
+
+
+def _large_headings(run: ApplyRun, plan: _Plan, pno: int, over: float) -> list[list[str]]:
+    """The headings of a page that are printed in larger type than `over`, each as its printed lines: a title may take several."""
+    titles, last = [], None  # last: the type size of the line above, when it is a part of a heading
+    for line in _visible_lines(run, plan, pno):
+        size = statistics.median(bandlines.letter_sizes(line['chars']) or [0])
+        if (
+            size <= over
+            or line['untagged']
+            or not plan.targets.keys().isdisjoint(line['keys'])
+            or not all(_heading_after(run, plan, [k]) for k in line['keys'])
+        ):
+            last = None
+            continue
+        if last is None or max(size, last) > bandlines.LARGER * min(size, last):
+            titles.append([])
+        titles[-1].append(line_words(run, line))
+        last = size
+    return titles
+
+
+def _letters_and_digits(words: list[str]) -> str:
+    return ''.join(c for word in words for c in word.casefold() if c.isalnum())
+
+
+def _say_left_whole(run: ApplyRun, plan: _Plan) -> None:
+    """The lines that a rule names and that are still read, although the rule hid others as whole lines. Without this nothing would say so:
+    a rule that hides something is not listed as one that missed."""
+    by_rule = collections.defaultdict(list)
+    for job, pno, line, why, at_edge in plan.left_whole:
+        if plan.targets.keys() >= {*line['keys']}:
+            continue  # another rule hides it
+        run.log.setdefault('text_rules_refused', []).append(
+            {'page': pno, 'rule': job.label, 'index': job.ri + 1, 'text': line_words(run, line), 'why': why}
+        )
+        if at_edge:  # further down it is a heading or the text's own line, which nobody has to check
+            by_rule[job.ri, job.label].append((pno, why))
+    for (ri, label), rows in by_rule.items():
+        pages = sorted({pno for pno, _why in rows})
+        whys = collections.Counter(why for _pno, why in rows)
+        run.log['deferred'].append(
+            {
+                'what': topics.rh_deferred_what(label, 'could not be hidden', pages_text(run, pages)),
+                'why': '; '.join(f'{why} ({n} line{"" if n == 1 else "s"})' for why, n in whys.most_common()),
+                'pages': pages,
+                'rule': ri + 1,
+            }
+        )
 
 
 def _already_hidden(run: ApplyRun, plan: _Plan, job: _RuleWork) -> bool:
@@ -1504,7 +1751,6 @@ def _set_free(plan: _Plan, ks):
 
 def _settle_numbers(run: ApplyRun, plan: _Plan):
     """Every line hidden whole or not at all (whole_lines()), the confirmed page numbers with them, and the rules each number goes by."""
-    plan.numbers = _more_numbers(run, plan)
     whole_lines(
         run,
         plan.spec,
@@ -1774,6 +2020,30 @@ def _hide_in_stream(run: ApplyRun, plan: _Plan, pg, sk, ms, leave_par):
         plan.done.append((pg, sk, m))
 
 
+def _log_hidden_elements(run: ApplyRun, plan: _Plan) -> None:
+    """log['artifact_elements']: the tags named one by one that are hidden now. log['hidden_pictures']: where each of their pictures stands, on
+    pages without any text, for lib/autoclear.py to look at in the finished PDF: its objects have other numbers, and a hidden picture has no MCID.
+    A picture on a page with text is no blank picture of autoclear's, and reading a scanned book's pages again would cost verify.py minutes."""
+    named = {obj(run, x['obj']).objgen: x['obj'] for x in plan.spec['elements']}
+    hidden, pictures = set(), []
+    for key in plan.done:
+        tag = plan.targets[key][0]
+        name = named.get(tag.objgen) if tag is not None else None
+        if name is None:
+            continue
+        hidden.add(name)
+        page = run.PL.pages[key[0] - 1]
+        pictures += [
+            {'obj': name, 'page': key[0], 'box': [round(float(i[side]), 2) for side in ('x0', 'top', 'x1', 'bottom')]}
+            for i in (page.images if not page.chars else ())
+            if (i.get('mcs'), i.get('mcid')) == key[1:]
+        ]
+    # the step may run again for one more picture: the first list stays
+    run.log['artifact_elements'] = sorted({*(run.log.get('artifact_elements') or ()), *hidden})
+    if pictures:
+        run.log['hidden_pictures'] = [*(run.log.get('hidden_pictures') or ()), *pictures]
+
+
 def op_artifacts(run: ApplyRun, spec):
     """Hides what the work order names: tags one by one, then the lines its rules match, then untagged text. Everything is planned
     first (_Plan) and written at the end, so that a line is hidden whole or not at all."""
@@ -1818,7 +2088,10 @@ def op_artifacts(run: ApplyRun, spec):
     # the runs of the lines a person wants hidden after all: no label among them stays, and none is named
     plan.hide_again = set()
     plan.kept_by = []
-    _lines_chosen(run, plan)
+    # the step runs again for a page picture that a person treats as text (lib/apply_artifacts.py): the lines are settled and listed already
+    again = 'hidden_lines' in run.log and not spec.get('text_rules')
+    if not again:
+        _lines_chosen(run, plan)
 
     plan.titles.update(_made_headings(run, plan))
     # drawn by a form: that form isn't hidden as one
@@ -1840,9 +2113,12 @@ def op_artifacts(run: ApplyRun, spec):
     plan.all_hidden = []
 
     extra = {id(x) for x in run.log['rejected'][plan.before :]} if plan.added else set()
+    plan.numbers = [] if again else _more_numbers(run, plan)
     _settle_numbers(run, plan)
+    _say_left_whole(run, plan)
     odd = _name_odd_lines(run, plan)
-    _log_hidden_lines(run, plan)
+    if not again:
+        _log_hidden_lines(run, plan)
     _tidy_records(run, plan, extra)
     band_outcomes(
         run,
@@ -1871,10 +2147,7 @@ def op_artifacts(run: ApplyRun, spec):
     # the tags named one by one whose content is hidden now: a result that lists none says nothing about them
     # (lib/autoclear.py reconcile)
     if plan.spec.get('elements'):
-        hidden_ = {plan.targets[k][0].objgen for k in plan.done if plan.targets[k][0] is not None}
-        run.log['artifact_elements'] = sorted(
-            {x['obj'] for x in plan.spec['elements'] if obj(run, x['obj']).objgen in hidden_}
-        )
+        _log_hidden_elements(run, plan)
     reindex(run)
     for rule in plan.spec.get('untagged', []):
         untagged_rule(run, rule)
