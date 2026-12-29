@@ -701,7 +701,7 @@ def test_an_answer_from_before_the_switch_is_kept_and_names_its_model(setup, mon
 
 def test_test_mode_uses_the_saved_reply(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch, test_reply=True)
-    est = estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
+    estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
     fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
     with pytest.raises(ValueError, match='no saved test reply'):
         LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})

@@ -102,8 +102,6 @@ from lib.hanreading import (
     TONE_OTHER,
     HANGUL,
     KANA_,
-    RR,
-    PUNCT_ONLY,
     toneless,
     latin_core,
     reading_of,

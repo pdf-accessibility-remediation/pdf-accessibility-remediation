@@ -27,7 +27,7 @@ reach it. Liveness is the process group: os.killpg(pgid, 0), and a process in th
 wrapper or the job's own script (a reused process-group id is not mistaken for the job).
 """
 
-import os, sys, json, time, fcntl, signal, datetime, subprocess, contextlib
+import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
 from . import logs, config
 from lib import dates as D
 

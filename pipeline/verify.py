@@ -704,7 +704,7 @@ def _walk(stream, pno, resources, inherited, tr=0, top=False, W=_RW, where=()):
 for i, pg in enumerate(pages, 1):
     try:
         _walk(pg, i, pg.obj.get('/Resources'), None, top=True)
-    except Exception as e:
+    except Exception:
         free['unreadable stream'] += 1
         _RW.bad.add(i)
 out['untagged_paths'] = free.get('path', 0)  # a vector path drawn outside any tag and any artifact

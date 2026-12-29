@@ -268,7 +268,7 @@ def test_stm_kid_into_a_form_drawn_only_by_an_annotation_is_kept(tmp_path):
 def test_runs_named_twice_counted(tmp_path):
     b = Book([{'content': text_ops([0])}])
     p = b.el('P', 1, [0])
-    q = b.el('P', 1, [b.mcr(1, 0)])
+    b.el('P', 1, [b.mcr(1, 0)])
     b.index(0, 0, p)
     with pikepdf.open(b.save(str(tmp_path / 'x.pdf'))) as pdf:
         c = strays.counts(pdf)

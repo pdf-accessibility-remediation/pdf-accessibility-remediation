@@ -29,7 +29,7 @@ from collections.abc import Iterator
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vera
 from lib import (
-    plumb_fix,
+    plumb_fix,  # noqa: F401  first: it patches pdfplumber
     listrule,
     gaptext,
     support,
@@ -47,7 +47,7 @@ from lib import (
     tagfix,
     tablecells,
     glyphtext,
-)  # plumb_fix first: it patches pdfplumber
+)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing

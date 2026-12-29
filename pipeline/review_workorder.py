@@ -75,7 +75,7 @@ def finished(R, a):
                 print(
                     'no review sessions'
                     + (
-                        f' kept (reviewed before sessions were kept: --reopen records it as session 1)'
+                        ' kept (reviewed before sessions were kept: --reopen records it as session 1)'
                         if (rec.get('review') or {}).get('workorder')
                         else ' (never reviewed)'
                     )

@@ -45,7 +45,7 @@ def pdf(path, pages, form=False, spans=(), tags=None):
     top, nums = [], []
     for n, (lines, rules) in enumerate(pages):
         ops, run, at = (
-            [f'/Artifact BMC 0.8 w ' + ' '.join(f'{a} {H - y} m {b} {H - y} l S' for y, a, b in rules) + ' EMC']
+            ['/Artifact BMC 0.8 w ' + ' '.join(f'{a} {H - y} m {b} {H - y} l S' for y, a, b in rules) + ' EMC']
             if rules
             else [],
             0,

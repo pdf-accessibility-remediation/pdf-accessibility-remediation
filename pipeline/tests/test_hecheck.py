@@ -399,7 +399,6 @@ def test_an_approved_draft_is_recorded_with_its_cost_and_the_report_says_who_dec
     assert not core.add_entries(wo, [{'kind': 'alt', 'target': obj, 'value': card['default']}], data['addable'], 'Pat')
     json.dump(wo, open(wo_p, 'w'))
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json')))
-    P = he['parent']['run']
     src = os.path.join(copy, '_handedit', he['edited']['file'])
     r = sh([sys.executable, 'review_workorder.py', copy, '--reviewer', 'Pat', '--note', 'checked'])
     assert r.returncode == 0, r.stdout + r.stderr

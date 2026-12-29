@@ -236,7 +236,7 @@ def test_check_credit_again_lets_a_batch_start(setup, monkeypatch):
         (setup / 'uploads' / f'{n}.pdf').write_bytes(b'%PDF-1.4 ' + n.encode())
     js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'B2')
     for j in js:
-        R = run_folder(setup, name='batches', label='B2/' + j['run'].split('/')[-1], worst=0.5, credit=None)
+        run_folder(setup, name='batches', label='B2/' + j['run'].split('/')[-1], worst=0.5, credit=None)
         jobs.update(s['jobs'], j['id'], status='done')
     st = BT.state(s, 'B2')
     assert st['phase'] == 'ready' and st['spend'] == {'ok': False, 'why': SP.CREDIT_WHY[None], 'code': 'no_credit'}

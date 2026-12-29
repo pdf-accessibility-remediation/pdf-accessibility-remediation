@@ -40,7 +40,7 @@ def test_a_long_book_runs_alone(tmp_path, monkeypatch):
     small, big = pdf(tmp_path / 'a.pdf', 3), pdf(tmp_path / 'b.pdf', jobs.LONG_PAGES + 1)
     a = jobs.create(J, 'run', 'a/x', ['bash', 'run_api.sh', small, 'a', 'x'], {})
     b = jobs.create(J, 'run', 'b/x', ['bash', 'run_api.sh', big, 'b', 'x'], {})
-    c = jobs.create(J, 'run', 'c/x', ['bash', 'run_api.sh', small, 'c', 'x'], {})
+    jobs.create(J, 'run', 'c/x', ['bash', 'run_api.sh', small, 'c', 'x'], {})
     assert b['pages'] == jobs.LONG_PAGES + 1 and a['pages'] == 3
     jobs.tick(J, s)
     assert started == ['a/x']  # the long book waits for the small one; the newer small one waits behind it

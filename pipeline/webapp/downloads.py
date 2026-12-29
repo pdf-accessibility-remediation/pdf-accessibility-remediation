@@ -530,7 +530,7 @@ def _readme(d, sha):
         )
         status = f'Status: {ver["status_text"] or ver["state"]}'
     elif ver.get('shipment'):
-        vline = f'Version: a shipped copy' + (f' ({_version_label(ver["session"])})' if ver.get('session') else '')
+        vline = 'Version: a shipped copy' + (f' ({_version_label(ver["session"])})' if ver.get('session') else '')
         status = 'Status: Withdrawn' if ver['entry'].get('withdrawn') else 'Status: Shipped'
     else:  # K3: never a computed Ready on a superseded file
         vline = f'Version: {_version_label(ver["id"])}, a previous version' + (

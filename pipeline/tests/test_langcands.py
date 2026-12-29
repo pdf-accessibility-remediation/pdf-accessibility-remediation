@@ -293,9 +293,9 @@ def test_shin_joins_a_title_but_not_english_beyond_it(tmp_path):
             [
                 {
                     'body': [
-                        f'/F1 11 Tf ' + langpdf.show('F1', 'See the anthology '),
-                        f'/F6 11 Tf ' + langpdf.show('F6', text),
-                        f'/F1 11 Tf ' + langpdf.show('F1', ' for more.'),
+                        '/F1 11 Tf ' + langpdf.show('F1', 'See the anthology '),
+                        '/F6 11 Tf ' + langpdf.show('F6', text),
+                        '/F1 11 Tf ' + langpdf.show('F1', ' for more.'),
                     ]
                 }
             ],

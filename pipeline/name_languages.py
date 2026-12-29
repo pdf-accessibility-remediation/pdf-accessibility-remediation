@@ -40,13 +40,13 @@ default) makes adjacent one-character Han places one form (lib/langreq.forms gro
 under `options`.
 """
 
-import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
+import sys, os, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lib import (
     aistatus,
-    plumb_fix,
+    plumb_fix,  # noqa: F401  it patches pdfplumber
     plpages,
     langcands,
     langreq,
@@ -59,7 +59,7 @@ from lib import (
     langfilter,
     ocrfix,
     ocrwords,
-)  # noqa: F401
+)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
@@ -1301,7 +1301,7 @@ def main():
     # #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar fill. Forms are sent in
     # their order (kinds, then pages) while the step's worst case fits the smaller of its own limit and the room left in
     # the PDF's (review 29 M4); the rest is held back and shown, never the step refused or left out whole for its cost.
-    room = fill_room(args, R, spent_now := costs.book_spent(R))
+    room = fill_room(args, R, costs.book_spent(R))
     pbook = (
         price_book(args.audit_dir, wo_path) if args.dry_run else None
     )  # review 31 M2: the title and language reserved
@@ -1643,7 +1643,6 @@ def merge(
     asked = [form_key(f) for f in fs]  # as they were sent; from here on without an English "the" or "and" at an edge
     fs, dec, trims = langreq.trim_english(fs, dec)
     lp = langreq.to_rows(fs, dec, readings=readings, reasons=reasons, dict_rule=dict_rule)
-    pages = max([p['page'] for f in fs for p in f['places']] + [1])
     tmp = {'language_parts': lp}
     dropped = workorder_check.check_language_parts(tmp, 10**6)
     if tmp.get('language_parts', {}).get('parts'):

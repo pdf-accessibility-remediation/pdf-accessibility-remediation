@@ -543,7 +543,7 @@ def test_review_needs_the_original_and_then_queues_a_pin_and_the_review(app):
 
 
 def test_apply_and_stop_refuse_with_a_reason(app):
-    port, t = app['port'], app['t']
+    port = app['port']
     st, b = post(port, '/api/run/book/r1/apply')
     assert st == 409 and b['error'] == 'no finished session is waiting to be applied'
     st, b = post(port, '/api/run/book/r1/stop')
@@ -2231,7 +2231,7 @@ def test_review_14_and_the_last_pass():
     save is waiting or in flight (L3). Patrick's pass: the check mark in the text's colour; "OCR Text" naming the page."""
     import report_html as H
 
-    page, js, srv = src('review/page.html'), src('webapp/panel.js'), src('review/server.py')
+    page, js = src('review/page.html'), src('webapp/panel.js')
     assert (
         'gp.map(g => gapHtml(g) + addLink(g))' in page
         and 'id="checkLine" class="check-line" role="status"' in page

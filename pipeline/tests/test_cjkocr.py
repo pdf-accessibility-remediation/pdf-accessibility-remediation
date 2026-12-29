@@ -215,7 +215,7 @@ def test_a_stretch_that_is_more_like_a_placed_line_takes_no_other():
 
 
 def test_a_stretch_stays_with_its_own_line_when_that_is_as_like():
-    parts, _ = side_by_side([f'圖書館 開放 | 服務 櫃檯', LENT], f'圖書館開放 服務櫃檯\n{LENT}\n服務櫃檯')
+    parts, _ = side_by_side(['圖書館 開放 | 服務 櫃檯', LENT], f'圖書館開放 服務櫃檯\n{LENT}\n服務櫃檯')
     assert parts == {}  # its share of its own line is the same four characters
 
 

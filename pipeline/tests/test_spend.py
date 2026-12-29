@@ -815,7 +815,6 @@ def test_run_name_rules():
 # ------------------------------------------------------------------ New run from the saved reply (free)
 def test_replay_is_a_free_two_step_job(setup):
     s = settings(setup)
-    J = s['jobs']
     src = setup / 'samples' / 'bk.pdf'
     src.write_bytes(b'%PDF-1.4 book')
     R = setup / 'runs' / 'bk' / 'old'

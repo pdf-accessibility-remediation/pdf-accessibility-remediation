@@ -243,8 +243,8 @@ def test_a_seal_from_before_scopes_is_unbound_and_never_same(made, capsys):
 
 @pytest.mark.parametrize('how', ['before scopes', 'no seal'])
 def test_a_passage_without_a_record_is_never_made_wider_or_moved(made, how):
+    b = made([LINE], how)
     for now in (WHOLE, [LATE]):
-        b = made([LINE], how) if now is WHOLE else b
         listing(b.A, now)
         b.refused('exact', 'PDF 2', 'not on record')
         assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
@@ -312,8 +312,8 @@ def test_a_reading_left_out_once_comes_back_with_its_part(made):
 def test_a_line_printed_twice_is_changed_where_todays_passage_is_or_nowhere(made):
     words = 'ke aina one ke aina two'.split()
     read = {'text': 'ke ʻāina one ke ʻāina two'}
+    b = made(WHOLE)
     for passage, want in ((G.passage_record(words, 3, 4), [4]), ({'text': 'ke aina', 'before': '', 'after': ''}, [])):
-        b = made(WHOLE) if want else b
         listing(b.A, [passage])
         b.use('compare')
         item = {**read, 'passages': b.item()['passages']}

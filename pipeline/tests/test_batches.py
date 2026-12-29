@@ -103,7 +103,7 @@ def ready_batch(t, s):
     for j in js:
         jobs.update(s['jobs'], j['id'], status='done', exit=0)
         name = j['run'].split('/')[-1]
-        R = run_folder(t, name='batches', label=f'bb/{name}', worst=0.6)
+        run_folder(t, name='batches', label=f'bb/{name}', worst=0.6)
     return keys
 
 

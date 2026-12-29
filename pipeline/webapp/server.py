@@ -416,7 +416,7 @@ def md_page(text, run, sid, base):
     which = TC(
         f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result'
     )  # TC leaves parentheses as written
-    links = ([f'<a href="review.html">This previous result\'s dashboard</a>'] if sid else []) + [
+    links = (['<a href="review.html">This previous result\'s dashboard</a>'] if sid else []) + [
         '<a href="review.md?raw=1">The plain file</a>'
     ]
     return (

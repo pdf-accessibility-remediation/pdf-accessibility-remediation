@@ -229,7 +229,6 @@ def test_the_shipped_copy_still_downloads(tmp_path):
 
 def test_the_download_record_counts_only_a_live_shipment(tmp_path):
     R = shipped_run(tmp_path, downloaded=False)
-    rec = json.load(open(R / 'record.json'))
     d = DL.prepare(str(R), 'bk/r1', 'current', 'record')
     DL.stream_zip(io.BytesIO(), d)
     e = DL.note_download(d)

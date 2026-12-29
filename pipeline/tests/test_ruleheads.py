@@ -100,6 +100,7 @@ def test_a_level_set_by_the_other_step(tmp_path):
     """A second title that the rule gave the level of its kind: confirmed, changed, and made ordinary text."""
     text = tm.HEADS[-1][0]
     kinds = {t: 'H2' for t, _ in tm.HEADS[:-1]}
+    log = None  # the first round's, which the later rounds choose from
     for i, (v, counts) in enumerate(((None, [1, 3, 0]), ('H2', [1, 3, 0]), ('H3', [1, 2, 1]), ('P', [1, 2, 0]))):
         d = tmp_path / str(i)
         d.mkdir()

@@ -45,7 +45,7 @@ def test_a_run_goes_to_the_trash_and_is_logged(setup):
     NM.set_run_name(s, 'bk/r1', 'Spring pass')
     p = TR.plan_run(s, 'bk/r1')
     assert p['name'] == 'Spring pass' and p['words'] == ['The remediated PDF goes with it.'] and not p['refused']
-    r = TR.move_run(s, 'bk/r1')
+    TR.move_run(s, 'bk/r1')
     assert not R.exists() and (setup / 'Trash' / 'bk - r1' / 'bk_remediated.pdf').read_bytes() == b'%PDF-1.7 result'
     log = json.load(open(os.path.join(s['jobs'], 'trash-log.json')))
     assert log[-1]['what'] == 'run' and log[-1]['name'] == 'Spring pass' and log[-1]['to'].endswith('bk - r1')
@@ -264,7 +264,7 @@ def test_a_pdf_an_estimate_is_reading_is_refused(setup):
     p = TR.plan_pdf(s, b['key'])
     assert [r['name'] for r in p['runs']] == ['B1'] and 'waiting to start' in p['refused']
     jobs.update(s['jobs'], j['id'], status='done')
-    k = jobs.create(
+    jobs.create(
         s['jobs'],
         'estimate',
         'other/x',
@@ -308,7 +308,7 @@ def test_a_partial_move_refused_under_the_locks_moves_nothing(setup, monkeypatch
     real = TR._locks
 
     def racing(Rs):
-        j = jobs.create(s['jobs'], 'batch-estimate', 'batches/Spring/c', ['true'], {}, R=str(B / 'c'))
+        jobs.create(s['jobs'], 'batch-estimate', 'batches/Spring/c', ['true'], {}, R=str(B / 'c'))
         return real(Rs)
 
     monkeypatch.setattr(TR, '_locks', racing)
@@ -529,7 +529,7 @@ def test_moving_a_parent_to_the_trash_redraws_its_copys_page(setup):
 
 
 def test_moving_a_batch_pdf_redraws_its_copys_page(setup):
-    s = S(setup)
+    S(setup)
     B = setup / 'runs' / 'batches' / 'b1'
     P, C = linked_pair(setup)
     (B).mkdir(parents=True)
@@ -1142,7 +1142,7 @@ def test_the_messages_offer_undo_while_it_can_be_done(setup):
 
     s = S(setup)
     finished_run(setup)
-    B = batch(setup, s)
+    batch(setup, s)
     jobs_done(s)
     r = TR.move_run(s, 'bk/r1')['id']
     assert f'<p id="hm-added" hidden data-undo="{r}">Moved to the Trash: bk.</p>' in HM.page(s, trashed='bk', undo=r)

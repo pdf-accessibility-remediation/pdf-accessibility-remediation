@@ -841,7 +841,6 @@ def test_review_again_proves_the_carried_language_approval_on_the_new_pdf(tmp_pa
     from lib import glance
 
     _, edited = language_case(tmp_path / 'case')
-    P = tmp_path / 'case' / 'rv1'
     monkeypatch.setenv('VERAPDF', 'off')
     monkeypatch.setattr(scanbook, 'layer', lambda path, pages: shutil.copy(edited, path))
     b = scanbook.Book(tmp_path / 'child', [1], {}, lang='eng')

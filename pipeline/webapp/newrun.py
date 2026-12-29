@@ -14,7 +14,7 @@ The short name (runs/<name>/) comes from the book's file name and is unique per 
 of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folder or job that already names it is refused.
 """
 
-import os, re, sys, json, urllib.parse
+import os, re, sys, json
 from lib import costs
 from . import config, jobs, books as BK, spend as SP
 
@@ -356,7 +356,7 @@ def dict_estimate(s, run, R, body):
     """#162 (M1): re-run name_languages.py --dry-run (free, no AI call) with updated dictionary-rule settings so the
     pending Estimate card shows the exact updated cost and fingerprint before Spend."""
     import subprocess
-    from lib import costs, langtag
+    from lib import langtag
 
     if os.path.isfile(os.path.join(R, 'record.json')) or os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         raise ValueError('This run has moved past the estimate step.')

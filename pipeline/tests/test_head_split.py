@@ -405,7 +405,6 @@ def test_it_is_judged_when_it_is_done_and_not_before(tmp_path):
     src = make(tmp_path / 'b.pdf', [tag('Lead', text(60, ['A short line that goes on'])), joined()])
     got = audit(src, tmp_path / 'a')
     wo = order(got)
-    o = line_of(got)['obj']
     now, log, _ = apply(tmp_path, src, {**wo, 'merges': [{'style': 'Lead', 'direction': 'next', 'with': ['P']}]})
     assert (
         len(now) == 3

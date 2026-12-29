@@ -883,7 +883,6 @@ def test_a_model_other_than_claude_says_so(book, tmp_path, monkeypatch):
 
     buf = io.StringIO()
     monkeypatch.setattr(sys, 'stdout', buf)
-    calls = []
     monkeypatch.setattr(
         urllib.request,
         'urlopen',
