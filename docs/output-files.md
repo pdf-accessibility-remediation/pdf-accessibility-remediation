@@ -46,7 +46,7 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   A spoken text that was refused is named under "Spoken text not applied", apart from the ones that were set. One left
   out because a person corrected its words has its own line. When the AI's
   contents entry was refused but the pipeline built those pages' contents from their printed lines, its line says so
-- lines for the words joined at a line-end hyphen and the words split inside a line
+- lines for the words joined at a line-end hyphen (with those on scanned pages whose hyphen is marked as a soft hyphen) and the words split inside a line
 - "Orphan Content Added to the Tag Tree": per page, how many untagged pieces of real text got a paragraph tag, and how the first begins. The text is
   read after the text it follows on the page. Where the page didn't settle that, it is read last on its page and the line ends with "place not
   clear" (or "place not clear for 1 of them"): listen to those pages first
@@ -332,6 +332,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 **`run.user_sha256`** (#227, 130b) is the first sixteen hex digits of the hash of the whole first work-order request without its system prompt: the digest text, every figure image and OCR word sheet as sent, and the words around them. It is written by a dry run too. Two runs of the same PDF from the same audit have the same `user_sha256` whatever their prompt (`run.prompt_file` and `run.prompt_sha256` tell the prompts apart), so a paired prompt test can check before paying that only the prompt differs.
 
 **Other keys added since #22** (`report.py`):
+- `apply.scan_hyphens`: the line-end hyphens marked as soft hyphens on scanned pages, each with its place; `verify.scan_hyphens` is their check
 - `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters (complete lists, with no limit, since #227); `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
 - `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each text style with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
 - `apply.page_numbers` (#227): the page numbers that a page-number rule missed and the book confirms: which were hidden, who approved them, and which were left and why, and the numbers no rule names, each with its `group` ([the keys](work-order.md#text-rules)). `review.md` lists them by page beside the hiding rules

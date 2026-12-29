@@ -56,6 +56,11 @@ These steps are mechanical, so they never wait for the AI.
 
 **Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley", "Ā. Smith") (`lib/linksentence.py`). Words quoted inside running text end one with their closing mark (`shows “no such areas.” U.S. Office, …`), and so does a quotation in front of "See" and a name. A quoted title in a reference doesn't, also when it begins with a small letter (`Ito, Ann, “e-Government in Asia.” Journal of Tides`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
+- A word that a line end cuts is whole in the description once the hyphen step has joined it ("Janu-" | "ary" says "January").
+- An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
+- A sentence never goes on past the next note, heading, caption, list, table or section.
+- A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
+
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
 - the paragraph around the link prints the full name, the version and the code together (with the paragraph before it, when the link's own starts in the middle of a sentence)
@@ -192,11 +197,29 @@ reviewer's approval is needed.
   (except in a link whose alt text is a producer's scrap and goes: its words are read, so they are joined; see
   [Links that say "link object"](#links-that-say-link-object)),
   halves under different tags, invisible OCR text (asked before the text's runs, so that a scan's words are counted under
-  their real reason), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
+  their real reason; [their hyphens are marked later](#broken-words-on-scanned-pages)), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
   "for mance"), a half whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside
   the line, and the words the word list and the PDF can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
+
+### Broken words on scanned pages
+
+A scanned page's hidden OCR text keeps every character: only a mark is put around the hyphen of a word broken at a line end, with a
+soft hyphen as its spoken text (`/Span <</ActualText <FEFF00AD>>>`). Publishers' programs mark such a hyphen the same way. It means
+that the hyphen is there only because the line ends. This is the last step before the PDF is saved (`lib/apply_scanhyphens.py`).
+
+- **Which words:** the ones the rules above would join, in invisible text over a picture of the page. The second line may stand as far
+  below as the lines of a double-spaced page do, in running text only.
+- **Nothing else changes:** not the text, the fonts, the tags or the drawing. An approval of the OCR text still holds. Each page is read
+  again after the change, and one that reads differently gets its old content back.
+- **Left as printed, with the reason:** halves that aren't read one after the other, a heading and a paragraph, a link, a tag with its
+  own spoken text, rotated text, a web address, and text in a form that is drawn more than once.
+- `verify.py` finds every mark again in the finished PDF: one hyphen, hidden, at its line end, between the two halves that the log
+  names. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
+  in "Automated Checks".
+- The line on line-end hyphens in `review.md` counts these words by themselves: they are neither joined nor left as printed. It says
+  what is in the PDF, not how a screen reader says it: no listening test has been done yet.
 
 ### Words split by a marked space inside a line
 
@@ -213,6 +236,10 @@ so no reviewer's approval is needed.
   - When the Span takes in a whole run that has a space just outside the word, the spoken text keeps that space
     (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run into its
     neighbour.
+- A space without a mark is inside a word too when it takes no room on the page ("specifi c", `lib/noroomwords.py`). All of this has to
+  hold: the letters beside it stand less than 0.045 em apart and no further apart than the word's other letters do, and the line's other
+  spaces are wide ones. So two words on a line set tight ("See also") stay two. OCR text isn't looked at: the places of its characters are
+  the OCR program's guess. `review.md` says how many of the words had such a space.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after
@@ -225,7 +252,9 @@ so no reviewer's approval is needed.
   - When a run's split is refused at one place, only the word or pair whose own place it was is taken out.
   - When a page would draw differently, its split words are tried out first, then its pairs with the split words put
     back, and only then both.
-- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
+- A word in a link is joined when the link says nothing of its own, since its printed words are what is read. When a link gets an alt text
+  later, or a word's text moves to another tag, only that word is taken out: the page's other words are still joined.
+- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text, in a link with a name, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
   counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left,
   and the hyphenated compounds among them.
@@ -1223,7 +1252,7 @@ The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `
 ## How it carries out the AI's decisions
 
 - **A RoleMap entry for a standard tag** (for example the publisher style literally named `H1` → `H3`) cannot be written into the RoleMap, so it is carried out as a retype of every element with that tag. The review lists it as "retype (standard tag)" with the element count.
-- **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
+- **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule without a band looks at each run by itself, so a head that OCR drew in several runs is read as one printed line there: it is hidden when it is the page's first line (last, for a footer rule) and the pages around it show that it is a running head. Otherwise it stays and is listed ("it may be a heading"). A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
 - **Figures that become text**, **Labels and subtitles read with their title**, **Tags that leave a table**, **Captions of tables and lists taken apart**, **Contents entries that stand in a list** and **Tables** (below).

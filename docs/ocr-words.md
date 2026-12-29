@@ -122,6 +122,8 @@ Text the page shows, and the few places whose letters can't be followed to what 
 
 That is why the OCR text itself is rewritten where it can be.
 
+One ActualText over OCR text is of another kind: the soft hyphen on the hyphen of a word broken at a line end ([Broken words on scanned pages](work-order.md#broken-words-on-scanned-pages)). It is on the hyphen alone, never on a word, and no OCR text is changed by it, so an approval of the OCR text still holds. How screen readers treat it on a scanned page hasn't been tested yet.
+
 The page image is unchanged, so `verify.py`'s pixel check holds, and its text check allows exactly the logged rewrites. On the four rendered test books, every changed word was rewritten, the pages render the same, veraPDF passes, and word positions move by under 2 points at a word's end.
 
 ## For developers
