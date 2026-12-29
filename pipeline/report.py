@@ -4447,21 +4447,8 @@ if ow_forms or digest.get('ocr_words'):
             )
     form_says = {x['text']: x['reads'] for x in ow_forms}
     for x in ow.get('by_place') or []:  # one place of a form; one that was corrected as its form is only counted, above
-        if x['outcome'] == 'placed' and x['reads'] == form_says.get(x['text']):
-            continue
-        L.append(
-            line(
-                f'- {pg(x["page"])}: "{x["text"]}", number {x["nth"]} of this word on the page, '
-                + (
-                    'has no reading of its own. '
-                    if x.get('unread')
-                    else f'was read from its own crop, as "{x["reads"]}". '
-                )
-                + ocrwords_.PLACE_SAYS[x['outcome']],
-                pages=[x['page']],
-                entry=False,
-            )
-        )
+        if said := okinaplaces.place_line(x, form_says.get(x['text']), ocrwords_.PLACE_SAYS):
+            L.append(line(f'- {pg(x["page"])}: {said}', pages=[x['page']], entry=False))
     one_each = {w_['text']: w_.get('pages') or [] for w_ in digest.get('ocr_words') or []}
     for x in digest.get('ocr_forms_one_reading') or []:
         says_ = (

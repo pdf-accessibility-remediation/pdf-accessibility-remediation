@@ -545,10 +545,19 @@ def hidden_by_order(run: ApplyRun, pno: int, text: str) -> bool:
 
 
 def _tags_above(run: ApplyRun, el: pikepdf.Dictionary) -> Iterator[pikepdf.Dictionary]:
+    """The tags around a tag, the nearest first, without the root of the tree: that is no tag and has no type."""
     above = run.parent_of.get(el.objgen)
-    while above is not None and is_elem(run, above):
+    while above is not None and is_elem(run, above) and above.objgen != run.st.objgen:
         yield above
         above = run.parent_of.get(above.objgen)
+
+
+def _tags_inside(run: ApplyRun, el: pikepdf.Dictionary) -> Iterator[pikepdf.Dictionary]:
+    """Every tag under a tag, at any depth."""
+    for k in kids(run, el):
+        if is_elem(run, k):
+            yield k
+            yield from _tags_inside(run, k)
 
 
 def _read_before_headings(
@@ -602,6 +611,7 @@ def _label_pair(
     given = run.KEPT_AS_TEXT | run.RESTORED_OG | run.MADE_TEXT | run.NOT_JOINED
     above = list(_tags_above(run, title))
     parts = [k for el in (label, title) for k in kids(run, el) if is_elem(run, k)]
+    inside = [n for el in (label, title) for n in _tags_inside(run, el)]
     return labeljoin.Pair(
         page,
         *pieces,
@@ -619,6 +629,7 @@ def _label_pair(
         head_running=scan and _likely_running(run, title, page, pieces[1].text, chars[1]),
         text_between=labeljoin.between(printed, *pieces, own),
         unread=not all(chars),
+        circular=not all(reading.kind(n) for n in (*above, *inside)),
     )
 
 
@@ -647,10 +658,13 @@ def _likely_running(
     return title.objgen in unhiddenheads.likely([line], run.PL.pages)
 
 
-def _marks_say(run: ApplyRun, pair: labeljoin.Pair) -> str | None:
-    """Why the marks in the page's content speak against a pair: they give the label other words than it prints. lib/restorecheck.py holds the finished PDF
-    against the same rule."""
+def _label_speaks(run: ApplyRun, pair: labeljoin.Pair) -> str | None:
+    """Why the label's own words speak against a pair: a tag inside it, at any depth, has a spoken text or a description, or the marks in the page's content
+    give it other words than it prints. The label's own tag is held against _why_held(); lib/restorecheck.py holds the marks of the finished PDF against
+    the same rule."""
     label = run.pdf.get_object(pair.label.tag)
+    if any(key in n for n in _tags_inside(run, label) for key in markspeech.SAYS):
+        return labeljoin.SPOKEN_LABEL
     runs = [(stream, mcid) for _page, stream, mcid in desc_runs(run, label, run.eff_pg.get(pair.label.tag))]
     said = markspeech.replaced(
         run.pages[pair.page - 1], runs, lambda one: ''.join(c['text'] for c in run.RI.chars_at(pair.page, *one))
@@ -689,7 +703,7 @@ def label_joins(
         if named := labeljoin.other_title(run.wo, pair.page, pair.label.text, pair.title.text):
             why = f'{labeljoin.OTHER_TITLE}: “{pair.label.text}” on PDF {pair.page} is above “{pair.title.text}” now, not “{named}”'
             reject(run, labeljoin.KEY, why, one_tag=True)
-        why = labeljoin.why_not(pair, book) or _marks_say(run, pair)
+        why = labeljoin.why_not(pair, book) or _label_speaks(run, pair)
         if not why:
             row = {'obj': pair.names[0], 'into': pair.names[1]}
             made, refused = joinheads.plan(

@@ -69,6 +69,7 @@ RUNNING = 'the same words are at the top of another page, so the label may be a 
 HEAD_RUNNING = 'the heading may be a running head'
 PART_OF_THE_BOOK = 'the page belongs to the contents, the notes or the index'
 CONTAINER = 'one of the two is part of a table, a list, a note, a contents entry or a picture'
+CIRCLE = 'the role map leads a tag around or inside the two back to itself, so its type is not known'
 LINKED = 'the label is a link'
 SPOKEN_LABEL = 'the text of the label is read by other words than it prints'
 TWICE = 'the page has the same label twice'
@@ -175,6 +176,7 @@ class Pair:
     head_running: bool = False  # whether the heading looks like a running head of a scan
     text_between: bool = False  # whether other text is printed between the two
     unread: bool = False  # whether the printed characters of one of the two were not all found on the page itself
+    circular: bool = False  # whether the type of a tag around or inside the two can't be told
 
 
 @dataclass(frozen=True)
@@ -295,6 +297,7 @@ def why_not(pair: Pair, book: Book) -> str | None:
     checks = (
         (key in book.twice, TWICE),
         (book.other_parts(pair.page), PART_OF_THE_BOOK),
+        (pair.circular, CIRCLE),
         (pair.contained, CONTAINER),
         (pair.link, LINKED),
         (pair.spoken, SPOKEN),

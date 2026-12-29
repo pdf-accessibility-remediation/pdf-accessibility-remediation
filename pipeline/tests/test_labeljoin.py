@@ -106,6 +106,7 @@ def test_a_label_right_above_its_title_goes_into_it():
         ({'other': (5,)}, labeljoin.PART_OF_THE_BOOK),
         ({'twice': [(5, 'chapter3')]}, labeljoin.TWICE),
         ({'contained': True}, labeljoin.CONTAINER),
+        ({'circular': True}, labeljoin.CIRCLE),
         ({'link': True}, labeljoin.LINKED),
         ({'spoken': True}, labeljoin.SPOKEN),
         ({'decided': True}, labeljoin.NAMED),

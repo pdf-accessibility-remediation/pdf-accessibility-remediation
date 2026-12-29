@@ -123,6 +123,46 @@ def test_the_language_step_reads_a_correction_as_it_was_typed(tmp_path, typed, s
     assert words[1] == says
 
 
+@pytest.mark.parametrize(
+    'typed, says',
+    [
+        (('ʻāina', "'ʻāina'"), ['ʻāina', "'ʻāina"]),
+        (("'ʻāina'", 'ʻāina'), ["'ʻāina", 'ʻāina']),
+        (('ʻāina', "'ʻāinaloa'"), ['ʻāina', "'ʻāinaloa"]),
+        (("'ʻāinaloa'", 'ʻāina'), ["'ʻāinaloa", 'ʻāina']),
+        (('ʻāina', '("ʻāina")'), ['ʻāina', 'ʻāina']),
+    ],
+    ids=['the second in quotes', 'the first in quotes', 'a longer word', 'a longer word first', 'other marks'],
+)
+def test_the_marks_of_one_corrected_word_say_nothing_about_another(tmp_path, typed, says):
+    line = ['the', "'aina", 'and', "'aina", 'lei']
+    correction = {'text': 'the {} and {} lei'.format(*typed), 'base': ' '.join(line)}
+    chars = chars_of(layer(str(tmp_path / 'src.pdf'), [line]))
+    spoken = {'forms': {'aina': 'ʻāina'}, 'correction': correction}
+    places, words = langcands.page_places(1, chars, lambda _page: chars, spoken=spoken)
+    assert [w.strip() for w in words if 'ina' in w] == says
+    assert [(p['text'], p['mcid'], p['first'], p['last']) for p in places] == [('aina', 1, 1, 4), ('aina', 3, 1, 4)]
+
+
+@pytest.mark.parametrize(
+    'typed, says', [(('ʻāina', "'ʻāinaloa'"), 1), (("'ʻāinaloa'", 'ʻāina'), 0)], ids=['second', 'first']
+)
+def test_the_same_holds_for_a_correction_that_began_with_the_readings(tmp_path, typed, says):
+    line = ['the', "'aina", 'and', "'aina", 'lei']
+    correction = {
+        'text': 'the {} and {} lei'.format(*typed), 'base': ' '.join(line), 'start': 'the ʻāina and ʻāina lei',
+    }  # fmt: skip
+    words, _forms = words_read(tmp_path, line, {'forms': {'aina': 'ʻāina'}, 'correction': correction})
+    found = [w for w in words if 'ina' in w]
+    assert found[says] == "'ʻāinaloa" and found[1 - says] == 'ʻāina'
+
+
+def test_two_marks_in_front_of_a_word_lose_the_one_that_the_okina_replaced(tmp_path):
+    correction = {'text': "the 'ʻāina lei", 'base': "the ''aina lei"}
+    words, _forms = words_read(tmp_path, ['the', "''aina", 'lei'], {'forms': {}, 'correction': correction})
+    assert words[1] == "'ʻāina"
+
+
 def test_the_places_of_the_words_stay_where_they_were(tmp_path):
     line = ['the', "'aina", 'and', 'aina', 'lei']
     chars = chars_of(layer(str(tmp_path / 'src.pdf'), [line]))
@@ -199,6 +239,38 @@ def test_a_single_place_without_a_mark_is_no_ok_either(tmp_path):
     assert 'corrected except for the ʻokina in 1 place: PDF 1' in row and 'no ʻokina added' not in row
     said = [okinaplaces.place_says(place, {'placed': 'Corrected.'}) for place in words['by_place']]
     assert said == ['Corrected.', okinaplaces.PLACE[okinaplaces.PARTIAL]]
+
+
+SAYS = {
+    'ʻAwaiʻi': 'Corrected in this place except for the ʻokina: the OCR text has no mark for one there.',
+    'ʻAwaii': 'Left as the OCR read it: the OCR text has no mark for the ʻokina there.',
+}
+
+
+@pytest.mark.parametrize('second, written', [('ʻAwaiʻi', 'Awaiʻi'), ('ʻAwaii', 'Awaii')], ids=['partial', 'unchanged'])
+@pytest.mark.parametrize('form', [None, 'ʻAwaiʻi', 'Awaiʻi'], ids=['no shared form', 'the same reading', 'without it'])
+def test_the_line_of_a_place_quotes_its_crop_and_says_what_was_left_out(tmp_path, form, second, written):
+    """The log keeps what was written, which verify.py holds against the PDF, and beside it what the crop was read as."""
+    src = layer(str(tmp_path / 'src.pdf'), [["'Awaii", 'Awaii']])
+    places = [{**p, 'reads': reads} for p, reads in zip(places_of(src, form='Awaii'), ['ʻAwaiʻi', second])]
+    forms = [{'id': 1, 'text': 'Awaii', 'reads': form, 'count': 2}] if form else []
+    _row, review, record = reported(tmp_path, src, {'ocr_words': forms, 'ocr_places': places})
+    assert heard(str(tmp_path / 'run' / 'book.pdf')).split() == ['ʻAwaiʻi', written]
+    whole, left = record['apply']['ocr_words']['by_place']
+    assert okinaplaces.ASKED not in whole and (left['reads'], left[okinaplaces.ASKED]) == (written, second)
+    lines = [x for x in review.split('\n') if 'of this word on the page' in x]
+    says = '- PDF 1: "Awaii", number {} of this word on the page, was read from its own crop, as "{}". {}'
+    assert lines[-1] == says.format(2, second, SAYS[second])
+    assert lines[:-1] == ([] if form == 'ʻAwaiʻi' else [says.format(1, 'ʻAwaiʻi', 'Corrected in this place.')])
+
+
+def test_the_line_of_a_place_from_an_older_log_quotes_what_it_has():
+    row = {'text': 'Awaii', 'nth': 2, 'reads': 'Awaiʻi', 'outcome': 'placed', okinaplaces.KEY: okinaplaces.PARTIAL}
+    line = okinaplaces.place_line(row, 'Awaiʻi', ocrwords.PLACE_SAYS)
+    assert line.endswith(f'as "Awaiʻi". {SAYS["ʻAwaiʻi"]}')
+    row = {'text': 'Awaii', 'nth': 1, 'reads': 'Awaii', 'outcome': 'no_reading', 'unread': 'none'}
+    line = okinaplaces.place_line(row, None, ocrwords.PLACE_SAYS)
+    assert line.endswith(f'has no reading of its own. {ocrwords.PLACE_SAYS["no_reading"]}')
 
 
 @pytest.mark.parametrize(

@@ -36,6 +36,7 @@ from lib.apply_tree import (
     tree_set,
     without,
 )
+from lib.workorder_check import STANDARD_TYPES
 
 HEADING_TYPES = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
 
@@ -85,14 +86,15 @@ def style_in_the_end(run: ApplyRun, style: str) -> str:
 
 
 def goes_in_a_circle(run: ApplyRun, style: str) -> bool:
-    """Whether the role map leads from a style back to a style it came from: then nobody can say what it is."""
+    """Whether the role map leads from a style back to a style it came from: then nobody can say what it is. A standard type that is named as itself
+    ("Sect → Sect") is that type."""
     if order_of_style(run, style)[0]:
         return False
     seen: set[str] = set()
     while style in run.RMAP and style not in seen:
         seen.add(style)
         style = run.RMAP[style]
-    return style in seen
+    return style in seen and not (style in STANDARD_TYPES and run.RMAP[style] == style)
 
 
 def alt_goes(run: ApplyRun, n: pikepdf.Dictionary) -> bool:

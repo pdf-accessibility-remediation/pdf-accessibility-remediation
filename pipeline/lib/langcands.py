@@ -42,6 +42,8 @@ PASSAGE_MIN words) is one place for the whole run.
 """
 
 import os, re, json, bisect, hashlib, unicodedata, collections
+from typing import Any
+
 from lib import scripts, ocrwords
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -417,7 +419,31 @@ def marked(word):
     )
 
 
-_CORE = re.compile(r'^\W*(.*?)\W*$', re.S)
+_CORE = re.compile(r'^(\W*)(.*?)\W*$', re.S)
+
+
+class _Typed(str):
+    """A word of a corrected text without the punctuation around it. The pairing hands it on as it is, so it still says how many marks like an ʻokina stood
+    in front of it there: another place of the page may have the same letters with other marks."""
+
+    marks = 0
+
+
+def _typed_words(text: str | None) -> list[_Typed]:
+    out = []
+    for word in str(text or '').split():
+        before, letters = _CORE.match(word).groups()
+        if letters:
+            out.append(_Typed(unicodedata.normalize('NFC', letters)))
+            out[-1].marks = sum(before.count(mark) for mark in ocrwords.OKINA_LIKE)
+    return out
+
+
+def _keeps_its_mark(word: dict[str, Any], share: list[str]) -> bool:
+    """Whether the mark in front of an OCR word stays beside the ʻokina that a person typed: as many marks were typed in front of this very word as the OCR
+    has there. One who typed the ʻokina alone put it in the place of the mark."""
+    before = word['all'][: max(word['all'].find(word['text']), 0)]
+    return bool(share) and getattr(share[0], 'marks', 0) >= sum(before.count(mark) for mark in ocrwords.OKINA_LIKE)
 
 
 def corrected_words(words, runs, text):
@@ -442,17 +468,16 @@ def corrected_words(words, runs, text):
     if not text or ocrfix.stale(here, ocrfix.words(base)):
         return
     ws = [w for w in words if w['text']]
-    core = lambda t: [unicodedata.normalize('NFC', c) for c in (_CORE.match(x).group(1) for x in ocrfix.words(t)) if c]
-    cores = core(text)
+    cores = _typed_words(text)
     if not ws:
         return
     mine = ()
     if start:
-        got, mine = ocrfix.from_start([w['text'] for w in ws], core(start), cores) or (None, ())
+        got, mine = ocrfix.from_start([w['text'] for w in ws], _typed_words(start), cores) or (None, ())
         shares = got and [x for x, _ in got]
     else:
         shares = ocrfix.plan_change(
-            [w['text'] for w in ws], core(base), cores
+            [w['text'] for w in ws], _typed_words(base), cores
         )  # what the person changed only, as apply.py
     if shares is None:
         return  # a change apply.py can't place: not attached
@@ -461,9 +486,7 @@ def corrected_words(words, runs, text):
             w.pop('spoken', None)  # the person's word, not the AI's reading of it
         if share == [w['text']]:
             continue
-        # a person who typed the mark and the ʻokina wants both; one who typed the ʻokina alone put it in the place of the mark
-        both = bool(share) and any(mark + share[0] in text for mark in ocrwords.OKINA_LIKE)
-        ocrwords.speak(w, ' '.join(share), False if both else None)
+        ocrwords.speak(w, ' '.join(share), False if _keeps_its_mark(w, share) else None)
         if not share:
             w['chars'] = []
         elif len(share) > 1:

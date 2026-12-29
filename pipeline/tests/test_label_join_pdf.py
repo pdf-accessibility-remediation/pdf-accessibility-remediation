@@ -276,6 +276,53 @@ def test_a_role_map_that_goes_in_a_circle_joins_nothing(tmp_path, monkeypatch):
     assert 'joined' not in log
 
 
+def around(*styles):
+    """The label and its title together in one tag, or in one inside the other."""
+    inner = [('el', ('P', 2, [0])), ('el', ('H2', 2, [1]))]
+    for style in reversed(styles):
+        inner = [('el', (style, 2, inner))]
+    return [inner[0][1]]
+
+
+INSIDE = [('P', 2, [('el', ('Span', 2, [('el', ('Box', 2, [0]))]))]), ('H2', 2, [1])]
+
+
+@pytest.mark.parametrize(
+    'tags, roles',
+    [
+        (around('Box'), {'Box': 'Frame', 'Frame': 'Box'}),
+        (around('Box', 'Sect'), {'Box': 'Frame', 'Frame': 'Box'}),
+        (around('Alias'), {'Alias': 'Box', 'Box': 'Frame', 'Frame': 'Box'}),
+        (around('Box'), {'Box': 'Box'}),
+        (around('Sect'), {'Sect': 'Div', 'Div': 'Sect'}),
+        (INSIDE, {'Box': 'Frame', 'Frame': 'Box'}),
+    ],
+    ids=['around', 'further out', 'a way into it', 'itself', 'standard types', 'inside the label'],
+)
+def test_a_circle_around_or_inside_the_two_joins_nothing(tmp_path, monkeypatch, tags, roles):
+    path = chapter(tmp_path, **styled(tags, **roles, OldTitle='P'))
+    log, out = result(tmp_path, monkeypatch, path)
+    assert 'joined' not in log and reasons(log) == [labeljoin.CIRCLE]
+    assert WHOLE not in [t for t, _ in titles(out)]
+
+
+@pytest.mark.parametrize(
+    'tags, roles, order',
+    [
+        (around('Box'), {'Box': 'Frame', 'Frame': 'Box'}, {'Box': 'P'}),
+        (around('Box'), {'Box': 'Frame', 'Frame': 'Sect'}, {}),
+        (around('Sect'), {}, {}),
+        (around('Sect'), {'Sect': 'Sect', 'Document': 'Document'}, {}),
+        (INSIDE, {'Box': 'Span'}, {}),
+    ],
+    ids=['the order ends the circle', 'a longer way', 'a section', 'a type named as itself', 'inside the label'],
+)
+def test_a_known_type_around_or_inside_the_two_lets_them_join(tmp_path, monkeypatch, tags, roles, order):
+    path = chapter(tmp_path, **styled(tags, **roles, OldTitle='P'))
+    log, out = result(tmp_path, monkeypatch, path, **({'rolemap': order} if order else {}))
+    assert len(automatic(log)) == 1 and WHOLE in [t for t, _ in titles(out)]
+
+
 def test_a_standard_tag_that_the_order_gives_another_level_is_no_alias_of_itself(tmp_path, monkeypatch):
     """ "H2 → P" is carried out on the tags named H2 alone: a style that leads to H2 stays a heading and keeps its label."""
     path = chapter(
@@ -320,6 +367,29 @@ def test_a_title_with_a_spoken_text_keeps_it(tmp_path, monkeypatch):
     assert reasons(log) == [labeljoin.SPOKEN] and 'joined' not in log and heard(out)[4] == ('P', LABEL)
     alone, _ = result(tmp_path, monkeypatch, path, name='alone', actual_text=[{'obj': label, 'text': 'Chapter Three'}])
     assert reasons(alone) == [labeljoin.NAMED]
+
+
+def spans(depth, **more):
+    """The label's run in Spans inside each other, the innermost with these entries."""
+    tag = ('Span', 2, [0], more)
+    for _ in range(depth - 1):
+        tag = ('Span', 2, [('el', tag)])
+    return [('P', 2, [('el', tag)]), ('H2', 2, [1])]
+
+
+@pytest.mark.parametrize('depth', [1, 2, 3])
+@pytest.mark.parametrize('key', ['ActualText', 'Alt', 'E'])
+def test_a_label_with_other_words_in_a_tag_inside_it_is_left_alone(tmp_path, monkeypatch, key, depth):
+    path = chapter(tmp_path, tags=spans(depth, **{key: 'Section Nine'}))
+    log, out = result(tmp_path, monkeypatch, path)
+    assert 'joined' not in log and reasons(log) == [labeljoin.SPOKEN_LABEL]
+    assert WHOLE not in [t for t, _ in titles(out)]
+
+
+@pytest.mark.parametrize('depth', [1, 2, 3])
+def test_a_label_in_plain_inline_tags_is_joined(tmp_path, monkeypatch, depth):
+    log, out = result(tmp_path, monkeypatch, chapter(tmp_path, tags=spans(depth)))
+    assert len(automatic(log)) == 1 and WHOLE in [t for t, _ in titles(out)]
 
 
 def test_a_reading_inside_the_title_stays_where_it_is(tmp_path, monkeypatch):

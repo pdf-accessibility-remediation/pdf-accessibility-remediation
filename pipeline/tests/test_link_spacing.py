@@ -514,12 +514,28 @@ def cut(text, whole=False):
             'Films, see J. C. Lamster, <own>, and H. J. A. Sanders, Tides.',
         ),
         ('First. Nelson, H. N. “Harbors.” In Tides, <own>.', 'Nelson, H. N. “Harbors.” In Tides, <own>.'),
+        # a capital letter of any alphabet, also with its macron as a character of its own or an ʻokina in front of it
+        ('First. See Ā. Smith, <own>. Next.', 'See Ā. Smith, <own>.'),
+        ('First. See Ō. Smith, <own>, and Ū. K. Ito, Tides. Next.', 'See Ō. Smith, <own>, and Ū. K. Ito, Tides.'),
+        ('First. See A\u0304. Smith, <own>. Next.', 'See A\u0304. Smith, <own>.'),
+        ('First. See J. ʻĪ. Smith, <own>. Next.', 'See J. ʻĪ. Smith, <own>.'),
+        # but one small letter, or the last letter of a word, is no initial
+        ('See map ā. Smith, Tides, <own>.', 'Smith, Tides, <own>.'),
+        ('Seen by NĀ. Smith, Tides, <own>.', 'Smith, Tides, <own>.'),
         # but the number of the next note is
         ('Seen from Plate A. 12. Water of Peru, <own>.', 'Water of Peru, <own>.'),
+        ('Seen from Plate Ā. 12. Water of Peru, <own>.', 'Water of Peru, <own>.'),
         ('Water of Peru, <own>, by Ito A. 13. Next.', 'Water of Peru, <own>, by Ito A.'),
         # words quoted from the middle of a sentence end it, a title does not
         ('He found “no such areas.” U.S. Office, Tides, <own>.', 'U.S. Office, Tides, <own>.'),
         ('Ito, “The Tides.” In Boats, <own>.', 'Ito, “The Tides.” In Boats, <own>.'),
+        # also a title that begins with a small letter
+        (
+            'First. Ito, Ann. “e-Government in Asia.” Journal of Tides 3 (2001), <own>. Next.',
+            '“e-Government in Asia.” Journal of Tides 3 (2001), <own>.',
+        ),
+        ('First. Ito, Ann, “van Gogh at Sea.” Tides, <own>.', 'Ito, Ann, “van Gogh at Sea.” Tides, <own>.'),
+        ('Ito, Ann. 2001. “iPhone Tides.” Boats, <own>.', '“iPhone Tides.” Boats, <own>.'),
         ('It is the “Warm Pacific.” See Ann B. Ito, Tides, <own>.', 'See Ann B. Ito, Tides, <own>.'),
         ('Ito, “The Tides.” See <own>.', 'Ito, “The Tides.” See <own>.'),
     ],

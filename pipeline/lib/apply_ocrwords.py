@@ -274,7 +274,10 @@ def _own_reading(job: _Words, sheet: _WordsOnPage, n_, own):
     left = {}
     if said != own['reads']:
         job.bare[c][sheet.pno] += 1
-        left = {okinaplaces.KEY: okinaplaces.PARTIAL if how == 'placed' else okinaplaces.UNCHANGED}
+        left = {
+            okinaplaces.KEY: okinaplaces.PARTIAL if how == 'placed' else okinaplaces.UNCHANGED,
+            okinaplaces.ASKED: own['reads'],
+        }
     job.by_place.append({**own, 'reads': said, 'outcome': how, **left})
     if how == 'placed':
         sheet.written.append((job.by_place[-1], [sheet.cand[k][:2] for k, *_ in rs]))
