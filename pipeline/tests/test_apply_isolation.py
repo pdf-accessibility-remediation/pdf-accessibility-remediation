@@ -149,9 +149,35 @@ def test_every_name_taken_from_the_run_is_put_there():
             given |= {k.arg for k in n.keywords}
     for name, tree in LIBS.items():
         assert not on_run(tree, ast.Load) - there - given, name
-    # what apply.py gives stays the object it gave: no function of apply.py puts another one under the same name
-    again = {x for n in ast.walk(APPLY) if isinstance(n, ast.Global) for x in n.names}
-    assert not again & given
+    assert replaced_later(APPLY) == set()
+
+
+def replaced_later(tree):
+    """The names of apply.py that it shares with the run (X = run.X, run.provide(X=X)) and that get another object afterwards,
+    from a function or from the lines below: the modules would go on with the first one."""
+    shared, last, stored = set(), 0, []
+    for s in tree.body:
+        if isinstance(s, (ast.FunctionDef, ast.ClassDef)):
+            continue
+        for n in ast.walk(s):
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == 'run.provide':
+                shared |= {k.arg for k in n.keywords}
+                last = max(last, n.lineno)
+            elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                stored.append((n.id, n.lineno))
+        if isinstance(s, ast.Assign):
+            values = s.value.elts if isinstance(s.value, ast.Tuple) else [s.value]
+            if all(isinstance(v, ast.Attribute) and ast.unparse(v.value) == 'run' for v in values):
+                shared |= {n.id for t in s.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+    from_functions = {x for n in ast.walk(tree) if isinstance(n, ast.Global) for x in n.names}
+    return shared & (from_functions | {name for name, line in stored if line > last})
+
+
+def test_a_shared_name_that_is_replaced_is_seen():
+    start = 'A = run.A\nB = {}\nrun.provide(B=B)\n'
+    assert replaced_later(ast.parse(start + 'C = 1\n')) == set()
+    assert replaced_later(ast.parse(start + 'if C:\n    B = {}\n')) == {'B'}
+    assert replaced_later(ast.parse(start + 'def f():\n    global A\n    A = 1\n')) == {'A'}
 
 
 CHANGES = 'add append clear discard extend insert pop popitem remove setdefault sort update'.split()
