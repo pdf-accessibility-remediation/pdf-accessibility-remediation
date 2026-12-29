@@ -211,7 +211,7 @@ def moved_fragments(a: str, b: str, n: int = 5) -> list[str]:
     return [f[:60] for f in out[:n]]
 
 
-def text_scope(text_pages, ocrl, ol) -> dict:
+def text_scope(text_pages: list[int], ocrl: list[int], ol: dict | None) -> dict:
     """Which of the two text tests speaks for the book (#227): {'digital_pages', 'scanned_pages', 'front': the digital pages when they
     are only a cover or title page before a scanned book, 'body': 'scanned' | 'digital', 'body_scored': sample pages compared}. body is
     'scanned' only when every digital page is one of the first FRONT_DIGITAL pages: one digital chapter keeps the digital test's word."""
@@ -227,7 +227,7 @@ def text_scope(text_pages, ocrl, ol) -> dict:
     }
 
 
-def text_layer_note(tt, ol) -> tuple[str, bool] | None:
+def text_layer_note(tt: dict, ol: dict | None) -> tuple[str, bool] | None:
     """(words, check) about a digital-text test that scored too few pages, or None. Over a scanned book that test only sees the
     cover (all 405 surveyed books), so the scanned pages' own test decides: agreement is a note that claims no more than it
     showed; too few pages compared is a CHECK; a doubtful, unusable or unscored layer already has its own CHECK (OCR layer …)."""
@@ -359,7 +359,7 @@ def cjk_probe_tsv(stdout: str) -> dict:
     }
 
 
-def cjk_script(p) -> str | None:
+def cjk_script(p: dict | None) -> str | None:
     """The CJK script a probe read on a page: 'kana' (Japanese), 'hangul' (Korean), 'han' (Han characters only: Chinese
     or Japanese), or None (no clean CJK letters, or a probe made before the counts were kept)."""
     if not isinstance(p, dict) or 'kana' not in p:

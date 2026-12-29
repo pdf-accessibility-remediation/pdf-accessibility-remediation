@@ -119,7 +119,7 @@ def _index(digest):
     )
 
 
-def label_says(R, run_dir=None):
+def label_says(R: str, run_dir: str | None = None) -> dict[int, str]:
     """{page: the number it prints, or ''} where the PDF's page label says another (lib/pagenums.py disputed()), from this session's trial run or the
     run's record. For the words on the page only: the labels in _index(), which the rules and the automatic decisions read, stay the PDF's own."""
     from lib import pagenums
@@ -137,7 +137,7 @@ def _by_page(blocks: list[dict]) -> Iterator[tuple[int, dict]]:
     return enumerate(sorted(blocks, key=lambda x: x.get('page') or 10**9), 1)
 
 
-def block_names(digest):
+def block_names(digest: dict) -> dict[str, str]:
     """#227: {object: its name for a person}, "Table 13: PDF 128, 4 rows" and "List 5: PDF 12, 6 entries", numbered in the order of the pages."""
     lists, tables = _by_page(digest.get('lists') or []), _by_page(tablegroups.all_tables(digest))
     return {
@@ -146,13 +146,13 @@ def block_names(digest):
     }
 
 
-def low_ppi(digest):
+def low_ppi(digest: dict) -> dict[str, float]:
     """{figure obj: ppi} of the figures the audit found drawn at a low resolution (issue #97, lib/lowres.py): their
     cards show it, so the reviewer knows which images a person should replace by hand."""
     return {x['obj']: x['ppi'] for x in digest.get('low_resolution') or [] if isinstance(x, dict) and x.get('obj')}
 
 
-def figure_notes(f):
+def figure_notes(f: dict) -> list[str]:
     """#227: what the audit noticed about a figure, as sentences for its card (lib/auditrows.py has the report's lines)."""
     out = [auditrows.photo_words(f['photographs'])] if f.get('photographs') else []
     if f.get('looks_like_text'):
@@ -173,7 +173,7 @@ ALT_QUOTES_NOTE = (
 ALT_QUOTES_START = 'This alt text quotes words printed on the page'
 
 
-def alt_quote_notes(R, items, digest):
+def alt_quote_notes(R: str, items: list[dict], digest: dict) -> None:
     """102c: the cards of the AI's alt texts on kept page scans that quote words of the page's printed text get a note to
     check (keptscans.alt_verdict 'check', as apply.py logs it), with how many characters. The page's text is fulltext.json's kept_page_text.
     #227: such a card, and that of a refused text, also gets the copied words' places and the share (context.quote), and every one of these
@@ -198,7 +198,7 @@ def alt_quote_notes(R, items, digest):
             ]
 
 
-def unreadable_scans(pdf, digest):
+def unreadable_scans(pdf: str, digest: dict) -> dict[str, str]:
     """#227 (231b): {figure obj: 'sideways', 'upside_down' or 'pieces'} of the page scans apply.py doesn't hide on the AI's decision alone: the page's text can't
     stand in for them (keptscans.unreadable, from the intake record beside the run's input PDF)."""
     ps = keptscans.unreadable(pdf)
@@ -212,12 +212,12 @@ def unreadable_scans(pdf, digest):
 ONLY_COPY = 'so this picture may be the only usable copy of the page. Look at the page before hiding it.'
 
 
-def unreadable_note(kind, then):
+def unreadable_note(kind: str, then: str) -> str:
     w = keptscans.UNREADABLE_WHY[kind]
     return f'{w[0].upper()}{w[1:]}, {then}'
 
 
-def unreadable_scan_notes(items, scans):
+def unreadable_scan_notes(items: list[dict], scans: dict[str, str]) -> None:
     """The AI's cards on those figures: what to look at, and the mark that problems() warns from (its decoration cards)."""
     for it in items:
         c = it.setdefault('context', {})
@@ -236,7 +236,7 @@ def unreadable_scan_notes(items, scans):
             c['notes'] = list(c.get('notes') or []) + [note]
 
 
-def unreadable_scans_again(data, ai, digest):
+def unreadable_scans_again(data: dict, ai: dict, digest: dict) -> None:
     """#227 (234r F1): the same for a review prepared before these notes existed, when its saved items are loaded: the notes, the mark and the offered
     "Mark as decoration" it lacks. No id, AI value or saved answer changes. A PDF or record that can't be read adds nothing (apply.py's own guard stays)."""
     try:
@@ -256,7 +256,7 @@ def unreadable_scans_again(data, ai, digest):
         data['add_kinds'] = ADD_KINDS
 
 
-def heading_notes(x, to=''):
+def heading_notes(x: dict, to: str | None = '') -> list[str]:
     """#227: a heading that repeats a line printed at the top of nearby pages, or a line the audit takes for something else (lib/headfilter.py)."""
     if x.get('unlikely') in headfilter.REASONS and str(to or '').startswith('H'):
         kind = headfilter.REASONS[x['unlikely']][0]
@@ -273,7 +273,7 @@ def heading_notes(x, to=''):
     }.get(x.get('running_head')) or []
 
 
-def alike_notes(wo, digest, labels):
+def alike_notes(wo: dict, digest: dict, labels: dict) -> dict[str, str]:
     """#227: {obj: a sentence} for every table of a group that looks alike and wasn't treated alike (lib/tablegroups.py): the report lists the same groups."""
     out = {}
     for g in tablegroups.uneven(tablegroups.all_tables(digest), wo):
@@ -289,7 +289,9 @@ def alike_notes(wo, digest, labels):
     return out
 
 
-def table_notes(x, it, by_obj, labels, alike=None):
+def table_notes(
+    x: dict, it: dict, by_obj: dict[str, dict], labels: dict, alike: dict[str, str] | None = None
+) -> list[str]:
     """#227: a table that looks like others the AI treated in another way, that may carry on the one before it, or that the AI read as printing no
     column names."""
     m = x.get('may_continue') or {}
@@ -984,7 +986,7 @@ def build_items(
     return items
 
 
-def order(items):
+def order(items: list[dict]) -> list[dict]:
     """Priority items by group, then page (style mappings: most elements first; misread words: the most frequent first)."""
 
     def key(it):
@@ -998,7 +1000,7 @@ def order(items):
     return sorted([it for it in items if it['priority']], key=key)
 
 
-def page_images(it, N):
+def page_images(it: dict, N: int) -> list[str]:
     """Page images to show beside an item or an addable target: its page, and the pages either side of a heading decision."""
     ps = [it['page']] if it['page'] else []
     if it['page'] and (it.get('priority') in (1, 3) or it['key'] == 'retype'):
@@ -1013,7 +1015,7 @@ def page_images(it, N):
     return [f'review_pages/page_{p:03d}.png' for p in ps if 1 <= p <= N]
 
 
-def pages_to_render(items, N):
+def pages_to_render(items: list[dict], N: int) -> list[int]:
     """Sets every item's page images; returns the priority items' pages, in review order.
     They are not rendered here: the review server renders each page the first time the browser asks for it."""
     for it in items:
@@ -1027,7 +1029,7 @@ def pages_to_render(items, N):
 TAG_MIN = 5  # word forms with one wrong publisher's tag that make a group
 
 
-def publisher_tags(forms):
+def publisher_tags(forms: list | None) -> dict[int, dict]:
     """#227: {index: {lang, name, of}} of the English words that carry one and the same publisher's tag for another language, each found with high
     confidence. A box decides the group: every tag removed ("rejected") or kept ("approved"). An answer of medium confidence stays a decision of its own."""
     by = collections.defaultdict(list)
@@ -1050,7 +1052,7 @@ def publisher_tags(forms):
     }
 
 
-def reading_match(f, rd):
+def reading_match(f: dict, rd: Any) -> bool:
     """#124: a row written only in Chinese characters qualifies for "Approve forms with matching readings" when its
     tag (high or medium confidence, one language, never a publisher's tag) has the language the reading printed beside
     the characters names (lib/hanreading.py: computed from the text, never from the AI's evidence; bibliography entries
@@ -1068,7 +1070,7 @@ def reading_match(f, rd):
     return scripts.primary(rd['lang']) == scripts.primary(f['lang'])
 
 
-def rule_match(f):
+def rule_match(f: dict) -> bool:
     """#132 (reading-rule follow-up): a row the reading rule decided (`rule`: reading) with a tag, never a publisher's tag
     or a mixed answer, qualifies for "Approve forms decided by their printed reading": only the printed reading stands
     behind it, and the button says so."""

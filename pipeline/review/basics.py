@@ -4,11 +4,12 @@ It imports nothing from the review, so any module of it can import this one.
 """
 
 import hashlib, json, os, re, threading
+from typing import Any
 
 LANG_KIND = 'Languages'  # the kind of a word form's card
 
 
-def save(path, obj):
+def save(path: str | os.PathLike, obj: Any) -> None:
     """Through a temp file and os.replace, so a stop mid-write never leaves a cut-short JSON file. The temp file is this
     process and thread's own, so two writers never share one."""
     tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp'
@@ -21,11 +22,11 @@ def save(path, obj):
             os.remove(tmp)
 
 
-def load(path, default=None):
+def load(path: str | os.PathLike, default: Any = None) -> Any:
     return json.load(open(path, encoding='utf-8')) if os.path.exists(path) else default
 
 
-def sha256_file(path):
+def sha256_file(path: str | os.PathLike) -> str:
     h = hashlib.sha256()
     with open(path, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''):
@@ -53,7 +54,7 @@ def _rows(v):
     return out
 
 
-def table_value(it):
+def table_value(it: Any) -> dict[str, Any]:
     """The six fields of a table card from a work-order item: the counts as they are, the row lists as the work order has them (from 0)."""
     it = it if isinstance(it, dict) else {}
     return {

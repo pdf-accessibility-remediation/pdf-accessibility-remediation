@@ -7,6 +7,7 @@ figure_review(data, decisions, additions, by)     what the review showed and dec
 """
 
 import os, re
+from collections.abc import Collection
 from typing import Any
 
 from lib import gaptext, readorder, workorder_check
@@ -17,7 +18,7 @@ from review.choices import still_earlier
 LATE_LISTED = 12  # sections named on the "read late" card (the panel lists them all)
 
 
-def reading_order(digest, fulltext=None, wo=None):
+def reading_order(digest: dict, fulltext: dict | None = None, wo: dict | None = None) -> dict[str, Any]:
     """The original's reading order for the page's list: {entries, flagged, flat, detail}. From fulltext.json when the audit
     wrote it there (every container, with what move_section needs), else from the digest's lines (runs audited before
     that: sections only, and no move preview). flat: fewer than two containers, so there is no order to show. page_jumps:
@@ -84,7 +85,7 @@ def reading_order(digest, fulltext=None, wo=None):
     }
 
 
-def reading_order_for(audit_dir, digest, wo):
+def reading_order_for(audit_dir: str, digest: dict, wo: dict | None) -> dict[str, Any]:
     """reading_order() from an audit folder's fulltext.json (when there is one), with the review's trial run of the
     executor (dryrun.json, when there is one) as dryrun, without the key it was saved with (the page has no use for it)."""
     ro = reading_order(digest, load(os.path.join(audit_dir, 'fulltext.json')), wo)
@@ -96,7 +97,7 @@ def reading_order_for(audit_dir, digest, wo):
     return ro
 
 
-def run_rules(e, wo):
+def run_rules(e: dict, wo: dict | None) -> list[list[str]]:
     """For each run of this one-page entry, the text rules that would mark it as decoration, as apply.py matches it (the
     whole run, the pattern as written or with its spaces optional): [[card id, …], …]. [] when the audit kept no runs."""
     runs = [t.strip() for t in e.get('runs') or [] if t.strip()]
@@ -125,12 +126,12 @@ def run_rules(e, wo):
     return hits
 
 
-def whole(p):
+def whole(p: list | None) -> bool:
     """True when the text rules match every run of an entry (run_rules' result): apply.py removes it whole."""
     return bool(p) and all(p)
 
 
-def removed_ids(entries, wo):
+def removed_ids(entries: list[dict] | None, wo: dict | None) -> dict[str, list[str]]:
     """The entries the work order's text rules remove whole, as apply.py's artifacts step does before the section move:
     {entry id: [rule labels]}."""
     trs = ((wo or {}).get('artifacts') or {}).get('text_rules') or []
@@ -146,7 +147,7 @@ def removed_ids(entries, wo):
     return out
 
 
-def after_rules(order, removed):
+def after_rules(order: list[dict], removed: Collection[str]) -> list[dict]:
     """A copy of the order as the section move finds it in apply.py: each entry the text rules remove (and everything
     under it) holds no pages, and is no longer a first page of its parent's. Marked removed."""
     out, dead = [], set()
@@ -292,12 +293,12 @@ def _order_findings(ro, add, items, wo=None):
         )
 
 
-def figure_rows(moves):
+def figure_rows(moves: list | None) -> bool:
     """#227: whether each figure on the card can be chosen on its own: every move names its tag (a trial run before 2026-12 names none)."""
     return bool(moves) and all(isinstance(m, dict) and m.get('obj') for m in moves)
 
 
-def figures_that_stay(it, d):
+def figures_that_stay(it: dict, d: dict | None) -> list[dict] | None:
     """#227: the figures and tables (rows of context.moves) a choice on the "Figures and Tables Moved" card leaves where they are read now
     (`stay`: their tags); None for a choice about all of them at once, as every choice was before each had a row."""
     ms = it['context'].get('moves') or []
@@ -307,7 +308,7 @@ def figures_that_stay(it, d):
     return [m for m in ms if m['obj'] in st]
 
 
-def decide_figures(wo, it, d, by, session):
+def decide_figures(wo: dict, it: dict, d: dict | None, by: str, session: dict | None) -> None:
     """The card's choice in the work order: fix_figure_order (on unless false) and figures_stay, the ones a person leaves with that person's name."""
     c = it['context']
     stay = figures_that_stay(it, d)
@@ -339,7 +340,7 @@ def _two_pages(ps: list) -> bool:
     return len(ps) == 2 and all(isinstance(p, int) for p in ps)
 
 
-def figure_review(data, decisions, additions, by):
+def figure_review(data: dict, decisions: dict[str, dict], additions: list[dict] | None, by: str) -> dict[str, Any]:
     """#227: what this review showed and decided of the late figures and tables, for apply.py (work order key figure_review, lib/latefig.py
     review()): `shown`, the moves on the "Figures and Tables Moved" card, when the trial run names them; `refused`, the pages of the AI's
     section moves a person rejected, with that person's name; `placed`, the moves whose place a person chose. The trial run is made with
@@ -380,7 +381,7 @@ def figure_review(data, decisions, additions, by):
     return {**out, **({'refused': no} if no else {}), **({'placed': yes} if yes else {})}
 
 
-def figures_card(ro):
+def figures_card(ro: dict | None) -> bool:
     """True when the review has a "Figures and Tables Moved" card: a trial run that found figures to move, or could not run (an
     older run has no trial run, and so no card)."""
     dr = (ro or {}).get('dryrun')
@@ -398,7 +399,9 @@ def _under(order, by, e, host):
     return False
 
 
-def move_specs(items, decisions, additions):
+def move_specs(
+    items: list[dict] | None, decisions: dict[str, dict], additions: list[dict] | None
+) -> list[tuple[str, Any, Any]]:
     """The section moves as reviewed, in the order apply.py makes them: [(card id, pages, before_page)]. The AI's moves
     (as changed, unless rejected), then the ones the reviewer added."""
     out = []
@@ -427,7 +430,9 @@ def move_specs(items, decisions, additions):
     return out
 
 
-def move_previews(data, decisions, additions, wo):
+def move_previews(
+    data: dict, decisions: dict[str, dict], additions: list[dict] | None, wo: dict | None
+) -> dict[str, dict]:
     """For /save: each reviewed section move's preview, worked out in the order apply.py makes them (each on the order
     the earlier ones leave) and with the reviewed text rules (wo): rejecting a rule brings back the blocks it removed.
     {card id: {pages, before_page, …move_preview}}."""
@@ -437,7 +442,9 @@ def move_previews(data, decisions, additions, wo):
     return {i: {'pages': ps, 'before_page': b, **pv} for (i, ps, b), pv in zip(specs, pvs)}
 
 
-def move_preview(order, a, b, before, removed=None):
+def move_preview(
+    order: list[dict] | None, a: Any, b: Any, before: Any, removed: Collection[str] | None = None
+) -> dict[str, Any]:
     """What move_section would do, worked out on the original's tags with the executor's own match (lib/readorder.py):
     {candidates, host_found, moved, moved_pages, host, host_pages, lands_before, siblings_before, siblings_after, flags_before,
     flags_after}. removed ({entry id: [rule labels]}, removed_ids()): the entries the text rules remove first, as apply.py
@@ -447,7 +454,9 @@ def move_preview(order, a, b, before, removed=None):
     return chain_previews(order, [([a, b], before)], removed)[0]
 
 
-def chain_previews(order, specs, removed=None):
+def chain_previews(
+    order: list[dict] | None, specs: list[tuple[Any, Any]], removed: Collection[str] | None = None
+) -> list[dict]:
     """move_preview for several moves [(pages, before_page)], in the order apply.py makes them: each is worked out on the
     order the earlier ones leave (a refused move leaves it as it was); after_moves says how many came before it."""
     if not order or not any('group' in e for e in order):

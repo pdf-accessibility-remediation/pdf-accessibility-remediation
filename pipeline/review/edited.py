@@ -7,13 +7,14 @@ earlier_review(he_raw)        the decisions of the run it came from, for referen
 """
 
 import json, os, re
+from typing import Any
 
 from lib import handedit, keeplines, keptscans, latetext, morenumbers, pagemap, tagdiff
 from review.basics import load, save, sha256_file
 from review.items import with_caption_places
 
 
-def hand_edit_raw(R):
+def hand_edit_raw(R: str) -> dict | None:
     """hand_edit.json of a PDF edited by hand and brought back (handedit.py import): the run's _handedit/ at the review stop,
     else record.json's copy when reviewing again (R is then the run's reviews/). None for every other run."""
     he = load(os.path.join(R, '_handedit', 'hand_edit.json'))
@@ -22,7 +23,7 @@ def hand_edit_raw(R):
     return he if isinstance(he, dict) else None
 
 
-def hand_edit(R, he=None):
+def hand_edit(R: str, he: dict | None = None) -> dict[str, Any] | None:
     """For the page's banner and its Edited by Hand section (see hand_edit_raw). None for every other run."""
     he = hand_edit_raw(R) if he is None else he
     if not isinstance(he, dict):
@@ -71,7 +72,7 @@ def alt_only(he: dict) -> dict | None:
     return {'checked': [str(x) for x in he['alt_only_proof'].get('checked') or [] if str(x).strip()], 'rows': rows}
 
 
-def hand_edit_tags(he):
+def hand_edit_tags(he: dict) -> dict[str, Any]:
     """The tag changes (lib/tagdiff.py, #101) as the page shows them: pages, and counts (the full count when a list was
     cut). tags_compared is None for a hand edit imported before tags were compared, so the page says nothing about them."""
 
@@ -124,7 +125,7 @@ CARRY_HOW = {
 }
 
 
-def carry_marks(items, he, carry):
+def carry_marks(items: list[dict], he: dict | None, carry: dict | None) -> None:
     """A PDF edited from the original (#105): the earlier decisions decide.py matched by content (run.json `carry`) are ordinary
     cards, marked `carried_from_parent` and put in Check First, since a match is no longer certain; what matched nothing is
     listed in the summary (he['not_carried']) with its reason, and a person decides it."""
@@ -179,7 +180,7 @@ def _span(ps):
     return '' if not ps else f' (PDF {ps[0]})' if ps[0] == ps[-1] else f' (PDF {ps[0]}–{ps[-1]})'
 
 
-def carried_words(key, v):
+def carried_words(key: str, v: Any) -> str:
     """A carried decision in plain words, for the Edited by Hand summary: "contents pages (PDF 6–11)"."""
     if key == 'sections' and isinstance(v, dict):
         out = []
@@ -201,7 +202,7 @@ def carried_words(key, v):
     return key
 
 
-def hand_edit_targets(he, adds):
+def hand_edit_targets(he: dict, adds: dict[str, list[dict]]) -> list[dict]:
     """The banner's "Add alt text" links for a PDF edited by hand: [{kind, target, page, suggest}] from addable()'s items
     (adds), so a figure the work order already decides is left to its card. A figure holding a new image (its page in
     he['figure_pages'], no alt left) gets no suggestion: its old alt described the old image. A figure that lost its tag
@@ -256,7 +257,7 @@ def _ai_saved(R):
     return s if isinstance(s, dict) else None
 
 
-def hand_edit_ai(R, data):
+def hand_edit_ai(R: str, data: dict) -> bool:
     """Put the AI's check of a PDF edited by hand into the page data (in place; the same again changes nothing): each answer is
     the default of its figure's addition, marked context.suggested_by_ai, so a person still adds (approves) or edits it; nothing
     here is a decision. Also he['ai_check'] (what was asked, when, the cost), he['ai_estimate'] (an estimate made and not yet
@@ -324,7 +325,7 @@ def hand_edit_ai(R, data):
     return True
 
 
-def refresh_ai_check(R):
+def refresh_ai_check(R: str) -> bool:
     """After handedit_check.py saved its answers: put them into review_items.json, so the review page and a later apply read the
     same defaults. Returns whether the file changed."""
     p = os.path.join(R, 'review_items.json')
@@ -350,7 +351,7 @@ def _short(v, n=160):
     return t if len(t) <= n else t[: n - 1].rstrip() + '…'
 
 
-def earlier_review(he_raw):
+def earlier_review(he_raw: dict | None) -> dict[str, Any] | None:
     """The decisions of the run a PDF edited by hand came from, for the page's read-only Earlier Review section: they are
     already in the edited file, so they are shown for reference only. {reviewed_by, reviewed_on, items: [{id, kind, label,
     page, page_label, value, status, note}]}, or None when the parent's record or kept digest is gone. Items: the parent's

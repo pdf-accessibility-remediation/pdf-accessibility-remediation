@@ -6,11 +6,14 @@ still_earlier(...)        the choices a reopened review still holds as an earlie
 carried_start(items)      the approval of an earlier version of the PDF that still holds
 """
 
+from collections.abc import Collection
+from typing import Any
+
 from lib import autoclear, c2groups
 from review.basics import LANG_KIND
 
 
-def alt_quote_choice(it, d):
+def alt_quote_choice(it: dict, d: dict | None) -> str | None:
     """#227: 'kept' for a choice made with "Keep this text as my choice" (the AI's own words, on a card that offers it), 'approved' for
     the AI's quoting alt text approved on its own card, else None. A group approval, or no decision, is neither."""
     d = d or {}
@@ -22,7 +25,7 @@ def alt_quote_choice(it, d):
     return 'approved' if q.get('kind') == 'check' and _status(it, d) == 'approved' else None
 
 
-def still_earlier(session, decisions):
+def still_earlier(session: dict | None, decisions: dict[str, dict]) -> dict[str, dict]:
     """#227: {card id: {by, session, on}} of the choices a reopened review still holds as an earlier session made them, a note added since or not
     (sessions.finish_session's test), so a choice that is only carried on keeps the name of the person who made it ('' when that session's
     record can't be read), the session and its date. session: the page's session block."""
@@ -41,7 +44,7 @@ def still_earlier(session, decisions):
     return out
 
 
-def press_name(d):
+def press_name(d: dict | None) -> str:
     """The name stored with the press of a choice on an alt text's card (#227, `by`), '' without one."""
     by = (d or {}).get('by')
     return by.strip() if isinstance(by, str) else ''
@@ -50,13 +53,13 @@ def press_name(d):
 QUOTE_SHOWN = '2026-12-20'  # #227: from this day the card of an alt text names the words it copies
 
 
-def quote_seen(was):
+def quote_seen(was: dict | None) -> bool:
     """Whether an approval was made with the copied words named on its card: not one of an earlier session (was: still_earlier()'s entry) from
     before that day, or whose date can't be read. Such an alt text stays one to check."""
     return not was or was['on'][:10] >= QUOTE_SHOWN
 
 
-def quotes_unseen(items, session):
+def quotes_unseen(items: list[dict], session: dict | None) -> list[str]:
     """The ids of the cards whose approval, carried on from an earlier session, counts for nothing yet (quote_seen()), for a line on the card."""
     start = (session or {}).get('start') or {}
     was = still_earlier(session, start)
@@ -70,7 +73,7 @@ def quotes_unseen(items, session):
 MISSING = object()
 
 
-def same_choice(a, b, note=True):
+def same_choice(a: dict, b: dict, note: bool = True) -> bool:
     """The same choice: status, value, note (unless left out), a word form's ticked places, whether the AI's text was kept, which figures stay, and who made it in which session
     (the review page's sameChoice). A new press without a name is not the press of someone who can't be named, so a missing name differs from an empty one."""
     return all(
@@ -82,7 +85,7 @@ def same_choice(a, b, note=True):
 CARRIED = 'carried'  # on a choice: the approval of an earlier run that still holds (approved_before())
 
 
-def approved_before(it):
+def approved_before(it: dict) -> dict | None:
     """{title, reviewer, date, session, run} when this is the title card of a PDF edited by hand and lib/carryover.py title_part() proved that the title a
     person approved for the earlier version is still the only one in the file (run.json carry.title); else None. Read from the run's own record, never
     from what a page sends."""
@@ -92,7 +95,7 @@ def approved_before(it):
     )
 
 
-def is_carried(it, d):
+def is_carried(it: dict, d: dict | None) -> bool:
     return (
         bool(approved_before(it))
         and (d or {}).get(CARRIED) is True
@@ -101,12 +104,12 @@ def is_carried(it, d):
     )
 
 
-def carried_start(items):
+def carried_start(items: list[dict]) -> dict[str, dict]:
     """The choices a first review of such a PDF starts with: the approval that is still good."""
     return {it['id']: {'status': 'approved', CARRIED: True} for it in items if approved_before(it)}
 
 
-def carried_verified(decisions, items):
+def carried_verified(decisions: dict[str, dict], items: list[dict]) -> dict[str, dict]:
     """A page's choices, where the mark of a carried approval counts only on the card it was proved for."""
     by = {it['id']: it for it in items if approved_before(it)}
     return {
@@ -117,7 +120,7 @@ def carried_verified(decisions, items):
     }
 
 
-def carried_approvals(items, decisions):
+def carried_approvals(items: list[dict] | None, decisions: dict[str, dict] | None) -> list[dict]:
     """For review.json: the approvals kept from the earlier version, with the name and the day of the person who gave them."""
     return [
         {'id': it['id'], 'label': it.get('label'), **approved_before(it)}
@@ -148,7 +151,7 @@ GROUP_KEYS = {
 }
 
 
-def group_button(d):
+def group_button(d: dict | None) -> Any:
     """The group-approval button a decision came from: one of GROUP_BUTTONS, 'all_shown' for true (a draft saved before
     #124), the value as given for anything else (group_ok refuses it), or None (a single decision)."""
     b = (d or {}).get('bulk')
@@ -157,7 +160,7 @@ def group_button(d):
     return b if b else None
 
 
-def group_ok(it, d):
+def group_ok(it: dict, d: dict | None) -> bool:
     """True when the decision is not a group approval, or the row qualifies for the button it came from (each button
     mapped to its own row flag, review 02 L4; an unknown button qualifies nothing). #227 (291): a suggested tag is approved
     only by name, so an approval that doesn't say which language counts for nothing."""
@@ -176,7 +179,7 @@ def group_ok(it, d):
     return b in GROUP_KEYS and bool(flag)
 
 
-def group_evidence(f, button):
+def group_evidence(f: dict, button: str) -> str:
     """What a group approval rested on, as recorded on its form (#124): the reading printed beside the characters, or the
     AI's answer at high confidence."""
     if button in ('readings', 'printed_reading'):
@@ -189,7 +192,13 @@ def group_evidence(f, button):
     return ('the AI at high confidence' + (f': {f["evidence"]}' if f.get('evidence') else ''))[:160]
 
 
-def unreviewed(items, decisions, dict_state=None, ai_wo=None, auto=()):
+def unreviewed(
+    items: list[dict],
+    decisions: dict[str, dict],
+    dict_state: dict | None = None,
+    ai_wo: dict | None = None,
+    auto: Collection[str] = (),
+) -> list[str]:
     """auto: the cards applied automatically (autoclear.current()), which nobody has to decide."""
     out = [
         it['id']

@@ -1,13 +1,14 @@
 """review/dictrule.py: the Dictionary Language Rule on the review page, the word forms the language filter left out, and suspected OCR misreads (#162)."""
 
 import os
+from typing import Any
 
 from lib import langreq, langtag
 from review.basics import load
 from review.langrows import LANG_PAGE
 
 
-def language_filter_info(R, run_dir=None):
+def language_filter_info(R: str, run_dir: str | None = None) -> dict[str, Any]:
     """Read excluded forms, suspected OCR misreads, and initial dictionary sample from reviews/_audit/language_filter.json
     (fast small file kept for Review again), language_run.json (first review), or record.json's language_status fallback."""
     run_dir = run_dir or R
@@ -42,7 +43,7 @@ def language_filter_info(R, run_dir=None):
     }
 
 
-def candidate_contexts(R, run_dir=None):
+def candidate_contexts(R: str, run_dir: str | None = None) -> dict[str, Any]:
     """Fast context map ({form_text: snippet, key: snippet}) from _audit/lang_candidates.json or reviews/_audit/fulltext.json
     so /dict-sample never searches the PDF synchronously (#162)."""
     run_dir = run_dir or R
@@ -90,7 +91,7 @@ def _fulltext_snippet(fulltext, pg, form):
     return f'{pre} [{hit}] {post}'.strip()
 
 
-def dict_rule_record(x):
+def dict_rule_record(x: Any) -> dict | None:
     """Sanitize a browser-submitted dictionary_rule draft state for review_decisions.json."""
     if not isinstance(x, dict):
         return None
@@ -118,7 +119,16 @@ def dict_rule_record(x):
     return out
 
 
-def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None, contexts=None, flt_info=None):
+def dictionary_sample(
+    ai_wo: dict | None,
+    R: str,
+    run_dir: str | None = None,
+    seed: int = 0,
+    n: int = 30,
+    search: Any = None,
+    contexts: dict | None = None,
+    flt_info: dict | None = None,
+) -> list[dict]:
     """Stratified sample of up to n dictionary-rule word forms for review-page inspection (#162).
     Never calls search.occurrences() synchronously: pulls context snippets from language_contexts,
     saved dictionary_sample, _audit/lang_candidates.json, or reviews/_audit/fulltext.json."""
@@ -192,7 +202,7 @@ def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None, context
     return out
 
 
-def dictionary_search(ai_wo, query, limit=30):
+def dictionary_search(ai_wo: dict | None, query: str | None, limit: int = 30) -> list[dict]:
     """Fast substring search across `rule == 'dictionary'` forms in language_parts for per-form overrides (#162)."""
     from lib import langcands
 
@@ -228,7 +238,9 @@ def dictionary_search(ai_wo, query, limit=30):
     ]
 
 
-def dictionary_rule_info(ai_wo, R, run_dir=None, saved=None):
+def dictionary_rule_info(
+    ai_wo: dict | None, R: str, run_dir: str | None = None, saved: dict | None = None
+) -> dict[str, Any] | None:
     """Review-page view of the book-level Dictionary Language Rule (#162), or None when absent."""
     lp = (ai_wo or {}).get('language_parts') or {}
     dr = lp.get('dictionary_rule')
@@ -262,7 +274,9 @@ def dictionary_rule_info(ai_wo, R, run_dir=None, saved=None):
     }
 
 
-def apply_dictionary_rule(wo, dict_state, reviewer=None, date=None):
+def apply_dictionary_rule(
+    wo: dict | None, dict_state: dict | None, reviewer: str | None = None, date: str | None = None
+) -> None:
     """Apply the reviewer's Dictionary Language Rule confirmation/decline/overrides onto wo['language_parts'] (#162).
     Fail-closed (H3): unconfirmed or declined forms always carry tag=False."""
     lp = (wo or {}).get('language_parts')
@@ -360,7 +374,9 @@ def apply_dictionary_rule(wo, dict_state, reviewer=None, date=None):
     dr['overrides'] = ov_count
 
 
-def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
+def ocr_misreads_page(
+    R: str, run_dir: str | None = None, start: int = 0, n: int = LANG_PAGE, flt_info: dict | None = None
+) -> dict[str, Any]:
     """Paginated slice of Suspected OCR Misreads (c5) for the review page's informational fold (#162)."""
     fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
     mis = fi.get('ocr_misreads')
@@ -370,7 +386,7 @@ def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
     return {'total': int(mis['count']), 'listed': len(rows), 'start': start, 'rows': rows[start : start + n]}
 
 
-def excluded_forms_all(R, run_dir=None, flt_info=None):
+def excluded_forms_all(R: str, run_dir: str | None = None, flt_info: dict | None = None) -> dict[str, list]:
     """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a word form"'s note (#162; #220:
     excluded_index; the page no longer lists them).
     Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
@@ -434,7 +450,7 @@ def _rebuilt_for_run(rebuilt, excl):
     return out
 
 
-def excluded_index(forms_map):
+def excluded_index(forms_map: dict[str, list] | None) -> dict[str, str]:
     """#220: {word-form key: kind} for the forms the filter left out before the AI request (forms_map: excluded_forms_all,
     an older run's rebuilt lists included), so "Add a word form" can say why a form it finds was not sent. The key is
     addform.key (case, spacing and apostrophes ignored); a form listed under two kinds keeps the first in EXCLUDED_KINDS."""

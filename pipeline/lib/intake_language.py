@@ -124,7 +124,7 @@ def _script_kind(d: dict) -> str | None:
     return 'han' if k == 'kana' and (d.get('orient_conf') or 0) < OSD_TEXT_CONF else k
 
 
-def suggest_language(sc, viet: int, pages: list[dict], others=None) -> dict:
+def suggest_language(sc: dict[str, int], viet: int, pages: list[dict], others: dict | None = None) -> dict:
     """Whether the OCR language matters for the pages to be OCR'd, and the suggestion (#45 D4, part 1 of #37; Patrick,
     2026-11-07): ask when kana, Hangul, Vietnamese letters, Chinese characters, another script, more than one script, or
     text whose script couldn't be told is seen; don't ask for the Latin script only, or when no text was found on the

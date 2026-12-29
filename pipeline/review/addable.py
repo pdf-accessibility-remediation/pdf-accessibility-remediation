@@ -4,6 +4,7 @@ adds = addable(wo, digest, ro, scans, printed)     {kind: [target]}, only the ki
 """
 
 import functools
+from collections.abc import Collection
 
 from lib import readorder, tablegroups, workorder_check
 from review.basics import table_value
@@ -267,7 +268,9 @@ def _add_moves(add, wo, ro):
             )
 
 
-def addable(wo, digest, ro=None, scans=None, printed=None):
+def addable(
+    wo: dict, digest: dict, ro: dict | None = None, scans: dict | None = None, printed: dict | None = None
+) -> dict[str, list[dict]]:
     """What a person can add that the AI did not decide, by kind: targets from the digest lists only, so the checks
     apply to an addition as they do to the AI's decisions. A target the AI already decided is changed on its card instead.
     ro (the reading order): a section move for each section read out of place that the work order does not take care
@@ -288,7 +291,7 @@ def addable(wo, digest, ro=None, scans=None, printed=None):
     return {k: v for k, v in out.items() if v}
 
 
-def suggest_before(es, i, flagged=()):
+def suggest_before(es: list[dict], i: int, flagged: Collection[int] = ()) -> int | None:
     """The page to read entry i before, to put it back in its printed place: the first page of the earliest sibling that
     reads in page order and starts after it (None when it belongs at the end). flagged: indexes to pass over (siblings
     out of place, and those the text rules remove)."""

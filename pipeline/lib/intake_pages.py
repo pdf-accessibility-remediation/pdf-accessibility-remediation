@@ -10,6 +10,8 @@ The work that changes a PDF stays in intake.py, and so do the functions that rea
 """
 
 import collections, difflib, re, unicodedata
+from collections.abc import Sequence
+from typing import Any
 
 import pikepdf, pypdfium2 as pdfium
 
@@ -48,14 +50,14 @@ def _mul(a, b):
     ]
 
 
-def visible_rect(page):
+def visible_rect(page: pikepdf.Page) -> tuple[float, float, float, float]:
     """The visible page area (CropBox within the MediaBox), in PDF user space: x0, y0, x1, y1."""
     mb = [float(x) for x in page.mediabox]
     cb = [float(x) for x in page.cropbox]
     return max(mb[0], cb[0]), max(mb[1], cb[1]), min(mb[2], cb[2]), min(mb[3], cb[3])
 
 
-def visible_cover(ctm, vr) -> float:
+def visible_cover(ctm: Sequence[float], vr: Sequence[float]) -> float:
     """Share of the visible area covered by the unit square drawn with this matrix (an image), clipped to that area."""
     pts = [
         (ctm[0] * u + ctm[2] * v + ctm[4], ctm[1] * u + ctm[3] * v + ctm[5])
@@ -378,7 +380,7 @@ def keepers(path: str) -> dict:
         return {'pages': len(p.pages), 'bookmarks': n_out, 'links': links, 'page_labels': labels}
 
 
-def parent_tree(root) -> dict:
+def parent_tree(root: Any) -> dict[int, Any]:
     """{StructParents number: what the ParentTree holds under it} of a tag tree's root."""
     pt = {}
 
@@ -456,7 +458,7 @@ def coverage(path: str) -> dict:
 
 
 # ------------------------------------------------------------------ two versions of a page (intake.compare)
-def page_pixels(doc, i: int, dpi: int = 40):
+def page_pixels(doc: pdfium.PdfDocument, i: int, dpi: int = 40) -> Any:
     return doc[i].render(scale=dpi / 72, grayscale=True).to_pil()
 
 

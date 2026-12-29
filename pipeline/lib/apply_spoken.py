@@ -1107,7 +1107,7 @@ def plan_heading_spoken(run: ApplyRun, og):
 # no MCID), often each piece and the space in a text object of its own. NVDA was heard reading such words in pieces. Each
 # such word gets one Span over its pieces with the joined word as its spoken text ("Japanese"), which differs from print
 # only in spacing (sponsor rule 1), so no person's approval is needed; so does a compound drawn with a marked space after
-# its hyphen ("thirty- one" read as "thirty-one", SW_HYPHENS). The J way of the probe (handoff/176 02, §4),
+# its hyphen ("thirty- one" read as "thirty-one", SW_HYPHENS). It is
 # planned with plan_spoken_span (crossing cuts, one per text object) and written in the late pass like a line-end pair.
 # A word that can't be joined is left as printed and counted by reason. APPLY_SPLITWORDS=off turns the step off (the
 # final NVDA listen's control file). That listen (2026-12-05, NVDA's Speech Viewer, teika PDF 11) heard the publisher's

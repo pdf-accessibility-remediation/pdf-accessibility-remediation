@@ -6,6 +6,7 @@ diff(ai, final)                  [{where, id, change, ai, person}]
 """
 
 import json, os, re
+from typing import Any
 
 from lib import (
     auditrows,
@@ -30,7 +31,7 @@ def _level(style, wo, styles):
     return (wo.get('rolemap') or {}).get(style) or st.get('maps_to') or style
 
 
-def heads_of(R, wo, digest):
+def heads_of(R: str, wo: dict, digest: dict) -> list[dict] | None:
     """#227 (283): the current result's headings in reading order with wo's choices put in (lib/headlist.py). None in a first review, and for a result
     from before that list was written: then the levels are judged from the digest and the order alone, unless a person made a group of lines headings.
     The audit's file of those lines holds every heading of the PDF, so the list is made from it."""
@@ -113,7 +114,7 @@ def _skip_links(skips):
     return out
 
 
-def gaps(wo, digest, ai=None, heads=None):
+def gaps(wo: dict, digest: dict, ai: dict | None = None, heads: list[dict] | None = None) -> list[dict]:
     """What is still missing once the order is applied: [{id, what, title, rule, links, add?}]. A warning, not a block: the reviewer can
     add what is missing, or finish and say why. add is {kind, target} for the add form. ai: the AI's own order, for what
     a person rejected. heads: heads_of(), which knows the headings that a rule made too.
@@ -271,7 +272,7 @@ def gaps(wo, digest, ai=None, heads=None):
 
 
 # #59: warnings, not refusals (the review can finish with a reason; the report lists them)
-ALT_LONG = 300  # a longer alt text is right as often as not (a map, a diagram): its card says how long it is, and nothing waits for it (wave C2, A2; review/page.html ALT_LONG)
+ALT_LONG = 300  # a longer alt text is right as often as not (a map, a diagram): its card says how long it is, and nothing waits for it (review/page.html ALT_LONG)
 PLACEHOLDER_ALT = re.compile(
     r'(?i)^(an? |the )?(image|figure|fig\.?|picture|pic|photo(graph)?|graphic|illustration|img|placeholder|alt( text)?)( ?\d+)?\.?$'
 )
@@ -282,7 +283,7 @@ def _norm_words(t):
     return ' '.join(re.sub(r'[^\w]+', ' ', str(t or '').lower()).split())
 
 
-def alt_problem(alt, near=''):
+def alt_problem(alt: str | None, near: str = '') -> str | None:
     """Why alt text says nothing a reader can use, or None: a placeholder word, a file name, the nearby caption repeated
     word for word. Its length is no such reason: a long one can still be used."""
     a = str(alt or '').strip()
@@ -496,7 +497,7 @@ def _ident(x):
     return json.dumps(x, ensure_ascii=False, sort_keys=True)
 
 
-def diff(ai, final, where=''):
+def diff(ai: Any, final: Any, where: str = '') -> list[dict]:
     """What changed from the AI's order to the reviewed one: [{where, id, change: changed|removed|added, ai, person}]. The
     language step's word forms are left out: the "Languages" section's decisions are counted in language_review, and a
     form's decision would otherwise count as one removed and one added (review 12, M2)."""

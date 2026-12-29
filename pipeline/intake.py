@@ -274,7 +274,6 @@ MARKED_VOWELS, MARKS_LAYER_SHARE = 5, 0.10
 # #129: at most 2 auto-taggers at once on this machine (a lock shared by every job), each with a heap of up to 40% of memory; a book
 #   over TAGGER_LONG pages runs alone (it takes every slot) with up to 50%. Measured on 16 GB: a 1,467-page book ran out of the
 #   default heap (25%); two long books at 40% each finished but grew swap by 7.3 GB; one alone at 40% or 50% passed
-#   (03-builder-report.md)
 TAGGER_SLOTS, TAGGER_RAM_PCT = 2, 40
 TAGGER_LONG, TAGGER_LONG_PCT = 1000, 50
 
@@ -299,7 +298,7 @@ TAGGER_OOM = (
 )
 # #122: a Figure drawing an image over 85% of the visible page is page-sized; a tree with such Figures on half its pages or more and
 #   text elements on 10% or less is a placeholder. Set on the sponsors' 18 such trees (figures on 99.2-99.9% of pages, text on 0-0.8%)
-#   against every tagged sample (figures on 0-4.2%, text on 89-99%; 03-builder-report.md)
+#   against every tagged sample (figures on 0-4.2%, text on 89-99%)
 PAGE_FIGURE_COVER = 0.85
 PAGE_FIGURE_TREE, PAGE_FIGURE_TEXT = 0.5, 0.1
 # #220, #227: Tesseract reads up to this many pages at once, as many as there are places (lib/places.py: 6 with 8 cores), which the
@@ -322,7 +321,7 @@ CJK_STOP_IMAGES = 8  # review 06 H1: page images written for the run page's ques
 # #128: a whole-page scan under OCR text becomes decoration only when ink outside the text boxes is 1% of the page or less (100 dpi,
 #   gray < 200, boxes padded 3 px); above, the Figure stays. Interim: on 96 labelled existing-layer pages from 21 books text runs
 #   0-4.95%, pictures 2.69%+, mixed pages (text with a drawing or a map) 0.58%+, so no line separates them
-#   (runs/127-intake-cover-figures/labels/, 05-builder-report.md); 1% keeps most text-with-boxes pages as figures (the safe error)
+#   (docs/intake.md); 1% keeps most text-with-boxes pages as figures (the safe error)
 SCAN_TEXT_INK = 0.01
 SCAN_INK_DPI, SCAN_INK_GRAY, SCAN_INK_PAD = 100, 200, 3
 # Producers that write text, not scan it: an "unusable" verdict on them is no reason to suggest FORCE_OCR
@@ -393,7 +392,7 @@ NOT_TAGGER = set()
 class OcrCheck:
     """OCRmyPDF's check of a copy of its PDF (the steps after OCR write in the PDF itself), in a process of its own."""
 
-    def __init__(self, python, pdf, tmp):
+    def __init__(self, python: str, pdf: str, tmp: str) -> None:
         copy = os.path.abspath(os.path.join(tmp, 'ocr_check.pdf'))
         self.log = os.path.join(tmp, 'ocr_check.txt')
         try:
@@ -408,15 +407,15 @@ class OcrCheck:
             raise
         NOT_TAGGER.add(self.p.pid)
 
-    def failed(self, wait=True):
+    def failed(self, wait: bool = True) -> int | None:
         """The exit code of a check that failed, 0 when it passed; None while it is at work (wait=False)."""
         return self.p.wait() if wait else self.p.poll()
 
-    def said(self):
+    def said(self) -> str:
         with open(self.log, encoding='utf-8', errors='replace') as f:
             return f.read()
 
-    def end(self):
+    def end(self) -> None:
         """No check outlives intake, or still reads in the temporary folder when that is removed."""
         if self.p.poll() is None:
             self.p.terminate()
@@ -2692,7 +2691,7 @@ class IntakeRun:
         self.scanned = []  # pages whose text is OCR text, old or new
         self.hidden = False  # the tagger keeps invisible text
 
-    def save(self):
+    def save(self) -> None:
         rec = self.rec
         cited = (
             {int(p) for f in rec['flags'] for p in f.get('pages') or []}
@@ -2714,10 +2713,10 @@ class IntakeRun:
         json.dump(rec, open(self.json_out, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
         write_md(rec, os.path.join(self.outd, 'intake.md'))
 
-    def flag(self, what, why, pages=None, check=True):
+    def flag(self, what: str, why: str, pages: list[int] | None = None, check: bool = True) -> None:
         self.rec['flags'].append({'what': what, 'why': why, **({'pages': pages} if pages else {}), 'check': check})
 
-    def ocr_bad(self, wait=True):
+    def ocr_bad(self, wait: bool = True) -> int | None:
         """Did OCRmyPDF's check find an error? Its words and exit code go into the OCR step, as when OCRmyPDF makes the check itself."""
         bad = self.ocr_check.failed(wait) if self.ocr_check else None
         if bad:
@@ -2725,7 +2724,7 @@ class IntakeRun:
             step.update(exit=bad, log_tail=self.ocr_check.said()[-1500:])
         return bad
 
-    def stop(self, status, why, code):
+    def stop(self, status: str, why: str, code: int) -> int:
         """Record how the run ended; returns the exit code."""
         bad = self.ocr_bad()  # it comes first: what stopped the book later may only follow from it
         if bad:
@@ -4647,7 +4646,7 @@ def _first_code(job: IntakeRun, steps: Iterable[Callable[[IntakeRun], int | None
     return None
 
 
-def main():
+def main() -> int | None:
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if len(args) != 2:
         sys.exit(__doc__.split('\n\n')[0])

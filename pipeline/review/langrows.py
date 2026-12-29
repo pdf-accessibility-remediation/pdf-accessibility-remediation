@@ -7,6 +7,8 @@ held_back_info(R), no_reading_info(R) the word forms the language step did not s
 """
 
 import collections, os, re
+from collections.abc import Callable, Collection
+from typing import Any
 
 from lib import langreq, langtag
 from review.basics import LANG_KIND, load
@@ -20,7 +22,7 @@ LANG_CORRECTED = 'Found in OCR Corrections'
 LANG_PAGE = 25  # rows the review page asks for at a time (Patrick, round 12: 25)
 
 
-def lang_group(it):
+def lang_group(it: dict) -> str:
     """The fold a language row sits in on the review page: its language's name, or one of the two folds for rows the AI
     left untagged and for the PDF's own tags."""
     c = it.get('context') or {}
@@ -35,7 +37,7 @@ def lang_group(it):
     return langtag.name(it['ai']) or 'Another Language'
 
 
-def lang_written(it):
+def lang_written(it: dict) -> str | None:
     """The value a row writes into the PDF as it stands (review 12, C; Patrick, 2026-11-13: shown in the "Languages" section
     only): the AI's tag as checked (langtag.valid_part keeps it in its shortest form); for the PDF's own tag kept, what
     apply.py leaves: on an element, fix_lang_values's tidied value (langtag.kept_value, worked out on the word form's text),
@@ -50,7 +52,7 @@ def lang_written(it):
     return ', '.join(dict.fromkeys(vals))
 
 
-def language_summary(items, older=()):
+def language_summary(items: list[dict], older: Collection[str] = ()) -> dict[str, Any]:
     """The Languages section's folds, for the page's first load (the rows themselves come by language_rows). `code`: the
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
     rows that "Approve forms with matching readings" may approve (#124), whether their rows are loaded or not. `ids`:
@@ -114,7 +116,7 @@ def language_summary(items, older=()):
     }
 
 
-def add_suggested(data, ai, digest, contexts):
+def add_suggested(data: dict, ai: dict | None, digest: dict, contexts: dict) -> bool:
     """#227 (291): a review prepared before the optional Pidgin fold existed gets its rows when it is opened. True when any was added."""
     lp = (ai or {}).get('language_parts')
     if not langreq.has_forms(lp):
@@ -132,7 +134,7 @@ def add_suggested(data, ai, digest, contexts):
     return bool(new)
 
 
-def code_conflicts(items, older=(), key='code_conflict'):
+def code_conflicts(items: list[dict], older: Collection[str] = (), key: str = 'code_conflict') -> list[dict]:
     """#227: the groups of word forms whose language code their explanations contradict, for the box above the folds: every
     form with its pages and explanation, none left out. older: language_older's form keys. key 'publisher_tag': the groups of publisher_tags()."""
     g = collections.OrderedDict()
@@ -154,7 +156,7 @@ def code_conflicts(items, older=(), key='code_conflict'):
     return list(g.values())
 
 
-def language_contexts(R):
+def language_contexts(R: str) -> dict[str, Any]:
     """{form key: the words around its first place}: the language step's own file while the run waits for review, else the
     copy report.py keeps beside the digest. {} when neither is there (the rows then show no sentence)."""
     for p in (os.path.join(R, 'language_run.json'), os.path.join(R, 'reviews', '_audit', 'language_contexts.json')):
@@ -167,7 +169,7 @@ def language_contexts(R):
 NEAR = 200  # characters on each side of a place: at 100 a word in a list of another people's forms was missed, at 300 whole word lists fell under one mention
 
 
-def pidgin_contexts(R, pdf, lp):
+def pidgin_contexts(R: str, pdf: str, lp: dict | None) -> dict[str, Any]:
     """#227 (291r): language_contexts() with the words around every place of the words the optional Pidgin fold calls clear. That file holds the first
     place only, and a later one may speak of another people's pidgin. A page that can't be read adds nothing."""
     # looked up when called, so a replaced core.language_contexts is the one that runs
@@ -210,7 +212,7 @@ def pidgin_contexts(R, pdf, lp):
     return out
 
 
-def language_refused(R):
+def language_refused(R: str) -> dict[str, str]:
     """{form key: the language tag the AI answered that is not in the pipeline's list, or names a group} (Patrick, 6f), from the language
     step's own record of dropped answers (code 'tag'). {} when there is none."""
     x = load(os.path.join(R, 'language_run.json'))
@@ -221,7 +223,7 @@ def language_refused(R):
     return out
 
 
-def language_older(R):
+def language_older(R: str) -> set[str]:
     """The form keys that keep an earlier try's answer, the last request having brought none (#227): from the language step's own
     record while the run waits for review, else from record.json."""
     from lib import aistatus
@@ -234,7 +236,7 @@ def language_older(R):
     )
 
 
-def form_italics(lp, key, search):
+def form_italics(lp: dict | None, key: str, search: Any) -> dict[str, bool] | None:
     """Round 30 (Patrick): {'all': every place of the word form printed in italics, 'first': its first place is}, read from
     the PDF by the review server's search (row_italic: the finder's rule on the characters' fonts); None when no place can
     be read. Visual only: the page sets the row's title and its context line's pill in italics accordingly."""
@@ -251,7 +253,16 @@ def form_italics(lp, key, search):
     return {'all': first if all(x == first for x in v) else False, 'first': first}
 
 
-def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None, older=()):
+def language_rows(
+    items: list[dict],
+    group: str,
+    start: int = 0,
+    n: int = LANG_PAGE,
+    contexts: dict | None = None,
+    refused: dict[str, str] | None = None,
+    italic_of: Callable[[str], dict | None] | None = None,
+    older: Collection[str] = (),
+) -> dict[str, Any]:
     """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
     (round 30), or None. older: language_older's form keys (#227)."""
     rows = [it for it in items if it.get('kind') == LANG_KIND and lang_group(it) == group]
@@ -329,7 +340,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
     return {'group': group, 'start': start, 'total': len(rows), 'rows': out}
 
 
-def current_words(cur):
+def current_words(cur: str | None) -> dict[str, str | None]:
     """A publisher's /Lang value as staff read it (review 08, L4, M4): the language's name; the value as written too when it
     is a name rather than a code ("Hawaii"); a value that is neither is marked so. {} when there is none."""
     if not cur:
@@ -353,7 +364,7 @@ def current_words(cur):
 FOUND_IN = 'correction'
 
 
-def held_back_info(R, run_dir=None):
+def held_back_info(R: str, run_dir: str | None = None) -> dict[str, Any] | None:
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
     its first review, else from record.json's language_status (a "Review again": the tidy removed language_run.json;
     review 29 L5). {count, sha, why, limit, by_kind: [[plain kind, n]], forms: [[plain kind, [forms]]], sentence, accepted}
@@ -407,7 +418,7 @@ def held_back_info(R, run_dir=None):
     }
 
 
-def no_reading_info(R, run_dir=None):
+def no_reading_info(R: str, run_dir: str | None = None) -> dict[str, Any] | None:
     """#227: the word forms lost because the AI gave no usable reading of an OCR word (language_run.json while the run waits
     for its first review, else record.json language_status.no_reading), every one, for the review page's list, with 'said',
     what happened in words; or None."""
@@ -422,7 +433,7 @@ def no_reading_info(R, run_dir=None):
     return {**nr, 'said': langfilter.no_reading_said(nr)} if isinstance(nr, dict) and nr.get('count') else None
 
 
-def language_review(items, decisions):
+def language_review(items: list[dict], decisions: dict[str, dict] | None) -> dict[str, Any] | None:
     """The Languages section's decisions, counted for the record (record language_review; lib/glance.py's Language Tags
     line reads it): every word form a person had to decide, how many were tagged, left untagged or changed, how many in a
     group approval (and by which button, #124), how many the reading rule had decided (#123), and how many were left

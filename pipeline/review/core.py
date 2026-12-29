@@ -37,6 +37,7 @@ A file beside this one that calls a function here (or one the tests replace here
 """
 
 import collections, copy, datetime, functools, json, os, re, shutil, subprocess, sys, tempfile, time, unicodedata
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -269,7 +270,7 @@ NAME_MAX, NOTES_MAX = 80, 4000  # in code points; the page's maxlength (UTF-16 u
 BIDI = re.compile(f'[{chr(0x202A)}-{chr(0x202E)}{chr(0x2066)}-{chr(0x2069)}]')
 
 
-def clean_text(s, one_line=False):
+def clean_text(s: Any, one_line: bool = False) -> str:
     """A person's text as kept: CRLF as LF, no control characters but newline and tab, no direction overrides (ZWJ and
     ZWNJ stay: some scripts need them); one_line: every run of white space as one space."""
     s = BIDI.sub('', str(s or '').replace('\r\n', '\n').replace('\r', '\n'))
@@ -277,7 +278,7 @@ def clean_text(s, one_line=False):
     return ' '.join(s.split()) if one_line else s.strip()
 
 
-def session_fields(body, sid):
+def session_fields(body: dict, sid: str) -> tuple[str | None, str | None]:
     """(name, notes) from the page's session_name / session_notes, cleaned; a name that is only "Session N" (up to case and
     spacing) or empty is no name. Raises ValueError over the limits."""
     name = clean_text(body.get('session_name'), one_line=True)
@@ -305,7 +306,17 @@ class TreeIndexStale(RuntimeError):
     (review 14 L3)."""
 
 
-def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None, trial=None, role=None):
+def run_apply(
+    pdf: str,
+    wo: dict,
+    out: str,
+    timeout: float = 1800,
+    env: dict[str, str] | None = None,
+    low: bool = False,
+    on_start: Callable[[subprocess.Popen], Any] | None = None,
+    trial: str | None = None,
+    role: str | None = None,
+) -> tuple[int, dict | None]:
     """apply.py on pdf with the work order wo (a dict, written beside out), into out. Returns (exit code, out's log, or
     None when it wrote none). low: at a lower priority (nice 10, where there is nice), so the review page stays quick
     while it runs. on_start(process): the caller keeps the process, to stop it. A run past timeout is killed, and
@@ -342,7 +353,7 @@ DRYRUN_ENV = settings.DRYRUN_ENV
 DRYRUN_PKGS = ('pikepdf', 'pdfplumber', 'pypdfium2', 'pillow', 'fonttools')  # as apply.py's _versions()
 
 
-def dryrun_code():
+def dryrun_code() -> list[str]:
     """The files whose code makes the trial run's result: apply.py, every lib/*.py, and this module's dry_run,
     section_moves, trial_order and trial_result. More than strictly needed, on purpose: too much costs a trial run, too little a wrong preview."""
     return [os.path.join(HERE, 'apply.py')] + sorted(
@@ -350,7 +361,7 @@ def dryrun_code():
     )
 
 
-def dryrun_key(pdf, wo):
+def dryrun_key(pdf: str, wo: dict) -> dict[str, Any]:
     """What a trial run's result depends on: the PDF, the order given to apply.py, the code, the Python and packages it runs
     with, Tesseract (apply.py's digit check), the variables it reads, and the scanned pages whose OCR text a person asked for: apply.py puts it back before it
     reads the PDF (lib/prepinput.py), and takes the decisions from the intake.json beside it, as here. Only what it uses: a page kept as a picture, or the
@@ -395,13 +406,13 @@ def dryrun_key(pdf, wo):
     }
 
 
-def sha_json(obj):
+def sha_json(obj: Any) -> str:
     import hashlib
 
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
-def dry_run(R, pdf):
+def dry_run(R: str, pdf: str) -> dict[str, Any]:
     """A trial run of apply.py with the AI's order (R/workorder.ai.json) on a temporary copy, for what the executor does on
     its own: the figures fix_figure_order moves back to their page (worked out with it on, even when the AI turned it off,
     so the card can show what turning it on or off changes); and what became of each of the AI's section moves
@@ -475,13 +486,13 @@ def dry_run(R, pdf):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def trial_order(ai):
+def trial_order(ai: dict | None) -> dict:
     """The order the trial run gives apply.py: the AI's own, with the figure step on even when the AI turned it off (the
     card shows what turning it on or off changes). Its source is part of dryrun_key()."""
     return {k: v for k, v in (ai or {}).items() if not (k == 'fix_figure_order' and v is False)}
 
 
-def trial_result(log, seconds, key):
+def trial_result(log: dict, seconds: float | None, key: dict) -> dict[str, Any]:
     """The saved result of a trial run, from an apply.py log: one builder for dry_run() and keep_trial() (review 02 M2), so a
     kept result has exactly a trial run's form. Its source is part of dryrun_key()."""
     sm = section_moves(log)
@@ -511,7 +522,7 @@ def trial_result(log, seconds, key):
     }
 
 
-def save_key(pdf, wo_path, out):
+def save_key(pdf: str, wo_path: str, out: str) -> None:
     """run_api.sh, just before its apply (#93): the trial-run key of the order it is about to apply, for keep_trial() to
     check after the apply. Never fails the run: any error prints one plain line, and nothing is kept for that run."""
     try:
@@ -527,7 +538,7 @@ def save_key(pdf, wo_path, out):
 KEEP_WORDS = 'figure moves and section moves'
 
 
-def keep_trial(R, A, pdf_name, inp, from_record=False):
+def keep_trial(R: str, A: str, pdf_name: str, inp: str, from_record: bool = False) -> str:
     """#93 Part 2: a run that applied the AI's own order keeps its apply's figure and section moves as the trial run's
     result (A/dryrun.json, in dry_run()'s form, under the key run_api.sh worked out before the apply), so the first
     "Review again" reuses them through dry_run()'s check instead of running apply.py again. The apply and the trial run are
@@ -577,7 +588,7 @@ def keep_trial(R, A, pdf_name, inp, from_record=False):
     return f'{KEEP_WORDS} kept for a later review ({n} figure move{"" if n == 1 else "s"}, {m} section move{"" if m == 1 else "s"})'
 
 
-def section_moves(log):
+def section_moves(log: dict) -> list[dict]:
     """What became of each section move in an apply.py log, in order: [{made: where it went} or {refused: why, in plain words}]."""
     whys = [x.get('why') for x in log.get('rejected') or [] if isinstance(x, dict) and x.get('op') == 'move_section']
     return [
@@ -691,7 +702,9 @@ def draft_pdf(
 
 
 # ------------------------------------------------------------------ the page's data
-def render_pages(pdf, pages, out_dir, scale=1.0, name='page', longest=None):
+def render_pages(
+    pdf: str, pages: Iterable[int], out_dir: str, scale: float = 1.0, name: str = 'page', longest: int | None = None
+) -> None:
     """longest: the most pixels a side may have, so a very large page is drawn at a smaller scale."""
     import pypdfium2 as pdfium
     from lib import pdfium_fix  # noqa: F401
@@ -716,12 +729,12 @@ def render_pages(pdf, pages, out_dir, scale=1.0, name='page', longest=None):
         doc.close()
 
 
-def group_lines(R):
+def group_lines(R: str) -> Any:
     """The lines the audit kept for "Lines That Look Like Headings" (lib/headgroups.py), or None: a run finished before they were kept."""
     return load(os.path.join(R, '_audit', headgroups.FILE))
 
 
-def group_basis(ai, digest, rec=None, was=None):
+def group_basis(ai: dict, digest: dict, rec: dict | None = None, was: dict | None = None) -> dict[str, Any]:
     """What lib/headgroups.py reads the lines' levels from: the AI's decisions with those of the session a review starts from (was, its order) in
     their place, the finished result's log and the pages' labels. A line of a group chosen there shows the level it had before that choice."""
     mine = headgroups.retypes(was)
@@ -739,7 +752,13 @@ def group_basis(ai, digest, rec=None, was=None):
     return {'wo': wo, 'ap': (rec or {}).get('apply'), 'labels': _index(digest or {})[0]}
 
 
-def group_lines_file(R, pdf, want, folder, on_start=None):
+def group_lines_file(
+    R: str,
+    pdf: str | None,
+    want: str | None,
+    folder: str,
+    on_start: Callable[[subprocess.Popen], Any] | None = None,
+) -> bool:
     """The audit's file of lines for a run that was finished before the audit kept it: audit.py writes only this file, into folder, and it then joins
     _audit. want: the sha256 of the PDF the decisions were made on. Returns whether it is there; nothing else in the run changes."""
     if not os.path.isfile(pdf or '') or want and sha256_file(pdf) != want:
@@ -773,7 +792,7 @@ def number_offers(
     return morenumbers.addable(said, ai, _index(digest)[0])
 
 
-def prepare(R, pdf):
+def prepare(R: str, pdf: str) -> dict[str, Any]:
     """Write review_items.json, and render the pages of the first group so the page opens with them. Runs when run_api.sh
     stops for review. Every other page image is rendered by the server as the reviewer scrolls to it."""
     ai = load(os.path.join(R, 'workorder.ai.json'))
@@ -867,7 +886,7 @@ def prepare(R, pdf):
     return data
 
 
-def auto_rows(R, data, ai, digest, run_dir=None):
+def auto_rows(R: str, data: dict, ai: dict, digest: dict, run_dir: str | None = None) -> dict[str, dict]:
     """The cards that the PDF itself proves (lib/autoclear.py evidence()), {card: row}, kept in R/_audit; {} for a PDF edited by hand, whose cards a person
     looks at one by one. run_dir: the finished run a review starts from again."""
     if (data or {}).get('hand_edit'):
@@ -904,7 +923,7 @@ def auto_rows(R, data, ai, digest, run_dir=None):
         return {}
 
 
-def suggested_job(R, data, ai, digest, auto=()):
+def suggested_job(R: str, data: dict, ai: dict, digest: dict, auto: Collection[str] = ()) -> dict[str, Any]:
     """What lib/c2groups.py kept() needs for "Suggested Groups". auto: the cards that are applied automatically, which stand in no group."""
     return {
         'folder': os.path.join(R, '_audit'),
@@ -920,7 +939,7 @@ def suggested_job(R, data, ai, digest, auto=()):
     }
 
 
-def symbols_info(R, run_dir=None):
+def symbols_info(R: str, run_dir: str | None = None) -> Any:
     """#227: the symbols drawn inside words with no text in the file, grouped by drawing (lib/auditrows.py), for the page's "Symbols Inside
     Words"; None when there are none, or when the run was audited before the audit kept them."""
     for d in (
@@ -956,7 +975,7 @@ def _check_person(R, w, drop):
         headgroups.check_orders(w, group_lines(R), drop)
 
 
-def check(R, wo):
+def check(R: str, wo: dict) -> list[dict]:
     """The decide.py checks on a reviewed order. The rules about images the model never saw (alt text for a figure
     over --max-images, a reading of an OCR word whose sheet was not sent) are for the model, not for a person, who
     sees the page: they are off here. The AI's own unseen decisions were already dropped by decide.py."""
@@ -975,7 +994,7 @@ def check(R, wo):
     )
 
 
-def preview(R, wo):
+def preview(R: str, wo: dict) -> tuple[list[dict], list[dict]]:
     """What the check would drop from wo, and the gaps left after it, without changing wo."""
     wo = copy.deepcopy(wo)
     dropped = check(R, wo)
@@ -984,26 +1003,26 @@ def preview(R, wo):
 
 
 def finish(
-    R,
-    ai_wo,
-    wo,
-    reviewer,
-    date,
-    method,
-    decisions=None,
-    items=None,
-    note=None,
-    additions=None,
-    gaps_ack=None,
-    gap_default=None,
-    held_back=None,
-    accept_held_back=False,
-    figures=None,
-    left=None,
-    auto=None,
-    groups=None,
+    R: str,
+    ai_wo: dict,
+    wo: dict,
+    reviewer: str,
+    date: str,
+    method: str,
+    decisions: dict[str, dict] | None = None,
+    items: list[dict] | None = None,
+    note: str | None = None,
+    additions: list[dict] | None = None,
+    gaps_ack: dict[str, str] | None = None,
+    gap_default: str | None = None,
+    held_back: dict | None = None,
+    accept_held_back: bool = False,
+    figures: dict | None = None,
+    left: Any = None,
+    auto: Any = None,
+    groups: Any = None,
     restored: list[dict] | None = None,
-):
+) -> dict[str, Any]:
     """gaps_ack: {gap id: the reviewer's reason for leaving it open}; gap_default: the reason for any gap not in it. figures: figure_review()'s answer (#227).
     left: what the person chose to leave as it is (leftasis.record()): for the record and the report, never in the work order.
     auto: the decisions applied automatically (autoclear.records()): counted and listed on their own, beside those of the person.

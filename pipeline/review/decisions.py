@@ -212,7 +212,9 @@ def _without_past_choices(wo: dict) -> None:
             x.pop('suggested', None)  # #227 (291): a person's press only, never the AI's word
 
 
-def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
+def apply_decisions(
+    ai_wo: dict, items: list[dict], decisions: dict[str, dict], reviewer: str = '', earlier: dict | None = None
+) -> dict:
     """A copy of the AI's work order with a person's decisions applied. Unreviewed and approved items stay as the AI wrote them.
     #227: the alt text of a kept page scan that a person kept, approved on its own card or wrote carries that decision and the person's name
     (keptscans.decided): the one stored with the press, else the reviewer; an earlier session's with that session (earlier: still_earlier()).
@@ -261,7 +263,7 @@ def apply_decisions(ai_wo, items, decisions, reviewer='', earlier=None):
     return wo
 
 
-def ai_mark(t, v):
+def ai_mark(t: dict, v: Any) -> dict[str, str]:
     """{'ai_draft': 'approved'} for an alt text the person added as the AI drafted it (the card's default, #100), 'changed' when
     they edited it, {} for an addition that was never the AI's: report.py says "drafted by the AI, approved by …" from it."""
     d = ((t.get('context') or {}).get('suggested_by_ai') and t.get('default')) or ''
@@ -272,7 +274,14 @@ def _refuse(refused: list[dict], card: str, why: str) -> None:
     refused.append({'id': card, 'why': why})
 
 
-def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
+def add_entries(
+    wo: dict,
+    additions: list[dict] | None,
+    adds: dict[str, list[dict]] | None,
+    reviewer: str = '',
+    mark: bool = False,
+    forms: Any = None,
+) -> list[dict]:
     """The person's own decisions added to wo (in place), each in the shape the AI writes. Returns what was refused:
     [{id, why}]. Only targets listed by addable() are taken, and never one that wo already decides. mark: each added
     entry carries _card (its add: id), for problems() to name the card a dropped entry came from. forms: the review
@@ -409,7 +418,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
     return refused
 
 
-def add_form(wo, a, search, reviewer, tag, taken):
+def add_form(wo: dict, a: dict, search: Any, reviewer: str, tag: Any, taken: dict) -> str | None:
     """One "Add a word form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
     with the person's language, its rows the places the search gives and the person chose. Returns why it is refused, or
     None. taken: (page, run) -> character ranges of the additions before it, which a later one may not overlap."""
@@ -491,7 +500,7 @@ def add_form(wo, a, search, reviewer, tag, taken):
 BULK_ACTS = ('bulk', 'readings', 'printed_reading', 'pidgin')
 
 
-def bulk_undo_record(x):
+def bulk_undo_record(x: Any) -> dict | None:
     """Round 34 (Patrick): the review page's record of each group approval's last use, {language: {button: [row ids]}},
     kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the four buttons,
     row ids as text, sizes bounded); anything else is dropped, so a draft without it loads with no Undo."""
@@ -512,7 +521,7 @@ def bulk_undo_record(x):
     return out or None
 
 
-def two_windows_record(x):
+def two_windows_record(x: Any) -> dict | None:
     """The open differences between two windows of one review, {'open': [{key, now}]}, kept with the draft so that every window shows them and
     "Finish review" waits for them: key, the piece of the review that was decided differently (review/page.html twParts); now, the choice that is not saved
     (None: taken away). None when none is open; a draft from before this was added has none."""

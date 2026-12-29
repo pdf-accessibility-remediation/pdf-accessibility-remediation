@@ -7,6 +7,7 @@ varies_places(lp, it, search)         a row's own places, for a person to choose
 """
 
 import collections, os
+from collections.abc import Iterable
 from typing import Any
 
 from lib import langreq, langresult, langtag, ocrfix, ocrwords, spokenwords
@@ -16,7 +17,7 @@ from review.items import _index
 from review.langrows import FOUND_IN, held_back_info, language_summary
 
 
-def correction_forms(pdf, corrections, lp, doc_lang=None):
+def correction_forms(pdf: str | None, corrections: Any, lp: dict | None, doc_lang: str | None = None) -> list[dict]:
     """The word forms that only a correction holds: [{key, form, group, class, places, pages}], the places in the finder's
     shape, on the OCR characters (a corrected word is its whole run; a word the OCR missed is a phrase on the word before
     it, the run it is written into). A form is new when the finder does not find it on that page without the correction
@@ -75,7 +76,7 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
     return list(out.values())
 
 
-def add_correction_rows(ai_wo, found):
+def add_correction_rows(ai_wo: dict, found: list[dict]) -> None:
     """Each form correction_forms found, appended to ai_wo's language_parts as a form a person decides (`person`, no AI
     language, `found_in`: correction, `corrected_pages`), its places as rows in the shape the language step writes
     (langreq.to_rows). Undecided, it is not tagged; "Change Language" tags it at Finish like any other row."""
@@ -111,7 +112,7 @@ def add_correction_rows(ai_wo, found):
                 lp['parts'].append([p['page'], p['mcid'], p['first'], p['last'], i])
 
 
-def drop_correction_rows(ai_wo):
+def drop_correction_rows(ai_wo: dict) -> None:
     """Takes the rows add_correction_rows added out of ai_wo's language_parts again (they come last), so they can be found
     anew after a correction is saved, edited or removed."""
     lp = ai_wo.get('language_parts')
@@ -139,7 +140,7 @@ def drop_correction_rows(ai_wo):
     lp['parts'] = parts
 
 
-def correction_items(ai_wo, digest):
+def correction_items(ai_wo: dict, digest: dict) -> list[dict]:
     """The review page's rows for the forms add_correction_rows added (build_items' own rows, those only)."""
     # looked up when called, so a replaced core.build_items is the one that runs
     from review import core
@@ -151,7 +152,7 @@ def correction_items(ai_wo, digest):
     ]
 
 
-def rewritten_pages(ai_wo, digest):
+def rewritten_pages(ai_wo: dict | None, digest: dict | None) -> set[int]:
     """The pages apply.py rewrites from OCR (page readings, and the pages of OCR words given a reading): no language tag
     on part of a word there (#215: apply.py refuses part of a rewritten word only; the review predicts it page-wide)."""
     words = {w.get('id'): w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict)}
@@ -348,7 +349,7 @@ def lang_untaggable(
     }
 
 
-def mark_spoken(items, R, run_dir):
+def mark_spoken(items: list[dict], R: str, run_dir: str | None) -> None:
     """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
     text (on the corrected words only, not needed, or the whole element and why), from the result's record. #224: each OCR
     word's, how many of its places have the printed spelling and which pages are left."""
@@ -380,7 +381,7 @@ def mark_spoken(items, R, run_dir):
             c.pop('placed', None)
 
 
-def mark_untaggable(items, ut):
+def mark_untaggable(items: list[dict] | None, ut: dict | None) -> None:
     """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a
     tag can reach (the rows it has, less those)."""
     for it in items or []:
@@ -403,7 +404,7 @@ def mark_untaggable(items, ut):
         c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
 
-def mark_correction_untaggable(items, ai_wo, ut):
+def mark_correction_untaggable(items: list[dict] | None, ai_wo: dict | None, ut: dict | None) -> None:
     """#215: mark newly added "Found in OCR Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
     ut['rows'] for their form keys and calling mark_untaggable."""
     runs = (ut or {}).get('runs') or {}
@@ -432,7 +433,7 @@ def mark_correction_untaggable(items, ai_wo, ut):
     mark_untaggable(items, ut)
 
 
-def corrections_now(run_dir):
+def corrections_now(run_dir: str) -> dict[int, Any]:
     """#215: the run's corrections of the OCR text as {page: {text, base, start}} (run_dir/_intake/intake.json, review/ocr.py),
     the ones apply.py attaches at Finish."""
     from review import ocr as O
@@ -444,7 +445,9 @@ def corrections_now(run_dir):
     }
 
 
-def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
+def word_form_search(
+    R: str, run_dir: str, data: dict, ai_wo: dict, digest: dict, items: list[dict], untag: Any = None
+) -> Any:
     """The review server's "Add a word form" search (review/addform.Search) for this review: the PDF the decisions are made
     on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
     (the language step's list, and every candidate the audit found that the list lacks), the pages apply.py rewrites
@@ -521,7 +524,7 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     )
 
 
-def released_keys(items, decisions):
+def released_keys(items: list[dict] | None, decisions: dict[str, dict]) -> list[str]:
     """The keys of the word forms a reviewer has decided to leave untagged ("Leave untagged" on a form the AI tagged, or
     approving a form the AI left untagged), which no longer block an addition's place (review 11 L3). A form the PDF
     already tags, or one not decided yet, stays as it is."""
@@ -544,7 +547,7 @@ VARIES_LINE = (
 )
 
 
-def varies_places(lp, it, search):
+def varies_places(lp: dict | None, it: dict, search: Any) -> dict[str, Any]:
     """Round 18 (Patrick): a row the AI answered "varies" lists its own places for a person to choose: [{id, page, label,
     context}] in the form's order, each with the words around it when the search finds it (context ['before', 'form',
     'after'] as "Add a word form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
@@ -610,7 +613,9 @@ def varies_places(lp, it, search):
     }
 
 
-def word_form_view(res, others=(), search=None, released=()):
+def word_form_view(
+    res: dict, others: Iterable[dict] = (), search: Any = None, released: Iterable[str] = ()
+) -> dict[str, Any]:
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
     many more there are. others: the reviewer's other additions ({target, value}); a place inside one of theirs can't be
     ticked (round 08b)."""
@@ -641,7 +646,7 @@ def _has_total(a):
     return not isinstance(t, bool) and isinstance(t, (int, float)) and t > 0
 
 
-def added_totals(saved, items, search, base_more=None):
+def added_totals(saved: dict, items: list[dict], search: Any, base_more: dict | None = None) -> dict[str, dict]:
     """UI Fix 3 (review 02 L2): copy base_more (untag['added_more']) without mutating nested dicts, and fill 'total'
     taggable places via addform.Search for any older saved 'language_form' addition lacking a positive value.total.
     search may be a Search instance or a zero-arg factory, called lazily only when an older addition needs it."""

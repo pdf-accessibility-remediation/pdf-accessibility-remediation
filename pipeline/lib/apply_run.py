@@ -16,7 +16,7 @@
 """
 
 import collections, functools, gc, hashlib, json, os, re, sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 from lib import plumb_fix  # noqa: F401  before plpages reads a page: it patches pdfplumber
@@ -162,11 +162,11 @@ class RunIndex:
     page and forms together, as the scans gave (review 02 M2). Check mode (APPLY_TREE_CHECK=1): each answer is compared
     with a fresh scan, and any difference stops the run as a stale tree index does."""
 
-    def __init__(self, run: ApplyRun):
+    def __init__(self, run: ApplyRun) -> None:
         self.run = run
         self.c, self.x = {}, {}
 
-    def _build(self, pg):
+    def _build(self, pg: int) -> None:
         cs, xs = collections.defaultdict(list), collections.defaultdict(list)
         for c in self.run.PL.pages[pg - 1].chars:
             if c.get('mcid') is not None:
@@ -174,7 +174,7 @@ class RunIndex:
                 xs[(c.get('mcs'), c['mcid'])].append(c)
         self.c[pg], self.x[pg] = cs, xs
 
-    def chars_at(self, pg, sk, m):
+    def chars_at(self, pg: int, sk: int | None, m: int) -> list[dict[str, Any]]:
         """#166 stage B: run m of stream sk on page pg exactly (sk None: the page's own content; else the form's object
         number, lib/plumb_fix's `mcs`), in page order."""
         if pg not in self.x:
@@ -186,7 +186,7 @@ class RunIndex:
             _stale(self.run, f'the kept character index differs from a new scan (page {pg}, stream {sk}, MCID {m})')
         return out
 
-    def chars(self, pg, m):
+    def chars(self, pg: int, m: int) -> list[dict[str, Any]]:
         if pg not in self.c:
             self._build(pg)
         out = list(self.c[pg].get(m, ()))
@@ -196,11 +196,11 @@ class RunIndex:
             _stale(self.run, f'the kept character index differs from a new scan (page {pg}, MCID {m})')
         return out
 
-    def images(self, pg, ms):
+    def images(self, pg: int, ms: Collection[int]) -> list[dict[str, Any]]:
         """Images keep a scan of their page (a page has few): the images of runs ms, in page order."""
         return [x for x in self.run.PL.pages[pg - 1].images if x.get('mcid') in ms]
 
-    def chars_in(self, pg, ms):
+    def chars_in(self, pg: int, ms: Collection[int]) -> list[dict[str, Any]]:
         """The characters of several runs, in the page's order (a merge of the runs' lists by page position)."""
         if pg not in self.c:
             self._build(pg)
@@ -211,7 +211,7 @@ class RunIndex:
             return self.chars(pg, next(iter(ms)))
         return [c for c in self.run.PL.pages[pg - 1].chars if id(c) in ids]
 
-    def touch(self, pg):
+    def touch(self, pg: int) -> None:
         self.c.pop(pg, None)
         self.x.pop(pg, None)
 

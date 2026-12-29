@@ -10,7 +10,7 @@ Used by intake.py, and by review/ocr.py when a verdict is recorded. Everything c
 read here.
 """
 
-import unicodedata
+import collections, unicodedata
 
 from lib import ocrpages
 from lib.glance import differ_words, intake_words, ocr_finding, ocr_layer_flagged
@@ -80,7 +80,7 @@ def spread_why(sp: dict, done: dict | None) -> str:
     )
 
 
-def spoken_values(values) -> str:
+def spoken_values(values: collections.Counter) -> str:
     """Restored ActualText values in a few words: invisible characters by name, others quoted."""
     out = []
     for v, n in values.most_common(6):
@@ -92,7 +92,7 @@ def spoken_values(values) -> str:
     return ', '.join(out) + (f', {more} more' if more else '')
 
 
-def column_row(co: dict, labels) -> tuple[str, str]:
+def column_row(co: dict, labels: dict | None) -> tuple[str, str]:
     """The line of intake.md's steps for column_order's record."""
     return (
         'Scanned pages in columns',
@@ -152,7 +152,7 @@ def _count(n: int, w: str) -> str:
     return f'{n} {w}{"" if n == 1 else "s"}'
 
 
-def glance_lines(rec: dict, labels) -> list[str]:
+def glance_lines(rec: dict, labels: dict | None) -> list[str]:
     """intake.md's "## Overview" block (checklist 1.2, 3.1, rule 2), from rec['glance']."""
     g = rec.get('glance') or intake_glance(rec)
     st = g['status']

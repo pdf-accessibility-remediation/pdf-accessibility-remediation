@@ -28,7 +28,7 @@ from review.dictrule import apply_dictionary_rule
 from review.gaps import gaps, heads_of
 
 
-def card_of(items, entry):
+def card_of(items: list[dict], entry: dict) -> str | None:
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
     then the one whose target is named in the dropped entry."""
     parts = str(entry.get('where') or '').split('.')
@@ -62,7 +62,7 @@ def card_of(items, entry):
 ALT_KEEP = 'Keep this text as my choice'  # #227: the button under such a message (review/page.html)
 
 
-def alt_copies_fix(q):
+def alt_copies_fix(q: dict) -> str:
     """#227: the message on the card of an alt text refused for its copied words (q: keptscans.quote): what was found, the way around
     it, then keeping it where that is offered."""
     pct = keptscans.share_words(q['share'])
@@ -86,7 +86,7 @@ def alt_copies_fix(q):
     return t + 'Select "Reject" when the image is only printed text.'
 
 
-def alt_repeats(share, run, added=False):
+def alt_repeats(share: float, run: int, added: bool = False) -> str:
     """#227: the line on the card of a person's alt text that still copies as much of the page as a refused one (keptscans.still_copies)."""
     n = (
         f'a passage of {run} characters printed on the page (spaces not counted)'
@@ -244,7 +244,7 @@ def _key(why):
     )
 
 
-def fix(why, pages, code=None, row=None):
+def fix(why: str, pages: int, code: str | None = None, row: int | None = None) -> str:
     """What to do about a reason, for the page. A table reading that doesn't fit comes with its code and row (from 0)."""
     if code in TABLE_FIX:
         return TABLE_FIX[code].format(row=row + 1 if isinstance(row, int) else '')
@@ -252,7 +252,7 @@ def fix(why, pages, code=None, row=None):
     return t.format(pages=pages, moves=readorder.MAX_MOVES) if t else str(why)[:1].upper() + str(why)[1:] + '.'
 
 
-def languages():
+def languages() -> list[list[str]]:
     """The language list for the page's Language field: [[tag, name], …] by name, from lib/langtag.py's names, with
     English (US) and (UK) beside English. A tag not in it is typed under Other."""
     named = {**langtag.NAMES, 'en-US': 'English (US)', 'en-GB': 'English (UK)'}
@@ -529,8 +529,18 @@ def _heading_notes(o, heads, out):
 
 
 def problems(
-    R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None, dict_state=None, earlier=None
-):
+    R: str,
+    ai_wo: dict,
+    items: list[dict],
+    decisions: dict[str, dict],
+    additions: list[dict] | None,
+    adds: dict[str, list[dict]] | None,
+    reviewer: str = '',
+    set_in: dict | None = None,
+    forms: Any = None,
+    dict_state: dict | None = None,
+    earlier: dict | None = None,
+) -> tuple[dict[str, Any], list[dict]]:
     """The check's verdict on the reviewed order, card by card, and the gaps left after it: ({fields, conflicts, unplaced}, gaps).
     The order is built as for Finish (apply_decisions, add_entries), each entry marked with its card first, then checked.
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
