@@ -267,7 +267,8 @@ def test_the_page_keeps_word_form_additions_and_lists_them_apart():
     assert (
         "const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group', 'move_text', 'label_join']);"
         in page
-        and 'const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));' in page
+        and 'const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind) && !madeIds.has(aid(a)));'
+        in page
     )  # #227
     for t in (
         'Add a word form',

@@ -401,7 +401,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-.rh-list li[data-rl-id] .imgs img, #joined-labels .imgs img { max-height: 440px; }
+.rh-list li[data-rl-id] .imgs img, #made-text .imgs img, #joined-labels .imgs img { max-height: 440px; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 /* #227: half a page, with a line of it outlined, beside what is said of the line */
@@ -720,7 +720,8 @@ function twSettle() {
 }
 twSettle();
 const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group', 'move_text', 'label_join']);      // #227: decided in sections of their own, or on another card
-const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
+const MADET = DATA.mode === 'ocr' ? [] : DATA.made_text || [], madeIds = new Set(MADET.map(r => r.id));      // the headings made ordinary text: a level chosen for one stands in their own section
+const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind) && !madeIds.has(aid(a)));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
@@ -3050,7 +3051,7 @@ function goCard(id) {                                  // a card from the panel:
   for (let d = t && t.parentElement && t.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;   // #227: a card in a closed fold
   goTo(t);
 }
-const turnTo = id => { tpTurnTo(id); ftTurnTo(id); ljTurnTo(id); };  // a card that stands on another page of a list
+const turnTo = id => { tpTurnTo(id); ftTurnTo(id); ljTurnTo(id); mtTurnTo(id); };  // a card that stands on another page of a list
 document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); document.getElementById('roAll').focus(); } });      // the tick was drawn again
 document.getElementById('readingOrder').addEventListener('click', e => {             // a row shows its first page under it
   const b = e.target.closest('.ro-row'); if (!b) return;
@@ -3234,7 +3235,7 @@ function render() {
     (secs.some(s => s.items.length) || roShown() || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
     (n && view !== 'priority' ? '<p class="ctx at-end"><a href="#' + last[0].id + '" data-view="' + esc(view) + '">' + plural(n, top.length ? 'additional card' : 'card', top.length ? 'additional cards' : 'cards') + '</a> of this view ' + (n === 1 ? 'stands' : 'stand') + ' at the end of the page.</p>' : ''));
   redraw(CARD_BOXES[1], last.map(draw).join(''));
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderLabelJoins(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderLabelJoins(); renderMadeText(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
 }
 // the cards that "Check First" doesn't hold, so that nobody meets them only at "Finish review"
 function onlyAll() {
@@ -3439,6 +3440,7 @@ function approvalsLine() {                              // for the Finish dialog
     LATE.some(added) ? plural(LATE.filter(added).length, 'text', 'texts') + ' read late will be read at the place that was chosen.' : '',
     ljChosen('separate') ? plural(ljChosen('separate'), 'chapter label will be kept separate from its title', 'chapter labels will be kept separate from their titles') + '.' : '',
     ljChosen('join') ? plural(ljChosen('join'), 'chapter label will be joined to its title', 'chapter labels will be joined to their titles') + ' again.' : '',
+    mtChosen() ? plural(mtChosen(), 'line that was made ordinary text will be a heading', 'lines that were made ordinary text will be headings') + ' again.' : '',
     left.length ? 'By choice: ' + left.join(', ') + '.' : ''];
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it.
@@ -3474,7 +3476,7 @@ let headLast = null;                                    // [the card last decide
 const headSays = id => ((PROBS || {}).heads || {})[id] || [];
 const headHtml = id => headSays(id).map(x => '<span class="flag">' + withLinks(x.say, x.links, (_c, words) => esc(words)) + '</span>').join('<br>');
 function headNotes() {
-  document.querySelectorAll('#rule-heads .rh-note, #head-groups .rh-note').forEach(p => { const h = headHtml(p.closest('[data-aid]').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
+  document.querySelectorAll('#rule-heads .rh-note, #head-groups .rh-note, #made-text .rh-note').forEach(p => { const h = headHtml(p.closest('[data-aid]').dataset.aid); if (p.innerHTML !== h) p.innerHTML = h; });
   if (headLast) { const now = headSays(headLast[0]).map(x => x.say).join(' '); if (now !== headLast[1]) { headLast[1] = now; const at = document.querySelector('[data-aid="' + CSS.escape(headLast[0]) + '"] .st-status'); document.getElementById(headLast[2]).textContent = (at ? at.textContent + ' ' : '') + (now || 'No warning about the heading levels here any more.'); } }
   refreshH1();
 }
@@ -3786,6 +3788,51 @@ document.getElementById('joined-labels').addEventListener('click', e => {
   persist(); renderLabelJoins(); nav(); progress(); document.getElementById('card-' + t.id).focus({ preventScroll: true });
 });
 // end of the chapter labels
+// The headings that the pipeline made ordinary text (DATA.made_text, review/madetext.py). Nothing has to be decided, so nothing counts as open. "Make it a
+// heading again" adds the same "Heading or tag change" that "Add a decision" would, and this row is its only card (cardAdds).
+const MT_LIST = 'made-text-lines', mtPick = {}, mtValue = r => (added({ kind: 'retype', target: r.obj }) || {}).value || '';
+const mtLevel = r => isHeading(mtValue(r)) ? mtValue(r) : mtPick[r.id] || r.was, mtChosen = () => MADET.filter(r => isHeading(mtValue(r))).length;
+const mtNote = r => (added({ kind: 'retype', target: r.obj }) || {}).note || '';      // written in the "Add a decision" form of an earlier session
+function mtStatus(r) {
+  const v = mtValue(r);
+  if (v) return 'Choice: ' + (isHeading(v) ? 'a heading at ' + hgLevel(v) : 'not a heading') + '.';
+  if (r.cause && (state.decisions[r.cause] || {}).status === 'rejected') return 'The decision that led to this is rejected, so the line stays a heading at ' + hgLevel(r.was) + '.';
+  return r.before ? 'From "Finish review" on, it is ordinary text.' : 'It was a heading at ' + hgLevel(r.was) + '. It is ordinary text now.';
+}
+function mtActs(r, name) {
+  if (r.shut) return '<p>' + (r.shut === 'card' ? 'The AI gave this line a level of its own. Change that decision on its own card to make the line a heading.' : 'Its level can\'t be changed on this page. If it is a heading, correct its tag in the finished PDF.') + '</p>';
+  const lv = mtLevel(r), v = mtValue(r);
+  return '<div class="st-acts"><label>Level <select data-mt="level" aria-label="Level of ' + name + '">' + ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].map(h => '<option value="' + h + '"' + (h === lv ? ' selected' : '') + '>Level ' + h[1] + ' (' + h + ')</option>').join('') + '</select></label>' +
+    (isHeading(v) ? '' : '<button type="button" data-mt="make" aria-label="Make it a heading again: ' + name + '">Make it a heading again</button>') + (v ? clearBtn('data-mt="undo"', name) : '') + '</div>';
+}
+function mtCard(r) {
+  const id = esc(r.id), v = mtValue(r), said = '“' + esc(r.text) + '”', at = r.page ? pdfPage(r.page, r.page_label) : '';
+  const words = '<h3>' + (at ? at + ' · ' : '') + said + '</h3><p>' + esc(r.why) + '</p><p class="st-status' + (v ? ' yes' : '') + '" role="status">' + mtStatus(r) + '</p>' + (mtNote(r) ? '<p>Note: ' + esc(mtNote(r)) + '</p>' : '') + '<p class="rh-note">' + headHtml(r.id) + '</p>' + (finished ? '' : mtActs(r, said + (r.page ? ', PDF ' + esc(r.page) : '')));
+  return '<li id="card-' + id + '" data-aid="' + id + '"' + (v ? ' class="yes"' : '') + ' tabindex="-1">' + (r.page ? picBeside(pagePic(r.page, 440), words) : words) + '</li>';
+}
+function renderMadeText() {
+  const part = document.getElementById('made-text'), n = MADET.length; part.hidden = !n; if (part.hidden) return;
+  redraw(part, '<h2 id="mtTitle" tabindex="-1">Headings Made Ordinary Text (' + fmtN(n) + ')</h2><p>These lines were headings, and the pipeline made them ordinary text automatically. Compare each with the page. If a line is a heading, choose its level and select "Make it a heading again". ' +
+    'If it is ordinary text, no choice is needed. The page looks the same either way.</p>' + longList(MT_LIST, 'All Lines (' + fmtN(n) + ')', '', MADET, mtCard, 'rh-list', true));
+  MADET.forEach(r => { const el = marks[r.id] && document.getElementById('card-' + r.id); if (el) markCard(el); });
+}
+function mtTurnTo(card) {                               // a jump to a line in the closed fold, or on another page of its list
+  const i = MADET.findIndex(r => 'card-' + r.id === card); if (i < 0) return;
+  Object.assign(LONG[MT_LIST], { page: Math.floor(i / LONG_ROWS) + 1, open: true }); renderMadeText();
+}
+function mtSet(r, value) {
+  const note = mtNote(r); drop(r.id); if (value) state.additions.push({ kind: 'retype', target: r.obj, value, ...(note ? { note } : {}) }); delete mtPick[r.id];
+  persist(); renderMadeText(); nav(); progress(); return document.getElementById('card-' + r.id);
+}
+document.getElementById('made-text').addEventListener('change', e => {      // a level chosen after the button changes the choice at once
+  const s = e.target.closest('[data-mt=level]'); if (!s || finished) return; const r = MADET.find(x => x.id === s.closest('[data-aid]').dataset.aid);
+  if (isHeading(mtValue(r))) mtSet(r, s.value).querySelector('[data-mt=level]').focus({ preventScroll: true }); else mtPick[r.id] = s.value;
+});
+document.getElementById('made-text').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mt]'); if (!b || finished) return; const r = MADET.find(x => x.id === b.closest('[data-aid]').dataset.aid);
+  mtSet(r, b.dataset.mt === 'make' ? mtPick[r.id] || r.was : '').focus({ preventScroll: true });
+});
+// end of the headings made ordinary text
 // #227: a long list on a card (LONG: its rows and how one is drawn): a fold, ten rows at a time, drawn only while it is open
 const LONG = {}, LONG_ROWS = 10;
 function longList(id, title, intro, rows, draw, cls, open) {      // open (true or false): how it is first shown. It then stays as the person left it
@@ -4889,9 +4936,10 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Find Similar Headings"
-  if ((RULEH.length || hgs || LABELJ.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
+  if ((RULEH.length || hgs || LABELJ.length || MADET.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
     (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '') +   // #227: decided of offered
-    (LABELJ.length ? '<a href="#joined-labels"><span>Chapter Labels and Their Titles</span><span>' + fmtN(LABELJ.length) + '</span></a>' : '');      // nothing to decide: how many there are
+    (LABELJ.length ? '<a href="#joined-labels"><span>Chapter Labels and Their Titles</span><span>' + fmtN(LABELJ.length) + '</span></a>' : '') +      // nothing to decide: how many there are
+    (MADET.length ? '<a href="#made-text"><span>Headings Made Ordinary Text</span><span>' + fmtN(MADET.length) + '</span></a>' : '');
   const pns = OCR_ONLY ? 0 : pnShown().length; if (rlAll() && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
   if (rlAll() && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + navOf(rlDone(), rlAll()) + '</span></a>';   // #227: decided of offered
   if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + navOf(pns - pnLeft(), pns) + '</span></a>';
@@ -5300,9 +5348,10 @@ foldSync();
 const panel = document.getElementById('addPanel');
 let addKind = null, addSel = null, addFirst = null;     // addFirst: {id, value}, the value the form opens with for that one target, in place of its own
 const extraH1 = (kind, target) => kind === 'retype' && GAPS.some(g => g.id === 'h1' && (g.links || []).some(l => l.add && l.add.target != null && l.add.target === target));   // one of several H1s, as the check lists them
-const addTargets = k => (ADDABLE[k] || []).filter(t => !state.additions.some(a => aid(a) === t.id));
+const addTargets = k => (ADDABLE[k] || []).filter(t => !madeIds.has(t.id) && !state.additions.some(a => aid(a) === t.id));
 const blockedBy = t => t.context.decoration && (state.decisions[t.context.decoration] || {}).status !== 'rejected' ? t.context.decoration : null;
 function openAdd(kind, target, value) {
+  if (madeIds.has('add:' + kind + ':' + target)) return goCard('card-add:' + kind + ':' + target);      // a heading made ordinary text is decided on its own row
   addFirst = value != null ? { id: 'add:' + kind + ':' + target, value } : null;
   if (finished) return;
   const kinds = Object.keys(ADDABLE).filter(k => !OWN_PLACE.has(k) && addTargets(k).length);
@@ -7450,6 +7499,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
     <section id="head-groups" aria-labelledby="hgTitle" hidden><p id="hgLive" class="sr-only" aria-live="polite"></p><div id="hgBody"></div></section>
     <section id="joined-labels" aria-labelledby="ljTitle" hidden></section>
+    <section id="made-text" aria-labelledby="mtTitle" hidden></section>
     <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
     <section id="page-numbers" aria-labelledby="pnTitle" hidden></section>
     <section id="late-text" aria-labelledby="ltTitle" hidden></section>

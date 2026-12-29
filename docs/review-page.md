@@ -1111,6 +1111,21 @@ the number of pairs, and "Finish review" doesn't ask about it.
 A label that was hidden by mistake and is read again is joined later than the others, when the result is built. It is listed when the review is opened again.
 [Work order](work-order.md#chapter-labels-joined-automatically) says which labels are joined.
 
+### Headings made ordinary text
+
+The pipeline makes two kinds of headings ordinary text without a decision: a part of the book's title that could not be joined to it, and a running head
+that a rule could not hide. "Headings Made Ordinary Text" lists them, so that a real heading among them is noticed. A book without such a line doesn't
+have the section. The list is open, but nothing in it has to be decided, and "Finish review" doesn't ask about it.
+
+- Each row has the page, the line, the reason, and the level it had.
+- **"Make it a heading again"** gives the line the level chosen in "Level", which starts with the one it had. After that, another level in the list changes the
+  choice at once. The choice is recorded like any [added](#adding-a-decision) "Heading or tag change" (`retype`), and the row is its only card.
+- **"Clear choice"** takes it back, also in a later session.
+- When a finished run is reviewed again, a warning about the heading levels, such as a second level 1, stands beside the choice. A first review has only the
+  approximate check of the ["Finish review" dialog](#gaps).
+- When the decision behind it is rejected (the join of the title's parts, or the rule), the row says that the line stays a heading.
+- A line that the AI gave a level of its own is changed on that decision's card. The row says so.
+
 ### Text read late
 
 Some text is read long after the page it is printed on: a publisher's name from the title page after the first chapter, for example. No rule moves

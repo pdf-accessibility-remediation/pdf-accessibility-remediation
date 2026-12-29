@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
-from . import core, ahead, approvals, leftasis, restorelines
+from . import core, ahead, approvals, leftasis, madetext, restorelines
 from lib import (
     digestfit,
     headgroups,
@@ -1430,6 +1430,8 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     data['addable'][labeljoin.KIND] = labeljoin.addable(
         labeljoin.offers(trial.get(labeljoin.LOG), order or ai, labeljoin.late(rec)), core._index(digest)[0], ai
     )
+    # the headings made ordinary text: in the AI's own order, and in the current result
+    madetext.show(data, digest, ai, order, rec, chosen)
     lp, lv = (
         os.path.join(p['dir'], headlist.FILE),
         headlist.basis(rec.get('apply'), rec.get('workorder'), offered),

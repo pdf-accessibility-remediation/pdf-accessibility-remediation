@@ -28,6 +28,7 @@ finish. The rest is in the files beside it, and every name of theirs can be read
   order.py       the reading order, section moves and the figure step
   items.py       the cards
   addable.py     what a person can add
+  madetext.py    the headings that the pipeline made ordinary text, each of which a person can make a heading again
   edited.py      a PDF edited by hand and brought back
   langrows.py    the "Languages" section's rows; langplaces.py: where their word forms stand; dictrule.py: the dictionary rule
   decisions.py   a person's choices and additions, put into the work order
@@ -61,7 +62,7 @@ from lib import (  # noqa: E402
     settings,
     workorder_check,
 )
-from review import approvals, leftasis, restorelines  # noqa: E402
+from review import approvals, leftasis, madetext, restorelines  # noqa: E402
 from review.addable import addable, suggest_before  # noqa: E402, F401
 from review.basics import LANG_KIND, _int, _rows, load, save, sha256_file, table_value  # noqa: E402, F401
 from review.choices import (  # noqa: E402, F401
@@ -516,6 +517,8 @@ def trial_result(log: dict, seconds: float | None, key: dict) -> dict[str, Any]:
         latetext.LOG: log.get(latetext.LOG) or [],
         # the chapter labels joined to their titles without a decision, for lib/labeljoin.py
         **({labeljoin.LOG: labels} if any(labels.values()) else {}),
+        # the headings made ordinary text without a decision, for review/madetext.py
+        **({madetext.KEY: log[madetext.KEY]} if log.get(madetext.KEY) else {}),
         # pages whose label isn't the number they print, for the review page's words
         **({'label_says': log['label_says']} if log.get('label_says') else {}),
         **(
@@ -857,6 +860,7 @@ def prepare(R: str, pdf: str) -> dict[str, Any]:
     data['addable'][labeljoin.KIND] = labeljoin.addable(
         labeljoin.offers(trial.get(labeljoin.LOG), ai), _index(digest)[0], ai
     )
+    madetext.show(data, digest, ai)
     he = hand_edit(R, raw)
     if he:  # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
