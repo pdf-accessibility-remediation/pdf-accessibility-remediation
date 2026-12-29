@@ -27,7 +27,7 @@ import re
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
-from lib import gaptext, linkalts
+from lib import gaptext, linkalts, noroomwords
 
 # characters written without a space between them, also at a line change (Korean has spaces)
 CJK = re.compile(
@@ -35,9 +35,11 @@ CJK = re.compile(
 )
 ADDRESS = re.compile(r'https?://|www\.', re.I)
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
-# leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words).
+# leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
+# publisher didn't mark has to be narrower (noroomwords.inside_a_word): "See also" stands at 0.049.
 NO_ROOM_EM = 0.06
 SOFT = '\u00ad'
+SAYS_NOTHING = '\u00ad\u200a\u200b'  # what publishers' programs give a space that isn't read as its spoken text
 # A soft hyphen inside a line that has less room than this stands for a space (0.17 to 0.20 of the type size in the file that does so); a
 # printed hyphen takes 0.28 or more.
 HYPHEN_EM = 0.25
@@ -102,9 +104,26 @@ def _new_line(last: dict[str, Any], char: dict[str, Any]) -> bool:
     return abs(char['x0'] - last['x0']) >= near or abs(char['x1'] - last['x1']) >= near
 
 
+def _marked_silent(space: dict[str, Any]) -> bool:
+    """Whether the publisher marked a space as one that isn't read: its spoken text (`spoken`, from lib/plumb_fix.py) shows nothing."""
+    said = space.get('spoken')
+    return bool(said) and not said[1].strip(SAYS_NOTHING)
+
+
+def _silent(chars: list[dict[str, Any]], before: int, after: int) -> bool:
+    """Whether the spaces between the characters at `before` and `after` are inside a word or an address."""
+    if not _no_room(chars, before, after):
+        return False
+    if any(_marked_silent(space) for space in chars[before + 1 : after]):
+        return True
+    unspaced = CJK.match(chars[before]['text'][-1]) and CJK.match(chars[after]['text'])
+    return bool(unspaced) or noroomwords.inside_a_word(chars, before, after)
+
+
 def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """The same characters without the spaces that take no room on the page: some files draw a space inside a word and move back over it
-    ("J apanese"). chars: pdfplumber's, in the order they are read. A space at the start or the end, at a line change or in turned text stays."""
+    ("J apanese"). chars: pdfplumber's, in the order they are read. A space at the start or the end, at a line change or in turned text stays,
+    and so does a narrow one between two words on a line set tight ("See also")."""
     chars = [char for char in chars if char.get('text')]
     out: list[dict[str, Any]] = []
     spaces: list[dict[str, Any]] = []
@@ -113,7 +132,7 @@ def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any
         if not char['text'].strip():
             spaces.append(char)
             continue
-        if spaces and (last is None or not _no_room(chars, last, at)):
+        if spaces and (last is None or not _silent(chars, last, at)):
             out += spaces
         spaces = []
         out.append(char)

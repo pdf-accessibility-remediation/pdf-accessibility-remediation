@@ -2,6 +2,7 @@
 words set close together ("See also"). From the places of the characters alone: no PDF is opened, no word list and no AI.
 
     noroomwords.split_words(chars)         # each such word, or why its spaces may be real ones
+    noroomwords.inside_a_word(chars, a, z) # whether the space between two characters takes no room, without the rest of its line
     noroomwords.same_line(first, second)   # whether two characters stand on one printed line
     noroomwords.gap_em(chars, a, z)        # the room between two characters, as a part of the type size
 
@@ -115,7 +116,10 @@ def _no_room(chars: Sequence[dict[str, Any]], stretch: _Stretch, skip: Collectio
 
 
 def _widest_letter_gap(chars: Sequence[dict[str, Any]], at: int, step: int) -> float | None:
-    """The widest gap between two letters of the piece that ends (step -1) or begins (step 1) at chars[at]. None: it has one letter."""
+    """The widest gap between two letters of the piece that ends (step -1) or begins (step 1) at chars[at]. None: it has one letter. A
+    combining mark drawn over a letter is part of it: the letter is measured."""
+    while step < 0 < at and gaptext.ZERO_WIDTH.fullmatch(chars[at]['text']) and chars[at - 1]['text'].strip():
+        at -= 1
     widest = None
     while 0 <= at + step < len(chars) and chars[at + step]['text'].isalpha() and same_line(chars[at], chars[at + step]):
         left, right = min(at, at + step), max(at, at + step)
@@ -131,6 +135,13 @@ def _as_close_as_letters(chars: Sequence[dict[str, Any]], stretch: _Stretch) -> 
     if not known:
         return stretch.gap < LONE_EM
     return all(stretch.gap - gap <= LETTER_TOL_EM for gap in known)
+
+
+def inside_a_word(chars: Sequence[dict[str, Any]], before: int, after: int) -> bool:
+    """Whether the white space between the characters at `before` and `after` takes no room, asked without the rest of its line: a link's own
+    characters often have no other space to compare it with. The characters beside it needn't be letters: an address has other ones too."""
+    stretch = _stretch(chars, before, after)
+    return stretch.gap is not None and stretch.gap < NO_ROOM_EM and _as_close_as_letters(chars, stretch)
 
 
 def _has_real_spaces(stretches: list[_Stretch]) -> bool:

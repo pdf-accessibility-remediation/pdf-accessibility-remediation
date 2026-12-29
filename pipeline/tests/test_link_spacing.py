@@ -34,6 +34,11 @@ def line(text, x=100.0, top=100.0, size=SIZE, room=None, wide=0.5, **more):
 
 
 # ------------------------------------------------------------------ a space without room
+def silent(chars, said='\u00ad'):
+    """The same characters, each space marked by the publisher as one that isn't read."""
+    return [char | {'spoken': (1, said)} if char['text'].isspace() else char for char in chars]
+
+
 @pytest.mark.parametrize(
     'chars, says',
     [
@@ -43,7 +48,12 @@ def line(text, x=100.0, top=100.0, size=SIZE, room=None, wide=0.5, **more):
         (line('https:// history . state . gov', room={8: 0, 16: 0, 18: 0, 24: 0, 26: 0}), 'https://history.state.gov'),
         (line('A part'), 'A part'),
         (line('A part', room={1: 0.062}), 'A part'),  # a real space on a line set tight
-        (line('Chris tian', room={5: 0.05}), 'Christian'),  # the widest that a file left inside a word
+        (silent(line('Chris tian', room={5: 0.05})), 'Christian'),  # the widest that a file left inside a word, marked
+        (silent(line('War,’ ” he', room={5: 0.05}), '\u200a'), 'War,’” he'),
+        (line('See also farming', room={3: 0.049, 8: 0.054}), 'See also farming'),  # two words on a line set tight
+        (line('7–8, 36', room={4: 0.044}), '7–8, 36'),
+        (line('Lang system', room={4: 0.0457}), 'Lang system'),
+        (silent(line('Lang system', room={4: 0.0457}), 'x'), 'Lang system'),  # another spoken text marks nothing
         (line('J  apanese', room={2: 0.0}), 'Japanese'),
         (line(' Preface '), ' Preface '),
         (line('J apanese', room={1: 0.0}, upright=False), 'J apanese'),
@@ -73,7 +83,7 @@ def test_every_other_character_stays(text, room, says):
 def test_a_mark_over_a_letter_ends_where_the_letter_ends():
     """The mark stands in the middle of a wide letter, so the gap is measured from the letter."""
     (wide,), (mark,) = line('w', wide=0.8), line('\u0300', x=104, wide=0)
-    space, after = line(' ', x=108)[0], line('e', x=108.2)
+    space, after = line(' ', x=108)[0], line('e', x=108.1)
     assert linknames.readable([wide, mark, space, *after]) == 'w\u0300e'
     assert linknames.readable([wide, mark, space, *line('e', x=110.5)]) == 'w\u0300 e'
 
