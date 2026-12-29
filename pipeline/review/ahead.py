@@ -22,10 +22,9 @@ PAIRS = ('runs',)  # {(page, MCID): words}: JSON has no such keys, so it is kept
 
 
 def _code() -> str:
-    """The code that makes the result: every lib/*.py and the review's own. More than is strictly needed: too much costs one reading."""
-    lib = os.path.join(core.HERE, 'lib')
-    files = [os.path.join(lib, n) for n in sorted(os.listdir(lib)) if n.endswith('.py')]
-    files += [os.path.join(core.HERE, 'review', n) for n in ('addform.py', 'ahead.py', 'core.py')]
+    """The code that makes the result: every lib/*.py and every review/*.py. More than is strictly needed: too much costs one reading."""
+    folders = [os.path.join(core.HERE, name) for name in ('lib', 'review')]
+    files = [os.path.join(folder, n) for folder in folders for n in sorted(os.listdir(folder)) if n.endswith('.py')]
     h = hashlib.sha256()
     for path in files:
         with open(path, 'rb') as f:

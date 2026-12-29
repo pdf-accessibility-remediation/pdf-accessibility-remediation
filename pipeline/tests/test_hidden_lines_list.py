@@ -567,10 +567,11 @@ def drawn(tmp_path, monkeypatch, say=None, **own):
 
 
 def card_kinds():
-    """The key each add(id, key, …) of build_items() and _order_findings() gives its card. A key kept in a variable isn't among them."""
+    """The key each add(id, key, …) of the modules of build_items() and _order_findings() gives its card. A key kept in a variable isn't among them."""
     import ast
+    from review import items, order
 
-    source = inspect.getsource(core.build_items) + inspect.getsource(core._order_findings)
+    source = inspect.getsource(items) + inspect.getsource(order)
     calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'add']
     return {n.args[1].value for n in calls if isinstance(n.args[1], ast.Constant)}
 

@@ -248,6 +248,7 @@ def test_no_text_says_that_a_hidden_line_is_readable():
         PAGE,
         os.path.join(root, 'report.py'),
         core.__file__,
+        *(os.path.join(root, 'review', f + '.py') for f in ('items', 'order', 'addable', 'edited', 'gaps', 'problems')),
         *(os.path.join(root, 'lib', f + '.py') for f in ('carryover', 'keeplines', 'morenumbers', 'oddlines')),
     ]
     for path in files:

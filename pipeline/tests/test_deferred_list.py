@@ -1370,11 +1370,13 @@ def test_every_kind_of_row_says_what_to_do():
 
 
 def test_a_sentence_that_sends_a_person_to_a_part_of_the_app_names_one_that_is_there():
+    import pipesrc
+
     root = os.path.dirname(H.__file__)
     app = ''.join(
         open(os.path.join(root, f), encoding='utf-8').read()
-        for f in ('review/page.html', 'webapp/panel.js', 'report.py', 'report_html.py', 'review/core.py')
-    )
+        for f in ('review/page.html', 'webapp/panel.js', 'report.py', 'report_html.py')
+    ) + ''.join(pipesrc.under('review').values())
     said = {n for _, t in W.DO for n in re.findall(r'"([^"]+)"', t)} - {'Use Document Structure'}  # Adobe Acrobat's own
     assert len(said) > 8 and [n for n in said if n not in app] == []
 
