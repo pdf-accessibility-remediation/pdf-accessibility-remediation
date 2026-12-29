@@ -9,13 +9,18 @@ reading the reply as an older single one. Each caller keeps writing its own meta
     meta_keys(rec)              {'figure_passes': {...}} for the meta, or {} (a single-request run: nothing changes)
     write(rec, reply_path)      writes <reply_path>.passes.json when the run made figure requests; returns meta_keys(rec)
     read(raw, sha256)           what a saved file given to decide.py holds (#227): (an answer in the API's shape, its form)
+    keep_stopped(folder, run)   a run that stopped partway: its answers so far as stopped-1.txt with the two files above
+                                (lib/resumepass.py: the next start goes on from them, and only the missing requests are sent)
 
 A saved file comes in one of three forms, told apart by what it says it is, never by what it lacks: an API response (`choices`), a
 work order saved as plain JSON (its own `schema`, "workorder/…"), or the AI's text as written. Anything else is refused, with the
 reason, and nothing is guessed. A plain work order is the same decisions without the text around them, so every later check is the
 same. An error from OpenRouter is never read as decisions, in any form.
 """
-import copy, json, os, re
+import copy, json, os, re, sys
+from typing import Any
+
+from lib import resumepass
 
 ORDER = re.compile(r'workorder/\d+(\.\d+)*')
 LATER = {'page_readings': 'page readings', 'language_parts': 'language tags'}      # added to a work order by later steps, each with its own saved file
@@ -89,25 +94,48 @@ def write(rec, reply_path):
             json.dump(rec['raw_reply_passes'], f, ensure_ascii=False, indent=1)
     return keys
 
-def keep_stopped(folder, run):
-    """A run stopped while its later requests were being sent (run_api.sh, before it starts over): the answers that had arrived stay in the
-    folder as a saved reply of their own, so REPLY= can use them at no cost. Returns the file's name, or None when no later answer had arrived."""
-    at = lambda name: os.path.join(folder, name)
+def _stopped_meta(run: dict[str, Any], side: dict[str, Any]) -> dict[str, Any]:
+    """The .meta.json of a stopped run's answers, with what REPLY= reads in any saved reply's."""
+    from lib import blankpics, digestfit, figpasses, ocrwords
+    cost = figpasses.add_usage(run.get('usage'), run.get('resumed')).get('cost_usd')
+    call = {'cost_usd': cost, 'model': run.get('model'), 'prompt_file': run.get('prompt_file'), 'prompt_sha256': run.get('prompt_sha256'), 'date': run.get('started')}
+    for key in ('prompt_file', 'prompt_sha256'):
+        if value := (run.get('figure_passes') or {}).get(key):
+            call[f'figure_{key}'] = value
+    keys = ('model', 'temperature', *(('finish_reason',) if run.get('resume') else ()))
+    return {**{key: run[key] for key in keys if key in run}, **ocrwords.carried(run), **digestfit.carried(run), **blankpics.carried(run),
+            'figure_passes': {'requests': len(side['passes']), 'fingerprint': figpasses.side_fingerprint(side)}, 'original_call': call}
+
+
+def _keep_for_reply(folder: str, meta: dict[str, Any], first: str, side: dict[str, Any]) -> str:
+    """The answers of a run from before 2026-12-27, which didn't record its requests: REPLY= can use them, the next start can't."""
+    number = 1
+    while os.path.exists(os.path.join(folder, f'stopped-{number}.txt')):
+        number += 1
+    path = os.path.join(folder, f'stopped-{number}.txt')
+    for name, text in ((path + '.passes.json', json.dumps(side, ensure_ascii=False, indent=1)), (path + '.meta.json', json.dumps(meta, ensure_ascii=False, indent=1)), (path, first)):
+        resumepass.write_atomic(name, text)
+    return os.path.basename(path)
+
+
+def keep_stopped(folder: str, run: dict[str, Any]) -> str | None:
+    """A run stopped while its later requests were being sent (run_api.sh, before it cleans up): the answers that had arrived stay in the folder
+    as a saved reply of their own. The next start goes on from them (lib/resumepass.py), and REPLY= can use them at no cost. Returns the file's
+    name, or None when a run from before 2026-12-27 has nothing to use. For a newer run the program ends instead when its costs or answers can't
+    be saved, so that run_api.sh removes nothing."""
     try:
-        with open(at('passes.json'), encoding='utf-8') as f: side = json.load(f)
-        with open(at('reply.txt'), encoding='utf-8') as f: first = f.read()
+        ledger = resumepass.save_ledger(folder, run) if run.get('resume') else []
+        with open(os.path.join(folder, 'passes.json'), encoding='utf-8') as file:
+            side = json.load(file)
+        with open(os.path.join(folder, 'reply.txt'), encoding='utf-8', newline='') as file:
+            first = file.read()
+        meta = _stopped_meta(run, side)
+        if run.get('resume'):
+            return resumepass.keep(folder, run, ledger, meta, first, side)
         rows = side['passes'] + (side.get('more') or {}).get('requests', [])
-        if not any(p.get('outcome') == 'done' for p in rows): return None
-        from lib import digestfit, figpasses, ocrwords
-        meta = {**{k: run[k] for k in ('model', 'temperature') if k in run}, **ocrwords.carried(run), **digestfit.carried(run),
-                'figure_passes': {'requests': len(side['passes']), 'fingerprint': figpasses.side_fingerprint(side)},
-                'original_call': {'cost_usd': (run.get('usage') or {}).get('cost_usd'), 'model': run.get('model'), 'prompt_file': run.get('prompt_file'),
-                                  'prompt_sha256': run.get('prompt_sha256'), 'date': run.get('started'),
-                                  **{f'figure_{k}': v for k in ('prompt_file', 'prompt_sha256') if (v := (run.get('figure_passes') or {}).get(k))}}}
-        n = 1
-        while os.path.exists(at(f'stopped-{n}.txt')): n += 1
-        for name, text in ((f'stopped-{n}.txt', first), (f'stopped-{n}.txt.passes.json', json.dumps(side, ensure_ascii=False, indent=1)),
-                           (f'stopped-{n}.txt.meta.json', json.dumps(meta, ensure_ascii=False, indent=1))):
-            with open(at(name), 'w', encoding='utf-8') as f: f.write(text)
-        return f'stopped-{n}.txt'
-    except (OSError, ValueError, KeyError, TypeError, AttributeError): return None
+        return _keep_for_reply(folder, meta, first, side) if any(row.get('outcome') == 'done' for row in rows) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        if run.get('resume'):
+            sys.exit(f'the answers and costs of the stopped run could not be saved ({type(error).__name__}: {error}), so nothing was removed and nothing is sent. '
+                     f'Run the same command again. If this message comes again, look at passes.json and attempts.json in {folder}')
+        return None

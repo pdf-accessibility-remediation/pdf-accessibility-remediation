@@ -164,7 +164,7 @@ def test_topics_slugs_and_normalization():
     assert TP.display('Links') == 'Links'
 
 def test_workorder_v14_and_later_list_all_topics_in_order_and_p5_rule():
-    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md', 'workorder_v17.md', 'workorder_v19.md'):
+    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md', 'workorder_v17.md', 'workorder_v19.md', 'workorder_v20.md'):
         assert TP.expects_topic(name) is True
         txt = _read(os.path.join(PROMPTS, name))
         pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
@@ -200,6 +200,7 @@ def test_workorder_v14_and_later_list_all_topics_in_order_and_p5_rule():
     assert 'never "I left"' in v17 and 'never "I left"' in fig5
     # v19 (#227): v17 with two lines more, on how a heading is printed; every line of v17 is still there
     v17, v19 = v17.splitlines(), _read(os.path.join(PROMPTS, 'workorder_v19.md')).splitlines()
+    assert [TP.names_every_heading(f'workorder_v{n}.md') for n in (14, 19, 20, 21)] == [False, False, True, True] and TP.names_every_heading(None) is False
     more = [l for l in v19 if l not in v17]
     assert [l for l in v19 if l in v17 and l] == [l for l in v17 if l] and len(more) == 2
     assert '`italic`' in more[0] and '`caps`' in more[0] and '`font`' in more[0] and more[1].lstrip().startswith('Tell printed ranks apart by the whole look')

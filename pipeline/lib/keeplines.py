@@ -6,6 +6,7 @@ number (`card`): these need no choice, and any of them can be kept. A choice is 
 {id, page, text, edge, at, choice, by, on}: the whole line, the edge of the page it is nearest to, how far it stands from it (pt), 'keep' or 'hide'.
 
     faulty(it), rank(it, words, edge, at), number_only(text)     apply.py: the entry can't be used; how well a line fits it; what is read as text
+    kept_units(log, units, …)    verify.py: the runs of the kept lines among the endnotes it reads again
     offers(odds, wo, every)  the lines as the review page shows them, each with the choice of the session it starts from (wo: that session's order)
     addable(offers, …, ai)   offers() in the shape of core.addable(), under KIND. ai: the AI's order; a choice that came with an edited PDF stands there
     add(wo, t, v, reviewer)  one choice into the work order, v: {choice, by, on} as it was pressed. Returns why it is refused, or None
@@ -15,7 +16,8 @@ number (`card`): these need no choice, and any of them can be kept. A choice is 
 
 The AI never writes one (lib/workorder_check.py). The name and the day are those of the press, stored with it: who finishes the review, or adds a note later, never changes them.
 """
-import datetime, hashlib, re
+import collections, datetime, hashlib, re
+from typing import Any
 from lib import runheads
 from lib.oddlines import LEVEL
 
@@ -45,6 +47,67 @@ def rank(it, words, edge, at):
     if _bare(words) != _bare(it['text']) or it.get('edge') in ('top', 'bottom') and edge != it['edge']: return None
     if not _number(it.get('at')): return at
     d = abs(at - it['at']); return d if d <= LEVEL else None
+
+def printed_lines(chars: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """A page's printed lines from edge to edge, as apply.py reads them for the hiding rules: characters whose heights overlap. Text that
+    screen readers skip is left out."""
+    lines, bottoms, tops = [], [], []
+    shown = [char for char in chars if char['text'].strip() and char.get('tag') != 'Artifact']
+    for char in sorted(shown, key=lambda c: (c['top'], c['x0'])):
+        if lines and min(bottoms[-1], char['bottom']) - max(tops[-1], char['top']) > 0.05:
+            lines[-1].append(char)
+            tops[-1], bottoms[-1] = min(tops[-1], char['top']), max(bottoms[-1], char['bottom'])
+        else:
+            lines.append([char])
+            tops.append(char['top'])
+            bottoms.append(char['bottom'])
+    return lines
+
+def _place(line: list[dict[str, Any]], visible: tuple[float, float]) -> tuple[str, float]:
+    """The edge of the visible page the line is nearest to, and how far it stands from it (apply.py line_place)."""
+    top = min(char['top'] for char in line)
+    from_top, from_bottom = top - visible[0], visible[1] - top
+    return ('top', from_top) if from_top < from_bottom else ('bottom', from_bottom)
+
+def _run(char: dict[str, Any]) -> tuple[int | None, int | None]:
+    return char.get('mcs'), char.get('mcid')
+
+def _kept_line(entry: dict[str, Any], lines: list[list[dict[str, Any]]], visible: tuple[float, float]) -> list[dict[str, Any]] | None:
+    """The one line of the page that this entry names: all its words, at its height."""
+    best = None
+    for line in lines:
+        words = ''.join(char['text'] for char in sorted(line, key=lambda c: c['x0']))
+        far = rank(entry, words, *_place(line, visible))
+        if far is not None and (best is None or far < best[0]):
+            best = (far, line)
+    return best[1] if best else None
+
+def kept_units(log_rows: list[dict[str, Any]], units: list[list[dict[str, Any]]], in_note: set[int],
+               pages: dict[int, list[dict[str, Any]]], visible: dict[int, tuple[float, float]]) -> set[int]:
+    """verify.py: which units (each the characters of one run) are lines that screen readers still read because a person chose it (log_rows: the log's
+    `lines_kept`), so no part of the note they stand in. A line counts only whole: its words and its height are the entry's, its runs hold nothing else, each of them is one of
+    the units, once, and none is in a Note (in_note). "1" is never the kept line "Chapter 10". pages: {page: its characters}; visible: {page: top and bottom of its visible area}."""
+    kept, lines_on = set(), {}
+    for entry in log_rows:
+        page = entry.get('page')
+        if not entry.get('found') or entry.get('choice', 'keep') != 'keep' or faulty(entry) or page not in pages or page not in visible:
+            continue
+        if page not in lines_on:
+            lines_on[page] = printed_lines(pages[page])
+        line = _kept_line(entry, lines_on[page], visible[page])
+        if line is None:
+            continue
+        on_line = {id(char) for char in line}
+        runs = {_run(char) for char in line}
+        elsewhere = {_run(char) for other in lines_on[page] for char in other if id(char) not in on_line}
+        if any(mcid is None for _stream, mcid in runs) or runs & elsewhere:
+            continue
+        held = [(number, {_run(char) for char in unit if char.get('pg') == page and char['text'].strip()} & runs) for number, unit in enumerate(units)]
+        own = {number for number, of_line in held if of_line}
+        times = collections.Counter(run for _number, of_line in held for run in of_line)
+        if not own & in_note and all(times[run] == 1 for run in runs):
+            kept |= own
+    return kept
 
 def number_only(text): return bool(runheads.value(text.strip())) or not any(c.isalpha() for c in text)
 

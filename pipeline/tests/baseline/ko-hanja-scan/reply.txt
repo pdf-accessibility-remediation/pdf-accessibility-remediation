@@ -8,24 +8,37 @@
     {
       "obj": "23 0",
       "type": "P",
-      "why": "A line from the middle of a body sentence ('성하지 않는다. 그래서…') was tagged as a second-level heading. It is ordinary text, so it is demoted to a paragraph.",
-      "confidence": 0.9
+      "why": "This is a line of running body text that continues into the next line, not a section heading.",
+      "confidence": 0.85
     }
   ],
+  "headings_kept": ["16 0"],
   "deferrals": [
     {
-      "what": "The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese characters (hanja) appear as stray symbols such as ※, @ and \\#. Several short fragments at the top of page 2 are also broken.",
-      "why": "A screen reader will speak nonsense. The text layer needs to be re-OCRed with Korean and hanja support, or corrected by someone who reads Korean, with the page images as reference.",
+      "what": "The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appear where other characters, possibly Chinese characters (Hanja), are likely printed. Word spacing is often lost and some years or numbers look scrambled. Compare both pages with the scan, then run text recognition again for Korean with Chinese characters or correct the text by hand.",
+      "why": "A screen reader would read wrong or meaningless text, and the correct characters cannot be confirmed from the recognized text alone.",
       "topic": "OCR and Text",
       "pages": [1, 2]
     },
     {
-      "what": "The document title is still the file name 'ko-hanja-scan'. The printed title on page 1 is unreadable in the OCR text, so the correct title could not be set.",
-      "why": "Staff should read the title from the page image and enter it as the document title. The first-level heading on page 1 also holds garbled text and needs the same correction.",
+      "what": "Near the top of PDF 2, several very short fragments (single syllables, a bracket and a digit) are read as separate paragraphs. Check against the scan whether they are real text, reading aids printed beside characters, or recognition noise.",
+      "why": "They interrupt the text when read aloud, but they may stand for printed content, so they have not been hidden.",
+      "topic": "OCR and Text",
+      "pages": [2]
+    },
+    {
+      "what": "Check the reading order and paragraph breaks against the scan. Individual printed lines are tagged as separate paragraphs, and on PDF 1 the order of some short lines is uncertain.",
+      "why": "Sentences are broken across several paragraphs and may be read out of sequence.",
+      "topic": "Reading Order",
+      "pages": [1, 2]
+    },
+    {
+      "what": "Enter the document title as printed. The current title is only a file name, and the title line on PDF 1 is too garbled to copy. Check the text of that heading at the same time.",
+      "why": "The correct title cannot be determined from the recognized text.",
       "topic": "Checks",
       "pages": [1]
     }
   ],
-  "notes_for_reviewer": "A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko."
+  "notes_for_reviewer": "The document language is kept as Korean. One line of body text on PDF 1 that was tagged as a subheading is changed to a paragraph. The title line remains the only top-level heading. No title was set, to avoid using garbled text."
 }
 ```

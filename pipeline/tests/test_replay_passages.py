@@ -44,7 +44,9 @@ class Book:
         for x in self.rec['workorder']['page_readings']:
             if x['page'] == 2: x['text'] = W.TEXT
         self.rec['saved_steps'] = RP.seal(self.rec, self.A)
-        if how == 'before scopes': self.rec['saved_steps']['selection'].pop('scopes')
+        if how == 'before scopes':                       # older than the pixel hash's version too
+            self.rec['saved_steps']['selection'].pop('scopes')
+            self.rec['saved_steps'].pop('pixel_version')
         if how == 'no seal': self.rec.pop('saved_steps')
         self.reply = t / 'a.txt'; RP.export(self.rec, self.reply); self.first = load(f'{self.reply}.meta.json')['saved_steps']
 
@@ -113,6 +115,28 @@ def test_a_page_no_longer_chosen_is_refused_or_left_out(made):
 
 def test_a_changed_picture_is_never_used_whatever_the_part(made):
     b = made([LINE]); T.picture(b.A / 'page_reads/2.png', 'orange'); listing(b.A, [SHORT]); b.refused('exact', 'REPLAY_MODE=compare')
+    assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
+
+
+@pytest.mark.parametrize('then', [WHOLE, [LINE]], ids=['whole page', 'passage'])
+def test_a_page_picture_saved_another_way_keeps_its_reading(made, then):
+    b = made(then)
+    page = b.A / 'page_reads/2.png'
+    T.saved_another_way(page)
+    for mode in ('exact', 'compare'):
+        assert b.use(mode)['pages']['2']['status'] == 'same'
+        assert b.changed() == (ALL if then is WHOLE else [5, 9])
+    T.one_pixel(page)
+    b.refused('exact', 'page selection')
+    assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
+
+
+@pytest.mark.parametrize('then', [WHOLE, [LINE]], ids=['whole page', 'passage'])
+def test_an_older_seal_needs_the_page_pictures_own_bytes(made, then):
+    b = made(then, 'before scopes')
+    assert b.use('exact')['pages']['2']['status'] == 'unbound' and b.item()
+    T.saved_another_way(b.A / 'page_reads/2.png')
+    b.refused('exact', 'page selection')
     assert b.use('compare')['pages']['2']['status'] == 'skipped' and b.item() is None
 
 

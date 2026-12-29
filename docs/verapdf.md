@@ -32,9 +32,9 @@ Every result lists the rules that didn't run (`rules_not_run`), and the reports 
 
 | Who fixes | Rules | How it is used |
 |---|---|---|
-| the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed |
+| the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29), paragraphs and other tags directly in a list (7.2-19) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed. A list that isn't clear (7.2-19) is left for a person |
 | the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), tables whose cells overlap or whose rows don't match (7.2-15, 7.2-41 to 43) | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
-| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags | not sent; listed in `review.md` as known gaps |
+| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim, and the 28 rules about tables, lists, contents and headings built from the wrong tags, except 7.2-19 | not sent; listed in `review.md` as known gaps |
 
 Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (the work-order prompt's step 9, since v8).
 
@@ -49,7 +49,7 @@ The 28 rules are left out of the digest entirely, its totals included, so the AI
 | Rule | Fix |
 |---|---|
 | 7.1-6 | A RoleMap chain that loops is cut where it closes (that style → P) and listed for a reviewer |
-| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
+| 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed. A style that led there through such a tag is mapped to what it was in the end. That holds for the file's own tags and styles. A decision about a heading or a retyped tag in the work order is final. This comes before the heading levels are checked and the bookmarks are built. A table's first or last child stays a Caption, because a table has no place for a paragraph (7.2-3) |
 | 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
 | 7.20-2 | A graphic reused in several places that holds nothing tagged loses its unused claim on the tag-tree index (see [Tag-tree index cleanup](work-order.md#tag-tree-index-cleanup) for every condition). This one runs just after the index cleanup |
@@ -57,6 +57,8 @@ The 28 rules are left out of the digest entirely, its totals included, so the AI
 **A table that a retype would break (7.2-3)** is kept right by the executor: a caption the AI makes a heading leaves its table (see [Tags that leave a table](work-order.md#tags-that-leave-a-table)). Only what the pipeline itself changed is moved. A tag that was already wrong in the original stays where it is, and is listed for a reviewer.
 
 **A list whose items become contents entries (7.2-17 to 7.2-20, 7.2-26 to 7.2-28)** is kept right the same way: the contents list takes the list's place, whole or between its parts (see [Contents entries that stand in a list](work-order.md#contents-entries-that-stand-in-a-list)).
+
+**A list that holds a paragraph or another tag directly (7.2-19)** is put right near the end of the run, after every step that changes lists: each such tag gets a list item (LI) and its body (LBody), in the same place and order, and a label and the text right after it share one item (`lib/listkids.py`). Items, inner lists, a caption at the top and a group that holds items stay as they are. A list is left whole, for a person, when a part of it isn't clear: a label without text after it, text after a labelled text that may go on with it, a table row or contents entry, or a tag that stands in two places. veraPDF still names such a list, and `lists_left` in the log gives its page. No text or reading order changes. It is logged as a fixed rule and under "What was changed".
 
 **A pass on 7.20-2 doesn't prove that no text is tagged twice.** The rule fails a form XObject that is drawn more than once and claims a place in the index (`/StructParents`), whatever it holds. Text inside a reused form that two tags name passes the rule when the form makes no such claim. `verify.py` finds that text itself and reports it on the "Tag tree consistent" row as "named by two tags", with every page that draws it.
 

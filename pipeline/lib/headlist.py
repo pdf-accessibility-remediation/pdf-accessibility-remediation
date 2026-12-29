@@ -41,7 +41,13 @@ def basis(ap, wo, offered=()):
     """None for a result from before the list was written. offered: lib/ruleheads.py offers(), whose ids may be an earlier session's."""
     rows = _d(ap).get(KEY)
     if not isinstance(rows, list): return None
-    return {'rows': _l(rows), 'types': {o: t for o, (t, _) in decided(wo).items()}, 'roles': _d(_d(wo).get('rolemap')), 'offers': {o.get('row') or o['id']: o['id'] for o in offered}}
+    return {'rows': _l(rows), 'types': {o: t for o, (t, _) in decided(wo).items()}, 'roles': _d(_d(wo).get('rolemap')), 'offers': {o.get('row') or o['id']: o['id'] for o in offered},
+            **({'set_here': marked} if (marked := sorted(set_here(wo))) else {})}
+
+
+def set_here(wo):
+    """The tags whose level the pipeline set and no person approved: apply.py may have given one the AI's level back (lib/captionlevels.py)."""
+    return {r['obj'] for r in _l(_d(wo).get('retype')) if r.get('obj') and r.get('ai_level')}
 
 
 def places(path, objs):
@@ -67,12 +73,13 @@ def after(b, wo, by_obj, styles):
     if not b: return None
     new, old, roles, was = decided(wo), b['types'], _d(_d(wo).get('rolemap')), b['roles']; place = _d(b.get('place'))
     rules = {r.get('id'): r for r in _l(_d(wo).get('rule_headings'))}; out, seen = [], set()
+    chosen = set(b.get('set_here') or ()) - set_here(wo)      # approved since: the PDF gets the level of the card, whichever it has now
     def own(o, st):                                      # the tag's level when no decision names the tag itself
         x = by_obj.get(o) or {}; st = x.get('style') or st
         return level(roles[st]) if st in roles else level(x.get('level')) or level((styles.get(st) or {}).get('maps_to')) or level(st)
     for r in b['rows']:
         o, st = r.get('obj'), (by_obj.get(r.get('obj')) or {}).get('style') or r.get('style'); n, card = r.get('level') or 0, None; seen.add(o); oid = b['offers'].get(r.get('row'))
-        if o in new and new[o][0] != old.get(o): n, card = level(new[o][0]), new[o][1]     # the same decision as before gives what it gave
+        if o in new and (new[o][0] != old.get(o) or o in chosen): n, card = level(new[o][0]), new[o][1]     # the same decision as before gives what it gave
         elif r.get('row'):
             it = rules.get(oid); n, card = level(it.get('type')) if it else r.get('rule') or 0, f'add:rule_heading:{oid}' if oid else None
         elif o in new: card = new[o][1]

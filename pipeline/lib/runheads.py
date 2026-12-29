@@ -55,7 +55,8 @@ def top_lines(pages):
                 continue
             hs = [w[3] - w[1] for w in q['w'] if re.search(r'\w', w[4])]
             out[p] = {'tokens': toks, 'size': statistics.median(hs), 'y': q['m'] / h, 'alone': alone,
-                      'letter': letter, 'below': sum(1 for x in lines if x['m'] > q['m'])}
+                      'letter': letter, 'below': sum(1 for x in lines if x['m'] > q['m']),
+                      'runs': set().union(*(w[5] for w in q['w'] if len(w) > 5))}      # the marked content that prints it
             break
     return out
 

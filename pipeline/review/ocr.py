@@ -26,9 +26,11 @@ page is open or an apply runs); a flock on _intake/.verdict.lock in every mode (
 interleave); and for a finished run the record lock (lib/runlock.py), from the read of record.json to the last write.
 """
 import os, re, sys, json, fcntl, datetime, contextlib, secrets, threading, collections
+from collections.abc import Callable
+from typing import Any
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, prepinput
+from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, ocrwords, prepinput
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -573,6 +575,20 @@ def finished_flow(pdf, n):
     st = os.stat(pdf); k = (pdf, st.st_mtime_ns, st.st_size, n)
     if k not in _FLOWS: _FLOWS[k] = ocrfix.finished(_chars(pdf, n))
     return _FLOWS[k]
+
+
+
+def box_flow(R: str, pdf: str, n: int) -> str:
+    """finished_flow() as the correction box starts from it (268r F4): in text down the page, without the spaces that a longer word written into a
+    line left between two of its letters. The page's own OCR text, in the PDF intake made, tells them from a gap on the page; without that PDF they stay."""
+    text = finished_flow(pdf, n)
+    source = os.path.join(R, '_intake', 'intake.pdf')
+    if not ocrfix.parted(text) or not os.path.isfile(source):
+        return text
+    chars = _chars(source, n)
+    return ocrfix.closed(text, ocrfix.flow(chars)) if ocrfix.down(chars) else text
+
+
 def without_numbers(n, later, pdf=None, text=None):
     """Page n's text in an earlier PDF of the book (or an earlier text of the page) without the page numbers that `later` hides, so that a comparison
     of the two doesn't take them for words that were taken out."""
@@ -597,14 +613,16 @@ def opening(R, n, draft=None):
     if not mine: cur = held
     if cur is not None:
         start, text = cur.get('start') or None, cur.get('text') if mine else None
-        gone = next((x.get('readings_gone') for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if x.get('page') == n), None) if held else None
-        if gone and not draft and cur.get('text_sha256') == sha: start, text, held = gone['start'], gone['text'] if mine else None, gone      # apply wrote it without the readings rejected since
-        if start and pdf and (held is None or held.get('start') == start) and (now := finished_flow(pdf, n)):
+        applied = (core.load(draft['pdf'] + '.log.json') if draft else (rec or {}).get('apply')) or {}                                 # 268r (a): a draft's log says it too
+        gone = next((x.get('readings_gone') for x in (applied.get('ocr_corrections') or {}).get('pages') or [] if x.get('page') == n), None) if held else None
+        if gone and cur.get('text_sha256') == sha:                # apply wrote it without the readings rejected since
+            start, text, held = gone['start'], gone['text'] if mine else None, gone
+        if start and pdf and (held is None or held.get('start') == start) and (now := box_flow(R, pdf, n)):
             start, text = (lambda s, t: (s, t if mine else None))(*ocrfix.moved(start, text or start, now, held and held['text']))
         return start, text
     whole = draft['whole'] if draft else [x.get('page') for x in (rec.get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('checked_draft')]
     if not pdf or n in whole: return None, None
-    return finished_flow(pdf, n) or None, None
+    return box_flow(R, pdf, n) or None, None
 def starting(R, n): return opening(R, n)[0]
 def words_since(R, n, got, base):
     """#224: ocrcover.words_since of the page's text as it stands: what the finished PDF holds, with a correction saved or removed since as the next
@@ -753,7 +771,15 @@ def check_no_text(fields, intake, flags, date=None):
         raise refusal(f'PDF {p}: {prepinput.LONG_HEADING}', f'The text on PDF {p} is too long for a heading: a heading holds at most {prepinput.PLAIN_WORDS} words. Choose paragraphs.')
     return {p: {**base, 'picture': fields['picture'], 'heading': h}}, pages
 
-def record_no_text(R, fields, via, held=False, session=None, date=None, say=print, wait=None):
+def _same_choice(new: dict[str, Any] | None, had: dict[str, Any] | None) -> bool:
+    """Whether a page has this very choice already, by the same person and for the same reasons shown. The day it was made stays then."""
+    if not new or not had:
+        return False
+    return all(had.get(key) == value for key, value in new.items() if key != 'date')
+
+
+def record_no_text(R: str, fields: dict[str, Any], via: str, held: bool = False, session: str | None = None, date: str | None = None,
+                   say: Callable[..., Any] = print, wait: float | None = None) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Record one decision for each page in fields['pages'], or take theirs back (fields['remove']). fields['marks'] {page: no_text()'s mark}: refused when a page's
     decision is another one by now. The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
     R = os.path.abspath(R)
@@ -770,6 +796,9 @@ def record_no_text(R, fields, via, held=False, session=None, date=None, say=prin
         if late: raise refusal(f'the decision about PDF {OP.span(late)} changed since it was shown', f'The decision about PDF {OP.span(late)} changed since this page was loaded. Nothing was recorded. Reload the page to see it.')
         fixed = [c['page'] for c in corrections(intake) if c['page'] in new and (had.get(c['page']) or {}).get('choice') == TEXT_HERE and (new[c['page']] or {}).get('choice') != TEXT_HERE]
         if fixed: raise refusal(f'PDF {OP.span(fixed)} has a correction', f'PDF {OP.span(fixed)} has a correction of this text. Select Remove correction first.')
+        new = {p: d for p, d in new.items() if not _same_choice(d, had.get(p))}
+        if not new:                                              # sent again after an answer that was lost: the record has it
+            return {p: had.get(p) for p in ps}, rec
         ocrcover.recover(R, rv); store = rv.setdefault(OP.DECISIONS, {}); changed = []
         for p, d in new.items():
             old = store.pop(str(p), None)
@@ -938,6 +967,10 @@ def section(R, digest=None, wo=None):
     for w in (digest or {}).get('ocr_words') or []:
         for p in w.get('pages') or []:
             by_page.setdefault(p, []).append({'id': w['id'], 'text': w.get('text'), 'count': w.get('count'), 'reads': readings.get(w['id'])})
+    for w in (wo or {}).get('ocr_places') or []:              # one place read otherwise than its form
+        if ocrwords.as_its_form(w, readings):
+            continue
+        by_page.setdefault(w['page'], []).append({'id': w['id'], 'text': w['text'], 'count': 1, 'reads': w['reads'], 'key': 'ocr_places'})
 
     math = math_pages(rec); marked = intakerows.page_notes(intake, math)                     # #227
     # in plain words for library staff (no file names, codes or tool names); examples after "ex."

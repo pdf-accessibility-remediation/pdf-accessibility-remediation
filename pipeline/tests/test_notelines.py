@@ -10,7 +10,7 @@ import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import notelines as N, gaptext, structrows as SR, topics  # noqa: E402
+from lib import keeplines, notelines as N, gaptext, structrows as SR, topics  # noqa: E402
 from test_backmatter import book  # noqa: E402
 from test_contents_lines import doc, els, shape, walk, setk  # noqa: E402
 from test_hyphens import run  # noqa: E402
@@ -252,6 +252,84 @@ def test_a_note_left_as_text_gives_what_stands_in_its_paragraph(tmp_path):
 
 
 NAMED = {'APPLY_NOTES_REACH': 'off'}
+
+@pytest.mark.parametrize('named', [[2, 3], [2, 2]])
+def test_a_line_a_person_kept_stays_out_of_the_note_it_stands_in(tmp_path, named):
+    """#227 (296b): the note goes on over the page end, and the kept page head stands between its two lines in the print."""
+    title, end = (D, 'The Old Town'), (D, 'ends here on the next page of the book.')
+    one = {'S': 'P', 'lines': twos(1, 7) + [(X, '8. See the long passage about the river that goes on and')], 'page': 2}
+    blocks = (
+        [{'S': 'H1', 'text': 'Notes', 'page': 2}, one]
+        + [{'S': 'P', 'lines': [t], 'page': 3} for t in (title, end)]
+        + [{'S': 'P', 'lines': twos(9, 15), 'page': 3}]
+        + [{'S': 'P', 'lines': ['The Old Town', f'Body text of page {p}'], 'page': p} for p in range(4, 9)]
+    )
+    wo = {'sections': {'notes_pages': named}, 'artifacts': {'text_rules': [{'label': 'page head', 'regex': 'The Old Town', 'band': 'top', 'type': 'Pagination', 'subtype': 'Header', 'pages': [3, 8]}]}}
+    case(tmp_path, blocks, wo=wo, name='first')
+    (line,) = [x for x in json.load(open(tmp_path / 'first.pdf.log.json'))['hidden_lines'] if x['page'] == 3]
+    keep = {**{k: line[k] for k in ('page', 'text', 'edge', 'at')}, 'id': 'a', 'choice': 'keep'}
+    pdf, nl, ver = case(tmp_path, blocks, wo={**wo, 'keep_lines': [keep]}, name='kept')
+    log = json.load(open(tmp_path / 'kept.pdf.log.json'))
+    assert [(x['found'], x['as']) for x in log['lines_kept']] == [(True, 'text')]
+    note = tags(pdf)[7]
+    order = list(walk(doc(pdf)))
+    (head,) = [e for e in order if str(e.S) == '/P' and e.Pg.objgen == pdf.pages[2].obj.objgen and 'The Old Town' in said(pdf, e)]
+    assert said(pdf, note) == ['8. See the long passage about the river that goes on and', end[1]] and said(pdf, head) == ['The Old Town']
+    assert order.index(note) < order.index(head) and (nl['notes'], nl['unsure']) == ((15 if named == [2, 3] else 14), [])
+    assert ver['note_lines']['problems'] == []  # verify.py passes over the kept line too, so the note is whole
+
+
+def typed(text, y, x=72, mcid=0, page=3, **more):
+    """The characters of one run as verify.py has them, 6 pt wide and 10 pt high."""
+    return [{'text': c, 'x0': x + 6 * i, 'x1': x + 6 * i + 6, 'top': y, 'bottom': y + 10, 'pg': page, 'mcs': None, 'mcid': mcid, **more} for i, c in enumerate(text)]
+
+
+def kept_units(units, in_note=(), text='Chapter 10', at=40.0, others=(), **entry):
+    row = {'page': 3, 'text': text, 'edge': 'top', 'at': at, 'choice': 'keep', 'found': True, **entry}
+    page = [char for unit in (*units, *others) for char in unit]
+    return keeplines.kept_units([row], units, set(in_note), {3: page}, {3: (0.0, 792.0)})
+
+
+@pytest.mark.parametrize('piece', ['1', '10', 'Chapter 1', 'hapter 10', 'Chapter 100'])
+def test_a_piece_with_some_of_a_kept_lines_words_is_not_that_line(piece):
+    """verify.py must still name a note that is split by such a piece."""
+    assert kept_units([typed(piece, 40)]) == set()
+    assert kept_units([typed('Chapter 10', 40, mcid=1), typed(piece, 80, mcid=2)]) == {0}
+
+
+def test_a_kept_line_in_several_runs_counts_whole_or_not_at_all():
+    two = [typed('Chapter', 40, mcid=1), typed('10', 40.5, x=130, mcid=2)]
+    assert kept_units(two) == {0, 1}
+    assert kept_units(two, in_note=[1]) == set()                                            # part of it is in the Note: that is a fault to show
+    assert kept_units([*two, typed('x', 40, x=200, mcid=3)]) == set()                       # another run on the same line
+    assert kept_units([two[0], two[1] + typed('and more of the note', 60, mcid=2)]) == set()      # a run that goes on in the next line
+    assert kept_units([two[0]], others=[typed('10', 40, x=130, mcid=None)]) == set()        # a part of it in no tag
+    assert kept_units([two[0]], others=[two[1]]) == kept_units([two[1]], others=[two[0]]) == set()      # a run of it that no unit holds
+    assert kept_units([*two, two[1]]) == set()                                              # a run of it in two units
+
+
+def test_the_same_words_at_another_height_are_another_line():
+    same = [typed('12', 40, mcid=1), typed('12', 300, mcid=2)]
+    assert kept_units(same, text='12') == {0} and kept_units(same, text='12', at=302.0) == {1}
+    assert kept_units(same[1:], text='12') == set() and kept_units(same, text='12', edge='bottom') == set()
+
+
+@pytest.mark.parametrize('entry', [{'found': False}, {'choice': 'hide'}, {'page': 4}, {'text': ''}])
+def test_only_a_line_that_was_found_and_kept_counts(entry):
+    assert kept_units([typed('Chapter 10', 40)], **entry) == set()
+
+
+def test_a_kept_line_in_a_chapters_notes_is_passed_over():
+    """read_chapter(), which verify.py uses for the notes at the end of a chapter: the kept line between two lines of note 2 is no part of it."""
+    texts = ['Notes', '1. See the first book.', '2. See the second book and', 'The Old Town', 'the pages after it.', '3. See the third book.']
+    units = [typed(text, 100 + 14 * i, mcid=i) for i, text in enumerate(texts)]
+    def groups(repeats):
+        read = N.read_chapter(units, {0: 'H2'}, lambda cs: ''.join(c['text'] for c in cs), 3, repeats=repeats)
+        return {unit: read['groups'][group]['kind'] for (unit, _char), (group, _para) in read['of'].items()}, read['notes']
+    assert groups(())[0][3] == 'note'
+    kinds, notes = groups({3})
+    assert kinds[3] == 'running' and kinds[2] == kinds[4] == 'note' and notes == 3
+
 
 def test_the_last_note_is_taken_whole_from_the_page_after(tmp_path):
     """189r C1: in the result, not only in the reading; the notes after it are reported, not built."""

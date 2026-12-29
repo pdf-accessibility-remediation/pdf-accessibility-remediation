@@ -13,7 +13,15 @@ One reading is applied to every occurrence of a form, so a form must stand for o
 dropped (Māui → Maui) leaves a normal-looking word, and in Hawaiian the same letters can be two words (na / nā, ʻaina /
 ʻāina), so such words are not suspects: fixing them needs a reading per occurrence.
 """
-import difflib, re, unicodedata
+import collections
+import difflib
+import hashlib
+import json
+import re
+import unicodedata
+from collections.abc import Callable
+from typing import Any
+
 from lib import gaptext
 
 SUSPECT = re.compile(r'(?<=[A-Za-z])ii|ii(?=[a-z])|[A-Za-z][;:¢£·|][A-Za-z¢£]|[¢£]')
@@ -68,6 +76,173 @@ def okina_lookalike(w):
     return hawaiian_shape(w) and any(ch in OKINA_LIKE for ch in w)
 
 KAHAKO = re.compile('[āēīōūĀĒĪŌŪ]')
+POSSESSIVE = re.compile(r"['’‘ʻ`]s$", re.I)
+
+
+MARK_BEFORE = 'mark_before'                  # the digest's: in the OCR text, a mark like an ʻokina stands in front of the form's first letter
+QUOTE_LEFT_OUT = 'the quotation mark in front of the word is left out: the OCR text has no mark there, so it is no letter of the word'
+
+
+def mark_before(word: str) -> bool:
+    """Whether a word of the OCR text, with its punctuation, has a mark like an ʻokina right before the first letter: "‘ama'ama" does, "ama'ama" doesn't."""
+    at = word.find(core(word)) if core(word) else 0
+    return at > 0 and word[at - 1] in OKINA_LIKE + OKINA
+
+
+def opens_with_a_quote(reading: str) -> bool:
+    """Whether a reading of Hawaiian shape begins with a mark that may be an ʻokina or an opening quotation mark."""
+    first = re.split('[-‐‑]', POSSESSIVE.sub('', unicodedata.normalize('NFC', reading)))[0]
+    return hawaiian_shape(first) and first[0] in OKINA_LIKE and first[1].lower() in HAW_VOWELS
+
+
+def one_okina(reading: str, marked: bool = False) -> str:
+    """An AI reading with every ʻokina written as ʻ (U+02BB), whatever mark stands for it: "Hawai'i" and "Hawai‘i" become "Hawaiʻi".
+
+    Only a mark between two vowels, or in front of the vowel that begins the word, in a word of Hawaiian shape. So an apostrophe stays one:
+    "Hawaiʻi's", "don't", "ma'am", "Jun'ichi", "l'anno". At the start of a reading the mark may be an opening quote ("‘one"), so it counts only
+    when the OCR text has a mark there too (marked: mark_before()), and the word must hold a kahakō or another ʻokina, or be no English word."""
+    from lib import langcands
+    end = POSSESSIVE.search(reading)
+    stem = reading[:end.start()] if end else reading
+    parts = re.split(r'([-‐‑])', stem)
+    return ''.join(_okina_in(part, langcands.in_english, marked or n > 0) for n, part in enumerate(parts)) + reading[len(stem):]
+
+
+def _okina_in(word: str, in_english: Callable[[str], bool], first: bool) -> str:
+    """first: a mark in front of the word can be its first letter."""
+    if not okina_lookalike(word):
+        return word
+    letters = list(word)
+    vowel = [ch.lower() in HAW_VOWELS for ch in unicodedata.normalize('NFC', word)]
+    if len(vowel) != len(letters):                       # not NFC: the places don't line up, so nothing is changed
+        return word
+    for i in range(1, len(letters) - 1):
+        if letters[i] in OKINA_LIKE and vowel[i - 1] and vowel[i + 1]:
+            letters[i] = OKINA
+    if first and letters[0] in OKINA_LIKE and vowel[1]:
+        rest = ''.join(letters[1:])
+        if OKINA in rest or KAHAKO.search(rest) or not in_english(rest):
+            letters[0] = OKINA
+    return ''.join(letters)
+
+
+# ---- one place of a form (#227, row 47): a book can print "Hawaii's" on one page and "Hawaiʻi's" on another, and the OCR reads both alike
+PLACES_MOST = 60                                        # crops of single places in a book: a form past them keeps its OCR text, for a person (TOO_MANY)
+PLACE = ('id', 'of', 'text', 'page', 'nth', 'at')       # what a place is: an answer about it holds only while all of these are the same
+# why a place has no reading (`unread` in a work order): it keeps its OCR text, also where its form gets a reading
+PLACE_LEFT_OUT = 'the AI gave no reading for this place'
+PLACE_REFUSED = 'the AI\'s reading of this place did not fit the OCR text'
+PLACE_UNSENT = 'the AI was not sent the picture of this place as it is now'
+
+
+def may_vary(form: str) -> bool:
+    """A form that the print may spell in two ways, so each of its places is read from its own crop."""
+    return 'awaii' in form.lower()
+
+
+def occurrences(page_words: list[list[dict[str, Any]]]) -> list[tuple[str, int]]:
+    """For each of a page's words (words()): its form (core()) and which one of that form on the page it is, from 1. audit.py names a place
+    with it and apply.py finds the place again, so both count here."""
+    seen: collections.Counter[str] = collections.Counter()
+    out = []
+    for word in page_words:
+        form = core(''.join(c['text'] for c in word))
+        seen[form] += 1
+        out.append((form, seen[form]))
+    return out
+
+
+def corner(word: list[dict[str, Any]]) -> list[float]:
+    """Where a word stands on its page: its left edge and its top, in points."""
+    return [round(min(c['x0'] for c in word), 1), round(min(c['top'] for c in word), 1)]
+
+
+SAME_SPOT = 0.5                                          # points: the same word read from the same file stands at the same spot
+
+
+def single_readings(page_words: list[list[dict[str, Any]]], places: list[dict[str, Any]], punctuation: float = 0.0) -> dict[int, dict[str, Any]]:
+    """{number of the word in page_words: its place}, for the places of one page that have a reading of their own. A place is found by its form and
+    the spot it stands at. Its count on the page only decides between two words printed at one spot, so another order of the words changes
+    nothing. punctuation: how far to the right the words may begin, when they come without the punctuation before them."""
+    if not places:
+        return {}
+    named = list(enumerate(zip(occurrences(page_words), page_words)))
+    out = {}
+    for place in places:
+        x, top = place['at']
+        here = [(n, nth) for n, ((form, nth), word) in named
+                if form == place['text'] and -SAME_SPOT <= corner(word)[0] - x <= SAME_SPOT + punctuation and abs(corner(word)[1] - top) <= SAME_SPOT]
+        found = [n for n, nth in here if nth == place['nth']] if len(here) > 1 else [n for n, _nth in here]
+        if len(found) == 1 and found[0] not in out:
+            out[found[0]] = place
+    return out
+
+
+def forms_by_place(ranked: list[tuple[str, int]], most: int = PLACES_MOST) -> tuple[list[str], list[str]]:
+    """ranked: (form, how often) -> (the forms read place by place, those with too many places for that). A form that stands once has only its one
+    reading. The rarest come first, whole, so that as many forms as possible fit."""
+    varied = [(form, n) for form, n in ranked if n > 1 and may_vary(form)]
+    taken, room = set(), most
+    for form, n in sorted(varied, key=lambda row: row[1]):
+        if n <= room:
+            taken.add(form)
+            room -= n
+    return [form for form, _n in varied if form in taken], [form for form, _n in varied if form not in taken]
+
+
+def word_now(then: str, now: str, start: int) -> re.Match[str] | None:
+    """The word of `now` that stands where the word with the letter at `start` stood in `then`: the same text before and after the reading of a whole
+    page was written into it. None when the two have different numbers of words, so that nothing tells which is which."""
+    before, after = (list(re.finditer(r'\S+', text)) for text in (then, now))
+    if len(before) != len(after):
+        return None
+    return next((new for old, new in zip(before, after) if old.start() <= start < old.end()), None)
+
+
+def beside_page_reading(place: dict[str, Any], now: list[re.Match[str] | None], writable: bool) -> str:
+    """What becomes of a place with a reading of its own on a page that was read whole. now: its word there, one match for each operator that draws it.
+    writable: one operator holds it, and it can be changed. The page's reading stands ('in_page_reading') when it says the same, the place's own is
+    written ('placed') where the page's left the OCR text, and where the two differ, or can't be compared, a person decides ('page_differs')."""
+    if not now or any(m is None for m in now):
+        return 'page_differs'
+    word = core(''.join(m.group(0) for m in now))
+    if word == core(place['reads']):
+        return 'in_page_reading'
+    return 'placed' if word == place['text'] and writable else 'page_differs'
+
+
+def places_print(places: list[dict[str, Any]]) -> str:
+    """The fingerprint of the places a request asked about. An answer names a place by its id, so a replay uses it only while every id still stands
+    for the same word at the same spot: its form, its page, which one on the page it is, and where it is printed."""
+    rows = [json.dumps([p[k] for k in PLACE], ensure_ascii=False) for p in places]
+    return hashlib.sha256('\n'.join(rows).encode()).hexdigest()[:16]
+
+
+def as_its_form(place: dict[str, Any], form_reads: dict[int, str]) -> bool:
+    """Whether a place was read as its form was. The review page shows no card for it: the card of the form stands for both."""
+    return not place.get('unread') and place.get('of') in form_reads and place.get('reads') == form_reads[place['of']]
+
+
+def follow_forms(ai_wo: dict[str, Any], wo: dict[str, Any]) -> None:
+    """After a person's decisions: a place that the AI read as its form follows what the person chose for the form, in wo."""
+    if not ai_wo.get('ocr_places'):
+        return
+    before, now = ({x['id']: x['reads'] for x in order.get('ocr_words') or []} for order in (ai_wo, wo))
+    follow = {x['id'] for x in ai_wo['ocr_places'] if as_its_form(x, before)}
+    if follow and before != now:
+        wo['ocr_places'] = [{**x, 'reads': now[x['of']]} if x['id'] in follow else x for x in wo.get('ocr_places') or []
+                            if x['id'] not in follow or x['of'] in now]
+
+
+def without_places(readings: dict[str, str] | list[Any], forms: dict[str, str]) -> tuple[dict[str, str] | list[Any], int]:
+    """(the readings of an answer without those of single places, how many those were). forms: {id: form} of the forms that the answer was asked about."""
+    if isinstance(readings, dict):
+        rest = {i: reads for i, reads in readings.items() if str(i) in forms}
+    else:
+        rest = [it for it in readings if not isinstance(it, dict) or str(it.get('id')) in forms]
+    return rest, len(readings) - len(rest)
+
+
 def hawaiian_marks(text):
     """Whether a word of text is spelled with an ʻokina (or a quote mark standing for one) or a kahakō. A word's `hawaiian` class doesn't say
     this: it is also given for the shape alone ("kine"), and to every word of a Hawaiian sentence."""
@@ -89,7 +264,26 @@ def added_marks(ocr, reads):
     return sum(mark(ch) and not x for ch, x in zip(reads, letter)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr) - used
 
 TOO_DIFFERENT, ADDS_MARK, NOT_ONE_WORD = ('too different from the OCR text to be a misreading of it', 'adds a punctuation mark the OCR text does not have', 'not one word')
-REFUSED = {TOO_DIFFERENT: 'it differs too much from the OCR text', ADDS_MARK: 'it adds a punctuation mark the OCR text does not have', NOT_ONE_WORD: 'it is not one word'}
+TOO_MANY = 'one reading for a word that the print may spell in two ways, and that has too many places to read one by one'
+REFUSED = {TOO_DIFFERENT: 'it differs too much from the OCR text', ADDS_MARK: 'it adds a punctuation mark the OCR text does not have', NOT_ONE_WORD: 'it is not one word',
+           TOO_MANY: 'the print may spell the word in two ways, and it has too many places to read one by one'}
+
+
+def reaches_too_many(form: str, digest: dict[str, Any]) -> bool:
+    """Whether a reading of this form would be written at places that nobody has read: those of a form with more places than PLACES_MOST lets the AI
+    read, and "Hawaii" is read in "Hawaii's" too (apply.py op_ocr_words)."""
+    return may_vary(form) and any(form in x['text'] for x in digest.get('ocr_forms_one_reading') or [])
+
+
+def too_many_deferral(dropped: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The entry for a person about the forms whose one reading was not used. dropped: the check's list."""
+    rows = [x for x in dropped if x.get('where') == 'ocr_words' and x.get('why') == TOO_MANY]
+    if not rows:
+        return None
+    words_ = ', '.join(f'"{x["text"]}", first read as "{x["item"].get("reads")}"' for x in rows)
+    return {'what': f'OCR words left with their OCR spelling, because they have too many places to read one by one: {len(rows)}',
+            'why': f'the print may spell them with an ʻokina in one place and without in another, and the AI saw only the first place. A person compares the places with the scan: {words_}',
+            'topic': 'OCR and Text', 'pages': sorted({p for x in rows for p in x.get('pages') or []})}
 LEFT_OUT = 'the OCR may be right, or the print may be unreadable'      # #227: the prompt leaves out both, so the answer doesn't say which
 def refused(dropped, words):
     """The OCR words the AI gave a reading that lib/workorder_check.py refused (#227): {OCR word: why, in words}. dropped: validation.json's
@@ -109,11 +303,15 @@ def suspect(w):
 # ---- a saved reply reused (REPLY= / FROM= / the regression test): do its ids still name the words it was written for?
 # The model answers by id, and an id is a place in the audit's list; decide.py fingerprints the list it sends.
 
-def replay_verdict(saved_fp, now_fp, then_n=None, now_n=None):
+def replay_verdict(saved_fp: str | None, now_fp: str | None, then_n: int | None = None, now_n: int | None = None,
+                   first_n: Callable[[int], str] | None = None) -> tuple[str, str | None]:
     """saved_fp: the fingerprint of the list the reply was written for (None: not recorded); now_fp: today's list.
-    then_n, now_n: the number of forms then and now (then_n None: not recorded).
-    -> ('same list', None) | ('list changed', why) | ('no fingerprint', why). Only 'same list' lets the readings be used."""
+    then_n, now_n: the number of forms then and now (then_n None: not recorded). first_n(n): the fingerprint of the first n of today's.
+    -> ('same list', None) | ('list changed', why) | ('no fingerprint', why). Only 'same list' lets the readings be used: today's list, or one
+    that today's begins with. What was added after it moved no id, so every reading still names the word it was written for."""
     if saved_fp and saved_fp == now_fp: return 'same list', None
+    if saved_fp and first_n and isinstance(then_n, int) and isinstance(now_n, int) and 0 < then_n < now_n and first_n(then_n) == saved_fp:
+        return 'same list', None
     if then_n is not None and then_n != now_n:
         return 'list changed', f'the word list changed since ({then_n} forms then, {now_n} now)'
     if saved_fp: return 'list changed', 'the word list changed since'
@@ -125,11 +323,25 @@ def placed(x):
     done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
     return done, done + (x.get('not_placed') or 0)
 
+MET = ('in_page_readings', 'hidden', 'not_placed', 'single_places', 'unread_places')      # by_form: counts of places the step met without giving them the form's reading
+# what the last result did with one place of a form (apply.py's log, by_place)
+PLACE_SAYS = {'placed': 'Corrected in this place.', 'kept': 'Left as the OCR read it.', 'person': 'A person corrected this page.',
+              'no_reading': 'Left as the OCR read it: the AI gave no usable reading of this place.',
+              'hidden': 'In text hidden from screen readers.',
+              'in_page_reading': 'Read with its whole page.',
+              'page_differs': 'Not used: the AI also read this whole page, and that reading stands here.',
+              'not_placed': 'Not corrected: the text here can\'t be followed.',
+              'not_found': 'Not found in the page text.'}
+
+
 def placed_words(x):
     """The same row in words, for the word's card on the review page."""
     done, n = placed(x); left = x.get('not_placed_pages') or []; hid = x.get('hidden') or 0
     s = f'Corrected in {done} of {n} places. Not corrected on: {", ".join(f"PDF {p}" for p in left)}.' if n > done else \
-        f'Corrected in {done} place{"" if done == 1 else "s"}.' if done else '' if hid else 'Not found in the page text.'
+        f'Corrected in {done} place{"" if done == 1 else "s"}.' if done else '' if any(x.get(k) for k in MET) else 'Not found in the page text.'
+    for key, says in (('single_places', 'read one by one'), ('unread_places', 'left as the OCR read it, without a reading of its own')):
+        if x.get(key):
+            s = f'{s} {x[key]} place{" was" if x[key] == 1 else "s were"} {says if x[key] == 1 else says.replace("its own", "their own")}.'.strip()
     return ' '.join(filter(None, [s, f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '']))
 
 def carried(run):
@@ -137,6 +349,8 @@ def carried(run):
     list (id → form) of the OCR-word list the reply was written for. A run that made the call passes on its own list;
     a run that reused a reply passes on what it was given, never the list it was replayed against."""
     ow = run.get('ocr_words') or {}
-    if run.get('response_from'): fp, n, lst = ow.get('reply_fingerprint'), ow.get('reply_read'), ow.get('reply_list')
-    else: fp, n, lst = ow.get('fingerprint'), ow.get('sent') or None, ow.get('list')
-    return {k: v for k, v in (('ocr_words_fingerprint', fp), ('ocr_words_sent', n), ('ocr_words_list', lst)) if v is not None}
+    if run.get('response_from'):
+        fp, n, lst, places = ow.get('reply_fingerprint'), ow.get('reply_read'), ow.get('reply_list'), ow.get('reply_places')
+    else:
+        fp, n, lst, places = ow.get('fingerprint'), ow.get('sent') or None, ow.get('list'), (ow.get('places') or {}).get('fingerprint')
+    return {k: v for k, v in (('ocr_words_fingerprint', fp), ('ocr_words_sent', n), ('ocr_words_list', lst), ('ocr_places_fingerprint', places)) if v is not None}

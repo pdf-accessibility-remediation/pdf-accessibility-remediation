@@ -7,26 +7,33 @@ beside what a person approved and what was accepted without review.
     title_bar       the title in the window's title bar. Every PDF gets this setting, so there is nothing to choose
     blank_picture   a picture that is white in every one of its pixels and stands alone on its page
     page_numbers    a rule that hides page numbers and nothing else, each proven by the book's own count
+    optional_numbers   page numbers that no rule of the AI names, proven the same way: an offer of the page, not a card (lib/provennumbers.py)
 
+    optional_numbers(...)       the page numbers that no rule hides and the file proves, for lib/provennumbers.py; nothing is hidden by the list itself
     evidence(...)               {card: row}: what the PDF, the AI's order and its trial run prove. Nothing a person chose is read here
     kept(...)                   the same, read once and kept in _audit/autoclear.json until the PDF, the order, the trial or a rule here changes
     current(rows, ...)          the cards applied automatically now: proven, and touched by no choice, note, addition, problem or open difference
     draft(x, rows, decisions)   the cards a person took over ("Decide this yourself"), as review_decisions.json keeps them
     records(rows, ids, ai)      for review.json
     of(review) / count(review) / words(n)          for the report, "At a Glance" and the release gate
+    check_numbers(pdf, path, log)                  for verify.py: whether the finished PDF really skips the page numbers without a rule
     reconcile(records, apply, verify, order)       what the finished PDF hides, against what was proven, both ways: [(card, why)]
     unproven(review) / unproven_words(review)      what report.py found so, for the same readers: such a review isn't approved
 
 Every test fails closed: what can't be read, isn't proven or is contradicted anywhere stays a card. Tests: tests/test_autoclear.py."""
 import collections, hashlib, json, os, re, tempfile
+from collections.abc import Iterable
+from typing import Any, NamedTuple
 from lib import bands, gaptext, pagenums
 from lib.workorder_check import pages_named
 
-VERSION = 1                                                   # of the rules below: a new number reads every book again
+VERSION = 2                                                   # of the rules below: a new number reads every book again
 KEY, OUT, COUNT, FILE, OPEN = 'local_auto', 'auto_out', 'applied_automatically', 'autoclear.json', 'local_auto_unproven'
-TITLE, BLANK, NUMBERS = 'title_bar', 'blank_picture', 'page_numbers'
-NAMES = {TITLE: 'Title Shown in the Window', BLANK: 'Blank Picture', NUMBERS: 'Page Numbers'}
+TITLE, BLANK, NUMBERS, OPTIONAL = 'title_bar', 'blank_picture', 'page_numbers', 'optional_numbers'
+NAMES = {TITLE: 'Title Shown in the Window', BLANK: 'Blank Picture', NUMBERS: 'Page Numbers', OPTIONAL: 'Page Numbers without a Rule'}
 OUTER, APART, SAME_AT, SAME_SIZE, IN_A_ROW = .15, 10.0, 3.0, .1, 3      # the page's outer part, pt from the text, pt of height, share of the type size, pages that count alike
+MANY = 10                                                      # pages that count alike confirm a number that the PDF has no label for
+SAME_X = 20.0                                                  # pt between the middles of numbers in one column; odd and even pages have a column each
 MOST_PIXELS = 80_000_000                                      # a larger picture isn't read
 ROLES = pagenums.NOT_IN | {'Title', 'TOF'}
 HEADING = re.compile(r'H[1-6]?$')
@@ -184,15 +191,60 @@ def _said(it, n, trial, labels):
     if any(_where(x) not in book and sum(pagenums.alone(y['text'])[0] == pagenums.alone(x['text'])[0] for y in lines) < IN_A_ROW for x in lines): raise No('nothing confirms the number')
     return own, book
 
+def _figure_boxes(digest: dict) -> dict[int, list]:
+    """{page: the boxes of its pictures}, from the audit."""
+    out = collections.defaultdict(list)
+    for f in _rows(digest.get('figures')) + _rows(digest.get('page_figures')):
+        if f.get('bbox_pt'):
+            out[f.get('page')].append(f['bbox_pt'])
+    return out
+
+
+def _alone_at_edge(p: int, pg, el: dict, ln: dict, top: bool, tags: Tags, figures: list, rest: set) -> float | None:
+    """The points between a number's line and the nearest text of page p, None without any; refused (No) unless the line stands alone at the edge of the
+    page. el: pagenums.edge_lines()'s. top: at the top edge. figures: the boxes of the page's pictures. rest: the tags that a decision names."""
+    vt, h = pg.vis[1], el['height']
+    box = (ln['x0'], ln['top'] + vt, ln['x1'], ln['bottom'] + vt)
+    if ln['state'] != 'read' or len(ln['runs']) != 1:
+        raise No('partly hidden, or in several parts')
+    if ln['tags'] & ROLES or any(HEADING.match(t) for t in ln['tags']):
+        raise No('in a heading, a list, a table or another structure')
+    if set(tags.names(p, *ln['runs'][0])) & rest:
+        raise No('another decision is about its tag')
+    outermost = ln['i'] == (0 if top else el['rows'] - 1)
+    in_the_margin = ln['bottom'] <= OUTER * h if top else ln['top'] >= (1 - OUTER) * h
+    if not outermost or not in_the_margin:
+        raise No('not at the edge of the page')
+    run = tuple(ln['runs'][0])
+    text = [c for c in pg.chars if c['text'].strip() and c.get('tag') != 'Artifact']
+    num = [c for c in text if (c.get('mcs'), c.get('mcid')) == run]
+    others = [c for c in text if (c.get('mcs'), c.get('mcid')) != run]
+    if _bare(''.join(c['text'] for c in sorted(num, key=lambda c: c['x0']))) != _bare(ln['text']):
+        raise No('its tag holds more')
+    sizes, feet = [c['size'] or 0 for c in num], [c['bottom'] for c in num]
+    if max(sizes) > (1 + SAME_SIZE) * min(sizes) or max(feet) - min(feet) > 1:
+        raise No('raised or mixed')
+    gap = min((c['top'] - box[3] if top else box[1] - c['bottom'] for c in others), default=None)
+    if gap is not None and gap < APART:
+        raise No('too near the text')
+    pictures = [(i['x0'], i['top'], i['x1'], i['bottom']) for i in pg.images] + list(figures)
+    if any(_near(box, b, APART) for b in pictures):
+        raise No('beside a picture')
+    next_ = (min if top else max)(others, key=lambda c: c['top'], default=None)
+    if next_ is not None and set(tags.chain(p, next_.get('mcs'), next_.get('mcid')) or ['Table']) & {'Table', 'Figure', 'Formula'}:
+        raise No('beside a table')
+    if sum(pagenums.alone(x['text']) is not None for x in el['lines']) != 1:
+        raise No('a second number on the page')
+    return gap
+
+
 def page_numbers(it, n, rules, trial, pages, tags, labels, digest, rest):
     """pages: {page: lib/plpages.py's}. The rule is cleared as a whole or not at all, by its own lines only: another rule's lines, or another rule's
     proof, never count for it."""
     r = it['ai']; own, book = _said(it, n, trial, labels)
     pats = [(i, q, gaptext.rule_patterns(q['regex'])) for i, q in enumerate(rules, 1) if isinstance(q, dict) and isinstance(q.get('regex'), str)]
     takes = lambda rxs, ln: any(rx.fullmatch(t) for rx in rxs for t in (' '.join(ln['words']), ''.join(ln['words'])))
-    figures = collections.defaultdict(list)
-    for f in _rows(digest.get('figures')) + _rows(digest.get('page_figures')):
-        if f.get('bbox_pt'): figures[f.get('page')].append(f['bbox_pt'])
+    figures = _figure_boxes(digest)
     found = {}
     for p in pages_named(r['pages']):
         if p not in pages: raise No('a page could not be read')
@@ -206,21 +258,8 @@ def page_numbers(it, n, rules, trial, pages, tags, labels, digest, rest):
     if {(p, r['band'], _bare(ln['text'])) for p, (_, _, ln) in found.items()} != own: raise No('the rule and its trial run differ')
     out, counts = [], collections.defaultdict(list)
     for p, (pg, el, ln) in sorted(found.items()):
-        vt, h = pg.vis[1], el['height']; v = pagenums.alone(ln['text']); top = r['band'] == 'top'; box = (ln['x0'], ln['top'] + vt, ln['x1'], ln['bottom'] + vt)
-        if ln['state'] != 'read' or len(ln['runs']) != 1: raise No('partly hidden, or in several parts')
-        if ln['tags'] & ROLES or any(HEADING.match(t) for t in ln['tags']): raise No('in a heading, a list, a table or another structure')
-        if set(tags.names(p, *ln['runs'][0])) & rest: raise No('another decision is about its tag')
-        if ln['i'] != (0 if top else el['rows'] - 1) or not (ln['bottom'] <= OUTER * h if top else ln['top'] >= (1 - OUTER) * h): raise No('not at the edge of the page')
-        mine = lambda c: (c.get('mcs'), c.get('mcid')) == tuple(ln['runs'][0]) and c.get('tag') != 'Artifact'
-        text = [c for c in pg.chars if c['text'].strip()]; num = [c for c in text if mine(c)]; others = [c for c in text if not mine(c) and c.get('tag') != 'Artifact']
-        if _bare(''.join(c['text'] for c in sorted(num, key=lambda c: c['x0']))) != _bare(ln['text']): raise No('its tag holds more')
-        if max(c['size'] or 0 for c in num) > (1 + SAME_SIZE) * min(c['size'] or 0 for c in num) or max(c['bottom'] for c in num) - min(c['bottom'] for c in num) > 1: raise No('raised or mixed')
-        gap = min((c['top'] - box[3] if top else box[1] - c['bottom'] for c in others), default=None)
-        if gap is not None and gap < APART: raise No('too near the text')
-        if any(_near(box, (i['x0'], i['top'], i['x1'], i['bottom']), APART) for i in pg.images) or any(_near(box, b, APART) for b in figures[p]): raise No('beside a picture')
-        next_ = (min if top else max)(others, key=lambda c: c['top'], default=None)
-        if next_ is not None and set(tags.chain(p, next_.get('mcs'), next_.get('mcid')) or ['Table']) & {'Table', 'Figure', 'Formula'}: raise No('beside a table')
-        if sum(pagenums.alone(x['text']) is not None for x in el['lines']) != 1: raise No('a second number on the page')
+        h, v, top = el['height'], pagenums.alone(ln['text']), r['band'] == 'top'
+        gap = _alone_at_edge(p, pg, el, ln, top, tags, figures[p], rest)
         counts[v[0]].append((ln['size'], ln['top'] if top else h - ln['bottom']))
         out.append({'page': p, 'text': ln['text'], 'edge': r['band'], 'run': [p, *ln['runs'][0]], 'gap': None if gap is None else round(gap, 1), 'rule': n})
     sizes, ats = zip(*(c for cs in counts.values() for c in cs))
@@ -232,6 +271,115 @@ def page_numbers(it, n, rules, trial, pages, tags, labels, digest, rest):
            (f', at least {int(min(gaps))} points from the text.' if gaps else '.'),
            ('It counts' if one else 'They count') + ' as the pages do' + (f', like the page numbers of at least {min(x["near"] for x in out if "near" in x)} pages nearby that the file already hides.' if any('near' in x for x in out) else '.')]
     return {'was': 'Read aloud', 'now': 'Skipped by screen readers', 'evidence': say, 'pages': sorted(found), 'runs': [x['run'] for x in out], 'lines': [{k: x[k] for k in ('page', 'text', 'edge')} for x in out]}
+
+# ------------------------------------------------------------------ the page numbers that no rule of the AI hides (lib/morenumbers.py)
+class Found(NamedTuple):
+    """A page number that stands alone at the edge of its page, with what other numbers are compared with. row: as the proof lists it."""
+    row: dict[str, Any]
+    counts: tuple[str, int]                                    # the kind of number, and how far it runs ahead of its page
+    at: float                                                  # points from the edge of the page
+    middle: float
+    size: float
+    labelled: bool                                             # the PDF's own label for the page is the same number
+
+
+def _label_agrees(x: dict, labels: dict | None) -> bool:
+    """Whether the PDF's own label for the page is this number. No: the PDF has no label for it. A label that says something else refuses the number,
+    whatever the rest of the book says."""
+    label = (labels or {}).get(x['page'])
+    if label is None:
+        return False
+    if pagenums.alone(str(label)) != pagenums.alone(x['text']):
+        raise No('the PDF names the page differently')
+    return True
+
+
+def _backs(other: Found, one: Found) -> bool:
+    return (other.row['page'] != one.row['page'] and other.row['edge'] == one.row['edge'] and other.counts == one.counts
+            and abs(other.at - one.at) <= SAME_AT and max(other.size, one.size) <= (1 + SAME_SIZE) * min(other.size, one.size))
+
+
+def _peers(one: Found, found: list[Found]) -> list[Found]:
+    """The numbers of other pages that back this one: at the same edge, as far from it, in the same type size, and counting the same way."""
+    return [other for other in found if _backs(other, one)]
+
+
+def _backing(one: Found, found: list[Found]) -> str:
+    """What the book says for one number, or No. Its place has to be the place of other page numbers, and the PDF's label for the page or MANY pages
+    (its own among them) have to confirm how it counts."""
+    peers = _peers(one, found)
+    if len({other.row['page'] for other in peers if abs(other.middle - one.middle) <= SAME_X}) < IN_A_ROW:
+        raise No('no other page numbers stand in the same place')
+    if one.labelled:
+        return 'the PDF gives this page the same number'
+    pages = len({other.row['page'] for other in peers}) + 1
+    if pages < MANY:
+        raise No('nothing confirms the number')
+    return f'the numbers on {pages} pages stand in the same place and count the same way'
+
+
+def optional_numbers(path: str, trial: dict | None, digest: dict, labels: dict | None = None, ai: dict | None = None) -> dict:
+    """{'proven': [{page, text, edge, at, gap, evidence}], 'left': [{page, text, edge, why}]} for the page numbers that apply.py's trial run offers to hide
+    (`page_numbers.offered`) without a rule of the AI: proven when the number stands alone at the edge of its page, as page_numbers() asks of a rule's
+    lines, in the place and the type size of page numbers on other pages, and the book confirms it. Every other one stays with the person.
+
+    path: the PDF the trial run read. labels: {page: its label}, None for a PDF without any. This list hides nothing, and evidence() does
+    not hold it: lib/provennumbers.py makes the offer that is applied automatically, and lib/morenumbers.py writes its numbers into the work order."""
+    offered = _rows(((trial or {}).get('page_numbers') or {}).get('offered'))
+    out = {'proven': [], 'left': []}
+    if not offered:
+        return out
+    named = {o for k, v in (ai or {}).items() if k != 'artifacts' for o in _objs(v)}
+    named |= {x.get('obj') for x in _rows(((ai or {}).get('artifacts') or {}).get('elements'))}
+    figures, found = _figure_boxes(digest or {}), []
+    times = collections.Counter(x.get('page') for x in offered)
+    try:
+        import pikepdf
+        from lib import pikeloops  # noqa: F401
+        with pikepdf.open(path) as pdf:
+            tags, pages = Tags(pdf), _read(pdf, path, sorted({x['page'] for x in offered}))
+            for x in offered:
+                try:
+                    if times[x['page']] > 1:
+                        raise No('a second number on the page')
+                    found.append(_optional(x, pages, tags, figures, named, labels))
+                except No as e:
+                    out['left'].append({**_shown(x), 'why': str(e)})
+    except Exception as e:                                       # what can't be read isn't proven
+        return {'proven': [], 'left': [{**_shown(x), 'why': f'could not be read ({type(e).__name__})'} for x in offered]}
+    for one in found:
+        try:
+            why = _backing(one, found)
+        except No as e:
+            out['left'].append({**_shown(one.row), 'why': str(e)})
+        else:
+            alone = f'The line holds only a page number, alone at the {one.row["edge"]} of its page.'
+            out['proven'].append({**one.row, 'evidence': [alone, f'{why[0].upper()}{why[1:]}.']})
+    return out
+
+
+def _shown(x: dict) -> dict:
+    return {k: x.get(k) for k in ('page', 'text', 'edge')}
+
+
+def _optional(x: dict, pages: dict, tags: Tags, figures: dict, named: set, labels: dict | None) -> Found:
+    """The number, found again alone at the edge of its page, or No."""
+    p, top = x['page'], x.get('edge') == 'top'
+    value = pagenums.alone(x.get('text'))
+    if value is None or x.get('edge') not in ('top', 'bottom'):
+        raise No('not a page number alone on its line')
+    pg = pages[p] = _upright(pages[p])
+    el = pagenums.edge_lines(pg, p, tags.chain)
+    half = el['height'] / 2
+    lines = [ln for ln in el['lines'] if _bare(ln['text']) == _bare(x['text']) and (ln['bottom'] <= half) == top]
+    if len(lines) != 1:
+        raise No('the line is not found again')
+    line = lines[0]
+    gap = _alone_at_edge(p, pg, el, line, top, tags, figures[p], named)
+    row = {**_shown(x), 'at': x.get('at'), 'gap': None if gap is None else round(gap, 1)}
+    return Found(row, (value[0], value[1] - p), line['top'] if top else el['height'] - line['bottom'], (line['x0'] + line['x1']) / 2,
+                 line['size'] or 0, _label_agrees(x, labels))
+
 
 # ------------------------------------------------------------------ every card of a review
 def _wanted(items, trial):
@@ -317,6 +465,15 @@ def kept(folder, items, digest, ai, trial, path=None, adds=(), labels=None, last
     except OSError: pass                                        # it is worked out again the next time
     return rows
 
+def source_fits(path: str | None, digest: dict | None, ai: dict | None) -> bool:
+    """Whether the PDF at `path` is the one that the order was made for and that the audit read. Without the order's SHA-256 nothing says so."""
+    made_for = ((ai or {}).get('source') or {}).get('sha256')
+    audited = ((digest or {}).get('source') or {}).get('sha256')
+    if not made_for or audited and audited != made_for or not path or not os.path.isfile(path):
+        return False
+    return _file(path) == made_for
+
+
 def _file(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:
@@ -324,10 +481,14 @@ def _file(path):
     return h.hexdigest()
 
 # ------------------------------------------------------------------ with what a person chose
-def draft(x, rows, decisions=None):
-    """The cards a person took over: those the page says, and every one that holds a choice, so that clearing the choice leaves a card to decide."""
+def draft(x: Any, rows: dict | None, decisions: dict | None = None, additions: Any = (), known: Iterable[str] = ()) -> dict[str, bool]:
+    """The cards a person took over: those the page says, and every one that holds a choice (also one among the additions), so that clearing the choice
+    leaves a card to decide. known: the ids that can be taken over although nothing proves them now. The proof may be back at the next start, and what
+    a person took over stays a person's."""
     on = {k for k, v in x.items() if v is True} if isinstance(x, dict) else set()
-    return {k: True for k in sorted(rows or {}) if k in on or ((decisions or {}).get(k) or {}).get('status')}
+    on |= {f'add:{a.get("kind")}:{a.get("target")}' for a in _rows(additions)}
+    chosen = {k for k in rows or {} if k in on or ((decisions or {}).get(k) or {}).get('status')}
+    return {k: True for k in sorted(chosen | on & set(known))}
 
 def current(rows, decisions=None, additions=(), out=None, problems=None, differs=None):
     """The cards applied automatically now, in the order of the rows. review/page.html autoNow() is the same test."""
@@ -355,6 +516,47 @@ def unproven(review): return _rows((review or {}).get(OPEN)) if isinstance(revie
 def unproven_words(review):
     n = len(unproven(review)); return f'{n} automatic {"decision" if n == 1 else "decisions"} not confirmed in the finished PDF' if n else ''
 
+def _hidden_numbers(log: dict | None) -> list[dict]:
+    """The page numbers without a rule that apply.py's log says are hidden. A rule may hide them too, when a person changed one."""
+    said = (log or {}).get('page_numbers') or {}
+    return _rows(said.get('added')) + _rows(said.get('by_rule'))
+
+
+def _state(page: Any, row: dict) -> str:
+    """What the finished PDF does with a page number: 'hidden', 'read' or 'lost' (not found on its page). Found as _optional() found it. page: lib/plpages.py's."""
+    page = _upright(page)
+    seen = pagenums.edge_lines(page, row['page'], lambda p, stream, mcid: None if mcid is None else ('tagged',))
+    half = seen['height'] / 2
+    lines = [line for line in seen['lines'] if _bare(line['text']) == _bare(row['text']) and (line['bottom'] <= half) == (row['edge'] == 'top')]
+    if not lines:
+        return 'lost'
+    return 'hidden' if all(line['state'] == 'hidden' for line in lines) else 'read'
+
+
+def check_numbers(pdf: Any, path: str, log: dict | None) -> dict[str, Any] | None:
+    """For verify.py: the book's proven page numbers that apply.py hid, looked at in the finished PDF itself. {'checked': how many, 'problems': [{page, text,
+    edge, state}]}, or None when there is none. pdf: the finished PDF, open; path: its file."""
+    rows = [x for x in _hidden_numbers(log) if x.get('auto') or x.get('group') == 'sure']
+    if not rows:
+        return None
+    pages = _read(pdf, path, sorted({x['page'] for x in rows}))
+    states = [(x, _state(pages[x['page']], x)) for x in rows]
+    return {'checked': len(rows), 'problems': [{**_shown(x), 'state': state} for x, state in states if state != 'hidden']}
+
+
+def _still_read(row: dict, apply: dict | None, verify: dict | None = None) -> str:
+    """Why the finished PDF doesn't bear out page numbers that no rule names, or ''. verify: with what check_numbers() found in the finished PDF. A result
+    from before that check has only apply.py's log to ask."""
+    wanted = {_where(x) for x in row.get('lines') or []}
+    found = (verify or {}).get('hidden_numbers') or {}
+    if found.get('error'):
+        return 'unknown: its lines could not be looked for in the finished PDF'
+    lost = wanted & {_where(x) for x in found.get('problems') or [] if x['state'] == 'lost'}
+    read = wanted - {_where(x) for x in _hidden_numbers(apply)} | wanted & {_where(x) for x in found.get('problems') or [] if x['state'] == 'read'}
+    said = [(read, 'still read'), (lost, 'not found in the finished PDF')]
+    return ' and '.join(f'{len(lines)} of its lines {"is" if len(lines) == 1 else "are"} {what}' for lines, what in said if lines)
+
+
 def reconcile(rows, apply=None, verify=None, order=None):
     """[(card, why)]: the records that the finished PDF doesn't bear out. apply: apply.py's log; verify: verify.py's; order: the work order that was applied,
     whose own numbers the log gives the hiding rules. A log that doesn't list the hidden lines says nothing about them, and nothing is claimed: `unknown` in
@@ -364,6 +566,10 @@ def reconcile(rows, apply=None, verify=None, order=None):
     rules = [_same(r) for r in ((order or {}).get('artifacts') or {}).get('text_rules') or []]
     for r in rows:
         if r['rule'] == TITLE and ((verify or {}).get('doc') or {}).get('DisplayDocTitle') is not True: out.append((r['id'], 'the finished PDF does not show the title'))
+        elif r['rule'] == OPTIONAL:
+            why = _still_read(r, apply, verify)
+            if why:
+                out.append((r['id'], why))
         elif r['rule'] == NUMBERS:
             if not isinstance(lines, list): out.append((r['id'], 'unknown: the finished PDF does not list its hidden lines')); continue
             n = int(r['id'].rsplit(':', 1)[1]) + 1

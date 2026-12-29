@@ -52,6 +52,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  or, in a first review, the draft's, box_text()), never sent by the page, which says only which text it showed (flow_id)
                                  and which saved correction (mark, '' for none): refused when another window changed either since.
                                  Finish review's apply writes it into the OCR text (#215)
+    GET  /no-text                the scanned pages without OCR text and the decision about each, as recorded now: {no_text}
     GET  /heading-groups         "Lines That Look Like Headings" (lib/headgroups.py): {state: ready | preparing | failed | none, groups}. A run that
                                  was finished before the audit kept its lines is read again in the background, once
     GET  /heading-lines?page=n   the lines of PDF page n that a person may start a group from, each with the reason when it can't be one
@@ -59,7 +60,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  order, and where it stands: {id: {parts, vis}}, only for those that stand in a group
     GET  /suggested-groups       "Suggested Groups" (lib/c2groups.py): {state: ready | preparing | failed | none, groups, outline, presses}
     GET  /suggested/<name>.png   a picture of one of their rows: the files that list names, from an exact-path list
-    POST /suggested {base, win, group, token, rows, …}  → one press of a group's button, checked against the saved choices as a whole and written at
+    POST /suggested {base, win, action, group, token, rows, …}  → one press of a group's button (action: approve or reject), checked against the saved choices as a whole and written at
                                  once, or refused with the reason (refused, code). Either way the answer holds the saved choices (saved, base)
     POST /suggested-undo {base, win, press}  → one press taken back, but for the rows a person decided by hand since: {undone, stay, saved, base}
     POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
@@ -80,10 +81,13 @@ so another web page open in the browser cannot submit a review (a plain form or 
 response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another page cannot show this one in a
 frame and trick a click on Finish.
 """
-import os, re, json, hashlib, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
+import os, re, json, hashlib, time, shutil, secrets, subprocess, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import core, acrobat as AC, leftasis, theme as TH
+from collections.abc import Callable
+from typing import Any
+from . import core, acrobat as AC, ahead, boxes as BX, leftasis, restorelines, theme as TH
 from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, runlock
+from .workers import Workers
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
@@ -100,7 +104,10 @@ def in_look(page):
         with open(PALETTE, encoding='utf-8') as f: page = page.replace('</head>', '<style>\n' + f.read() + '</style></head>', 1)
     return TH.dress(page, look)
 SERVED = ('figures', 'ocr_words')                     # folders under _audit/ whose files the page shows
-FAILED_RETRY = 60                                     # seconds before a box build that failed is tried again (review 15 L2)
+FIRST_PAGE_WAIT = 20                                   # seconds the heavy jobs wait for the first page to be sent; a tab that never opens doesn't hold them back for good
+QUIET, QUIET_WAIT = 1, 6                               # then until no request came for QUIET seconds, at most QUIET_WAIT: the page images come first
+CLOSE_WAIT = 5                                         # seconds the background work has to end when the server closes (its processes are stopped first)
+FAILED_RETRY = 60                                    # seconds before a box build that failed is tried again (review 15 L2)
 JOIN_WAIT = 30                                         # how long "Finish review" waits for a window that was told of another one's save and is silent since (it may have been closed)
 MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)
 
@@ -116,12 +123,25 @@ class Foreground:
     (page images and searches among them) and the boxes worked out in the background hold this while they work (`with
     fg:`, counted, so they may nest); the places preload calls wait_idle() before each page it reads, so it reads only
     while none is under way and never delays one by more than the page in hand."""
-    def __init__(self): self.n, self.cv = 0, threading.Condition()
+    def __init__(self) -> None:
+        self.n, self.cv, self.last = 0, threading.Condition(), time.monotonic()
     def __enter__(self):
         with self.cv: self.n += 1
         return self
     def __exit__(self, *exc):
-        with self.cv: self.n -= 1; self.cv.notify_all()
+        with self.cv:
+            self.n -= 1
+            self.last = time.monotonic()
+            self.cv.notify_all()
+    def wait_quiet(self, seconds: float, limit: float, stop: Callable[[], bool]) -> None:
+        """Returns once nothing has been under way for `seconds`, after `limit` seconds, or when stop() says so."""
+        end = time.monotonic() + limit
+        with self.cv:
+            while time.monotonic() < end and not stop():
+                left = seconds if self.n else self.last + seconds - time.monotonic()
+                if left <= 0:
+                    return
+                self.cv.wait(min(left, 0.2))
     def wait_idle(self, stop=None):
         """Returns once nothing is under way, or at once when stop() says so (review 23 L2: a search closed meanwhile)."""
         with self.cv:
@@ -192,12 +212,13 @@ def serve(*a, **k):
     finally: sys.setswitchinterval(was)
 
 def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run_dir=None, lock_held=False, data=None, wo=None,
-           reviewer_default=None):
+           reviewer_default=None, start_at_once: bool = False):
     """files: {url: path} served as they are, beside the review's own (review_workorder.py --reopen: the current result).
     return_to: the app's run page, which the page goes to after Finish and links back to. run_dir: the run folder (default
     R). lock_held: this process holds the run's reviews/.lock (a reopen, the OCR-only page). data (with wo, the work order
     whose OCR-word readings the OCR section shows): the OCR-only page, which has no decisions. reviewer_default: the name the
-    Reviewer box starts with when no name was saved (#87: the app's Settings page, through --reviewer-default)."""
+    Reviewer box starts with when no name was saved (#87: the app's Settings page, through --reviewer-default).
+    start_at_once: the heavy jobs (heavy()) start with the server and don't wait for the first page, for a test or a measurement."""
     from . import ocr as O, hawaiian as HW, sessions as S
     R = os.path.abspath(R); run_dir = os.path.abspath(run_dir or R)
     if return_to: check_return_to(return_to)
@@ -221,7 +242,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         S.add_names(run_dir, data)                        # who made the choices carried on, and when
     # review 25 A, E (Patrick's rule): the places a tag can't reach, exact from the current result (as box_source: run_dir
     # differs from R), else predicted; one walk of the tag tree, for the rows and the search (N2)
-    untag = core.lang_untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}
+    untag = ahead.untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}
     core.mark_untaggable(items, untag)
     if not ocr_only: core.mark_spoken(items, R, run_dir)           # #180 L5: where each spoken text went, from the result
     adds = data['addable']
@@ -241,6 +262,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     flat_groups = [] if ocr_only else flatgroups.groups(items, digest)      # #227 (319, 331): decided in their rows, without a card of their own
     flat_ids = {r[0] for g in flat_groups for r in g['rows']}; in_group = {it['id']: it['ai']['obj'] for it in items if it['id'] in flat_ids}
     auto = {} if ocr_only else core.auto_rows(R, data, ai, digest, run_dir)      # wave C2: what the PDF itself proves, applied without a choice until a person takes it over
+    may_take_over = {it['id'] for it in data.get('items') or []} | {morenumbers.PROVEN_ID}      # also while nothing proves them: a start without the proof loses no "Decide this yourself"
     if not ocr_only: data['word_forms_addable'] = bool(data.get('pdf')) and os.path.isfile(data.get('pdf') or '')
     # one review in several windows (302): each save names the version of review_decisions.json it started from. A version is
     # this review's mark and the file's; `writes`: the version each write left and the window that made it, oldest first
@@ -305,10 +327,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     render_lock = threading.Lock()                    # pdfium is not thread-safe: one page image at a time
     write_lock = threading.Lock()                     # every write of this server, one at a time (auto-save, the Finish check and Finish can race)
     gate = threading.Condition(); inside = {'n': 0, 'closed': False}   # POSTs under way; closed: the server is stopping
-    draft = {'state': 'idle'}; draft_lock = threading.Lock(); draft_proc = {}   # Build a draft PDF: its state, and apply.py while it runs
+    draft = {'state': 'idle'}                         # Build a draft PDF: its state
+    draft_lock = threading.Lock()
+    jobs = Workers()                                  # the threads and processes that work in the background, for an orderly end (close_down())
     draft_dir = None
     if not ocr_only:
-        sweep_drafts()
         draft_dir = tempfile.mkdtemp(prefix=DRAFT_PREFIX)
         with open(os.path.join(draft_dir, 'pid'), 'w', encoding='utf-8') as f: f.write(str(os.getpid()))
     draft_pdf = os.path.join(draft_dir, 'draft.pdf') if draft_dir else None
@@ -375,15 +398,28 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     def boxes_key(src): return (src['kind'], src['pdf'], AC_sha(src['pdf']), src.get('basis') or '')
     def boxes_work(src, key):
         with fg: _boxes_work(src, key)                # round 22: the places preload waits while the boxes are worked out
+    def boxes_started(p: subprocess.Popen) -> None:
+        jobs.hold('boxes', p)
+    def boxes_wanted(key: tuple) -> bool:
+        """Whether boxes that were just worked out are still those of the PDF and the choices as they are now: a later result of the same kind is never replaced
+        by an earlier one that took longer."""
+        if jobs.closing():
+            return False
+        src = box_source()
+        return not src or src['kind'] != key[0] or not src.get('pdf') or boxes_key(src) == key
     def _boxes_work(src, key):
-        from lib import langboxes as LB
         try:
             t = time.time()
-            if src['kind'] == 'input':                  # review 13 M1: the input's boxes per place, kept per sha256
-                rc, lk = kept_rects(key[2])
-                res = LB.from_places(src['pdf'], src['places'], rects=rc, lock=lk)   # review 15 M1, review 17 M1: the lock guards the kept dict only
-            else: res = LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
+            rc, lk = kept_rects(key[2]) if src['kind'] == 'input' else ({}, threading.Lock())      # review 13 M1: the input's boxes per place, kept per sha256
+            with lk:                                                                                # review 15 M1, review 17 M1: the lock guards the kept dict only
+                known = {**rc, BX.FRAMES: dict(rc.get(BX.FRAMES) or {})}
+            res, new = BX.apart(src['kind'], src['pdf'], data.get('pdf'), src['places'], known, draft_dir, boxes_started)
+            with lk:
+                rc.setdefault(BX.FRAMES, {}).update(new.pop(BX.FRAMES))
+                rc.update(new)
             res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
+            if not boxes_wanted(key):
+                return
             with bx_lock:                               # one result of each kind: an older basis's, or an older draft's, is dropped
                 for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]   # (review 15 L1)
                 bx['cache'][key] = res
@@ -407,7 +443,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             bx['failed'].pop(key, None)                    # review 15 L2: a failed basis is tried again after a minute
             one_input = src['kind'] == 'input' and any(k[0] == 'input' for k in bx['busy'])   # review 13 M1: one worker; the next
             if key not in bx['busy'] and start and not one_input:                              # poll starts the newer basis
-                bx['busy'].add(key); threading.Thread(target=boxes_work, args=(src, key), daemon=True).start()
+                if jobs.start(boxes_work, src, key):
+                    bx['busy'].add(key)
         return src, None, 'preparing'
 
     # #227: "Lines That Look Like Headings". The lines come from the audit; a run finished before it kept them has them read in the background
@@ -417,44 +454,55 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             hg['lines'] = lines
             if not adds.get(headgroups.KIND): adds[headgroups.KIND] = headgroups.addable(lines, was=hg_basis.get('was'), **hg_basis['of'])
             kept = saved_now()[0]; headgroups.widen(adds, lines, (kept.get('additions') or []) + leftasis.groups(kept.get(leftasis.KEY)), **hg_basis['of']); hg['state'] = 'ready'
+    lines_settled = threading.Event()                 # the lines are there, or there will be none: the suggested groups are made with them
     def heading_work():
         try: made = core.group_lines_file(R, data.get('pdf'), ((ai or {}).get('source') or {}).get('sha256'), os.path.join(draft_dir, 'lines'), on_start=heading_started)
         except Exception: made = False
-        try: heading_ready(core.group_lines(R)) if made else hg.update(state='failed')
-        except Exception: hg['state'] = 'failed'
-    def heading_started(p):
-        with draft_lock:
-            draft_proc['lines'] = p
-            if draft.get('stopping'): p.terminate()
+        try:
+            if not jobs.closing():
+                heading_ready(core.group_lines(R)) if made else hg.update(state='failed')
+        except Exception:
+            hg['state'] = 'failed'
+        finally:
+            lines_settled.set()
+    def heading_started(p: subprocess.Popen) -> None:
+        jobs.hold('lines', p)
     if not ocr_only:
         from_ = (data.get('session') or {}).get('from'); rec_ = core.load(os.path.join(run_dir, 'record.json')) if run_dir != R else None
         hg_basis['was'] = core.load(os.path.join(S.P(run_dir)['sessions'], f'{from_}.workorder.json')) if from_ not in ('ai', None) else None
         hg_basis['of'] = core.group_basis(ai, digest, rec_, hg_basis['was']); lines_ = core.group_lines(R)
         if lines_: heading_ready(lines_)
         elif os.path.isfile(data.get('pdf') or ''): hg['state'] = 'preparing'      # started with the page (warm_up)
+    if hg['state'] != 'preparing':
+        lines_settled.set()
 
     # #227 (wave C2): "Suggested Groups", worked out in a process of its own as the page starts and kept in _audit. A PDF edited by hand has none
     sg = {'state': 'none' if ocr_only or data.get('hand_edit') or not os.path.isfile(data.get('pdf') or '') else 'preparing', 'got': {}, 'files': {}}
+    def suggested_started(p: subprocess.Popen) -> None:
+        jobs.hold('suggested', p)
     def suggested_work():
+        """After the lines that look like headings, whose places the groups of headings show. Without them (they could not be read) the groups come as they are."""
         try:
+            kick('heading')
+            while not lines_settled.wait(0.2):
+                if jobs.closing():
+                    return
             A = os.path.join(R, '_audit'); at = os.path.join(draft_dir, 'suggested.json')
             core.save(at, core.suggested_job(R, data, ai, digest, auto))
-            def hold(p):
-                with draft_lock:
-                    draft_proc['suggested'] = p
-                    if draft.get('stopping'): p.terminate()
-            got = c2groups.apart(at, A, hold)
-            sg['files'] = {f'/suggested/{n}': os.path.join(A, c2groups.FOLDER, n) for n in c2groups.names(got)}; sg['got'] = got; sg['state'] = 'ready'
+            got = c2groups.apart(at, A, suggested_started)
+            if jobs.closing():
+                return
+            sg['files'] = {f'/suggested/{n}': os.path.join(A, c2groups.FOLDER, n) for n in c2groups.names(got)}
+            sg['got'] = got
+            sg['state'] = 'ready'
         except Exception: sg['state'] = 'failed'      # the page is whole without them: every decision has its card
 
-    def stop_draft():
-        """Stop a draft being built and remove the draft folder: the server is stopping."""
-        with draft_lock: draft['stopping'] = True; ps = [draft_proc.get('p'), draft_proc.get('lines'), draft_proc.get('suggested')]
-        for p in ps:
-            if not p or p.poll() is not None: continue
-            p.terminate()
-            try: p.wait(5)
-            except Exception: p.kill()
+    def close_down() -> None:
+        """The server is stopping: no new background work, what is under way is stopped and waited for, and only then is its folder removed."""
+        jobs.close()
+        first_page.set()                               # heavy() may still wait for it
+        stop_preload()
+        jobs.join(CLOSE_WAIT)
         if copies is not None: copies.remove()         # #143: the Windows-side copies folder (under WSL); the rest is in draft_dir
         if draft_dir: shutil.rmtree(draft_dir, ignore_errors=True)
 
@@ -546,12 +594,37 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         try: img_sizes(); first_texts(ocr_section())
         except Exception: pass
         finally: warmed.set()
-        if hg['state'] == 'preparing': threading.Thread(target=heading_work, daemon=True).start()
-        if sg['state'] == 'preparing': threading.Thread(target=suggested_work, daemon=True).start()
+
+    first_page = threading.Event()                     # set once an answer to GET / with the page in it has been sent whole
+    kick_lock, kicked = threading.Lock(), set()       # held only to take a job's name, never while the job works and never inside another lock
+    def kick(name: str) -> None:
+        """Start one of the background jobs, once: by heavy(), or by the first request that needs it."""
+        work = {'heading': (hg, heading_work), 'suggested': (sg, suggested_work)}[name]
+        with kick_lock:
+            if name in kicked:
+                return
+            kicked.add(name)
+        if work[0]['state'] == 'preparing':
+            jobs.start(work[1])
+
+    def heavy():
+        """The work that isn't needed for the page to open, once the first page was sent and its images have been asked for: the lines that look like
+        headings, the suggested groups, the Acrobat boxes, then the places' text. What dead servers left behind is swept here too."""
+        if not start_at_once:
+            first_page.wait(FIRST_PAGE_WAIT)
+            fg.wait_quiet(QUIET, QUIET_WAIT, jobs.closing)
+        for name in ('heading', 'suggested'):
+            kick(name)
+        if jobs.closing():
+            return
         try:                                          # #143: the boxes, ready before the first click; under WSL, copies a
-            if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
+            if not ocr_only:                          #   stopped server left on the Windows side are swept (review 03 M4)
+                boxes()
+                sweep_drafts()
             if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
         except Exception: pass
+        if jobs.closing():
+            return
         if PRELOAD and not ocr_only and data.get('word_forms_addable'):   # review 25 J: also with no language rows ("Add a word form" is there)
             try: preload['seconds'] = word_search().preload()   # round 22 (Patrick, item 10): the places' text read before the
             except Exception: pass                    #   first "Places" fold, a page at a time, after the foreground work
@@ -573,7 +646,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
 
     def draft_state():
         with draft_lock:
-            d = {k: v for k, v in draft.items() if k not in ('started', 'stopping', 'lang_parts', 'held', 'whole')}
+            d = {k: v for k, v in draft.items() if k not in ('started','lang_parts', 'held', 'whole')}
             if draft['state'] == 'building': d['elapsed'] = round(time.time() - draft['started'], 1)
             return d
 
@@ -597,6 +670,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     def ocr_section(): return O.section(run_dir, digest, ocr_wo)
     has_cjk = not ocr_only and any(isinstance(x, dict) and x.get('kind') == 'cjk' for x in (ai or {}).get('page_readings') or [])      # #227: fixed while the page is open
     intake = O.editedocr.intake_of(run_dir) or {}
+    hidden_offers = [] if ocr_only else restorelines.offers(intake)      # the lines that intake left hidden and a person may restore
     original = (intake.get('original') or {}).get('file')
     if original: data['book'] = original                # the book's own file name, not intake.pdf (the copy the decisions were made on)
     page_text = O.Text(data.get('pdf')) if O.needed(intake) and os.path.isfile(data.get('pdf') or '') else None
@@ -607,7 +681,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         text_urls.update(now)
         for u in [u for u in text_urls if u not in now]: text_urls.pop(u, None)
     text_pages_now()
-    cells = {i: (sh['image'], sh['cells'][str(i)]) for sh in digest.get('ocr_word_sheets') or [] if sh.get('cells')
+    cells = {i: (sh['image'], sh['cells'][str(i)]) for sh in [*(digest.get('ocr_word_sheets') or []), *(digest.get('ocr_place_sheets') or [])] if sh.get('cells')
              for i in range(sh['ids'][0], sh['ids'][1] + 1) if str(i) in sh['cells']}
     # what GET serves, keyed by URL. The file and its content type come from our own listing, never from the request
     static = {f'/_audit/{d}/{n}': (os.path.join(R, '_audit', d, n), mimetypes.guess_type(n)[0] or 'application/octet-stream')
@@ -699,14 +773,23 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
 
     class H(BaseHTTPRequestHandler):
         timeout = 30                                  # a request that stalls (headers but no body) gives up, so Stop never waits forever
+        sent = None                                   # the code of the answer that was sent whole
+        answer = None                                 # a POST's answer until its locks are free (do_POST)
+        after = None                                  # what comes once that answer is sent, or could not be
         def log_message(self, *a): pass
-        def send(self, code, body, ctype='application/json; charset=utf-8'):
+        def send(self, code: int, body: Any, ctype: str = 'application/json; charset=utf-8') -> None:
+            if self.command == 'POST':                # said once post() has returned: a browser that reads slowly holds no lock
+                self.answer = (code, body, ctype)
+            else:
+                self.write(code, body, ctype)
+        def write(self, code: int, body: Any, ctype: str) -> None:
             if ctype.startswith('text/html'): body = in_look(body)
             b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode('utf-8')
             self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(b)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Frame-Options', 'DENY'); self.send_header('Content-Security-Policy', "frame-ancestors 'none'")   # never inside another page's frame
             self.end_headers(); self.wfile.write(b)
+            self.sent = code
 
         def ours(self): return local_request(self, self.server.server_address[1])
 
@@ -714,7 +797,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if not enter(): return self.send(503, {'error': 'The review page is closing.'})   # process ends crashes it (exit 139)
             try:
                 with fg: self.get()                    # round 22: every request comes before the places preload
-            finally: leave()
+                if self.sent == 200 and self.path.split('?', 1)[0] in ('/', '/index.html'):
+                    first_page.set()                   # the heavy jobs may start (heavy()): a page that was refused, or cut off on its way, is no first page
+            finally:
+                leave()
 
         def get(self):
             if not self.ours(): return self.send(403, {'error': 'This page opens only at the address it was started at: use the link on the run page.'})
@@ -736,6 +822,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                          'symbols': symbols(),                                                                       # #227
                          'auto': auto,
                          'flat_groups': flat_groups,                                                                 # #227
+                         'hidden_offers': hidden_offers,
                          'languages': {**core.language_summary(data['items'], core.language_older(run_dir)),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3
@@ -834,9 +921,13 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 sv, v = saved_now()
                 return self.send(200, {'base': v, **({'saved': sv} if at and at != v else {})})
             if path == '/look': return self.send(200, {'theme': TH.read(os.environ.get('APP_THEME_FILE'))})   # #227: a page already open asks again
+            if path == '/no-text':                           # the decisions as the record has them now: the page asks before it decides PDF 1 and its description together
+                return self.send(200, {'no_text': (ocr_section() or {}).get('no_text')})
             if path == '/heading-groups' and not ocr_only:  # #227
+                kick('heading')
                 return self.send(200, {'state': hg['state'], 'groups': adds.get(headgroups.KIND) or [] if hg['state'] == 'ready' else []})
             if path == '/suggested-groups' and not ocr_only:
+                kick('suggested')
                 return self.send(200, {'state': sg['state'], 'groups': sg['got'].get('groups') or [], 'outline': sg['got'].get('outline') or [], 'presses': saved_now()[0].get(c2groups.PRESSES) or []})
             if path in sg['files'] and os.path.isfile(sg['files'][path]):
                 with open(sg['files'][path], 'rb') as f: return self.send(200, f.read(), 'image/png')
@@ -868,10 +959,19 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             self.send(404, {'error': 'not found'})
 
         def do_POST(self):
-            if not enter(): return self.send(503, {'error': 'The review page is closing.'})
+            """Works out the answer (post(), under the locks it needs), then sends it with no lock held, then does what follows it. All of it inside the gate, so
+            the server closes only once the page has its answer."""
+            self.answer, self.after = None, None
+            if not enter():
+                return self.write(503, {'error': 'The review page is closing.'}, 'application/json; charset=utf-8')
             try:
                 with fg: self.post()
-            finally: leave()
+                if self.answer:
+                    self.write(*self.answer)
+            finally:
+                if self.after:
+                    self.after()
+                leave()
 
         def post(self):
             if not self.ours(): return self.send(403, {'error': 'not from the review page'})
@@ -896,7 +996,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             bu = core.bulk_undo_record(body.get('bulk_undo'))   # round 34: each group approval's Undo, kept with the draft
             pn_out = morenumbers.draft(body.get('pn_out'))      # #227: page numbers taken out of a group that has no choice yet
             as_is = leftasis.draft(body[leftasis.KEY] if leftasis.KEY in body else saved_now()[0].get(leftasis.KEY), additions)   # #227: a page that was open before this choice existed doesn't send it: what is saved stays
-            out = autoclear.draft(body[autoclear.OUT] if autoclear.OUT in body else saved_now()[0].get(autoclear.OUT), auto, decisions)   # the same for a page from before "Decide this yourself"
+            taken = body[autoclear.OUT] if autoclear.OUT in body else saved_now()[0].get(autoclear.OUT)      # the same for a page from before "Decide this yourself"
+            out = autoclear.draft(taken, auto, decisions, additions, may_take_over | set(saved_now()[0].get(autoclear.OUT) or ()))
+            lines_now = None if ocr_only else saved_now()[0].get(restorelines.KEY)
+            restored = [] if ocr_only else restorelines.draft(body.get(restorelines.KEY, lines_now), hidden_offers, lines_now, reviewer, datetime.date.today().isoformat())
             dr_draft = core.dict_rule_record(body.get('dictionary_rule'))   # #162: book-level Dictionary Language Rule state
             if self.path == '/ocr-verdict':                # on its own, at once; never during or after Finish
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
@@ -914,7 +1017,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
                     closing = ocr_only and body.get('close') is True and 'left_out' not in v   # Finish OCR review: recorded, then the page closes; stays open when no verdict was recorded
                     self.send(200, {'recorded': v, 'ocr': ocr_section(), 'closed': closing})
-                    if closing: done.set()
+                    if closing:                            # nothing more is recorded from now on, and the server ends once this answer is sent
+                        finishing.set()
+                        self.after = done.set
                 return
             if self.path == '/no-text':                    # B1.1: scanned pages that intake left without text: a person's decision about each, or taking it back; at once
                 fields = {k: body.get(k) for k in ('pages', 'choice', 'picture', 'reviewer', 'marks', 'one_by_one')}; fields.update(remove=body.get('remove') is True, sheet=body.get('sheet') is True)
@@ -1008,11 +1113,18 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     sv, was = saved_now(); more = {}
                     try:
                         if base.split('.')[0] != this_review or sg['state'] != 'ready' or self.path == '/suggested' and moved(base, win): raise c2groups.Refused(c2groups.STALE, 'stale')
-                        if self.path == '/suggested': new, entry = c2groups.press(sg['got'], sv, body); more = {'pressed': entry['id'], 'count': len(entry['rows']) + len(entry.get('more') or [])}
-                        else: new, gone, stay = c2groups.undo(sv, body.get('press')); more = {'undone': len(gone), 'stay': stay}
+                        if self.path == '/suggested':
+                            new, entry = c2groups.press(sg['got'], sv, body)
+                            more = {'pressed': entry['id'], 'count': len(entry['rows']) + len(entry.get('more') or [])}
+                        else:
+                            c2groups.acting(body)
+                            new, gone, stay = c2groups.undo(sv, body.get('press'))
+                            more = {'undone': len(gone), 'stay': stay, 'waiting': c2groups.waiting(new, body.get('press'))}
                     except c2groups.Refused as e: return self.send(200, {'refused': str(e), 'code': e.code, **e.more, 'saved': sv, 'base': was})
                     now_ = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
-                    put({**new, 'saved_at': now_}, was, win)
+                    # Under a name of its own, not the window's: when this answer is lost, the window's next draft starts from before the press, and a
+                    # draft of the same window would be written over it. This way the draft is joined with it, as with a choice made in another window.
+                    put({**new, 'saved_at': now_}, was, f'{win}#group')
                     return self.send(200, {**more, 'saved': new | {'saved_at': now_}, 'base': writes[-1][0]})
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})
             try: name, notes = core.session_fields(body, sid)
@@ -1040,6 +1152,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 put({'reviewer': reviewer, 'decisions': decisions, 'additions': additions,
                            **({'session_name': name} if name else {}), **({'session_notes': notes} if notes else {}),
                            **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}), **({'pn_out': pn_out} if pn_out else {}), **({leftasis.KEY: as_is} if as_is else {}), **({autoclear.OUT: out} if out else {}),
+                           **({restorelines.KEY: restored} if restored else {}),
                            **({'dictionary_rule': dr_draft} if dr_draft else {}), **({'two_windows': differ} if differ else {}),
                      **({c2groups.PRESSES: sv[c2groups.PRESSES]} if sv.get(c2groups.PRESSES) else {}), 'saved_at': saved_at}, before, win)      # the presses are this server's own list
                 return True
@@ -1056,7 +1169,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 wo = core.apply_decisions(ai, items, decisions, reviewer, was)
                 if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
                     core.apply_dictionary_rule(wo, dr_draft, reviewer=reviewer, date=date)
-                return wo, core.add_entries(wo, additions, adds, reviewer, forms=forms)
+                refused = core.add_entries(wo, additions, adds, reviewer, forms=forms)
+                morenumbers.add_proven(wo, adds.get(morenumbers.KIND), alone(None))      # the draft hides them as Finish does
+                return wo, refused
             def checked():                              # the check's verdict card by card, and the gaps left after it
                 return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms, dict_state=dr_draft, earlier=was)
             def alone(probs): return autoclear.current(auto, decisions, additions, out, probs, differ)      # the cards applied automatically, with the choices of this request
@@ -1083,14 +1198,12 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     with draft_lock: draft.update(state='failed', error=f'The draft could not be started ({type(e).__name__}).')
                     return self.send(500, {**draft_state(), **ver})
                 def started(p):                              # a stop that came before apply.py started stops it too
-                    with draft_lock:
-                        if draft.get('stopping'): p.terminate()
-                        else: draft_proc['p'] = p
+                    jobs.hold('draft', p)
                 def run():
                     try:
                         ij = os.path.join(run_dir, '_intake', 'intake.json')       # #210: the corrections, as Finish attaches them
                         res = core.draft_pdf(R, data.get('pdf'), ai, wo, draft_pdf, items=items, decisions=decisions,
-                                             additions=additions, on_start=started, figures=core.figure_review(data, decisions, additions, reviewer),
+                                             additions=additions, on_start=started, figures=core.figure_review(data, decisions, additions, reviewer), restored=restored,
                                              corrections=ij if O.corrections(core.load(ij) or {}) else None,
                                              checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
                         res['corrections'] = [{'page': x['page'], **dict(zip(('why', 'do'), O.left_words(x['reason'], x.get('word'))))} for x in res.get('corrections') or []]      # #224: in the cards' words
@@ -1100,10 +1213,12 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     except Exception as e:                   # ValueError: the page's own words
                         with draft_lock: draft.update(state='failed', error=str(e) if isinstance(e, ValueError) else f'The draft could not be built ({type(e).__name__}).')
                     finally:
-                        with draft_lock:
-                            draft_proc.pop('p', None)
-                            if draft.get('stopping'): draft.update(state='failed', error='The review page closed.')
-                threading.Thread(target=run, daemon=True).start()
+                        if jobs.closing():
+                            with draft_lock:
+                                draft.update(state='failed', error='The review page closed.')
+                if not jobs.start(run):
+                    with draft_lock:
+                        draft.update(state='failed', error='The review page closed.')
                 return self.send(202, {**draft_state(), **ver})
             if self.path == '/save':                        # the Finish dialog's check (it saves the draft too; auto-save uses /keep)
                 with write_lock:
@@ -1144,14 +1259,16 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         keep(last_word=True)                 # the last word of the page, with the Finish dialog's name and notes
                         try: v = core.finish(R, ai, wo, reviewer, date, 'page', decisions=decisions, items=items, additions=additions, gaps_ack=ack,
                                              figures=core.figure_review(data, decisions, additions, reviewer), held_back=core.held_back_info(R, run_dir), accept_held_back=bool(body.get('held_back_accepted')),   # #159
-                                             left=left_now(as_is, reviewer), auto=autoclear.records(auto, ids, ai), groups=c2groups.records(saved_now()[0].get(c2groups.PRESSES), decisions, additions))
+                                             left=left_now(as_is, reviewer), auto=autoclear.records(auto, ids, ai), groups=c2groups.records(saved_now()[0].get(c2groups.PRESSES), decisions, additions), restored=restored)
                         except ValueError as e: return self.send(400, {'error': str(e)})
                         result.update(v); ok = True
                         self.send(200, {'finished': True, 'changes': len(v['changes']), 'dropped': v['dropped_on_check'], 'counts': v.get('counts'),
                                         'gaps': v.get('gaps') or []})
                     finally:
-                        if ok: done.set()
-                        else: finishing.clear()
+                        if ok:                           # `finishing` refuses the other requests until this answer is sent
+                            self.after = done.set
+                        else:
+                            finishing.clear()
                 return
 
     srv = None
@@ -1169,15 +1286,17 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     serving, launched = threading.Event(), False
     def serve_loop(): serving.set(); srv.serve_forever()
     try:                                               # #147: the threads start inside it, so a Ctrl+C as the page starts
-        threading.Thread(target=warm_up, daemon=True).start()   # takes the same path (it once ended in a traceback, while
+        jobs.start(warm_up)                            # takes the same path (it once ended in a traceback, while
+        jobs.start(heavy)
         launched = True                                # a request the server had already taken in was cut off)
         threading.Thread(target=serve_loop, daemon=True).start()
         while not done.wait(0.5): pass                 # a short wait, so Ctrl+C is seen
     except KeyboardInterrupt:
         close_gate()                                   # a Finish or a verdict under way is written whole first
-        if launched and serving.wait(5): srv.shutdown()   # never when serve_forever didn't start: shutdown() would wait forever
-        stop_draft()                                   # a draft being built is stopped, never waited for
-        stop_preload()
+        if launched and serving.wait(5):               # never when serve_forever didn't start: shutdown() would wait forever
+            srv.shutdown()
+            srv.server_close()
+        close_down()                                   # a draft being built is stopped, never waited for
         if page_text: page_text.close()
         if not done.is_set() or ocr_only:
             print('\nstopped: ' + ('the OCR review page is closed.' if ocr_only else 'the review is not finished. Run the same command again to carry on.'))
@@ -1185,6 +1304,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         print('\nCtrl+C came while Finish was being recorded: the review is recorded')
         return result
     close_gate()                                       # a request that came in as the page closed: let it end
-    srv.shutdown(); stop_draft(); stop_preload()
+    srv.shutdown()
+    srv.server_close()                                 # a window that asks from now on is refused at once; it would wait for an answer that never comes
+    close_down()
     if page_text: page_text.close()
     return result

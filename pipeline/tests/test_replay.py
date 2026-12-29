@@ -9,7 +9,7 @@ every urlopen call written to a file (the witness): an AI request would show the
   missing, with its reason, and the result never reads as an exact replay.
 - A review's decisions, approval and release state never enter a bundle.
 """
-import copy, json, os, shutil, subprocess, sys
+import copy, hashlib, json, os, shutil, subprocess, sys
 from pathlib import Path
 import pikepdf, pytest
 from PIL import Image
@@ -87,6 +87,19 @@ def test_the_pages_a_section_skips_are_no_change_in_the_evidence(saved, monkeypa
     def evidence(es): dump(A / 'fulltext.json', {'reading_order': es}); return EV.audit(A)['fulltext']
     old = evidence(order)
     assert evidence([{**order[0], 'ranges': [[2, 3], [7, 9]]}, 'b']) == old and evidence([{**order[0], 'last': 8}, 'b']) != old
+
+def test_the_places_of_captions_are_no_change_in_the_evidence(saved):
+    """#227: today's audit also records where each caption of a table or list stands, for the review page. An answer saved before that is still used as it is."""
+    folder = saved[2]
+
+    def evidence(text):
+        dump(folder / 'fulltext.json', text)
+        return EV.audit(folder)['fulltext']
+    old = evidence({'reading_order': ['a']})
+    assert evidence({'reading_order': ['a'], 'captions': {}}) == old
+    assert evidence({'reading_order': ['a'], 'captions': {'9 0': {'page': 22, 'text': 'Notes', 'style': 'Caption'}}}) == old
+    assert evidence({'reading_order': ['b'], 'captions': {}}) != old
+
 
 @BOTH
 @pytest.mark.parametrize('part', ['reply', 'pages'])
@@ -180,11 +193,211 @@ def test_the_validators_version_and_order_are_not_evidence(saved, monkeypatch):
     d = load(saved[2] / 'digest.json'); d['pdfua_check']['tool'] = 'veraPDF 2'; d['pdfua_check']['rules'].reverse(); d['source']['file'] = 'clone.pdf'
     dump(saved[2] / 'digest.json', d); assert use(saved, monkeypatch)['changes'] == {}
 
-def test_the_same_picture_saved_another_way_is_the_same_picture_in_a_comparison(saved, monkeypatch):
-    p = saved[2] / 'figures/x.png'; Image.open(p).save(p, compress_level=0)
-    assert use(saved, monkeypatch, 'compare')['images'] == {}
-    monkeypatch.setenv('REPLAY_MODE', 'exact')
-    with pytest.raises(ValueError, match='images: 1 changed'): RP.verify(str(saved[0]), saved[1], saved[2], saved[3])
+PICTURES = pytest.mark.parametrize('names', [['figures/x.png'], ['ocr_words/s.png'], ['page_reads/2.png'], ['page_reads/5.png'],
+                                             ['figures/x.png', 'figures/y.png', 'ocr_words/s.png', 'page_reads/2.png', 'page_reads/5.png']], ids='+'.join)
+
+def saved_another_way(path):
+    """The same picture in other bytes, as another zlib or Pillow (Linux for macOS) writes it."""
+    before, seen = path.read_bytes(), RP.ev.pixels(path)
+    with Image.open(path) as im:
+        im.load()
+        im.save(path, compress_level=0)
+    assert path.read_bytes() != before and RP.ev.pixels(path) == seen
+
+def one_pixel(path):
+    with Image.open(path) as im:
+        im.load()
+        r, g, b = im.getpixel((3, 2))
+        im.putpixel((3, 2), (r, g, b ^ 1))
+        im.save(path)
+
+@BOTH
+@PICTURES
+def test_the_same_picture_saved_another_way_is_the_same_picture(saved, monkeypatch, mode, names):
+    """Figure crops, word sheets and page readings (Hawaiian and CJK), one kind at a time and all together."""
+    for name in names:
+        saved_another_way(saved[2] / name)
+    p = use(saved, monkeypatch, mode)
+    assert p['changes'] == {} and p['images'] == {} and {u['status'] for u in p['pages'].values()} == {'same'}
+    RP.restore_pages(os.environ['PAGES_REPLY'], saved[3])
+    assert [x['text'] for x in load(saved[3] / 'workorder.json')['page_readings']] == ['page 2 text', 'page 5 text']
+
+@pytest.mark.parametrize('name, says', [('figures/x.png', 'images: 1 changed (figures 1 0)'), ('ocr_words/s.png', 'images: 1 changed (ocr_word_sheets words w1-w9)'),
+                                        ('page_reads/2.png', 'page selection: changed'), ('page_reads/5.png', 'page selection: changed')])
+def test_one_changed_pixel_is_another_picture(saved, monkeypatch, name, says):
+    one_pixel(saved[2] / name)
+    is_another_picture(saved, monkeypatch, name, says)
+
+def is_another_picture(saved, monkeypatch, name, says):
+    """Refused in exact with nothing applied; in a comparison only this picture's answer is left out. Returns the plan."""
+    refuses(saved, monkeypatch, says, 'exact')
+    assert RP.plan(saved[3]) == {}
+    p = use(saved, monkeypatch, 'compare')
+    RP.restore_pages(os.environ['PAGES_REPLY'], saved[3])
+    skipped = [*(k for k, v in p['images'].items() if v['status'] == 'skipped'), *(k for k, v in p['pages'].items() if v['status'] == 'skipped')]
+    assert skipped == [{'figures/x.png': '1 0', 'ocr_words/s.png': 'words w1-w9', 'page_reads/2.png': '2', 'page_reads/5.png': '5'}[name]]
+    assert [str(x['page']) for x in load(saved[3] / 'workorder.json')['page_readings']] == [q for q in ('2', '5') if q not in skipped]
+    return p
+
+def one_color_apart(before, after, how):
+    """An 8 x 6 picture saved twice with the same pixel data: the one pixel of its own color is transparent, or has another palette entry."""
+    im = Image.new('RGB' if how == 'transparent' else 'P', (8, 6), (255, 0, 0) if how == 'transparent' else 0)
+    if how == 'transparent':
+        im.putpixel((3, 2), (1, 2, 3))
+        im.save(before)
+        im.save(after, transparency=(1, 2, 3))
+    else:
+        im.putpalette([255, 0, 0, 1, 2, 3])
+        im.putpixel((3, 2), 1)
+        im.save(before)
+        im.putpalette([255, 0, 0, 9, 2, 3])
+        im.save(after)
+    with Image.open(before) as a, Image.open(after) as b:
+        assert (a.mode, a.tobytes()) == (b.mode, b.tobytes())
+        a, b = a.convert('RGBA'), b.convert('RGBA')
+        assert sum(a.getpixel((x, y)) != b.getpixel((x, y)) for x in range(8) for y in range(6)) == 1
+
+@pytest.mark.parametrize('how', ['transparent', 'palette'])
+@pytest.mark.parametrize('name, says', [('figures/x.png', 'images: 1 changed (figures 1 0)'), ('ocr_words/s.png', 'images: 1 changed (ocr_word_sheets words w1-w9)'),
+                                        ('page_reads/2.png', 'page selection: changed'), ('page_reads/5.png', 'page selection: changed')])
+def test_a_color_changed_outside_the_pixel_data_is_another_picture(saved, monkeypatch, tmp_path, name, says, how):
+    """A PNG keeps a transparent color and its palette beside the pixels."""
+    reply, src, A, _ = saved
+    one_color_apart(A / name, tmp_path / 'after.png', how)
+    RP.export(record(A, src), reply)
+    saved_another_way(A / name)
+    assert use(saved, monkeypatch, 'exact')['changes'] == {}
+    (saved[3] / RP.PLAN).unlink()
+    shutil.copyfile(tmp_path / 'after.png', A / name)
+    is_another_picture(saved, monkeypatch, name, says)
+
+@pytest.mark.parametrize('mode, color', [('RGB', (1, 2, 3)), ('L', 7), ('RGBA', (1, 2, 3, 4))])
+def test_the_pixel_hash_of_an_ordinary_picture_never_changes(tmp_path, mode, color):
+    """The baselines' seals hold it."""
+    im = Image.new(mode, (8, 6), color)
+    im.save(tmp_path / 'a.png')
+    assert RP.ev.pixels(tmp_path / 'a.png') == hashlib.sha256(repr((mode, (8, 6))).encode() + im.tobytes()).hexdigest()[:16]
+
+EACH = pytest.mark.parametrize('name, says', [('figures/x.png', 'images: 1 changed (figures 1 0)'), ('ocr_words/s.png', 'images: 1 changed (ocr_word_sheets words w1-w9)'),
+                                              ('page_reads/2.png', 'page selection: changed'), ('page_reads/5.png', 'page selection: changed')])
+
+def older_seal(saved, monkeypatch, version=None):
+    """The run sealed and exported as before the pixel hash had a version: a transparent color and the palette left out of it."""
+    reply, src, A, _ = saved
+    def raw(path):
+        with Image.open(path) as im:
+            return hashlib.sha256(repr((im.mode, im.size)).encode() + im.tobytes()).hexdigest()[:16]
+    with monkeypatch.context() as m:
+        m.setattr(RP.ev, 'pixels', raw)
+        rec = record(A, src)
+    rec['saved_steps'].pop('pixel_version')
+    if version is not None:
+        rec['saved_steps']['pixel_version'] = version
+    RP.export(rec, reply)
+    return rec
+
+@EACH
+def test_an_older_seal_never_accepts_a_picture_that_lost_its_transparent_color(saved, monkeypatch, tmp_path, name, says):
+    """Its hash of the transparent picture is today's hash of the opaque one, so only the files' bytes can tell them apart."""
+    reply, src, A, R = saved
+    one_color_apart(tmp_path / 'opaque.png', A / name, 'transparent')
+    kept = (A / name).read_bytes()
+    older_seal(saved, monkeypatch)
+    for mode in ('exact', 'compare'):                    # the picture it was made from still fits
+        p = use(saved, monkeypatch, mode)
+        assert p['changes'] == {} and p['images'] == {} and {u['status'] for u in p['pages'].values()} == {'same'}
+        (R / RP.PLAN).unlink()
+    old = load(f'{reply}.meta.json')['saved_steps']
+    then = [*(x[4] for x in old['audit']['images']), *(t[3] for t in old['selection']['targets'])]
+    assert RP.ev.pixels(tmp_path / 'opaque.png') in then and RP.ev.pixels(A / name) not in then
+    shutil.copyfile(tmp_path / 'opaque.png', A / name)
+    is_another_picture(saved, monkeypatch, name, says)
+    assert kept != (A / name).read_bytes()
+
+@EACH
+@pytest.mark.parametrize('version', [None, 1, 3, '2'], ids=repr)
+def test_a_seal_of_another_pixel_version_is_held_to_the_files_bytes(saved, monkeypatch, name, says, version):
+    older_seal(saved, monkeypatch, version)
+    path = saved[2] / name
+    with Image.open(path) as im:
+        im.load()
+        im.save(path, compress_level=0)
+    is_another_picture(saved, monkeypatch, name, says)
+
+def test_a_replay_of_an_older_seal_never_gives_it_todays_version(saved, monkeypatch):
+    reply, src, A, R = saved
+    assert record(A, src)['saved_steps']['pixel_version'] == RP.ev.PIXEL_VERSION == 2
+    rec = older_seal(saved, monkeypatch)
+    use(saved, monkeypatch, 'exact')
+    assert 'pixel_version' not in RP.seal(rec, A, RP.plan(R))
+    RP.export(record(A, src), reply)
+    (R / RP.PLAN).unlink()
+    use(saved, monkeypatch, 'exact')
+    assert RP.seal(rec, A, RP.plan(R))['pixel_version'] == 2
+
+def test_every_baseline_holds_todays_pixel_version():
+    """Else its pictures would be compared by their bytes, which differ between macOS and Linux."""
+    metas = sorted(Path(HERE, 'tests/baseline').glob('*/reply.txt.meta.json'))
+    assert len(metas) == 12 and {load(m)['saved_steps'].get('pixel_version') for m in metas} == {RP.ev.PIXEL_VERSION}
+
+@pytest.mark.parametrize('name, says', [('figures/x.png', 'images: 1 changed (figures 1 0)'), ('ocr_words/s.png', 'images: 1 changed (ocr_word_sheets words w1-w9)'),
+                                        ('page_reads/2.png', 'page selection: changed')])
+def test_a_missing_picture_is_refused_or_left_out_alone(saved, monkeypatch, name, says):
+    (saved[2] / name).unlink()
+    p = is_another_picture(saved, monkeypatch, name, says)
+    assert {x['why'] for x in p['images'].values()} == (set() if name.startswith('page_reads') else {'the picture is missing'})
+
+def test_a_picture_missing_then_and_now_is_never_the_same(saved, monkeypatch):
+    reply, src, A, _ = saved
+    (A / 'figures/x.png').unlink()
+    RP.export(record(A, src), reply)
+    refuses(saved, monkeypatch, 'images: 1 changed (figures 1 0)', 'exact')
+    assert use(saved, monkeypatch, 'compare')['images'] == {'1 0': {'group': 'figures', 'status': 'skipped', 'why': 'the picture is missing'}}
+
+def test_page_pictures_are_compared_by_their_bytes_only_when_a_seal_holds_no_pixels():
+    def same(was, now):
+        return RP.same_targets(was, now, by_pixels=True)
+    now = [[2, 'haw', 'bytes', 'pixels']]
+    assert not RP.same_targets([[2, 'haw', 'other bytes', 'pixels']], now) and RP.same_targets([[2, 'haw', 'bytes', 'other pixels']], now)      # an older seal
+    assert same([[2, 'haw', 'other bytes', 'pixels']], now) and not same([[2, 'haw', 'bytes', 'other pixels']], now)
+    for old in ([2, 'haw', 'bytes', None], [2, 'haw', 'bytes']):
+        assert same([old], now) and not same([[*old[:2], 'other bytes', *old[3:]]], now)
+    assert not same([[3, 'haw', 'bytes', 'pixels']], now) and not same([[2, 'cjk', 'bytes', 'pixels']], now) and not same([], now)
+    for absent in ([2, 'haw', None, None], [2, 'haw', '', ''], [2, 'haw', None]):
+        assert not same([absent], now) and not same(now, [absent]) and not same([absent], [absent])
+
+@BOTH
+@pytest.mark.parametrize('bad', [[2, 'haw'], [2, 'haw', 'bytes', 'pixels', 'more'], 'haw', None], ids=repr)
+def test_a_page_not_recorded_in_full_is_damaged_metadata(saved, monkeypatch, mode, bad):
+    reply, src, A, _ = saved
+    rec = record(A, src)
+    rec['saved_steps']['selection']['targets'][0] = bad
+    RP.export(rec, reply)
+    refuses(saved, monkeypatch, 'damaged metadata', mode)
+    with pytest.raises(ValueError, match='damaged metadata'):
+        RP.page_units({}, [bad], [])
+
+@BOTH
+def test_a_page_picture_missing_when_sealed_stops_both_modes_even_when_it_is_back(saved, monkeypatch, mode):
+    reply, src, A, _ = saved
+    rec = record(A, src)
+    rec['saved_steps']['selection']['targets'][0][2:] = [None, None]
+    RP.export(rec, reply)
+    refuses(saved, monkeypatch, 'page selection: changed' if mode == 'exact' else 'wrong or unbound page image', mode)
+
+def test_a_reading_that_names_no_picture_is_held_back_without_a_seal(saved, monkeypatch):
+    """An older reply: nothing shows that the page picture is the one that was read."""
+    reply, src, A, R = saved
+    rec = record(A, src)
+    rec.pop('saved_steps')
+    rec['page_reads']['pages'][0].pop('image_sha256')
+    RP.export(rec, reply)
+    refuses(saved, monkeypatch, 'PDF 2: the reading does not name its page picture', 'exact')
+    assert use(saved, monkeypatch, 'compare')['pages']['2']['status'] == 'skipped'
+    RP.restore_pages(os.environ['PAGES_REPLY'], R)
+    assert [x['page'] for x in load(R / 'workorder.json')['page_readings']] == [5]
+    left = load(R / 'page_reads_run.json')['pages'][0]
+    assert (left['finish'], left['unused_text']) == ('not_used', 'page 2 text')
 
 # ------------------------------------------------------------------ compare: figures, sheets, pages
 @pytest.mark.parametrize('what, key, status', [('a crop, same size', '1 0', 'skipped'), ('a figure gone', '2 0', 'unmatched'), ('a new figure', '3 0', 'uncovered'),

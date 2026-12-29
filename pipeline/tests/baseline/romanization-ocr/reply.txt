@@ -1,14 +1,19 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [7, 8]
+  "sections": {"toc_pages": [7, 8]},
+  "document": {
+    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
+    "lang": "en-US",
+    "display_doc_title": true,
+    "remove_empty_acroform": true
   },
   "artifacts": {
     "elements": [
+      {"obj": "68 0", "type": "Layout", "label": "page scan"},
       {"obj": "75 0", "type": "Layout", "label": "page scan"},
       {"obj": "77 0", "type": "Layout", "label": "page scan"},
-      {"obj": "81 0", "type": "Layout", "label": "blank page scan"},
+      {"obj": "81 0", "type": "Layout", "label": "blank picture"},
       {"obj": "82 0", "type": "Layout", "label": "page scan"},
       {"obj": "88 0", "type": "Layout", "label": "page scan"},
       {"obj": "104 0", "type": "Layout", "label": "page scan"},
@@ -56,57 +61,106 @@
       {"obj": "564 0", "type": "Layout", "label": "page scan"}
     ],
     "text_rules": [
-      {"label": "running head (Yale/Pinyin part)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (book title)", "pages": [12, 48], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (Pinyin/Wade-Giles part)", "pages": [29, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"}
+      {"label": "running head, book title", "pages": [12, 48], "regex": "\\d* ?Chinese Romanization Self-Study Guide ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head, Yale and Pinyin", "pages": [11, 25], "regex": "\\d* ?Comparison of Yale and Pinyin Romanizations ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head, Pinyin and Wade-Giles", "pages": [29, 49], "regex": "\\d* ?Comparison of Pinyin and Wade-Giles Romanizations ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head, contents", "pages": [8, 8], "regex": "Contents", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "page number", "pages": [7, 7], "regex": "vi", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [8, 8], "regex": "vii", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [9, 9], "regex": "viii", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [10, 10], "regex": "1", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [11, 11], "regex": "2", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [12, 12], "regex": "3", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [13, 13], "regex": "4", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [14, 14], "regex": "5", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [15, 15], "regex": "6", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [16, 16], "regex": "7", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [17, 17], "regex": "8", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [18, 18], "regex": "9", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [19, 19], "regex": "10", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [20, 20], "regex": "11", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [21, 21], "regex": "12", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [22, 22], "regex": "13", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [23, 23], "regex": "14", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [24, 24], "regex": "15", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [25, 25], "regex": "16", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [26, 26], "regex": "17", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [27, 27], "regex": "18", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [28, 28], "regex": "19", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [29, 29], "regex": "20", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [30, 30], "regex": "21", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [31, 31], "regex": "22", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [32, 32], "regex": "23", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [33, 33], "regex": "24", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [34, 34], "regex": "25", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [35, 35], "regex": "26", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [36, 36], "regex": "27", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [37, 37], "regex": "28", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [38, 38], "regex": "29", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [39, 39], "regex": "30", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [40, 40], "regex": "31", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [41, 41], "regex": "32", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [42, 42], "regex": "33", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [43, 43], "regex": "34", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [44, 44], "regex": "35", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [45, 45], "regex": "36", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [46, 46], "regex": "37", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [47, 47], "regex": "38", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [48, 48], "regex": "39", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [49, 49], "regex": "40", "band": "any", "type": "Pagination", "subtype": "Footer"}
     ]
   },
-  "document": {
-    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
-    "lang": "en-US",
-    "display_doc_title": true
-  },
   "retype": [
-    {"obj": "76 0", "type": "P", "why": "half-title repeat of book title"},
-    {"obj": "86 0", "type": "P", "why": "author name on title page"},
-    {"obj": "92 0", "type": "P", "why": "publisher name on copyright page"},
-    {"obj": "93 0", "type": "P", "why": "open access label"},
+    {"obj": "76 0", "type": "P"},
+    {"obj": "86 0", "type": "P"},
+    {"obj": "92 0", "type": "P"},
+    {"obj": "93 0", "type": "P"},
     {"obj": "105 0", "type": "H2"},
-    {"obj": "110 0", "type": "P", "why": "contents entry"},
-    {"obj": "112 0", "type": "P", "why": "contents entry"},
+    {"obj": "110 0", "type": "P"},
+    {"obj": "112 0", "type": "P"},
     {"obj": "123 0", "type": "H2"},
-    {"obj": "130 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "130 0", "type": "P"},
     {"obj": "143 0", "type": "H3"},
-    {"obj": "165 0", "type": "P", "why": "running head"},
     {"obj": "179 0", "type": "H4"},
-    {"obj": "181 0", "type": "P", "why": "OCR fragment"},
+    {"obj": "181 0", "type": "P"},
     {"obj": "255 0", "type": "H3"},
     {"obj": "262 0", "type": "H3"},
     {"obj": "271 0", "type": "H3"},
     {"obj": "295 0", "type": "H2"},
-    {"obj": "296 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "296 0", "type": "P"},
     {"obj": "298 0", "type": "H3"},
     {"obj": "300 0", "type": "H4"},
     {"obj": "302 0", "type": "H4"},
     {"obj": "313 0", "type": "H3"},
-    {"obj": "335 0", "type": "P", "why": "page number"},
-    {"obj": "364 0", "type": "P", "why": "table letters, not a heading"},
-    {"obj": "367 0", "type": "P", "why": "table letter, not a heading"},
+    {"obj": "364 0", "type": "P"},
+    {"obj": "367 0", "type": "P"},
     {"obj": "477 0", "type": "H4"},
-    {"obj": "478 0", "type": "P", "why": "body paragraph"},
+    {"obj": "478 0", "type": "P"},
     {"obj": "482 0", "type": "H3"},
     {"obj": "506 0", "type": "H3"},
     {"obj": "523 0", "type": "H3"}
   ],
+  "headings_kept": ["73 0", "129 0", "132 0", "134 0", "136 0", "469 0"],
+  "actual_text": [
+    {"obj": "262 0", "text": "IV. OVERALL REVIEW EXERCISES‡"},
+    {"obj": "568 0", "text": "UNIVERSITY of"}
+  ],
   "flatten": [
-    {"obj": "155 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "160 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "167 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "2104 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "168 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "177 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "178 0", "why": "rows of a syllable chart, not a list"},
-    {"obj": "484 0", "why": "rows of a syllable chart, not a list"}
+    {"obj": "2069 0", "why": "column of contents page numbers, not a list"},
+    {"obj": "144 0", "why": "subsection heading, not a list"},
+    {"obj": "314 0", "why": "subsection heading, not a list"},
+    {"obj": "330 0", "why": "subsection heading, not a list"},
+    {"obj": "385 0", "why": "subsection heading, not a list"},
+    {"obj": "155 0", "why": "syllable table rows"},
+    {"obj": "160 0", "why": "syllable table rows"},
+    {"obj": "167 0", "why": "syllable table rows"},
+    {"obj": "168 0", "why": "syllable table rows"},
+    {"obj": "177 0", "why": "syllable table rows"},
+    {"obj": "178 0", "why": "syllable table rows"},
+    {"obj": "484 0", "why": "syllable columns"},
+    {"obj": "2448 0", "why": "table cell contents, not a list"},
+    {"obj": "2450 0", "why": "table cell contents, not a list"},
+    {"obj": "2452 0", "why": "table cell contents, not a list"}
   ],
   "tables": [
     {"obj": "324 0", "header_rows": 1, "header_cols": 1},
@@ -115,56 +169,39 @@
     {"obj": "327 0", "header_rows": 1, "header_cols": 1}
   ],
   "alt": [
-    {"obj": "68 0", "alt": "Front cover: a tan upper panel with the green University of Hawaiʻi Press logo and the author's name, above a black panel carrying the book's title and subtitles in white lettering."},
-    {"obj": "567 0", "alt": "Hawaiʻi Press logo"},
-    {"obj": "89 0", "alt": "Hawaiʻi Press logo"},
-    {"obj": "474 0", "alt": "hao4-ma3-erh, a Wade-Giles word with superscript tone numbers, shown as a small inline image"},
-    {"obj": "476 0", "alt": "shêng1-êrh, a Wade-Giles word with a superscript tone number, shown as a small inline image"}
+    {"obj": "567 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "89 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "474 0", "alt": "hao⁴-ma³-erh"},
+    {"obj": "476 0", "alt": "shêng¹-êrh"}
   ],
   "ocr_words": {
-    "3": "k'ê",
+    "4": "HAWAIʻI",
     "5": "syūn",
+    "10": "Hawaiʻi",
     "11": "syūng",
     "16": "üan",
     "17": "üe",
     "18": "ün",
     "23": "bǐ",
     "24": "mǐ",
-    "30": "lǜyèzi"
+    "30": "lǜyèzi",
+    "31": "Hawaii",
+    "32": "Hawaii",
+    "33": "Hawaii",
+    "34": "Hawaii"
   },
   "remove_empty_containers": true,
   "deferrals": [
-    {
-      "what": "Contents pages are tagged as nested lists and headings rather than as a table of contents",
-      "why": "Entries, page numbers and indented sub-entries are split across several lists, and the second contents page continues the first. A person should rebuild the contents structure.",
-      "topic": "Headings and Contents",
-      "pages": [7, 8]
-    },
-    {
-      "what": "Exercise word lists and answer lists are tagged as numbered lists whose items are rows of syllables, with lettered column headings",
-      "why": "They read more like tables than lists and may be split or merged wrongly. A person should check them and decide whether they should be tables.",
-      "topic": "Tables and Lists",
-      "page_range": [12, 48]
-    },
-    {
-      "what": "Syllable tables on this page are tagged with only two cells per row, so a whole row of syllables sits in one cell",
-      "why": "Header rows and columns are marked, but the cells were not split into individual syllables. A person should check the table structure.",
-      "topic": "Tables and Lists",
-      "pages": [29]
-    },
-    {
-      "what": "The text layer comes from OCR and is poor on pages with tone marks, superscript tone numbers, umlauts and exercise blanks",
-      "why": "Romanized syllables are often misread (for example, ü and tone-marked vowels). A person should proof the text, especially the exercise pages.",
-      "topic": "OCR and Text",
-      "pages": [13, 14, 15, 19, 32, 39, 47, 48]
-    },
-    {
-      "what": "Printed page numbers at the foot of each page are tagged as ordinary text",
-      "why": "They could not be hidden safely because many other short number-only text pieces on these pages are real content (tone numbers, exercise numbers).",
-      "topic": "Page Furniture",
-      "page_range": [9, 49]
-    }
+    {"what": "Check the text layer against the page images. Tone marks, umlauts, raised tone numbers, apostrophes and syllables are often misread in the romanization examples and exercises.", "why": "The page images are hidden from screen readers, so only the recognized text is read. Errors change the meaning in a guide to romanization.", "topic": "OCR and Text", "page_range": [10, 49]},
+    {"what": "Check the forms printed as k’e and k’ê.", "why": "The same recognized form appears to stand for both spellings, so it was not corrected as a group.", "topic": "OCR and Text", "pages": [34, 40]},
+    {"what": "A Chinese character printed within the paragraph on the independent er and r-suffix needs to be checked and given a correct text reading.", "why": "The character is likely to be missing or garbled in the recognized text.", "topic": "OCR and Text", "pages": [40]},
+    {"what": "Stray characters recognized from the funder and license logos are read as text on the copyright page.", "why": "The logo artwork was interpreted as letters and symbols.", "topic": "OCR and Text", "pages": [6]},
+    {"what": "Subsection headings are tagged as list items or paragraphs, such as Finals, Terminal r-suffix, Identical Features, Comparison of Tones, Comparison of Initials and Comparison of Finals. They should be tagged as headings one level below their section.", "why": "They are not tagged as separate headings, or are joined with the text that follows, so they are missing from heading navigation.", "topic": "Headings and Contents", "pages": [11, 16, 28, 30, 33]},
+    {"what": "The contents pages need a proper contents structure, with each entry matched to its page number.", "why": "Entries are a mix of lists and paragraphs, and some page numbers are separated from their entries.", "topic": "Headings and Contents", "pages": [7, 8]},
+    {"what": "The four syllable tables need to be rebuilt with one cell for each syllable and checked for correct headers.", "why": "Whole rows and columns of syllables are merged into single cells, so headers cannot be matched to individual syllables.", "topic": "Tables and Lists", "pages": [29]},
+    {"what": "Check the lists in the exercises and examples. Items, answer rows and running text may be grouped or numbered wrongly.", "why": "The page layout uses columns and numbered rows that were not reliably recognized as lists.", "topic": "Tables and Lists", "page_range": [10, 49]},
+    {"what": "Footnotes are read as ordinary paragraphs and are not linked to their markers.", "why": "The footnotes are not tagged as notes.", "topic": "Tags and Structure", "pages": [12, 22, 28, 34, 37, 43]}
   ],
-  "notes_for_reviewer": "Scanned book (OCR text layer over page images). Every full-page scan Figure is hidden as a layout artifact, since the text layer carries the content; the cover scan on page 1 has alt text instead because it is a designed cover. Headings were retyped one by one: the book title is the only H1, the Contents, Preface and the two main parts are H2, and the roman-numeral sections are H3 with lettered subsections H4. Running heads are hidden by text rules that match the exact running-head wording. OCR word fixes were limited to forms where the scan clearly differs from the OCR text."
+  "notes_for_reviewer": "Full-page scans, including the cover and the blank page, are hidden because the text layer carries their content. Running heads and printed page numbers are hidden. Two small images on PDF 40 (printed 31) show romanized words and were given those words as alt text. Check that they are not read twice."
 }
 ```

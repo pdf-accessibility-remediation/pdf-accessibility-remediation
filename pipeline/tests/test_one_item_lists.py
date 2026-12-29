@@ -8,6 +8,7 @@ really holds the text, and every run of text is still there once, in order. Synt
 """
 import json, os, subprocess, sys
 import pikepdf, pytest
+from lib import workorder_check as wc
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
@@ -64,11 +65,11 @@ def run(script, *args):
     r = subprocess.run([sys.executable, os.path.join(PIPE, script), *map(str, args)], env=dict(os.environ, VERAPDF='off', APPLY_TREE_CHECK='1'), capture_output=True, text=True)
     assert r.returncode == 0, f'{script} failed:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}'
 def audit(src): run('audit.py', src, f'{src}.audit'); return json.load(open(f'{src}.audit/digest.json', encoding='utf-8'))
-def apply(src, **order):
+def apply(src, refused=(), **order):
     out = f'{src}.out.pdf'; wo = f'{src}.json'
     with open(wo, 'w', encoding='utf-8') as f: json.dump({'schema': 'workorder/0.1', **order}, f)
     run('apply.py', src, wo, out); log = json.load(open(out + '.log.json', encoding='utf-8'))
-    assert log['failed'] == [] and log['rejected'] == []
+    assert log['failed'] == [] and [x['op'] for x in log['rejected']] == list(refused)
     return out, log['list_rule']
 def lists(src):
     """The objects of the lists in tree order."""
@@ -151,6 +152,53 @@ def test_a_picture_hidden_before_the_rule_runs_still_counts(tmp_path):
     src = build(tmp_path / 'a.pdf', T('Figure', 'x', Alt='A river'), one('12', '. The river in flood.')); digest = audit(src)
     out, rule = apply(src, artifacts={'elements': [{'obj': digest['figures'][0]['obj'], 'label': 'a decoration'}]})
     assert tags(out)[0] == 'P' and handled(rule) == settled(digest) and len(settled(digest)) == 1
+
+def two(*second): return T('L', T('LI', T('Lbl', '1.'), T('LBody', 'The first false item.')), T('LI', T('Lbl', '2.'), T('LBody', 'The second one', *second)))
+
+@pytest.mark.parametrize(
+    'inside', [real(), T('L', T('LI', T('Lbl', 'a.'), T('LBody', 'A thing', real())), T('LI', T('Lbl', 'b.'), T('LBody', 'Another.')))], ids=['a real list', 'a list that holds one']
+)
+def test_a_list_named_in_keep_lists_stays_one_inside_a_flattened_list(tmp_path, inside):
+    """295r: the AI takes the outer list apart and keeps the real list in it. The check of the work order lets the entry through."""
+    src = build(tmp_path / 'a.pdf', two(inside))
+    outer, inner, *deeper = lists(src)
+    order = {'flatten': [{'obj': outer}], 'keep_lists': [{'obj': inner}]}
+    dropped = wc.check(order, audit(src), set(), set())
+    assert dropped == [] and order['keep_lists'] == [{'obj': inner}]
+    before = tags(src)
+    want = before[0][before[0].index('L(', 2) : -3]  # the inner list, as it stands in the outer one
+    out, _ = apply(src, **order)
+    got = tags(out)
+    assert got == (f'Div(Div(Span P) Div(Span Div({want})))', before[1])
+    out, _ = apply(src, flatten=order['flatten'])
+    assert 'L(' not in tags(out)[0] and tags(out)[1] == before[1]  # not kept: all of it, as before
+    both = {'flatten': [{'obj': outer}, {'obj': inner}], 'keep_lists': [{'obj': inner}]}
+    out, _ = apply(src, refused=[f'keep_lists {inner}'], **both)
+    assert 'L(' not in tags(out)[0]  # flattened by its own name
+    assert [d['why'] for d in wc.check(both, audit(src), set(), set())] == [wc.LIST_FLATTENED]
+
+
+@pytest.mark.parametrize('around, want', [
+    (lambda inner: T('Div', T('Sect', inner)), f'Div(Sect({REAL}))'),
+    (lambda inner: T('Table', T('TR', T('TD', 'A cell'), T('TD', inner))), f'Div(Div(P Div({REAL})))')], ids=['groups', 'a table'])
+def test_a_list_kept_inside_a_flattened_list_with_tags_between(tmp_path, around, want):
+    src = build(tmp_path / 'a.pdf', two(around(real())))
+    outer, inner = lists(src)
+    order = {'flatten': [{'obj': outer}], 'keep_lists': [{'obj': inner}]}
+    assert wc.check(order, audit(src), set(), set()) == [] and order['keep_lists'] == [{'obj': inner}]
+    before = tags(src)
+    out, _ = apply(src, **order)
+    assert tags(out) == (f'Div(Div(Span P) Div(Span Div({want})))', before[1])
+
+
+def test_a_settled_list_that_is_kept_and_flattened_becomes_text(tmp_path):
+    src = build(tmp_path / 'a.pdf', one('as', 'the river rose.'))
+    settled_list, = lists(src)
+    order = {'flatten': [{'obj': settled_list}], 'keep_lists': [{'obj': settled_list}]}
+    out, rule = apply(src, refused=[f'keep_lists {settled_list}'], **order)
+    assert tags(out)[0] == 'P' and handled(rule) == [settled_list] and rule['kept'] == []
+    dropped = wc.check(order, audit(src), set(), set())
+    assert [x['where'] for x in dropped] == ['keep_lists'] and order == {'flatten': [{'obj': settled_list}], 'keep_lists': []}
 
 def test_the_text_keeps_its_language(tmp_path):
     fr = {'Lang': 'fr'}

@@ -15,7 +15,8 @@
   "local": 0,
   "local_over_saved": 0,
   "saved_fingerprint": null,
-  "fingerprint": "bb02ed109986cca6"
+  "fingerprint": "bb02ed109986cca6",
+  "saved_targets_sha256": null
  },
  "decisions": {
   "latin|mulberry paper": {
@@ -45,6 +46,10 @@
   "toned": false
  },
  "local": {},
+ "input_sha256": "5b59f81dad98079458799c67097a273872a998d6d170e85d629bdf32337a837f",
+ "bindings": null,
+ "saved_unfinished": [],
+ "targets_sha256": "9ab8e6f20edd9ed80127590641efb736c0f84945783f930771fb0db85efaa7c9",
  "needs_person": [],
  "parts": 2,
  "parts_dropped": [],

@@ -124,6 +124,7 @@ fi
 log_attempt() {                # a paid call whose reply could not be used: keep its cost on record, then a new call is made
   python3 - "$R" <<'PY2'
 import sys, os, json, datetime
+from lib import replies, resumepass
 R = sys.argv[1]; run = json.load(open(os.path.join(R, 'run.json'), encoding='utf-8'))
 now = datetime.datetime.now().isoformat(timespec='seconds')
 fp = run.get('figure_passes') or {}
@@ -143,8 +144,8 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
             att.append({'started': run.get('started'), 'pass': e['pass'], 'cost_usd': e['paid_usd'], 'finish_reason': 'length' if e.get('cut_off') else 'stop', 'stopped': True, 'logged': now})
         att.append({'started': run.get('started'), 'pass': e['pass'], 'cost_usd': None, 'worst_usd': e.get('worst_usd'), 'stopped': True,
                     'note': 'in flight when the run stopped; any charge is not known', 'logged': now})
-    json.dump(att, open(p, 'w'), indent=1)
-    from lib import replies
+    if not run.get('resume'):                                        # keep_stopped() saves a newer run's costs itself, each once
+        resumepass.write_atomic(p, json.dumps(att, indent=1))
     stopped = replies.keep_stopped(R, run)                           # the answers that had arrived: paid for, so they stay usable
     for f in ('run.json', 'passes.json', 'workorder.json'):
         if os.path.exists(os.path.join(R, f)): os.remove(os.path.join(R, f))
@@ -153,16 +154,18 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
     print(('▶ the previous attempt was stopped while its additional requests were being sent' if fp.get('requests') == 0 else
            '▶ the previous attempt was stopped while its figure requests were being sent') + f': ${spent:.3f} it spent on '
           f'{len(run.get("passes") or [])} request(s) is logged'
-          + (f' (and {n} request{"s were" if n != 1 else " was"} in flight; {"their charges are" if n != 1 else "its charge is"} not known)' if n else '')
-          + '; the run starts over')
-    if stopped: print(f'  its answers so far are kept: REPLY="{os.path.join(R, stopped)}" uses them at no cost, and what has no answer goes to a person')
+          + (f' (and {n} request{"s were" if n != 1 else " was"} in flight; {"their charges are" if n != 1 else "its charge is"} not known)' if n else ''))
+    if stopped and run.get('resume'):
+        print(f'  its answers so far are kept in {stopped}: the estimate below says which of them are used again and what is still to be sent')
+    elif stopped:                                                    # from before 2026-12-27: it didn't record what each request asked
+        print(f'  its answers so far are kept in {stopped}: this older run did not record what they answer, so the estimate below counts every request')
     sys.exit(0)
 unknown = (run.get('charge_not_known') or {}).get('worst_usd')
 if unknown and not run.get('response_from'):                         # the first request, stopped or with no usable reply: decide.py counts it at its worst case
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
     att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
                 'note': (run.get('error') or {}).get('message') or 'in flight when the run stopped; any charge is not known', 'logged': now})
-    json.dump(att, open(p, 'w'), indent=1)
+    resumepass.write_atomic(p, json.dumps(att, indent=1))
     os.remove(os.path.join(R, 'run.json'))
     print(f'▶ the previous AI request got no usable reply: its charge is not known, so up to ${unknown:.2f} counts toward this PDF\'s limit; making a new request')
     sys.exit(0)
@@ -172,7 +175,7 @@ if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid c
     att.append({'started': run.get('started'), 'cost_usd': cost, 'finish_reason': run.get('finish_reason'),
                 'max_tokens': (run.get('estimate') or {}).get('max_tokens'), 'usage': run.get('usage'),
                 'logged': now})
-    json.dump(att, open(p, 'w'), indent=1)
+    resumepass.write_atomic(p, json.dumps(att, indent=1))
     os.remove(os.path.join(R, 'run.json'))
     print(f'▶ previous attempt logged: ${cost:.3f} spent, reply {"cut off" if run.get("finish_reason") == "length" else "unusable"}; making a new request')
 PY2
@@ -233,7 +236,7 @@ elif [[ -z ${REPLY:-} && -f $R/workorder.json && $FIG == merged ]]; then
   # run.json are this run's own (its calls stay counted as this run's spending; not a replay)
   MERGED=1; echo "▶ every AI request of the previous attempt finished (a later step failed): applying its work order, no new AI request"
 elif [[ $FIG == calling ]]; then               # before the next branch: a stop just after workorder.json is written must not replay the first reply alone
-  log_attempt                                  # stopped while its figure requests were being sent: logged, then started over
+  log_attempt                                  # stopped while its figure requests were being sent: logged; decide.py goes on from the answers that had arrived
 elif [[ -z ${REPLY:-} && -f $R/workorder.json && -f $R/response.json ]]; then
   REPLY=$R/response.json
   echo "▶ the previous attempt's reply was complete (a later step failed): reusing it, no new AI request"
@@ -331,6 +334,8 @@ if [[ -n $SAVED ]]; then
   fi
 fi
 if [[ -n ${ESTIMATE:-} && ( -n ${REPLY:-} || -n $REVIEWED || -n $MERGED || ${DECIDE:-} == none ) ]]; then echo "estimate only: no cost, no new AI request will be made"; summary; exit 0; fi
+# this work order goes on without decide.py, which holds a saved answer against today's audit: a picture that is no longer proven blank is not hidden
+if [[ -n ${MERGED:-} ]]; then python3 -m lib.blankpics "$A" "$R"; fi
 # the folder's own reply, reused after a later step failed (156) or read again (REUSED): computed here, before the branch
 # below, so it keeps this folder's ai_outcome.json (#151, review 26 M1)
 OWN_REPLY=; [[ -n ${REPLY:-} && -f $R/response.json && $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$REPLY") == $(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$R/response.json") ]] && OWN_REPLY=1
@@ -526,6 +531,9 @@ if [[ -n ${REPLY:-} && -z $OWN_REPLY && -z $REVIEWED ]]; then
 fi
 if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews the AI's decisions before anything is applied
   cp "$R/workorder.json" "$R/workorder.ai.json"
+  if [[ $ROLE == handedit && -z $RETRY ]]; then  # #227: an edit of alt texts only: do the pipeline's own steps change more? (no model)
+    python3 -m review.altapplied "$R" "$PSRC" || echo "note: whether only alt texts changed could not be checked, so the review opens in full"
+  fi
   python3 -m lib.replay stop "$R" "$A" "$SRC" "$PSRC"
   stage "${RETRY:+retry: }review: page images (no model)" python3 review_workorder.py "$R" --prepare --pdf "$PSRC"   # a retry's stages keep their own labels (#151)
   write_timing                                   # intake, audit, the AI call and the page images: the apply adds its own

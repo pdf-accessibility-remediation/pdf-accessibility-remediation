@@ -39,7 +39,7 @@ def outline(lines, digest, wo):
     """lines: the audit's file of lines (headgroups.FILE), in reading order. [{obj, page, text, was, now, style}]: every heading before or after the order.
     A line that shares its tag with the paragraph after it (`joined`) is left out: a level given to that tag would make the whole paragraph a heading."""
     wo = wo or {}; roles = wo.get('rolemap') or {}; new = {r['obj']: r.get('type') for r in _l(wo.get('retype')) if r.get('obj')}
-    hidden = {r.get('obj') for r in _l((wo.get('artifacts') or {}).get('elements'))}
+    hidden = {r.get('obj') for r in _l((wo.get('artifacts') or {}).get('elements'))} | {r.get('obj') for r in _l(wo.get('join'))}      # folded into another heading
     rows = [x for x in _l((lines or {}).get('lines')) if not x.get('joined')]; have = {x.get('obj') for x in rows}
     more = [x for k in ('headings', 'heading_candidates', 'elements') for x in _l((digest or {}).get(k)) if x.get('obj') not in have and not have.add(x.get('obj'))]
     if more: rows = sorted([*rows, *more], key=lambda x: x.get('page') or 0)      # stable: the file's own order stays within a page

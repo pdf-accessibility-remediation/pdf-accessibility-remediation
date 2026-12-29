@@ -6,7 +6,9 @@
 Both are for lib/pagework.each, which spreads the pages over several processes: a page's result depends on that page and the
 arguments only. verify.py puts the pages' results together, in page order."""
 import collections, contextlib
-from lib import plumb_fix, bands, equations, ocrfix, pagenums, pdfium_fix, plpages, readorder, structrows, wordgaps  # noqa: F401  plumb_fix before pdfplumber reads a page
+from collections.abc import Callable
+from typing import Any
+from lib import plumb_fix, bands, equations, ocrfix, ocrwords, pagenums, pdfium_fix, plpages, readorder, structrows, wordgaps  # noqa: F401  plumb_fix before pdfplumber reads a page
 import pdfplumber, pypdfium2 as pdfium
 from PIL import ImageChops
 
@@ -17,6 +19,7 @@ def same_look(a, b):
     da.close(); db.close()
 
 # ------------------------------------------------------------------ the page's text, with the logged rewrites
+MOST_PAIRS, MOST_STEPS = 400, 200_000                  # _at_other_words: past these a page is not searched
 _CJK = ((0x3000, 0x9fff), (0xac00, 0xd7af), (0xf900, 0xfaff), (0x20000, 0x3134f))
 def _rewritten_word_edge(s, start, end, run_ids=None):
     """True when s[start:end] does not split a non-CJK alphabetic word inside one run (review 12 §0b: 'the' -> 'thé'
@@ -84,7 +87,76 @@ def rewritten(pairs, at, ca, cb, fixed):
     or not, as on a page with no rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number
     made an artifact (Sample T27) changes no text, so it passes; a space added or taken out anywhere does not. A log
     with no places: _rewritten_unplaced. fixed: a character of the original -> its text with the font-map corrections."""
-    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _rewritten_unplaced(pairs, ca, cb, fixed)
+    if not _has_places(pairs, at):
+        return _rewritten_unplaced(pairs, ca, cb, fixed)
+    return changes_made(pairs, at, ca, cb, fixed) is not None
+
+
+def _has_places(pairs: list[Any], at: Any) -> bool:
+    return len(at) == len(pairs) and all(x and x[1] is not None for x in at)
+
+
+Change = collections.namedtuple('Change', 'old new at')
+"""One logged rewrite where it was made: its pair, and {index of a character of the original: where it stands in `old`}."""
+
+
+def changes_made(pairs: list[Any], at: list[Any], ca: list[dict[str, Any]], cb: list[dict[str, Any]], fixed: Callable[..., str]) -> list[Change] | None:
+    """Where each pair of rewritten() was made, or None when the pairs don't give the page's text."""
+    now = ''.join(c['text'] for c in cb)
+    return _in_order(pairs, at, ca, now, fixed) or _at_other_words(pairs, at, ca, now, fixed)
+
+
+def _at_other_words(pairs: list[Any], at: list[Any], ca: list[dict[str, Any]], now: str, fixed: Callable[..., str]) -> list[Change] | None:
+    """The same for a run that holds the old text more often than it was rewritten: of two "Hawaii" in a line, the second can be the one that got
+    a reading of its own. Each pair is made once, in its own run and at word edges, at the places that give the text of the result."""
+    if len(pairs) > MOST_PAIRS:
+        return None
+    search = _Search(ca, now, fixed)
+    search.left.update((o, n, (place[0], place[1]), bool(place[2:])) for (o, n), place in zip(pairs, at))
+    return search.go(0, 0)
+
+
+class _Search:
+    """The places of _at_other_words(). left: {(old, new, run, whether it is part of a longer word): how often it is still to be made}."""
+
+    def __init__(self, ca: list[dict[str, Any]], now: str, fixed: Callable[..., str]) -> None:
+        self.now, self.steps = now, 0
+        self.text, self.owner, self.runs = '', [], []     # the original: its text, and each letter's character and run
+        self.left: collections.Counter[tuple[Any, ...]] = collections.Counter()
+        for i, c in enumerate(ca):
+            t = fixed(c)
+            self.text += t
+            self.owner += [i] * len(t)
+            self.runs += [(c.get('mcs'), c.get('mcid'))] * len(t)
+
+    def fits(self, pair: tuple[Any, ...], i: int, j: int) -> bool:
+        """Whether the pair can be made at letter i of the original and letter j of the result."""
+        old, new, run, inside = pair
+        end, owner = i + len(old), self.owner
+        return (bool(old) and self.text.startswith(old, i) and self.now.startswith(new, j) and all(x == run for x in self.runs[i:end])
+                and not (i and owner[i - 1] == owner[i]) and not (end < len(owner) and owner[end] == owner[end - 1])
+                and (inside or _rewritten_word_edge(self.text, i, end, self.runs)))
+
+    def go(self, i: int, j: int) -> list[Change] | None:
+        """The changes from there on, or None when no choice of places gives the rest of the result."""
+        while i < len(self.text):
+            for pair in [p for p, n in self.left.items() if n and self.fits(p, i, j)]:
+                self.steps += 1
+                if self.steps > MOST_STEPS:
+                    return None
+                self.left[pair] -= 1
+                rest = self.go(i + len(pair[0]), j + len(pair[1]))
+                if rest is not None:
+                    return [Change(pair[0], pair[1], {self.owner[i + k]: k for k in reversed(range(len(pair[0])))}), *rest]
+                self.left[pair] += 1
+            if self.text[i] != self.now[j:j + 1]:
+                return None
+            i, j = i + 1, j + 1
+        return [] if j == len(self.now) and not any(n and p[0] != p[1] for p, n in self.left.items()) else None
+
+
+def _in_order(pairs: list[Any], at: list[Any], ca: list[dict[str, Any]], now: str, fixed: Callable[..., str]) -> list[Change] | None:
+    """Each pair at the first place of its run after the last one made there."""
     ta = [fixed(c) for c in ca]
     def seq(idx):
         """(text, position -> character index) of the characters idx, in order."""
@@ -95,30 +167,112 @@ def rewritten(pairs, at, ca, cb, fixed):
     for i, c in enumerate(ca):
         if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
     runs = {k: seq(v) for k, v in runs.items()}
-    subs, after = {}, collections.Counter()
+    subs, after, made = {}, collections.Counter(), []
     for (o, n), place in zip(pairs, at):
         key = (place[0], place[1])
-        if key not in runs or not o: return False
+        if key not in runs or not o:
+            return None
         txt, pos = runs[key]
         k = _rewritten_find(txt, pos, o, after[key], subs)
         if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
         if k < 0 and place[2:]: k = _rewritten_find(txt, pos, o, 0, subs, edges=False)      # #224: part of a longer word, as apply.py noted
-        if k < 0: return False
+        if k < 0:
+            return None
         first, last = pos[k], pos[k + len(o) - 1]
         subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})
+        made.append(Change(o, n, {pos[x]: x - k for x in reversed(range(k, k + len(o)))}))
         if k >= after[key]: after[key] = k + len(o)
-    return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
+    return made if ''.join(subs.get(i, t) for i, t in enumerate(ta)) == now else None
+
+
+# ------------------------------------------------------------------ single places of an OCR word form (#227, row 47)
+JUDGED = ('placed', 'kept', 'no_reading')              # apply.py's outcomes that say what the text at the place is
+
+
+def _stands_at(word: set[int], ta: list[str], made: list[Change]) -> list[int] | None:
+    """The letters of the result, by their place in its text, that a word of the original (its characters' indexes) became. None when a rewrite
+    around it changed the number of words."""
+    change_of = {i: change for change in made for i in change.at}
+    out, begun, here = set(), {}, 0
+    for i, t in enumerate(ta):
+        change = change_of.get(i)
+        if change is None:
+            if i in word:
+                out.update(range(here, here + len(t)))
+            here += len(t)
+            continue
+        if id(change) not in begun:
+            begun[id(change)] = here
+            here += len(change.new)
+        if i in word:
+            now = ocrwords.word_now(change.old, change.new, change.at[i])
+            if now is None:
+                return None
+            out.update(begun[id(change)] + k for k in range(*now.span()))
+    return sorted(out)
+
+
+def _heard(letters: list[int] | None, chars: list[dict[str, Any]], texts: list[str]) -> str | None:
+    """What a screen reader says for these letters: their text, or for those under a spoken text the word of it that stands in their place. None
+    when that can't be told: the spoken text has another number of words, or the word is not one by itself there."""
+    if letters is None:
+        return None
+    owner = [i for i, t in enumerate(texts) for _letter in t]
+    text = ''.join(texts)
+    out, told = '', set()
+    for at in letters:
+        number, said = chars[owner[at]].get('spoken') or (None, '')
+        if number is None:
+            out += text[at]
+        elif number not in told:
+            told.add(number)
+            span = [k for k, i in enumerate(owner) if (chars[i].get('spoken') or (None,))[0] == number]
+            under, begin = ''.join(text[k] for k in span), span.index(at)
+            old, now = ocrwords.word_now(under, under, begin), ocrwords.word_now(under, said, begin)
+            if old is None or now is None or not set(span[old.start():old.end()]) <= set(letters):
+                return None
+            out += now.group(0)
+    return out
+
+
+def places_read(rows: list[dict[str, Any]], pno: int, ca: list[dict[str, Any]], ta: list[str], cb: list[dict[str, Any]],
+                made: list[Change] | None) -> tuple[list[dict[str, Any]], list[int]]:
+    """apply.py's log says what became of single places (by_place); the PDF says what is read at each. rows: those of this page. ca, cb: the page's
+    characters before and after. made: changes_made(). Returns (the places where the two differ, with why; the ids of those that can't be told)."""
+    tb = [c['text'] for c in cb]
+    for c in ca:
+        c['pg'] = pno                                  # the gap rule looks at what else stands on the page, as in audit.py and apply.py
+    words = list(ocrwords.words(ca, lambda _page: ca))
+    index = {id(c): i for i, c in enumerate(ca)}
+    all_runs = {(c.get('mcs'), c.get('mcid')) for c in ca}
+    found = {place['id']: words[n] for n, place in ocrwords.single_readings(words, rows).items()}
+    wrong, open_ = [], []
+    for row in rows:
+        word = found.get(row['id'])
+        named = {tuple(run) for run in row.get('runs') or []}
+        at = set() if word is None or made is None else {index[id(c)] for c in word}
+        after = _heard(_stands_at(at, ta, made), cb, tb) if at else None
+        want = row['reads'] if row['outcome'] == 'placed' else _heard(_stands_at(at, ta, []), ca, ta)
+        if after is None or want is None or not named <= all_runs:
+            open_.append(row['id'])
+            continue
+        why = ('the log names another run' if not named <= {(c.get('mcs'), c.get('mcid')) for c in word}
+               else 'the word at this place reads otherwise' if want not in after else None)
+        if why:
+            wrong.append({'id': row['id'], 'page': pno, 'text': row['text'], 'reads': row['reads'], 'found': after, 'why': why})
+    return wrong, open_
 
 # ------------------------------------------------------------------ the page's characters
-Log = collections.namedtuple('Log', 'fontmap rewrites rewrites_at said said_at whole spoken_or_joined spoken')
+Log = collections.namedtuple('Log', 'fontmap rewrites rewrites_at said said_at whole spoken_or_joined spoken places')
 """What of apply.py's log the reading depends on: the font-map corrections; the OCR rewrites per page and where each was written; the
 words they stand for (#224: on every page, and per page); the pages whose characters are wanted whole; the runs, as (page, MCID) and
-as (page, stream, MCID), whose characters are."""
+as (page, stream, MCID), whose characters are; per page, what became of single places of OCR word forms."""
 
 class Read:
     """One page. MCIDs and runs are given in the order in which the page draws them."""
     same = rewritten = True                            # the text; else whether the logged rewrites explain the difference
     gaps = ()                                          # words joined or split by a rewrite, which the text check can't see
+    places_wrong = places_open = ()                    # places_read()
     untagged = artifacts = untagged_in = off = 0       # characters
     added = None                                       # #223: untagged ones that the run added (count, opening text)
     marked_in = marked = ()                            # the MCID of each marked character, before and after
@@ -126,6 +280,7 @@ class Read:
     math = None                                        # the MCIDs whose characters are printed with a math font
     nouni, pua = 0, None                               # 3.6: characters that name no letter; private-use ones, code -> count
     chars = by_run = None                              # a page wanted whole: its characters, and the same ones per run
+    visible = None                                     # and the top and bottom of its visible area
     text, first, joined, spoken, runs_text, runs = (None,) * 6     # MCID -> texts; MCID -> index of its first character; the wanted runs' characters; stream and MCID -> texts, readorder.Run
 
 def _no_unicode(t): return t.startswith('(cid:') or t == chr(0xfffd) or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -152,6 +307,10 @@ def characters(a, b, log):
                 r.same = False
                 r.rewritten = pno in log.rewrites and rewritten(log.rewrites[pno] or [], log.rewrites_at.get(pno) or [], ca, cb, fixed)
                 if pno in log.rewrites: r.gaps = word_gaps(pno, ca, cb)
+            if rows := [x for x in log.places.get(pno) or [] if x.get('outcome') in JUDGED]:
+                pairs, at = log.rewrites.get(pno) or [], log.rewrites_at.get(pno) or []
+                made = [] if ta == tb else changes_made(pairs, at, ca, cb, fixed) if _has_places(pairs, at) else None
+                r.places_wrong, r.places_open = places_read(rows, pno, ca, [fixed(c) for c in ca], cb, made)
             ub = [j for j, c in enumerate(cb) if c.get('mcid') is None and c.get('tag') != 'Artifact']
             r.untagged = len(ub)
             r.artifacts = sum(1 for c in cb if c.get('tag') == 'Artifact')
@@ -192,6 +351,7 @@ def characters(a, b, log):
             r.marked = [c['mcid'] for c in cb if c.get('mcid') is not None]
             if pno in log.whole:
                 r.chars, r.by_run = [dict(c, pg=pno) for c in cb], {}
+                r.visible = (vt, vb)
                 for c in r.chars:
                     if c.get('mcid') is not None: r.by_run.setdefault((c.get('mcs'), c['mcid']), []).append(c)   # form content too (OCR layers)
             r.text, r.first, r.joined, r.spoken, r.runs_text, r.runs = {}, {}, {}, {}, {}, {}

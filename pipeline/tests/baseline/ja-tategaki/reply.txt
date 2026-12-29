@@ -1,11 +1,9 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "document": {
-    "title": "庭の四季",
-    "lang": "ja",
-    "display_doc_title": true
-  },
-  "notes_for_reviewer": "Short three-page Japanese test document: pages 1 and 2 are set vertically and page 3 horizontally. The heading structure is already correct: one H1 (the title) and three H2 headings (秋と冬, 庭の手入れ, 付記). Paragraphs and ruby annotations are tagged with standard types, and there are no figures, tables, lists, links, running heads or unowned content. The automatic checks left nothing for this work order to fix, so only the title, language and title display are set. Korean (김치) and English (moss) passages are left to the language step."
+  "document": {"title": "庭の四季", "lang": "ja", "display_doc_title": true},
+  "headings_kept": ["15 0", "40 0", "49 0", "55 0"],
+  "deferrals": [],
+  "notes_for_reviewer": "The existing structure is sound: one H1 (the title) followed by three H2 section headings, with body paragraphs and ruby annotations already tagged. The title and document language (ja) were already set and are kept. No figures, lists, tables, links, running heads or untagged content were reported. Passages in other languages are left to the language step."
 }
 ```

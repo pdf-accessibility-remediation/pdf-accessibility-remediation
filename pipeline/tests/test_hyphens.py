@@ -6,7 +6,7 @@ import pikepdf
 import pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import hyphens as H, langjoin  # noqa: E402
+from lib import affixes, hyphens as H, langjoin  # noqa: E402
 import hyphenpdf, test_band_rules  # noqa: E402
 
 WHOLE = ['NL', {'text': 'The words inaugurated, anthology, Kokinshu and wakashu stand whole here.'}]
@@ -107,6 +107,36 @@ def test_turned_off(tmp_path):
 
 
 # ------------------------------------------------------------------ left as printed
+@pytest.mark.parametrize('cited, second, joined', [
+    (['The affix ma- and the affix maka- differ.', 'Use ma-, then the verb.'], 'in the infinitive.', []),        # 321r: a cited affix, and the sentence goes on
+    (['Use ma-, then the verb.'], 'in the infinitive.', ['main']),                                              # cited once: it can be a slip
+    (['The affix ma- and the affix maka- differ.', 'Use ma-, then the verb.'], 'jor verbs.', ['major']),         # a cited affix's letters also begin words
+    (['A ma-in-law and a so-ma- form.', 'A ma-in-law.'], 'in the infinitive.', ['main'])],                        # inside a compound: not cited
+    ids=['cited', 'once', 'a broken word', 'in a compound'])
+def test_a_cited_affix_at_a_line_end_is_not_joined_to_the_next_word(tmp_path, cited, second, joined):
+    rest = [x for t in ['The main and major verbs.', *cited] for x in ('NL', {'text': t})]
+    src = hyphenpdf.build(str(tmp_path / 'a.pdf'), [{'text': 'The verbs that take ma-'}, 'NL', {'text': second}] + rest)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s_[0] for s_ in spans(out)] == joined and log['hyphens']['left'].get('keep', 0) == (0 if joined else 1), log['hyphens']
+
+
+def record(text, x0, x1, top=100):
+    return {'text': text, 'x0': x0, 'x1': x1, 'top': top, 'bottom': top + 10, 'size': 10}
+
+
+@pytest.mark.parametrize('word, following, count', [
+    ([record('ma-', 0, 14)], [record('and', 17, 30)], 1),                                          # one record for the whole word
+    ([record('ma', 0, 11), record('-', 11, 14)], [record('and', 17, 30)], 1),
+    ([record('ma-', 0, 14)], [record('and', 14.5, 30)], 0), ([record('ma-', 0, 14)], [record('and', 8, 30)], 0),      # no space, or one over the other
+    ([record('ma-', 0, 14)], [record('and', 40, 60)], 0),                                          # the next column
+    ([record('ma-', 0, 14)], [record('and', 0, 14, 112)], 0), ([record('ma-', 0, 14)], None, 0),   # the end of a line, or of the page
+    ([record('ma-,', 0, 17)], [record('and', 0, 14, 112)], 1),                                     # a comma after it: it breaks no word
+    ([record('ma-\u200b', 0, 14)], [record('and', 17, 30)], 0)],                                   # the hyphen's edge isn't known
+    ids=['one record', 'two records', 'no space', 'over it', 'a gutter', 'line end', 'page end', 'a comma', 'more in the record'])
+def test_which_places_cite_an_affix(word, following, count):
+    assert affixes.cited([word] + ([following] if following else []))['ma'] == count
+
+
 @pytest.mark.parametrize('pieces,parents,why', [
     ([{'text': 'See the inaugu-', 'parent': 'L'}, 'NL', {'text': 'rated hall.', 'parent': 'L'}], {'L': {'S': 'Link', 'in': 'P0'}}, 'link'),
     ([{'text': 'The council inaugu-'}], None, 'page_break'),

@@ -396,3 +396,49 @@ def test_when_a_correction_made_again_would_have_the_ais_readings(tmp_path):
     rec['apply']['ocr_corrections'] = {'pages': [{'page': 1, 'attached': True, 'text_sha256': held(R)['text_sha256']}]}; core.save(os.path.join(R, 'record.json'), rec); assert redo() == 'finish'
     rec['apply']['page_readings'][0]['checked_draft'] = True; core.save(os.path.join(R, 'record.json'), rec); assert redo() is None      # an approved whole-page reading: the box starts from the OCR's text either way
     os.remove(os.path.join(R, 'record.json')); assert redo() == 'draft'
+
+# ------------------------------------------------------------------ 268r F4: text down the page
+@pytest.mark.parametrize('text, source, want', [
+    ('時每圖 書館館開放', '時每圖書開放', '時每圖書館館開放'),                                      # the space a longer word left
+    ('時每圖 書館開 放日', '時每 圖書開 放日', '時每圖書館開 放日'),                                  # a gap of the page stays, also beside one that goes
+    ('時每\n圖 書館', '時每\n圖書', '時每\n圖書館'), ('時每圖 Zuvu 開放', '時每圖書開放', '時每圖 Zuvu 開放'),     # lines stay; beside a Latin word nothing is guessed
+    ('바다 나무', '바다나무', '바다 나무')])                                                        # Korean parts its words with spaces
+def test_only_a_space_the_page_does_not_have_is_left_out(text, source, want): assert ocrfix.closed(text, source) == want
+
+@pytest.mark.parametrize('vertical', [True, False], ids=['down', 'across'])
+def test_the_box_has_no_stray_space_in_a_line_down_the_page(tmp_path, vertical):
+    from test_ocr_hidden_font import LINE as ZH_LINE, ZH, hexes, line
+
+    page(str(tmp_path / 'src.pdf'), line(' '.join(hexes(x) + ' Tj' for x in (ZH_LINE[:2], ZH_LINE[2:4], ZH_LINE[4:])), font='/ZH'), zh=ZH, vertical=vertical)
+    text = ZH_LINE.replace('圖書', '圖書館館')
+    src, out, log, v = corrected(tmp_path, text=text)
+    R = finished_run(tmp_path, 'zh', out, {})
+    assert (' ' in O.finished_flow(out, 1)) == vertical and O.starting(R, 1) == text  # the PDF is as it was: only the box leaves it out
+
+
+@pytest.mark.parametrize('vertical', [True, False], ids=['down', 'across'])
+def test_corrections_saved_from_the_box_without_that_space_are_written(tmp_path, vertical):
+    """The AI's longer word leaves the space, the box is without it, and each of two corrections saved from the box is found on the page."""
+    from test_ocr_hidden_font import LINE as ZH_LINE, ZH, hexes, line
+    shown = ' '.join(hexes(piece) + ' Tj' for piece in (ZH_LINE[:2], ZH_LINE[2:4], ZH_LINE[4:]))
+    page(str(tmp_path / 'src.pdf'), line(shown, font='/ZH'), zh=ZH, vertical=vertical)
+    read = ZH_LINE.replace('圖書', '圖書館館')
+    wo = {'page_readings': [{'page': 1, 'kind': 'cjk', 'text': read}]}
+    _src, out, log, v = corrected(tmp_path, attach=False, wo=wo)
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []                 # verify.py names the space itself, as before
+    R = finished_run(tmp_path, 'zh', out, log)
+    assert (' ' in O.finished_flow(out, 1)) == vertical and O.opening(R, 1) == (read, None)
+    want = read
+    for n, (was, now) in enumerate([('日', '時'), ('每', '時')]):
+        want = want.replace(was, now)
+        O.record_correction(R, {'page': 1, 'text': want, 'reviewer': 'Kim'}, ZH_LINE, via='page', start=O.starting(R, 1))
+        saved = held(R)
+        assert saved['start'] == read
+        _src, out, log, v = corrected(tmp_path, text=saved['text'], start=saved['start'], base=saved['base'], wo=wo, name=f'saved{n}')
+        assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
+        row, = log['ocr_corrections']['pages']
+        assert row['attached'] and 'readings_gone' not in row, row
+        assert [''.join(t.split()) for t in heard(out)] == [want, want]
+        shutil.copy(out, os.path.join(R, 'b_remediated.pdf'))
+        core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}, 'apply': {'ocr_corrections': log['ocr_corrections']}})
+        assert O.opening(R, 1) == (read, want)

@@ -11,7 +11,7 @@ from lib import morepasses, printedlook as L  # noqa: E402
 from test_topheads import audit, body, made  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROMPT = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v19.md')
+PROMPT = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v20.md')
 
 
 @pytest.mark.parametrize('name, font, italic', [

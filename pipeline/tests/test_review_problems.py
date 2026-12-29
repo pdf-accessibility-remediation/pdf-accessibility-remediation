@@ -81,7 +81,22 @@ def test_table_headers_both_zero_and_the_same_table_twice(tmp_path):
     p = probs(tmp_path, {}, [{'kind': 'tables', 'target': '31 0', 'value': {'header_rows': 1, 'header_cols': 0}}] * 2)
     assert [(x['cards'], x['why']) for x in p['conflicts']] == [(['add:tables:31 0'], 'added twice')]
 
-def grid(*rows):          # #82: a table's cells as the audit keeps them in fulltext.json: one string per row, x a cell with text
+def test_a_list_that_is_kept_and_flattened_names_both_cards(tmp_path):
+    """#227 (row 21): the two choices clash. Neither card is wrong by itself, so both are named, with words of their own."""
+    ai = dict(ai_order(), flatten=[{'obj': '40 0'}], keep_lists=[{'obj': '40 0'}])
+    R = tmp_path / 'both'
+    R.mkdir()
+    folder, ai, items, adds = run(R, ai)
+    listed = dict(digest(), lists=[{'obj': '40 0', 'page': 7}])
+    core.save(os.path.join(folder, '_audit', 'digest.json'), listed)
+    found = core.problems(folder, ai, items, {}, [], adds, 'Kim', None)[0]
+    assert [x['cards'] for x in found['conflicts']] == [['flatten:40 0', 'keep_lists:40 0']] and not found['fields']
+    words = found['conflicts'][0]['fix']
+    assert 'keeps this list as a list' in words and 'turns it into paragraphs' in words and 'nothing to keep' not in words
+    settled = core.problems(folder, ai, items, {'keep_lists:40 0': {'status': 'rejected'}}, [], adds, 'Kim', None)[0]
+    assert not settled['conflicts'] and not settled['fields']
+
+def grid(*rows):         # #82: a table's cells as the audit keeps them in fulltext.json: one string per row, x a cell with text
     return {'30 0': {'rows': [[[1, 1, False] for _ in r] for r in rows], 'caption': False, 'other_rows': [], 'link_rows': [], 'nopage_rows': []}}
 
 def test_a_table_reading_that_does_not_fit_lands_on_its_card_with_the_row_counted_from_one(tmp_path):

@@ -121,7 +121,7 @@ def test_a_figure_with_a_new_image_is_not_listed_twice(tmp_path):
 def test_two_figures_with_the_same_image_are_paired_in_order(tmp_path):
     same = {'a_colors': (RED, RED), 'b_colors': (RED, RED)}
     got, open_, _ = alts(tmp_path, ('One', 'Two'), ('One', 'Three'), **same)
-    assert got == [(1, 'Two', 'Three', 'image')] and open_ == []
+    assert got == [(1, 'Two', 'Three', 'order')] and open_ == []
     got, open_, _ = alts(tmp_path, ('One', 'Two'), ('Two', 'One'), **same)     # moved, or swapped: nothing says which
     assert got == [] and open_ == [{'page': 1, 'before': ['One', 'Two'], 'after': ['Two', 'One']}]
 
@@ -139,7 +139,7 @@ def test_a_count_that_changed_never_hides_an_alt_text(tmp_path):
     A, B = fig('1 0', 'A', ['s']), fig('2 0', 'B', ['s'])
     assert go([A, B], [A, B, fig('3 0', 'B', ['s'])]) == ([], [{'page': 1, 'before': ['A', 'B'], 'after': ['A', 'B', 'B']}])
     assert go([A, fig('3 0', 'A', ['s']), B], [A, B]) == ([], [{'page': 1, 'before': ['A', 'A', 'B'], 'after': ['A', 'B']}])
-    assert go([A, B], [A, fig('9 0', 'C', ['s'])]) == ([{'obj': '9 0', 'page': 1, 'before': 'B', 'after': 'C', 'paired_by': 'image'}], [])
+    assert go([A, B], [A, fig('9 0', 'C', ['s'])]) == ([{'obj': '9 0', 'page': 1, 'before': 'B', 'after': 'C', 'paired_by': 'order'}], [])
     assert go([fig('1 0', 'A', ['s', 't'])], [fig('9 0', 'B', ['s'])])[0] == [{'obj': '9 0', 'page': 1, 'before': 'A', 'after': 'B', 'paired_by': 'image'}]      # one of its images is gone
     assert go([fig('1 0', 'A')], []) == ([], [{'page': 1, 'before': ['A'], 'after': []}])          # a drawing's figure is gone
     assert go([A], []) == ([], []) and go([A], [A, fig('9 0', 'N', ['n'])], new=['9 0']) == ([], [])   # figures_lost and figures say so

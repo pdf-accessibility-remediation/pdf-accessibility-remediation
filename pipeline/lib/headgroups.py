@@ -5,10 +5,12 @@ The audit writes every line that could belong to such a group to a file of its o
     rows, head_part                   for the audit: printed lines, and a heading in the same paragraph as its text
     spot(text, chars, page), alike    a line's place on its page, and whether two of them are the same line
     kind(text, italic)                what makes a line look like a heading: capitals, a number in front, or italics
+    label(text), label_part           the label a line opens with ("Lesson 10"), for a line printed like the text: a person can start from it, nothing offers it
     unsuitable(line, book)            why a line can't belong to a group, or None (a table's head, a map's label, a line of the contents pages)
     offers(data, level_of)            the groups to offer: ten or more lines in one look that stand alone, over eight pages or more
     like(data, obj, level_of)         the lines that look like this one, without those three conditions; or the words why there are none
     marked(lines)                     each line with what is odd about it, odd ones first, and whether it is ticked beforehand
+    authors(data)                     the lines that are the names under a chapter's title: never ticked beforehand
     suggested(data, lines, level_of)  the level that fits the headings around them
     addable, on_page, find, widen     the groups as the review page shows them, and those a person starts from one line of a page (forget: and removes)
     add, settle, check_orders, short  a choice in the work order, as in lib/ruleheads.py
@@ -27,7 +29,10 @@ the name and the day of the person who decided it, so a later review that change
 points) and `of` (how often its words stand on the page) must still be the same when the choice is applied: a tag's number alone could name another line.
 """
 import collections, datetime, hashlib, re, statistics
-from lib import headfilter, ruleheads
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from lib import headfilter, oddlines, ruleheads
 
 KEY, KIND, FILE = 'heading_groups', 'heading_group', 'heading_lines.json'
 MIN, PAGES = 10, 8               # lines, and the pages they are spread over
@@ -49,11 +54,19 @@ UNKNOWN = 'not a line that this review offered'
 ELSEWHERE = 'the level of a ticked line is also decided on another card'
 TWICE = 'a ticked line is also ticked in another group'
 IN_TABLE = 'its text is now in a table a person approved'
+NO_LOOK = 'This line looks like the ordinary text of the book, so there is no look to search for.'
+NO_LABEL = 'This line opens with a label, but goes on like a sentence. There is no series of labels to search for.'
 GONE = 'its tag is no longer there: the text was hidden, joined to another tag or taken apart by another decision'
 IN_TABLE_NOW = 'This line stands in a table, where no heading can stand.'
 IN_PICTURE = 'This line stands in a picture, so it is part of what the picture shows.'
 TEXT, LABEL = 'already decided to be ordinary text', 'a part or chapter label, which usually has a higher level'
 NUMBERING = 'numbered in another way than most of the others'
+AUTHOR = 'right under a chapter\'s title, where the author\'s name stands'
+CHART = 'part of a chart or table: months or numbers in a row, or other words beside it'
+MONTHS, ON_AXIS = 'JFMAMJJASOND', re.compile(r'[+-]?[\dOl]+(?:[.,]\d+)*[.-]?')      # O and l: how text recognition reads some of an axis's figures
+OPENING, CLOSE, FAR = .4, 1.6, 4        # a chapter's title and its author stand in this upper part of the page; the author this close under the title, and this far above the text (times the line's size)
+PARTICLES = {'and', 'de', 'van', 'von', 'der', 'da', 'del', 'la'}      # words with a small letter inside a name
+NO_NAME = {'a', 'an', 'the', 'of', 'in', 'on', 'to', 'for', 'from', 'at', 'with', 'or', 'as', 'is', 'are', 'how', 'why', 'what', 'notes', 'references', 'summary', 'introduction', 'conclusion'}      # words no person's name holds
 OTHER = 'its words or its place on the page are not those of the line that was chosen'
 JOINED = 'This heading is in the same paragraph as its text, so it can\'t be made a heading here.'
 NOT_SAFE = 'This heading is in the same paragraph as its text. The heading and its text can\'t be separated safely here.'
@@ -96,6 +109,35 @@ def kind(text, italic):
     return 'capitals' if capitals(text) else 'numbered' if NUMBERED.match(text) else 'italics' if (italic or 0) >= ITALIC else None
 
 
+SUPPLEMENT = re.compile(r'supplementa(?:ry|l)\s+', re.I)
+AFTER_LABEL = re.compile(r'[\s,;:.…]*')       # what stands between a label and its title, or the rest of a sentence
+
+
+def label(text: str, alone: bool = False) -> tuple[str, bool] | None:
+    """('lesson', False) of a line that is a division's label with its number, alone or with a title after it; True for "Supplementary Lesson 4", a series of
+    its own. None for any other line, a sentence that opens so too ("Lesson 10 shows how …", "Chapter 3, which follows"). alone: nothing may stand after it."""
+    text = text.strip()
+    extra = SUPPLEMENT.match(text)
+    if extra:
+        text = text[extra.end():]
+    found = oddlines.LABEL.match(text)
+    if not found or not oddlines.label_of(found[0]):
+        return None
+    rest = text[found.end():]
+    if rest[:1].isalnum() or alone and rest.strip():
+        return None
+    title = START.sub('', AFTER_LABEL.sub('', rest, count=1), count=1)
+    if rest.endswith((',', ';')) or title[:1].islower() or title.endswith('.') and len(title.split()) > 3:
+        return None
+    return found[1].casefold(), bool(extra)
+
+
+def label_part(chars: list[dict[str, Any]], text_of: Callable[[list[dict[str, Any]]], str]) -> list[dict[str, Any]] | None:
+    """The first line of a paragraph when it is a label alone ("Lesson 10") and the text follows under it."""
+    printed = rows(chars)
+    if len(printed) > 1 and label(text_of(printed[0]), alone=True):
+        return printed[0]
+    return None
 def rows(chars):
     """The characters by printed line, from the top."""
     out = []
@@ -173,10 +215,16 @@ def _look(x): return kind(x['text'], x['italic']), (x['bold'] or 0) >= .9, (x['i
 
 
 class Book:
-    """What only the whole file shows: the filter's reasons, and the numbers that count along with the pages."""
+    """What only the whole file shows: the filter's reasons, and the numbers that count along with the pages. The lines that are listed only for their
+    label ("Lesson 10", printed like the text) stand aside: no group is offered from them, and none changes because of them."""
     def __init__(self, data):
-        self.data, self.lines = data, _l(data.get('lines')); self.body = data.get('body') or 10; self.pages = data.get('pages') or 1
-        self.by_obj = {x['obj']: x for x in self.lines}; self.contents = set(data.get('contents') or [])
+        every = _l(data.get('lines'))
+        self.data = data
+        self.lines = [x for x in every if not x.get('by_label')]
+        self.by_obj = {x['obj']: x for x in every}
+        self.body = data.get('body') or 10
+        self.pages = data.get('pages') or 1
+        self.contents = set(data.get('contents') or [])
         self.why = headfilter.unlikely(self.lines, self.pages, self.body, self.contents)
         self.count = collections.defaultdict(set)
         for x in self.lines:
@@ -234,10 +282,16 @@ def _under(a, b):
 def _order(x): return x['page'] or 0, x['box'][1], x['box'][0]
 
 
+def _figures(text: str) -> bool:
+    """The line has two figures after its first three characters, as measures, dates and page numbers do. A label's own number is none: "CHAPTER 10"."""
+    text = text.strip()
+    found = headfilter.PART.match(text)
+    rest = text[found.end():] if found else text[3:]
+    return bool(re.search(r'\d.*\d', rest))
 def fits(lines):
     n = len(lines)
     return n >= MIN and len({x['page'] for x in lines}) >= PAGES and sum(map(alone, lines)) >= ALONE * n \
-        and sum(bool(re.search(r'\d.*\d', x['text'].strip()[3:])) for x in lines) < NUMBERS * n
+        and sum(_figures(x['text']) for x in lines) < NUMBERS * n
 
 
 def offers(data, level_of=lambda x: x.get('level')):
@@ -268,8 +322,10 @@ def like(data, obj, level_of=lambda x: x.get('level'), taken=()):
     if x.get('joined') and refusal(x): return refusal(x)
     if x.get('table'): return IN_TABLE_NOW
     if x.get('picture'): return IN_PICTURE
-    if _look(x)[0] is None and x['size'] < 1.1 * book.body and not _look(x)[1]:
-        return 'This line looks like the ordinary text of the book, so there is no look to search for.'
+    if x.get('by_label') or _look(x)[0] is None and x['size'] < 1.1 * book.body and not _look(x)[1]:
+        if label(x['text']):
+            return _like_label(data, x, level_of, taken)
+        return NO_LABEL if x.get('by_label') else NO_LOOK
     mine = unsuitable(x, book)
     if x.get('joined'): mine = None
     same = [y for y in book.lines if y is x or _look(y) == _look(x) and abs(y['size'] - x['size']) <= SAME_LOOK and y['obj'] not in taken and unsuitable(y, book) in (None, mine)]
@@ -277,12 +333,111 @@ def like(data, obj, level_of=lambda x: x.get('level'), taken=()):
     return {'id': 'like-' + obj.replace(' ', '-'), 'kind': _look(x)[0], 'start': obj, 'lines': sorted((y for y in same if low <= y['size'] <= low + SAME_LOOK), key=_order)}
 
 
+def _in_series(line: dict[str, Any], start: dict[str, Any]) -> bool:
+    """The line has the same kind of label as the one a person started from, in its look."""
+    return label(line['text']) == label(start['text']) and _look(line) == _look(start) and abs(line['size'] - start['size']) <= SAME_LOOK / 2
+
+
+def _like_label(data: dict[str, Any], start: dict[str, Any], level_of: Callable[[dict[str, Any]], str | None], taken: Iterable[str]) -> dict[str, Any]:
+    """The lines with the same kind of label as this one, in its look, and always the line itself. The look alone would find the book's whole text."""
+    every = _l(data.get('lines'))
+    why = headfilter.unlikely(every, data.get('pages') or 1, data.get('body') or 10, set(data.get('contents') or []))
+    lines, series = [start], collections.Counter()
+    for line in every:
+        if label(line['text']) == label(start['text']) and level_of(line):
+            series[level_of(line)] += 1
+        if line['obj'] == start['obj'] or line['obj'] in taken or not _in_series(line, start):
+            continue
+        if line.get('table') or line.get('picture') or line.get('joined') and refusal(line):
+            continue
+        if why.get(line['obj']) not in ('running_head', 'contents', 'outside'):
+            lines.append(line)
+    level = series.most_common(1)[0][0] if series else None        # the level that others of the series have already
+    return {'id': 'like-' + start['obj'].replace(' ', '-'), 'kind': None, 'start': start['obj'], 'lines': sorted(lines, key=_order), 'level': level}
 def with_text(data, group):
     """The headings in this look that share their paragraph with the text after them. None is ticked beforehand; one that can't be separated can't be ticked."""
     a = group['lines'][0]; sizes = [x['size'] for x in group['lines']]
-    return sorted((x for x in _l(data.get('lines')) if x.get('joined') and _look(x) == _look(a) and min(sizes) <= x['size'] <= max(sizes)), key=_order)
+    if 'level' in group:                                    # started from a label: its look is the text's own
+        return []
+    return sorted((x for x in _l(data.get('lines')) if x.get('joined') and not x.get('by_label') and _look(x) == _look(a) and min(sizes) <= x['size'] <= max(sizes)), key=_order)
 
 
+def _like_a_name(text: str) -> bool:
+    """The words can be the names of one or more persons."""
+    words = re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", text)
+    if not 2 <= len(words) <= 12 or re.search(r'[\d?!:;"“”]', text):
+        return False
+    if any(word.casefold() in NO_NAME for word in words):
+        return False
+    return all(word[0].isupper() or word.casefold() in PARTICLES for word in words)
+
+
+def _between_title_and_text(line: dict[str, Any]) -> bool:
+    """The line stands in the upper part of its page, right under the line above it and far above the next one."""
+    size = max(line['size'], 6)
+    top, bottom = line['vis'][1], line['vis'][3]
+    if line['above'] is None or not 0 <= line['above'] <= CLOSE * size:
+        return False
+    if line['below'] is not None and line['below'] < FAR * size:
+        return False
+    return line['box'][3] - top <= OPENING * (bottom - top)
+
+
+def _title_over(title: dict[str, Any], line: dict[str, Any]) -> bool:
+    """title is the title of a chapter, right above the line: a heading or larger than the line, near the top of the page, and no caption."""
+    size = max(line['size'], 6)
+    x0, y0, x1, _ = line['box']
+    left, top, right, bottom = title['box']
+    if top >= y0 or not -.5 * size <= y0 - bottom <= CLOSE * size or min(x1, right) <= max(x0, left):
+        return False
+    if not title.get('level') and title['size'] < 1.15 * line['size']:
+        return False
+    return at_edge(title, 1.5 * EDGE) and not headfilter.CAPTION.search(title['text'])
+
+
+def authors(data: dict[str, Any]) -> set[str]:
+    """{obj} of the names under the title of a chapter: the title stands at the top of its page, under the chapter's number at most, the line stands right
+    under it and far above the text, and its words can be a name. A section's heading right under a title stands close to its own text."""
+    by_page, out = collections.defaultdict(list), set()
+    for line in _l(data.get('lines')):
+        if not line.get('joined'):
+            by_page[line['page']].append(line)
+    for lines in by_page.values():
+        for line in lines:
+            if not _between_title_and_text(line) or not _like_a_name(line['text'].strip()):
+                continue
+            if any(other is not line and _title_over(other, line) for other in lines):
+                out.add(line['obj'])
+    return out
+
+
+def _scale(text: str) -> bool:
+    """The figures of a chart's axis or a table's row: two or more numbers and nothing else, or one below 1 ("0.2"). "1.2" alone can be a section's number."""
+    words = text.split()
+    if not words or not all(ON_AXIS.fullmatch(word) for word in words) or not any(c.isdigit() for c in text):
+        return False
+    return len(words) > 1 or bool(re.match(r'0?[.,]\d', text.strip()))
+
+
+def _in_chart(line: dict[str, Any]) -> bool:
+    """Capitals that are the words of a chart or table: with the months' first letters, next to an axis's figures, or with other words beside them."""
+    if not capitals(line['text']):
+        return False
+    if MONTHS in re.sub(r'\s', '', line['text']) or not alone(line):
+        return True
+    beside = [line.get(side) or ('', '') for side in ('prev', 'next')]
+    return any(_scale(text or '') for _type, text in beside)
+
+
+def _known_reason(line: dict[str, Any], text: Iterable[str], names: Iterable[str], part: Iterable[str]) -> str | None:
+    """What the line is known to be, so that it isn't ticked beforehand, or None."""
+    if line['obj'] in text:
+        return TEXT
+    if line['obj'] in names:
+        return AUTHOR
+    if line['obj'] in part:
+        return LABEL
+    return CHART if _in_chart(line) else None
 def _numbering(t): return next((k for k, r in STYLES.items() if re.match(r, t.strip())), None)
 
 
@@ -296,10 +451,11 @@ def _odd(x, usual, gap, other, digits):
     return None if re.search(r'[^\W\d_]{3}', t) or not t.isascii() else 'no whole word in it'
 
 
-def marked(lines, text=()):
+def marked(lines: list[dict[str, Any]], text: Iterable[str] = (), names: Iterable[str] = ()) -> list[tuple[dict[str, Any], str | None, bool]]:
     """[(line, what is odd about it or None, ticked beforehand)], the odd ones first. When more than a few are odd, no line is ticked: the group is
-    then likely to be a mixed one, and the person looks at it first. text: the lines that a decision turned from headings into text. Those, and part or
-    chapter labels among other headings, are odd for a known reason and don't count for that, unless they are a tenth of the group."""
+    then likely to be a mixed one, and the person looks at it first. text: the lines that a decision turned from headings into text. Those, part or
+    chapter labels among other headings, and the words of a chart or table are odd for a known reason and don't count for that, unless they are a tenth of
+    the group. names: authors(). They never count: each is known for what it is, and says nothing about the others."""
     if not lines: return []
     few = max(ODD_FEW, .05 * len(lines)); usual = statistics.median(x['size'] for x in lines); below = [x['below'] for x in lines if x['below'] is not None]
     digits = sum(START.sub('', x['text'].strip())[:1].isdigit() for x in lines) < .1 * len(lines)
@@ -307,7 +463,8 @@ def marked(lines, text=()):
     way = {x['obj']: k for x in lines if kind(x['text'], 0) == 'numbered' and (k := _numbering(x['text']))} if len(lines) >= MIN else {}
     most = collections.Counter(way.values()).most_common(1)[0][0] if 2 * len(way) > len(lines) else None      # "I.", "A." and "(1)" mostly stand for three levels
     part = {x['obj'] for x in lines if headfilter.PART.match(x['text'].strip())}; part = part if 2 * len(part) < len(lines) else set()
-    known = [TEXT if x['obj'] in text else LABEL if x['obj'] in part else None for x in lines]; many = {k for k in (TEXT, LABEL) if known.count(k) >= .1 * len(lines)}
+    known = [_known_reason(x, text, names, part) for x in lines]
+    many = {k for k in (TEXT, LABEL, CHART) if known.count(k) >= .1 * len(lines)}
     odd = [k or _odd(x, usual, statistics.median(below) if below else 0, other, digits) or (NUMBERING if most and way.get(x['obj'], most) != most else None) for x, k in zip(lines, known)]
     sure = sum(bool(o) and (not k or k in many) for o, k in zip(odd, known)) <= few
     return sorted(((x, o, sure and not o) for x, o in zip(lines, odd)), key=lambda z: z[1] is None)
@@ -385,11 +542,11 @@ def _item(g, data, level_of, labels=None, earlier=None, skip=()):
     lab = lambda p: (labels or {}).get(str(p)) or (labels or {}).get(p); p = g['lines'][0]['page']; plain = [x for x in g['lines'] if not x.get('joined')]; mine = {x['obj']: x for x in g['lines'] if x.get('joined')}
     more = {x['obj']: x for x in with_text(data, g) if x['obj'] not in skip}; more = {**more, **mine} if plain or g.get('start') else mine
     rows = [{'obj': x['obj'], 'page': x['page'], 'label': lab(x['page']), 'text': x['text'].strip(), 'box': x['box'], 'vis': x['vis'], **{k: x[k] for k in ('y', 'of') if k in x}, **({'odd': o} if o else {}), 'on': on,
-             **({'level': l} if (l := level_of(x)) else {})} for x, o, on in marked(plain, {x['obj'] for x in plain if x.get('level') and not level_of(x)})]
+             **({'level': l} if (l := level_of(x)) else {})} for x, o, on in marked(plain, {x['obj'] for x in plain if x.get('level') and not level_of(x)}, authors(data))]
     rows += [_joined(x, lab) for x in sorted(more.values(), key=_order)]
     e = None if not earlier else {'level': earlier.get('level'), **{k: {r['obj']: {'by': r.get('by'), 'on': r.get('on')} for r in _l(earlier.get(k))} for k in ('lines', 'left')}}
     return {'id': f'add:{KIND}:{g["id"]}', 'kind': KIND, 'key': KIND, 'target': g['id'], 'label': f'Lines that look alike, from PDF {p}' if plain else f'Headings in the same paragraph as their text, from PDF {p}', 'page': p, 'page_label': lab(p), 'before': None, 'default': None,
-            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'sha': sha(rows), 'offer': {'kind': g['kind'], 'level': suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {}), **({} if plain else {'joined': True})},
+            'edit': KIND, 'options': list(LEVELS), 'context': {}, 'images': [], 'sha': sha(rows), 'offer': {'kind': g['kind'], 'level': g.get('level') or suggested(data, g['lines'], level_of), 'lines': rows, **({'start': g['start']} if g.get('start') else {}), **({} if plain else {'joined': True})},
             **({'earlier': e} if e else {})}
 
 

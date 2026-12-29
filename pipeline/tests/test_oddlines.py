@@ -114,9 +114,63 @@ def test_a_chapter_label_is_not_repeated_by_the_next_chapters(tmp_path, monkeypa
     assert log['lines_kept'] == [{**at, 'choice': 'hide', 'by': 'Kim', 'on': '2026-12-24', 'found': True}]
 
 
-@pytest.mark.parametrize('t,label', [('Chapter 10', ('chapter', 10)), ('PART II', ('part', 2)), ('part two.', ('part', 2)), ('PARTI', None), ('PART', None), ('Appendix A', None),
+@pytest.mark.parametrize('t,label', [('Chapter 10', ('chapter', 10)), ('PART II', ('part', 2)), ('part two.', ('part', 2)), ('PART', None), ('Appendix A', None),
                                      ('Chapter 10 The River', None), ('PART IIII', None), ('Part of', None)])
 def test_only_a_label_with_a_number_of_its_own_stays_by_itself(t, label): assert oddlines.label_of(t) == label
+
+
+@pytest.mark.parametrize('t,label', [('PARTI', ('part', 1)), ('PARTII', ('part', 2)), ('PartIII', ('part', 3)), ('CHAPTERIV', ('chapter', 4)), (' ChapterXII. ', ('chapter', 12)), ('BOOKIX:', ('book', 9))])
+def test_a_label_that_lost_its_space_may_be_one(t, label):
+    """Only stays() asks for it: plainheads.py and audit.py take a label with its space."""
+    assert oddlines.joined_label(t) == label and oddlines.label_of(t) is None
+
+
+@pytest.mark.parametrize('t', ['PARTIAL', 'PARTICULAR', 'PARTISAN', 'SECTIONAL', 'BOOKING', 'PARTING', 'PARTIES', 'PARTY', 'PARTIV A', 'PARTI The River', 'Parti', 'parti', 'partii', 'PARTi', 'activ', 'ACTIV',
+                               'ACTI', 'Uniti', 'UNITI', 'PARTIIII', 'PARTVX', 'PART1', 'Part12', 'APPENDIXA', 'PARTL', 'APARTI', 'PARTI, 1946', 'PARTIxx', 'BOOKS', 'VOLUMES', 'CHAPTERS', 'SCENIC', 'UNITY'])
+def test_a_word_that_begins_like_a_label_is_none(t):
+    assert oddlines.label_of(t) is None and oddlines.joined_label(t) is None
+
+
+def test_how_a_line_begins_is_asked_with_the_space_only():
+    """audit.py and lib/plainheads.py match LABEL at the beginning of a line of text, where "PARTICULAR" would be one."""
+    assert not any(oddlines.LABEL.match(text) for text in ('PARTI', 'PARTICULAR RIVERS', 'PARTIII The River', 'CHAPTERIV'))
+    assert oddlines.LABEL.match('PART I The River')
+
+
+def at_top(page, text, at=40):
+    return {'page': page, 'text': text, 'edge': 'top', 'at': at}
+
+
+def test_a_part_label_without_its_space_stays_readable_and_a_running_one_stays_hidden(tmp_path, monkeypatch):
+    tops = [f'The Old Town {20 + p}' for p in range(1, 25)]
+    tops[5], tops[13] = 'PARTI', 'PARTII'
+    rule = dict(TOWN, regex=r'(?i:the old town|parti+)( \d+)?', pages=[1, 24])
+    log, out = apply(tmp_path, made(tmp_path, tops, 750), [rule], monkeypatch)
+    assert [(row['page'], row['text'], row.get('kept')) for row in log['hidden_odd']] == [(6, 'PARTI', True), (14, 'PARTII', True)]
+    assert [artifacts(out, page) for page in (5, 6, 14)] == [1, 0, 0]
+    label, next_one = at_top(6, 'PARTI'), at_top(14, 'PARTII')
+    assert oddlines.stays(label, [label, next_one, at_top(8, 'PARTIAL 12')])
+    for other in ('PARTI', 'PART I', 'PARTI 31', '30 PARTI', 'Part I 31'):
+        assert not oddlines.stays(label, [label, next_one, at_top(9, other)])
+
+
+@pytest.mark.parametrize('others', [
+    [], [(7, 'The Old Town 27', 40), (8, 'PARTISAN', 40)],                                  # a name or a word alone in the book
+    [(12, 'Chapter 2', 40)], [(12, 'PART II', 90)],                                         # another kind of label; one in another place
+    [(3, 'PART II', 40)], [(12, 'PART II The River', 40)]],                                 # a number against the order of the pages; words after it
+    ids=['alone', 'words', 'another kind', 'another place', 'another order', 'more words'])
+def test_one_word_in_capitals_is_no_label_by_itself(others):
+    name, rest = at_top(6, 'PARTI'), [at_top(*other) for other in others]
+    assert not oddlines.stays(name, [name, *rest])
+    assert oddlines.stays(name, [name, *rest, at_top(30, 'PART II', 45)])
+    assert oddlines.stays(at_top(6, 'PART I'), [])                                          # with its space it needs no other
+
+
+def test_a_name_in_capitals_that_a_rule_hides_stays_hidden(tmp_path, monkeypatch):
+    tops = [f'The Old Town {20 + p}' for p in range(1, 25)]
+    tops[5] = 'PARTI'
+    log, out = apply(tmp_path, made(tmp_path, tops, 750), [dict(TOWN, regex=r'(?i:the old town|parti)( \d+)?', pages=[1, 24])], monkeypatch)
+    assert [(row['page'], row['text'], row.get('kept')) for row in log['hidden_odd']] == [(6, 'PARTI', None)] and artifacts(out, 6) == 1
 
 
 def test_a_label_that_also_runs_as_a_head_stays_hidden():
@@ -153,7 +207,7 @@ def test_a_kept_number_is_read_as_text_and_a_kept_title_as_its_heading(tmp_path,
     with pikepdf.open(plain) as p: el = next(e for e in p.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == '/P' and e.Pg.objgen == p.pages[5].objgen and list(e.K) == [0])
     o = f'{el.objgen[0]} {el.objgen[1]}'
     log, out = apply(tmp_path, plain, [rule], monkeypatch, 'made', keep_lines=keep[:1], retype=[{'obj': o, 'type': 'H2', 'from': 'P'}])
-    assert tags(out, 6)[0] == 'P' and artifacts(out, 6) == 0 and not log['failed']
+    assert tags(out, 6)[0] == 'P' and artifacts(out, 6) == 0 and not log['failed'] and [x['as'] for x in log['lines_kept']] == ['text']      # 283r2: logged as it is read
 
 
 def test_a_kept_line_that_a_person_made_a_heading_is_called_one(tmp_path, monkeypatch):

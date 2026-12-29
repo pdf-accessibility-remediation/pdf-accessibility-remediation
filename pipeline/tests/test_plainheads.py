@@ -8,7 +8,7 @@ import copy, os, sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import digestfit, hanreading, headgroups, plainheads, topheads, workorder_check  # noqa: E402
+from lib import digestfit, hanreading, headgroups, plainheads, tabletitles, topheads, workorder_check  # noqa: E402
 from test_topheads import PLANTS, audit, body, left, made  # noqa: E402
 
 SPOT, NEXT = 660, 648                                     # a heading's place above the text, and the line under it
@@ -25,6 +25,50 @@ def test_lines_of_a_group_are_listed_and_marked(tmp_path):
     assert {c['size'] for c in d['heading_candidates']} == {d['body_font_size']} and all(f['fulltext.json']['elements'][c['obj']] == c['text'] for c in d['heading_candidates'])
     group, = headgroups.offers(f[headgroups.FILE]); assert [x['obj'] for x in group['lines']] == [c['obj'] for c in d['heading_candidates']]      # the person's group stays as it is
     assert 'left_out' not in d and 'not_shown_lines' not in d
+
+
+TITLE = 'PLANTED AREA OF EVERY VALLEY'
+
+
+def titled(tmp_path, title, below, size=11, **more):
+    """The digest of a book whose pages have title(i) over below(i)."""
+    return lessons(tmp_path, lambda i: [(title(i), 72, SPOT, size), (below(i), 72, NEXT - 8, 10)], **more)['digest.json']
+
+
+def test_the_title_of_a_printed_table_is_marked_and_never_left_out(tmp_path):
+    """#227 (322): four or more words in capitals over another line in capitals, or over "(in tons)". Real headings can look so too: a mark, no more."""
+    under = ['(In tons)', 'YEAR BOATS NETS', 'The boats were kept here.', 'PART TWO', TITLE, '(for all years)']
+    d = titled(tmp_path, lambda _i: TITLE, lambda i: under[i])
+    marks = [(c['page'], c.get('table_title')) for c in d['heading_candidates'] if c['size'] == 11]
+    assert marks == [(1, 'maybe'), (2, 'maybe'), (3, None), (4, None), (5, None), (6, None)]
+    assert 'table_title "maybe"' in d['heading_candidates_format']
+    assert 'table_title' not in d.get('headings_format', '')
+
+
+def test_short_or_mixed_lines_get_no_table_mark(tmp_path):
+    titles = ('PLANTED AREA', 'Planted Area of Every Valley', 'PLANTED AREA 1920')
+    d = titled(tmp_path, lambda i: titles[i % 3], lambda _i: '(in tons)')
+    assert not any('table_title' in c for c in d['heading_candidates'])
+    assert 'table_title' not in d['heading_candidates_format']
+
+
+@pytest.mark.parametrize('size, mark', [(11, 'maybe'), (12, None), (20, None)])
+def test_a_title_larger_than_the_text_is_no_tables_title(tmp_path, size, mark):
+    """A book's title over two lines, or a chapter's heading, is in capitals over capitals too."""
+    d = titled(tmp_path, lambda _i: TITLE, lambda _i: 'AND OF THE HILLS', size, types={(2, 0): 'H1'})
+    assert [h.get('table_title') for h in d['headings']] == [mark]
+    assert {c.get('table_title') for c in d['heading_candidates'] if c['size'] == size} == {mark}
+
+
+def test_a_line_without_a_size_gets_no_table_mark():
+    assert tabletitles.mark(TITLE, '(in tons)', None, 10) == {}
+    assert tabletitles.mark(TITLE, '(in tons)', 11.5, 10) == {'table_title': 'maybe'}
+
+
+def test_a_heading_of_the_file_is_marked_too(tmp_path):
+    d = titled(tmp_path, lambda _i: TITLE, lambda _i: '(In tons)', types={(2, 0): 'H2'})
+    assert [h.get('table_title') for h in d['headings']] == ['maybe']
+    assert 'table_title "maybe"' in d['headings_format']
 
 
 def test_a_label_is_listed_alone_or_with_its_title_on_the_next_line(tmp_path):

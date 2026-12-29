@@ -70,6 +70,10 @@ Look closely at a row when the words before the place are not the end of a parag
 
 The figures that stay are kept in the work order with the name of the person who chose it (`figures_stay`, see [Captions and figure order](work-order.md#captions-and-figure-order)); a note added in a later session does not change that name. review.md lists each one as "left where it was by" that person.
 
+In a PDF edited by hand, the review starts anew and every row is selected again. The card then has a note, "To Check", with the figures a person left in the earlier version, by name and page (`lib/figuresleft.py`). It names no person, and it changes no selection.
+
+The note calls a row the same figure only when that is proven: the earlier run's record is still that of the PDF that was edited, the edit left the page as it was, and one figure of that page, in both files, has the same images at the same place and the same name. Deselect each one that should stay. For anything else, such as two figures with the same image, a changed page, a table or a caption, the note gives only the page in the earlier version and says that it isn't certain whether it is among the rows.
+
 When the AI turned the step off, no row is selected beforehand, and selecting a row moves that figure. A run with no trial run lists `fix_figure_order` under Other decisions instead; rejecting it there turns the step off too. Runs prepared before the rows existed show the plain list, with one choice for all of them.
 
 Only the moves listed on the page are made. A decision you change on the page (for example, rejecting the AI's move of a section) can leave another figure late. That figure stays where it is, and review.md names it with the reason. To put it back later, use **Review again**: approve the move on its card, or add a section move.

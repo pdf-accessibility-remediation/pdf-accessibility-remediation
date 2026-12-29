@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 27, 2026, at 10:09 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 28, 2026, at 6:23 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 4.1s · reuse saved reply 0.2s · apply 6.1s · verify 3.7s · total 14.9s
+Time: intake 0.4s · audit 8.0s · reuse saved reply 0.2s · apply 8.6s · verify 4.2s · total 21.4s
 
 ## Overview
 
@@ -20,12 +20,12 @@ Time: intake 0.8s · audit 4.1s · reuse saved reply 0.2s · apply 6.1s · verif
 - Work Order Approval: Not Approved (applied without a review)
 - OCR Text Approval: Not Completed (PDF 1 has no OCR text and still needs a decision)
 - ✓ Safety Checks: Passed
-- Language Tags: Not Done (the language step was not run)
+- Language Tags: Not Done (the language step was turned off)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (4 deferred by the AI · 1 deferred by the pipeline · 2 CHECK rows)  
-**AI decisions:** 33 in the work order, applied without review by a person  
+**Needs a person:** 5 (2 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row)  
+**AI decisions:** 36 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -34,11 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Scanned pages without OCR text need a decision | PDF 1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Lines hidden by the automatic tagging that may be part of the text: 2 pages | PDF 8, PDF 9 | [§5](#5-pages-the-audit-marked-for-a-person) |
-| Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§12](#12-deferred-by-the-pipeline) |
-| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§11](#11-deferred-by-the-ai) |
-| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§11](#11-deferred-by-the-ai) |
-| … and 2 more | | §11 |
+| Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages | PDF 6, PDF 7 | [§12](#12-deferred-by-the-pipeline) |
+| Structure to check: chapter labels read apart from their titles (2: PDF 8, PDF 9) | PDF 8, PDF 9 | [§12](#12-deferred-by-the-pipeline) |
+| The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as… | PDF 9, PDF 11 | [§11](#11-deferred-by-the-ai) |
+| Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of… | 7 pages, PDF 17 to PDF 49 | [§11](#11-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -48,6 +47,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | Every page looks the same as the original | OK | 0 pages differ |
 | Published text unchanged | OK | 0 pages changed |
+| Hidden lines read aloud again are read at their place | OK | 2 checked |
 | All content tagged or marked as decoration | OK | 0 untagged characters · 0 untagged objects |
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
@@ -71,8 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Running heads: no other printed line hidden like one | **CHECK** | 2 pages |
-| Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (1 more have none and need none: standard encoding, non-symbolic) |
@@ -140,10 +139,10 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 | — | Book cover: a tan upper panel with the green HAWAI'I logo of University of Hawai'i Press, above the author name Ernesto Constantino and, on a black panel, the title Ilokano Reference Grammar. |
-| PDF 4 | — | University of Hawai'i Press Open Access logo |
-| PDF 4 | — | Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation) |
-| PDF 4 | — | Creative Commons logo: Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license icons |
+| PDF 1 | — | Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The title and author name are set on plain tan and black bands below the press logo. |
+| PDF 4 | — | University of Hawaiʻi Press Open Access logo |
+| PDF 4 | — | Humanities Open Book logo, with the logos of the National Endowment for the Humanities and the Andrew W. Mellon Foundation |
+| PDF 4 | — | Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo |
 
 ### 3. Elements Retyped by the AI (14)
 
@@ -180,22 +179,22 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 43: "9.1.3. Adjectival complex sentences. An adjectival complex sentence is one whose predicate is an…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 45: "10.2.2. Suppletive questions. A suppletive question is a sen-tence whose subject is an interrogative…" (numbered section paragraphs, not a list)
 
-### 5. Pages the Audit Marked for a Person
+### 5. Hidden from Screen Readers (artifacts)
 
-This is a record of what the automated checks found. Nothing was changed because of it.
+- Rule 1, "front matter page numbers": text matching `vi?` on PDF 6–7 (bottom band)
+  - Hid 2 lines on PDF 6–7.
+- Hidden lines that look like neither a running head nor a page number (counted under "Deferred by the Pipeline"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed (2):
+  - PDF 6 "v"
+  - PDF 7 "vi"
 
-**Lines hidden by the automatic tagging that may be part of the text:** the auto-tagger marked them as decoration before the AI saw the book, and no decision of the AI hid them. They don't look like running heads or page numbers, so they may be part of the text. Compare each with its page. A line that belongs to the text requires a tag.
+### 6. Hidden Lines Read Aloud Again (2 of 2)
 
-- "CHAPTER 1": PDF 8
-- "CHAPTER 2": PDF 9
+The words and the look of each page are the same. Only what a screen reader reads changed.
 
-### 6. Possible Page Numbers Still Read as Text (2)
+Read aloud again by the pipeline. The automatic tagging had hidden these lines like running heads. The PDF came from an earlier run whose file could not change then, so they got their tags back now (2):
 
-These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Pipeline".
-
-- **2 in a book with no printed page labels to compare them with**:
-  - PDF 6: "v"
-  - PDF 7: "vi"
+- PDF 8 "CHAPTER 1", as a paragraph.
+- PDF 9 "CHAPTER 2", as a paragraph.
 
 ### 7. Contents Pages Read from Their Printed Lines (1 built, 0 left as they were)
 
@@ -247,16 +246,15 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 ### 11. Deferred by the AI
 
-- **The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.**: The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer. [PDF 9–49]
-- **Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.**: The reading order of chapter openings needs a person to check the pages and correct it. [PDF 15, PDF 17, PDF 18, PDF 19, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 42, PDF 43, PDF 44, PDF 45, PDF 47, PDF 49]
-- **The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.**: A person should check the contents structure and its links against the actual page positions. The pipeline has since tagged PDF 6 as a table of contents, with 12 entries built from the printed lines. [PDF 6]
-- **Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.**: A person should check heading consistency and the structure of the numbered examples. [PDF 8, PDF 9, PDF 11, PDF 12, PDF 14]
+- **The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as tables. Some labels and sound symbols run together.**: Row and column relationships are lost when the charts are read aloud. They need to be tagged by hand as tables or given an equivalent description. [PDF 9, PDF 11]
+- **Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of Speech”). Determine whether each is a running head, a chart title or a real heading.**: A running head should be hidden from screen readers, while a real title should stay and may need to be a heading. The available text does not show which these are, so they were left unchanged. [PDF 17, PDF 19, PDF 33, PDF 35, PDF 43, PDF 45, PDF 49]
 
-Reviewer note from the AI: The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step.
+Reviewer note from the AI: The chapter titles and front-matter titles were moved to heading level 2 under the book title, and the copyright line is no longer a heading. Numbered section paragraphs that had been tagged as lists are now plain paragraphs. Where example sentences were nested inside those lists, they also become paragraphs and keep their printed numbers. The numbered example lists elsewhere and the contents list were kept as lists.
 
 ### 12. Deferred by the Pipeline
 
-- Possible page numbers still read as text: 2 lines on 2 pages: 2 in a book with no printed page labels to compare them with. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
+- Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages: PDF 6 "v"; PDF 7 "vi". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
+- Structure to check: chapter labels read apart from their titles (2: PDF 8, PDF 9): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ## What Was Changed
 
@@ -264,6 +262,7 @@ Reviewer note from the AI: The book title is the only H1; the contents, preface,
 |---|---:|
 | document: marked as tagged | 1 |
 | document: DisplayDocTitle | 2 |
+| artifact: "front matter page numbers" | 2 |
 | document: title | 1 |
 | document: /Lang | 1 |
 | retype → P | 1 |
@@ -277,6 +276,7 @@ Reviewer note from the AI: The book title is the only H1; the contents, preface,
 | links: URL-only description replaced by the sentence around it | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
 | contents: entries built from the printed lines | 12 |
+| hidden line read aloud again | 2 |
 | tab order: /Tabs /S set on pages with annotations | 3 |
 
 Line-end hyphens (checklist 3.3): 147 of 183 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 36 are left as printed (11 keep their hyphen; 2 can't be told by the word list or the book; 6 sit at a page or column break, or have something between the halves; 2 have a half cut short by a space inside the word; 15 were refused by a check).

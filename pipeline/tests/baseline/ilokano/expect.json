@@ -1,6 +1,7 @@
 {
  "apply": {
   "applied": {
+   "artifact: \"front matter page numbers\"": 2,
    "contents: entries built from the printed lines": 12,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,
@@ -8,6 +9,7 @@
    "document: title": 1,
    "figure: alt text": 4,
    "flatten: false list → paragraphs": 11,
+   "hidden line read aloud again": 2,
    "hyphens: word joined across a line end (spoken text)": 147,
    "links: /Contents set": 17,
    "links: URL-only description replaced by the sentence around it": 1,
@@ -18,7 +20,7 @@
    "retype → P": 1,
    "tab order: /Tabs /S set on pages with annotations": 3
   },
-  "deferred": 1,
+  "deferred": 2,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0
@@ -52,7 +54,7 @@
   }
  },
  "verify": {
-  "artifact_chars": 1218,
+  "artifact_chars": 1205,
   "contrast": {
    "below_limit": 0,
    "cant_tell": 0,

@@ -22,7 +22,7 @@ const P = typeof print === 'function' ? print : console.log, esc = String, tc = 
 let DATA, ADDABLE, OCR, HAW, hand, FT, RULEH, HG, HIDDENL, pns, hgState = 'none', html = '', moved = [];
 const state = { decisions: { h1: { status: 'approved' }, q1: { status: 'seen' } } }, handDone = () => false, added = () => null, verdictName = () => 'Not Reviewed', fixOf = () => null, ocrCardPages = () => [];
 const items = [['h1', 1, 'heading'], ['h2', 1, 'heading'], ['l1', 3, 'heading'], ['o1', 8, 'OCR words'], ['q1', 6, 'deferral'], ['q2', 6, 'deferral'], ['n1', 7, 'deferral'], ['f1', null, 'heading'], ['a1', 1, 'heading']].map(([id, priority, kind]) => ({ id, priority, kind, page: 4 }));
-const countOf = ts => navOf(0, ts.length), ftCount = () => navOf(0, 9), ftAt = { f1: {} }, roShown = () => hand, hlLeft = () => 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
+const countOf = ts => navOf(0, ts.length), ftCount = () => navOf(0, 9), ftAt = { f1: {} }, roShown = () => hand, rlAll = () => HIDDENL.length, rlDone = () => HIDDENL.length - 1, pnLeft = () => 1, pnShown = () => pns, cardAdds = () => hand ? [1] : [], symPlaces = () => [1], symAll = () => [1, 2];
 const langSectionShown = () => hand, langNavCount = () => navOf(1, 3), handSections = () => hand ? [{ id: 'hand', title: 'Edited by Hand', hand: true }, { id: 'earlier', title: 'Record: Earlier Review', earlier: true, count: 4 }] : [];
 const autoNow = () => new Set(hand ? ['a1'] : []), navNow = '', navMark = () => {}, sgNav = () => navOf(1, 6); let SG;
 const document = { getElementById: id => id === 'navList' ? { set innerHTML(v) { html = v; } } : { id, before(x) { moved.push(x.id); } } };

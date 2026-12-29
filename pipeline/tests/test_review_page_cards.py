@@ -45,13 +45,37 @@ def test_a_decision_reaches_the_trial_run_the_draft_the_result_and_the_gate(tmp_
 
 def test_the_pages_route(tmp_path):
     b = Scans(tmp_path, [FULL, TITLE, TITLE, FULL], [2, 3], blank=(3,), wo={'alt': []}); t, post = serve(b); import http.client
-    def text(n): c = http.client.HTTPConnection('127.0.0.1', t.port, timeout=60); c.request('GET', f'/ocr/text/{n}.json', headers={'Host': f'127.0.0.1:{t.port}'}); r = c.getresponse(); out = r.status, r.read(); c.close(); return out
+    def text(n):
+        return got(f'/ocr/text/{n}.json')
+    def got(path):
+        c = http.client.HTTPConnection('127.0.0.1', t.port, timeout=60)
+        c.request('GET', path, headers={'Host': f'127.0.0.1:{t.port}'})
+        r = c.getresponse()
+        out = r.status, r.read()
+        c.close()
+        return out
     mark = lambda n: next(p['mark'] for p in O.section(b.R)['no_text']['pages'] if p['page'] == n); assert text(2)[0] == 404
     s, r = post('/no-text', {'pages': [2], 'choice': 'text', 'picture': 'more', 'reviewer': 'Kim', 'marks': {'2': ''}}); assert s == 400 and 'as a heading, or as a paragraph' in r['error']      # not said is no answer
     s, r = post('/no-text', {'pages': [2], 'choice': 'text', 'picture': 'more', 'heading': None, 'reviewer': 'Kim', 'marks': {'2': ''}}); assert s == 200 and r['recorded'] == {'2': 'text'}, r
     assert r['ocr']['no_text']['undecided'] == [3] and 2 in [p['page'] for p in r['ocr']['pages']] and text(2)[0] == 200 and b'Harbor' in text(2)[1]      # its text can be read and corrected at once
     s, r = post('/no-text', {'pages': [2], 'choice': 'picture_only', 'one_by_one': [2], 'reviewer': 'Lee', 'marks': {'2': ''}}); assert s == 400 and 'Reload the page' in r['error'] and b.intake['review']['no_text_pages']['2']['reviewer'] == 'Kim'      # the other window
     s, r = post('/no-text', {'pages': [2], 'remove': True, 'reviewer': 'Kim', 'marks': {'2': mark(2)}}); assert s == 200 and r['recorded'] == {'2': None} and text(2)[0] == 404
+
+    def now():
+        return json.loads(got('/no-text')[1])['no_text']['pages'][0]
+    assert now()['decision'] is None and now()['mark'] == ''      # what the page asks for before it decides the cover
+
+    def keep(who):
+        return post('/no-text', {'pages': [2], 'choice': 'picture_only', 'one_by_one': [2], 'reviewer': who, 'marks': {'2': mark(2)}})
+    s, r = keep('Kim')
+    at, were = now(), b.intake['review'][OP.DECISIONS_WERE]
+    assert s == 200 and at['decision']['choice'] == 'picture_only'
+    s, r = keep('Kim')
+    assert s == 200 and r['recorded'] == {'2': 'picture_only'} and now() == at and b.intake['review'][OP.DECISIONS_WERE] == were     # sent twice: recorded once
+    s, r = keep('Lee')
+    assert s == 200 and now()['decision']['reviewer'] == 'Lee' and now()['mark'] != at['mark']      # another person's own choice
+    s, r = post('/no-text', {'pages': [2], 'remove': True, 'reviewer': 'Lee', 'marks': {'2': mark(2)}})
+    assert s == 200
     s, r = post('/no-text', {'pages': [2, 3], 'choice': 'picture_only', 'sheet': True, 'reviewer': 'Kim', 'marks': {}}); assert s == 400 and 'Nothing was recorded.' in r['error'] and OP.undecided(b.intake) == [2, 3]
     s, r = post('/no-text', {'pages': [2], 'choice': 'repair', 'reviewer': ' ', 'marks': {}}); assert s == 400 and r['error'] == 'Enter your name as the reviewer first.'
     post('/finish', {'reviewer': 'Kim', 'decisions': {}, 'additions': [], 'gap_reasons': {}, 'accept_gaps': True}); t.join(10)
@@ -97,7 +121,8 @@ def test_an_older_run_says_what_can_still_be_done(tmp_path, monkeypatch):
 def test_the_page_sends_what_the_route_reads():
     p = open(os.path.join(os.path.dirname(server.__file__), 'page.html'), encoding='utf-8').read(); part = p[p.index('// #227 (B1.1): scanned pages'):p.index('// end of the scanned pages without OCR text')]
     assert "fetch('/no-text'" in part and 'needName()' in part and "one_by_one: [n]" in part and "sheet: true" in part and "marks: Object.fromEntries" in part
-    src = inspect.getsource(server); assert "self.path == '/no-text'" in src and all(f"'{k}'" in src[src.index("'/no-text'"):][:900] for k in ('pages', 'choice', 'picture', 'heading', 'marks', 'one_by_one'))
+    src = inspect.getsource(server)
+    assert "self.path == '/no-text'" in src and all(f"'{k}'" in src[src.index("self.path == '/no-text'"):][:900] for k in ('pages', 'choice', 'picture', 'heading', 'marks', 'one_by_one'))
 
 
 # ------------------------------------------------------------------ F3: text read late

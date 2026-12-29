@@ -17,7 +17,7 @@
    "retype → H4": 16,
    "retype → P": 2,
    "structure: empty tag removed (proven empty)": 13,
-   "table: header cells marked (work order)": 0,
+   "table: header cells marked (work order)": 30,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 1994
   },
   "deferred": 2,
@@ -25,7 +25,9 @@
   "failed": 0,
   "rejected": 0
  },
- "validation_dropped": [],
+ "validation_dropped": [
+  "move_section: the audit finds no section read out of place in these pages or where it lands"
+ ],
  "verapdf": {
   "after": {
    "failed": {
@@ -99,8 +101,8 @@
    "Sect": 2,
    "Span": 7,
    "TBody": 2,
-   "TD": 90,
-   "TH": 6,
+   "TD": 60,
+   "TH": 36,
    "THead": 2,
    "TOC": 1,
    "TOCI": 9,

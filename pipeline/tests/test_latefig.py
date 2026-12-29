@@ -441,6 +441,20 @@ def test_a_move_the_page_did_not_list_is_named(tmp_path):
     assert [m['page'] for m in log['figure_moves']] == [3] and got[-1] == '5:fig' and log['figures_left'][0]['why'].startswith('the review page did not list it')
     got, log, *_ = fix(tmp_path, tree, {'figure_review': {'shown': [{'obj': '998 0', 'page': 3}, {'obj': b['obj'], 'page': 5}]}}); assert len(log['figure_moves']) == 2      # its tag has another number now
 
+def test_a_figure_of_a_chapters_last_pages_read_after_a_later_chapter_is_named(tmp_path):
+    """286r: its chapter's own text ends on its page or the one before, so nothing of its section is read too early. It stays, and the report's list names it."""
+    late = ('Story', [('P', p, f'Page{p} of the next chapter, one whole sentence.') for p in range(6, 12)])
+    first = ('Story', [('P', p, f'Page{p} of the story, one whole sentence.') for p in range(1, 6)])
+    for p in (4, 5):
+        tree = [first, late, fig(p)]
+        before = reads(book(tmp_path / 'same.pdf', tree))
+        got, log, *_ = fix(tmp_path, tree)
+        (row,) = log['figures_left']
+        assert got == before and not log.get('figure_moves') and (row['page'], row['after_page']) == (p, 11) and row['why'].startswith('the text of its chapter ends near its page')
+    got, log, *_ = fix(tmp_path, [first, fig(5), late])
+    assert not log.get('figures_left')  # read where its chapter ends: nothing to say
+
+
 def test_an_older_review_and_a_run_without_one_move_every_figure(tmp_path):
     got, log, figures, _ = reviewed(tmp_path, [story(), fig(3), fig(5)], {}, {}, old=True)
     assert figures == {} and [m['page'] for m in log['figure_moves']] == [3, 5] == [m['page'] for m in fix(tmp_path, [story(), fig(3), fig(5)])[1]['figure_moves']]

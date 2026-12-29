@@ -4,8 +4,11 @@ import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); impor
 from lib import latetext, plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contrast, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import notelines  # noqa: E402  #227: verify's own reading of the endnotes built from their printed lines
+from lib import keeplines  # noqa: E402  #227: the lines among them that a person kept readable
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
+from lib import restorecheck, restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
+from lib import autoclear  # noqa: E402  #227: the page numbers that were hidden automatically
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -46,6 +49,12 @@ rewritten_ok = []
 _SAID = [[x['text'], x['reads']] for x in (_alog.get('ocr_words') or {}).get('by_form') or [] if x.get('text') and x.get('reads')]
 _SAID_AT = collections.defaultdict(list)
 for x in [*(_alog.get('page_readings') or []), *((_alog.get('ocr_corrections') or {}).get('pages') or [])]: _SAID_AT[x.get('page')] += x.get('changes') or []
+PLACES = collections.defaultdict(list)             # {page: what the log says became of single places of a form}: held against the PDF
+places_wrong, places_open = [], []
+for x in (_alog.get('ocr_words') or {}).get('by_place') or []:      # one place of a form, with a reading of its own
+    PLACES[x['page']].append(x)
+    if x.get('outcome') == 'placed':
+        _SAID_AT[x['page']].append([x['text'], x['reads']])
 gaps_changed = []                                  # [{page, words: [[before, after], …]}]: words joined or split by a rewrite, which the text check can't see
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 _CM = set()
@@ -69,6 +78,7 @@ _NLP = set(range(_NL['pages'][0], _NL['read_to'] + 1)) - set(_NL.get('left_out')
 _NLCP = {p_ for s_ in _NLC for p_ in range(s_['pages'][0], s_['pages'][1] + 1)}
 _BMP |= _NLP | _NLCP
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
+_BMV = {}                                          # {page: the top and bottom of its visible area}, for the same pages
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
@@ -80,9 +90,14 @@ _MATHF = {}                                        # #227: {page: the MCIDs whos
 _SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
 with pdfplumber.open(AT) as pa: _np = len(pa.pages)
 # every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
-_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK)
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES))
 for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)), 1):
-    if not r.same: (rewritten_ok if r.rewritten else tdiff).append(pno)
+    if r.places_wrong or not (r.same or r.rewritten):      # places_wrong: the log says that a word was corrected, and the text there says otherwise
+        tdiff.append(pno)
+    elif not r.same:
+        rewritten_ok.append(pno)
+    places_wrong += r.places_wrong
+    places_open += [{'page': pno, 'id': i} for i in r.places_open]
     if r.gaps: gaps_changed.append({'page': pno, 'words': r.gaps})
     untag += r.untagged; art += r.artifacts
     _CMA.update((pno, m) for m in r.marked_in)
@@ -95,6 +110,8 @@ for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)),
     if r.nouni: nouni[pno] += r.nouni
     if r.pua: pua.update(r.pua); pua_pages[pno] += sum(r.pua.values())
     if r.chars is not None: _BMPG[pno] = r.chars; _BMC.update({(pno, *k): v for k, v in r.by_run.items()})
+    if r.visible is not None:
+        _BMV[pno] = r.visible
     _TXT.update({(pno, m): v for m, v in r.text.items()}); _ORD.update({(pno, m): v for m, v in r.first.items()})
     _HYC.update({(pno, m): v for m, v in r.joined.items()}); _SPC.update({(pno, *k): v for k, v in r.spoken.items()})
     _TXS.update({(pno, *k): v for k, v in r.runs_text.items()}); _POSS.update({(pno, *k): v for k, v in r.runs.items()})
@@ -104,6 +121,8 @@ if _PREP or _alog.get('restored_text'):
     tdiff = sorted(set(tdiff) | {x['page'] for x in _rst['problems'] if x['kind'] == 'text'})      # a page whose text isn't the saved text is a page whose text changed
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if PLACES:
+    out['ocr_places'] = {'logged': sum(map(len, PLACES.values())), 'wrong': places_wrong, 'not_told': places_open}
 if gaps_changed: out['ocr_words_joined_or_split'] = gaps_changed
 if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
                                    'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
@@ -123,7 +142,38 @@ def _ranges(counter):
 out['no_unicode_chars'] = {'count': sum(nouni.values()), 'pages': sorted(nouni)}
 out['private_use_chars'] = {'count': sum(pua.values()), 'pages': sorted(pua_pages), 'ranges': _ranges(pua)}
 # 3 tree
+def number_inline_tags(pdf_: pikepdf.Pdf, root: pikepdf.Object) -> int:
+    """Gives every tag stored inside its parent an object number of its own, in memory only, and returns how many there were.
+    Such tags all carry the number (0, 0), so the checks below, which find a tag again by its number, found none. This file is
+    never saved. An index entry can't point at such a tag: its text still counts as missing from the index, or as mismatched."""
+    count, stack_, seen = 0, [(root, False)], set()
+    while stack_:
+        par, par_was_inline = stack_.pop()
+        if par.is_indirect:                        # a tag stored in its parent has no number of its own: all of them say (0, 0)
+            if par.objgen in seen:
+                continue                           # a damaged tree that leads back to a tag, or names one twice
+            seen.add(par.objgen)
+        k = par.get('/K')
+        is_list = isinstance(k, pikepdf.Array)
+        for at, kid in enumerate(list(k) if is_list else [k]):
+            if not isinstance(kid, pikepdf.Dictionary) or '/S' not in kid:
+                continue
+            inline = not kid.is_indirect
+            if inline:
+                kid = pdf_.make_indirect(kid)
+                if is_list:
+                    k[at] = kid
+                else:
+                    par['/K'] = kid
+                count += 1
+            if (inline or par_was_inline) and (kid.get('/P') is None or not kid.P.is_indirect):
+                kid['/P'] = par                    # a tag inside such a tag can't name it: the way up follows the way down
+            stack_.append((kid, inline))
+    return count
+
+
 pdf = pikepdf.open(B); st = pdf.Root.StructTreeRoot
+_inline = number_inline_tags(pdf, st)
 pages = list(pdf.pages); pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
 def nt_all(node, acc):
     if '/Nums' in node:
@@ -225,6 +275,8 @@ out['tree'] = {'root_children': dict(collections.Counter(root_kids)), 'types': d
                'parenttree_missing': missing, 'parenttree_mismatched': mism,
                'stale_OBJRs': stale, 'annotations_unresolved': len(annot_bad), 'annotations_without_Contents': no_contents,
                'nested_Link_in_Link': nested_links}
+if _inline:
+    out['tree']['tags_stored_inline'] = _inline
 out['tree'].update(strays.counts(pdf))            # #168: kids pointing at no drawn number, and drawn runs two kids name (lib/strays.py)
 lv = [l for l, _ in seq]
 out['headings'] = {'first': seq[0] if seq else None, 'counts': dict(collections.Counter(f'H{l}' for l in lv)),
@@ -961,7 +1013,8 @@ def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
     """#227: the notes apply.py built from their printed lines, read again here from the result's own characters and tag tree
     (apply's record gives only the pages, and the notes it left). Every printed note must sit wholly in one Note, no Note may
     hold two or none, no run may be held twice, and a printed note in no Note must be one apply recorded, by its page and
-    opening text. The pages after the last one are read as apply read them: only the last note may run on there.
+    opening text. The pages after the last one are read as apply read them: only the last note may run on there. A line a person
+    kept readable is no part of the note it stands in, as for apply (keeplines.kept_units).
     chapter: _NL is one chapter's section, _NLP its pages; its heading and its end are found again here."""
     if not _NLP: return None
     p0, p1 = _NL['pages']; units, heads, tag, owns, probs = [], {}, [], [], []
@@ -992,15 +1045,17 @@ def _note_lines_check(_NL=_NL, _NLP=_NLP, chapter=False):
     twice = [k for k, v in seen.items() if v > 1]
     if twice: problem(twice[0][0], f'{len(twice)} runs held twice')
     def said(cs): return gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
+    alone = keeplines.kept_units(_alog.get('lines_kept') or [], units, {u for u, held_by in enumerate(tag) if held_by is not None}, _BMPG, _BMV)
     if chapter:
         size = collections.Counter()
         for cs, o in zip(units, owns): size[o] += sum(1 for c in cs if str(c.get('text') or '').strip())
         def whole(l): return len({owns[u] for u, _ in l['chars']}) == 1 and len(l['chars']) == size[owns[l['chars'][0][0]]]
-        r = notelines.read_chapter(units, heads, said, p0, whole)
+        r = notelines.read_chapter(units, heads, said, p0, whole, repeats=alone)
         if r is None:
             problem(p0, 'its "Notes" heading was not found again')
             return {'pages': [p0, p1], 'printed_notes': 0, 'problems': probs}
-    else: r = notelines.read_notes(units, heads, said, last=p1, ends_at=_NL.get('ends_at'))
+    else:
+        r = notelines.read_notes(units, heads, said, last=p1, ends_at=_NL.get('ends_at'), repeats=alone)
     if r['why']:
         problem(p0, f"the notes were not read again ({r['why']})")
         return {'pages': [p0, p1], 'printed_notes': r['notes'], 'problems': probs}
@@ -1444,6 +1499,17 @@ def _ink(p_, dark=128, boxes=()):
     return sum(hist[:dark]) / max(1, sum(hist))
 _sr_own = lambda pg, sk, m: own_of((pg, m))
 out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on, skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+restorecheck.without_given_back(out['structure_rules'], _alog, _SRPAGES)      # #227: a line given back is text, not a running head to hide
+if _alog.get(restoreline.LOG):
+    try:
+        out['restored_lines'] = {'checked': sum(bool(r.get('done')) for r in _alog[restoreline.LOG]), 'problems': restorecheck.misread(B, _alog)}
+    except Exception as e:
+        out['restored_lines'] = {'checked': 0, 'problems': [], 'error': f'{type(e).__name__}: {e}'[:300]}
+try:
+    if (_hidden := autoclear.check_numbers(pdf, B, _alog)):      # #227: the page numbers hidden without a rule, for report.py (autoclear.reconcile())
+        out['hidden_numbers'] = _hidden
+except Exception as e:
+    out['hidden_numbers'] = {'checked': 0, 'problems': [], 'error': f'{type(e).__name__}: {e}'[:300]}
 # #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
 # Light grey counts here (200 of 255), since a faint picture must not be called blank
 out['structure_rules']['page_state'] = structrows.page_states(

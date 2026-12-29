@@ -72,7 +72,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   own; such a title with a closing period, "CHAPTER III."; three paragraphs of prose), introductory prose and a list of names
   left as paragraphs, a page whose lower part is in two columns, an author's name printed over two or more lines joined with its
   works, and a marked note under a column kept as one paragraph while entries led by the same mark, a work listed by its title
-  and an indented line with no mark stay entries.
+  and an indented line with no mark stay entries; a note of prose set in below more space is a paragraph of its own, and the remarks of an
+  annotated bibliography stay in their entries.
 - `test_blank_page_notes.py` (#227, pages the AI says have no tagged text): each page state, a faint picture, a hidden page number
   painted over (both also through verify.py), a page on the untagged list; the sentence for blank pages, pictures, a printed number
   given for the PDF page (none when two pages carry it, and one sentence when the deferral names both pages), a page range; an older
@@ -83,6 +84,11 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_table_kids.py` (#227, tags that leave a table): the side each one is read on (from the page, or from its place among the
   rows), several from one table, a table inside a cell or over several pages; what stays a caption and why; the language, spoken
   text and index entry that go with it; faults the file came with, which are listed and never moved; review.md and the row.
+- `test_list_kids.py` (#227, tags that stand directly in a list): paragraphs become its items; a label and
+  its body share one item; items, captions, inner lists and a group that holds items stay; a style counts as the tag it stands for;
+  a list with an unclear part, or a tag in two places, is left; the tag index is made again only after a change.
+- `test_link_alts.py` (#227, alt texts on links that hide the printed words): which go and which stay, that the review page, a trial and the
+  finished PDF have one answer ("link object" too), and that nothing is written, or counted, under a link whose alt text stays after all.
 - `test_old_spoken_text.py` (#227, what a figure said before a decision): a figure made text with a wrong, a right and no spoken text,
   one tag at a time or a whole style, and by a later step; a drawn initial, alone or before printed letters; characters that can't be
   read; a spoken text the run itself wrote; a new alt text over an equal and over a different spoken text; the alt text "link object"
@@ -131,16 +137,18 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   where it was), then `intake.py`'s step on made-up PDFs with the auto-tagger faked: the
   temporary copy without its page images, the tree order written, the failures that keep the first order, and what `intake.md`
   says. No OCRmyPDF or Java is needed.
-- `test_oddlines.py` (#227, hidden lines that may be text): `lib/oddlines.py` on made-up lines (page numbers, misread ones, a book's two numberings, repeated chapter heads, a map's label, chapter labels), and `apply.py` on a made-up PDF.
+- `test_oddlines.py` (#227, hidden lines that may be text): `lib/oddlines.py` on made-up lines (page numbers, misread ones, a book's two numberings, repeated chapter heads, a map's label, chapter labels, a label that lost its space and the ordinary words that start the same way), and `apply.py` on a made-up PDF.
 - `test_keeplines.py` (#227, what a person chose for one): the entry's check, the same words twice on a page, a line that is only a number, a rule whose only line was kept, a PDF edited by hand, the AI's answer, the review page's choices with name and day, and the words of the report.
-- `test_hidden_lines_list.py` (#227, all lines a rule matches): a title with exactly the running head's words, place and size kept by its button, two alike lines on a page, a line that is not fully tagged, a rule that hides nothing, a second review, a choice whose rule was rejected, a request for a line that wasn't shown, and the order of the list.
+- `test_hidden_lines_list.py` (#227, all lines a rule matches): a title with exactly the running head's words, place and size kept by its button, two alike lines on a page, a line that is not fully tagged, a rule that hides nothing, a second review, a choice whose rule was rejected, a request for a line that wasn't shown, a kept line that two rules fit in an edited copy, and the order of the list.
 - `test_card_words.py` (#227, the words of the review page's cards): what each kind of entry holds in words, without a raw entry or an object number on any card, a long entry as a closed list, a pattern of plain words told from a real one, and a value of an earlier run.
-- `test_page_number_proof.py` (#227, page numbers the book confirms): `lib/pagenums.py`'s `proof()` on made-up books: a catalogue whose entries look like page numbers, a law book with article numbers, a hymn book, roman pages, page labels, and each reason a number is left out.
+- `test_page_number_proof.py` (#227, page numbers the book confirms): `lib/pagenums.py`'s `proof()` on made-up books: a catalogue whose entries look like page numbers, a law book with article numbers, a hymn book, roman pages, page labels, pages set a line or two longer, Chinese, Japanese and Korean counting characters, and each reason a number is left out.
+- `test_resume_stopped_run.py`: a paid run that stopped partway goes on from the answers it had received, with a stand-in for the AI: only the missing requests are sent, each the one an undisturbed run sends, the work order is the undisturbed run's, each charge counts once, the limits cover what is left, a second stop, the four states of a request, several requests in flight, a write that fails at each step, a long book whose lists are cut to fit, and each reason the answers can't be used, with nothing sent before an estimate has shown it.
 - `test_licence_links.py` (227-deferrals-audit): a link to a Creative Commons licence says the printed name, in its description and its tag, however the page breaks it; other addresses, a second licence on the page, another link to the licence site in any form (no "https://", an archive's copy, a redirect encoded once or more) and incomplete names are left alone; a second run changes nothing.
 - `test_label_citations.py` (227-deferrals-audit): a book whose front matter is labelled one ahead, through apply.py, verify.py, the report and the review page: each page is cited by the number it prints or by none, and the PDF's labels and the automatic decisions stay as they were.
 - `test_page_numbers_added.py` (#227, page numbers a rule missed): `apply.py` on made-up PDFs. Without a review they are hidden with the rule, after one only those that were approved; a page that changed since, a number in a heading, a PDF edited by hand, the AI's answer, and the words of the report.
 - `test_page_numbers_card.py` (#227, the card for them): which numbers are shown first, what "Approve", the tick and "Reject" write, a list that changed, a request for a number that wasn't shown, and two reviews one after the other.
-- `test_page_numbers_still_read.py` (#227, page numbers no rule names): `apply.py` offers them in groups and hides nothing. Hiding a group, leaving one number out of it, a group nothing confirms, the numbers of a rejected rule, a request for a number that wasn't offered, a PDF edited by hand, and the words of the report and the page.
+- `test_proven_numbers.py` (#227, page numbers the PDF itself proves): which numbers are hidden automatically and which stay with a person, an entry without a name, "Decide this yourself", and a made-up book taken through Finish, `apply.py`, `verify.py`, the report and three reviews after it, with a hidden line that is read aloud again.
+- `test_page_numbers_still_read.py` (#227, page numbers no rule names): `apply.py` offers them in groups and hides nothing. Hiding a group, leaving one number out of it, a group nothing confirms, the numbers of a rejected rule, a number that two rules hide, a request for a number that wasn't offered, a PDF edited by hand, and the words of the report and the page.
 - `test_hiddenlines.py` (#227, lines hidden by mistake): `lib/hiddenlines.py` and `intake.py`'s step on made-up tagged PDFs. A
   line put back in its caption's tag or as a paragraph of its own, in a form and on the page itself; running heads that stay
   hidden; numbered labels ("APPENDIX 1") that come back or are listed; each reason a line is listed; an earlier intake used again, whose PDF stays as it is; pages of labels and credits that share a height; decoration of the original; each failed check, which keeps the
@@ -282,8 +290,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
 - `test_ocr_word_pieces.py`: words an OCR layer draws in several pieces (#224): a reviewer's correction and the AI's reading of a word reach every piece, a correction of spacing alone, note numbers and possessives kept, words run together (split, or left whole and listed), places on hidden text, and each place that can't be corrected counted in `review.md`, on the word's card and in "What Needs a Person".
 - `test_ocr_hidden_font.py`: corrections on OCR text made by another program (#224), written in a blank font (`lib/hidfont.py`): each kind of layer (words in pieces, kerned text, several lines in one operator, text across and down the page, two columns read as one line, soft hyphens, a Chinese line in pieces that gets a letter more or less, letters set wide apart, a Latin word down the page, a font with no outlines down the page), the letters' widths, shorter and longer words, missed words, and that the words around them read as before in pdfplumber and Chrome's engine, with `verify.py` finding no other change.
-- `test_ocr_correction_start.py`: the correction box starts from the finished PDF's text (#224): the AI's other readings stay, only the reviewer's words are the reviewer's, words set back to the OCR's, a finished PDF that changed while the box was open, and first reviews, older corrections and approved whole-page readings, which start from the OCR text.
-- `test_ocr_reading_gone.py`: an AI reading rejected after a correction was saved (#224): the OCR's word is back in the PDF and in the box, also beside a word the reviewer typed and in a line without spaces, and a reading that still stands is kept.
+- `test_ocr_correction_start.py`: the correction box starts from the finished PDF's text (#224): the AI's other readings stay, only the reviewer's words are the reviewer's, words set back to the OCR's, a finished PDF that changed while the box was open, a second correction saved from text down the page that the box shows without its line spaces, and first reviews, older corrections and approved whole-page readings, which start from the OCR text.
+- `test_ocr_reading_gone.py`: an AI reading rejected after a correction was saved (#224): the OCR's word is back in the PDF and in the box, also beside a word the reviewer typed, in a line without spaces and when the same word stands elsewhere on the page, a reading that still stands is kept, and a page where it isn't clear which word was meant is left out.
 - `test_ocr_correction_pdf.py`: the test PDF for screen readers on Windows, `docs/ocr-correction-test.pdf` (#224): it gives each word in the manual's table ([Testing on Windows](review-ocr.md#testing-on-windows)) in pdfplumber, in Chrome's engine and, on a Mac, in Preview's, and `tools/ocr_correction_test.py` makes it again with the same words.
 - `test_ocr_testing_note.py`: the note beside "Correct the text" and "Edit the correction", and the help text's list of what is tested (#224).
 - `test_ocr_staff_words.py`: what staff read about the OCR text (#224): the line that leads to the words without a reading, the pages the Finish dialog names, an approval that came back, the order of the OCR word cards, who read each word in `review.md`, and differences said in characters.
@@ -303,6 +311,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
   - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
   - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_formcopies.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), a shared drawing copied for each page tagged through it (#227), and the checks around the auto-tagger (#127).
+  - `test_export_cjk_sheet.py`: the tool below, for [a language reader](#a-sheet-for-a-reader-of-chinese-or-japanese).
+  - `test_review_workers.py`: the review server's background work (#227): nothing starts once it closes, what is under way ends before its files are removed, and the page's first answer goes out before the work begins.
   - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_webapp_theme.py`: the Settings page's switch for light or dark, and its choice on every page. `test_setup_checks.py`: the checks at the app's start, made at the same time and listed in one order. `test_app_start.py`: the home list at the app's start (one pass at a time, a page that waits for it, a run that changes meanwhile, a pass or a process that fails, a refused start). `test_trash.py`: Move to Trash and Recover (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
@@ -323,7 +333,7 @@ The other options go to pytest:
 
 When you write a test, keep it independent of the ones that run at the same time:
 
-- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`).
+- **Ports:** `tests/ports.py` starts a review page on a port the system picks (`serving()`, or port 0 and `printed_port()`, which ends a page that doesn't start within a minute), and gives the app a port no other test uses (`free_port()`). A page that a test starts with `serving()` and leaves open is closed when the test ends (`tests/conftest.py`), so its background work never runs into the next test.
 - **Folders and settings:** use `tmp_path` and `monkeypatch`, never the shared temporary folder or `os.environ` itself.
 - **Time:** wait for an event, or check the order of events, not the clock. Mark a test that can't do without the clock, or that looks at the whole computer, `@pytest.mark.serial`: with `-n` it runs after the others, alone.
 
@@ -378,6 +388,8 @@ python3 tools/regression.py --compare --jobs 3
 ```
 
 Each saved answer that still fits is used, and each book prints what changed, what was left out and what has no answer. A book with anything left out or missing prints `NOT A FULL CHECK` and never counts as identical, even when nothing else differs, so the test exits with 1. When everything was used, the book reads "identical result, with the saved answers used as a comparison". `--update --seed` refuses a comparison as a baseline. Re-seed when the changed evidence is final.
+
+Pictures are compared by their decoded pixels, so a baseline seeded on macOS isn't refused on Linux only because its PNG files have other bytes there. One changed pixel, transparent color or palette color still stops the book, and so does a missing picture. `test_replay.py` and `test_replay_passages.py` test this with PNG files saved again in other bytes on the same computer. The regression jobs in CI are the check on Linux itself. This needs `pixel_version: 2` in the baseline's `reply.txt.meta.json`, which every new run records. Without it, pictures are compared by their files' bytes.
 
 The baselines seeded earlier have no such record (`legacy: true` in `reply.txt.meta.json`, or no `saved_steps`). They run without `--compare`, as before.
 
@@ -498,6 +510,25 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 Leave out page pictures, the digest and other files that the original, the intake result and the commit can make again. A reviewer's approval and the release records are kept as history. They are never restored onto a new run.
 
 To restore: export the bundle from `record.json` (`--replay-to`, or `FROM=` with the record in a batch folder), and run it in a new folder with the original PDF.
+
+## A sheet for a reader of Chinese or Japanese
+
+`tools/export_cjk_sheet.py` makes sheets from finished runs, for a person who reads Chinese, Japanese or Korean. It is free and sends nothing. The words are in Chinese characters only, and the AI named their language with high confidence (see [Language tags](languages.md)).
+
+`python3 tools/export_cjk_sheet.py --out ../runs/<folder> --runs <newest runs> --runs <older runs> --originals <folder of PDFs>`
+
+- **`cjk_reader_sheet`:** every such word whose AI explanation names no printed reading.
+- **`cjk_rest_sample`:** a random sample of the others (`--sample-rest 100 --seed 42`), by book. Its web page also asks whether the printed text supports the AI's explanation; the CSV can't.
+- **`cjk_reader_manifest.json`:** the hashes of the runs and PDFs, the ids of the words and places, and the AI's answers. Send this file only after the reader has saved their own answers for both sheets.
+
+Each sheet is a web page that works offline and a CSV. Neither holds an AI answer.
+
+- **Every place is asked about.** The page shows each place of a word in its sentence, with the word marked, and a choice for that place. "More than one" and "Other" also need the languages in words. The CSV has a row for each place. With `--places 3`, a word shows three places at most. The others are listed as not shown, and the word stays unresolved (`resolved: false`).
+- **The AI's answers** come from the manifest, which the reader loads into the page. "Submit and show the AI answer" works only when every place of the word has a complete answer.
+- **The first complete answer never changes.** The saved file keeps it for each word, with the reader's name, the time, and whether an AI answer had been opened before it on either sheet in that browser (`blind`). Every later change is in the word's history with a name and a time. The page refuses a saved file whose answers and history don't agree.
+- The reader's answers stay in the browser until they are saved to a file.
+
+The sheets hold text of the books, so the tool refuses a folder that git would track. It also stops when a PDF isn't the one the run read, or when a word can't be found at its place.
 
 ## Reorder case
 

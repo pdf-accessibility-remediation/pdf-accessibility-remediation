@@ -3,7 +3,8 @@
     python -m pytest tests/test_figure_requests_restart.py -q
 
 - A run stopped while its figure requests were being sent: every request it paid for is logged (the one in flight with
-  its charge unknown), its state is removed, and the run starts over (here: ESTIMATE=1, so it stops at the new estimate).
+  its charge unknown), its state is removed, and a new estimate is shown (here: ESTIMATE=1, so it stops there). These runs
+  are from before 2026-12-27, so none of their answers is used again; tests/test_resume_stopped_run.py has the newer ones.
 - A run whose requests all finished and whose apply or report failed: its work order is applied with no new call, and
   its own calls stay this run's spending (not a replay: no response_from).
 - A first request that was complete but unreadable, in a book planned with figure requests, is not re-read as a replay
@@ -11,6 +12,10 @@
 Synthetic book, network blocked, dummy key: nothing is sent.
 """
 import json, shutil
+
+import pytest
+
+from lib import blankpics
 from test_figure_requests_run import book, run_api   # noqa: F401  (book is a fixture)
 
 def stopped_folder(book, tmp_path, state):
@@ -22,7 +27,7 @@ def stopped_folder(book, tmp_path, state):
     (R / 'run.json').write_text(json.dumps(run)); (R / 'response.json').write_text('{}')
     return R
 
-def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_starts_over(book, tmp_path):
+def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_shows_a_new_estimate(book, tmp_path):
     R = stopped_folder(book, tmp_path, 'calling'); (R / 'passes.json').write_text('{}')
     r = run_api(book[0], R, ESTIMATE=1)
     assert 'was stopped while its figure requests were being sent: $0.900' in r.stdout, r.stdout + r.stderr
@@ -33,11 +38,15 @@ def test_a_run_stopped_during_its_figure_requests_logs_every_cost_and_starts_ove
     assert new.get('response_from') is None and new['estimate']['spent_before_usd'] == 0.9   # the book cap counts what was spent
 
 def test_the_answers_a_stopped_run_had_paid_for_stay_as_a_saved_reply(book, tmp_path):
-    """#227: the run starts over and pays again; REPLY= with the kept file uses the answers that had arrived at no cost."""
+    """#227: the answers that had arrived are kept in a file of their own. This older run has no record of what each request asked, so the
+    message doesn't promise that they are used again, and the costs are written whole or not at all."""
     R = stopped_folder(book, tmp_path, 'calling'); run = json.load(open(R / 'run.json')); run['figure_passes']['requests'] = 0; (R / 'run.json').write_text(json.dumps(run))
     (R / 'reply.txt').write_text('{}'); (R / 'passes.json').write_text(json.dumps({'first': {'fingerprint': 'f'}, 'passes': [{'pass': '2', 'fingerprint': 'g', 'outcome': 'done', 'reply': '{}'}]}))
     r = run_api(book[0], R, ESTIMATE=1); assert r.returncode == 0, r.stdout + r.stderr
-    assert 'was stopped while its additional requests were being sent' in r.stdout and f'REPLY="{R / "stopped-1.txt"}" uses them at no cost' in r.stdout and not (R / 'passes.json').exists()
+    assert 'was stopped while its additional requests were being sent' in r.stdout and not (R / 'passes.json').exists()
+    assert 'kept in stopped-1.txt: this older run did not record what they answer, so the estimate below counts every request' in r.stdout
+    assert 'starts over' not in r.stdout and 'REPLY=' not in r.stdout
+    assert len(json.load(open(R / 'attempts.json'))) == 3 and not (R / 'attempts.json.part').exists()
     assert (R / 'stopped-1.txt.passes.json').exists() and json.load(open(R / 'stopped-1.txt.meta.json'))['figure_passes']['requests'] == 1
 
 def test_a_run_whose_requests_all_finished_is_applied_with_no_new_call(book, tmp_path):
@@ -47,6 +56,52 @@ def test_a_run_whose_requests_all_finished_is_applied_with_no_new_call(book, tmp
     assert '2/5' not in r.stdout and '3/5' not in r.stdout                   # decide.py was never started
     run = json.load(open(R / 'record.json'))['run'] if (R / 'record.json').exists() else json.load(open(R / 'run.json'))
     assert run.get('response_from') is None and run['usage']['cost_usd'] == 0.9 and len(run['passes']) == 2
+
+@pytest.mark.parametrize('recorded', [True, False])
+def test_a_restart_hides_no_picture_that_lost_its_blank_proof(book, tmp_path, recorded):  # noqa: F811
+    """The finished work order calls two pictures blank that the AI was not sent. Today's audit proves neither (they are coloured), so none is hidden. A
+    decoration that the AI saw stays."""
+    R = stopped_folder(book, tmp_path, 'merged')
+    first, second, seen = [f for f in book[2]['figures'] if f.get('single_run')][:3]
+    run = json.loads((R / 'run.json').read_text())
+    run['prompt_file'] = 'workorder_v20.md'
+    if recorded:
+        run[blankpics.RECORD] = {'proof': 'p', 'pictures': [[f['obj'], f['page'], 1, 1] for f in (first, second)]}
+    (R / 'run.json').write_text(json.dumps(run))
+    rows = [{'obj': first['obj'], 'type': 'Layout', 'label': blankpics.LABEL}, {'obj': second['obj'], 'type': 'Layout', 'label': blankpics.LABEL, 'found_by': 'pipeline'},
+            {'obj': seen['obj'], 'type': 'Layout', 'label': 'ornament'}]
+    (R / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'artifacts': {'elements': rows}}))
+    (R / 'validation.json').write_text(json.dumps({'dropped': [], 'context': {}}))
+    r = run_api(book[0], R, KEEP=1)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '2 pictures that the AI was not sent are not proven blank any more: left to a person' in r.stdout
+    order = json.loads((R / 'workorder.json').read_text())
+    assert [x['obj'] for x in order['artifacts']['elements']] == [seen['obj']]
+    entry, = order['deferrals']
+    assert entry['what'] == '2 pictures once found blank' and entry['pages'] == sorted({first['page'], second['page']})
+    validation, run = (json.loads((R / name).read_text()) for name in ('validation.json', 'run.json'))
+    assert [x['item']['obj'] for x in validation['dropped']] == [first['obj'], second['obj']]
+    assert run['dropped_items'] == 2
+    assert '2 pictures once found blank' in (R / 'review.md').read_text()
+
+
+@pytest.mark.parametrize('prompt, blank', [('workorder_v19.md', False), ('workorder_v20.md', True)])
+def test_an_order_with_nothing_to_withdraw_is_not_written_again(tmp_path, prompt, blank):
+    """An older prompt sent every image, and a proof that still holds keeps its decision. A second look changes nothing either."""
+    figure = {'obj': '7 0', 'page': 1, 'w': 1, 'h': 1, 'image': 'a.png', **({'blank': True} if blank else {})}
+    files = {'digest.json': {'figures': [figure]}, 'run.json': {'prompt_file': prompt, blankpics.RECORD: {'pictures': [['7 0', 1, 1, 1]]}},
+             'workorder.json': {'artifacts': {'elements': [{'obj': '7 0', 'label': blankpics.LABEL}]}}, 'validation.json': {'dropped': []}}
+    for name, content in files.items():
+        (tmp_path / name).write_text(json.dumps(content))
+    before = (tmp_path / 'workorder.json').read_bytes()
+    assert blankpics.again(str(tmp_path), str(tmp_path)) == 0 and (tmp_path / 'workorder.json').read_bytes() == before
+    if blank:
+        (tmp_path / 'digest.json').write_text(json.dumps({'figures': [{**figure, 'blank': False}]}))
+        assert blankpics.again(str(tmp_path), str(tmp_path)) == 1
+        once = (tmp_path / 'workorder.json').read_bytes(), (tmp_path / 'validation.json').read_bytes()
+        assert blankpics.again(str(tmp_path), str(tmp_path)) == 1
+        assert ((tmp_path / 'workorder.json').read_bytes(), (tmp_path / 'validation.json').read_bytes()) == once
+
 
 def test_an_unreadable_first_reply_of_a_planned_book_is_not_replayed(book, tmp_path):
     R = tmp_path / 'r'; shutil.copytree(book[1], R / '_audit')
@@ -106,7 +161,7 @@ def test_a_finished_request_with_a_cut_off_call_is_logged_as_cut_off(book, tmp_p
     assert json.load(open(R / 'run.json'))['estimate']['expected'] == {'none': 'cut_off'}
 
 def test_a_stop_between_workorder_and_run_json_is_not_replayed_as_one_reply(book, tmp_path):
-    """06 L1: workorder.json written, run.json still "calling": every cost is logged and the run starts over."""
+    """06 L1: workorder.json written, run.json still "calling": every cost is logged and a new estimate is shown."""
     R = stopped_folder(book, tmp_path, 'calling'); (R / 'workorder.json').write_text('{}')
     r = run_api(book[0], R, ESTIMATE=1)
     assert 'was stopped while its figure requests were being sent' in r.stdout, r.stdout + r.stderr

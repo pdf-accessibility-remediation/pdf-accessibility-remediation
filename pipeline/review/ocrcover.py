@@ -69,7 +69,7 @@ Nothing here writes a PDF.
 """
 import datetime, hashlib, json, os, sys, unicodedata
 from . import core, editedocr
-from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext, prepinput
+from lib import cjkocr, ocrfix, ocrpages as OP, ocrtext, ocrwords, prepinput
 from lib.glance import restored_pages as G_restored, READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
 
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
@@ -102,7 +102,18 @@ def inputs(wo, intake, digest=None):
     rd = {str(x['page']): text_sha(x.get('text')) for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict) and isinstance(x.get('page'), int)}
     words = {w.get('text') or ids.get(w.get('id')): text_sha(w.get('reads')) for w in (wo or {}).get('ocr_words') or [] if isinstance(w, dict)}
     back = {str(p): text_sha(ocrtext.norm(prepinput.saved(intake, p).get('text'))) for p in OP.with_choice(intake, OP.TEXT)}      # B1.1: the text put back on a page that intake left without
-    return {'readings': rd, 'corrections': {str(c['page']): ocrfix.sha(c['text'])[:16] for c in O.corrections(intake)}, 'words': {k: v for k, v in words.items() if k}, **({'restored': back} if back else {})}
+    return {'readings': rd, 'corrections': {str(c['page']): ocrfix.sha(c['text'])[:16] for c in O.corrections(intake)},
+            'words': {k: v for k, v in words.items() if k}, **({'restored': back} if back else {}), **_places(wo)}
+
+
+def _places(wo: dict | None) -> dict[str, dict[str, str]]:
+    """{'places': {page: fingerprint}} of the readings an order gives to single places of a word form, or {} when it gives none."""
+    by: dict[str, list] = {}
+    for x in (wo or {}).get('ocr_places') or []:
+        by.setdefault(str(x['page']), []).append([x['id'], x['text'], x['nth'], x['at'], x['reads']])
+    return {'places': {p: text_sha(json.dumps(sorted(rows), ensure_ascii=False)) for p, rows in by.items()}} if by else {}
+
+
 def restored_in(rec):
     """The same of the pages a finished result holds such text on."""
     return {'restored': {str(p): text_sha(ocrtext.norm(r.get('text'))) for p, r in G_restored(rec).items()}}
@@ -190,7 +201,8 @@ def carry(R, intake, rec, v, now):
 def _same(R, rec, c, now, pages):
     """Those of the pages for which an approval (c: its covers) was given for the text that is attached now, by the same code or in the current PDF."""
     from . import ocr as O
-    parts = ('readings', 'corrections', 'words', 'restored'); digest = current_order(R, rec)[1]
+    parts = ('readings', 'corrections', 'words', 'restored', 'places')
+    digest = current_order(R, rec)[1]
     if all((c.get(k) or {}) == (now.get(k) or {}) for k in parts) and c.get('code') == now.get('code'): return pages
     has = {**inputs((rec or {}).get('workorder'), None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}, **restored_in(rec)}
     try:
@@ -366,7 +378,9 @@ def _written(R, x):
     on = {e.get('page') for e in ap.get('page_readings') or [] if isinstance(e, dict) and not e.get('draft')}
     pages = {int(p): (s, None) for p, s in what['readings'].items() if not x.rec or int(p) in on}
     for p, s in (x.fixes or {}).items(): pages[p] = (None, s)                       # a correction takes the reading's place
-    return pages, what['words'], {w.get('text'): w.get('pages') or [] for w in digest.get('ocr_words') or [] if isinstance(w, dict)}, (ap.get('ocr_words') or {}).get('pages') or []
+    single = {f'place on {p}': s for p, s in (what.get('places') or {}).items()}      # no form holds a space
+    return pages, {**what['words'], **single}, {**{w.get('text'): w.get('pages') or [] for w in digest.get('ocr_words') or [] if isinstance(w, dict)},
+                                                **{k: [int(k.rsplit(' ', 1)[1])] for k in single}}, (ap.get('ocr_words') or {}).get('pages') or []
 
 def _compared(R, a, b, mine, pages):
     """(the pages whose text differs between the results a and b, whether the text itself was compared): the two PDFs, else what each was made to hold.
@@ -419,8 +433,14 @@ def _decided(ai, decs, adds):
     out = {}
     def one(ai_value, d):
         st = (d or {}).get('status'); return d.get('value') if st == 'changed' else None if st == 'rejected' else ai_value
-    for w in ai.get('ocr_words') or []:
-        if isinstance(w, dict): out[('w', str(w.get('id')))] = one(w.get('reads'), decs.get(f'ocr_words:{w.get("id")}'))
+    for key in ('ocr_words', 'ocr_places'):                      # a place's id is no form's
+        for w in ai.get(key) or []:
+            if isinstance(w, dict):
+                out[('w', str(w.get('id')))] = one(w.get('reads'), decs.get(f'{key}:{w.get("id")}'))
+    form_reads = {w.get('id'): w.get('reads') for w in ai.get('ocr_words') or [] if isinstance(w, dict)}
+    for w in ai.get('ocr_places') or []:
+        if isinstance(w, dict) and ocrwords.as_its_form(w, form_reads):      # no card of its own: the form's choice holds there
+            out[('w', str(w.get('id')))] = out[('w', str(w['of']))]
     for i, r in enumerate(ai.get('page_readings') or []):
         if isinstance(r, dict) and isinstance(r.get('page'), int): out[('p', str(r['page']))] = one(r.get('text'), decs.get(f'page_readings:{i}'))
     for a in adds or []:
@@ -429,7 +449,7 @@ def _decided(ai, decs, adds):
 
 def _attached(wo):
     """The same map of an order as written (a result's own)."""
-    out = {('w', str(w.get('id'))): w.get('reads') for w in (wo or {}).get('ocr_words') or [] if isinstance(w, dict)}
+    out = {('w', str(w.get('id'))): w.get('reads') for key in ('ocr_words', 'ocr_places') for w in (wo or {}).get(key) or [] if isinstance(w, dict)}
     out.update({('p', str(r['page'])): r.get('text') for r in (wo or {}).get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)})
     return out
 
@@ -438,7 +458,7 @@ def _moves(start, end):
     the same (the AI's), a note or a group button changes nothing."""
     def one(d):
         st = (d or {}).get('status'); return ('changed', text_sha(d.get('value'))) if st == 'changed' else ('rejected',) if st == 'rejected' else ('ai',)
-    return sorted(k for k in {*start, *end} if str(k).startswith(('ocr_words:', 'page_readings:')) and one(start.get(k)) != one(end.get(k)))
+    return sorted(k for k in {*start, *end} if str(k).startswith(('ocr_words:', 'ocr_places:', 'page_readings:')) and one(start.get(k)) != one(end.get(k)))
 
 def _ocr_adds(adds): return sorted((str(a.get('target')), text_sha(a.get('value'))) for a in adds or [] if isinstance(a, dict) and a.get('kind') == 'ocr_words')
 
@@ -490,7 +510,7 @@ def later(R, L, g, pages):
     hurt = sorted(i for i in bad if lo <= S.sid_n(i) <= hi)
     if hurt: return list(pages), False, 'damaged'
     digest = next((d for d in (_load(os.path.join(p, 'digest.json')) for p in (P['audit'], os.path.join(R, '_audit'))) if d), {})
-    at = {str(w.get('id')): [p for p in w.get('pages') or [] if p in pages] for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
+    at = {str(w.get('id')): [p for p in w.get('pages') or [w.get('page')] if p in pages] for key in ('ocr_words', 'ocr_places') for w in digest.get(key) or [] if isinstance(w, dict)}
     def where(keys): return sorted({p for t, k in keys for p in (at.get(k) or [] if t == 'w' else [int(k)] if int(k) in pages else [])})
     # the sessions that made the last result, newest first, back to the approved one
     chain, i, how, top, gone = [], last.sid, None, (None, 'ai', 'summary'), []    # top: where a review starts (the AI's order, or a review kept before sessions)
@@ -526,11 +546,13 @@ def later(R, L, g, pages):
         s = ses.get(i)
         if not s or not ok_ai: return None
         st = _start(s)
-        if st is None or any(str(m.get('id', '')).startswith(('ocr_words:', 'page_readings:')) for m in s.get('not_carried') or [] if isinstance(m, dict)): return None
+        if st is None or any(str(m.get('id', '')).startswith(('ocr_words:', 'ocr_places:', 'page_readings:')) for m in s.get('not_carried') or [] if isinstance(m, dict)):
+            return None
         return _decided(ai, st[0], st[1]), _decided(ai, s.get('decisions') or {}, s.get('additions') or [])
     def key(k):
         """A choice's id as a reading's key: ('w', word id), ('p', page); None for a page reading whose page isn't known."""
-        if k.startswith('ocr_words:'): return ('w', k.split(':', 1)[1])
+        if k.startswith(('ocr_words:', 'ocr_places:')):
+            return ('w', k.split(':', 1)[1])
         n = k.split(':', 1)[1]; rs = ai.get('page_readings') or [] if ok_ai else []
         return ('p', str(rs[int(n)]['page'])) if n.isdigit() and int(n) < len(rs) and isinstance(rs[int(n)], dict) and isinstance(rs[int(n)].get('page'), int) else None
     first = own(chain[-1]) if how == 'reached' and chain else None
@@ -549,7 +571,7 @@ def later(R, L, g, pages):
             if None in ks: return list(pages), False, 'unknown'
             seen |= set(ks)
         if s and ok_ai and _start(s) is None:                     # an older record: a choice of a reading set in it, from what isn't known
-            ks = [key(k) for k, d in (s.get('decisions') or {}).items() if isinstance(d, dict) and d.get('set_in') == i and k.startswith(('ocr_words:', 'page_readings:'))]
+            ks = [key(k) for k, d in (s.get('decisions') or {}).items() if isinstance(d, dict) and d.get('set_in') == i and k.startswith(('ocr_words:', 'ocr_places:', 'page_readings:'))]
             if None in ks: return list(pages), False, 'unknown'
             seen |= set(ks)
     return (where(seen) or list(pages), False, 'unknown') if seen else ([], False, None)
@@ -712,6 +734,7 @@ def _page_back(rv, rec, page, e, who, when):
     if not _unused(rv, rec, e, (e or {}).get(COVERS), page): return None
     v, c, k = rv['ocr_text_approved'], e[COVERS], str(page); now = v.get(COVERS) if OP.standing(v) else None
     if now and (v.get(NOTE) or any(now.get(f) != c.get(f) for f in ('input', 'result', 'code')) or (now.get('words') or {}) != (c.get('words') or {})
+                or (now.get('places') or {}) != (c.get('places') or {})
                 or (now.get('readings') or {}).get(k) != (c.get('readings') or {}).get(k)): return None
     v[COVERS] = json.loads(json.dumps(now or c)); (v[COVERS].get('corrections') or {}).pop(k, None)
     _rejoin(rv, e, [page], when, page=page, reviewer=who)
@@ -772,9 +795,14 @@ def changed_words(intake, wo, digest):
     v = ((intake or {}).get('review') or {}).get('ocr_text_approved'); a = OP.approved(v)
     was = (v.get(COVERS) or {}).get('words') if OP.standing(v) else None
     if was is None: return {'pages': [], 'more': False}
-    now = inputs(wo, intake, digest)['words']; differ = {w for w in {*was, *now} if was.get(w) != now.get(w)}
+    all_now = inputs(wo, intake, digest)
+    now = all_now['words']
+    differ = {w for w in {*was, *now} if was.get(w) != now.get(w)}
     ws = [w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict) and w.get('text') in differ]
-    return {'pages': sorted({p for w in ws for p in w.get('pages') or [] if a is None or p in a}), 'more': any(len(w.get('pages') or []) >= 3 and (w.get('count') or 0) > 3 for w in ws)}
+    old, new = v[COVERS].get('places') or {}, all_now.get('places') or {}
+    single = {int(p) for p in {*old, *new} if old.get(p) != new.get(p)}
+    return {'pages': sorted({p for w in ws for p in w.get('pages') or [] if a is None or p in a} | {p for p in single if a is None or p in a}),
+            'more': any(len(w.get('pages') or []) >= 3 and (w.get('count') or 0) > 3 for w in ws)}
 
 # ------------------------------------------------------------------ after an apply
 def _approved_reading(c, k, text):
@@ -785,7 +813,7 @@ def _approved_reading(c, k, text):
 def _on(x, source, p):
     """What order x (inputs, or an approval's covers) attaches to page p of the run's input: its reading, its correction and the words that the page holds."""
     k, text = str(p), source.page(p)['show']
-    return {**{a: (x.get(a) or {}).get(k) for a in ('readings', 'corrections', 'restored')}, **{w: s for w, s in (x.get('words') or {}).items() if w in text}}
+    return {**{a: (x.get(a) or {}).get(k) for a in ('readings', 'corrections', 'restored', 'places')}, **{w: s for w, s in (x.get('words') or {}).items() if w in text}}
 
 def missing(c, now, pages, source, named):
     """The pages on which a word, reading or correction that an approval names isn't what the order just applied attaches: the text it was given for is
@@ -915,7 +943,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     gone = _replaced(R, v, c or {}, under, wo, log) if log is not None else None
     if gone: v[REPLACED] = gone
     was = (c or {}).get('drafts') or {}                               # a wording noted in the old way is kept as it was: the page's own text was compared
-    v[COVERS] = {'input': file_sha(source), 'result': file_sha(new_pdf), 'code': code, **{k: x[k] for k in ('readings', 'corrections', 'words', 'restored') if k in x}, **({'drafts': was} if was else {}),
+    v[COVERS] = {'input': file_sha(source), 'result': file_sha(new_pdf), 'code': code, **{k: x[k] for k in ('readings', 'corrections', 'words', 'restored', 'places') if k in x}, **({'drafts': was} if was else {}),
                  **({'replaced': c['replaced']} if 'replaced' in (c or {}) else {}), **_unattached(log, was)}
     if note: v[NOTE] = when
     return 'returned' if over or again and not changed else 'ended' if changed else 'kept'

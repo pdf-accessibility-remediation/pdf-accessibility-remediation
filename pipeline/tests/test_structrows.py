@@ -4,7 +4,10 @@ never to a second row, the rows are worded for staff, and the same data always g
 import json, os, sys
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import structrows as SR, topics, bands  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import samewords, structrows as SR, topics, bands  # noqa: E402
+from test_ocr_corrections import run  # noqa: E402
+from test_ocr_word_pieces import layer  # noqa: E402
 
 OWN = {}                                   # (page, mcid) -> element id; element id -> chain of types
 
@@ -98,6 +101,53 @@ def test_possible_running_heads_are_one_row_without_the_titles_and_the_lines_nam
     rule = [{'band': 'any', 'pages': [1, 50], 'regex': r'The Boats', 'label': 'r'}]
     one = [L(6, 'The Boats')]; assert SR.rows({}, rule, [], cite, cite_range, frozenset({1}), possible=one)[0] == []      # that rule's own item counts it
     assert 'this line stands' in SR.rows({}, rule, [], cite, cite_range, possible=one)[0][0]['why']
+
+
+HARBOR = {'obj': '1 0', 'page': 2, 'level': 'H2', 'text': 'Harbor Lights'}
+
+
+def grouped_foot():
+    """What audit.py lists for a chapter's foot whose page numbers only the book's own font knows: one line for PDF 4 to 9, as samewords makes it."""
+    feet = [{'page': p, 'text': f'Harbor Lights {chr(0xF730 + p)}', 'where': 'bottom', 'row': 29, 'rows': 30, 'orphan': False} for p in range(4, 10)]
+    return samewords.one_page_heads(feet, [HARBOR], set())
+
+
+def test_a_running_line_grouped_by_its_heading_gives_its_first_and_last_page():
+    foot, = grouped_foot()
+    assert foot['pages'] == [4, 9] and 'line' not in foot
+    found = {'read_edges': {'bottom': [[1, 5], [9, 9]]}}
+    listed = [{'page': p, 'zone': 'bottom', 'text': 'Harbor Lights'} for p in (4, 9)]
+    assert SR.possible_heads(found, [foot], []) == listed
+    whole = {'line': 'Harbor Lights', 'position': 'bottom', 'pages': [[4, 9]]}
+    once = {**foot, 'one_page': True, 'pages': [5, 5]}                                   # report.py lists those by themselves
+    assert SR.possible_heads(found, [whole, foot, once], []) == listed
+
+
+def test_the_report_of_a_scan_with_a_grouped_running_line(tmp_path):
+    """review.md is written, and an item about many headings or lines names the first 20 only."""
+    run_dir, audit = tmp_path / 'run', tmp_path / 'audit'
+    run_dir.mkdir()
+    audit.mkdir()
+    source, order = layer(str(tmp_path / 'src.pdf'), [['Harbor', 'Lights'], ['the', 'sea']]), run_dir / 'workorder.json'
+    order.write_text(json.dumps({'schema': 'workorder/0.2', 'source': {'file': 'src.pdf'}}))
+    run('apply.py', source, order, run_dir / 'book.pdf')
+    run('verify.py', source, run_dir / 'book.pdf')
+    heads = [{'obj': f'{500 + i} 0', 'style': 'H2', 'level': 'H2', 'page': 1, 'text': f'Heading {i}'} for i in range(91)]
+    once = [{'pattern': f'Line {i}', 'position': 'top', 'count': 1, 'pages': [1, 1], 'example': f'Line {i}', 'one_page': True, 'same_as': HARBOR} for i in range(30)]
+    (audit / 'digest.json').write_text(json.dumps({
+        'source': {'file': 'src.pdf', 'pages': 1}, 'elements': [], 'figures': [], 'styles': [], 'headings': heads,
+        'repeated_lines': [*grouped_foot(), *once], 'repeated_lines_format': 'whole lines'}))
+    (run_dir / 'run.json').write_text(json.dumps({'headings_left': [h['obj'] for h in heads]}))
+    verified = run_dir / 'book.pdf.verify.json'
+    found = json.loads(verified.read_text())
+    found['structure_rules'] = {**(found.get('structure_rules') or {}), 'read_edges': {'bottom': [[4, 4], [9, 9]]}}
+    verified.write_text(json.dumps(found))
+    run('report.py', run_dir, audit, '--keep')
+    text = (run_dir / 'review.md').read_text(encoding='utf-8')
+    assert 'Possible running heads still read aloud: "Harbor Lights" on PDF 4' in text
+    assert '91 headings' in text
+    assert '"Heading 19"' in text and '"Heading 20"' not in text and 'and 71 more' in text
+    assert '"Line 19"' in text and '"Line 20"' not in text and 'and 10 more' in text
 
 
 def test_a_running_head_the_hiding_rule_stopped_short_of_is_listed():
@@ -222,6 +272,23 @@ def test_a_chapter_label_with_no_space_glyphs_is_found_above_its_heading():
     assert [L['text'] for L, _ in p['labels']] == ['Chapter 3']
     assert book([p], ch)['labels'] == [{'page': 1, 'text': 'Chapter 3'}]
     assert not SR.LABEL.match(SR.clean('Chapter3'))                               # the old join never matched
+
+
+@pytest.mark.parametrize('label, title, listed', [
+    (['P'], ['H2'], True),
+    (['P'], ['Span', 'H2'], True),                        # the title's first line has spoken text
+    (['P'], ['Link', 'Span', 'H2'], True),
+    (['P'], ['Reference', 'Link', 'H2'], True),
+    (['Span', 'P'], ['Span', 'H2'], True),
+    (['P'], ['Span', 'P'], False),
+    (['P'], ['Span', 'LBody', 'H2'], False),              # only Span, Reference and Link are looked through
+    (['Span', 'H2'], ['Span', 'H2'], False),              # the label is a part of a heading
+    (['P'], ['Span'], False),
+])
+def test_a_label_and_its_title_are_judged_by_the_tags_around_their_spans(label, title, listed):
+    ch = {(1, 2): [*label, 'Document'], (1, 3): [*title, 'Document'], (1, 9): ['P', 'Document']}
+    p = entry(1, [('CHAPTER 4', 200.0, 2), ('The Coming of the Storm', 230.0, 3), ('Body text.', 300.0, 9)])
+    assert book([p], ch)['labels'] == ([{'page': 1, 'text': 'CHAPTER 4'}] if listed else [])
 
 
 def test_a_running_head_naming_another_section_does_not_break_a_bibliography():

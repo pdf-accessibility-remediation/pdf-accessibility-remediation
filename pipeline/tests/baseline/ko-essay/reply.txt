@@ -1,30 +1,19 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "document": {
-    "title": "한지 이야기",
-    "lang": "ko",
-    "display_doc_title": true
-  },
+  "document": {"title": "한지 이야기", "lang": "ko", "display_doc_title": true},
+  "headings_kept": ["12 0", "16 0", "33 0", "68 0"],
   "tables": [
-    {
-      "obj": "37 0",
-      "title_rows": 0,
-      "header_rows": 1,
-      "header_cols": 0,
-      "why": "Row 0 holds the column names (나라, 이름, 주원료). The table's title is already its Caption, and the other rows are data.",
-      "confidence": 0.8
-    }
+    {"obj": "37 0", "header_rows": 1, "header_cols": 1, "why": "The first row names the columns and the first column names the country in each row.", "confidence": 0.95}
   ],
-  "language": {"kana_runs": "ja"},
   "deferrals": [
     {
-      "what": "The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for example '나라 나라'), and the column names are printed again at the top of PDF 2.",
-      "why": "A person should check in the PDF that the doubled header text is not read aloud twice. They should also check that the header row repeated on the second page is not tagged as an extra row or as extra header cells.",
+      "what": "Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1 and again at the top of PDF 2, and each heading appears to be read twice (for example 나라 나라). The repeated printing on PDF 2 should be hidden from screen readers so that each heading is read once.",
+      "why": "Both printings appear to be tagged inside the same header cells. Replacing the spoken text would not match everything printed in those cells.",
       "topic": "Tables and Lists",
       "pages": [1, 2]
     }
   ],
-  "notes_for_reviewer": "The tag tree is already sound: one H1, H2 section headings, a real numbered list and a real table. Only the table headers are set here. The many elements typed NonStruct are a standard grouping type and were left as they are. Passages in Chinese characters, kana and English are left to the language step."
+  "notes_for_reviewer": "The existing title, language and heading levels (one H1 and three H2) are suitable and were kept. The numbered list is a real list. The table was given one header row and one header column."
 }
 ```

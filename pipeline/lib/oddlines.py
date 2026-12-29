@@ -19,6 +19,7 @@ the same letters: such a book tags its running heads so. A scan's headings are t
 Only what the pages of the book show is compared, so a book whose rules hide very few lines gets more names than others.
 """
 import collections, functools, re
+from typing import Any
 from lib import runheads
 from lib.bandlines import CASED, HEIGHT, LARGER, MISREAD, clear, same_letters, signs, usual
 
@@ -30,7 +31,9 @@ SHOWN = 3            # pages that show what is usual
 SHORT = 6            # letters and figures: a line with fewer, and fewer than CASED letters, is judged as a number
 DIVISION = re.compile(r'(?:chapter|part|section|book|lesson|unit|appendix|volume|act|scene)\s*(\S{1,12})', re.I)      # a label of the text's own divisions, alone on its line
 WORDS = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split()
-LABEL = re.compile(rf'(chapter|part|section|book|lesson|unit|appendix|volume|act|scene)\s+(\d{{1,3}}|[ivxl]{{1,7}}|{"|".join(WORDS)})[.:]?', re.I)      # with its space and a real number: "PARTI" and "Appendix A" are for a person
+LABEL = re.compile(rf'(chapter|part|section|book|lesson|unit|appendix|volume|act|scene)\s+(\d{{1,3}}|[ivxl]{{1,7}}|{"|".join(WORDS)})[.:]?', re.I)      # with its space and a real number: "Appendix A" is for a person. audit.py and plainheads.py ask how a line begins with it
+JOINED = re.compile(r'(CHAPTER|PART|SECTION|BOOK|LESSON|APPENDIX|VOLUME|SCENE|Chapter|Part|Section|Book|Lesson|Appendix|Volume|Scene)([IVX]{1,7})[.:]?')      # the space
+                     # lost ("PARTI", "ChapterIV"), with the number in capitals, since "Parti" is a word. No act and no unit: "ACTIV", "UNITI". Only for stays()
 ROMAN = ((100, 'c'), (90, 'xc'), (50, 'l'), (40, 'xl'), (10, 'x'), (9, 'ix'), (5, 'v'), (4, 'iv'), (1, 'i'))
 ROMAN_READ = str.maketrans({'l': 'i', '1': 'i', '|': 'i', '!': 'i', 'j': 'i', 'y': 'v', 'u': 'ii', 'n': 'ii'})      # what OCR read for a roman number's letters
 
@@ -119,12 +122,46 @@ def label_of(t):
     return (m[1].casefold(), v) if n.isdigit() or n in WORDS or roman(v) == n else None
 
 
-def stays(line, lines):
+def joined_label(text: str) -> tuple[str, int] | None:
+    """("part", 1) of "PARTI": what may be a label that lost its space, and may be a name or a word in capitals. stays() asks for more."""
+    match = JOINED.fullmatch(text.strip())
+    return label_of(f'{match[1]} {match[2]}') if match else None
+
+
+def _labels_in(text: str) -> set[tuple[str, int] | None]:
+    """The label that a line gives, with or without its space, alone or beside a page number."""
+    words = text.split()
+    ways = [words]
+    if words and runheads.value(words[0]):
+        ways.append(words[1:])
+    if len(words) > 1 and runheads.value(words[-1]):
+        ways.append(words[:-1])
+    return {label_of(' '.join(way)) or joined_label(' '.join(way)) for way in ways} - {None}
+
+
+def _in_a_series(label: tuple[str, int], page: int, there: list[dict[str, Any]]) -> bool:
+    """The same place on another page holds the next, or an earlier, label of the kind: "PART II" some pages after "PARTI"."""
+    word, number = label
+    for other in there:
+        found = label_of(other['text']) or joined_label(other['text'])
+        if found and found[0] == word and found[1] != number and (found[1] > number) == (other['page'] > page):
+            return True
+    return False
+
+
+def stays(line: dict[str, Any], lines: list[dict[str, Any]]) -> bool:
     """The line, one that strangers() names, is the label of a chapter or part, and no other page of the book shows that label with the same
-    number in the same place, alone or beside a page number: it is the text's own label, and no running head. lines: every line, hidden or not, that strangers() got."""
-    me = label_of(line['text'])
-    def alone(t): ws = t.split(); return {label_of(' '.join(w)) for w in (ws, ws[1:] if ws and runheads.value(ws[0]) else ws, ws[:-1] if len(ws) > 2 and runheads.value(ws[-1]) else ws)}
-    return bool(me) and not any(me in alone(x['text']) for x in lines if x['page'] != line['page'] and x['edge'] == line['edge'] and abs(x['at'] - line['at']) <= LEVEL)
+    number in the same place, alone or beside a page number: it is the text's own label, and no running head. A label that lost its space ("PARTI")
+    could also be a name: it counts only when another page has a label of the same kind there, with a number that fits the order of the pages.
+    lines: every line, hidden or not, that strangers() got."""
+    label = label_of(line['text'])
+    joined = None if label else joined_label(line['text'])
+    if not (label or joined):
+        return False
+    there = [x for x in lines if x['page'] != line['page'] and x['edge'] == line['edge'] and abs(x['at'] - line['at']) <= LEVEL]
+    if any((label or joined) in _labels_in(x['text']) for x in there):
+        return False
+    return bool(label) or _in_a_series(joined, line['page'], there)
 
 
 NAMED = 12           # lines named in the finding; review.md names every one

@@ -13,7 +13,7 @@ import pikepdf, pytest
 from pikepdf import Array as A, Dictionary as D, Name
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import report_html as H, vera  # noqa: E402
-from lib import evidence, glance as G, topics, verarules as V  # noqa: E402
+from lib import evidence, glance as G, plainwhy, topics, verarules as V  # noqa: E402
 from scanbook import Book, S, core, quiet  # noqa: E402
 from test_figure_requests_run import env  # noqa: E402
 import test_deferred_list as DL  # noqa: E402
@@ -26,12 +26,21 @@ installed = pytest.mark.skipif(not VERA, reason='veraPDF is not installed')
 PROFILE = open(vera.PROFILE, encoding='utf-8').read()
 OBJECT = {f'{c}-{n}': o for o, c, n in re.findall(r'<rule object="(\w+)".*?clause="([\d.]+)" testNumber="(\d+)"', PROFILE, re.S)}
 OLD = '0123456789ab'                                     # the fingerprint of another profile
+REPAIRED = '7.2-19'                                      # the one of the 28 that apply.py repairs
 
 # ------------------------------------------------------------------ the profile
 def test_the_lists_fit_the_profile():
     assert len(OBJECT) == V.TOTAL and len(V.ADDED) == 28 and set(V.ADDED) <= set(OBJECT)
     assert {r for r, o in OBJECT.items() if o.startswith('SA')} == set(V.CANT_RUN)            # and none of the 28 went back to such a name
-    for r in V.ADDED: assert vera.RULES[r]['scope'] == 'wcag' and G.SHORT[r] and topics.for_vera(r) != 'Other' and vera.who(r, ['table', 'structure']) == 'person'
+    for r in V.ADDED:
+        assert vera.RULES[r]['scope'] == 'wcag' and G.SHORT[r] and topics.for_vera(r) != 'Other'
+    assert {r for r in V.ADDED if vera.who(r, ['table', 'structure']) != 'person'} == {REPAIRED}
+
+def test_the_list_rule_the_pipeline_repairs_is_its_own_and_still_not_sent_to_the_ai():
+    """7.2-19 (lib/listkids.py): the pipeline's work, though it is one of the 28. What the AI is sent stays the same, and a list left as it was keeps the instruction for a person."""
+    assert vera.who(REPAIRED, ['structure']) == 'executor' and vera.key_for(REPAIRED, ['structure']) is None
+    assert vera.pdfua_check(result(fault(REPAIRED, 7))) == vera.pdfua_check(result())
+    assert 'list item of its own' in str(plainwhy.to_do({'src': 'vera:' + REPAIRED, 'text': 'x', 'kind': 'check'}))
 
 @installed
 def test_the_installed_verapdf_makes_every_object_the_profile_names():
@@ -85,7 +94,7 @@ def test_each_fault_is_found_and_the_clean_file_gets_nothing_extra(results):
     assert set(BAD) == set(V.ADDED) and not set(failed['clean']) & set(V.ADDED)
     for rule in BAD:
         r = failed[rule].get(rule); assert r, f'{rule} was not found'
-        assert r['who'] == 'person' and r['key'] is None and r['pages'] == [1] and r['scope'] == 'wcag'
+        assert r['who'] == ('executor' if rule == REPAIRED else 'person') and r['key'] is None and r['pages'] == [1] and r['scope'] == 'wcag'
         assert not {x for x in failed[rule] if x not in V.ADDED} - set(failed['clean']) - {'7.2-15', '7.2-41', '7.2-42', '7.2-43', '7.5-1'}, rule
 
 @installed

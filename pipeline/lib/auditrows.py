@@ -5,13 +5,17 @@ the names). Each finding is a likelihood from positions and words, never a decis
                                        says what additional requests asked the AI about (lib/morepasses.py); its answer_saved: the AI's answer
                                        is an earlier run's, so today's counts need not be those of the list it saw
     buildable(found, offers)           which printed tables with no tag the review page can build, and why it can't build the others
+    boxes(pages), with_ids(…)          for the audit: which of them each offer and each refusal is, so that buildable() never has to guess
     symbols(full, digest)              the symbols drawn inside words that have no text, grouped by drawing
     still_heading(h, wo, log)          whether a heading the audit marked is still tagged as one after the work order
     title_kept(wo, ai, title)          what to say when the work order sets no title and the file's own is kept (report row and review page)
     photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
 """
+import collections
 import re
-from lib import glyphtext, headfilter, headgroups, plainwhy, tablegroups
+from typing import Any
+
+from lib import glyphtext, headfilter, headgroups, plainwhy, rulemisses, tablegroups
 from lib.workorder_check import pages_named
 
 LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
@@ -56,6 +60,8 @@ def symbols(full, digest):
 
 def still_heading(h, wo, log):
     o, text = h.get('obj'), str(h.get('text') or '').strip()
+    if any(row.get('obj') == o for row in log.get('made_text') or []):
+        return False
     for it in wo.get('retype') or []:
         if it.get('obj') == o: return str(it.get('type') or '').startswith('H')
     if o in headgroups.retypes(wo): return True
@@ -63,7 +69,10 @@ def still_heading(h, wo, log):
     to = (wo.get('rolemap') or {}).get(h.get('style'))
     if to and not str(to).startswith('H'): return False
     kept = {(x.get('page'), ' '.join(str(x.get('text') or '').split())) for x in log.get('text_rules_refused') or []}
-    for r in (wo.get('artifacts') or {}).get('text_rules') or []:            # a running-head rule whose words are the whole heading
+    missed = rulemisses.missed(log.get('deferred'))
+    for n, r in enumerate((wo.get('artifacts') or {}).get('text_rules') or [], 1):            # a running-head rule whose words are the whole heading
+        if n in missed:
+            continue
         ps = r.get('pages') or []
         try: hit = r.get('regex') and text and re.search(r['regex'], text)
         except re.error: hit = None
@@ -78,21 +87,114 @@ def _unlikely(why, rest, digest, pages):
     return (f'. Of these, {n:,} {"is" if n == 1 else "are"} most likely not {"a heading" if n == 1 else "headings"} ({headfilter.say(why)})'
             + (f'. Check the other {rest - n:,} first, on {pages(others)}' if others else ''))
 
-def buildable(found, offers):
+def boxes(pages: list[tuple[int, Any, list[dict[str, Any]], float]]) -> list[list[float]]:
+    """pages: scantables.book()'s argument. Where each of its entries stands on the page, in the entries' order. The digest doesn't hold it."""
+    return [region['bbox'] for _page, _label, regions, _height in pages for region in regions if region['kind'] in ('table', 'unclear')]
+
+def _named(places: list[int], places_of_box: dict[int, tuple], offered: list[dict[str, Any]], refused: list[dict[str, Any]]) -> dict[int, dict[str, str]]:
+    """One page: {place of an entry: {'offer': id} or {'refused': id}}. An offer is the one entry in the same box. The others were refused, one after the
+    other. {} when a box isn't there exactly once, or when the counts don't fit."""
+    if len(offered) + len(refused) != len(places):
+        return {}
+    named = {}
+    for offer in offered:
+        same = [place for place in places if places_of_box[place] == tuple(offer.get('bbox') or ())]
+        if len(same) != 1 or same[0] in named:
+            return {}
+        named[same[0]] = {'offer': offer['id']}
+    left = [place for place in places if place not in named]
+    return named | {place: {'refused': row['id']} for place, row in zip(left, refused)}
+
+def with_ids(found: list[dict[str, Any]], table_boxes: list[list[float]], offers: dict[str, Any]) -> dict[str, Any]:
+    """tablereview.offers()'s answer with an id for each refusal, and `tables`: one row for each of the digest's scan_tables (found), in their order,
+    {page, offer: id} or {page, refused: id}, or the page alone when it isn't sure. table_boxes: boxes()."""
+    count, refused = collections.Counter(), []
+    for row in offers.get('not_offered') or []:
+        count[row['page']] += 1
+        refused.append({**row, 'id': f'x-{row["page"]}-{count[row["page"]]}'})
+    of_box = {place: tuple(box) for place, box in enumerate(table_boxes)}
+    named = {}
+    if len(found) == len(table_boxes):
+        for page in {entry['page'] for entry in found}:
+            places = [place for place, entry in enumerate(found) if entry['page'] == page]
+            named |= _named(places, of_box, [o for o in offers.get('offers') or [] if o['page'] == page], [r for r in refused if r['page'] == page])
+    return {**offers, 'not_offered': refused, 'tables': [{'page': entry['page'], **named.get(place, {})} for place, entry in enumerate(found)]}
+
+Answer = tuple[str, str]                 # (offer id, '') or ('', why the table can't be built)
+
+def _by_id(entries: list[dict[str, Any]], rows: list[dict[str, Any]], offered: list[dict[str, Any]], refused: list[dict[str, Any]]) -> list[Answer]:
+    """One page: the answers of its entries, by the ids that with_ids() gave them. [] unless the page's ids are there exactly once each."""
+    answers = {('offer', o.get('id')): (o.get('id'), '') for o in offered} | {('refused', r.get('id')): ('', r.get('why')) for r in refused}
+    named = [(kind, row[kind]) for row in rows for kind in ('offer', 'refused') if row.get(kind)]
+    if len(answers) != len(offered) + len(refused) or len(rows) != len(entries) or any(('offer' in row) == ('refused' in row) for row in rows):
+        return []
+    if len(set(named)) != len(named) or set(named) != set(answers):
+        return []
+    return [answers[name] for name in named]
+
+def _rows_apart(entry: dict[str, Any], offer: dict[str, Any]) -> int:
+    return abs((entry.get('rows') or 0) - len(offer.get('rows') or []))
+
+def _by_look(entries: list[dict[str, Any]], offered: list[dict[str, Any]], refused: list[dict[str, Any]]) -> list[Answer]:
+    """One page of a run whose audit gave no ids: the answers of its entries, by caption, columns and rows. [] when two entries fit an offer
+    equally well, or when several are left with different reasons: which reason belongs to which isn't known."""
+    answers = {}
+    for offer in offered:
+        fit = [place for place, entry in enumerate(entries) if entry.get('caption') == offer.get('caption') and entry.get('cols') == len(offer.get('cols') or [])]
+        nearest = min((_rows_apart(entries[place], offer) for place in fit), default=None)
+        best = [place for place in fit if _rows_apart(entries[place], offer) == nearest]
+        if len(best) != 1 or best[0] in answers:
+            return []
+        answers[best[0]] = (offer['id'], '')
+    left = [place for place in range(len(entries)) if place not in answers]
+    if len(left) != len(refused) or len({row.get('why') for row in refused}) > 1:
+        return []
+    answers |= {place: ('', row.get('why')) for place, row in zip(left, refused)}
+    return [answers[place] for place in range(len(entries))]
+
+def buildable(found: list[dict[str, Any]], offers: dict[str, Any] | None) -> dict[int, Answer]:
     """{id(entry): (offer id, '') or ('', why not)} for the digest's scan_tables, by what the audit kept for the review page (lib/tablereview.py): every
-    entry is offered there or not_offered with a reason. {} when that isn't known (an older run) or doesn't fit the entries."""
-    out = {}; offers = offers or {}
-    for p in {x.get('page') for x in found}:
-        here = [x for x in found if x.get('page') == p]
-        for o in (o for o in offers.get('offers') or [] if o.get('page') == p):
-            fit = [x for x in here if x.get('caption') == o.get('caption') and x.get('cols') == len(o.get('cols') or [])]
-            if not fit: return {}
-            x = min(fit, key=lambda x: abs((x.get('rows') or 0) - len(o.get('rows') or [])))          # two alike on one page: the one with as many rows
-            here = [y for y in here if y is not x]; out[id(x)] = (o['id'], '')
-        why = [x.get('why') for x in offers.get('not_offered') or [] if x.get('page') == p]
-        if len(why) != len(here): return {}
-        out.update({id(x): ('', w) for x, w in zip(here, why)})
-    return out
+    entry is offered there or not_offered with a reason. An entry isn't in it when that isn't known: the run has no such file, the file doesn't fit the
+    entries, or two of the page's tables can't be told apart."""
+    offers = offers or {}
+    offered, refused, tables = offers.get('offers') or [], offers.get('not_offered') or [], offers.get('tables')
+    if len(offered) + len(refused) != len(found):
+        return {}
+    with_names = isinstance(tables, list)
+    if with_names and [row.get('page') for row in tables] != [entry.get('page') for entry in found]:
+        return {}
+    known = {}
+    for page in {entry.get('page') for entry in found}:
+        here = [entry for entry in found if entry.get('page') == page]
+        built, by_hand = ([row for row in rows if row.get('page') == page] for rows in (offered, refused))
+        answers = _by_id(here, [row for row in tables if row.get('page') == page], built, by_hand) if with_names else _by_look(here, built, by_hand)
+        known |= {id(entry): answer for entry, answer in zip(here, answers)}
+    return known
+def _entry_of(built: dict[str, Any], entries: list[dict[str, Any]], can: dict[int, Answer]) -> dict[str, Any] | None:
+    """The entry of a table that was built: by its id, else the only one of its page with this caption and these columns, or the only one of its page.
+    None when it isn't known. An entry whose id is known to be another one is never taken."""
+    here = [entry for entry in entries if entry.get('page') == built.get('page')]
+    if built.get('id'):
+        named = [entry for entry in here if can.get(id(entry), ('', ''))[0] == built['id']]
+        if named:
+            return named[0]
+        here = [entry for entry in here if not can.get(id(entry), ('', ''))[0]]
+    alike = [entry for entry in here if entry.get('caption') == built.get('caption') and entry.get('cols') == built.get('cols')]
+    found = alike or here
+    return found[0] if len(found) == 1 else None
+
+def _built_beside(count: int) -> str:
+    """For the line of a table on a page where a table was built that can't be told from it."""
+    if not count:
+        return ''
+    return f'. {n_of(count, "table")} of this page {"was" if count == 1 else "were"} built already, and it isn\'t known which'
+
+def _look_at_each(can: dict[int, Answer], left: list[dict[str, Any]]) -> str:
+    """What to do when it isn't known for every table whether the review page can build it. left: those that nobody left as ordinary text."""
+    if any(can.get(id(entry), ('', ''))[0] for entry in left):
+        return ('look at each page. The tables whose line says so can still be built under "Tables on Scanned Pages" on the review page. '
+                'Tag the other real tables by hand.')
+    return 'look at each page and tag the real tables by hand.'
 
 def headers_say(k):
     if k == 'flatten': return 'converted to text'
@@ -150,10 +252,12 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
              'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.') + saved, lines)
         if heads: out[-1]['fine'] = True                  # nothing that may be a heading was left out: said, not counted
     st = list(digest.get('scan_tables') or []); can = buildable(st, offers)
+    unplaced = collections.Counter()                         # page: tables built there that can't be told from others of the page
     for b in (log.get('tables_from_scans') or {}).get('built') or []:        # built by a person's approval: no longer missing
-        here = [x for x in st if x.get('page') == b.get('page')]
-        mine = [x for x in here if b.get('id') and (can.get(id(x)) or ('', ''))[0] == b['id']] or [x for x in here if x.get('caption') == b.get('caption') and x.get('cols') == b.get('cols')] or (here if len(here) == 1 else [])
-        if mine: st = [x for x in st if x is not mine[0]]
+        entry = _entry_of(b, st, can)
+        if entry is None:
+            unplaced[b.get('page')] += 1
+        st = [x for x in st if x is not entry]
     if st:
         sure, unsure = [x for x in st if x.get('kind') == 'table'], [x for x in st if x.get('kind') != 'table']
         def kept_text(x):                # who left it as ordinary text on the review page
@@ -164,14 +268,14 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
             c = x.get('continues') or {}; who = kept_text(x)
             return (f'{pages([x["page"]])}: {"likely a table" if x.get("kind") == "table" else "tabular in part, unclear"}, about {x.get("rows")} rows × {x.get("cols")} columns'
                     + (f', "{x["caption"]}"' if x.get('caption') else '') + (f' ({", ".join(x.get("why") or [])})' if x.get('why') else '')
-                    + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else '') + (f'. Left as ordinary text {who}' if who else '') + ways(x), [x['page']])
+                    + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else '') + (f'. Left as ordinary text {who}' if who else '') + ways(x) + _built_beside(unplaced[x['page']]), [x['page']])
         known = all(id(x) in can for x in st); text = sum(1 for x in st if kept_text(x)); build = sum(1 for x in st if known and can[id(x)][0]) - text; hand = len(st) - build - text
         said = ([f'{build:,} can still be built on the review page'] if build else []) + ([f'{hand:,} {"has" if hand == 1 else "have"} to be tagged by hand'] if hand else []) + ([f'{text:,} left as ordinary text'] if text else [])
         add(TABLES, 'tables', ' · '.join(([f'{n_of(len(sure), "likely printed table")} with no table tag ({pages([x["page"] for x in sure])})'] if sure else [])
                                           + ([f'{n_of(len(unsure), "area")} tabular in part, unclear ({pages([x["page"] for x in unsure])})'] if unsure else [])
                                           + ([', '.join(said)] if known else [])),
             'Printed tables with no table tag', 'their words stand in rows and columns on the scan, but a screen reader reads them as ordinary text. Read from positions only: '
-            + ('look at each page and tag the real tables by hand.' if not known else
+            + (_look_at_each(can, [x for x in st if not kept_text(x)]) if not known else
                'compare each with its page. ' + ('Those that can still be built are under "Tables on Scanned Pages" on the review page. ' if build else '')
                + (f'{"The others" if build or text else "The real tables"} are to be tagged by hand after the review{", where the page holds a table" if build or text else ""}: each line gives the reason.' if hand else '')).strip(),
             [one(x) for x in st])

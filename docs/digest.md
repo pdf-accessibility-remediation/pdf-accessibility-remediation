@@ -42,7 +42,7 @@ The object numbers of everything not shown are in `not_shown_objects`. That key 
 
 `lib/morepasses.py` puts what the first request doesn't hold into additional ones, sent like the figure requests (see [Files](files.md#figure-images-and-figure-requests)). Each holds one kind of item: up to 200 tables, 700 OCR word forms, or 500 of another kind.
 
-- **What a request gets:** the prompt of the first request, a note that says what to decide, its own items in full, and up to 10 decisions already made for similar items of the book, as examples. For headings and likely headings it also gets the levels given around its pages and the bookmarks of those pages.
+- **What a request gets:** the prompt of the first request, a note that says what to decide, its own items in full, and up to 10 decisions already made for similar items of the book, as examples. For headings and likely headings it also gets the levels given around its pages and the bookmarks of those pages. For tables and lists it gets the heading each page stands under. When one of them has a caption, which may become a heading, these headings have their level after the first answer, and the request also gets the levels given in the book (`levels_given`).
 - **Which examples:** for tables, those with the same pattern of empty, number and text cells in the first two rows come first, then those with as many columns. The note says to decide each table from its own rows.
 - **When the first answer decides no table,** one additional table request is sent first, the one whose tables are most like the others. Its decisions are the examples for the rest. If it decides none either, the rest goes out without examples.
 - **A table that carries on another** (`may_continue`) stays in the same request where possible. Otherwise the earlier table goes along in `earlier_tables`, to read only.
@@ -50,6 +50,17 @@ The object numbers of everything not shown are in `not_shown_objects`. That key 
 - **What is left to a person:** every table that comes back without a decision of its own is listed once with its page, whatever the AI wrote. A deferral that names none of its request's tables isn't used; for the other kinds, naming the pages is enough. The items of a request that didn't finish are listed too.
 
 Lines that are most likely not headings (`unlikely`, below) are left out on purpose, not for lack of room. They aren't asked about again, and the report still names their pages.
+
+### Headings the answer leaves out
+
+From `workorder_v20.md` the AI names every heading once: with a new level (`retype`), as right as it is (`headings_kept`), in a `join`, or under its style. An answer that left headings out used to look like one that found them right (#227). Now `lib/headcover.py` compares the checked answer with the list.
+
+- **The answer is checked first,** so a decision that can't be used (a level that doesn't exist) doesn't count as one. A style in `merges` covers a heading only when the tag right before it (`prev`) or right after it (`next`) has a style it can be folded into. The audit records those neighbors in `heading_siblings`, which is never sent.
+- **A heading left to a person counts as covered** when a deferral names it in `objs`. The check drops an `obj` that the audit doesn't know, and a heading on another page than the deferral names. A deferral with only the page and the words covers nothing.
+- **One more request** asks about the headings left out where the outline has a fault: a level that skips another, a second title, or a line that may be a running head. It holds at most 150. The levels are those after the answer's own decisions, with its joins and merges. When the outline is sound, nothing is asked.
+- **It is sent once and never again,** also when it fails or is cut off. It is sent only when it fits into the Max Estimated Cost that was shown before the run, with what the run has spent so far.
+- **What is open after that** is listed for a person in `review.md`: "Headings without a decision by the AI", with the page, words and level of the first 20, and the number and pages of the others. Each keeps its level. This includes the headings that were not asked about again, those whose decision `apply.py` could not carry out, and those that only a hiding rule names which then hid nothing. A heading that `apply.py` made ordinary text isn't listed here (see [Running heads that a rule could not hide](work-order.md#running-heads-that-a-rule-could-not-hide)).
+- **A saved answer** is used with the answer of that request, and nothing is sent. An answer made with an older prompt was never asked to name every heading, so nothing is listed for it.
 
 ### How a heading is printed
 
@@ -116,6 +127,7 @@ A heading can be the first line of its page, where running heads and page number
 
 - **What can't be told apart:** words that stand at the top of one page only and are in fact a running head, such as the guide words of a dictionary. Each heading the AI makes of such a line has its card on the review page, where a person can reject it.
 - **An entry's own number isn't the page's.** "23. Abutilon", "24. Bidens", one to a page, count up like page numbers do. Such a line is shown with its `edge`. Numbers that stand alone on their lines tell which count is the pages'. A number beside words that come back on the pages around still marks a running head.
+- **A small heading that comes back is shown too.** "Exercises" on PDF 2, 4 and 6 looks like the left-hand head of an open book. When the pages between carry no line at the edge, or only text, it is shown with its `edge`. So is a numbered entry whose name comes back ("25. Poi", "28. Poi"). Heads that alternate stay left out: the other page has its own head or a page number, the line carries a page number, or it stands on two pages in a row. A long chapter title on the other page counts as its head when it comes back on the pages around it, or when the file hides it already. An ornament that was read as letters ("hn hk io il") has no whole word, so it is never taken for such a heading.
 - **What is left out is counted:** `at_page_edge` in `left_out` gives the number. The lines are in `not_shown_lines` with their reason, and `review.md` names their pages.
 - **These lines take no other line's place** in a list that is cut to its length.
 - **A hiding rule doesn't take the heading away.** When the AI makes such a line a heading and a rule of its own matches the line too, the line isn't hidden. Running heads and page numbers stay hidden, also when they share a tag with the heading and stand apart from it ([Text rules](work-order.md#text-rules)).
@@ -131,10 +143,36 @@ Some books print their headings in the size and weight of the text. No test of s
 
 - **These labels stay out:** on a contents page, in a table, a list or a picture, two on one page, right before a list that opens with the next such label, the same label at the same height on pages close together, and a label whose paragraph goes on as a sentence.
 - **A label within 70 points of the top of the page or 60 of the bottom stays out too,** because running heads stand there.
-- **A person can make a label that stayed out a heading** with "Find lines that look like this one" on the review page when it is printed in capitals, bold or italics, or larger than the text. That search doesn't find a label in ordinary letters ("Lesson 10"). Make such a line a heading in Acrobat, then use [Bring back an edited PDF](app-run-page.md#bring-back-an-edited-pdf).
+- **A person can make a label that stayed out a heading** with "Find lines that look like this one" on the review page, also when it is printed like the text ("Lesson 10"). The search then finds the lines with the same word and a number, alone or with a title. A label on a line of its own that opens the paragraph of its text is found too, and is separated from the text when a person selects it. A label whose number is misread, missing or in another tag isn't found. Make such a line a heading in Acrobat, then use [Bring back an edited PDF](app-run-page.md#bring-back-an-edited-pdf).
 - **They take no other line's place.** They are added after the list is chosen, count as shown, and stay when a very long list is cut to what fits into one request.
 - **For a person nothing changes.** The groups on the review page are the same.
 - A digest without such lines has no `plain`, and stays as it was.
+
+### Lines with the words of a heading
+
+`lib/samewords.py` compares lines with the book's headings (#227). Capitals, punctuation and a page number at either end don't count. A mark such as "(continued)" is never taken for a heading's words.
+
+| Mark | Which lines | Where |
+|---|---|---|
+| `same_as_heading` | A line alone in its tag, in the size of the text, with exactly the words of a heading elsewhere in the book. `same_as` gives that heading's page and level, `before` and `after` the text around the line. At most 20 a book, those that repeat the highest headings first | `heading_candidates` |
+| `one_page` | The outermost line at the top or bottom of a page, with exactly the words of a heading up to 10 pages before it, on one page or two | `repeated_lines` |
+
+- **They take no other line's place,** and lines on contents and index pages, in tables and in lists stay out.
+- **A heading that may be a running head** makes no other line a `same_as_heading`.
+- **Nothing is hidden because of `one_page`.** Such a line can be a running head, or a heading that comes back. The AI may write a rule for it. `review.md` lists the line for a person unless the log of `apply.py` shows that this very line was hidden. A rule alone is no proof: it may have reached only untagged text with the same words.
+- **On three pages or more** the line is an ordinary entry of `repeated_lines`. This also finds running feet whose page numbers are drawn with characters of the font's own, which look like a different line on every page.
+
+### Titles of printed tables
+
+The title of a printed table is often in capitals, like a heading. The audit (`lib/tabletitles.py`) marks such a line with `table_title: "maybe"`, among the headings and among the possible ones, when all of this holds:
+
+- it is in capitals and has four words or more
+- it is printed at no more than 1.15 times the size of the book's text: a book's own title and a chapter's heading are larger
+- the next line on the page is in capitals too, or opens with "(in", as in "(in tons)"
+- that next line isn't a label such as "PART TWO", and doesn't have the same words
+- the line isn't marked as a likely running head
+
+Real headings can look the same, for example one printed over two lines. So the line is never left out for it. The AI decides from the words, the page and the lines around it. The mark is explained in the digest only when a line has it.
 
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 
@@ -145,7 +183,7 @@ On a scan, every OCR word is tagged separately, and the auto-tagger often tags t
 
 A marked heading stays in `headings`. Nothing is hidden or retyped because of a mark.
 
-`repeated_lines` lists the running heads themselves. On a scan it used to list single OCR words, which no rule could use. Now `lib/edgelines.py` lists whole printed lines from the top and bottom of the page, inside the area a hiding rule reaches (other books keep the list they had, and no `repeated_lines_format`):
+`repeated_lines` lists the running heads themselves. On a scan it used to list single OCR words, which no rule could use. Now `lib/edgelines.py` lists whole printed lines from the top and bottom of the page, inside the area a hiding rule reaches (other books list the tagged pieces near the edges, and have no `repeated_lines_format`):
 
 - `line` is the head without its page number, and `example` is one line as printed. `spellings` gives the forms OCR misread. They count as the same head when at most one letter in ten differs, and never when the line has fewer than ten letters.
 - A head needs three nearby pages (within 16 pages of each other), or five when no page number stands on its line. A page number on a line of its own above or below the head is stepped over.
@@ -154,6 +192,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 - `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. A heading marked `unclear` still counts as a running head when it can't be the title: it carries its page number, at least four more lines stand on the page, it doesn't say "(continued)", and the same words stand at the same edge, or in a heading, within the 16 pages before it. The others are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
 - `orphan` counts the lines that no tag owns.
 - Every head is listed, the most frequent first, and so is every repeated line of a book that isn't a scan.
+- One single word is listed in a book that isn't a scan only when it is part of the outermost line of its page, and that line comes back on three pages or more. Some books draw their text word by word, and the words of the text that begins or ends a page ("the", "Figure") filled the list. A head of one word ("Glossary") stays, and so does each piece of a head that is drawn in pieces. A head whose words change every few pages ("LESSON TWENTY-FOUR") is told by its place: its line is short and set apart from the text, on three pages or more and on at least half of the pages with that word. The titles of lessons at the top of a page look the same, so their pieces stay in the list too. The words left out are in `_audit/repeated_words_not_listed.json` (`lib/repeatwords.py`), which stays on the machine and exists only when there are any.
 - Running heads that intake already hid are never listed. They only show that a line still read has been used before, and only at the same edge and with a page number that fits their page.
 
 `probable_running_heads` is a second list on a scan, with its own `probable_running_heads_format`. It gives lines that look like running heads but stand on too few pages to be sure of, such as the head of a two-page essay, or on a page where one sign speaks against it. Each one passes all of these tests:
@@ -191,7 +230,7 @@ Rows, columns and headers are read from positions alone, so the pipeline never b
 
 ### Tables offered for approval
 
-For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. The picture shows the full width of the page, so that a column the OCR missed can be seen. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
+For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. The picture shows the full width of the page, so that a column the OCR missed can be seen. Its `tables` say which of the digest's `scan_tables` each offer and each refusal is, by an id, so that review.md never mixes up two tables that look alike on one page. When the ids don't fit, or an older run has none and two tables can't be told apart, review.md doesn't say whether those tables can be built. When one of the two was built, it keeps both lines and says so. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
 
 A table is offered only when:
 
@@ -255,6 +294,18 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 - Any other text after a figure stays at 80 characters. It only shows where the figure stands.
 - When one tag holds several captions ("Figure 2 (left). … Figure 3 (right). …"), each one keeps up to 600 characters, and `captions` says how many there are. The AI picks the one that fits the picture.
 - When up to four figures stand in a row before one caption, each gets it as `later_caption`, with the number of figures between. It may belong to any of them, so it is never given as the figure's own.
+
+## Captions of tables and lists
+
+A table or list with one tag for its caption carries `caption`, with the caption's `obj` and `text` (#227). When the AI has the table taken apart, the caption can't stay one, so the AI is asked to decide what it is. See [Captions of tables and lists taken apart](work-order.md#captions-of-tables-and-lists-taken-apart).
+
+## Blank pictures
+
+Some books hold pictures that are nothing but white. `lib/blankpics.py` marks a figure `blank` when its picture can be read completely, every pixel is white, and it has no mask, no caption, no text and nothing else drawn in it (#227). The AI gets the entry and no image, and lists it as decoration. Anything short of that proof is sent as before. An earlier answer still applies as it is, also when it described such a picture. Prompts before `workorder_v20.md` say nothing about `blank`, so they still get the image. A saved answer is always read with the pictures that its own prompt was sent.
+
+- **The pictures that were not sent are on record:** `blank_pictures` in `run.json` lists them, with what proved them blank. A saved answer keeps that list.
+- **The proof is made again each time.** When a saved answer calls a picture blank and today's audit can't prove it, the picture is not hidden. `review.md` lists it ("1 picture once found blank"), and a person decides, because the AI never saw it. The same holds when a finished work order is applied after a later step failed (`python3 -m lib.blankpics`, called by `run_api.sh`).
+- **A blank picture that the AI doesn't name** is marked as decoration by the pipeline. Its card on the review page and `review.md` say that the pipeline found it, so a person can undo it.
 
 ## Page scans kept as pictures
 

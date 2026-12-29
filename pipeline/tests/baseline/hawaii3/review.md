@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 27, 2026, at 10:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 28, 2026, at 6:19 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 33.9s · reuse saved reply 0.2s · apply 11.3s · verify 25.9s · total 71.8s
+Time: intake 0.5s · audit 38.9s · reuse saved reply 0.2s · apply 12.8s · verify 29.4s · total 81.8s
 
 ## Overview
 
@@ -20,12 +20,12 @@ Time: intake 0.5s · audit 33.9s · reuse saved reply 0.2s · apply 11.3s · ver
 - Work Order Approval: Not Approved (applied without a review)
 - ✓ OCR Text Approval: Not Applicable
 - ✓ Safety Checks: Passed
-- Language Tags: Not Done (the language step was not run · 6 words not tagged)
+- Language Tags: Not Done (the language step was turned off · 6 words not tagged)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 18 (2 deferred by the AI · 15 deferred by the pipeline · 1 CHECK row)  
-**AI decisions:** 27 in the work order, applied without review by a person  
+**Needs a person:** 18 (1 deferred by the AI · 16 deferred by the pipeline · 1 CHECK row)  
+**AI decisions:** 217 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
@@ -33,12 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§6](#6-verapdf-wcag-22-machine-profile-before-and-after) |
-| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§8](#8-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§8](#8-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§8](#8-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" | PDF 148 (printed 135) | [§8](#8-deferred-by-the-pipeline) |
-| … and 13 more | | §7, §8 |
+| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§5](#5-verapdf-wcag-22-machine-profile-before-and-after) |
+| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§7](#7-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§7](#7-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§7](#7-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" | PDF 148 (printed 135) | [§7](#7-deferred-by-the-pipeline) |
+| … and 13 more | | §6, §7 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -64,14 +64,14 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 73 · H3 113 · H4 8 |
+| Headings: no skipped levels | OK | H1 1 · H2 10 · H3 65 · H4 112 · H5 8 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 11 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 11 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 198 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the pipeline | **CHECK** | 23 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 24 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -97,39 +97,222 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Cover of The Value of Hawaiʻi 3: Hulihia, the Turning. A painted black teardrop shape filled with a network of glowing red and orange cracks, like cooling lava, sits on a swirled green and white background. The title appears at the top, with 'Hulihia, the Turning' along the right edge. Along the bottom are the editors' names: Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. |
-| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons license logo: CC BY-NC-ND 4.0 (Attribution, NonCommercial, NoDerivatives). |
-| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting 'Makamalunohonaokalani' by Marilyn Kahalewai showing an ahupuaʻa. A stream runs from forested mountains at the top, past irrigated taro terraces in the middle, to a shoreline village of thatched houses and canoes beside a blue bay. |
-| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud made from the transcripts of the speakers and later discussion. The largest words are 'Indigenous', 'people', 'system', 'agriculture', 'food', 'land', 'practices', 'family' and 'Hawaiian'. Smaller words include 'knowledge', 'values', 'resources', 'community', 'relationships' and 'management'. |
-| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | World map made of thousands of small dots, each marking a climate sensor. The dots cluster most densely in urban regions such as eastern North America, Europe, India and East Asia, and thin out over oceans and deserts, so the pattern of sensors outlines the extent of urbanism. |
-| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Perspective relief map of Oʻahu with military land highlighted in red. Labeled sites are Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head. Dotted lines show the Railway Gun range, the Diamond Head Fire Range and direct lines of visibility. Shows the original land defense of Oʻahu. |
-| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering comparing the underground Red Hill fuel tanks to the Aloha Tower. A row of huge red cylindrical tanks stretches into the distance, with a copy of the Aloha Tower in front of each. Each tank is about two to three times as large as the tower. |
-| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two side-by-side maps of Oʻahu. The left map, 'Military Land Use (Territory)', shows training areas in gray and bases in black. The right map, 'State Land Use (2020)', shows agriculture in gray and urban areas in black. The black base areas on the left line up closely with the urban areas on the right, showing the link between military land and urbanism. |
-| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial map of Waikīkī proposing recovery of its original hydrology. Labeled features are the Mānoa-Pālolo marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki stream park, Kālia fens, Kālia dam and an oyster reef. Red arrows show stormwater inputs flowing into the wetlands; cyan arrows show clean water outputs flowing to the sea. |
-| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart titled 'Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy', a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Seven steps run left to right along a timeline, each shown with a plant drawing that grows from a seed to a tree to fruit. Long description: (1) Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. (2) 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. (3) 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. (4) 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. (5) 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. (6) 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state and local government is needed to uplift Native Hawaiians. (7) 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
-| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Digital illustration by Haley Kailiehu of a vision map for a future Hāmākua. A stream runs from a ridge with a large flowering tree, past terraced gardens and a meetinghouse, down a cliff to a bay. Seabirds fly overhead, a sun sets at the right, and whales and fish swim in the ocean below. People, plants, animals and other natural features are shown together from mountain to sea. |
+| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro. A painting of a large drop shape filled with black lava-like fragments divided by glowing red and orange cracks, on a green ground with white swirls. |
+| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons license logo: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives) |
+| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting of a land division running from the mountains to the sea: forests and cultivated fields upland, a stream feeding irrigated taro patches, thatched houses and canoe sheds along the sandy shore, and people swimming and paddling canoes in the ocean. |
+| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud in which “Indigenous” is largest, followed by “people,” “system,” “agriculture,” “family,” “food,” “land,” “practices,” “Hawaiian,” and “kalo.” |
+| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | World map drawn from dots marking climate sensor data; the densest, darkest clusters trace the continents and coastlines, showing the extent of urbanism around the planet. |
+| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Relief map of Oʻahu showing the original military land defenses, with Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy, and Diamond Head marked. Lines indicate the railway gun range, the Diamond Head fire range, and direct visibility from Diamond Head. |
+| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering comparing a long row of huge red underground fuel tanks at Red Hill with a matching row of Aloha Towers; each tank is taller and far wider than the tower. |
+| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two maps of Oʻahu side by side. One shows military training areas and bases in the territorial period; the other shows agricultural and urban land in 2020. The military areas correspond closely with later land use, especially bases with urban areas. |
+| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial diagram of a proposal to restore the water system of Waikīkī: Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Dam, Kālia Fens, and an oyster reef. Red arrows show stormwater flowing in, and blue arrows show clean water flowing out toward the sea. |
+| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart: Ulu Kukui o Kaulike, Advancing Justice for Kānaka Maoli in One Generation Through Health Policy. Long description: A vision statement for health policy to advance equity for Native Hawaiians, and eliminate health disparities, within one generation. Seven stages are illustrated by the growth of a kukui plant from sprout to tree to nuts. 1, Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2, 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 3, 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 4, 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 5, 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 6, 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state, and local government is needed to uplift Native Hawaiians. 7, 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
+| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Illustrated vision map of a future Hāmākua as an ahupuaʻa from the mountains to the sea, with native trees, streams and waterfalls, gardens, people gathered at stone platforms and a thatched house, birds overhead, and fish and a whale in the ocean. |
 
-### 2. Headings
-
-Heading levels by style (as applied):
-
-| Style | Level | How | Elements |
-|---|---|---|---:|
-| H1 | H2 | retype (standard tag) | 76 |
-| H2 | H3 | retype (standard tag) | 113 |
-| H3 | H4 | retype (standard tag) | 8 |
-
-### 3. Elements Retyped by the AI (3)
+### 2. Elements Retyped by the AI (196)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
-| PDF 2 (printed i) | The Value of Hawaiʻi 3 | H1 | H1 |
-| PDF 3 (printed ii) | BIOGRAPHY MONOGRAPHS | H1 | P |
+| PDF 3 (printed ii) | BIOGRAPHY MONOGRAPHS | H1 | H2 |
 | PDF 4 (printed iii) | The Value of Hawaiʻi 3 the Turning Hulihia, | H1 | P |
+| PDF 6 (printed v) | CONTENTS | H1 | H2 |
+| PDF 12 (printed xi) | ACKNOWLEDGMENTS | H1 | H2 |
+| PDF 14 (printed 1) | A Prayer, Lifting | H1 | H2 |
+| PDF 17 (printed 4) | Independence Kūʻokoʻa | H1 | H2 |
+| PDF 21 (printed 8) | Works Cited | H2 | H3 |
+| PDF 22 (printed 9) | Introduction | H1 | H2 |
+| PDF 26 (printed 13) | I Overlapping Emergencies— (Over)Turnings | H1 | H2 |
+| PDF 30 (printed 17) | Grounded | H1 | H3 |
+| PDF 32 (printed 19) | Catastrophic Failure of the Planet | H1 | H3 |
+| PDF 35 (printed 22) | Note | H2 | H4 |
+| PDF 35 (printed 22) | Works Cited | H2 | H4 |
+| PDF 36 (printed 23) | This Is Just the Beginning Climate Change, Positive Peace, and the “New Normal” | H1 | H3 |
+| PDF 36 (printed 23) | Transformation through Peace, Peace through Transformation | H2 | H4 |
+| PDF 38 (printed 25) | A Way Forward | H2 | H4 |
+| PDF 39 (printed 26) | Note | H2 | H4 |
+| PDF 39 (printed 26) | Work Cited | H2 | H4 |
+| PDF 40 (printed 27) | The COVID-19 Crisis | H1 | H3 |
+| PDF 43 (printed 30) | COVID-19, the Disease that Has Shined a Light on Health Equity | H1 | H3 |
+| PDF 46 (printed 33) | Works Cited | H2 | H4 |
+| PDF 47 (printed 34) | Local Foods Through Crisis | H1 | H3 |
+| PDF 49 (printed 36) | Works Cited | H2 | H4 |
+| PDF 51 (printed 38) | Reopening the Hawai‘i Tourism Economy in the Age of COVID-19 | H1 | H3 |
+| PDF 54 (printed 41) | Works Cited | H2 | H4 |
+| PDF 55 (printed 42) | Of Pandemics and Financial Emergencies Will We Restructure or Transform the University? | H1 | H3 |
+| PDF 56 (printed 43) | Proposition One: Any restructuring of the University must not erode undergraduate education, but… | H2 | H4 |
+| PDF 57 (printed 44) | Proposition Two: The University is better positioned to work with Hawaiʻi communities when more of… | H2 | H4 |
+| PDF 59 (printed 46) | Food Insecurity—An Institutional Response | H1 | H3 |
+| PDF 63 (printed 50) | Inu i ka Wai ʻAwaʻawa Drink of the Bitter Waters | H1 | H3 |
+| PDF 67 (printed 54) | Political Engagement A New Article of Lived Faith | H1 | H3 |
+| PDF 70 (printed 57) | Works Cited | H2 | H4 |
+| PDF 71 (printed 58) | This Is Not a Drill Notes on Surviving the End of the World, Again | H1 | H3 |
+| PDF 73 (printed 60) | Note | H2 | H4 |
+| PDF 74 (printed 61) | Works Cited | H2 | H4 |
+| PDF 75 (printed 62) | The Future Is Koa | H1 | H3 |
+| PDF 78 (printed 65) | Works Cited | H2 | H4 |
+| PDF 79 (printed 66) | Waiʻaleʻale | H1 | H3 |
+| PDF 86 (printed 73) | II Resources and Values— Turning to Our Strengths | H1 | H2 |
+| PDF 90 (printed 77) | We Da Waiwai | H1 | H3 |
+| PDF 92 (printed 79) | Ahupuaʻa Values Should Enlighten Next Generation Investing in Hawaiʻi | H1 | H3 |
+| PDF 95 (printed 82) | Works Cited | H2 | H4 |
+| PDF 96 (printed 83) | An Aloha Economy— Give, Take, Regenerate ʻĀina | H1 | H3 |
+| PDF 98 (printed 85) | Notes | H2 | H4 |
+| PDF 99 (printed 86) | Work Cited | H2 | H4 |
+| PDF 100 (printed 87) | Hawaiʻi and Tourism Reimagined | H1 | H3 |
+| PDF 100 (printed 87) | as Home and a Place of Learning Waikīkī | H2 | H4 |
+| PDF 101 (printed 88) | He Lani Ko Luna, He Honua Ko Lalo—Connections Between Heaven and Earth | H2 | H4 |
+| PDF 102 (printed 89) | From Huliau to Hulihia—A World Turned Upside Down for the Better | H2 | H4 |
+| PDF 103 (printed 90) | Work Cited | H2 | H4 |
+| PDF 104 (printed 91) | Ka ʻĀina Moana | H1 | H3 |
+| PDF 104 (printed 91) | Noelani | H2 | H4 |
+| PDF 104 (printed 91) | Kaʻehukai | H2 | H4 |
+| PDF 105 (printed 92) | Noelani | H2 | H4 |
+| PDF 106 (printed 93) | Hoʻoʻiʻini | H2 | H4 |
+| PDF 108 (printed 95) | From Wai to Waiwai | H1 | H3 |
+| PDF 111 (printed 98) | Note | H2 | H4 |
+| PDF 111 (printed 98) | Work Cited | H2 | H4 |
+| PDF 112 (printed 99) | Renewable Energy—Stop Burning Stuff | H1 | H3 |
+| PDF 116 (printed 103) | E Pū Paʻakai Kākou | H1 | H3 |
+| PDF 119 (printed 106) | Works Cited | H2 | H4 |
+| PDF 120 (printed 107) | The State of Our Starch | H1 | H3 |
+| PDF 120 (printed 107) | Crisis and Carbohydrates | H2 | H4 |
+| PDF 121 (printed 108) | Growing Indigenous Roots | H2 | H4 |
+| PDF 122 (printed 109) | Indigenous Business | H2 | H4 |
+| PDF 123 (printed 110) | The Nature of Value | H2 | H4 |
+| PDF 123 (printed 110) | Imua | H2 | H4 |
+| PDF 124 (printed 111) | Food of Our Future Grows from Seeds of Our Past | H1 | H3 |
+| PDF 125 (printed 112) | Hawaiian Food Sovereignty of the Past: Momona ʻĀina | H2 | H4 |
+| PDF 125 (printed 112) | Hawaiian Food Sovereignty of the Future | H2 | H4 |
+| PDF 126 (printed 113) | Community-based Subsistence Fishing Areas (CBSFA) | H2 | H4 |
+| PDF 126 (printed 113) | Loko Iʻa | H2 | H4 |
+| PDF 126 (printed 113) | Limu | H2 | H4 |
+| PDF 127 (printed 114) | Building Movement Networks for Community Resilience | H2 | H4 |
+| PDF 127 (printed 114) | Work Cited | H2 | H4 |
+| PDF 128 (printed 115) | Toward a Smaller, Smarter Correctional System for Hawaiʻi | H1 | H3 |
+| PDF 130 (printed 117) | Note | H2 | H4 |
+| PDF 130 (printed 117) | Works Cited | H2 | H4 |
+| PDF 132 (printed 119) | Labor and Social Justice against the Colonial University A Union for Radical Solidarity | H1 | H3 |
+| PDF 135 (printed 122) | Works Cited | H2 | H4 |
+| PDF 136 (printed 123) | The Sustaining Force of Sports | H1 | H3 |
+| PDF 136 (printed 123) | Participation | H2 | H4 |
+| PDF 137 (printed 124) | Native Hawaiians and Youth Sports | H2 | H4 |
+| PDF 137 (printed 124) | UH Sports | H2 | H4 |
+| PDF 138 (printed 125) | Sports Marketing | H2 | H4 |
+| PDF 139 (printed 126) | Works Cited | H2 | H4 |
+| PDF 140 (printed 127) | The Value of Mele | H1 | H3 |
+| PDF 140 (printed 127) | No Ka Haku Mele | H2 | H4 |
+| PDF 141 (printed 128) | The Life of Mele in Our Community | H2 | H4 |
+| PDF 142 (printed 129) | Start at Home | H2 | H4 |
+| PDF 144 (printed 131) | He Makeʻe He Makeʻe To Lose Our Language Is to Forget Who We Are ʻŌlelo Hawaiʻi, Lāhui | H1 | H3 |
+| PDF 147 (printed 134) | Works Cited | H2 | H4 |
+| PDF 148 (printed 135) | Nuchi-gusui Sustenance and Nourishment for Living | H1 | H3 |
+| PDF 152 (printed 139) | III Community Building— Turning Toward Each Other | H1 | H2 |
+| PDF 156 (printed 143) | Kumpang Economy | H1 | H3 |
+| PDF 158 (printed 145) | Hey! Let’s Get Organized, Hawaiʻi! | H1 | H3 |
+| PDF 161 (printed 148) | Note | H2 | H4 |
+| PDF 161 (printed 148) | Works Cited | H2 | H4 |
+| PDF 162 (printed 149) | Hoʻokuʻikahi Aloha Molokaʻi | H1 | H3 |
+| PDF 165 (printed 152) | Works Cited | H2 | H4 |
+| PDF 166 (printed 153) | Lessons from Jojo Organizing Side-by-Side with Power, Heart, and Grace | H1 | H3 |
+| PDF 166 (printed 153) | Organizing Policy is Health Policy | H2 | H4 |
+| PDF 167 (printed 154) | Uncovering Shared Values in Community Organizing | H2 | H4 |
+| PDF 167 (printed 154) | Believe that all people have the right and the capacity to lead themselves. | H3 | H5 |
+| PDF 168 (printed 155) | Seek to develop meaningful relationships and build trust. | H3 | H5 |
+| PDF 168 (printed 155) | Be ready to give grace and be grateful to receive grace. | H3 | H5 |
+| PDF 168 (printed 155) | Everyone has a role to play (Jojo’s “Fix your face!”). | H3 | H5 |
+| PDF 169 (printed 156) | What would Jojo do? | H3 | H5 |
+| PDF 169 (printed 156) | Works Cited | H2 | H4 |
+| PDF 170 (printed 157) | Teachers, Public Education, and Civic Leadership | H1 | H3 |
+| PDF 172 (printed 159) | Teacher Counter-Public | H2 | H4 |
+| PDF 175 (printed 162) | Moving Towards Critical Futures | H2 | H4 |
+| PDF 176 (printed 163) | Works Cited | H2 | H4 |
+| PDF 177 (printed 164) | Hawaiʻi Needs to Stand Governing on Its Head | H1 | H3 |
+| PDF 178 (printed 165) | Localism and Small-Scale Power | H2 | H4 |
+| PDF 179 (printed 166) | Why Is Neighborhood So Important and So Underappreciated? | H2 | H4 |
+| PDF 180 (printed 167) | Works Cited | H2 | H4 |
+| PDF 181 (printed 168) | Civic Engagement—Picking a Fight | H1 | H3 |
+| PDF 182 (printed 169) | Honokahua Mau a Mau | H2 | H4 |
+| PDF 183 (printed 170) | Establishing a National Archive | H2 | H4 |
+| PDF 184 (printed 171) | Molokai ‘Āina Momona | H1 | H3 |
+| PDF 187 (printed 174) | Home Is What We Make It | H1 | H3 |
+| PDF 190 (printed 177) | Work Cited | H2 | H4 |
+| PDF 191 (printed 178) | Reconnecting Spiritual Roots in Our Faith Communities | H1 | H3 |
+| PDF 194 (printed 181) | Work Cited | H2 | H4 |
+| PDF 195 (printed 182) | We Need to Talk How a Con Con Can Secure Hawai‘i’s Post-COVID Future | H1 | H3 |
+| PDF 198 (printed 185) | Works Cited | H2 | H4 |
+| PDF 199 (printed 186) | Hawaiʻi Breathes Multilingualism | H1 | H3 |
+| PDF 206 (printed 193) | Works Cited | H2 | H4 |
+| PDF 207 (printed 194) | Activist Genealogy Visions and Enactments of Solidarity Across Black and Kanaka Maoli Movements | H1 | H3 |
+| PDF 210 (printed 197) | Work Cited | H2 | H4 |
+| PDF 211 (printed 198) | “If people aren’t locking rocks together, we ain’t got a story” Connecting Stories of Community… | H1 | H3 |
+| PDF 215 (printed 202) | Wednesdays with Grandma | H1 | H3 |
+| PDF 218 (printed 205) | We Are Art | H1 | H3 |
+| PDF 222 (printed 209) | Note | H2 | H4 |
+| PDF 222 (printed 209) | Works Cited | H2 | H4 |
+| PDF 223 (printed 210) | Lessons from Activism Visioning and Planning for Our Islands and Communities in the Wake of COVID-19… | H1 | H3 |
+| PDF 223 (printed 210) | Hulihia | H2 | H4 |
+| PDF 224 (printed 211) | Kanaloa Kahoʻolawe | H2 | H4 |
+| PDF 224 (printed 211) | Noa Emmett Aluli, MD | H3 | H5 |
+| PDF 225 (printed 212) | Pelehonuamea and Wao Kele O Puna | H2 | H4 |
+| PDF 225 (printed 212) | Davianna Pōmaikaʻi McGregor | H3 | H5 |
+| PDF 226 (printed 213) | Challenging False Dichotomies: Culture vs. Science | H2 | H4 |
+| PDF 226 (printed 213) | Rosanna ʻAnolani Alegado | H3 | H5 |
+| PDF 228 (printed 215) | Beyond COVID-19 | H2 | H4 |
+| PDF 229 (printed 216) | I Ola Nā Akua, I Ola Kākou | H2 | H4 |
+| PDF 229 (printed 216) | Works Cited | H2 | H4 |
+| PDF 232 (printed 219) | IV Emerging Futures— Turning Anew | H1 | H2 |
+| PDF 236 (printed 223) | The Story and Sisterhood Behind the World’s First Feminist Economic Recovery Plan for COVID-19 | H1 | H3 |
+| PDF 237 (printed 224) | From a Kanaka Perspective | H2 | H4 |
+| PDF 238 (printed 225) | From a Micronesian Perspective | H2 | H4 |
+| PDF 239 (printed 226) | Work Cited | H2 | H4 |
+| PDF 240 (printed 227) | Air Pollution and the Pandemic How Will COVID-19 Shape Hawai‘i’s Response to Global Climate Change? | H1 | H3 |
+| PDF 240 (printed 227) | COVID-19 and GHG emissions | H2 | H4 |
+| PDF 241 (printed 228) | Lessons from the 2007–2009 Great Recession | H2 | H4 |
+| PDF 242 (printed 229) | So How Can the Dual Crises Be Addressed? | H2 | H4 |
+| PDF 243 (printed 230) | Works Cited | H2 | H4 |
+| PDF 244 (printed 231) | Our City as Ahupuaʻa For Justice-Advancing Futures | H1 | H3 |
+| PDF 245 (printed 232) | Urbanism for Peace, 100 Years Ago | H2 | H4 |
+| PDF 245 (printed 232) | Oʻahu, a Giant Military Base | H2 | H4 |
+| PDF 247 (printed 234) | The Ahupuaʻa | H2 | H4 |
+| PDF 248 (printed 235) | Ahupuaʻa Recovery: The Next 100 Years | H2 | H4 |
+| PDF 249 (printed 236) | Works Cited | H2 | H4 |
+| PDF 250 (printed 237) | ʻOhana Urbanism | H1 | H3 |
+| PDF 250 (printed 237) | COVID has disrupted our experience of urban life | H2 | H4 |
+| PDF 250 (printed 237) | Existing problems with urbanism, and ahupuaʻa as a model | H2 | H4 |
+| PDF 251 (printed 238) | The idea of ʻohana urbanism | H2 | H4 |
+| PDF 252 (printed 239) | Timely innovations and planting the seeds of ʻohana urbanism | H2 | H4 |
+| PDF 253 (printed 240) | When building a new urbanism as a community, what questions are important to address together? | H2 | H4 |
+| PDF 253 (printed 240) | Works Cited | H2 | H4 |
+| PDF 254 (printed 241) | Prisons—Has COVID-19 Offered Hawaiʻi the Road to Redemption? | H1 | H3 |
+| PDF 257 (printed 244) | Works Cited | H2 | H4 |
+| PDF 258 (printed 245) | Housing and Aloha ʻĀina Beyond Building Our Way Out of the Crisis | H1 | H3 |
+| PDF 261 (printed 248) | Work Cited | H2 | H4 |
+| PDF 262 (printed 249) | The Responsibility Belongs to Us No Kākou Ke Kuleana | H1 | H3 |
+| PDF 265 (printed 252) | Works Cited | H2 | H4 |
+| PDF 266 (printed 253) | Technology, Entrepreneurship, and Waiwai | H1 | H3 |
+| PDF 266 (printed 253) | Innovate Technology by Grounding it in our own Community Needs and Cultural Wealth | H2 | H4 |
+| PDF 267 (printed 254) | Innovate Business Models for Community Wealth | H2 | H4 |
+| PDF 269 (printed 256) | Innovate the Ways We Live | H2 | H4 |
+| PDF 270 (printed 257) | Advancing Justice for Kānaka Maoli in One Generation Through Health Policy Ulu Kukui O Kaulike | H1 | H3 |
+| PDF 270 (printed 257) | Valuing Our Ancestors | H2 | H4 |
+| PDF 271 (printed 258) | Applying Our Values to Act | H2 | H4 |
+| PDF 272 (printed 259) | Waiwai Ola | H2 | H4 |
+| PDF 274 (printed 261) | Shine Your Light Wherever You Go | H1 | H3 |
+| PDF 278 (printed 265) | University He Puʻuhonua o Puʻuhuluhulu Kīpuka Aloha ʻĀina no ka ʻImi Naʻauao | H1 | H3 |
+| PDF 280 (printed 267) | Work Cited | H2 | H4 |
+| PDF 281 (printed 268) | Haumāna | H1 | H3 |
+| PDF 284 (printed 271) | Ancient Is Modern—Transforming Public Education for Hawaiians | H1 | H3 |
+| PDF 288 (printed 275) | Writing in the Path of Our Ancestors Student Council Ke Ea Hawaiʻi | H1 | H3 |
+| PDF 290 (printed 277) | Work Cited | H2 | H4 |
+| PDF 291 (printed 278) | The Next Aloha ʻĀina | H1 | H3 |
+| PDF 294 (printed 281) | Note | H2 | H4 |
+| PDF 295 (printed 282) | of Abundance from a Future Hāmākua 2120 A Moʻolelo | H1 | H3 |
+| PDF 298 (printed 285) | Works Cited | H2 | H4 |
+| PDF 299 (printed 286) | Dear Reader Making the Value of Hawaiʻi Together | H1 | H3 |
 
-### 4. Links Whose Description Was Only a URL (62)
+### 3. Links Whose Description Was Only a URL (62)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
@@ -198,14 +381,14 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 294 (printed 281) | http://www.marimatsudapeaceorchestra.com | Richardson School of Law and an artist |
 | PDF 298 (printed 285) | https://www.ft.com/content/10d8f5e8-74eb-11ea-95fe-fcd274e920ca | “The pandemic is a portal.” Financial Times, 3 Apr. 2020 |
 
-### 5. Tag-tree Index Entries Cleared (6)
+### 4. Tag-tree Index Entries Cleared (6)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
 - ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
 
-### 6. veraPDF (WCAG 2.2 machine profile), Before and After
+### 5. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 1 rule failing (the AI can act on 0, the pipeline on 1, only a person on 0). After: 1.
 
@@ -219,14 +402,13 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (48 before → 48 after, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111), PDF 166 (printed 153), PDF 170 (printed 157), PDF 191 (printed 178), PDF 218 (printed 205), PDF 219 (printed 206), PDF 223 (printed 210), PDF 240 (printed 227), PDF 243 (printed 230), PDF 299 (printed 286), PDF 300 (printed 287)), still failing
 
-### 7. Deferred by the AI
+### 6. Deferred by the AI
 
-- **Some chapter titles have their title and subtitle words extracted in a different order from the printed page (for example 'Independence Kūʻokoʻa', and on p. 295 'of Abundance from a Future Hāmākua 2120 A Moʻolelo'). Screen readers and the bookmarks will use that order.**: The exact printed wording and word order of these stacked or multi-line titles could not be confirmed from the text alone, and the published text must not be changed. A person should compare each with the printed page and the contents page and correct the heading text or its spoken text. [PDF 17 (printed 4), PDF 100 (printed 87), PDF 144 (printed 131), PDF 223 (printed 210), PDF 278 (printed 265), PDF 295 (printed 282)]
-- **Several pages have no tagged text at all. They are probably blank pages, or part-opener pages whose artwork or text is not tagged.**: A person should confirm that these pages are really blank or purely decorative, and that no content is missing from the tag structure. The pipeline's check found almost no ink on these pages, so they are probably blank. [PDF 13 (printed xii), PDF 27 (printed 14), PDF 29 (printed 16), PDF 85 (printed 72), PDF 87 (printed 74), PDF 89 (printed 76), PDF 151 (printed 138), PDF 153 (printed 140), PDF 155 (printed 142), PDF 231 (printed 218), PDF 233 (printed 220), PDF 235 (printed 222)]
+- **Check that the words of these titles are read aloud in the printed order, especially where Hawaiian words are part of the title.**: The tagged text of these titles gives the words in a different order from the contents page or bookmarks, for example with a Hawaiian word moved to the end. [PDF 4 (printed iii), PDF 17 (printed 4), PDF 96 (printed 83), PDF 100 (printed 87), PDF 125 (printed 112), PDF 144 (printed 131), PDF 211 (printed 198), PDF 223 (printed 210), PDF 262 (printed 249), PDF 270 (printed 257), PDF 278 (printed 265), PDF 288 (printed 275), PDF 295 (printed 282)]
 
-Reviewer note from the AI: Heading levels: the book's heading styles are already standard tags, so they are shifted down one level (H1→H2, H2→H3, H3→H4). Chapter titles, part titles and front/back-matter titles therefore become H2, in-chapter sections and 'Works Cited' become H3, and sub-subsections become H4. The book title on the half-title page (PDF 2, printed i) is retyped to H1, and the series heading and repeated title-page lines are demoted to plain paragraphs, so exactly one H1 remains. The existing contents (TOC/TOCI) and the six bulleted lists are real and are kept as they are. All figure alt texts were replaced because the originals ended with stray null characters. The Oʻahu and Waikīkī map descriptions were written from the images plus the captions. The CC license logo is given as a short description rather than being treated as decoration.
+Reviewer note from the AI: Outline: the half title is the single H1. Front matter, the opening pieces and Parts I–IV are H2. Chapters within parts are H3, their sections (including Note and Works Cited) H4, and subsections H5. The publisher's figure descriptions were revised to remove stray null characters, correct 'DeRussey' to 'DeRussy', and add detail, including a long description of the chart on PDF 273. The line 'The future is koa.' on PDF 77 was left as body text.
 
-### 8. Deferred by the Pipeline
+### 7. Deferred by the Pipeline
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
@@ -250,9 +432,10 @@ Reviewer note from the AI: Heading levels: the book's heading styles are already
 - Language tag "Hawaii" names Hawaiian, but "irensia" is not spelled with Hawaiian letters: "I irensia na'lå'la' i espiritu-ta." (PDF 218 (printed 205)): set the right tag (e.g. haw, en), or remove it
 - Language tag "Hawaii" names Hawaiian, but "Famalåo'an" is not spelled with Hawaiian letters: "Famalåo'an:" (PDF 221 (printed 208)): set the right tag (e.g. haw, en), or remove it
 - 8 more language names whose words look like another language
+- Possible running heads on one page only: 1 line: each repeats the words of a heading a few pages before it, and screen readers read it with the text. It may be the running head of a short section, or a line that belongs there. A person looks at each page: PDF 77 (printed 64), bottom: "The future is koa." (the heading is on PDF 75 (printed 62))
 - Structure to check: contents entries that appear to hold several entries (3 on PDF 6 (printed v), PDF 10 (printed ix)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 9. Language Tags
+### 8. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -305,11 +488,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: standard tag H1 → H2 (retyped) | 76 |
-| heading: standard tag H2 → H3 (retyped) | 113 |
-| heading: standard tag H3 → H4 (retyped) | 8 |
-| retype → H1 | 1 |
-| retype → P | 2 |
+| retype → P | 1 |
+| retype → H2 | 10 |
+| retype → H3 | 65 |
+| retype → H4 | 112 |
+| retype → H5 | 8 |
 | figure: alt text | 11 |
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |

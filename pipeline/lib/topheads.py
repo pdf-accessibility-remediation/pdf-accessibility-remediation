@@ -6,12 +6,16 @@ its place alone. It only judges: the audit lists a possible heading for the AI, 
     judge(lines, headings)   {id(line): 'running_head' | 'page_number' | 'unclear'}; a line that isn't in it shows no sign of either
     of_tag(tops, lines, told)   the same for a tag that holds one or more of the lines, or 'joined': a running head and other text in one tag
 
-lines: edgelines.page_lines() of every page, with those of the text the file already hides. headings: [(page, text)] of the headings and
-the lines that look like one. Two things tell a running head: its page's own number, or the same words at the same edge of the pages around
-it. A line is unclear when only one sign speaks for a running head and nothing settles it. Only the outermost line of an edge is judged
+lines: edgelines.page_lines() of every page, with those of the text the file already hides. `hidden` marks these, where the caller
+knows it. headings: [(page, text)] of the headings and the lines that look like one.
+Two things tell a running head: its page's own number, or the same words at the same edge of the pages around it. A line is unclear when only one sign speaks for a running head and nothing settles it. Only the outermost line of an edge is judged
 by its words: a family's name under the name of each plant comes back page after page too, and is no running head.
+Words that come back are no proof either on every second page when the pages between carry no head at all ("Exercises" on PDF 2, 4 and 6), nor
+in one of many numbered entries whose names differ ("25. Poi", "28. Poi"): such a line is unclear, so the AI gets it with its mark.
 """
 import collections, re, statistics
+from typing import Any
+
 from lib import bandlines, pagenums, runheads
 
 NEAR, MIN = runheads.NEAR, 2     # pages each way; other pages there that must agree
@@ -20,6 +24,8 @@ PLACE = 8                        # pt: how far apart one running head stands on 
 LETTERS = 3                      # letters a line needs before its words can be compared (two of Chinese, Japanese or Korean)
 SURE, SURE_LABEL = 10, 100       # a lower number can also be a chapter's or an entry's own ("1 Introduction" on page 1, "Appendix 12")
 ENTRY = re.compile(r'\s*\d+[.)]\s+[^\W\d]')    # "23. Abutilon": how an entry's number is printed, seldom a page's
+TEXT = 40                        # letters: a line this long at a page's edge is the text's own when its words don't come back, and so is one that opens with a small letter
+UNREAD = re.compile(r'\(cid:\d+\)')     # a letter whose font gives it no character
 MARKS = {'unclear': '', 'joined': ', after a running head'}      # what the digest says beside the edge a line stands at
 FORMAT = ('. edge: the line stands at that edge of its page and may be a running head or a page number: decide it from its words, its page and its neighbors. '
           '"after a running head": the tag holds the running head and other text. When that text is a heading, retype the tag and hide the running head with a text rule')
@@ -89,6 +95,74 @@ def _same(a, b):
     return bandlines.same_letters(a['words'], b['words']) and (a['inside'] == b['inside'] or a['odd'] and bool(b['own']))
 
 
+def _near(at: dict[tuple[int, str], list[dict[str, Any]]], page: int, where: str) -> list[dict[str, Any]]:
+    """The outermost lines at this edge on the page and on the pages around it."""
+    return [line for near in range(page - NEAR, page + NEAR + 1) for line in at.get((near, where), ())]
+
+
+def _of_text(line: dict[str, Any]) -> bool:
+    """The line looks like the text's own: long, or it opens with a small letter."""
+    text = line['text'].strip()
+    return _letters(text) >= TEXT or text[:1].islower()
+
+
+def _comes_back(line: dict[str, Any], near: list[dict[str, Any]]) -> bool:
+    """The line's words stand at the same height on another page too, as a running head's do, however long it is."""
+    return any(other['page'] != line['page'] and abs(other['at'] - line['at']) <= PLACE and _same(line, other) for other in near)
+
+
+def _has_number(page: int, where: str, rows: dict[tuple[int, str], list[dict[str, Any]]]) -> bool:
+    """A number stands alone on a line at this edge of the page."""
+    return any(pagenums.number(line['text']) for line in rows.get((page, where), ()))
+
+
+def _carries_head(page: int, line: dict[str, Any], at: dict[tuple[int, str], list[dict[str, Any]]],
+                  rows: dict[tuple[int, str], list[dict[str, Any]]]) -> bool:
+    """The page has a running head at the line's height, or a number alone where the line's own page has none. A line there is a head
+    when the file hides it already, when its words come back, or when it is too short to be the text's own."""
+    where = line['where']
+    for other in at.get((page, where), ()):
+        if abs(other['at'] - line['at']) > PLACE:
+            continue
+        if other.get('hidden') or not _of_text(other) or _comes_back(other, _near(at, page, where)):
+            return True
+    return _has_number(page, where, rows) and not _has_number(line['page'], where, rows)
+
+
+def _has_word(line: dict[str, Any]) -> bool:
+    """A heading has a whole word. An ornament drawn with a font can be read as letters ("hn hk io il", "(cid:2)")."""
+    text = UNREAD.sub('', line['text'])
+    return bool(re.search(r'[^\W\d_]{3}', text)) or not text.isascii()
+
+
+def _bare_between(line: dict[str, Any], mates: list[dict[str, Any]], at: dict[tuple[int, str], list[dict[str, Any]]],
+                  rows: dict[tuple[int, str], list[dict[str, Any]]]) -> bool:
+    """The line has a word and no page number, stands on no two pages in a row, and no page between two of them carries a head. A book
+    with other heads on its right-hand pages fails this."""
+    if not _has_word(line) or any(own['own'] is not None for own in (line, *mates)):
+        return False
+    pages = sorted({line['page'], *(mate['page'] for mate in mates)})
+    if any(after - before < 2 for before, after in zip(pages, pages[1:])):
+        return False
+    between = set(range(pages[0] + 1, pages[-1])) - set(pages)
+    return not any(_carries_head(page, line, at, rows) for page in between)
+
+
+def _name(line: dict[str, Any]) -> str:
+    """The line's letters alone: an entry's name without its number."""
+    return ''.join(c for c in line['text'].casefold() if c.isalpha())
+
+
+def _named_again(line: dict[str, Any], near: list[dict[str, Any]]) -> bool:
+    """One of the book's numbered entries, whose name another entry has too: most entries around it have names that come back nowhere.
+    near: _near() of the line. "101. Useful Plants" and "102. Origins", page after page, are running heads."""
+    if not ENTRY.match(line['text']):
+        return False
+    names = collections.Counter(_name(other) for other in near if ENTRY.match(other['text']))
+    once = sum(count == 1 for count in names.values())
+    return once >= MIN and 2 * once >= names.total()
+
+
 def judge(lines, headings=()):
     told, rows, first, under = {}, collections.defaultdict(list), [], []
     for x in sorted(lines, key=lambda x: x['at']): rows[(x['page'], x['where'])].append(x)
@@ -102,12 +176,15 @@ def judge(lines, headings=()):
     at = collections.defaultdict(list); sure, rest = [], []
     for a in first: at[(a['page'], a['where'])].append(a)
     for a in first:
-        mates = [b for q in range(a['page'] - NEAR, a['page'] + NEAR + 1) if q != a['page'] for b in at.get((q, a['where']), ()) if abs(b['at'] - a['at']) <= PLACE and _same(a, b)]
+        around = _near(at, a['page'], a['where'])
+        mates = [b for b in around if b['page'] != a['page'] and abs(b['at'] - a['at']) <= PLACE and _same(a, b)]
         size = statistics.median(b['size'] for b in mates) if mates else a['size']; first_page = all(b['page'] > a['page'] for b in mates)
         capitals = collections.Counter(b['capitals'] for b in mates if b['capitals']).most_common(1)
         if a['own'] is not None: head = (a['own'] >= SURE and not ENTRY.match(a['text']) or bool(mates)) and not (first_page and a['size'] > bandlines.TITLE_HEAD * size)
         else: head = (len({b['page'] for b in mates}) >= MIN and min(abs(b['page'] - a['page']) for b in mates) <= NEXT and not first_page
                       and a['size'] <= bandlines.LARGER * size and not (capitals and a['capitals'] and capitals[0][0] != a['capitals']))
+        if head and mates and (_bare_between(a, mates, at, rows) or _named_again(a, around)):
+            head = False
         if head: told[id(a['line'])] = 'running_head'; sure.append(a)
         elif mates or a['own'] is not None or a['odd']: told[id(a['line'])] = 'unclear'
         else: rest.append(a)

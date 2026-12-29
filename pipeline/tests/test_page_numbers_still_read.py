@@ -61,6 +61,41 @@ def test_a_rejected_rule_hands_over_the_numbers_that_nothing_confirms_too(tmp_pa
     wo, _ = added(adds, press(back), wo=copy.deepcopy(ai)); checked(wo, adds); assert M.KEY not in wo      # the rule wasn't rejected after all
 
 
+def groups_of(log, ai): return {t['target']: [n['page'] for n in t['offer']['numbers']] for t in offers(log, ai)[M.KIND] if t['offer'].get('group')}
+
+
+def test_a_number_that_two_rules_name_says_both_rules(tmp_path, monkeypatch):
+    """288r2: with one of the two rejected the other still hides it, so its row names both and what they are. It stays in one group, that of the rule that
+    hides it (the last), so that it can be offered once both are rejected."""
+    src = numbered(tmp_path)
+    two = [dict(NUM), dict(NUM, label='numbers again', pages=[6, 6])]
+    ai = {**BARE, 'artifacts': {'text_rules': two}}
+    log, _ = log_of(src, tmp_path, monkeypatch, two)
+    by = {x['page']: x for x in log['page_numbers']['by_rule']}
+    assert (by[5]['rule'], by[6]['rule'], by[6]['rules']) == (1, 2, [1, 2]) and 'rules' not in by[5]
+    assert log['page_numbers']['rule_specs'] == {str(i): {k: r[k] for k in ('regex', 'band', 'pages')} for i, r in enumerate(two, 1)}
+    assert groups_of(log, ai) == {'r1': [5, *OPEN], 'r2': [6]}
+    offer = next(t for t in offers(log, ai)[M.KIND] if t['target'] == 'r2')['offer']
+    assert offer['numbers'][0]['rules'] == [1, 2] and offer['rule_specs'] == log['page_numbers']['rule_specs']  # for the review page
+    adds = offers(log, ai)
+    for left, stands in (two[:1], False), (two[1:], False), (two, False), ([], True):  # saved with these rules left in the order
+        press_ = press(next(t for t in adds[M.KIND] if t['target'] == 'r2'), seen=[0])
+        wo, bad = added(adds, press_, wo={**BARE, 'artifacts': {'text_rules': copy.deepcopy(left)}})
+        assert bad == [] and checked(wo, adds) == [] and (M.KEY in wo) is stands, left
+    for i, r in enumerate(two):  # the other rule hides it
+        log, out = log_of(src, tmp_path, monkeypatch, [r], name=f'one{i}', reviewed_by='Lee')
+        assert artifacts(out, 6)
+    log, out = log_of(src, tmp_path, monkeypatch, name='none', reviewed_by='Lee')
+    assert not artifacts(out, 6) and 6 in said(log)['offered']
+
+
+def test_one_number_that_only_two_rules_together_hide_is_not_lost(tmp_path, monkeypatch):
+    src = numbered(tmp_path, {6: 'P'})
+    two = [dict(NUM, pages=[6, 6]), dict(NUM, label='numbers again', pages=[6, 6])]
+    log, _ = log_of(src, tmp_path, monkeypatch, two)
+    assert groups_of(log, {**BARE, 'artifacts': {'text_rules': two}}) == {'r2': [6]}
+
+
 def test_a_group_of_a_rejected_rule_says_what_confirms_it(tmp_path, monkeypatch):
     """The rule missed no number, so it has no card of its own numbers. Its group still names what was hidden before."""
     src = numbered(tmp_path, {5: 'P', 6: 'P'}); log, _ = log_of(src, tmp_path, monkeypatch, [NUM]); t, = offers(log, {**BARE, 'artifacts': {'text_rules': [dict(NUM)]}})[M.KIND]
@@ -124,7 +159,8 @@ def test_the_page_keeps_what_was_taken_out_and_gives_each_line_one_choice(tmp_pa
     group = {'id': 'add:page_numbers:r1', 'target': 'r1', 'sha': 'abc', 'offer': {'group': 'sure', 'rejected': 1, 'numbers': [{'page': p, 'text': str(p), 'edge': 'bottom', 'at': 28} for p in range(1, 5)]}}
     lines = [{'id': f'l{p}{at}', 'page': p, 'offer': {'text': str(p), 'edge': e, 'at': at}} for p in range(1, 5) for e, at in (('bottom', 38), ('top', 28))]
     start = '''const ADDABLE = %s, state = {decisions: {'artifacts.text_rules:0': {status: 'rejected'}}, additions: [], pn_out: %%s}, made = {}, kept = new Set(%%s);
-        const added = t => made[t.id], moreValue = t => (made[t.id] || {value: {}}).value.choice || null, hlChoice = l => kept.has(l.id) ? {choice: 'keep'} : null;
+        const added = t => made[t.id], moreValue = t => (made[t.id] || {value: {}}).value.choice || null, hlChoice = l => kept.has(l.id) ? {choice: 'keep'} : null,
+              autoNow = () => new Set();
         const moreSet = (t, choice, out) => { made[t.id] = {value: {choice, except: out}}; };''' % json.dumps({'page_numbers': [group], 'keep_line': lines})
     tail = '''const g = PNG[0], said = [pnGoneList(g)]; pnOut(g).add(3); pnHold(); said.push(state.pn_out); moreSet(g, 'hide', pnGoneList(g)); pnHold(); said.push(state.pn_out);
         kept.add('l138'); pnSync(); said.push(made[g.id].value,ADDABLE.keep_line.filter(pnHides).map(l => l.id)); (typeof print === 'undefined' ? console.log : print)(JSON.stringify(said));'''

@@ -340,7 +340,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)
 - `timing_seconds`, `timing_peak_gb`, `environment`: time, memory and the versions used
 
-**`saved_steps`** is the seal on the AI's answers (`lib/replay.py`, `lib/replayevidence.py`): the sha256 of the original and of the pipeline input, the settings the AI steps ran with, and short hashes of everything the AI was shown: each entry of the digest, each picture (the file and its pixels), the pages chosen for reading and which part of each Hawaiian page its reading is for (`selection.scopes`: `whole`, or one hash for each passage), the language candidates and the full text. It holds hashes only, no text from the PDF. `evidence` is the hash of the answers themselves; a record whose answers were edited afterward is refused as a source. A replay passes on the first run's seal, never one of its own. `legacy: true` means the answers were saved without a record of what the AI was shown.
+**`saved_steps`** is the seal on the AI's answers (`lib/replay.py`, `lib/replayevidence.py`): the sha256 of the original and of the pipeline input, the settings the AI steps ran with, and short hashes of everything the AI was shown: each entry of the digest, each picture (the file and its pixels; a replay compares the pixels when `pixel_version` is 2, else the file), the pages chosen for reading and which part of each Hawaiian page its reading is for (`selection.scopes`: `whole`, or one hash for each passage), the language candidates and the full text. It holds hashes only, no text from the PDF. `evidence` is the hash of the answers themselves; a record whose answers were edited afterward is refused as a source. A replay passes on the first run's seal, never one of its own. `legacy: true` means the answers were saved without a record of what the AI was shown.
 
 **`replay`** is there for a run made from a saved reply (`REPLY=`, `FROM=`):
 - `mode`: `exact` or `compare` ([what they mean](batch-runs.md#exact-replays-and-comparisons))
@@ -389,6 +389,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - for some scanned PDFs, `table_offers.json` and `text_pages.json`: tables and text pages a person can approve, local only (see [The digest](digest.md#tables-offered-for-approval)). Runs audited earlier don't have them, and nothing is offered there
   - for a reviewed run, or a run applied from the AI's own decisions with the figure step on (#93), `dryrun.json` (below)
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
+  - for a reviewed run, `lang_untaggable.json`: the places of each language form that can't take a tag, for the Languages section. It is used again while the PDFs, the decisions and the code are the same
   - never the figure crops
 
 **`dryrun.json`** records the text read late (`late_texts`, [Work order](work-order.md#text-that-a-person-moves)) and the figure moves a trial run of `apply.py` found at the review stop (a reviewed run; each with the words before and after its place, for the review page's rows), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). `hidden_odd`, `page_numbers` and `hidden_lines` (#227) are the lines and numbers that the cards of the hiding rules show. It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
@@ -488,7 +489,15 @@ Only when the run made [additional requests](digest.md#additional-requests) (#22
 - `failed`: each request that didn't finish, or whose answer couldn't be used, with its kind, the reason and the number of items; `stale`: on a replay, the requests with items that have changed since
 - `tables`: how many tables the book has (`total`), and how many the AI `decided`, `deferred`, answered in a way that doesn't fit the table (`refused`) or left without a decision (`undecided`). The four add up to the total, and every table but the decided ones is listed for a reviewer
 
+- `headings_again`: the one request about headings the answer left out (`pass`, `headings`, `outcome` and, when the AI left some to a person, `deferred`)
+
 `run.ocr_words.in_additional_requests` is the number of word forms they asked about, and `list_additional` names those that were read.
+
+`run.headings_left` holds the object numbers of the headings that no decision names after every request. It is there only when the answer was made with `workorder_v20.md` or later, and is empty when all are named. See [Headings the answer leaves out](digest.md#headings-the-answer-leaves-out).
+
+`run.blank_pictures` lists the white pictures that were not sent to the AI (`pictures`: object number, page, width and height) and the check that proved them (`proof`). See [Blank pictures](digest.md#blank-pictures).
+
+`apply.joined` lists each label or subtitle read with its title (`page`, `text`, `into`, and `reads`: what the heading says then), and `apply.flattened_captions` each caption that became a paragraph with no decision of its own (`obj`, `page`, `text`). `apply.caption_levels` lists the captions whose level the pipeline set: those that `kept` it in the finished PDF (`obj`, `page`, `type`) and those that were `reverted` to the AI's level, because the new one would skip a heading level there (`obj`, `page`, `was`, `now`). `apply.retyped_since` lists each tag with a `retype` that has another type in the finished PDF, because the decision was refused or a later step changed the tag (`obj`, `type`: the decision's, `now`: the PDF's). `review.md` shows the PDF's type under "After".
 
 #### raw_reply_passes
 

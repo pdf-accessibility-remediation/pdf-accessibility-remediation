@@ -4,6 +4,7 @@
                           one line per printed line: the text the review page's editor starts from, in the order apply.py
                           meets the OCR words (pdfplumber's extract_text sorts by position, so two columns on one line merge)
     finished(chars)       the same of a finished PDF's page, spoken text included (#224: the text the editor starts from there)
+    closed(text, source)  finished()'s text of a page of text down the page, without the spaces a correction left in a line (268r F4)
     flow_words(chars)     flow()'s words as lists of characters (#224: a word several operators draw is one word)
     plan(old, new)        each OCR word's share of the corrected words: [[new word, …] per old word], every new word once, in order
     plan_change(old, base, new)  the same from what the person changed (base → new) only; None when a change can't be placed
@@ -12,6 +13,8 @@
     from_start(old, start, new)  parts() of a correction whose box started from the finished PDF's text, the AI's readings in it, and
                           which of the page's words are the person's (#224)
     moved(start, text, now)      a saved correction carried onto the finished PDF's text as it is now: the AI's words follow it, the person's stay (#224)
+    withdrawn(old, start, text, readings)  a saved correction without the AI readings that are gone, compared place by place (#224)
+    readings_now(…), forms_now(items)      what the AI's readings of now make of a page's OCR words, for withdrawn() (268r)
     align(old, start)     which OCR words each word of the finished PDF's text came from, and whether that is certain (#224)
     texts(c)              a saved correction's texts: {text, base}, and start when it has one
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
@@ -22,7 +25,10 @@ showed when it opened, where a finished PDF had one (#224, review/ocr.py). apply
 text, whichever program made it (op_ocr_corrections, #215, #224), and gives an operator an /ActualText span only where its
 letters can't be followed; the page image never changes. The language finder pairs the words the same way (lib/langcands.corrected_words).
 """
-import bisect, collections, difflib, functools, hashlib, re, unicodedata
+import bisect, collections, difflib, functools, hashlib, itertools, re, unicodedata
+from typing import Any, NamedTuple
+
+from lib import scripts
 
 STALE_MIN = 0.6                  # the OCR words and the text the correction started from must match at least this well
 
@@ -66,6 +72,53 @@ def finished(chars):
         elif sp == now: out[-1] = {**out[-1], 'x1': c['x1'], 'bottom': c['bottom']}
         else: out.append({**c, 'text': sp[1]}); now = sp
     return flow(out)
+
+
+_HAN = '[\u2e80-\u312f\u3190-\u9fff\uf900-\ufaff]'               # Chinese and Japanese letters: Korean parts its words with spaces
+_PARTED = re.compile(f'(?<={_HAN}) (?={_HAN})')
+
+
+def down(chars: list[dict[str, Any]]) -> bool:
+    """True when a page's text runs down its columns, as flow() tells it."""
+    tagged = [char for char in chars if char.get('mcid') is not None and char.get('tag') != 'Artifact' and char.get('text')]
+    steps = [(abs(after['x0'] - before['x0']), abs(after['top'] - before['top'])) for before, after in zip(tagged, tagged[1:])]
+    return len(steps) > 3 and sum(1 for across, along in steps if along > across) > 0.6 * len(steps)
+
+
+def parted(text: str) -> bool:
+    """A space stands between two Chinese or Japanese letters."""
+    return bool(_PARTED.search(text))
+
+
+def closed(text: str, source: str) -> str:
+    """268r F4: a page's finished() text without the spaces between two Chinese or Japanese letters of a line down the page that the page's own
+    OCR text (source: its flow()) doesn't have there: only a longer word written into the line leaves them. A space the OCR has stays: it is
+    a gap on the page, and the words on its two sides are two."""
+    if not parted(text):
+        return text
+    letters, own = ''.join(text.split()), ''.join(source.split())
+    word_ends = list(itertools.accumulate(map(len, source.split())))
+    blocks = difflib.SequenceMatcher(None, letters, own, autojunk=False).get_matching_blocks()
+    matched = [(block.a + k, block.b + k) for block in blocks for k in range(block.size)]           # (a letter of the text, the same one in the source)
+    places = [place_ for place_, _own in matched]
+    out, last = [], 0
+    for space in _PARTED.finditer(text):
+        before = space.start() - sum(map(str.isspace, text[:space.start()]))
+        k = bisect.bisect_left(places, before)                    # the letters matched on its two sides
+        low = matched[k - 1][1] if k else -1
+        high = matched[k][1] if k < len(matched) else len(own)
+        stays = any(low < end <= high for end in word_ends)
+        out += [text[last:space.start()], ' ' if stays else '']
+        last = space.end()
+    return ''.join(out) + text[last:]
+
+
+def letter_by_letter(own: list[str], typed: list[str], drawn: str) -> bool:
+    """A word that the OCR set as single letters ("T h e"), and that was typed the same way. drawn: its own text, which has no space in it."""
+    if len(own) < 3 or re.search(r'\s', drawn.strip()):
+        return False
+    return all(len(letter) == 1 and letter.isalpha() and not scripts.CJK.search(letter) for letter in own + typed)
+
 
 def place(c): return c['text'], round(c['x0'], 1), round(c['top'], 1)
 def hidden_numbers(chars):
@@ -327,27 +380,222 @@ def moved(start, text, now, held=None):
         if not sure or not os_ or new == ' '.join(a[i] for i in os_) or not all(map(alone, os_)) or any(len(got[i][0]) > 1 for i in os_[:-1]): continue
         for k, i in enumerate(os_): sa[i] = sb[at[i]] = '' if k else new
     return _reword(start, sa), _reword(text, sb)
-def withdrawn(old, start, text, readings, forms=()):
-    """#224: a saved correction without the AI readings that were rejected or changed since -> (start, text). old: the page's OCR words;
-    readings: the texts of the AI's page readings of this page now; forms: its (OCR form, reading) pairs now. A start word with other letters
-    than its OCR word, in none of the texts (also as a part: a page reading is written with the OCR's word breaks) and in no form, came from
-    a reading that is gone: the OCR's word stands there again, also where the person typed a word beside it, and in a line without spaces
-    letter by letter, where the person changed other letters of it. The person's own words and letters stay, and digits the font maps were
-    corrected for (fix_font_maps: private-use characters in the OCR's word) are no reading."""
-    a = words(start); bare = lambda w: _letters(w).replace('\u02bb', ''); run = ''.join(map(bare, readings)); forms = [(bare(f), bare(r)) for f, r in forms if bare(f)]; at, n, sa, sb = [], 0, {}, {}
-    got = [share for share, _add in parts(a, words(text))]
-    for share in got: at.append(n); n += len(share)
-    for js, os_, sure in align(old, a):
-        s, o = ''.join(a[j] for j in js), ''.join(old[i] for i in os_); x = _letters(s)
-        if not sure or not os_ or x == _letters(o) or any(unicodedata.category(c) == 'Co' for c in o) or bare(s) in run or any(f in bare(o) and bare(o).replace(f, r) == bare(s) for f, r in forms): continue
-        to = [' '.join(old[i] for i in os_)] + [''] * (len(js) - 1)
-        if all(a[j] in got[j] for j in js): sb.update({at[j] + got[j].index(a[j]): w for j, w in zip(js, to)})
-        elif len(js) == 1 and got[js[0]] and _EAST.search(s): sb[at[js[0]]] = _back(s, o, got[js[0]][0])
-        else: continue                                                                    # the person's own word stays, and the text it was typed over
-        sa.update(zip(js, to))
-    return _reword(start, sa), _reword(text, sb)
+
+
+class Place(NamedTuple):
+    """A stretch of a page's OCR words for which a page reading of now has text, but not one word for each of them."""
+    words: tuple[int, ...]           # the numbers of the OCR words
+    text: str                        # what the reading has there
+    sure: bool                       # their match with that text is certain
+    written: bool = False            # the text goes into the PDF; only how it falls on the words isn't known
+
+
+class Readings(NamedTuple):
+    """What the AI's readings of now make of a page's OCR words, place by place (readings_now)."""
+    now: dict[int, str]              # {number of an OCR word: the word as the PDF gets it}
+    places: list[Place]
+    forms: dict[str, str]            # the work order's word forms, for one inside a longer word
+
+
+def withdrawn(old: list[str], start: str, text: str, readings: Readings) -> tuple[str, str, list[str]]:
+    """#224: a saved correction without the AI readings that were rejected or changed since -> (start, text, unsure).
+
+    old: the page's OCR words. Each word of `start` is compared with what the readings of now have for its own OCR words (align), never with
+    the rest of the page: the same word elsewhere says nothing about this one. A word that neither the OCR nor a reading of now has there came
+    from a reading that is gone. The word of now takes its place, also where the person typed a word beside it, and letter by letter in a
+    line without spaces where the person changed other letters. The person's own words stay, and so do digits whose font map was corrected
+    (fix_font_maps: private-use characters in the OCR's word).
+
+    unsure: words of `start` that the person changed or typed beside, where it can't be told whether the reading still stands, or which of
+    two equal words was the AI's. Such a page is for the person to open again."""
+    first = words(start)
+    shares = [share for share, _added in parts(first, words(text))]
+    begins = list(itertools.accumulate(map(len, shares), initial=0))
+    in_start, in_text, unsure = {}, {}, []
+    for js, os_, sure in align(old, first):
+        if not sure or not os_:
+            continue
+        said = ''.join(first[j] for j in js)
+        stands = _stands(said, os_, old, readings)
+        if stands:
+            continue
+        typed = [first[j] in shares[j] for j in js]
+        twice = any(shares[j].count(first[j]) > 1 for j in js)
+        if stands is None or all(typed) and twice:
+            if any(shares[j] != [first[j]] for j in js):
+                unsure.append(' '.join(first[j] for j in js))
+            continue
+        is_now = [readings.now.get(i, old[i]) for i in os_]
+        instead = [' '.join(w for w in is_now if w)] + [''] * (len(js) - 1)
+        if all(typed):
+            for j, word in zip(js, instead):
+                in_text[begins[j] + shares[j].index(first[j])] = word
+        elif len(js) == 1 and shares[js[0]] and _EAST.search(said):
+            in_text[begins[js[0]]] = _back(said, ''.join(is_now), shares[js[0]][0])
+        else:
+            continue                 # the person's own word stays, and the text it was typed over
+        in_start.update(zip(js, instead))
+    return _reword(start, in_start), _reword(text, in_text), unsure
+
+
+def _stands(said: str, numbers: list[int], old: list[str], readings: Readings) -> bool | None:
+    """True when the OCR or a reading of now has `said` for these OCR words, False when neither has, None when it can't be told."""
+    ocr = ''.join(old[n] for n in numbers)
+    if any(unicodedata.category(c) == 'Co' for c in ocr) or _same(said, ocr) and not _more_okina(said, ocr):
+        return True
+    if any(n in readings.now for n in numbers):
+        return _same(said, ''.join(readings.now.get(n, old[n]) for n in numbers))
+    if any(_same(said, _respelled_inside(ocr, form, reading)) for form, reading in readings.forms.items()):
+        return True
+    here = [p for p in readings.places if not set(numbers).isdisjoint(p.words)]
+    if not here:
+        return False
+    covered = set().union(*(p.words for p in here))
+    there = ''.join(p.text for p in here)
+    if covered <= set(numbers):
+        if not _same(said, there):
+            return False
+        return True if all(p.sure for p in here) else None
+    found = _core(there).count(_core(said))
+    if not found:
+        return None if any(p.written for p in here) else False
+    return True if found == 1 and all(p.sure for p in here) else None
+
+
 _OKINA = str.maketrans(dict.fromkeys("'`\u02bc\u2018\u2019", '\u02bb'))
-def _letters(w): return ''.join(c for c in unicodedata.normalize('NFC', w).translate(_OKINA) if c.isalnum() or c == '\u02bb').casefold().rstrip('\u02bb')
+
+
+def _core(word: str) -> str:
+    """A word as two texts of one page are compared: without the marks around it, and with one letter for every ʻokina and apostrophe."""
+    return re.sub(r'^\W+|\W+$|\s+', '', unicodedata.normalize('NFC', word).translate(_OKINA))
+
+
+def _same(a: str, b: str) -> bool:
+    return _core(a) == _core(b)
+
+
+def _more_okina(said: str, ocr: str) -> bool:
+    """`said` has a real ʻokina where the OCR has an apostrophe or a quotation mark: a reading wrote it."""
+    return said.count('\u02bb') > ocr.count('\u02bb')
+
+
+def _respelled_inside(word: str, form: str, reading: str) -> str:
+    """The word with the form respelled where it stands between other marks or numbers in it ("wai4-k'e1", the form "k'e")."""
+    return re.sub(rf'(?<![^\W\d_]){re.escape(form)}(?![^\W\d_])', lambda _found: reading, word)
+
+
+def forms_now(items: Any) -> dict[str, str]:
+    """{word form: its reading} of the work order's ocr_words, as op_ocr_words writes them: a note number that was left out is put back, and
+    a reading that adds punctuation is left out."""
+    from lib import ocrwords, pagereads                  # here: both load the work order's checks, which the review page's box doesn't need
+    out = {}
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or not item.get('text') or not item.get('reads'):
+            continue
+        reading = pagereads.with_note(item['text'], item['reads'])
+        if reading != item['text'] and not ocrwords.added_marks(item['text'], item['reads']):
+            out[item['text']] = reading
+    return out
+
+
+def readings_now(ocr: list[str], pieces: list[list[tuple[int, int, int]]], page_readings: list[dict[str, Any]], forms: dict[str, str],
+                 texts: list[str], lines: list[list[int]], places: list[list[tuple]], single: dict[int, tuple[str, str]] | None = None) -> Readings:
+    """268r (a): what the AI's readings of now make of a page's OCR words, by the rules of the steps that write them (op_page_readings,
+    cjk_page_reading, op_ocr_words). Read only.
+
+    ocr: the words; pieces: where each stands, [(operator, start, end), …]; page_readings: the page's readings; forms: forms_now(); texts: the
+    page's text operators; lines, places: its OCR lines as numbers of operators, and as cjkocr.stretches takes them (for a CJK reading). single:
+    {word: (its form, the reading of that one place)}, used there in place of the form's."""
+    single = single or {}
+    out = Readings({}, [], forms)
+    for reading in page_readings:
+        if reading.get('kind') == 'cjk':
+            _cjk_now(ocr, pieces, texts, _cjk_written(reading['text'], texts, lines, places), out)
+        else:
+            _words_now(ocr, reading, out)
+    for n, word in enumerate(ocr):
+        found = None if n in out.now else _form_of(word, dict([single[n]]) if n in single else forms)
+        if found:
+            out.now[n] = _put(word, *found)
+    return out
+
+
+def _form_of(word: str, forms: dict[str, str]) -> tuple[int, int, str] | None:
+    """(start, end, reading) of the form that a word is, also with a note number or a possessive after it, as op_ocr_words finds it."""
+    core = re.sub(r'^\W+|\W+$', '', word)
+    if core in forms:
+        begin = word.find(core)
+        return begin, begin + len(core), forms[core]
+    found = re.match(r'^(\W*)(.*?)(\W+\d+\W*)$', word, re.S) or re.match(r"^(\W*)(.*?)(['’]s\W*)$", word, re.S)
+    if not found or found[2] not in forms:
+        return None
+    return found.start(2), found.end(2), forms[found[2]]
+
+
+def _put(word: str, begin: int, end: int, reading: str) -> str:
+    """The word with its letters from begin to end as the reading has them. A quotation mark before them that was the reading's ʻokina goes."""
+    from lib import ocrwords
+    if reading.startswith(ocrwords.OKINA) and word[max(0, begin - 1):begin] in tuple(ocrwords.OKINA_LIKE):
+        begin -= 1
+    return word[:begin] + reading + word[end:]
+
+
+def _words_now(ocr: list[str], reading: dict[str, Any], out: Readings) -> None:
+    """One reading of a page word by word (op_page_readings): the words it changes, and the places where its words aren't the OCR's."""
+    from lib import ocrwords, pagereads
+    numbers = [n for n, word in enumerate(ocr) if ocrwords.core(word)]
+    cores = [ocrwords.core(ocr[n]) for n in numbers]
+    changes, _counts, _slips = pagereads.word_changes(cores, reading)
+    for k, said in changes.items():
+        n = numbers[k]
+        begin = ocr[n].find(cores[k])
+        out.now[n] = _put(ocr[n], begin, begin + len(cores[k]), said)
+    said = [w for w in map(ocrwords.core, words(pagereads.okina_slip(reading['text'])[0])) if w]
+    whole = 'passages' not in reading                    # read for a passage: which of its other words were written isn't known here
+    for js, ks, sure in align(cores, said):
+        if ks and changes.keys().isdisjoint(ks):
+            out.places.append(Place(tuple(numbers[k] for k in ks), ' '.join(said[j] for j in js), sure and whole))
+
+
+def _cjk_written(text: str, texts: list[str], lines: list[list[int]], places: list[list[tuple]]) -> dict[int, str]:
+    """{operator: its new text} of a CJK page's reading, as cjk_page_reading writes it."""
+    from lib import cjkocr
+    where: dict[int, int] = {}
+    read, _unused, share = cjkocr.align_page([''.join(texts[k] for k in line) for line in lines], text, where=where)
+    if not lines or share < cjkocr.MATCH_MIN:
+        return {}
+    source = text.split('\n')
+    out = {}
+    for li, ix, n, new in cjkocr.page_words(places, read, where, text)[0]:
+        for k, said in zip(ix, new):
+            operator = lines[li][k]
+            core = texts[operator].strip()
+            is_cjk = cjkocr.CJK.search(core) or cjkocr.CJK.search(said)
+            if said != core and is_cjk and cjkocr.keeps_print(core, said, line=source[n].strip()):
+                out[operator] = said
+    return out
+
+
+def _cjk_now(ocr: list[str], pieces: list[list[tuple[int, int, int]]], texts: list[str], written: dict[int, str], out: Readings) -> None:
+    """The words that operators with new text draw: one word may have several operators, and one operator may hold several words."""
+    held = collections.defaultdict(list)                 # operator: the words with a piece in it, in order
+    for n, runs in enumerate(pieces):
+        for operator, begin, _end in runs:
+            held[operator].append((begin, n))
+    new: dict[tuple[int, int], str] = {}                 # (operator, word): what the operator draws of the word now
+    unknown = set()
+    for operator, said in written.items():
+        numbers = [n for _begin, n in sorted(held.get(operator, []))]
+        shares = [said] if len(numbers) == 1 else said.split()
+        if len(shares) == len(numbers):
+            new.update({(operator, n): share for n, share in zip(numbers, shares)})
+        elif numbers:
+            unknown.update(numbers)
+            out.places.append(Place(tuple(numbers), said, sure=True, written=True))
+    for n in {n for _operator, n in new} - unknown:
+        out.now[n] = ''.join(new.get((operator, n), texts[operator][begin:end]) for operator, begin, end in pieces[n])
+
+
 def _back(s, o, new):
     """new, a person's change of s, with the letters of s that came from o put back to o's where the person left them alone."""
     same = [(m.a, m.a + m.size, m.b - m.a) for m in difflib.SequenceMatcher(None, s, new, autojunk=False).get_matching_blocks()]

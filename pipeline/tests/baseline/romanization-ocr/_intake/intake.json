@@ -852,5 +852,16 @@
    "over_ok": [],
    "over_bad": []
   }
+ },
+ "hidden_lines": {
+  "restored": [],
+  "left": [],
+  "crowded": {},
+  "reused": true,
+  "seconds": 0.5,
+  "to_check": {
+   "lines": [],
+   "many": {}
+  }
  }
 }

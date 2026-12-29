@@ -18,6 +18,7 @@ that line up; see alignment()) (and, from apply.py, stm_refusal, mixed_container
 Nothing in a refused section is tagged (apply.py: all or nothing per section).
 """
 import collections, re, statistics
+from typing import Any
 
 # Old-style figures some fonts map to the Private Use Area (U+F730-F739): read as 0-9 before any test (the "significant" book)
 PUA_DIGITS = {0xF730 + i: str(i) for i in range(10)}
@@ -373,13 +374,14 @@ def closes_list(text, before=None):
 SET_YEAR = re.compile(rf'(?:^|[.,;(\[]\s*|\d\s?[-–—]\s?|(?<!^){_CAP}\s?:\s*){_YR}[a-z]?(?=\s*(?:[-–—.,;:)\]]|$))')   # a year set as a citation sets
                                                  #   it: between marks, after its place and a colon or in a range ("Honolulu, 1902.",
                                                  #   "(Hilo: 1933)", "1933-1968"), never "In 1902 the …", "Chapter 1: 1902 was …" or a paragraph's own first word ("Note: 1902, …")
-def prose_paragraph(text):
+def prose_paragraph(text: str, over: int = PIECE_MAX) -> bool:
     """A full paragraph of running prose inside a bibliography (the note at the head of a part of it: #227), never an entry:
-    longer than a line or two (PIECE_MAX), it opens as a sentence does and holds a prose verb or an in-text citation, and
+    longer than a line or two (over), it opens as a sentence does and holds a prose verb or an in-text citation, and
     nothing of a citation's (CITE, VOL_PAGES, a SET_YEAR). A citation that goes on into an annotation keeps its place in
     the list: it opens mid-sentence, or holds its place and year."""
     t = norm(text)
-    if len(t) <= PIECE_MAX or cites_like(t) or not re.match(rf'^["“‘(\[]?{_OK}[{_UC}]', t): return False
+    if len(t) <= over or cites_like(t) or not re.match(rf'^["“‘(\[]?{_OK}[{_UC}]', t):
+        return False
     if not (PROSE_CITE.search(t) or PROSE_VERB.search(t)): return False
     return not (CITE.search(t) or VOL_PAGES.search(t) or SET_YEAR.search(PROSE_CITE.sub(' ', t)))
 
@@ -641,13 +643,70 @@ def column_notes(lines, txt, lv, edge):
         if not any(opens_entry(txt[i]) for i in ii[a + 1:]) and not CITE.search(' '.join(txt[i] for i in ii[a:])): out[ii[a]] = ii[a:]
     return out
 
+REMARKS = 3                                      # as many such blocks, one or more for every REMARK_EACH entries, are the entries' own remarks
+REMARK_EACH = 5
+ENDED = re.compile(r'[.!?)\]][)\]"”’]*$')        # a finished sentence or entry
+
+def _column(line: dict[str, Any]) -> tuple[Any, Any]:
+    return line['pg'], line['col']
+
+
+def _line_steps(lines: list[dict[str, Any]], on: list[int]) -> dict[int, float]:
+    """{line: how far it stands under the line before it}, for two lines of one column."""
+    return {below: lines[below]['top'] - lines[above]['top'] for above, below in zip(on, on[1:])
+            if _column(lines[above]) == _column(lines[below]) and lines[below]['top'] > lines[above]['top']}
+
+
+def _paragraphs(lines: list[dict[str, Any]], txt: list[str], rest: list[int], spaced: set[int], starts: set[int]) -> list[list[int]]:
+    """The paragraphs from the first of these lines up to the next line that starts an entry: a new one at every line in spaced. They end with
+    their column when its last line ends a sentence."""
+    found = [[rest[0]]]
+    for above, line in zip(rest, rest[1:]):
+        if line in starts or _column(lines[line]) != _column(lines[above]) and ENDED.search(txt[above]):
+            break
+        if line in spaced:
+            found.append([])
+        found[-1].append(line)
+    return found
+
+
+def spaced_notes(lines: list[dict[str, Any]], txt: list[str], starts: set[int], skip: set[int]) -> dict[int, list[int]]:
+    """A note of prose between the entries of a hanging-indent bibliography, all its lines set in as the entries' second lines are, so
+    that only the space above it tells it from the entry it stands under (#227). {first line: [its lines]}, for a block of two lines or
+    more: NOTE_SPACE times the usual step to a second line, or more, below the last line of a finished entry in its column, up to the next
+    line that starts an entry, and prose with nothing of a citation in it (prose_paragraph). A further paragraph after it is one of the
+    note's own when it is such prose too, also on a single line; any other, as a publisher's line with its year, is not (read_entries
+    makes it an entry). A note that stops in mid-sentence at its column's end goes on in the next. In an annotated bibliography the
+    entries' own remarks stand so: where they are many (REMARKS, REMARK_EACH) they stay with their entries.
+    starts: the lines that begin an entry (at any indent); skip: running heads, authors' names and other lines that are no part of one."""
+    on = [i for i in range(len(lines)) if i not in skip]
+    steps = _line_steps(lines, on)
+    usual = [step for line, step in steps.items() if line not in starts]
+    if not usual:
+        return {}
+    wide = NOTE_SPACE * statistics.median(usual)
+    spaced = {line for line, step in steps.items() if step >= wide and line not in starts}
+    notes, k = {}, 1
+    while k < len(on):
+        if on[k] not in spaced or not ENDED.search(txt[on[k - 1]]):
+            k += 1
+            continue
+        paragraphs = _paragraphs(lines, txt, on[k:], spaced, starts)
+        prose = [prose_paragraph(' '.join(txt[line] for line in paragraph), 0) for paragraph in paragraphs]
+        if prose[0] and len(paragraphs[0]) > 1:
+            notes.update((paragraph[0], paragraph) for paragraph, is_prose in zip(paragraphs, prose) if is_prose)
+        k += sum(map(len, paragraphs))
+    many = len(notes) >= REMARKS and REMARK_EACH * len(notes) >= len(starts)
+    return {} if many else notes
+
+
 def read_entries(kind, units, text_of, author_heads=False, visual=None):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
     subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
     ends on a page reference is a subentry, else a turnover). A short line with no closing period that is no citation,
     standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry. So is a note under
-    a bibliography's column (column_notes), all its lines together.
+    a bibliography's column (column_notes) or between its entries (spaced_notes), all its lines together.
     text_of(chars) gives a line's text. Returns {'entries': [{'kind': 'entry' | 'head', 'lines': n, 'parts': [(u, first,
     last)]}], 'fit': share of lines on the margin or an indent step, 'tangled': [entry indexes whose characters a unit
     holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry.
@@ -692,6 +751,11 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         for a, b in zip(rest, rest[1:]):
             if lv[a] == 0 == lv[b] and a not in edge and b not in edge and not running_head(txt[a]) and _author_runs_on(txt[a]): more.add(b)
     notes = column_notes(lines, txt, lv, edge) if kind == 'bib' and not ad and not numbered else {}
+    spaced = {}
+    if kind == 'bib' and not ad:
+        skip = edge | auth | {i for ii in notes.values() for i in ii} | {i for i in rest if running_head(txt[i])}
+        spaced = spaced_notes(lines, txt, {i for i in rest if lv[i] == 0 or i in rep}, skip)
+        notes = {**spaced, **notes}
     noted = {i for ii in notes.values() for i in ii}
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
@@ -705,6 +769,8 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     for i, l in enumerate(lines):
         if i in noted:                               # an entry carried over the page goes on past it, as past a running head
             if i in notes: ent.append({'kind': 'head', 'lines': notes[i]})
+            if i in spaced:                          # the entry above it was finished: a line after it is no part of that one
+                cur = None
             continue
         if i in edge or running_head(txt[i]) and not (i in auth or is_sub(i)):   # a running head the auto-tagger put in a paragraph
             ent.append({'kind': 'head', 'lines': [i]}); continue   # (Sample T14, p.214): a paragraph of its own, never wrapped; an

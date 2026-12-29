@@ -18,8 +18,9 @@ import os
 from pathlib import Path
 import shutil
 import sys
+from typing import Any
 
-from lib import aistatus, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
+from lib import aistatus, blankpics, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
 
 FORMAT = 'saved-steps/1'
 PLAN = 'replay_plan.json'
@@ -121,6 +122,35 @@ def unscoped(selected):
     return {k: selected.get(k) for k in ('mode', 'targets')}
 
 
+def checked_targets(targets: Any) -> list[Any]:
+    """The pages chosen for reading, each [page, kind, hash of the file, hash of the pixels]. The last may be left out; no other form passes."""
+    check(isinstance(targets, (list, tuple)) and all(isinstance(t, (list, tuple)) and len(t) in (3, 4) for t in targets),
+          'damaged metadata: a page chosen for reading is not recorded in full')
+    return list(targets)
+
+
+def pixels_count(info: dict[str, Any]) -> bool:
+    """May the pictures of this seal be compared by their pixels? An older seal's pixel hashes left out a transparent color and the
+    palette, and nothing in it says whether a picture had one. It is compared by the bytes of the files, which leave nothing out."""
+    return info.get('pixel_version') == ev.PIXEL_VERSION
+
+
+def same_picture(was: list[Any], now: list[Any], by_pixels: bool = False) -> bool:
+    """Do two targets hold the same picture? by_pixels (pixels_count): the pixels decide, since another computer writes the same picture
+    in other bytes. Without it, or when one of them has no pixels on record, the file's own hash decides. Two missing pictures are never
+    the same: nothing shows what they were."""
+    then_pixels, now_pixels = [target[3] if by_pixels and len(target) > 3 else None for target in (was, now)]
+    if then_pixels and now_pixels:
+        return then_pixels == now_pixels
+    return bool(was[2]) and was[2] == now[2]
+
+
+def same_targets(was: list[Any], now: list[Any], by_pixels: bool = False) -> bool:
+    """Are the same pages chosen, in the same order, for the same kind of text and with the same pictures?"""
+    was, now = checked_targets(was), checked_targets(now)
+    return len(was) == len(now) and all(list(a[:2]) == list(b[:2]) and same_picture(a, b, by_pixels) for a, b in zip(was, now))
+
+
 def part_now(then, now):
     return part(now) if part(then) != part(now) else 'other words of the page'
 
@@ -165,7 +195,7 @@ def seal(rec, audit, plan=None):
     body = (plan or {}).get('sealed')
     if plan and not body:
         body = {'legacy': True, 'unbound': plan['lineage'], **(rec['run'].get('decision_settings') or configuration())}
-    return {**(body or {'selection': selection(audit), 'audit': ev.audit(audit),
+    return {**(body or {'pixel_version': ev.PIXEL_VERSION, 'selection': selection(audit), 'audit': ev.audit(audit),
                         'figure_contexts': (rec['run'].get('figure_passes') or {}).get('contexts') or {},
                         'dropped': dropped_items(rec.get('validation_dropped')),
                         **(rec['run'].get('decision_settings') or configuration())}),
@@ -232,11 +262,12 @@ def scope_unit(row, then, now):
     return {'status': 'rescoped', 'scope': now, 'why': f'for {part(mark(mine))} then, {part_now(mark(mine), mark(now))} now'}
 
 
-def page_units(rows, saved, today, then=None, now_for=None):
+def page_units(rows: dict[int, dict[str, Any]], saved: list[Any] | None, today: list[Any], then: dict[str, Any] | None = None,
+               now_for: dict[str, Any] | None = None, by_pixels: bool = False) -> dict[str, dict[str, Any]]:
     """One reading stands for one page picture of one kind. `saved`: the seal's targets, or None for an older reply.
-    then: {page: mark} in the seal (None: an older one); now_for: {page: scope} today."""
-    old = {t[0]: t for t in saved or []}
-    new = {t[0]: t for t in today}
+    then: {page: mark} in the seal (None: an older one); now_for: {page: scope} today; by_pixels: pixels_count() of the seal."""
+    old = {t[0]: t for t in checked_targets(saved or [])}
+    new = {t[0]: t for t in checked_targets(today)}
     units = {}
     for page, row in rows.items():
         now, was = new.get(page), old.get(page)
@@ -245,11 +276,11 @@ def page_units(rows, saved, today, then=None, now_for=None):
             unit = {'status': 'unmatched', 'why': 'the page is no longer selected for reading'}
         elif now[1] != row.get('kind', 'haw'):
             unit = {'status': 'skipped', 'why': 'the page is now read for another kind of text'}
-        elif (was[3] == now[3] and now[3]) if was else (digest and (now[2] or '').startswith(digest)):
+        elif same_picture(was, now, by_pixels) if was else (digest and (now[2] or '').startswith(digest)):
             unit = {'status': 'same'} if now[1] == 'cjk' else \
                 scope_unit(row, False if then is None else then.get(str(page)), (now_for or {}).get(str(page)))
-        elif not was and not digest:
-            unit = {'status': 'unbound', 'why': 'the reading does not name its page picture'}
+        elif not was and not digest:                 # nothing shows which picture was read; a page that failed has no reading to hold back
+            unit = {'status': 'skipped' if row.get('finish') == 'stop' else 'unbound', 'why': 'the reading does not name its page picture'}
         else:
             unit = {'status': 'skipped', 'why': 'the page picture changed'}
         units[str(page)] = unit
@@ -260,7 +291,7 @@ def page_units(rows, saved, today, then=None, now_for=None):
     return units
 
 
-def verify(reply, src, audit, run):
+def verify(reply: str, src: str | Path, audit: str | Path, run: str | Path) -> None:
     if reply and os.path.realpath(reply) == os.path.realpath(Path(run) / 'response.json'):
         return                                     # this run's own recovery
     info, how = bundle(reply), mode()
@@ -270,12 +301,13 @@ def verify(reply, src, audit, run):
         check(not sealed or 'audit' in info, 'sealed by an earlier test version: export it again from its record')
     today, changes, pictures = selection(audit), {}, {}
     then = info['selection'].get('scopes') if sealed else None
+    by_pixels = sealed and pixels_count(info)
     if sealed:
         now = ev.audit(audit)
-        changes = ev.diff(info['audit'], now)
-        if unscoped(info['selection']) != unscoped(today):
+        changes = ev.diff(info['audit'], now, by_pixels)
+        if info['selection'].get('mode') != today['mode'] or not same_targets(info['selection'].get('targets'), today['targets'], by_pixels):
             changes['page selection'] = {'changed': ['all']}
-        pictures = ev.images(info['audit'], now)
+        pictures = ev.images(info['audit'], now, by_pixels)
         parts = moved(then, today['scopes'])
         check(how == 'compare' or not (changes or parts),
               'what the AI was shown has changed (' + '; '.join([*([ev.brief(changes)] if changes else []), *parts]) + f'); {USE_COMPARE}')
@@ -285,7 +317,7 @@ def verify(reply, src, audit, run):
         check(pages.get('input_sha256', sha(src)) == sha(src), 'wrong page input')
         loose = how == 'compare' and not sealed
         validate_pages(pages, info['selection'] if sealed else None if loose else today, bool(info))
-        units = page_units(page_map(pages['pages']), info['selection']['targets'] if sealed else None, today['targets'], then, scopes(audit))
+        units = page_units(page_map(pages['pages']), info['selection']['targets'] if sealed else None, today['targets'], then, scopes(audit), by_pixels)
         for page, unit in units.items():             # an older reply has no seal to compare: its own rows say what they were for
             check(how == 'compare' or unit['status'] in ('same', 'unbound', 'uncovered'), f'PDF {page}: {unit.get("why")}; {USE_COMPARE}')
     elif how == 'compare' and sealed:
@@ -540,7 +572,7 @@ def export(rec, reply, baseline=False):
         else:
             files[key].unlink(missing_ok=True)
     meta = {**{k: run[k] for k in ('model', 'temperature') if k in run},
-            **ocrwords.carried(run), **digestfit.carried(run), **origin.carried(rec), **replies.meta_keys(rec)}
+            **ocrwords.carried(run), **digestfit.carried(run), **blankpics.carried(run), **origin.carried(rec), **replies.meta_keys(rec)}
     bundle = {**info, 'baseline': baseline, 'outcomes': outcomes,
               'files': {k: sha(p) for k, p in files.items() if p.exists()}, 'reply': sha(reply)}
     meta['saved_steps'] = bundle
@@ -603,8 +635,9 @@ def validate_pages(data, selected, bound):
     page afterwards (page_units)."""
     rows = page_map(data['pages'])
     if selected is not None:
-        expected = {p: (kind, image) for p, kind, image, _ in selected['targets']}
-        check(len(expected) == len(selected['targets']), 'duplicate listed page')
+        targets = checked_targets(selected['targets'])
+        expected = {t[0]: (t[1], t[2]) for t in targets}
+        check(len(expected) == len(targets), 'duplicate listed page')
         check(list(rows) == [p for p in expected if p in rows], 'unexpected or out-of-order pages')
         if not bound or not data.get('partial'):
             check(rows and set(rows) == set(expected), 'incomplete page file')

@@ -6,6 +6,7 @@ The expected results follow docs/work-order.md and docs/ocr-words.md, not the co
 """
 import copy, json
 import pytest
+from lib import morepasses
 from lib import workorder_check as wc
 
 def digest():
@@ -83,7 +84,9 @@ def test_a_reading_that_adds_punctuation(ocr, reads, refused):
     assert ocrwords.added_marks(ocr, reads) is refused
     d = dict(digest(), ocr_words=[{'id': 1, 'text': ocr, 'count': 1}])
     wo = {'ocr_words': {'1': reads}}
-    assert whys(wc.check(wo, d, set(), {1})) == ([ADDED] if refused else []) and ('ocr_words' in wo) is not refused
+    refused = refused and ocrwords.one_okina(reads) == reads                      # "Hawai'i" is taken as "Hawaiʻi"
+    quoted = [ocrwords.QUOTE_LEFT_OUT] if ocrwords.opens_with_a_quote(reads) else []      # "‘Āina" is taken as "Āina": the OCR text has no mark there
+    assert whys(wc.check(wo, d, set(), {1})) == ([ADDED] if refused else quoted) and ('ocr_words' in wo) is not refused
 
 def test_finish_review_refuses_added_punctuation_and_the_card_says_what_to_do(tmp_path):
     from review import core
@@ -141,6 +144,42 @@ def test_tables():
 def test_keep_lists():
     wo = {'keep_lists': [{'obj': 30}, {'obj': 31}]}
     assert whys(check(wo)) == ['not a list the one-item rule would flatten'] and wo['keep_lists'] == [{'obj': 30}]
+def test_keep_lists_names_a_list_inside_a_flattened_one():
+    """#227 (295r): at any depth, unless it is flattened itself or the list around it stays."""
+    dg = {**digest(), 'lists': [{'obj': 31}, {'obj': 32, 'inside': 31}, {'obj': 33, 'inside': 32}, {'obj': 40}, {'obj': 41, 'inside': 40}]}
+    wo = {'flatten': [{'obj': 31}, {'obj': 32}], 'keep_lists': [{'obj': o} for o in (31, 32, 33, 41)]}
+    assert whys(wc.check(wo, dg, set(), set())) == [wc.LIST_FLATTENED] * 2 + ['not a list the one-item rule would flatten'] and wo['keep_lists'] == [{'obj': 33}] and len(wo['flatten']) == 2
+
+
+@pytest.mark.parametrize('first', ['flatten', 'keep_lists'])
+@pytest.mark.parametrize('cut', [(), (32,), (33,), (31, 32, 33)], ids=str)
+def test_keep_lists_and_flatten_from_two_requests(first, cut):
+    """The digest had no room for some of the lists, so one request decides the outer list and another the one inside."""
+    rows = [{'obj': 31}, {'obj': 32, 'inside': 31}, {'obj': 33, 'inside': 32}]
+    dg = {**digest(), 'lists': [row for row in rows if row['obj'] not in cut], 'lists_not_shown': [row for row in rows if row['obj'] in cut],
+          'not_shown_objects': {'lists': list(cut)}}
+    parts = {'flatten': [{'obj': 31}], 'keep_lists': [{'obj': 33}]}
+    second = 'keep_lists' if first == 'flatten' else 'flatten'
+    wo = {first: parts[first]}
+    morepasses.merge(wo, [{'outcome': 'done', 'kept': {second: parts[second]}}])
+    assert wc.check(wo, dg, set(), set()) == [] and wo == parts
+
+
+@pytest.mark.parametrize('dg', [{'lists': [{'obj': 30, 'flattened_by_rule': True}]}, {'lists': [], 'not_shown_objects': {'settled_lists': [30]}},
+                                {'lists': [{'obj': 30, 'inside': 31}, {'obj': 31}]}, {'lists': [], 'lists_not_shown': [{'obj': 30, 'inside': 31}, {'obj': 31}],
+                                                                                    'not_shown_objects': {'lists': [30, 31]}}],
+                         ids=['settled', 'settled and not shown', 'inside', 'inside and not shown'])
+def test_a_list_cannot_be_kept_and_flattened(dg):
+    """The list is flattened: `flatten` names it, and keeping it would say the opposite."""
+    around = [{'obj': 31}] if any('inside' in row for row in dg['lists'] + dg.get('lists_not_shown', [])) else []
+    wo = {'flatten': [*around, {'obj': 30}], 'keep_lists': [{'obj': 30}]}
+    dropped = wc.check(wo, {**digest(), **dg}, set(), set())
+    assert [(x['where'], x['item']) for x in dropped] == [('keep_lists', {'obj': 30})] and wo == {'flatten': [*around, {'obj': 30}], 'keep_lists': []}
+
+
+def test_keep_lists_with_lists_that_name_each_other():
+    dg = {**digest(), 'lists': [{'obj': 31, 'inside': 32}, {'obj': 32, 'inside': 31}, {'obj': 33}]}
+    assert len(wc.check({'flatten': [{'obj': 33}], 'keep_lists': [{'obj': 31}, {'obj': [31]}, 7]}, dg, set(), set())) == 3
 
 def test_language_tidied_or_dropped():
     wo = {'document': {'lang': 'en_US'}}
@@ -378,7 +417,7 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
           'figures': [{'obj': '2 0', 'page': 1, 'crop': 'f1.jpg'}], 'headings': [], 'styles': [], 'page_map': ['1|1|hi']}
     (ad / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
     reply = {'choices': [{'message': {'content': '```json\n{"schema":"workorder/0.2","deferrals":[{"what":"Check this","why":"unsure"}]}\n```'}}]}
-    for tag, pf, expect_drops in (('v8', 'workorder_v8.md', 0), ('v14', 'workorder_v14.md', 1), ('v15', 'workorder_v15.md', 1), ('v16', 'workorder_v16.md', 1), ('v17', 'workorder_v17.md', 1), ('v19', 'workorder_v19.md', 1)):
+    for tag, pf, expect_drops in (('v8', 'workorder_v8.md', 0), ('v14', 'workorder_v14.md', 1), ('v15', 'workorder_v15.md', 1), ('v16', 'workorder_v16.md', 1), ('v17', 'workorder_v17.md', 1), ('v19', 'workorder_v19.md', 1), ('v20', 'workorder_v20.md', 1)):
         rf = tmp_path / f'{tag}_reply.json'; rf.write_text(json.dumps(reply), encoding='utf-8')
         (tmp_path / f'{tag}_reply.json.meta.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5',
             'original_call': {'cost_usd': 0.01, 'model': 'anthropic/claude-sonnet-5.5', 'prompt_file': pf, 'prompt_sha256': 'abcd', 'date': '2026-10-20'}}), encoding='utf-8')
@@ -398,6 +437,7 @@ FULL = {'document': {'title': 'A', 'lang': 'en'}, 'rolemap': {'Body': 'P'}, 'cap
         'sections': {'notes_pages': [1, 2], 'toc_pages': [1], 'index_from': 3}, 'language': {'runs': [{'page': 1, 'mcid': 0, 'lang': 'fr'}]},
         'actual_text': [{'obj': 1, 'text': 'a b'}], 'retype': [{'obj': 1, 'type': 'H2'}], 'alt': [{'obj': 3, 'alt': 'A map.'}], 'flatten': [{'obj': 31}], 'keep_lists': [{'obj': 30}],
         'tables': [{'obj': 20, 'header_rows': 1, 'group_rows': [2]}, {'obj': 21, 'header_cols': 1}], 'merges': [{'style': 'Body', 'direction': 'next', 'with': ['Body']}],
+        'headings_kept': [1],
         'move_to_document_start': [1], 'adopt_orphans': [{'pages': [1, 2]}], 'lists': [{'first_style': 'Body'}], 'page_readings': [{'page': 1, 'text': 'a'}], 'ocr_words': {'1': 'Mañana'},
         'deferrals': [{'what': 'w', 'why': 'y', 'pages': [1], 'page_range': [1, 2], 'topic': 'OCR and Text'}], 'notes_for_reviewer': 'n'}
 ODD = (['x'], [['x']], {'a': 1}, None, True, 1.5)

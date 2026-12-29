@@ -6,7 +6,7 @@ import pikepdf
 import pytest
 
 import hyphenpdf
-from lib import licencelinks as L
+from lib import licencelinks as L, linkalts
 from test_hyphens import apply_verify, run
 from test_link_names import add_links, contents, find, read, web
 
@@ -127,7 +127,7 @@ def test_the_placeholder_step_never_puts_the_address_back(said, then):
     tag = pdf.make_indirect(pikepdf.Dictionary(S=N.Link, Alt=pikepdf.String('link object'), K=pikepdf.Array([pikepdf.Dictionary(Type=N.OBJR, Obj=area)])))
     ns = {'collections': collections, 're': re, 'pikepdf': pikepdf, 'unicodedata': unicodedata, 'licencelinks': L, 'log': {}, 'pages': list(pdf.pages), 'live_types': lambda: str, 'all_elems': lambda: [(tag, None)],
           'NAMED_LINKS': {}, 'SENTENCE_OF': {}, 'ENTRY_OF': {}, 'eff_pg': {}, 'parent_of': {}, 'labels': {}, 'S': lambda e: str(e.S)[1:], 'kids': lambda e: list(e.get('/K', [])), 'is_elem': lambda k: '/S' in k,
-          'is_objr': lambda k: str(k.get('/Type')) == '/OBJR', 'ok': lambda *a: None, 'dest_page': lambda a: None}
+          'is_placeholder': linkalts.placeholder, 'names_a_link': linkalts.names, 'is_objr': lambda k: str(k.get('/Type')) == '/OBJR', 'ok': lambda *a: None, 'dest_page': lambda a: None}
     with open(os.path.join(PIPE, 'apply.py'), encoding='utf-8') as f: body = ast.parse(f.read()).body
     exec(compile(ast.Module([n for n in body if isinstance(n, ast.FunctionDef) and n.name in ('name_links', 'link_target', 'own_entry', 'is_placeholder', 'names_a_link')], []), 'apply.py', 'exec'), ns)
     ns['name_links'](); assert str(area.Contents) == str(tag.Alt) == then

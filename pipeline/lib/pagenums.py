@@ -21,6 +21,7 @@ candidate as it is; just outside the band only when number lines (of any state) 
     probable    it equals its page's printed label: probably a page number
 A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and is never a candidate."""
 import re, statistics, collections
+from typing import Any
 from lib import runheads, bands, gaptext
 
 ZONE, SAME_HEIGHT, RECUR = 100, 1.0, 3                     # 137b: the band itself is lib/bands.py's, shared with apply.py
@@ -133,6 +134,7 @@ def find(lines, owner_of, chain_of, labels):
 # confirms how the pages count. Reading only: proof() says which numbers are confirmed, and the caller decides what becomes of them.
 EDGE_PART, NEAR_PAGES, SAME_PLACE, SAME_SIZE = .16, 12, 3.0, .1        # the page's top and bottom part, pages each way, pt, share of the type size
 CONFIRM, PLACE, RUN, NOT_HERE, OVER = 3, 3, 2, 3, 50                  # see proof()
+LONGER, LEADING = 3, 1.2                                              # lines more on a long page at most, and a line's height in type sizes: _nearer_the_edge()
 FRONT = (-4, 2)                                                       # front matter: the roman number less the PDF page
 PAIRS = {'(': ')', '[': ']', '{': '}', '<': '>', '«': '»', '-': '-', '–': '–', '—': '—', '·': '·', '•': '•', '*': '*', '~': '~', '|': '|', '/': '/'}
 NOT_IN = {'Table', 'TR', 'TD', 'TH', 'L', 'LI', 'LBody', 'Lbl', 'TOC', 'TOCI', 'Index', 'Note', 'Reference', 'BibEntry', 'Link', 'Annot', 'Figure', 'Formula',
@@ -144,6 +146,10 @@ NUMBERED = {'art', 'article', 'articles', 'no', 'nr', 'num', 'number', 'psalm', 
             'case', 'document', 'doc', 'exercise', 'text', 'tale', 'story', 'stanza', 'haiku', 'sonnet', 'ode', 'question', 'problem', 'example', 'map', 'paragraph', 'para',
             'mokuna', 'paukū', 'pauku', 'helu', 'mele', 'hīmeni', 'himeni', 'artikel', 'kapitel', 'nummer', 'lied', 'gedicht', 'abschnitt', 'numéro', 'numero', 'número',
             'chapitre', 'chanson', 'poème', 'capítulo', 'capitulo', 'artículo', 'articulo', 'poema', 'canción', 'cancion', 'lección', 'leccion', 'kabanata'}
+ORDINAL = ('第', '제')                                      # "第 12", "제 12": what stands before the number of a chapter, a lesson or an issue
+COUNTERS = {'章', '節', '节', '回', '卷', '巻', '篇', '編', '编', '部', '条', '條', '課', '课', '話', '话', '首', '番', '号', '號', '図', '圖', '图', '表', '冊', '册', '集', '幕', '段', '曲',      # and what
+            '장', '절', '권', '편', '부', '과', '조', '항', '회', '화', '호', '번'}      # stands after or before it ("12 章", "卷 12"). Never what counts pages: 頁, 页, 面, 葉, ページ, 쪽
+CJK_MARKS = '「」『』【】〔〕《》〈〉（）［］・：、。'          # around such a word
 WHY = {'edge': 'not the first or last line of its page', 'tag': 'in a list, a table or another structure', 'part': 'partly hidden or without a tag',
        'has': 'the page has its page number already', 'two': 'a second number stands on the page', 'high': 'higher than the number of pages',
        'place': 'on pages nearby, this place does not hold the page number', 'alone': 'does not follow the numbers of the pages around it',
@@ -192,36 +198,63 @@ def edge_lines(page, p, chain_of):
     return {'page': p, 'height': h, 'rows': len(rows), 'table': table, 'lines': lines}
 
 
-def _named(line, v):
-    """The word beside the number at an end of a hidden line names something else that is numbered ("Art. 12", "Psalm 12", "§ 12")."""
-    ws = line['words']
-    if len(ws) < 2: return False
-    w = ws[-2] if alone(ws[-1]) == v else ws[1]
-    return w.lower().strip('.,:;()§ ') in NUMBERED or w.strip().startswith('§')
+def _named(line: dict[str, Any], number: tuple[str, int]) -> bool:
+    """The word beside the number at an end of a hidden line names something else that is numbered ("Art. 12", "Psalm 12", "§ 12", "第 12", "12 章").
+    A title may begin with any of the CJK counters ("12 章太炎"), so a counter must be the whole word; 第 at a word's end always belongs to the number."""
+    words = line['words']
+    if len(words) < 2:
+        return False
+    number_is_last = alone(words[-1]) == number
+    beside = words[-2] if number_is_last else words[1]
+    cjk = beside.strip().strip(CJK_MARKS)
+    if beside.lower().strip('.,:;()§ ') in NUMBERED or beside.strip().startswith('§') or cjk in COUNTERS:
+        return True
+    return number_is_last and cjk.endswith(ORDINAL)
 
 
 def _lone(ln): return alone(ln['text']) if len(ln['text']) < 20 else None
 def _zones(pg, ln): return [(z, d) for z, d in (('top', ln['top']), ('bottom', pg['height'] - ln['bottom'])) if d <= EDGE_PART * pg['height']]
 
 
-def _counts(pages):
-    """What the hidden numbers say: {(kind, number less PDF page): the pages with one that counts so}, and {page: every such pair on it}."""
-    counts, on_page = collections.defaultdict(set), collections.defaultdict(set)
-    for pg in pages:
-        p = pg['page']
-        for ln in pg['lines']:
-            if ln['state'] != 'hidden' or not _zones(pg, ln): continue
-            v = _lone(ln)
-            for w in {v} if v else {alone(ln['words'][0]), alone(ln['words'][-1])} - {None}:
-                count = (w[0], w[1] - p); on_page[p].add(count)
-                if v or not _named(ln, w): counts[count].add(p)
-    return counts, on_page
+Count = tuple[str, int]                                    # (kind, number less PDF page): the same for every page number of one run
+
+
+def _counts(pages: list[dict[str, Any]]) -> tuple[dict[Count, set[int]], dict[int, set[Count]], dict[int, set[Count]]]:
+    """What the hidden numbers say: {count: the pages with a page number that counts so}, {page: the counts of its page numbers} and {page: the
+    counts of every number on it}. The last one also holds the number of a chapter or an article (_named): it may take a page number's place on
+    its page, but it says nothing about how the pages count."""
+    counts, page_numbers, every_number = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(set)
+    for page in pages:
+        number = page['page']
+        for line in page['lines']:
+            if line['state'] != 'hidden' or not _zones(page, line):
+                continue
+            lone = _lone(line)
+            for value in {lone} if lone else {alone(line['words'][0]), alone(line['words'][-1])} - {None}:
+                count = (value[0], value[1] - number)
+                every_number[number].add(count)
+                if lone or not _named(line, value):
+                    counts[count].add(number)
+                    page_numbers[number].add(count)
+    return counts, page_numbers, every_number
+
+
+def _nearer_the_edge(x: dict[str, Any], y: dict[str, Any]) -> bool:
+    """x is y's page number on a page with a few more lines of text, which push it nearer the page's edge: it counts the same and keeps its size and
+    its side. x, y: numbers as proof() holds them."""
+    mine, other, size = x['line'], y['line'], x['line']['size']
+    if x['way'] != 'hidden' or x['zone'] != y['zone'] or x['count'] != y['count'] or abs(x['page'] - y['page']) > NEAR_PAGES:
+        return False
+    if not 0 <= y['far'] - x['far'] <= LONGER * LEADING * size or abs(size - other['size']) > SAME_SIZE * size:
+        return False
+    return min(abs(mine['x0'] - other['x0']), abs(mine['x1'] - other['x1'])) <= SAME_PLACE
 
 
 def confirmed_by(pages, labels, numbers):
     """What the review page and the report say about these numbers of proof(): (how many pages have a hidden page number that counts as they do,
     whether the PDF's page labels show every one of them)."""
-    counts, _ = _counts(pages); same = {x['count'] for x in numbers}
+    counts, _, _ = _counts(pages)
+    same = {x['count'] for x in numbers}
     return len(set().union(*(counts.get(c, ()) for c in same))) if same else 0, bool(numbers) and all(alone(str((labels or {}).get(x['page']))) == alone(x['text']) for x in numbers)
 
 
@@ -247,12 +280,14 @@ def proof(pages, labels, last_page=None, ask=None):
 
     And always: it is the first or last line of its page, in no list, table or other structure (NOT_IN), alone as a number on its page,
     not higher than the page count and OVER, at a height where PLACE other numbers stand (hidden ones or, in the first two ways, others confirmed so:
-    the numbers of chapters don't count), and not at a place that holds something else on NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other.
+    the numbers of chapters don't count; in the first way also nearer the page's edge than PLACE of them, as on a page with up to LONGER lines more, when it
+    keeps their size and side: a chapter's number stands deeper in the page), and not at a place that holds something else on NOT_HERE + 1 pages nearby. That last test comes before the third way, so numbers of that kind never confirm each other.
 
     ask: a list that takes the numbers a person may decide on, in the shape of the confirmed ones: `way` 'front' (roman numbers that count from the start
     of the book, where the hidden arabic ones after them stand), 'hidden' or 'label' (confirmed, but too few stand at their height), or 'unsure'
     (they follow their neighbours at one height, and nothing in the book confirms them)."""
-    n = last_page or max((pg['page'] for pg in pages), default=0); left, seen, hidden, read = {}, [], [], []; counts, on_page = _counts(pages)
+    n = last_page or max((pg['page'] for pg in pages), default=0); left, seen, hidden, read = {}, [], [], []
+    counts, page_numbers, every_number = _counts(pages)
     for pg in pages:
         p = pg['page']
         for ln in pg['lines']:
@@ -261,7 +296,7 @@ def proof(pages, labels, last_page=None, ask=None):
                 x = {'page': p, 'zone': z, 'far': d, 'value': v, 'count': (v[0], v[1] - p), 'line': ln, 'pg': pg}
                 seen.append(x); (hidden if ln['state'] == 'hidden' else read).append(x)
     label = {p: alone(str(t)) for p, t in (labels or {}).items()}
-    real = any(v != ('arabic', p) for p, v in label.items()) and sum(bool(v := label.get(p)) and (v[0], v[1] - p) in cs for p, cs in on_page.items()) >= CONFIRM
+    real = any(v != ('arabic', p) for p, v in label.items()) and sum(bool(v := label.get(p)) and (v[0], v[1] - p) in cs for p, cs in page_numbers.items()) >= CONFIRM
     near = lambda ps, p: sum(q != p and abs(q - p) <= NEAR_PAGES for q in ps)
     same = lambda x, y: x['zone'] == y['zone'] and abs(x['far'] - y['far']) <= SAME_PLACE
     like = lambda x, y: same(x, y) and abs(x['line']['size'] - y['line']['size']) <= SAME_SIZE * x['line']['size']
@@ -275,7 +310,7 @@ def proof(pages, labels, last_page=None, ask=None):
         if ln['i'] != (0 if x['zone'] == 'top' else x['pg']['rows'] - 1): why = 'edge'
         elif ln['tags'] & (NOT_IN - LAST_IN if by_hidden else NOT_IN): why = 'tag'
         elif ln['state'] != 'read': why = 'part'
-        elif x['count'] in on_page.get(p, ()): why = 'has'; two.append(x)
+        elif x['count'] in every_number.get(p, ()): why = 'has'; two.append(x)
         elif any(y['line'] is not ln and (y['count'] == x['count'] or not by_hidden) for y in others[p]): why = 'two'; two.append(x)
         elif x['value'][1] > n + OVER: why = 'high'
         if why: left[p, x['zone']] = why
@@ -289,7 +324,7 @@ def proof(pages, labels, last_page=None, ask=None):
     sure = [x for x in ok if x['way']]; by_page = {x['page'] for x in sure}; confirmed = []
     row = lambda x, way: {'page': x['page'], 'zone': x['zone'], 'text': x['line']['text'], 'far': round(x['far'], 1), 'way': way, 'near': near(counts[x['count']], x['page']), 'count': x['count'],
                           'heading': any(HEADING.match(t) for t in x['line']['tags']), **{k: x['line'][k] for k in ('top', 'bottom', 'x0', 'x1', 'size', 'runs')}}
-    few = lambda x: sum(same(x, y) for y in (sure if x['way'] else ok) + hidden if y is not x) < PLACE
+    few = lambda x: sum(same(x, y) or _nearer_the_edge(x, y) for y in (sure if x['way'] else ok) + hidden if y is not x) < PLACE
     def front(x):
         if x['value'][0] != 'roman' or not FRONT[0] <= x['count'][1] <= FRONT[1]: return False
         after = [y['page'] for y in hidden if y['value'][0] == 'arabic' and like(x, y)]; roman = [y for y in seen if y['value'][0] == 'roman' and y['line'] is not x['line'] and like(x, y)]
@@ -298,7 +333,8 @@ def proof(pages, labels, last_page=None, ask=None):
     for x in ok:
         p, count = x['page'], x['count']; why = None; way = x['way']
         if not way:
-            way = 'place'; around = collections.Counter(c for q in range(p - NEAR_PAGES, p + NEAR_PAGES + 1) for c in on_page.get(q, ()) if c[0] == count[0])
+            way = 'place'
+            around = collections.Counter(c for q in range(p - NEAR_PAGES, p + NEAR_PAGES + 1) for c in page_numbers.get(q, ()) if c[0] == count[0])
             if near(follows[x['zone'], count], p) < 2: why = 'alone'
             elif sum(like(x, y) for y in sure) < PLACE: why = 'proof'
             elif around and not around[count] and max(around.values()) >= CONFIRM: why = 'other'

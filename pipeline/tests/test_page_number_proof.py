@@ -33,7 +33,8 @@ def book(pages, n=60):
             if q['zone'] == 'top': i = heads; heads += 1
             else: i = feet; feet -= 1
             t = q['at'] if q['zone'] == 'top' else HEIGHT - q['at'] - 9; ws = q['text'].split()
-            lines.append({'i': i, 'text': ''.join(ws), 'words': ws, 'top': t, 'bottom': t + 9, 'x0': 230, 'x1': 230 + 5 * len(q['text']), 'size': 9.0,
+            x0 = q.get('x', 230)
+            lines.append({'i': i, 'text': ''.join(ws), 'words': ws, 'top': t, 'bottom': t + 9, 'x0': x0, 'x1': x0 + 5 * len(q['text']), 'size': q.get('size', 9.0),
                           'state': 'hidden' if q.get('hidden') else 'read', 'tags': set() if q.get('hidden') else {'Document'} | q.get('tags', {'P'}), 'runs': []})
         out.append({'page': p, 'height': HEIGHT, 'rows': ROWS, 'table': any(TABLE & ln['tags'] for ln in lines), 'lines': lines})
     return out
@@ -141,6 +142,97 @@ def test_the_number_of_the_first_chapter_is_not_offered_either():
     ask = []; opens = lambda last: every(lambda p: [top(p // 12 + 1) if p % 12 == 1 and p <= last else gone(foot(p))])
     got, _ = N.proof(book(opens(60)), None, 60, ask=ask); assert not got and not ask
     got, _ = N.proof(book(opens(13)), None, 60, ask=ask); assert not got and [(x['page'], x['way']) for x in ask] == [(1, 'hidden')]
+
+
+def side(p):
+    """Left-hand pages have their number at the left margin, the others' numbers end at the right one."""
+    return 57 if p % 2 else 357 - 5 * (len(str(p)) - 1)
+
+
+def longer(p, want):
+    """A scan of 60 pages whose numbers stand 48 pt up, some still read; page p has more lines of text, so its number stands somewhere else."""
+    pages = {}
+    for q in SIXTY:
+        usual = foot(q, 48 + q % 3 / 2, x=side(q))
+        pages[q] = [{**usual, **want} if q == p else usual if q % 5 == 0 else gone(usual)]
+    return pages
+
+
+@pytest.mark.parametrize('p, want, ok', [
+    (25, {'at': 21}, True), (24, {'at': 21}, True), (7, {'at': 25}, True), (8, {'at': 33}, True),          # one, two or three lines more, on either side
+    (25, {'at': 21, 'size': 9.5}, True), (25, {'at': 21, 'size': 12}, False),                               # another type size
+    (25, {'at': 21, 'x': 200}, False), (24, {'at': 21, 'x': 62}, False),                                    # at neither margin where the page numbers stand
+    (25, {'at': 12}, False),                                                                                # farther than three lines
+    (25, {'at': 60}, False), (25, {'at': 75}, False),                                                       # deeper in the page, as a chapter's number
+    (25, {'at': 21, 'text': '26'}, False), (25, {'at': 21, 'text': 'xxv'}, False)], ids=str)                # it counts differently
+def test_a_page_with_more_lines_has_its_number_nearer_the_edge(p, want, ok):
+    ask = []
+    got, left = N.proof(book(longer(p, want)), None, 60, ask=ask)
+    found = {x['page']: x['way'] for x in got}
+    assert set(found) - {p} == {q for q in SIXTY if q % 5 == 0} - {p}
+    assert (p in found) is ok and ((p, 'bottom') in left) is not ok
+    assert not ok or not ask and found[p] == 'hidden'
+
+
+def test_a_number_nearer_the_edge_needs_hidden_numbers_that_count_the_same():
+    """Without them, its height alone says nothing: labels and neighbours are not enough."""
+    pages = every(lambda q: [foot(q - 4, 48, x=57)], range(5, 61))
+    pages[30] = [foot(26, 21, x=57)]
+    pages.update({q: [gone(foot(q - 4, 48, x=57))] for q in (5, 45, 60)})
+    got, left = N.proof(book(pages), FRONT, 60)
+    assert 30 not in {x['page'] for x in got} and left[30, 'bottom'] == 'few' and len(got) == 52
+
+
+@pytest.mark.parametrize('head', ['第 {}', '海の歴史　第 {}', '海の歴史第 {}', '「第 {}', '{} 章', '{} 回', '卷 {}', '図 {}', '제 {}', '{} 장', '{} 課'])
+def test_a_cjk_word_for_a_chapter_beside_a_number_confirms_nothing(head):
+    pages = every(lambda p: [gone(foot(head.format(p))), top(p)])
+    assert N.proof(book(pages), None)[0] == []
+
+
+NAMED = ['第 {}', '「第 {}', '{} 章', '{} 回', '卷 {}', '제 {}', '{} 장', 'Art. {}', 'Psalm {}', '§ {}']
+
+
+@pytest.mark.parametrize('head', NAMED)
+def test_the_numbers_of_chapters_do_not_make_page_labels_right(head):
+    """Page labels are believed when hidden page numbers show them. Three chapters whose numbers happen to be the labels of their pages show nothing."""
+    pages = every(lambda p: [foot(p - 4)] if p > 4 else [])
+    chapters = {p: [*pages[p], gone(top(head.format(p - 4)))] for p in (5, 30, 55)}
+    assert [head.format(p - 4) for p in chapters] == [head.format(n) for n in (1, 26, 51)]
+    assert N.proof(book({**pages, **chapters}), FRONT)[0] == [] == N.proof(book(pages), FRONT)[0]
+
+
+@pytest.mark.parametrize('number', ['{} 頁', '{} 页', '{} ページ', '{} 쪽', '海の歴史 {}', '{}'])
+def test_page_numbers_do(number):
+    """The same three pages with a page number: the labels are believed, and so are the other pages' numbers."""
+    pages = every(lambda p: [foot(p - 4)] if p > 4 else [])
+    shown = {p: [gone(foot(number.format(p - 4)))] for p in (5, 30, 55)}
+    assert {x['page'] for x in N.proof(book({**pages, **shown}), FRONT)[0]} == set(range(5, 61)) - set(shown)
+
+
+@pytest.mark.parametrize('head', ['第 {}', '{} 頁', '{} 章'])
+def test_full_width_figures_are_no_page_numbers_yet(head):
+    """They are not read as numbers at all, so they confirm nothing, as a chapter's or as a page's."""
+    wide = str.maketrans('0123456789', '０１２３４５６７８９')
+    pages = every(lambda p: [foot(p - 4)] if p > 4 else [])
+    shown = {p: [gone(foot(head.format(p - 4).translate(wide)))] for p in (5, 30, 55)}
+    assert N.alone('１２') is None and N.proof(book({**pages, **shown}), FRONT)[0] == []
+
+
+def test_a_chapter_number_beside_the_page_number_of_the_page_changes_nothing():
+    """The number of a chapter still takes no page number's place: a second number that counts the same is left for a person."""
+    pages = every(lambda p: [third(p, foot(p)), *([gone(top(f'第 {p}'))] if p == 30 else [])])
+    got, left = N.proof(book(pages), None)
+    assert {x['page'] for x in got} == THIRD - {30} and left[30, 'bottom'] == 'has'
+
+
+@pytest.mark.parametrize('head', ['海の歴史 {}', '{} 海の歴史', '第一章 {}', '{} 章太炎', '제주도 {}', '{} 頁', '{} ページ', '{} 쪽', '{} 页'])
+def test_a_cjk_running_head_with_its_page_number_still_confirms(head):
+    pages = every(lambda p: [third(p, foot(p)) if p % 3 == 0 else gone(foot(head.format(p)))])
+    assert {x['page'] for x in N.proof(book(pages), None)[0]} == THIRD
+
+
+def test_a_cjk_chapter_number_is_no_printed_page_number():
+    assert N._at_ends(0, 30, ['top'], ['第', '12']) == [] and N._at_ends(0, 30, ['top'], ['海の歴史', '12']) == [['top', '12']]
 
 
 def test_a_catalogue_whose_entries_look_like_page_numbers():

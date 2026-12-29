@@ -58,6 +58,18 @@ def apply_never_used_a_stale_tree_index():
     new = _read(_STALE_LOG)[before:]
     assert not new, 'apply.py stopped in its check mode (TREE INDEX STALE):\n' + new
 
+def _ports():
+    """tests/ports.py, under each name that a test imported it by: Python keeps a copy of its own for each."""
+    return [sys.modules[name] for name in ('ports', 'tests.ports') if name in sys.modules]
+
+@pytest.fixture(autouse=True)
+def no_review_page_left_running():
+    """Ends the review pages that the test started and didn't stop (tests/ports.py). One that a fixture of the whole file started before stays."""
+    before = [thread for ports in _ports() for thread in ports.running()]
+    yield
+    left = [port for ports in _ports() for port in ports.stop_left(before)]
+    assert not left, f'a review page that the test started does not end (port {left})'
+
 def ledger_faults(was, now):
     """(what is wrong, what to mention) about the real cost history: its content when the tests began (None: no file) and now. Without
     a file, as in CI, any row is a test's. With one, a real run on this computer may add rows meanwhile: they are mentioned, and

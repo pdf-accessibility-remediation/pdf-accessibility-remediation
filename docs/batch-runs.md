@@ -188,6 +188,14 @@ The run stops, with the reason and before anything is decided, when the file hol
 | Another original, another intake result, or an altered or missing file | Stops | Stops |
 | AI requests | None | None |
 
+**Some books need `REPLAY_MODE=compare` for an older answer** (#227). What the AI is shown changed for them, so an `exact` replay of an answer saved before that stops:
+
+- A book that draws its text word by word no longer has the words of its text in `repeated_lines`.
+- A line that may be the title of a printed table has a mark (`table_title`), on scans too.
+- A line at the edge of a page that may be a heading can be listed with its `edge` mark, where it was left out before.
+
+A comparison names each of these as a difference, and still judges every saved decision on its own.
+
 **A changed intake is refused in both modes.** When a PDF goes through intake (OCR and automatic tagging), the AI answers about the file intake made, and it names every heading, list and picture by that file's own object numbers. Intake made again, or by changed code, gives a file with other numbers: an old answer could then land on the wrong element and still look valid. To see what a change to intake does, compare the new text layer, tags and page images with the pages themselves, which needs no AI. Then run that PDF again for a new answer. A comparison is for a changed audit or changed later steps on the same intake result.
 
 A damaged or cut record stops the batch, names the file, and makes nothing.
@@ -201,6 +209,14 @@ A comparison judges each saved answer separately:
 - **Uncovered:** it is there now, but the AI was never asked about it.
 - **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
 - **Rescoped:** a Hawaiian page reading whose picture is the same, but which is now for another part of the page (the whole page or some of its passages). The AI always reads the whole picture, so the reading is used, for the words today's audit names and no others, and `review.md` names the page. An exact replay stops instead and names the page. A reading made for a passage is left out when the saved run doesn't say which passage it was.
+
+In both modes, figure crops, word sheets and page pictures are compared by their decoded pixels, not by the bytes of their PNG files. Another computer, or another version of Pillow or zlib, can write the same picture in other bytes, and an exact replay still accepts it. A picture with a single changed pixel is another picture, also when only its transparency or a palette color changed: `exact` stops, and `compare` leaves its answer out. When the evidence is incomplete:
+
+- **An older record, without `pixel_version: 2`:** its pixel hashes left out transparency and palette colors, so every picture is matched by its file's bytes instead, in both modes. The same picture written by another computer, or by another version of Pillow or zlib, then no longer matches: `exact` stops, and `compare` leaves its answer out.
+- **No pixel hash on record:** a page picture is matched by its file's bytes too. This is so for every page reading saved without a record of what the AI was shown.
+- **A picture's file is missing, now or when the answers were saved:** it never counts as the same. `exact` stops, and `compare` leaves out that picture's answer alone. The exception is a page picture that was already missing when its reading was saved: both modes stop, `compare` with "wrong or unbound page image", even if the file is there again later.
+- **A page reading that names no picture, saved without a record of what the AI was shown:** nothing shows which picture was read. `exact` stops, and `compare` leaves the reading out.
+- **A page chosen for reading that is not recorded in full:** the saved reply is damaged, and both modes stop.
 
 The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
 
@@ -218,7 +234,7 @@ These are set by the app's batches (#45). With none of them set, `batch_api.sh` 
 
 - **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
 - **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>` ("1" or "-", then two page lists or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6, #227). A row with fewer columns is read as before. The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
-- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v19.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
+- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v20.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
 - **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 
