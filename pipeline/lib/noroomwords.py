@@ -3,6 +3,7 @@ words set close together ("See also"). From the places of the characters alone: 
 
     noroomwords.split_words(chars)         # each such word, or why its spaces may be real ones
     noroomwords.inside_a_word(chars, a, z) # whether the space between two characters takes no room, without the rest of its line
+    noroomwords.says_nothing(space)        # whether the publisher marked a space as one that isn't read
     noroomwords.same_line(first, second)   # whether two characters stand on one printed line
     noroomwords.gap_em(chars, a, z)        # the room between two characters, as a part of the type size
 
@@ -35,6 +36,18 @@ LONE_EM = 0.02
 
 LINE_SPACING = 'line_spacing'
 LETTER_SPACING = 'letter_spacing'
+
+
+SAYS_NOTHING = '\u00ad\u200a\u200b'  # what publishers' programs give a space that isn't read as its spoken text
+
+
+def says_nothing(space: dict[str, Any]) -> bool:
+    """Whether the publisher marked a space as one that isn't read: its spoken text (`spoken`, from lib/plumb_fix.py) shows nothing. The
+    characters that lib/plpages.py keeps have the answer as `unread`."""
+    if space.get('unread'):
+        return True
+    said = space.get('spoken')
+    return bool(said) and not said[1].strip(SAYS_NOTHING)
 
 
 class Word(NamedTuple):

@@ -14,6 +14,7 @@
     linknames.links_of(entry, ...)          # the links inside one entry, without those of an entry inside it
     linknames.several(words, numbers)       # whether the tag seems to hold more than one entry
     linknames.stays(now, printed)           # whether a name that this run didn't make is left as it is
+    linknames.only_addresses(links)         # verify.py: the links that say nothing but a web address
 
 The first description of a link comes from the words under its area on the page. Areas are often taller than their line, so they
 take in words or the page number of the line above, and the longest entries lose their second line. The entry's own tag has the
@@ -34,12 +35,12 @@ CJK = re.compile(
     '[\u2e80-\u2fdf\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]'
 )
 ADDRESS = re.compile(r'https?://|www\.', re.I)
+ONLY_ADDRESS = re.compile(r'\s*(?:https?://|www\.)(?P<rest>\S*)\s*')
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
 # publisher didn't mark has to be narrower (noroomwords.inside_a_word): "See also" stands at 0.049.
 NO_ROOM_EM = 0.06
 SOFT = '\u00ad'
-SAYS_NOTHING = '\u00ad\u200a\u200b'  # what publishers' programs give a space that isn't read as its spoken text
 # A soft hyphen inside a line that has less room than this stands for a space (0.17 to 0.20 of the type size in the file that does so); a
 # printed hyphen takes 0.28 or more.
 HYPHEN_EM = 0.25
@@ -104,17 +105,11 @@ def _new_line(last: dict[str, Any], char: dict[str, Any]) -> bool:
     return abs(char['x0'] - last['x0']) >= near or abs(char['x1'] - last['x1']) >= near
 
 
-def _marked_silent(space: dict[str, Any]) -> bool:
-    """Whether the publisher marked a space as one that isn't read: its spoken text (`spoken`, from lib/plumb_fix.py) shows nothing."""
-    said = space.get('spoken')
-    return bool(said) and not said[1].strip(SAYS_NOTHING)
-
-
 def _silent(chars: list[dict[str, Any]], before: int, after: int) -> bool:
     """Whether the spaces between the characters at `before` and `after` are inside a word or an address."""
     if not _no_room(chars, before, after):
         return False
-    if any(_marked_silent(space) for space in chars[before + 1 : after]):
+    if any(noroomwords.says_nothing(space) for space in chars[before + 1 : after]):
         return True
     unspaced = CJK.match(chars[before]['text'][-1]) and CJK.match(chars[after]['text'])
     return bool(unspaced) or noroomwords.inside_a_word(chars, before, after)
@@ -305,6 +300,20 @@ def with_own_words(now: str, new: str) -> str:
         left -= now[at] != ' '
     before = now[:at]
     return f'{before}{new}' if before.endswith(' ') and not OTHERS_END.search(before) else new
+
+
+def only_addresses(links: Iterable[tuple[int, Any]]) -> list[dict[str, Any]]:
+    """[{'page', 'contents'}] for each link area that says nothing but a web address. links: (page, the annotation). Where a line change comes
+    right after "https://", the first area says only that and the next one the rest, which doesn't look like an address: the first counts, unless
+    another area of the same address on the page does."""
+    found = []
+    for page, area in links:
+        says = str(area.get('/Contents', ''))
+        if begins := ONLY_ADDRESS.fullmatch(says):
+            action = area.get('/A')
+            found.append((page, says, str(action.get('/URI', '')) if hasattr(action, 'get') else '', begins['rest']))
+    whole = {(page, leads) for page, _says, leads, rest in found if rest}
+    return [{'page': page, 'contents': says} for page, says, leads, rest in found if rest or (page, leads) not in whole]
 
 
 def links_of(

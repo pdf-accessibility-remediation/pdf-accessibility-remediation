@@ -26,6 +26,7 @@ from lib import pagenums  # noqa: E402  70c B-report: number lines still read as
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import restorecheck, restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
 from lib import autoclear  # noqa: E402  #227: the page numbers that were hidden automatically
+from lib import linknames  # noqa: E402  the links that say only a web address
 from lib import verifyhyphens  # noqa: E402  the words broken at a line end or split inside a line, and their marks
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
@@ -1377,13 +1378,9 @@ while stk:
             cap_loose.append({'page': _holder_pg(n), 'parent': pt_})
     for k in reversed(ks):
         stk.append((k, n))
-URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
-url_links = [
-    {'page': live[og], 'contents': str(pdf.get_object(og).get('/Contents', ''))}
-    for og in live
-    if str(pdf.get_object(og).get('/Subtype')) == '/Link'
-    and URL_ONLY.fullmatch(str(pdf.get_object(og).get('/Contents', '')))
-]
+url_links = linknames.only_addresses(
+    (live[og], pdf.get_object(og)) for og in live if str(pdf.get_object(og).get('/Subtype')) == '/Link'
+)
 # #227: a "link object" link that apply.py named by its address: listed with the other new names, and no open work of its own
 _BY_ADDRESS = collections.Counter(
     (p_, x['name']) for x in _alog.get('links_named') or [] for p_ in x.get('areas') or []
