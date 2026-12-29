@@ -223,7 +223,7 @@ def _draws(pdf, page):
 
 def _white(path, p, size):
     """The page's only picture, decoded in full, holds one value, and the page drawn at the picture's own resolution is white everywhere it stands."""
-    import numpy, pypdfium2 as pdfium
+    import pypdfium2 as pdfium
     from lib import pdfium_fix  # noqa: F401
 
     doc = pdfium.PdfDocument(path)

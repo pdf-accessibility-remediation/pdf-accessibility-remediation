@@ -191,7 +191,7 @@ def test_the_lines_offered_apart_pass_the_same_checks():
     long = b.add('This line goes on and on as a sentence does.', 'H3', look=ITAL)
     b.add('Appendix 3', 'H3', look=ITAL)
     named = b.add('Named', 'H3', look=ITAL)
-    one = b.add('Was the title', 'H1', look=ITAL)
+    b.add('Was the title', 'H1', look=ITAL)
     g = b.groups(named={named})[0]
     assert [(x['obj'], x['note']) for x in g['more']] == [(ok, None), (long, 'Looks Like a Sentence')]
 

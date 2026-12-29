@@ -27,11 +27,11 @@ asks y/N unless AUTO=1 or --yes. The model is anthropic/claude-sonnet-5.6 unless
 Exit 1: refused or failed, with the reason.
 """
 
-import sys, os, json, argparse, datetime, base64, hashlib, urllib.request, urllib.error
+import sys, os, json, argparse, datetime, base64, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import ocrlang as OL, costs, aisend
+from lib import ocrlang as OL, costs, aisend, settings
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 
@@ -61,9 +61,9 @@ def get(url, key=None):
 
 def num(name, default):
     try:
-        return float(os.environ.get(name) or default)
+        return float(settings.get(name) or default)
     except ValueError:
-        sys.exit(f'refused: {name} must be a number: {os.environ.get(name)}')
+        sys.exit(f'refused: {name} must be a number: {settings.get(name)}')
 
 
 def body_of(p, prompt, R):
@@ -82,7 +82,6 @@ def body_of(p, prompt, R):
     b = {
         'model': p['model'],
         'max_tokens': p['max_tokens'],
-        'temperature': 0,
         'usage': {'include': True},
         'provider': {'data_collection': 'deny'},
         'messages': [{'role': 'user', 'content': content}],
@@ -139,7 +138,7 @@ def cjk_prober(pdf):
 def find_cjk_pages(R, pdf, kind, flagged, scanned, skip):
     """Review 06 M3: a CJK question with fewer than 4 flagged pages looks for more before topping up (OCR_LANG_SEARCH=off
     turns it off). Returns the search's summary for the plan, or None when not needed."""
-    if len({int(x) for x in flagged}) >= OL.N_PAGES or os.environ.get('OCR_LANG_SEARCH') == 'off':
+    if len({int(x) for x in flagged}) >= OL.N_PAGES or not settings.not_off('OCR_LANG_SEARCH'):
         return None
     probe, langs, close = cjk_prober(pdf)
     if probe is None:
@@ -279,14 +278,14 @@ def main(argv=None):
     ap.add_argument('--book-max-usd', type=float, default=None)
     args = ap.parse_args(argv)
     R, pdf = os.path.abspath(args.run_dir), os.path.abspath(args.pdf)
-    dry = args.dry_run or bool(os.environ.get('ESTIMATE'))
+    dry = args.dry_run or bool(settings.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('OCR_LANG_MAX_USD', OL.DEFAULT_MAX_USD)
     book_max = (
         args.book_max_usd
         if args.book_max_usd is not None
         else num('BOOK_MAX_USD', costs.DEFAULT_LIMITS['per_book_usd'])
     )
-    model = args.model or os.environ.get('OCR_LANG_AI_MODEL') or OL.DEFAULT_MODEL
+    model = args.model or settings.get('OCR_LANG_AI_MODEL') or OL.DEFAULT_MODEL
     try:
         from webapp import books as BK
 
@@ -328,7 +327,7 @@ def main(argv=None):
         print(f'AI language check: saved reply used, no cost ({words(d)})')
         return 0
     load_env()
-    key = os.environ.get('OPENROUTER_API_KEY')
+    key = settings.get('OPENROUTER_API_KEY')
     try:
         m = next((x for x in get('https://openrouter.ai/api/v1/models')['data'] if x['id'] == model), None)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
@@ -378,7 +377,7 @@ def main(argv=None):
         )
     if credit is not None and float(credit) < worst:
         sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left')
-    if not (os.environ.get('AUTO') or args.yes):
+    if not (settings.get('AUTO') or args.yes):
         try:
             ok = input(f'Send {len(p["pages"])} page image(s) to the AI now (up to ${worst:.2f})? [y/N] ')
         except EOFError:

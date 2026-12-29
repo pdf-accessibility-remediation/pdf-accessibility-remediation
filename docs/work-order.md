@@ -120,7 +120,7 @@ The executor checks every spoken text (ActualText) against the printed character
 **Where an accepted spoken text goes** (#180, Executor: spoken text on a whole heading hides the language of words inside
 it). A screen reader reads an element's spoken text in place of its words, so a spoken text on a whole heading would hide
 the language of any word inside it. The executor puts it only on the words that differ from the print (`lib/spokenwords.py`,
-`apply.py` `op_actual_text`, `op_spoken_words`, `spoken_finish`):
+`op_actual_text` in `lib/apply_speech.py`, `op_spoken_words` and `spoken_finish` in `lib/apply_spoken.py`):
 - a word differs when the spoken text changes its letter case ("ChaPter" → "Chapter"), drops its line-end hyphen, or joins
   it to the next word ("Japa nese" → "Japanese"); adjacent differing words share one Span with their spoken text;
 - a space the spoken text adds where the print has none (the label and title a merge joins: "ChaPter 6" | "Demons") is
@@ -158,7 +158,7 @@ spoken text: the line-end pairs' and split words' own checks cover the other PDF
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
 hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
-spoken text ("anthology"), on every PDF (`apply.py` `op_hyphens`, `lib/hyphens.py`). The spoken
+spoken text ("anthology"), on every PDF (`op_hyphens` in `lib/apply_spoken.py`, `lib/hyphens.py`). The spoken
 text differs from the print only by the line-end hyphen, and no AI decides it, so it still matches the print and no
 reviewer's approval is needed.
 
@@ -203,7 +203,7 @@ reviewer's approval is needed.
 Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
 span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
 words in pieces (#177). The executor gives each such word one Span over its pieces with the joined word as its spoken
-text ("Japanese"), on every PDF (`apply.py` `op_split_words`): it differs from print only in spacing,
+text ("Japanese"), on every PDF (`op_split_words` in `lib/apply_spoken.py`): it differs from print only in spacing,
 so no reviewer's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
   each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space).
@@ -617,7 +617,7 @@ second count doesn't depend on the run of the numbers: a page where at least 3 m
 
 #### Notes past the range
 
-The range the AI names can end a few pages early, or take in the bibliography that follows (`_nl_reach()` in `apply.py`, `reach()` in
+The range the AI names can end a few pages early, or take in the bibliography that follows (`_nl_reach()` in `lib/apply_notes.py`, `reach()` in
 `lib/notelines.py`, #227). The named pages are read first, as above. Then the count is followed line by line, with no limit on pages:
 
 - **It goes on** while each number is one more than the last. A count that starts again at 1 goes on only under a chapter's name
@@ -653,7 +653,7 @@ is tagged as such; its pages are among those review.md names. `APPLY_NOTES_REACH
 
 Some books print each chapter's notes at the end of that chapter, so there is no one range for the work order to name. The
 executor looks for these sections itself, on every page outside the range the work order names, if any, in a PDF that intake tagged (`_nl_chapters()` in
-`apply.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
+`lib/apply_notes.py`, `chapter_end()` in `lib/notelines.py`, #227). The reading, the tags written and the reasons for leaving a note or refusing
 a section are those of the step above, with these differences.
 
 - **Where a section begins:** at a line, tagged as a heading or a paragraph of its own, that reads only "Notes", "Endnotes", "Notes to

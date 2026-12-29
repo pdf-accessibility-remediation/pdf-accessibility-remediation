@@ -469,7 +469,7 @@ def test_the_batch_page_counts_held_pdfs_apart(setup):
     to "Finish review"."""
     from webapp import batches as BT
 
-    s = settings(setup)
+    settings(setup)
     B = setup / 'runs' / 'batches' / 'b1'
     held_run(setup, name='bk', label='bk', base=B)
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()

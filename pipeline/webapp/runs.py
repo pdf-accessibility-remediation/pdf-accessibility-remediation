@@ -1098,7 +1098,7 @@ def prune_plan(R):
         return None
     if not items:
         return None
-    from lib import dates as D, release as REL
+    from lib import dates as D
 
     mb = lambda n: f'{n / 1e6:.1f} MB'
     return {

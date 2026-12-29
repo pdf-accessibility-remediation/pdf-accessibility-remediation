@@ -1317,11 +1317,12 @@ def test_the_command_that_records_the_evaluation_reads_results_of_the_version_be
 def row_names():
     """Every "Automated Checks" row that can ask for a person: the ones report.py writes itself, and the lists it takes from lib/."""
     import ast
+    import pipesrc
     from lib import contrast, intakerows
 
-    src = open(os.path.join(os.path.dirname(H.__file__), 'report.py'), encoding='utf-8').read()
+    texts = [text for text in pipesrc.under('report.py', 'lib').values() if 'ok(' in text or 'CHECK' in text]
     own = []
-    for row in ast.walk(ast.parse(src)):  # (name, ok(…) or 'CHECK', …)
+    for row in (node for text in texts for node in ast.walk(pipesrc.parsed(text))):  # (name, ok(…) or 'CHECK', …)
         if not isinstance(row, ast.Tuple) or len(row.elts) < 2:
             continue
         name, state = row.elts[:2]
@@ -1331,6 +1332,7 @@ def row_names():
             own.append(''.join(part.value if isinstance(part, ast.Constant) else '150' for part in name.values))
         elif isinstance(name, ast.Constant):
             own.append(name.value)
+    assert len(set(own)) >= 66  # as many as there are: fewer means that some weren't found
     return sorted(
         {
             *own,
@@ -1368,11 +1370,13 @@ def test_every_kind_of_row_says_what_to_do():
 
 
 def test_a_sentence_that_sends_a_person_to_a_part_of_the_app_names_one_that_is_there():
+    import pipesrc
+
     root = os.path.dirname(H.__file__)
     app = ''.join(
         open(os.path.join(root, f), encoding='utf-8').read()
-        for f in ('review/page.html', 'webapp/panel.js', 'report.py', 'report_html.py', 'review/core.py')
-    )
+        for f in ('review/page.html', 'webapp/panel.js', 'report.py', 'report_html.py')
+    ) + ''.join(pipesrc.under('review').values())
     said = {n for _, t in W.DO for n in re.findall(r'"([^"]+)"', t)} - {'Use Document Structure'}  # Adobe Acrobat's own
     assert len(said) > 8 and [n for n in said if n not in app] == []
 

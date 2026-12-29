@@ -10,18 +10,18 @@ import collections, contextlib
 from collections.abc import Callable
 from typing import Any
 from lib import (
-    plumb_fix,
+    plumb_fix,  # noqa: F401  before pdfplumber reads a page
     bands,
     equations,
     ocrfix,
     ocrwords,
     pagenums,
-    pdfium_fix,
+    pdfium_fix,  # noqa: F401  PDFium's pages close in the thread that used them
     plpages,
     readorder,
     structrows,
     wordgaps,
-)  # noqa: F401  plumb_fix before pdfplumber reads a page
+)
 import pdfplumber, pypdfium2 as pdfium
 from PIL import ImageChops
 

@@ -16,13 +16,12 @@ import subprocess
 import sys
 
 import pytest
-import test_decide_allowance as allowance
 from test_decide_allowance import live, load, stop
 from test_figure_requests_run import HERE, book, decide, env, run_api  # noqa: F401  (book is a fixture)
 from test_more_requests import answers, heads, listed, table_audit, tables_of
 
 sys.path.insert(0, HERE)
-from lib import costs as C, models, morepasses as M, replies, resumepass  # noqa: E402
+from lib import costs as C, morepasses as M, replies, resumepass  # noqa: E402
 
 # the part run_api.sh runs before it starts again
 LOG = re.search(
@@ -426,10 +425,6 @@ def broken_file(A, R, monkeypatch):
     (R / 'stopped-1.txt.meta.json').write_text('{')
 
 
-def another_temperature(A, R, monkeypatch):
-    monkeypatch.setattr(models, 'TEMPERATURE', 0.9)
-
-
 def another_model(A, R, monkeypatch):
     edit_json(R / 'stopped-1.txt.meta.json', lambda meta: meta.update(model='anthropic/another'))
 
@@ -457,12 +452,13 @@ def only_a_free_reuse(A, R, monkeypatch):
 
 
 ON_RECORD, FILES = 'their cost is not on record in this folder', 'its files were changed after they were kept'
+ANOTHER_REQUEST = "the PDF's data, the settings or the instructions to the AI changed since"
 
 
 @pytest.mark.parametrize(
     'change,why',
     [
-        (changed_data, "the PDF's data, the settings or the instructions to the AI changed since"),
+        (changed_data, ANOTHER_REQUEST),
         (changed_pdf, 'the PDF changed since'),
         (changed_first_answer, FILES),
         (changed_with_no_files_record, FILES),
@@ -470,7 +466,6 @@ ON_RECORD, FILES = 'their cost is not on record in this folder', 'its files were
         (changed_second_answer, FILES),
         (crossed_files, FILES),
         (broken_file, 'its files could not be read'),
-        (another_temperature, 'the temperature setting is another one now'),
         (another_model, 'another AI model is chosen now'),
         (no_ledger, ON_RECORD),
         (too_little_in_the_ledger, ON_RECORD),
@@ -481,15 +476,10 @@ ON_RECORD, FILES = 'their cost is not on record in this folder', 'its files were
 def test_answers_that_do_not_fit_are_never_used_and_nothing_is_sent_before_an_estimate_shows_it(
     book, tmp_path, monkeypatch, capsys, change, why
 ):
-    def fake(*args, **kwargs):
-        return listing(*args, **{**kwargs, 'supported': ('max_tokens', 'temperature')})
-
     def dear(body, n):
         answer = answers(heads, heads)(body, n)
         return {**answer, 'usage': {**answer['usage'], 'cost': 0.3}} if n == 2 else answer
 
-    listing = allowance.fake
-    monkeypatch.setattr(allowance, 'fake', fake)
     A, R = table_audit(book, tmp_path, 250), tmp_path / 'r'
     with pytest.raises(RuntimeError):
         live(A, R, monkeypatch, reply=stopping(dear, 3))
@@ -508,6 +498,55 @@ def test_answers_that_do_not_fit_are_never_used_and_nothing_is_sent_before_an_es
     )
     calls, code = live(A, R, monkeypatch, reply=answers(heads, heads))  # the estimate has been shown now
     assert code is None and len(calls) == 3 and 'resumed' not in load(R / 'run.json')
+
+
+# ------------------------------------------------------------------ runs from when run.json recorded a temperature
+OMITTED = 'omitted: OpenRouter lists this model as not accepting a temperature setting'  # as those runs recorded it
+
+
+@pytest.mark.parametrize('recorded', [OMITTED, None], ids=['the reason why none was sent', 'nothing'])
+def test_a_run_that_sent_no_temperature_goes_on_whatever_its_record_says(book, tmp_path, monkeypatch, recorded):
+    """Also after a second stop. No new record names a temperature."""
+    A, R = table_audit(book, tmp_path, 340), tmp_path / 'r'
+    every, whole = undisturbed(A, tmp_path, monkeypatch)
+    assert all('temperature' not in body for body in every)
+    interrupted(A, R, monkeypatch, 3)
+    if recorded:
+        edit_json(R / 'run.json', lambda run: run.update(temperature=recorded))
+    logged(R)
+    assert load(R / 'stopped-1.txt.meta.json').get('temperature') == recorded
+    with pytest.raises(RuntimeError):  # the third answer came, the fourth didn't
+        live(A, R, monkeypatch, reply=stopping(later(answers(heads, heads)), 2))
+    logged(R)
+    assert states(R, 2) == {'1': 'complete', '2': 'complete', '3': 'complete', '4': 'unknown'}
+    assert go_on(A, R, monkeypatch) == every[-1:] and decided(R) == decided(whole)
+    assert 'temperature' not in load(R / 'run.json') and 'temperature' not in load(R / 'stopped-2.txt.meta.json')
+
+
+@pytest.mark.parametrize('recorded', [0, OMITTED, None], ids=['as it was', 'relabelled', 'removed'])
+def test_a_run_that_sent_a_temperature_is_not_gone_on_from(book, tmp_path, monkeypatch, capsys, recorded):
+    """Its request was another one, and its SHA-256 says so, also when the recorded setting was changed since. The kept files stay as they are."""
+    usual = resumepass.request_body
+    A, R = table_audit(book, tmp_path, 250), tmp_path / 'r'
+    with monkeypatch.context() as patch:
+        patch.setattr(resumepass, 'request_body', lambda *args: {**usual(*args), 'temperature': 0})
+        interrupted(A, R, patch, 3)
+    edit_json(R / 'run.json', lambda run: run.update(temperature=0))
+    logged(R)
+    meta = R / 'stopped-1.txt.meta.json'
+    assert load(meta)['temperature'] == 0 and states(R) == {'1': 'complete', '2': 'complete', '3': 'unknown'}
+    if recorded is None:
+        edit_json(meta, lambda kept_: kept_.pop('temperature'))
+    elif recorded:
+        edit_json(meta, lambda kept_: kept_.update(temperature=recorded))
+    before = meta.read_bytes()
+    capsys.readouterr()
+    calls, code = live(A, R, monkeypatch, reply=nothing)
+    assert f'because {ANOTHER_REQUEST}: every request is sent again' in capsys.readouterr().out
+    assert calls == [] and code.startswith('nothing was sent') and 'would send 3 requests' in code
+    calls, code = live(A, R, monkeypatch, reply=answers(heads, heads))  # the estimate has been shown now
+    assert code is None and len(calls) == 3 and all('temperature' not in body for body in plain(calls))
+    assert meta.read_bytes() == before and 'temperature' not in load(R / 'run.json')
 
 
 def test_an_answer_that_changed_before_it_was_kept_is_asked_for_again(book, tmp_path, monkeypatch, capsys):
@@ -798,13 +837,7 @@ def test_run_api_removes_nothing_when_the_answers_cannot_be_kept(book, tmp_path,
 # ------------------------------------------------------------------ the real start
 def test_run_api_goes_on_by_itself(book, tmp_path, monkeypatch):
     """run_api.sh, ESTIMATE=1: it logs the stopped run and decide.py then plans only the missing requests, with nothing to type. That start has no
-    network and so no list of what the model accepts: the stopped run's model has to accept a temperature for the two to ask the same."""
-    listing = allowance.fake
-    monkeypatch.setattr(
-        allowance,
-        'fake',
-        lambda *args, **kwargs: listing(*args, **{**kwargs, 'supported': ('max_tokens', 'temperature')}),
-    )
+    network and so no list of what the model accepts: it asks the same all the same."""
     R = tmp_path / 'r'
     shutil.copytree(book[1], R / '_audit')
     with pytest.raises(RuntimeError):  # the first answer came, the figure request's didn't

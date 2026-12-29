@@ -7,6 +7,7 @@ verapdf/rules.json's WCAG rules directly from the code, so a new finding cannot 
 """
 
 import ast, json, os, re
+import pipesrc
 import pytest
 from lib import topics as TP, glance as G
 
@@ -76,9 +77,13 @@ def _read(path):
 
 
 def test_every_report_check_row_has_a_named_topic():
-    """Every check row name in report.py's intake_rows() and checks list resolves in strict mode (no catch-all)."""
-    src = _read(os.path.join(HERE, 'report.py'))
-    tree = ast.parse(src)
+    """Every check row name in report.py's intake_rows() and checks list, wherever they stand, resolves in strict mode (no catch-all)."""
+    nodes = [
+        (module, node)
+        for module, text in pipesrc.under('report.py', 'lib').items()
+        if 'def intake_rows' in text or re.search(r'\bchecks\b', text)
+        for node in ast.walk(pipesrc.parsed(text))
+    ]
     names = []
 
     def take(t):
@@ -90,9 +95,9 @@ def test_every_report_check_row_has_a_named_topic():
         elif isinstance(e0, ast.JoinedStr):
             names.append(_fill_fstring(e0))
         else:
-            pytest.fail(f'report.py:{t.lineno}: unhandled row name {ast.unparse(e0)}')
+            pytest.fail(f'{module}:{t.lineno}: unhandled row name {ast.unparse(e0)}')
 
-    for node in tree.body:
+    for module, node in nodes:
         if isinstance(node, ast.FunctionDef) and node.name == 'intake_rows':
             for sub in ast.walk(node):
                 if isinstance(sub, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'rows' for t in sub.targets):
@@ -106,50 +111,59 @@ def test_every_report_check_row_has_a_named_topic():
             for t in _row_tuples(node.value):
                 take(t)
     unique = sorted(set(names))
-    assert len(unique) >= 55  # sanity: AST found the full checks table
+    assert len(unique) >= 69  # as many as there are: fewer means that some of the checks table wasn't found
     missing = [n for n in unique if TP.for_check(n, strict=True) not in TP.TOPICS]
     assert missing == [], f'unmapped check rows: {missing}'
 
 
 def test_every_apply_deferred_append_has_a_named_topic():
-    """Every log['deferred'].append({'what': ...}) call site in apply.py resolves in strict mode (plain and grouped)."""
-    from lib import oddlines, scripts
+    """Every log['deferred'].append({'what': ...}) call site in apply.py and lib/ resolves in strict mode (plain and grouped)."""
+    from lib import oddlines, rulemisses, scripts
 
-    src = _read(os.path.join(HERE, 'apply.py'))
-    tree = ast.parse(src)
+    nodes = [
+        (module, node)
+        for module, text in pipesrc.under('apply.py', 'lib').items()
+        if 'deferred' in text
+        for node in ast.walk(pipesrc.parsed(text))
+    ]
     sites = []
-    for node in ast.walk(tree):
+    for module, node in nodes:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'append':
             if 'deferred' not in ast.unparse(node.func.value):
                 continue
-            assert node.args and isinstance(node.args[0], ast.Dict), f'apply.py:{node.lineno} not a dict'
+            if module == 'lib/morepasses.py' and ast.unparse(node.func.value).startswith('count['):
+                continue  # its count of the tables: no list of deferrals
+            at = f'{module}:{node.lineno}'
+            assert node.args and isinstance(node.args[0], ast.Dict), f'{at} not a dict'
             kv = {
                 ast.literal_eval(k): v
                 for k, v in zip(node.args[0].keys, node.args[0].values)
                 if isinstance(k, ast.Constant)
             }
-            assert 'what' in kv, f'apply.py:{node.lineno} missing what'
+            assert 'what' in kv, f'{at} missing what'
             w = kv['what']
             if isinstance(w, ast.Constant) and isinstance(w.value, str):
-                sites.append((node.lineno, w.value))
+                sites.append((at, w.value))
             elif isinstance(w, ast.JoinedStr):
-                sites.append((node.lineno, _fill_fstring(w)))
+                sites.append((at, _fill_fstring(w)))
+            elif module == 'lib/rulemisses.py' and ast.unparse(w) == 'opening + single':
+                sites.append((at, TP.rh_deferred_what('Chapter 1', rulemisses.VERB, 'PDF 4')))
             elif isinstance(w, ast.Name) and w.id == 'val':  # scripts.action() defer values
                 for k_ in ('mixed_with_latin', 'han_only'):
                     act, val = scripts.action(k_, '漢字abc' if k_ == 'mixed_with_latin' else '漢字', 'en')
                     assert act == 'defer'
-                    sites.append((node.lineno, val))
+                    sites.append((at, val))
             elif isinstance(w, ast.Name) and w.id == 'odd_what':  # oddlines.named(): the lines, or only labels kept
-                sites += [(node.lineno, s + '3 lines on 3 pages') for s in (oddlines.LISTED, oddlines.KEPT)]
+                sites += [(at, s + '3 lines on 3 pages') for s in (oddlines.LISTED, oddlines.KEPT)]
             else:
-                pytest.fail(f'apply.py:{node.lineno}: unhandled what expression {ast.unparse(w)}')
-    assert len(sites) >= 20
+                pytest.fail(f'{at}: unhandled what expression {ast.unparse(w)}')
+    assert len(sites) >= 45  # as many as there are
     missing = [
-        (ln, s)
-        for ln, s in sites
+        (at, s)
+        for at, s in sites
         if TP.for_exec(s, strict=True) not in TP.TOPICS or TP.for_exec(f'{s} (3)', strict=True) not in TP.TOPICS
     ]
-    assert missing == [], f'unmapped apply.py deferrals: {missing}'
+    assert missing == [], f'unmapped deferrals: {missing}'
 
 
 def test_every_verapdf_wcag_rule_has_a_named_topic():

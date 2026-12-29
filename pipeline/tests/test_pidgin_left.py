@@ -513,8 +513,8 @@ def test_the_rows_the_button_and_the_counts_on_the_page(tmp_path):
     out = page(
         {
             'before': before,
-            'run': f"""
-const g = LANGS.groups.find(x => x.optional), R = langRows[g.group], out = {{}};
+            'run': """
+const g = LANGS.groups.find(x => x.optional), R = langRows[g.group], out = {};
 out.fold = langFold(g); out.row = langRowHtml(R[0]); out.less = langRowHtml(R[4]); out.none = rowLang(R[0]); out.left0 = langLeft();
 langSet(R[1].id, 'rejected');                                                    // one by hand before the button
 let press = [...langPidginLeft(g)]; for (const id of press) langSet(id, 'approved', g.code, 'pidgin'); langUndoSet(g.group, 'pidgin', press);

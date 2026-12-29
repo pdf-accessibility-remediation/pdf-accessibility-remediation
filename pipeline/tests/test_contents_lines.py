@@ -1118,22 +1118,22 @@ def test_too_many_contents_pages_are_all_left(tmp_path):
 def test_every_reason_has_words():
     """Each reason lib/contents.py and fix_contents() can give is said in review.md in plain words."""
     import re
+    import pipesrc
 
-    src = open(os.path.join(PIPE, 'lib', 'contents.py')).read().split('def read_page')[1]
-    app = open(os.path.join(PIPE, 'apply.py')).read()
-    app = app[app.index('CT_STEP =') : app.index('def fix_backmatter')]
+    src = pipesrc.MODULES['lib/contents.py'].split('def read_page')[1]
+    app = pipesrc.MODULES[pipesrc.home('fix_contents', 'apply.py')]
     codes = (
         set(re.findall(r"'why': '(\w+)'", src + app))
         | set(re.findall(r"why(?:, x)? = '(\w+)'", app))
         | set(re.findall(r"why\.append\('(\w+)'\)", app))
         | set(re.findall(r"return (?:\[p\]|sorted\(mine\)), '(\w+)'", app))
-        | set(re.findall(r"leave\(p, '(\w+)'\)", app))
+        | set(re.findall(r"_leave_page\(work, p, '(\w+)'\)", app))
         | set(re.findall(r"'(reads_as_\w+)'", src))
         | {'own_heading', 'index_start', 'notes_pages'}
     )
-    assert (
-        len(codes) >= 20 and not codes - set(C.SAID) and not [w for w in C.SAID.values() if '_' in w or w.endswith('.')]
-    )
+    assert not codes - set(C.SAID) and not [w for w in C.SAID.values() if '_' in w or w.endswith('.')]
+    # every other reason is found above: _reads_as() gives these four, and it stands before read_page()
+    assert set(C.SAID) - codes == {f'reads_as_{what}' for what in ('prose', 'notes', 'index', 'bibliography')}
 
 
 def test_review_md_names_the_items_to_look_at_and_the_pages_left(tmp_path):

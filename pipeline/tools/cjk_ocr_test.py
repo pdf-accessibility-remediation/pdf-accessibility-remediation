@@ -388,8 +388,12 @@ def b64(path, long=None):
 
 
 def call(out, model, content, max_tokens, run=1):
-    """One request, cached by its exact content: a rerun never pays twice."""
-    h = hashlib.sha256(json.dumps([model, content, max_tokens, run], sort_keys=True).encode()).hexdigest()[:24]
+    """One request, cached by its exact content: a rerun never pays twice. No temperature is sent. Answers cached earlier from models
+    other than Claude were asked for with temperature 0, so new ones get their own names and the earlier files stay as they are."""
+    asked = [model, content, max_tokens, run]
+    if not model.startswith('anthropic/'):
+        asked.append('no temperature')
+    h = hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:24]
     cp = os.path.join(out, 'cache', f'{h}.json')
     if os.path.exists(cp):
         r = json.load(open(cp))
@@ -403,8 +407,6 @@ def call(out, model, content, max_tokens, run=1):
         'provider': {'data_collection': 'deny'},
         'reasoning': {'effort': 'low'},
     }
-    if not model.startswith('anthropic/'):
-        body['temperature'] = 0
     req = urllib.request.Request(
         'https://openrouter.ai/api/v1/chat/completions',
         data=json.dumps(body).encode(),

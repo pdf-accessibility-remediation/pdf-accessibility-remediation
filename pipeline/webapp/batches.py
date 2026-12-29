@@ -1309,7 +1309,7 @@ def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, rest
         + HM.call('batchNav')
         + f'<main id="main" tabindex="-1"><section class="pp" id="bt-panel" data-label="{E(label)}" aria-labelledby="bt-h">'
         '<h2 id="bt-h" tabindex="-1">This Batch</h2>'
-        + (f'<p id="bt-trashed" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{gone}</p>' if gone else '')
+        + ('<p id="bt-trashed" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{gone}</p>' if gone else '')
         + '<div id="bt-body"></div><div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>'
         '<div id="pp-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div></section>'
         '<section class="pp" id="bt-dash" aria-labelledby="bt-dash-h" hidden><h2 id="bt-dash-h">Batch Dashboard</h2><div id="bt-dash-body"></div></section></main>'

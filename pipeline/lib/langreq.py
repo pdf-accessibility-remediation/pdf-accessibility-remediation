@@ -4,7 +4,7 @@ candidates (lib/langcands.py), counts their size, reads a model's reply, and tur
 
     langreq.forms(places, skip=...)                 -> [form]: places grouped by printed form and class
     langreq.requests(book, forms, words, ...)       -> [request]: each with its snippets and items, ready to send
-    langreq.body(request, model, prompt, max_tokens)-> the OpenRouter request body (temperature as decide.py sends it)
+    langreq.body(request, model, prompt, max_tokens)-> the OpenRouter request body
     langreq.size(request, prompt)                   -> estimated input tokens
     langreq.parse(text, ids)                        -> (decisions {id: decision}, dropped [{id, why}])
     langreq.to_parts(forms, decisions)              -> language_parts {'parts': [...]}, as apply.py reads them
@@ -16,7 +16,7 @@ locally (lib/scripts.py).
 """
 
 import json, re, collections, unicodedata
-from lib import langtag, models
+from lib import langtag
 
 # The context sent around a place (review 14, item 1; measured in round 15, docs/languages.md):
 #   unit      'pieces': every space-separated piece counts ("),", "52," and a spaceless run of Chinese characters each
@@ -451,9 +451,8 @@ def size(req, prompt):
 
 
 def body(req, model, prompt, max_tokens, supported=None):
-    """supported: the model's supported_parameters from OpenRouter's model list (None: not known). Temperature is sent as
-    decide.py sends it: never to a model in OMIT_TEMPERATURE or one OpenRouter lists without it (Sonnet 5.5 and Opus 5.5
-    both, 2026-11-12); response_format only where it is listed."""
+    """supported: the model's supported_parameters from OpenRouter's model list (None: not known); response_format is sent only
+    where it is listed. No temperature: each model uses its own default."""
     b = {
         'model': model,
         'max_tokens': max_tokens,
@@ -462,8 +461,6 @@ def body(req, model, prompt, max_tokens, supported=None):
     }
     if supported is not None and 'response_format' in supported:
         b['response_format'] = {'type': 'json_object'}
-    if not models.temperature_omitted(model) and (supported is None or 'temperature' in supported):
-        b['temperature'] = models.TEMPERATURE
     return b
 
 

@@ -271,7 +271,6 @@ def alone(it, row, named, lost, off, merged):
         return 'to or from level 1'
     if a == b:
         return 'the level stays'
-    o = (it.get('context') or {}).get('obj')
     if row is None:
         return 'its line is not known'
     if (it.get('context') or {}).get('notes'):

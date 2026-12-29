@@ -217,7 +217,7 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
   and too few match: the page goes to a reviewer as a draft (who can approve the reading, step 7). Intake already
   suggests the `_vert` pack. Changing intake to rerun such pages is left to intake's owner.
 - **Short CJK pages can lose their OCR text at intake** (found 2026-11-29, #74): intake keeps an image-only page's OCR
-  text only with 15 or more space-separated words (`intake.py`, `textlike`), and Tesseract's CJK text has few spaces, so a
+  text only with 15 or more space-separated words (`textlike` in `lib/intake_text.py`), and Tesseract's CJK text has few spaces, so a
   page of Korean or Chinese with a few lines of text is kept as a picture, with nothing for a reading to attach to.
   Left to intake's owner.
 - **The interim stop for CJK under an English-only OCR layer** (#119) is unchanged: intake is not changed by this

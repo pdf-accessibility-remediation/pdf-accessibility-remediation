@@ -1,7 +1,7 @@
 """#227 (254): a tag that a decision takes out of its role as a table's caption leaves the table and is read beside it (PDF/UA 7.2-3: a table
 holds rows, groups of rows and a caption, nothing else). Made-up books: each tag carries its name in /T, and a tag with a place prints that name."""
 
-import json, os, re
+import json, re
 
 import pikepdf
 import pytest
@@ -347,12 +347,28 @@ def test_a_table_named_by_the_role_map(tmp_path):
     assert got.startswith('H3 cap, Grid')
 
 
+# apply.py as it is, but the check of the tables that op_retype makes finds nothing. Every other step's check is the real one
+NO_CHECK_IN_RETYPE = f"""
+import os, runpy, sys
+sys.path.insert(0, {PIPE!r})
+from lib import plumb_fix, apply_headings
+
+real = apply_headings.settle_tables
+
+def settle_tables(run, step, *wait):
+    if step != 'retype':
+        return real(run, step, *wait)
+    run.log.setdefault('left_out', []).append(step)
+    return []
+
+apply_headings.settle_tables = settle_tables
+runpy.run_path(os.path.join({PIPE!r}, 'apply.py'), run_name='__main__')
+"""
+
+
 def test_the_finished_tree_is_checked_once_more(tmp_path):
     """A step with no check of its own: apply.py without the one in op_retype. The heading is in the bookmarks, and the table it leaves empty goes."""
-    with open(os.path.join(PIPE, 'apply.py'), encoding='utf-8') as file:
-        code = file.read()
-    assert code.count("settle_tables('retype', caption_goes)") == 1
-    (tmp_path / 'apply.py').write_text(code.replace("settle_tables('retype', caption_goes)", '[]'), encoding='utf-8')
+    (tmp_path / 'apply.py').write_text(NO_CHECK_IN_RETYPE, encoding='utf-8')
     tree = [
         E('H1', 'title', at=(1, 40, 72)),
         table(E('Caption', 'cap', **CAP), row('a', 120)),
@@ -364,6 +380,7 @@ def test_the_finished_tree_is_checked_once_more(tmp_path):
             return [c.title for t in o.root for c in t.children]
 
     got, log, marks = case(tmp_path, tree, to(cap='H2', alone='P'), look=look, script=str(tmp_path / 'apply.py'))
+    assert log['left_out'] == ['retype']  # the step asked for its check, once
     assert got == 'H1 title, H2 cap, Table(TR a row), P alone' and marks == ['cap'] and not found(log)
     assert [x['step'] for x in log['table_kids']['moved']] == ['check'] * 2 and len(
         log['empty_tags']['tables_removed']

@@ -607,7 +607,6 @@ def batches(s, rows, nm=None):
     out = []
     for lb in labels:
         bs = by.get(lb, [])
-        B = os.path.join(BB, lb)
         meta = _load(os.path.join(s['jobs'], 'batches', f'{lb}.json')) or {}
         if not bs and not meta:
             continue
@@ -823,7 +822,7 @@ def page(
     B.append('<form id="hm-batch" method="get" action="/new-batch">')
     if bk:
         B.append(
-            f'<div class="pp-tw" tabindex="0" role="region" aria-labelledby="hm-books-h"><table class="hm-t hm-pdfs"><thead><tr>'
+            '<div class="pp-tw" tabindex="0" role="region" aria-labelledby="hm-books-h"><table class="hm-t hm-pdfs"><thead><tr>'
             '<th scope="col" class="hm-sel">Select</th><th scope="col">PDF</th><th scope="col">Pages</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead><tbody>'
         )
         for i, b in enumerate(bk):
@@ -854,7 +853,7 @@ def page(
                 else f'<input type="checkbox" name="book" value="{E(b["key"])}" id="{cid}" aria-labelledby="{cid}-n">'
             )
             B.append(
-                f'<tr'
+                '<tr'
                 + (' class="hm-new" data-new="1"' if b['key'] in new else '')
                 + f'><td class="hm-sel">{sel}</td><th scope="row" id="{cid}-n">'
                 f'{book_cell(b["name"], b["file"])}{note}</th>'

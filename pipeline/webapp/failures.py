@@ -396,7 +396,7 @@ ROWS = [
         'C5',
         'intake',
         summ('CJK text on pages to be OCR'),
-        ('intake.py', "CJK text on pages to be OCR\\'d"),
+        ('intake.py', "CJK text on pages to be OCR'd"),
         'Pages that need OCR have Chinese, Japanese or Korean text.',
         'The OCR language is never guessed, so the run stopped before reading those pages. Nothing was sent.',
         'Start a new run of the book from the home page and choose its language under "OCR Language".',
@@ -642,8 +642,8 @@ ROWS = [
         'F4',
         'call',
         lambda c: 'accepts our "don\'t keep or train on the data" setting' in c['text']
-        or 'rejected the temperature setting' in c['text'],
-        ('decide.py', 'rejected the temperature setting'),
+        or 'rejected the temperature setting' in c['text'],  # in logs from when decide.py sent a temperature
+        ('decide.py', 'accepts our "don\'t keep or train on the data" setting'),
         'The AI service refused the request.',
         'Nothing was charged.',
         WHOEVER,
@@ -773,7 +773,7 @@ ROWS = [
         'H1',
         'apply',
         has('work order was written for a different file'),
-        ('apply.py', 'work order was written for a different file'),
+        ('lib/apply_run.py', 'work order was written for a different file'),
         "The AI's decisions were made for a different file.",
         'Nothing was applied.',
         'Start a new run of the book from the home page.',

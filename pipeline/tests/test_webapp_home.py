@@ -564,7 +564,7 @@ def test_an_open_review_again_session_waits_for_review(setup):
 
 def test_workspace_switch_filter_and_pills(app):
     t = app['t']
-    s = S(t)
+    S(t)
     page = get(app['port'], '/')[1].decode()
     assert 'My Workspace' in page and 'aria-pressed="true">Single Runs' in page and 'Date Created' in page
     assert 'class="hm-pill hm-g-' in page and 'Source PDF Filename' not in page
@@ -1045,7 +1045,7 @@ def test_a_hand_edit_jobs_steps_hold_no_command():
 
     for line, want in (
         (
-            f'RUN_DIR=/x/y z OUT=b.pdf DECIDE=none bash /x/pipeline/run_api.sh "/x/y z/e.pdf" bk handedit-1',
+            'RUN_DIR=/x/y z OUT=b.pdf DECIDE=none bash /x/pipeline/run_api.sh "/x/y z/e.pdf" bk handedit-1',
             'preparing the edited PDF',
         ),
         ('/x/runs/bk/handedit-1: the edited PDF is already in place; carrying on', 'preparing the edited PDF'),
@@ -1064,7 +1064,7 @@ def test_workspace_columns_pages_and_no_cost(app):
     """Q5: single runs show the pill alone (no small status beside it), Pages right of Status, Date Created after it, no AI
     Cost; batches keep the status words, show their total pages, and have no PDFs or AI Cost column."""
     t = app['t']
-    s = S(t)
+    S(t)
     rec = json.loads((app['R'] / 'record.json').read_text())
     rec['document']['pages'] = 321
     rec['run'] = {'started': '2026-11-06T21:29:00'}

@@ -625,7 +625,7 @@ def roles(base, ed):
             pe.add(j)
     out = []
     for i, j in pairs:
-        (bi, b), (ej, e) = ob[i], oe[j]
+        (bi, _), (ej, e) = ob[i], oe[j]
         rb, re_ = _heard_role(base, ub, bi), _heard_role(ed, ue, ej)
         if rb == re_ or any(HEADING.fullmatch(r or '') or r in ('TH', 'TD', 'Figure') for r in (rb, re_)):
             continue
@@ -699,7 +699,7 @@ def compare(base_path, ed_path, base_chars, ed_chars, base_imgs=None, ed_imgs=No
     """The tag changes from base_path to ed_path (see the module docstring)."""
     try:
         base, ed = walk(base_path, base_chars, base_imgs), walk(ed_path, ed_chars, ed_imgs)
-    except (pikepdf.PdfError, ValueError, KeyError, AttributeError, TypeError) as x:
+    except (pikepdf.PdfError, ValueError, KeyError, AttributeError, TypeError):
         return {'tags_compared': False, 'tags_why': 'the tags could not be read'}
     if not base:
         return {'tags_compared': False, 'tags_why': 'the PDF it was made from has no tags'}

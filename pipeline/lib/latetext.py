@@ -19,7 +19,7 @@ A text moves whole, in one piece and in its own order: one tag, or tags that sta
 between two whole paragraphs, and never out of a list, a table or a note.
 """
 
-import collections, datetime, hashlib, json
+import datetime, hashlib, json
 from . import latefig, ocrpages, readorder
 
 KEY = KIND = 'move_text'

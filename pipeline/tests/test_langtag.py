@@ -51,12 +51,10 @@ def test_kept_value_is_what_fix_lang_values_leaves():
     assert (
         L.kept_value('Hungarian', 'Kaleo Mahoe Akana') == 'Hungarian' and L.kept_value('xx-nonsense!') == 'xx-nonsense!'
     )
-    import os
+    import pipesrc
 
-    src = open(
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'apply.py'), encoding='utf-8'
-    ).read()
-    assert 'def name_misfit' not in src and 'langtag.name_misfit(code, text)' in src  # one copy, in lib/langtag.py
+    assert pipesrc.holding('def name_misfit') == ['lib/langtag.py']  # one copy
+    assert len(pipesrc.holding('langtag.name_misfit(code, text)', 'apply.py', 'lib')) == 1
 
 
 def test_every_tag_the_language_prompt_names_is_allowed():

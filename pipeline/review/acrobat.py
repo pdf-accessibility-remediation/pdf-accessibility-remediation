@@ -1,5 +1,5 @@
 """review/acrobat.py: where the review copies live and how one is opened (#143 (Review page: open the PDF in Acrobat at a
-word form, with tag boxes on all word forms)). Standard library only. Nothing from a PDF's text reaches a command line:
+word form, with tag boxes on all word forms)). Standard library and lib/settings.py only. Nothing from a PDF's text reaches a command line:
 only a copy's path (built here from a cleaned file stem, a number and a fixed folder) and a page number.
 
     store = Copies(draft_dir)          # one per review server; .folder(), .new_path(stem), .remove(), sweep()
@@ -15,10 +15,11 @@ file, removed when the server stops and swept on the next start (review 03 M4). 
 
 import os, re, shutil, subprocess, tempfile, threading
 
-RANGE_BOXES = int(
-    os.environ.get('ACROBAT_RANGE_BOXES') or 4000
-)  # round 14 (Patrick): boxes per "Show PDF a–b in Acrobat" copy;
-# Acrobat drew 500-2,000 at once, 8,461 took 16 s and lagged for minutes (Patrick's measurement)
+from lib import settings
+
+# round 14 (Patrick): boxes per "Show PDF a–b in Acrobat" copy; Acrobat drew 500-2,000 at once, 8,461 took 16 s and lagged
+# for minutes (Patrick's measurement)
+RANGE_BOXES = int(settings.get('ACROBAT_RANGE_BOXES') or 4000)
 
 
 def ranges(counts, limit=None):
@@ -54,7 +55,7 @@ POPEN = subprocess.Popen
 
 
 def is_wsl():
-    if os.environ.get('WSL_DISTRO_NAME'):
+    if settings.get('WSL_DISTRO_NAME'):
         return True
     try:
         with open('/proc/version', encoding='utf-8') as f:

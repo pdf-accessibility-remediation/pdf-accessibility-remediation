@@ -1240,7 +1240,7 @@ def test_a_group_that_a_person_started_can_be_removed(tmp_path, monkeypatch):
     for name, choose in (
         (
             'c',
-            f'state.additions.push({{ kind: "heading_group", target: t.target, value: {{ level: "H2", on: ["40200 0"] }} }}); ',
+            'state.additions.push({ kind: "heading_group", target: t.target, value: { level: "H2", on: ["40200 0"] } }); ',
         ),
         ('d', 'leave(t); '),
     ):

@@ -3,8 +3,9 @@ when it is a drawing: every printed character inside an image or a painted path 
 review 02 M1). One test for the audit and apply.py (L4); a wrapped page's printed text is counted for review.md (D2).
 Made-up PDFs, no book content."""
 
-import os, sys, ast, json, subprocess
+import os, sys, json, subprocess
 import pikepdf, pdfplumber
+import pipesrc
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
@@ -129,13 +130,7 @@ def test_the_audit_offers_the_ai_only_the_drawing(tmp_path):
 
 
 def _page_figure_line():
-    with open(os.path.join(PIPE, 'report.py'), encoding='utf-8') as f:
-        src = f.read()
-    ns = {}
-    for node in ast.parse(src).body:
-        if isinstance(node, ast.FunctionDef) and node.name == 'page_figure_line':
-            exec(compile(ast.Module([node], []), 'report.py', 'exec'), ns)
-    return ns['page_figure_line']
+    return pipesrc.load(['page_figure_line'], 'report.py')['page_figure_line']
 
 
 def test_review_md_says_how_much_printed_text_only_the_alt_text_carries():

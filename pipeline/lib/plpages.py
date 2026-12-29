@@ -8,7 +8,7 @@ each character carries the nearest enclosing MCID.
 """
 
 import contextlib, hashlib
-from lib import plumb_fix, pagework  # plumb_fix first: a helper process has nobody else to import it
+from lib import plumb_fix, pagework  # noqa: F401  plumb_fix first: a helper process has nobody else to import it
 import pdfplumber
 
 KEEP_KEYS = (

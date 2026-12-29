@@ -11,7 +11,7 @@ read_pages.py reads them with the CJK model and prompt, never keeps a refusal, a
 """
 
 import pytest
-import io, json, os, runpy, subprocess, sys, urllib.request
+import hashlib, io, json, os, runpy, subprocess, sys, urllib.request
 import pikepdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -496,6 +496,7 @@ def test_cjk_pages_are_read_with_their_own_model_and_prompt(tmp_path, monkeypatc
         'data_collection': 'deny'
     }
     assert cjk_body['reasoning'] == {'effort': 'low'}  # as measured
+    assert not any('temperature' in b for b in bodies)  # although both models' listings take one
     wo = json.load(open(R / 'workorder.json'))
     assert wo['page_readings'] == [
         {'page': 1, 'text': READING, 'kind': 'cjk'},
@@ -505,6 +506,31 @@ def test_cjk_pages_are_read_with_their_own_model_and_prompt(tmp_path, monkeypatc
     assert {p['page']: p.get('kind') for p in rec['pages']} == {1: 'cjk', 2: None} and rec['models']['cjk'][
         'model'
     ] == 'anthropic/claude-sonnet-5.6'
+
+
+@pytest.mark.parametrize('model, reused', [('google/gemini-3.8-flash', False), ('anthropic/claude-sonnet-5.6', True)])
+def test_the_test_tool_does_not_take_an_answer_to_a_request_with_a_temperature(tmp_path, monkeypatch, model, reused):
+    """tools/cjk_ocr_test.py sent temperature 0 to every model but Claude. An answer cached then is not today's, and its file stays as it is."""
+    from tools import cjk_ocr_test
+
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append(json.loads(req.data))
+        return Resp({'choices': [{'message': {'content': 'today'}, 'finish_reason': 'stop'}], 'usage': {'cost': 0.001}})
+
+    monkeypatch.setattr(urllib.request, 'urlopen', urlopen)
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'test-not-a-key')
+    content = [{'type': 'text', 'text': 'a line'}]
+    name = hashlib.sha256(json.dumps([model, content, 100, 1], sort_keys=True).encode()).hexdigest()[:24]
+    earlier = tmp_path / 'cache' / f'{name}.json'
+    earlier.parent.mkdir()
+    earlier.write_text('{"text": "earlier"}')
+    for _again in range(2):  # today's own answer is cached too
+        answer = cjk_ocr_test.call(str(tmp_path), model, content, 100)
+        assert answer['text'] == ('earlier' if reused else 'today')
+    assert len(sent) == (0 if reused else 1) and not any('temperature' in body for body in sent)
+    assert earlier.read_text() == '{"text": "earlier"}'
 
 
 def test_a_refusal_is_paid_for_but_never_used(tmp_path, monkeypatch):

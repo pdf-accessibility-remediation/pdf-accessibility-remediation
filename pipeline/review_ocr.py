@@ -39,7 +39,7 @@ and closes the page; Close without a verdict closes it with none. It holds revie
 reviews/ folder it had to make for that).
 """
 
-import sys, os, json, argparse, datetime, tempfile, shutil
+import sys, os, argparse, datetime, tempfile, shutil
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review import core, editedocr, ocr as O, ocrcover, sessions as S, server  # noqa: E402

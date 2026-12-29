@@ -9,13 +9,15 @@ trial run, an older dryrun.json without a key, and REVIEW_DRYRUN=fresh are never
 reviews/_audit is reused by Review again; and every variable apply.py or lib/ reads is part of the key. No model; veraPDF is off.
 """
 
-import os, re, sys, json, shutil, hashlib
+import ast, inspect, os, sys, json, shutil, hashlib
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pipesrc  # noqa: E402
 from test_synthetic import figure_pdf, run  # noqa: E402
+from lib import settings  # noqa: E402
 from review import core, sessions as S  # noqa: E402
 
 
@@ -140,9 +142,186 @@ def test_review_again_reuses_the_copy_report_keeps(book):
     assert len(calls) == 1
 
 
+def test_every_module_of_lib_is_in_the_key():
+    """dryrun_code() lists lib/ itself, not the folders in it: a module in one would change the result and not the key."""
+    listed = {os.path.relpath(f, core.HERE).replace(os.sep, '/') for f in core.dryrun_code()}
+    assert listed == set(pipesrc.under('apply.py', 'lib'))
+
+
+SETTINGS_READERS = {name for name, f in vars(settings).items() if inspect.isfunction(f)}
+
+
+def _imports_of(tree: ast.Module) -> tuple[set[str], dict[str, str]]:
+    """What a module calls lib/settings.py, and the names it took out of it or out of os."""
+    modules, direct = set(), {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            modules |= {a.asname or a.name for a in n.names if a.name == 'lib.settings'}
+        elif isinstance(n, ast.ImportFrom):
+            place = '.' * n.level + (n.module or '')
+            # from lib, or from a module that imported it itself (from lib.apply_run import settings)
+            modules |= {a.asname or a.name for a in n.names if a.name == 'settings'}
+            if place in ('lib.settings', '.settings', 'os', 'importlib'):
+                direct |= {a.asname or a.name: a.name for a in n.names}
+    return modules, direct
+
+
+def _reader(node: ast.expr, modules: set[str], direct: dict[str, str]) -> str | None:
+    """The function of lib/settings.py, `environ` or `getenv` that this expression is."""
+    if isinstance(node, ast.Name):
+        if node.id in modules:
+            return 'settings'
+        name = direct.get(node.id, node.id if node.id in ('environ', 'getenv') else None)
+        return name if name in SETTINGS_READERS | {'environ', 'getenv'} else None
+    if isinstance(node, ast.Attribute):
+        if node.attr == 'settings':  # lib.settings, or as another module's own name (apply_run.settings)
+            return 'settings'
+        if _reader(node.value, modules, direct) == 'settings':
+            return node.attr if node.attr in SETTINGS_READERS else None
+        return node.attr if node.attr in ('environ', 'getenv') else None
+    if isinstance(node, ast.Call):  # a module imported by its name, which may be one the code doesn't show
+        called = ast.unparse(node.func).split('.')[-1]
+        if direct.get(called, called) in ('import_module', '__import__'):
+            name = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else 'settings'
+            return 'settings' if str(name).split('.')[-1] == 'settings' else None
+    return None
+
+
+def variables_read(source: str) -> tuple[set[str], list[str]]:
+    """The variables a module reads by name, and its other uses of the environment or of lib/settings.py: a read whose name
+    the code doesn't show, or a reader handed on, whose reads this scan would miss."""
+    tree = pipesrc.parsed(source)
+    modules, direct = _imports_of(tree)
+    names, unseen, followed = set(), ['import *'] if '*' in direct else [], set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            reader, words = n.func, n.args[:1] or [k.value for k in n.keywords if k.arg in ('name', 'key')]
+            if isinstance(reader, ast.Attribute) and reader.attr in ('get', 'pop', 'setdefault'):
+                reader = reader.value if _reader(reader.value, modules, direct) == 'environ' else reader
+            kind = _reader(reader, modules, direct)
+            if kind == 'api_key':
+                words = [ast.Constant('OPENROUTER_API_KEY')]
+            elif kind == 'environ' and reader is n.func:
+                kind = None
+        elif isinstance(n, ast.Subscript):
+            reader, words, kind = n.value, [n.slice], _reader(n.value, modules, direct)
+        elif isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)):
+            reader, words, kind = n.comparators[0], [n.left], _reader(n.comparators[0], modules, direct)
+        elif isinstance(n, ast.Attribute) and _reader(n.value, modules, direct) == 'settings':
+            followed.add(id(n.value))  # settings.NAME: the function itself is looked at where it is called
+            continue
+        else:
+            continue
+        if kind in (None, 'settings'):
+            continue
+        followed.add(id(reader))
+        if len(words) == 1 and isinstance(words[0], ast.Constant) and isinstance(words[0].value, str):
+            names.add(words[0].value)
+        else:
+            unseen.append(ast.unparse(n))
+    unseen += [
+        ast.unparse(n)
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.Name, ast.Attribute, ast.Call)) and id(n) not in followed and _reader(n, modules, direct)
+    ]
+    return names, unseen
+
+
+@pytest.mark.parametrize(
+    'code',
+    [
+        "import os\nx = os.environ.get('X_NEW', '')",
+        "import os\nx = os.environ['X_NEW']",
+        "import os\nx = os.getenv('X_NEW')",
+        "import os\nx = 'X_NEW' in os.environ",
+        "from os import environ as e\nx = e.get('X_NEW')",
+        "from lib import settings\nx = settings.is_one('X_NEW')",
+        "from lib import (\n    peak,\n    settings as st,\n)\nx = st.text(\n    'X_NEW', 'a'\n)",
+        "from lib import settings\nx = settings.numbers(name='X_NEW')",
+        "from . import settings\nx = settings.get('X_NEW', None, {})",
+        "import lib.settings\nx = lib.settings.not_off('X_NEW')",
+        "from lib.settings import not_zero as on\nx = on('X_NEW')",
+        "import lib\nx = lib.settings.is_one('X_NEW')",
+        "from lib import apply_run\nx = apply_run.settings.is_one('X_NEW')",
+        "from lib.apply_run import settings as st\nx = st.text('X_NEW')",
+        "import importlib\nx = importlib.import_module('lib.settings').is_one('X_NEW')",
+        "import importlib\nx = importlib.import_module('os').environ.get('X_NEW')",
+        "from importlib import import_module as get\nx = get('lib.settings').not_off('X_NEW')",
+        "x = __import__('os').getenv('X_NEW')",
+    ],
+)
+def test_the_scan_sees_each_way_to_read_a_variable(code):
+    assert variables_read(code) == ({'X_NEW'}, [])
+
+
+@pytest.mark.parametrize(
+    'code',
+    [
+        'import os\nx = os.environ.get(name)',
+        'import os\nx = os.environ[name]',
+        'import os\nx = dict(os.environ)',
+        'import os\ne = os.environ',
+        'from lib import settings\nx = settings.is_one(name)',
+        "from lib import settings\nx = settings.text(f'X_{name}')",
+        'from lib import settings\nx = settings.not_off',
+        "from lib import settings\nx = getattr(settings, 'is_one')('X_NEW')",
+        'from lib.settings import is_one\nx = map(is_one, names)',
+        "from lib.settings import *\nx = is_one('X_NEW')",
+        'from lib import apply_run\nx = apply_run.settings.is_one(name)',
+        "import importlib\ns = importlib.import_module('lib.settings')\nx = s.is_one('X_NEW')",
+        "import importlib\ns = importlib.import_module(name)\nx = s.is_one('X_NEW')",
+    ],
+)
+def test_the_scan_reports_a_read_it_cannot_name(code):
+    names, unseen = variables_read(code)
+    assert not names and unseen
+
+
+def test_the_scan_knows_the_key_and_leaves_the_lists_alone():
+    assert variables_read('from lib import settings\nk = settings.api_key()') == ({'OPENROUTER_API_KEY'}, [])
+    assert variables_read('from lib import settings\nk = settings.DRYRUN_ENV') == (set(), [])
+
+
+def undeclared() -> list[str]:
+    """What the reads of apply.py and lib/ and the key's list don't share, and the reads of apply.py's own code that can't be
+    named. lib/replay.py isn't part of apply.py (see below); lib/settings.py reads whatever name its caller gives."""
+    names, wrong = set(), []
+    for module, source in pipesrc.under('apply.py', 'lib').items():
+        if module in ('lib/replay.py', 'lib/settings.py'):
+            continue
+        read, unseen = variables_read(source)
+        names |= read
+        if module == 'apply.py' or module.startswith('lib/apply_'):
+            wrong += [f'{module}: {x}' for x in unseen]
+    return wrong + sorted((names - NOT_OUTPUT) ^ set(core.DRYRUN_ENV))
+
+
+@pytest.mark.parametrize('module', ['apply.py', 'lib/apply_new.py'])
+@pytest.mark.parametrize(
+    'line, told',
+    [
+        ("settings.is_one('NEW_UNDECLARED')", 'NEW_UNDECLARED'),
+        ("os.environ.get('NEW_UNDECLARED')", 'NEW_UNDECLARED'),
+        ('settings.is_one(some_name)', 'settings.is_one(some_name)'),
+    ],
+)
+def test_an_undeclared_variable_is_caught(monkeypatch, module, line, told):
+    before = pipesrc.MODULES.get(module, '')
+    monkeypatch.setitem(pipesrc.MODULES, module, f'{before}\nimport os\nfrom lib import settings\nNEW = {line}\n')
+    (found,) = undeclared()
+    assert found.endswith(told)
+
+
+def test_a_variable_that_is_no_longer_read_is_caught(monkeypatch):
+    for module in pipesrc.holding("'APPLY_HYPHENS'", 'apply.py', 'lib'):
+        gone = pipesrc.MODULES[module].replace("'APPLY_HYPHENS'", "'APPLY_CONTENTS'")
+        monkeypatch.setitem(pipesrc.MODULES, module, gone)
+    assert undeclared() == ['APPLY_HYPHENS']
+
+
 def test_every_variable_apply_reads_is_in_the_key():
-    """A variable apply.py or lib/ reads changes what the trial run does, so it must be in DRYRUN_ENV."""
-    names = set()
+    """A variable apply.py or lib/ reads changes what the trial run does, so it must be in DRYRUN_ENV, which is the same list as
+    lib/settings.py's."""
     used = set(
         subprocess.run(
             [
@@ -162,16 +341,9 @@ def test_every_variable_apply_reads_is_in_the_key():
     assert (
         'lib.langreq' in used and 'lib.replay' not in used
     )  # #227: the saved AI steps are checked before apply.py, never by it
-    for f in core.dryrun_code():
-        if os.path.basename(f) == 'replay.py':
-            continue
-        names |= set(
-            re.findall(
-                r"""(?:environ\.get|environ\[|getenv)\(?\s*['"]([A-Z0-9_]+)['"]""", open(f, encoding='utf-8').read()
-            )
-        )
-    names -= NOT_OUTPUT
-    assert names and names <= set(core.DRYRUN_ENV), sorted(names - set(core.DRYRUN_ENV))
+    assert undeclared() == []
+    assert settings.DRYRUN_ENV == core.DRYRUN_ENV and settings.APPLY_TEST_ONLY == core.TREE_CHECK_ENV
+    assert settings.APPLY_OUTPUT == tuple(k for k in core.DRYRUN_ENV if k not in core.TREE_CHECK_ENV)
 
 
 NOT_OUTPUT = {

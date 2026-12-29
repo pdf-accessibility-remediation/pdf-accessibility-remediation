@@ -765,7 +765,7 @@ def read_lines(units, visual=None, found=None, sides=False):
         for k, c in enumerate(cs):
             if str(c.get('text') or '').strip() and c.get('pg') is not None:
                 by_pg.setdefault(c['pg'], []).append((u, k, c))
-    lines, order = [], []
+    lines = []
     for pg, items in by_pg.items():
         cols = _columns([c for _, _, c in items])
         open_ = {}  # col -> lines of this page and column, most recent last
@@ -1385,7 +1385,7 @@ def _bare_work(text):
 def _name_lists(ix, blocks, tx):
     """The paragraphs of a bibliography that list people, not works ("Interviews and Conversations", #227): a stretch from one
     heading or subheading to the next where every paragraph holds only names, NAMES_MIN of them or more in all."""
-    out, run, n, prev = {}, [], 0, ''
+    out, run, n = {}, [], 0
     for m in [*ix, None]:
         t = '' if m is None else tx(m)
         edge = m is None or blocks[m]['kind'] == 'head' or not names_only(t) and bib_subhead(t, '.')

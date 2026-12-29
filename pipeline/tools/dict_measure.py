@@ -17,7 +17,7 @@ The pure functions (normalizing, Whitaker's stem-and-ending match, the span and 
 GBIF pair match, filling the review sheet) are tested in tests/test_dict_measure.py on made-up data.
 """
 
-import os, re, sys, csv, json, time, bz2, zipfile, tarfile, unicodedata, collections, subprocess
+import os, re, sys, json, time, bz2, zipfile, tarfile, unicodedata, collections, subprocess
 
 # ---------------------------------------------------------------- the sponsors' rules (their document's "Ambiguous words")
 SHORT_SHARED = {'a', 'in', 'via', 'per', 'plus', 'sub', 'ex', 'ad', 'non', 'de'}  # never decided alone
@@ -926,7 +926,6 @@ def score(out, stoplist=frozenset(), test_items=None, sonnet=None, scored_books=
     r['hawaiian_shaped_latin'] = haw
     if test_items:
         # each source on the scored test set's forms, against the truth, beside Sonnet's own wrong answers on the same items
-        L = res.get('_lists_for_test')
         r['test_set'] = test_items
     return r
 

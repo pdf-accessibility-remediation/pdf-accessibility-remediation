@@ -363,14 +363,26 @@ def test_beside_a_heading_that_a_person_separated_from_its_text(tmp_path):
 
 def _places_on(tmp, src, page):
     """The places of another page, from apply.py's own code."""
-    code = f'''
-import sys, json, runpy
+    code = f"""
+import os, runpy, sys
 sys.argv = ['apply.py', {str(src)!r}, {str(tmp / 'wo.json')!r}, {str(tmp / 'places.pdf')!r}, '--trial=moves']
-import os; os.environ['APPLY_TREE_CHECK'] = '0'
-src = open('apply.py').read().replace("        good, bad = latetext.asked", """        T = _Late(); log['test_places'] = [{{'side': s, 'kind': 'heading' if b['heading'] else b['kind'], 'next_to': T.ref(b['el'])}} for s, b in latetext.spots(T.blocks, set(), {page}, T.text)]
-        good, bad = latetext.asked""", 1)
-exec(compile(src, 'apply.py', 'exec'), {{'__name__': '__main__', '__file__': os.path.abspath('apply.py')}})
-'''
+os.environ['APPLY_TREE_CHECK'] = '0'
+sys.path.insert(0, os.getcwd())
+from lib import plumb_fix, apply_moves, latetext
+
+real = apply_moves._late_offers
+
+def offers(run):  # what op_move_text asks for first, before it moves anything
+    late, places = apply_moves._Late(run), []
+    for side, b in latetext.spots(late.blocks, set(), {page}, late.text):
+        kind = 'heading' if b['heading'] else b['kind']
+        places.append({{'side': side, 'kind': kind, 'next_to': late.ref(b['el'])}})
+    run.log['test_places'] = places
+    return real(run)
+
+apply_moves._late_offers = offers
+runpy.run_path('apply.py', run_name='__main__')
+"""
     r = subprocess.run(
         [sys.executable, '-c', code],
         cwd=PIPE,

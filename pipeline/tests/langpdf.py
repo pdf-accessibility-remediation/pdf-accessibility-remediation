@@ -388,7 +388,7 @@ def build_in_form(
     Returns the path."""
     pdf = pikepdf.new()
     F = fonts(pdf)
-    out, y, n, kids, order, langs = ['BT', '72 740 Td'], 740, 0, {}, [], {}
+    out, y, n, kids, order = ['BT', '72 740 Td'], 740, 0, {}, []
     named_props = {}
     for line in lines:
         cur = None

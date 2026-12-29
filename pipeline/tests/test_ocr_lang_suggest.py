@@ -235,7 +235,7 @@ def test_the_request_denies_data_collection_and_its_answer_is_kept(tmp_path, mon
     assert (
         len(sent) == 1
         and b['provider'] == {'data_collection': 'deny'}
-        and b['temperature'] == 0
+        and 'temperature' not in b
         and b['model'] == MODEL
     )
     assert sum(1 for c in b['messages'][0]['content'] if c['type'] == 'image_url') == 4
@@ -701,7 +701,7 @@ def test_an_answer_from_before_the_switch_is_kept_and_names_its_model(setup, mon
 
 def test_test_mode_uses_the_saved_reply(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch, test_reply=True)
-    est = estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
+    estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
     fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
     with pytest.raises(ValueError, match='no saved test reply'):
         LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})
@@ -979,9 +979,12 @@ def test_the_stop_probed_pages_are_rebuilt_from_intake_json():
     assert OL.stop_probed({}, 8) == []
     import ast
     import intake  # one order: intake's stop calls the same function
+    import pipesrc
 
-    tree = ast.parse(open(intake.__file__, encoding='utf-8').read())
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+    trees = [pipesrc.parsed(text) for text in pipesrc.under('intake.py', 'lib').values() if 'cjk_probe_todo' in text]
+    calls = [
+        n for tree in trees for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    ]
     probes = [ast.unparse(n) for n in calls if n.func.attr == 'cjk_probe_todo']
     assert probes == ['ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)'] and intake.PROBE_SAMPLE == 8
 

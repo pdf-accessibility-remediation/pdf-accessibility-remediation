@@ -151,7 +151,7 @@ The readings of a reused reply are used only when its fingerprint matches today'
 
 ### How the text is rewritten
 
-`apply.py` (`_write_fixes`) rewrites a word when it is invisible OCR text (render mode 3) shown by one `Tj` in a font of the shape OCRmyPDF writes: Type0, `Identity-H`, a ToUnicode of single codes, a `CIDToGIDMap` stream.
+`apply.py` (`_write_fixes` in `lib/apply_ocrwrite.py`) rewrites a word when it is invisible OCR text (render mode 3) shown by one `Tj` in a font of the shape OCRmyPDF writes: Type0, `Identity-H`, a ToUnicode of single codes, a `CIDToGIDMap` stream.
 
 - A character the font has no code for (ā, ʻ) gets a new code, a ToUnicode entry, the width of its letter without the mark, and a real glyph (that letter's). Never `.notdef`, which PDF/UA forbids even in invisible text.
 - The word's horizontal scaling (`Tz`) is set so it keeps its old width, then set back.

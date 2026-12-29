@@ -416,11 +416,13 @@ def test_a_heading_taken_into_the_table_is_not_retyped_afterwards(table, tmp_pat
 
 def test_only_one_call_builds_a_table_and_the_kept_index_is_stale_around_it():
     import ast
+    import pipesrc
 
-    tree = ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())
     calls = [
         (f, n)
-        for f in ast.walk(tree)
+        for text in pipesrc.MODULES.values()
+        if 'tablereview' in text
+        for f in ast.walk(pipesrc.parsed(text))
         if isinstance(f, ast.FunctionDef)
         for n in ast.walk(f)
         if isinstance(n, ast.Call) and ast.unparse(n.func) == 'tablereview.build'
@@ -428,9 +430,9 @@ def test_only_one_call_builds_a_table_and_the_kept_index_is_stale_around_it():
     assert [f.name for f, _ in calls] == ['op_tables_from_scans']
     f = calls[0][0]
     t = next(n for n in ast.walk(f) if isinstance(n, ast.Try) and calls[0][1] in ast.walk(n))
-    assert [ast.unparse(x) for x in t.finalbody] == ['TREE_V += 1']
+    assert [ast.unparse(x) for x in t.finalbody] == ['run.TREE_V += 1']
     (loop,) = [n for n in f.body if isinstance(n, ast.For)]
-    assert ast.unparse(loop.body[loop.body.index(t) - 1]) == 'TREE_V += 1'
+    assert ast.unparse(loop.body[loop.body.index(t) - 1]) == 'run.TREE_V += 1'
 
 
 # ---- pages treated as text

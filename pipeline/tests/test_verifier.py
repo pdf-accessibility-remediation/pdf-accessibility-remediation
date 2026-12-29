@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import langpdf  # noqa: E402
 
 import verify_model  # noqa: E402
-from lib import models, verifier  # noqa: E402
+from lib import verifier  # noqa: E402
 from lib.verifier import AGREE, ALT, CANNOT_TELL, DIFFER, HAN, HEADING, OCR, BadReply, VerifierError  # noqa: E402
 
 PIPELINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -855,6 +855,20 @@ def test_a_change_in_the_questions_or_settings_is_refused(made_run, tmp_path, mo
     assert code == 1 and fake.sent == [] and 'requests' in capsys.readouterr().err
 
 
+def test_a_folder_whose_questions_were_sent_with_a_temperature_is_refused(made_run, tmp_path, monkeypatch, capsys):
+    """Its answers are to other requests: it stays as it is, and nothing is sent."""
+    usual = verify_model.settings_of
+    with monkeypatch.context() as patch:
+        patch.setattr(verify_model, 'settings_of', lambda model, entry: {**usual(model, entry), 'temperature': 0})
+        code, fake, _ = check(made_run, tmp_path / 'out')
+    assert code == 0 and len(fake.sent) == 4 and all(body['temperature'] == 0 for body in fake.sent)
+    before = fingerprint(str(tmp_path / 'out'))
+    capsys.readouterr()
+    code, fake, _ = check(made_run, tmp_path / 'out')
+    assert code == 1 and fake.sent == [] and '(changed: settings, requests)' in capsys.readouterr().err
+    assert fingerprint(str(tmp_path / 'out')) == before
+
+
 def test_a_new_price_is_no_change(made_run, tmp_path):
     check(made_run, tmp_path / 'out')
     dearer = [{**CATALOG[0], 'pricing': {'prompt': '0.000002', 'completion': '0.000008'}}]
@@ -1328,18 +1342,17 @@ def test_the_model_behind_a_saved_reply_is_the_one_that_counts():
     )
 
 
-@pytest.mark.parametrize(
-    'model, omitted',
-    [
-        ('google/gemini-3.8-flash', True),
-        ('google/gemini-4-hydrogen', True),
-        ('google/gemini-4-neon', True),
-        ('google/gemini-helium', True),
-        ('google/gemini-2.5-pro', False),
-    ],
-)
-def test_no_temperature_goes_to_the_new_gemini_models(model, omitted):
-    assert bool(models.temperature_omitted(model)) is omitted
+@pytest.mark.parametrize('model', ['google/gemini-3.8-flash', 'google/gemini-2.5-pro', 'openai/gpt-4.1'])
+def test_no_temperature_goes_to_a_model_that_takes_one(model):
+    entry = {'parameters': CATALOG[0]['supported_parameters']}
+    assert 'temperature' in entry['parameters']
+    assert set(verify_model.settings_of(model, entry)) == {
+        'model',
+        'usage',
+        'provider',
+        'reasoning',
+        'response_format',
+    }
 
 
 # ---------------------------------------------------------------- which decisions are picked

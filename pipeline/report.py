@@ -1912,7 +1912,6 @@ def intake_rows():
             )
         )
     rows += ocr_approval_rows()
-    cov = (intake.get('checks') or {}).get('coverage') or {}
     rows.append(
         (
             'Auto-tagging kept every page as it was',
@@ -3638,7 +3637,7 @@ if rv:
         L += [
             '',
             line(
-                f'The document title "',
+                'The document title "',
                 nolink(cell(x.get('title'))),
                 f'" was approved by {x["reviewer"]} on {DT.day(x.get("date"))}, for the earlier version'
                 + (

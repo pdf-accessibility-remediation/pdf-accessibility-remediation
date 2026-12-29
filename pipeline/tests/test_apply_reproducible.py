@@ -2,8 +2,9 @@
 bytes, with no SOURCE_DATE_EPOCH: the blank TrueType font of fix_ocr_fonts (_blank_truetype) carries fixed head dates,
 not the clock's, and the PDF's /ID is made from its content (deterministic_id), not from the time of the save."""
 
-import ast, hashlib, io, os, pathlib, sys, time
+import hashlib, io, os, pathlib, sys, time
 from fontTools.ttLib import TTFont
+import pipesrc
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
@@ -14,11 +15,7 @@ from test_apply_trial import apply  # noqa: E402
 
 def _blank_truetype():
     """apply.py's _blank_truetype, taken from its source (apply.py is a script: importing it would run it)."""
-    src = pathlib.Path(PIPE, 'apply.py').read_text(encoding='utf-8')
-    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == '_blank_truetype')
-    ns = {}
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), 'apply.py', 'exec'), ns)
-    return ns['_blank_truetype']
+    return pipesrc.load(['_blank_truetype'], 'apply.py')['_blank_truetype']
 
 
 def test_the_blank_font_is_the_same_bytes_whatever_the_clock(monkeypatch):

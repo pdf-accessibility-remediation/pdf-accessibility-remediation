@@ -128,7 +128,7 @@ def test_the_pdf_and_the_record_zip(mapp):
 
 
 def test_version_ids_come_from_the_runs_own_list(mapp):
-    port, R = mapp['port'], mapp['R']
+    port = mapp['port']
     for v in ('../x', '001/../..', 'nope', '%2e%2e', 'current/..'):
         st, body, _ = get(port, f'/run/{RUN}/download?what=pdf&v={urllib.parse.quote(v, safe="")}')
         assert st == 404 and b'not available to download' in body, v

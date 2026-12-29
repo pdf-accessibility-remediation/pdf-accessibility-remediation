@@ -262,7 +262,7 @@ def test_shipped_copies_in_the_downloads_and_the_file_check(tmp_path):
     import io, zipfile
 
     R = real_ready(tmp_path)
-    s = M.ship(R, 'Kim', say=lambda *a: None, batch=False)
+    M.ship(R, 'Kim', say=lambda *a: None, batch=False)
     rec = core.load(os.path.join(R, 'record.json'))
     vs = DL.versions(R, rec)
     assert [x['id'] for x in vs] == ['current'] and vs[0]['state'] == 'Shipped'  # the current file is the shipped one
@@ -367,7 +367,7 @@ def test_the_reports_name_the_shipment_and_never_where(tmp_path):
 
 
 def test_the_strip_offers_ship_and_the_post_ships(mapp, monkeypatch):
-    port, R = mapp['port'], mapp['R']
+    port = mapp['port']
     st, s = js(port, 'GET', f'/api/run/{RUN}')
     assert (
         s['manual']['ship']['ok'] is False and s['manual']['ship']['why'] is None

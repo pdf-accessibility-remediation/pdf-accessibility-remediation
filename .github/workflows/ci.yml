@@ -27,7 +27,7 @@ jobs:
       python: "3.14"
 
   validate:                                     # the two checks a PR needs, under the names that main's branch protection asks for
-    needs: [tests-313, tests-314]
+    needs: [tests-313, tests-314, format-check]
     if: always()                                # without it, this job is skipped when a part fails, and a skipped check counts as passed
     runs-on: ubuntu-latest
     strategy:
@@ -40,22 +40,26 @@ jobs:
             tests: tests-314
     name: validate (Python ${{ matrix.python }})
     steps:
-      - name: Both parts of the unit tests passed
+      - name: Both parts of the unit tests, the format and the lint check passed
         env:
           RESULT: ${{ needs[matrix.tests].result }}
+          FORMAT: ${{ needs.format-check.result }}
           PYTHON: ${{ matrix.python }}
           RUN: ${{ github.run_id }}
           REPO: ${{ github.repository }}
         run: |
           echo "unit tests (Python $PYTHON): $RESULT"
-          if [ "$RESULT" = success ]; then exit 0; fi
+          echo "format-check: $FORMAT"
+          if [ "$RESULT" = success ] && [ "$FORMAT" = success ]; then exit 0; fi
+          if [ "$FORMAT" != success ]; then echo "The job format-check says what to fix."; fi
+          if [ "$RESULT" = success ]; then exit 1; fi
           echo "The failed part's own job names the tests. To run them again in CI:"
           echo "  gh run rerun $RUN --failed --repo $REPO"
           echo "On a computer with Python $PYTHON, from pipeline/:"
           for part in 1/2 2/2; do echo "  bash tools/repotests.sh --full -n 4 --dist loadfile \$(python3 tools/shard_tests.py $part)"; done
           exit 1
 
-  format-check:                                 # the layout of the Python code only: ruff.toml
+  format-check:                                 # the layout of the Python code, and ruff's lint rules: ruff.toml
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -75,6 +79,10 @@ jobs:
           if ruff format --check .; then exit 0; fi
           echo "To fix it, from the repository's root: ruff format ."
           exit 1
+
+      - name: Check lint
+        if: always()                            # both answers in one run, also when the format is off
+        run: ruff check .
 
   intake-cases:
     runs-on: ubuntu-latest

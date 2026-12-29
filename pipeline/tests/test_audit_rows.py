@@ -677,14 +677,8 @@ def test_a_table_with_no_column_names_is_all_data(tmp_path):
 
 # ---- the text-layer rows (Builder B's text_test.scope)
 def intake_rows(intake):
-    import ast
+    import pipesrc
 
-    src = open(os.path.join(HERE, 'report.py'), encoding='utf-8').read()
-    fns = [
-        n
-        for n in ast.parse(src).body
-        if isinstance(n, ast.FunctionDef) and n.name in ('ocr_approval_rows', 'intake_rows')
-    ]
     ns = {
         'intake': intake,
         'ok': lambda b: 'OK' if b else '**CHECK**',
@@ -692,8 +686,7 @@ def intake_rows(intake):
         'G0': glance,
         'record': {'intake': intake},
     }
-    for fn in fns:
-        exec(ast.get_source_segment(src, fn), ns)
+    pipesrc.load(['ocr_approval_rows', 'intake_rows'], 'report.py', ns)
     return {r[0].split(' (')[0]: r[1:] for r in ns['intake_rows']()}
 
 

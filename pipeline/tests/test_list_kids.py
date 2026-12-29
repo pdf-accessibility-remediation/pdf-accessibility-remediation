@@ -12,7 +12,7 @@ import pikepdf
 import pytest
 
 import test_table_kids as tk
-from lib import listkids
+from lib import apply_finish, listkids
 from test_table_kids import E, case, ks
 
 
@@ -217,10 +217,10 @@ def test_the_tag_index_is_made_again_only_after_a_change(tmp_path, monkeypatch, 
     order.write_text('{}')
     monkeypatch.setattr(sys, 'argv', ['apply.py', str(src), str(order), str(out)])
     monkeypatch.setenv('APPLY_TREE_CHECK', '')
-    ran = runpy.run_path(os.path.join(tk.PIPE, 'apply.py'), run_name='__main__')
+    run = runpy.run_path(os.path.join(tk.PIPE, 'apply.py'), run_name='__main__')['run']
     made = []
-    monkeypatch.setitem(ran['fix_list_kids'].__globals__, 'reindex', lambda: made.append(1))
-    ran['fix_list_kids']()  # the finished tree: nothing is left to change
+    monkeypatch.setattr(apply_finish, 'reindex', lambda run: made.append(1))
+    apply_finish.fix_list_kids(run)  # the finished tree: nothing is left to change
     assert calls == [int(loose), 0] and made == []
 
 

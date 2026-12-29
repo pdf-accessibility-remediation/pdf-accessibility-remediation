@@ -88,6 +88,9 @@ HERE = core.HERE
 CODE_FILES = ('apply.py',) + tuple(
     f'lib/{n}.py'
     for n in (
+        # every part of apply.py: their steps share the tag tree and the page's content
+        *sorted(f[:-3] for f in os.listdir(os.path.join(HERE, 'lib')) if f.startswith('apply_') and f.endswith('.py')),
+        'settings',
         'cjkocr',
         'gaptext',
         'hidfont',
@@ -232,8 +235,6 @@ def source_of(R):
 def covers(R, intake, rec, shown=None):
     """What an approval given now is given for. shown: the list of replaced words the person had on the page (review/ocr.py replaced_list), proved by the
     mark the page sent; None without one (a verdict from a terminal), and then no list is said to have been shown."""
-    from . import ocr as O
-
     wo, digest = current_order(R, rec)
     out = {
         'input': file_sha(source_of(R)) or (wo.get('source') or {}).get('sha256'),
@@ -1120,7 +1121,6 @@ def current(R, rec, intake=None):
     run's own intake.json when the caller read it. Nothing is opened for an approval that says what it covers, or that nothing was applied after: the
     common case, on the home page too. An approval with the note is looked at again every time: its `covers` was written without a comparison. Writes
     nothing and never raises: when the run can't be read, the approval is open, saying so (UNSURE 'error'), and a reading it names is asked about."""
-    from . import ocr as O
     from lib import release as REL
 
     out = rec if intake is None or not isinstance(rec, dict) else dict(rec, intake=intake)

@@ -567,10 +567,11 @@ def drawn(tmp_path, monkeypatch, say=None, **own):
 
 
 def card_kinds():
-    """The key each add(id, key, …) of build_items() and _order_findings() gives its card. A key kept in a variable isn't among them."""
+    """The key each add(id, key, …) of the modules of build_items() and _order_findings() gives its card. A key kept in a variable isn't among them."""
     import ast
+    from review import items, order
 
-    source = inspect.getsource(core.build_items) + inspect.getsource(core._order_findings)
+    source = inspect.getsource(items) + inspect.getsource(order)
     calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'add']
     return {n.args[1].value for n in calls if isinstance(n.args[1], ast.Constant)}
 
@@ -582,6 +583,12 @@ def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
     assert card_kinds() - {it['key'] for it in items} == {
         'language_parts'
     }  # a new kind of entry has to be added above; word forms are rows, not cards
+    assert {it['key'] for it in items} - card_kinds() == {
+        'another_decision',
+        'captions',
+        'flatten',
+        'keep_lists',
+    }  # the keys kept in a variable; any other means that an add() stands where card_kinds() doesn't look
     assert {it['ai']['finding'] for it in items if it['loc'] is None} == {'away', 'jump', 'across', 'figures', 'late'}
     adds = core.addable({}, AUDIT, dict(FOUND, dryrun=None))
     own = [{'kind': k, 'target': ts[0]['target'], 'value': ts[0]['default']} for k, ts in adds.items()]

@@ -96,7 +96,7 @@ def named(pdf, name):
 
 
 def entry(name, *more):
-    return f'TOCI {name}(' + ', '.join([f'Reference(Lbl 1.)', *more]) + ')'
+    return f'TOCI {name}(' + ', '.join(['Reference(Lbl 1.)', *more]) + ')'
 
 
 def test_a_list_whose_items_are_all_entries_becomes_the_contents_list(tmp_path):

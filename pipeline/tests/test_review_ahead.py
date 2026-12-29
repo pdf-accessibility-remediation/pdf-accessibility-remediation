@@ -145,6 +145,28 @@ def test_everything_that_it_reads_asks_for_a_new_answer(sample, tmp_path, monkey
     differs()
 
 
+def test_a_change_in_any_file_of_the_review_or_the_library_is_a_change_of_the_code(tmp_path, monkeypatch):
+    for folder in ('lib', 'review'):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / 'one.py').write_text('A = 1\n')
+    monkeypatch.setattr(core, 'HERE', str(tmp_path))
+    seen = [ahead._code()]
+    assert ahead._code() == seen[0]
+
+    def write(name, text):
+        (tmp_path / name).write_text(text)
+        now = ahead._code()
+        assert now not in seen, name
+        seen.append(now)
+
+    write('review/a_new_file.py', 'B = 1\n')
+    write('review/a_new_file.py', 'B = 2\n')
+    write('review/one.py', 'A = 2\n')
+    write('lib/one.py', 'A = 3\n')
+    (tmp_path / 'review' / 'page.html').write_text('not code')
+    assert ahead._code() == seen[-1]
+
+
 def test_an_answer_with_a_part_that_could_not_be_read_is_not_kept(sample, monkeypatch):
     run, pdf, ai, calls = sample
 

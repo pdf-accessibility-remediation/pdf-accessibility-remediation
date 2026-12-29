@@ -25,7 +25,7 @@ Writes DIR/<level>/<book>.log, DIR/<level>/summary.json and DIR/summary.json. Re
 --cmd (tests only) replaces "python3 name_languages.py"; the API key is never printed.
 """
 
-import sys, os, json, time, math, shlex, statistics, argparse, subprocess, urllib.request
+import sys, os, json, time, shlex, statistics, argparse, subprocess, urllib.request
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)

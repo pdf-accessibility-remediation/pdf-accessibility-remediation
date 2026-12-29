@@ -1344,14 +1344,14 @@ def test_the_ai_item_about_the_same_notes_says_what_was_done_and_still_counts():
 def test_every_reason_has_words():
     """Each reason read_notes() and fix_note_lines() can give is said in review.md in plain words."""
     import ast
+    import pipesrc
 
     def plain(code):  # every call on one line, whatever the layout
         return ast.unparse(ast.parse(code))
 
-    app = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
-    step = plain(app[app.index('NL_STEP =') : app.index('# ====', app.index('def _nl_write'))])
-    lists = plain(app[app.index('def _bm_lists') : app.index('def _bm_units')])
-    lib = open(os.path.join(PIPE, 'lib', 'notelines.py'), encoding='utf-8').read()
+    step = plain(pipesrc.MODULES['lib/apply_notes.py'])
+    lists = plain(pipesrc.between('_bm_lists', '_bm_lists', 'apply.py'))
+    lib = pipesrc.MODULES['lib/notelines.py']
     lib = plain(lib[lib.index('def read_notes') :])
     codes = (
         set(re.findall(r"refuse\('(\w+)'", step))
@@ -1360,9 +1360,9 @@ def test_every_reason_has_words():
         | set(re.findall(r"'(list_\w+)'", lists))
         | {'few_notes', 'numbers_not_read', 'starts_inside_text', 'other_text_between'}
     )
-    assert (
-        len(codes) >= 18 and not codes - set(N.SAID) and not [w for w in N.SAID.values() if '_' in w or w.endswith('.')]
-    )
+    assert not codes - set(N.SAID) and not [w for w in N.SAID.values() if '_' in w or w.endswith('.')]
+    # every other reason is found above: these four are picked in an if/else first
+    assert set(N.SAID) - codes == {'not_from_one', 'runs_into_range', 'table_inside', 'two_counts'}
 
 
 def test_review_md_names_what_was_built_what_was_left_and_what_the_check_found(tmp_path):

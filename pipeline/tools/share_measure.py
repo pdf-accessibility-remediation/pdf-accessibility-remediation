@@ -414,7 +414,6 @@ def scan_layer(out_dir):
     with pikepdf.open(ocr) as p:
         pg = p.pages[0]
         k = 0
-        mcrs = []
         root = p.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
         doc = p.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
         paras, parent = [], []

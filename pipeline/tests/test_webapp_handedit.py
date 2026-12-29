@@ -380,7 +380,7 @@ def test_each_edited_copy_says_its_state_and_only_real_runs_are_linked(setup):
         ('paid', 'not started', None, False),
         ('gone', 'removed', None, False),
     ]
-    j = runs.resume_bring_back(s, 'book/r1', str(R), 'cold')  # being prepared while its job is queued
+    runs.resume_bring_back(s, 'book/r1', str(R), 'cold')  # being prepared while its job is queued
     assert (
         next(c for c in runs.hand_edits(s, str(R), {})['children'] if c['label'] == 'cold')['state'] == 'being prepared'
     )

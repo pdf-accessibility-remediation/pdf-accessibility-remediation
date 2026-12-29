@@ -17,7 +17,7 @@ OpenRouter sometimes sends an error inside a normal-looking reply (for example a
 |---|---|---|
 | `OpenRouter error 429 … rate-limited … Nothing was charged` | The model's maker is throttling requests, often when a batch sends several at once | Wait a few minutes. Single run: the same command again. Batch: `RETRY=1 JOBS=1 MODEL=<same model> AUTO=1 bash batch_api.sh <label> <same folders>` (the summary prints it) |
 | `reply was cut off at 48,000 output tokens` | The reply ran out of output tokens; it was paid for | The same command again (batches: add `RETRY=1`): the next attempt allows twice as much, and the estimate shows what it could cost. The previous cost stays in the record. If it was already at the model's maximum, choose another model |
-| `rejected the temperature setting … Add "<model>" … to OMIT_TEMPERATURE` | The model refuses a temperature value; nothing was charged or retried | Add the model id (or its prefix) to `OMIT_TEMPERATURE` in `lib/models.py`, then run again |
+| `rejected the temperature setting` (only in the log of an older run) | The model refused the temperature that requests had then; nothing was charged or retried | Run it again: [no temperature is sent now](models.md#temperature) |
 | `no provider of <model> accepts our "don't keep or train on the data" setting` | No provider will serve the model under `data_collection: deny`; nothing was sent | Choose another model |
 | `OpenRouter error 402` | Not enough credit for the request | Add credit |
 | `OpenRouter error 413` | The request was too large | Report it: the figure images are already shrunk to fit |
@@ -112,7 +112,7 @@ Worse, PDF 2.0 types (`FENote`, `Title`, `Aside`, `Em`, `Strong`, `Sub`, `Docume
 Then remove the guard for PDF 2.0:
 
 1. **veraPDF profile by version:** pin `WCAG-2-2-Machine-PDF20.xml` (veraPDF-validation-profiles `rel/1.30`), and have `vera.start()` choose it for PDF 2.0. Classify its ISO 14289-2 rules in `verapdf/rules.json` (WCAG or PDF/UA-only) and in `vera.py` (`EXECUTOR`, `KEY`, `PERSON`).
-2. **Namespace-aware role mapping:** read `/NS` on tags and `/Namespaces` with `RoleMapNS` in `audit.py` (`mapped`, styles), `apply.py` (`mapped`, `RMAP`, `op_rolemap`, `fix_standard_remaps`, `fix_rolemap_cycles`) and `verify.py`.
+2. **Namespace-aware role mapping:** read `/NS` on tags and `/Namespaces` with `RoleMapNS` in `audit.py` (`mapped`, styles), `lib/apply_tree.py` (`mapped`, `RMAP`), `lib/apply_headings.py` (`op_rolemap`), `lib/apply_finish.py` (`fix_standard_remaps`, `fix_rolemap_cycles`) and `verify.py`.
 3. **PDF 2.0 types:** treat `FENote`, `Title`, `Aside`, `Em`, `Strong`, `Sub` and `DocumentFragment` as standard, and never map them back to PDF 1.7 types. Teach the prompt (a new version) the PDF 2.0 equivalents for notes, titles and lists.
 4. **PDF/UA-2 requirements the executor could meet:** structure destinations for internal links (8.8-2), `Ref` on TOCI (8.2.5.8-1), the Document tag in the PDF 2.0 namespace (8.2.5.2-2), `Lbl`/`LI` rules, and MathML for formulas (associated files).
 5. **Test files:** at least one real tagged PDF 2.0 book; there is none in `samples/` yet.

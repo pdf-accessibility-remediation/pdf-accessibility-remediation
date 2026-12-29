@@ -6,5 +6,7 @@
 #
 # GitHub's blame view reads this file by itself. Each entry is a commit's full SHA under a comment that names it.
 #
-# No entry yet: a pull request is squashed when it is merged, so its commit on main gets its SHA only then. The SHA of
-# the merged `format-ruff` pull request is added here by the first commit of `refactor-pipeline-structure`.
+# A pull request is squashed when it is merged, so its commit on main gets its SHA only then: add it here after the merge.
+
+# Format Python codebase with Ruff and add CI format check (#233)
+c1d19f2ab4869c24e5e2ec1812c86ea525bb6b03

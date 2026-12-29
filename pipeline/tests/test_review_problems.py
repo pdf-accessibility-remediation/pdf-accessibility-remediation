@@ -394,7 +394,8 @@ def test_every_reason_the_check_gives_has_a_fix():
     found = whys(workorder_check.check) | {
         w for w in whys(core.add_entries) if not w.startswith('added ') or w == 'added twice'
     }
-    assert len(found) > 40 and not [w for w in found if w not in core.FIX]
+    assert len(found) >= 51  # as many as there are: a reason given in a function that these two call isn't among them
+    assert not [w for w in found if w not in core.FIX]
     assert core.fix('more than 3 section moves', 80) == 'At most 3 sections can be moved. Reject one of the moves.'
     assert core.fix('something new', 80) == 'Something new.'  # never blank: the reason itself
 

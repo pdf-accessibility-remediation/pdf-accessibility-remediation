@@ -815,7 +815,6 @@ def test_run_name_rules():
 # ------------------------------------------------------------------ New run from the saved reply (free)
 def test_replay_is_a_free_two_step_job(setup):
     s = settings(setup)
-    J = s['jobs']
     src = setup / 'samples' / 'bk.pdf'
     src.write_bytes(b'%PDF-1.4 book')
     R = setup / 'runs' / 'bk' / 'old'
@@ -896,9 +895,11 @@ def test_the_prompt_check_fails_closed(setup):
 
 
 def test_the_prompt_check_is_written_to_fail_closed():
-    src = open(os.path.join(HERE, 'webapp', 'spend.py'), encoding='utf-8').read()
-    code = ast.unparse(ast.parse(src))  # every statement on one line, whatever the layout
-    assert 'prompt and prompt' not in code and 'not prompt or prompts - {prompt}' in src
+    import pipesrc
+
+    for name, text in pipesrc.under('webapp').items():  # unparse: every statement on one line, whatever the layout
+        assert 'prompt' not in text or 'prompt and prompt' not in ast.unparse(pipesrc.parsed(text)), name
+    assert pipesrc.holding('not prompt or prompts - {prompt}', 'webapp') == ['webapp/spend.py']
 
 
 def test_file_names_are_cleaned_on_every_page(setup):

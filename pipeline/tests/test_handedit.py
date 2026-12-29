@@ -318,7 +318,7 @@ def pages_pdf(path, texts, image=None):
                     BitsPerComponent=8,
                 )
             )
-        body = (f'q 400 0 0 500 0 0 cm /Im1 Do Q ' if image else '') + (
+        body = ('q 400 0 0 500 0 0 cm /Im1 Do Q ' if image else '') + (
             f'BT /F1 11 Tf 72 520 Td ({t}) Tj ET' if t else ''
         )
         pdf.pages.append(
@@ -1527,7 +1527,6 @@ def test_a_run_with_no_ai_call_never_credits_the_ai(tmp_path):
     from lib import glance as G
     from review import sessions as S
 
-    g = {'ai_decisions': {'count': 1, 'reviewed': None, 'no_model': True}}
     assert S.from_label('ai', True) == 'the beginning (no AI call)' and S.from_label('ai') == "the AI's decisions"
     assert "'Decisions (no AI call)' if ad.get('no_model')" in open(os.path.join(PIPE, 'report_html.py')).read()
     assert '"Decisions (no AI call)" if ad.get("no_model")' in open(os.path.join(PIPE, 'lib', 'glance.py')).read()

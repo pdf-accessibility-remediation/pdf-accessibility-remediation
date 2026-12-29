@@ -394,6 +394,18 @@ def test_the_code_that_shares_a_word_over_its_pieces_is_part_of_the_check():
     assert 'lib/opwords.py' in C.CODE_FILES
 
 
+def test_every_part_of_apply_is_part_of_the_check():
+    """The steps that place OCR text stand in lib/apply_*.py; the settings they read decide which of them run."""
+    from review import ocrcover as C
+
+    parts = [
+        f'lib/{f}' for f in os.listdir(os.path.join(C.HERE, 'lib')) if f.startswith('apply_') and f.endswith('.py')
+    ]
+    assert {'lib/apply_run.py', 'lib/apply_tree.py'} <= set(parts)
+    assert set(C.CODE_FILES) >= {'apply.py', 'lib/settings.py', *parts}
+    assert len(C.CODE_FILES) == len(set(C.CODE_FILES))
+
+
 def test_a_correction_left_out_says_its_real_reason():
     rec = lambda why: {'apply': {'ocr_corrections': {'pages': [{'page': 1, 'attached': False, 'reason': why}]}}}
     why = lambda r: O.left_why(rec(r), 1)[0]

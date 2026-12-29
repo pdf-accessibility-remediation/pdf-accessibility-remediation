@@ -353,7 +353,6 @@ def repair(pdf, empties='leave', reader=None):
         by_el[s['el'].objgen].append(s)
     for og, ss in by_el.items():
         el = ss[0]['el']
-        drop = {id(s['kid']) for s in ss if not isinstance(s['kid'], int)}
         drop_int = collections.Counter(int(s['kid']) for s in ss if isinstance(s['kid'], int))
         keep = []
         for k in _kids(el):

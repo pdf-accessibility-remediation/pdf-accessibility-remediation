@@ -22,7 +22,7 @@ The rules (review 03 M3, L1, §2):
   into the page's user space. A page whose MediaBox doesn't start at 0 0 gets no boxes (counted).
 """
 
-import os, re, hashlib, collections, datetime
+import os, re, hashlib, collections
 from collections.abc import Callable
 from typing import Any
 import pikepdf
@@ -630,7 +630,7 @@ AMBER, BLUE = (0.902, 0.624, 0.0), (0.0, 0.447, 0.698)  # #E69F00, #0072B2 (Okab
 
 def _ap(pdf, rect, color, width, dashed):
     w, h = rect[2] - rect[0], rect[3] - rect[1]
-    d = f'[3 2] 0 d ' if dashed else ''
+    d = '[3 2] 0 d ' if dashed else ''
     s = f'{color[0]:.3f} {color[1]:.3f} {color[2]:.3f} RG {width} w {d}{width / 2:.2f} {width / 2:.2f} {max(w - width, 0):.2f} {max(h - width, 0):.2f} re S'
     return pdf.make_stream(s.encode(), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, w, h])
 

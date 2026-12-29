@@ -87,7 +87,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from collections.abc import Callable
 from typing import Any
 from . import core, acrobat as AC, ahead, boxes as BX, leftasis, restorelines, theme as TH
-from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, runlock
+from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, runlock, settings
 from .workers import Workers
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
@@ -99,7 +99,7 @@ def in_look(page):
     """An HTML page (text, or a file's bytes) in the light or dark look chosen on the app's Settings page; as it is with no
     choice, or when the app didn't start this server (theme.py). A run's review.html made before palette.css knew the
     choice gets today's colours after its own."""
-    look = TH.read(os.environ.get('APP_THEME_FILE'))
+    look = TH.read(settings.get('APP_THEME_FILE'))
     if not look:
         return page
     if isinstance(page, bytes):
@@ -126,7 +126,7 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
 
 
-PRELOAD = os.environ.get('PLACES_PRELOAD', '1') != '0'  # round 22: off only to measure without it
+PRELOAD = settings.not_zero('PLACES_PRELOAD')  # round 22: off only to measure without it
 
 
 class Foreground:
@@ -1533,7 +1533,7 @@ def _serve(
                 return self.send(200, {'base': v, **({'saved': sv} if at and at != v else {})})
             if path == '/look':
                 return self.send(
-                    200, {'theme': TH.read(os.environ.get('APP_THEME_FILE'))}
+                    200, {'theme': TH.read(settings.get('APP_THEME_FILE'))}
                 )  # #227: a page already open asks again
             if (
                 path == '/no-text'

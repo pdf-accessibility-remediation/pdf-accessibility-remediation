@@ -291,7 +291,7 @@ approved.
    - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json`; the trial stops once the language step's result is final, before the back matter and the save, and writes no PDF (`--trial=lang`, #220) so the first review grays out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
 4. **The reviewer decides every form** on the review page's "Languages" section (see [Review page](review-page.md#languages)),
    one by one or with a group approval ([Group approval](review-page.md#group-approval), #124).
-5. **The executor applies the tags** (`apply.py`, `op_language`): a tagged word gets its own Span with `/Lang`; a whole
+5. **The executor applies the tags** (`apply.py`; `op_language` in `lib/apply_language.py`): a tagged word gets its own Span with `/Lang`; a whole
    element gets `/Lang` on itself.
    - **A publisher's tag** the reviewer removed is taken off the element and its marked content; one the reviewer
      kept ("Keep the tag") loses only a different `/Lang` in its marked content, so the kept tag is the one read.
@@ -449,7 +449,7 @@ A form the rule decided only from bibliography entries has none, so it is approv
 Most Hawaiian words carry a kahakō or ʻokina and are found by their marks. Names of people and places stay untagged.
 
 On scanned pages read whole by the AI (page readings, `PAGE_READS`), a whole line or element (a paragraph, a list
-item, a cell) is tagged `haw` (`apply.py` `haw_elements`) when:
+item, a cell) is tagged `haw` (`haw_elements` in `lib/apply_ocr.py`) when:
 
 - at least 60% of its words, and at least 3, have Hawaiian shape and one of them is not an English word;
 - and none of its words is outside the English list with a letter Hawaiian lacks (the letter guard: *te*, *whare*,

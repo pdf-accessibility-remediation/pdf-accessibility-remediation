@@ -128,21 +128,39 @@ def test_a_place_inside_a_fixed_rule_run_is_recorded_and_not_counted_twice(tmp_p
 def test_every_reason_the_executor_records_has_plain_words():
     """Review 25 N1: each reason apply.py passes to lang_refuse (directly, through run_at, or plan_phrase's no()) is worded."""
     import ast
+    import pipesrc
 
+    # apply.py, and each module of lib/ that refuses a place or works out why: other modules return three values too
+    marks = ('lang_refuse(', 'refuse_unit(', 'def plan_phrase(', 'def run_at(')
+    steps = [text for text in pipesrc.under('apply.py', 'lib').values() if any(mark in text for mark in marks)]
+    nodes = [node for text in steps for node in ast.walk(pipesrc.parsed(text))]
+    takes = {}  # what refuses a place -> which of its arguments is the reason
+    for node in nodes:
+        if isinstance(node, ast.FunctionDef) and node.name.lstrip('_') in ('lang_refuse', 'refuse_unit'):
+            takes[node.name] = [a.arg for a in node.args.args].index('why')
+    assert len(takes) == 2
     given = []
-    for node in ast.walk(ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())):
-        if isinstance(node, ast.Call) and ast.unparse(node.func) in ('lang_refuse', 'refuse_unit'):
-            given += node.args[2:3]  # (page, run, why)
+    for node in nodes:
+        if isinstance(node, ast.Call) and (name := ast.unparse(node.func).split('.')[-1]) in takes:
+            given += node.args[takes[name] : takes[name] + 1]
         elif isinstance(node, ast.Return) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'no':
             given += node.value.args[:1]
         elif isinstance(node, ast.Return) and isinstance(node.value, ast.Tuple) and len(node.value.elts) == 3:
             given.append(node.value.elts[2])  # (None, None, why)
     given += [part for why in given if isinstance(why, ast.BoolOp) for part in why.values]  # why or 'a reason'
     whys = {why.value for why in given if isinstance(why, ast.Constant) and isinstance(why.value, str)}
-    whys.remove('list_items')  # the lists step's own code, not a language reason
+    whys -= {'list_items'}  # the lists step's own code, not a language reason
     assert len(whys) >= 15
     whys |= {SPOKEN, 'inside a Figure', 'inside a Formula', 'the page would look different'}
     assert not [w for w in whys if w not in langresult.WHY_WORDS]
+    # every other worded reason is found above: these five are picked in an if/else, named in lib/langreq.py, or an older result's
+    assert set(langresult.WHY_WORDS) - whys == {
+        'inside a link',
+        'page text rewritten from OCR: whole pieces of text only',
+        'the characters do not line up with the text',
+        'the language code is in question',
+        'the text is hidden from screen readers',
+    }
 
 
 def test_an_older_record_is_not_read_as_exact():
@@ -710,10 +728,45 @@ def test_a_piece_from_a_taken_back_rule_run_leaves_the_place_tagged_in_part():
     e = langresult.read(w, log)['forms']['x|v']
     assert e['tagged'] == [pid] and e['refused'] == {}
     assert e['part'] == {pid: {'tagged': 2, 'of': 3, 'why': 'the page would look different'}}
-    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()  # the take-back path passes the piece on
-    src = ' '.join(src.split())  # whatever the line breaks
-    i = src.index("LANG['local_rule_places'].remove( x ) # review 27 L1")
-    assert (
-        "**({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {}), }, ) # review 31 L1"
-        in src[i : i + 400]
-    )
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_a_page_that_gets_its_content_back_takes_back_the_rules_run_and_the_piece_in_it(tmp_path, monkeypatch, fails):
+    """Review 27 L1 and 31 L1: one piece of a place sits in a kana run that the fixed rule tagged. When the page would look
+    different whatever is on it, it keeps its original content: the rule's Span is taken out of the tag tree again, and the
+    piece in it is refused with the page's reason, its number and the count of pieces, beside the place's other pieces."""
+    import test_language_phrases as T
+
+    line = [
+        {'text': 'The ', 'lang': 'en-US'},
+        {'text': 'velunka ', 'lang': 'en-US'},
+        {'text': 'と', 'font': 'F2', 'parent': 'P1'},
+        {'text': ' pasquet ', 'lang': 'en-US'},
+        {'text': 'here.', 'lang': 'en-US'},
+    ]
+    src = langpdf.build_lines(str(tmp_path / 'src.pdf'), [line])
+    w = T.wo_breaks([[1, 0, 7], [2, 0, 0], [3, 1, 7]], ['word', 'word'], form='velunka と pasquet')
+    p, out = tmp_path / 'wo.json', str(tmp_path / 'out.pdf')
+    p.write_text(json.dumps(w))
+    if fails:
+        monkeypatch.setenv('APPLY_TEST_PIXEL_FAIL_PAGE', '1')
+    run('apply.py', src, p, out)
+    with open(out + '.log.json', encoding='utf-8') as f:
+        whole = json.load(f)
+    log, why = whole['language_parts'], 'the page would look different'
+    key = w['language_parts']['forms'][0]['key']
+    held = [(x['key'], x['mcid'], x['piece'], x['pieces']) for x in log.get('local_rule_places') or []]
+    refused = [(x['mcid'], x.get('piece'), x.get('pieces'), x['why']) for x in log['refused_places'] if x.get('key')]
+    kana = [x for x in log['spans'] if x.get('source') == 'rule']
+    assert not whole['failed']
+    with pikepdf.open(src) as was, pikepdf.open(out) as pdf:
+        page, owner = pdf.pages[0], elem_of(pdf, 2)
+        if fails:
+            assert held == [] and kana == [] and log['whole'] == 0
+            assert (2, 1, 3, why) in refused and sorted((x[0], x[3]) for x in refused) == [(m, why) for m in (1, 2, 3)]
+            assert [x['why'] for x in log['refused_places'] if x.get('source') == 'rule'] == [why]
+            assert page.Contents.read_bytes() == was.pages[0].Contents.read_bytes()
+            assert str(owner.S) == '/P' and '/Lang' not in owner  # the run is its paragraph's own again
+        else:
+            assert held == [(key, 2, 1, 3)] and [x['mcid'] for x in kana] == [2] and refused == []
+            assert str(owner.S) == '/Span' and str(owner.Lang) == 'ja'

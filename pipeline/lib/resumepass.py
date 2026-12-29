@@ -75,18 +75,15 @@ def _side_rows(side: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 # ------------------------------------------------------------------ what a run records while it is sending
-def request_body(model: str, temperature: Any, messages: list[Any], max_tokens: int) -> dict[str, Any]:
-    """A request as it is sent. temperature: a number, or the words that say why none is sent."""
-    body = {
+def request_body(model: str, messages: list[Any], max_tokens: int) -> dict[str, Any]:
+    """A request as it is sent. No temperature: each model uses its own default."""
+    return {
         'model': model,
         'messages': messages,
         'max_tokens': max_tokens,
         'usage': {'include': True},
         'provider': {'data_collection': 'deny'},
     }
-    if isinstance(temperature, (int, float)):
-        body['temperature'] = temperature
-    return body
 
 
 def target_sigs(request: dict[str, Any]) -> list[Any]:
@@ -412,10 +409,9 @@ def _why_not(
         return 'the first answer is not the one that arrived'
     if meta.get('model') != run.get('model'):
         return 'another AI model is chosen now'
-    if meta.get('temperature') != run.get('temperature'):
-        return 'the temperature setting is another one now'
     if resume['source'] != source:
         return 'the PDF changed since'
+    # The hash covers the whole request. A run from when a temperature was sent doesn't fit; one that sent none does, whatever its record says
     if first['plan'] != plan[FIRST]['plan']:
         return "the PDF's data, the settings or the instructions to the AI changed since"
     return None
@@ -470,8 +466,7 @@ def stopped_answers(
     folder: str, run: dict[str, Any], plan: dict[str, dict[str, Any]], source: str
 ) -> tuple[dict[str, Any] | None, str | None]:
     """What this start can go on from: (the newest stopped run in the folder that fits, why a newer one doesn't), either of them None. run: the
-    new run's record (its model and temperature); plan: planned(); source: the SHA-256 of the PDF. Answers kept before this record existed
-    are for REPLY= only."""
+    new run's record (its model); plan: planned(); source: the SHA-256 of the PDF. Answers kept before this record existed are for REPLY= only."""
     why, number = None, 1
     while os.path.exists(os.path.join(folder, f'stopped-{number}.txt')):
         number += 1

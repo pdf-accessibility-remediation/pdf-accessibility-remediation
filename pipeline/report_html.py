@@ -1006,7 +1006,7 @@ def _check(k, e, p, labels, base):
         )
         + '</p>'
         + (f'<p>Title in the PDF: <span{lang}>{E(val["title"])}</span></p>' if val and val['title'] else '')
-        + f'<p>Result: '
+        + '<p>Result: '
         + (
             _said(dict(RESULT_CLASS)[res['result']], REL.RESULT_NAMES[res['result']])
             if res
@@ -1643,7 +1643,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         rev_card = []
     else:
         rev_card = review_card(R, rec, labels)
-    np_, ad, vg = g['needs_person'], g['ai_decisions'], g['verapdf']
+    ad, vg = g['ai_decisions'], g['verapdf']
     looked = G.needs_looked_text(g)  # "What Needs a Person" in this version's evaluation (2026-10-31)
     lk = g.get('needs_looked') or {}
     if looked and lk.get('result') == 'pass':  # a Pass: green, "Considered during the evaluation" (Patrick, 2026-11-01)
