@@ -642,8 +642,8 @@ ROWS = [
         'F4',
         'call',
         lambda c: 'accepts our "don\'t keep or train on the data" setting' in c['text']
-        or 'rejected the temperature setting' in c['text'],
-        ('decide.py', 'rejected the temperature setting'),
+        or 'rejected the temperature setting' in c['text'],  # in logs from when decide.py sent a temperature
+        ('decide.py', 'accepts our "don\'t keep or train on the data" setting'),
         'The AI service refused the request.',
         'Nothing was charged.',
         WHOEVER,

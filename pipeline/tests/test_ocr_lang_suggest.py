@@ -235,7 +235,7 @@ def test_the_request_denies_data_collection_and_its_answer_is_kept(tmp_path, mon
     assert (
         len(sent) == 1
         and b['provider'] == {'data_collection': 'deny'}
-        and b['temperature'] == 0
+        and 'temperature' not in b
         and b['model'] == MODEL
     )
     assert sum(1 for c in b['messages'][0]['content'] if c['type'] == 'image_url') == 4

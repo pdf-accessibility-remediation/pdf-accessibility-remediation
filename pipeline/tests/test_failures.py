@@ -301,7 +301,20 @@ CASES = [
             run={},
         ),
     ),
-    ('F4', dict(kind='spend', log=CALL + 'OpenRouter error 400: m rejected the temperature setting (0)\n', run={})),
+    (
+        'F4',
+        dict(
+            kind='spend',
+            log=CALL
+            + 'OpenRouter error 404: no provider of m accepts our "don\'t keep or train on the data" setting '
+            + '(provider data_collection: deny), so nothing was sent or charged. See error.txt\n',
+            run={},
+        ),
+    ),
+    (
+        'F4',
+        dict(kind='spend', log=CALL + 'OpenRouter error 400: m rejected the temperature setting (0)\n', run={}),
+    ),  # in the log of a run from when decide.py sent a temperature
     ('F5a', dict(kind='spend', log=CALL, run={'error': {'code': 429, 'message': 'rate limited'}})),
     (
         'F5',

@@ -82,7 +82,6 @@ def body_of(p, prompt, R):
     b = {
         'model': p['model'],
         'max_tokens': p['max_tokens'],
-        'temperature': 0,
         'usage': {'include': True},
         'provider': {'data_collection': 'deny'},
         'messages': [{'role': 'user', 'content': content}],

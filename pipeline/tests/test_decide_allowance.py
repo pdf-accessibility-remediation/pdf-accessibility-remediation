@@ -37,7 +37,7 @@ def stop(body, cost=0.01, finish='stop', tokens=100, text=None):
     }
 
 
-def fake(calls, reply, max_out=128000, ctx=1000000, more=(), supported=('max_tokens',)):
+def fake(calls, reply, max_out=128000, ctx=1000000, more=(), supported=('max_tokens', 'temperature')):
     def urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, 'full_url') else req
         if url.endswith('/models'):
@@ -108,13 +108,10 @@ def test_the_low_resolution_list_is_never_sent(book, tmp_path, monkeypatch):
 def test_every_request_is_sent_with_its_usual_max_tokens(book, tmp_path, monkeypatch):
     calls, code = live(book[1], tmp_path / 'r', monkeypatch)
     assert code is None and [json.loads(c)['max_tokens'] for c in calls] == [48000, 32000]
-    assert set(json.loads(calls[1])) == {
-        'model',
-        'messages',
-        'max_tokens',
-        'usage',
-        'provider',
-    }  # this model's listing takes no temperature
+    # no temperature, although the model's listing takes one, and no record of it
+    fields = {'model', 'messages', 'max_tokens', 'usage', 'provider'}
+    assert all(set(json.loads(c)) == fields for c in calls)
+    assert 'temperature' not in load(tmp_path / 'r' / 'run.json')
 
 
 def test_a_retry_differs_from_its_first_send_only_in_max_tokens(book, tmp_path, monkeypatch):

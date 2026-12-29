@@ -5,8 +5,7 @@
 Synthetic pages only (tests/langpdf.py); no network (urlopen replaced, the key a dummy). Checks: a live run writes
 language_parts and its own record; the estimate and the limit come before any request; a request answered before is
 never paid for again; a saved language reply (FROM=, REPLY=) is applied by printed form with no request at all
-(review 02, M3 and M4), listing forms no longer found; what is sent (no temperature where the model list doesn't take it,
-data_collection deny).
+(review 02, M3 and M4), listing forms no longer found; what is sent (no temperature, data_collection deny).
 """
 
 import json, os, runpy, sys, urllib.request
@@ -101,9 +100,8 @@ def test_a_live_run_writes_parts_and_its_record(tmp_path, monkeypatch):
     calls = run(src, A, R, monkeypatch)
     assert len(calls) == 1 and LAST['exit'] is None
     body = json.loads(calls[0])
-    assert 'temperature' not in body and body['provider'] == {
-        'data_collection': 'deny'
-    }  # the fake list gives no temperature
+    assert 'temperature' not in body  # although the fake list says that the model takes one
+    assert body['provider'] == {'data_collection': 'deny'}
     parts = tagged(R)
     assert sorted(p['form'] for p in parts) == ['Onjōji', 'mappō', 'ryōgen'] and {p['lang'] for p in parts} == {
         'ja-Latn'

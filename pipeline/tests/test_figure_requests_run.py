@@ -303,7 +303,7 @@ def fake_openrouter(calls, late=None):
                             'architecture': {'input_modalities': ['text', 'image']},
                             'context_length': 1000000,
                             'top_provider': {'max_completion_tokens': 128000},
-                            'supported_parameters': ['max_tokens'],
+                            'supported_parameters': ['max_tokens', 'temperature'],
                         }
                     ]
                 }
@@ -329,6 +329,7 @@ def fake_openrouter(calls, late=None):
                 'n': len(objs),
                 'auth': req.headers.get('Authorization'),
                 'max_tokens': body['max_tokens'],
+                'temperature': 'temperature' in body,
                 'data': body['messages'][1]['content'][0].get('text', ''),
             }
         )
@@ -375,6 +376,7 @@ def test_a_live_run_sends_the_figure_requests_and_merges_them(book, tmp_path, mo
     assert (
         all(c['auth'] == 'Bearer test-not-a-key' for c in calls) and [c['max_tokens'] for c in calls[1:]] == [32000] * 3
     )
+    assert not any(c['temperature'] for c in calls)  # none is sent, in the retry and the probe too
     assert all('NoSuchStyle' not in c['data'] for c in calls[1:])  # the context comes from the validated first reply
     run = json.load(open(R / 'run.json'))
     wo = json.load(open(R / 'workorder.json'))

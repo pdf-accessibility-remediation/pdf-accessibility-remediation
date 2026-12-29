@@ -506,7 +506,6 @@ else:
         body = {
             'model': K['model'],
             'max_tokens': args.max_tokens,
-            'temperature': 0,
             'usage': {'include': True},
             'provider': {'data_collection': 'deny'},
             'messages': [

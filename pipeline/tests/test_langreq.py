@@ -6,7 +6,7 @@ python -m pytest tests/test_langreq.py -q
 import os, sys, json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import langreq, models  # noqa: E402
+from lib import langreq  # noqa: E402
 
 
 def place(page, mcid, first, last, text, cls, w0, italic=False):
@@ -97,16 +97,12 @@ def test_a_mark_keeps_the_place_s_own_letters_and_end_punctuation():
     )
 
 
-def test_body_temperature_as_decide_sends_it():
+def test_a_request_never_names_a_temperature():
     r = {'book': {}, 'snippets': [], 'items': []}
-    assert langreq.body(r, 'anthropic/claude-sonnet-5.5', 'p', 100)['temperature'] == 0  # model list not known
-    assert 'temperature' not in langreq.body(
-        r, 'anthropic/claude-sonnet-5.5', 'p', 100, ['max_tokens', 'response_format']
-    )
+    for supported in (None, ['max_tokens'], ['temperature', 'response_format']):  # None: the model list is not known
+        for model in ('anthropic/claude-sonnet-5.6', 'google/gemini-2.5-pro', 'x/y'):
+            assert 'temperature' not in langreq.body(r, model, 'p', 100, supported)
     b = langreq.body(r, 'anthropic/claude-opus-5.5', 'p', 100, ['temperature', 'response_format'])
-    assert (
-        'temperature' not in b and models.temperature_omitted('anthropic/claude-opus-5.5') == 'anthropic/claude-opus-5'
-    )
     assert b['provider'] == {'data_collection': 'deny'} and b['response_format'] == {'type': 'json_object'}
     assert 'response_format' not in langreq.body(r, 'x/y', 'p', 100)
 

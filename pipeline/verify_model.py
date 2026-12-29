@@ -55,7 +55,7 @@ from typing import Any, BinaryIO
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import aisend, c2groups, costs, langreq, models, pagework, plpages, rankgroups, verifier  # noqa: E402  (plpages loads plumb_fix before pdfplumber)
+from lib import aisend, c2groups, costs, langreq, pagework, plpages, rankgroups, verifier  # noqa: E402  (plpages loads plumb_fix before pdfplumber)
 from lib.verifier import ALT, HAN, HEADING, OCR, VerifierError  # noqa: E402
 
 CATALOG_URL = 'https://openrouter.ai/api/v1/models'
@@ -742,7 +742,8 @@ def answer_room(request: dict[str, Any]) -> int:
 
 def settings_of(model: str, entry: dict[str, Any]) -> dict[str, Any]:
     """What every request of a model is sent with, besides its words, its room for the answer and the price limit. The provider settings are
-    never relaxed: with require_parameters no provider may drop the limit on the answer without a word."""
+    never relaxed: with require_parameters no provider may drop the limit on the answer without a word. No temperature is sent. These settings
+    are part of each question's fingerprint, so a folder whose questions were sent with a temperature is refused (check_history)."""
     out = {
         'model': model,
         'usage': {'include': True},
@@ -752,8 +753,6 @@ def settings_of(model: str, entry: dict[str, Any]) -> dict[str, Any]:
         out['reasoning'] = {'effort': 'low'}
     if 'response_format' in entry['parameters']:
         out['response_format'] = {'type': 'json_object'}
-    if 'temperature' in entry['parameters'] and not models.temperature_omitted(model):
-        out['temperature'] = models.TEMPERATURE
     return out
 
 

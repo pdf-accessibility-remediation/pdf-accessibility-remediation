@@ -6,7 +6,7 @@ nav_order: 5
 
 # Models
 
-The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.6`, set in `name_languages.py`; `MODEL=` doesn't change it, and a run with finished language requests sends the rest to the model that answered them; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and which requests carry a temperature setting.
+The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.6`, set in `name_languages.py`; `MODEL=` doesn't change it, and a run with finished language requests sends the rest to the model that answered them; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and why no request has a temperature setting.
 
 ## Which model each AI step uses
 
@@ -71,27 +71,16 @@ If no provider of a model accepts the "don't keep or train on the data" setting,
 
 ## Temperature
 
-One line in `lib/models.py`, `TEMPERATURE = 0`, sets it for the work order, the figure requests and the language step. There is no command-line override; changing the number changes every run of these steps that sends a temperature.
+No AI step sends a temperature: each model uses its own default. Many models reject the setting or ask for it to be left alone, and OpenRouter's list names none for the default model, Claude Sonnet 5.6. There is nothing to set for a new model.
 
-These steps send no temperature when the model's maker says to leave it at the default, or the model rejects other values. That is the case when:
+Until December 2026, some requests had temperature `0`: those of page readings and "Suggest language with AI", and those of other steps to models that take the setting. This is what happens with runs from that time:
 
-- the model id starts with an entry in `OMIT_TEMPERATURE` (in `lib/models.py`): Opus 4.7 and later, OpenAI reasoning models (`openai/o1`, `o3`, `o4`, `gpt-5`), `google/gemini-3` and `google/gemini-4` (every Gemini 3 and Gemini 4 model), and Gemini Helium. Add a line there for any other model
-- or OpenRouter lists the model as not accepting a temperature setting
-
-The second is the case for the default model: OpenRouter's list names no temperature setting for Claude Sonnet 5.5 or 5.6. These steps therefore send none to it, and the record says `"omitted: …"`.
-
-The other AI steps don't use that line:
-
-- **Page readings and "Suggest language with AI"** always send temperature `0`, whatever the model. They were tested that way.
-- **The check of a PDF edited by hand** never sends one.
-
-Every new run writes `run.temperature` in `record.json`: the number sent, or `"omitted: …"` with the reason. `FROM=` and `REPLY=` re-runs send nothing, so they keep the original run's value, and add none where the original had none. Records written before this setting existed are not changed (those runs were sent with temperature 0).
-
-If a model that is not on the list, and not flagged by OpenRouter, still rejects the setting, the run stops: OpenRouter charges nothing for the refused request, nothing is retried, and the message says to add the model to `OMIT_TEMPERATURE`.
+- **A saved reply used again** (`FROM=`, `REPLY=`) works as before, and nothing is sent. The new record keeps the original run's `run.temperature` as it is: a number, or `"omitted: …"` with the reason. New runs don't write this field.
+- **A run that stopped partway** goes on from its answers if its requests had no temperature, as with the default model. If they had one, today's requests are different ones. The kept answers are then not used, and nothing is sent before an estimate has shown the new cost.
+- **A folder of the [second model check](verify-model.md)** whose questions had a temperature is refused. Use a new folder.
 
 ## Settings recorded in each run
 
-- the temperature (`TEMPERATURE`, or omitted as above)
 - `data_collection: deny`: OpenRouter routes only to providers that don't keep or train on the data
 - at most 48,000 output tokens: more for a PDF with many OCR word forms, and twice as much after a cut-off
 - a 30-minute wait for the reply

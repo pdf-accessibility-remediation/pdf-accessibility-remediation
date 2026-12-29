@@ -350,6 +350,7 @@ def test_5000_lines_that_look_like_headings_are_all_asked_about(book, tmp_path, 
         len(load(R / 'workorder.json')['retype']) == 1 + len(seen)
         and all(x['levels_given'] and x['headings_around'] for x in seen)
         and all(json.loads(c)['max_tokens'] <= 128000 for c in calls)
+        and not any('temperature' in json.loads(c) for c in calls)
     )
 
 

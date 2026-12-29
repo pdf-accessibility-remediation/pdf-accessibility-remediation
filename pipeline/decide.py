@@ -36,7 +36,6 @@ def wait_for(body):
     )  # a longer answer (long books, a cut-off request's second try) gets the time it takes
 
 
-from lib.models import TEMPERATURE, OMIT_TEMPERATURE  # shared with the language step's requests (lib/langreq.py)
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import blankpics, digestfit, topics, keeplines, morenumbers, ocrwords
 
@@ -1260,17 +1259,9 @@ if m and not args.response_file:  # can this model take this request at all?
             f"refusing: the request needs about {need:,} tokens (input estimate + room for the reply), over {model}'s {ctx:,}-token context window"
         )
     run['model_limits'] = {'context_length': ctx, 'max_completion_tokens': out_cap, 'input_modalities': mods}
-if args.response_file:
-    if 'temperature' in kept:
-        run['temperature'] = kept['temperature']  # nothing is added where there was none
-else:
-    listed = next((p for p in OMIT_TEMPERATURE if model.startswith(p)), None)
-    if listed:
-        run['temperature'] = f'omitted: listed in OMIT_TEMPERATURE ({listed})'
-    elif m and m.get('supported_parameters') is not None and 'temperature' not in m['supported_parameters']:
-        run['temperature'] = 'omitted: OpenRouter lists this model as not accepting a temperature setting'
-    else:
-        run['temperature'] = TEMPERATURE
+# The saved reply's own record of its temperature (a number, or why none was sent). A new request sends none, and nothing is added where there was none
+if args.response_file and 'temperature' in kept:
+    run['temperature'] = kept['temperature']
 est_in = (text_tokens + image_tokens) * price['prompt']
 worst_out = args.max_tokens * price['completion']
 worst = est_in * INPUT_MARGIN + worst_out
@@ -1311,7 +1302,7 @@ reqs, total = figure_requests() + more_reqs, worst
 # A run in this folder that stopped partway goes on from the answers that had arrived (lib/resumepass.py): only a request that is the same in every
 # part can use its answer, and only what is still missing is sent, counted in the estimate and held to the limits. What the stopped run paid is in spent_before.
 back, to_go, n_send = None, reqs, 1 + len(reqs)
-first_body = resumepass.request_body(model, run.get('temperature'), messages, args.max_tokens)
+first_body = resumepass.request_body(model, messages, args.max_tokens)
 if reqs and not args.response_file:
     request_plan = resumepass.planned(first_body, reqs)
     back, back_why = resumepass.stopped_answers(args.run_dir, run, request_plan, digest['source']['sha256'])
@@ -1697,11 +1688,6 @@ elif not args.response_file:
             sys.exit(
                 f'OpenRouter error {e.code}: no provider of {model} accepts our "don\'t keep or train on the data" setting '
                 '(provider data_collection: deny), so nothing was sent or charged. See error.txt'
-            )
-        if 'temperature' in body and 'temperature' in err.lower():
-            sys.exit(
-                f'OpenRouter error {e.code}: {model} rejected the temperature setting ({body["temperature"]}). Nothing was charged and '
-                f'nothing was retried. Add "{model}" (or its prefix) to OMIT_TEMPERATURE in lib/models.py and run again. See error.txt'
             )
         try:
             msg = (json.loads(err).get('error') or {}).get('message')
