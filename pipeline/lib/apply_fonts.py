@@ -12,6 +12,7 @@ import collections, hashlib, os, re
 
 import pikepdf
 
+from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import fontname, tagfix
 from lib.apply_run import PG, ApplyRun, ok
 from lib.apply_tree import TEXT_OPS, _parsed
