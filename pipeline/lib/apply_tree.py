@@ -27,6 +27,7 @@ from lib.apply_run import ApplyRun, _stale, ok
 TREE_KEYS = ('/K', '/P', '/Pg', '/Type', '/MCID', '/Stm')
 GROUPING = readorder.GROUPING
 BLOCK_PARENTS = {'Document', 'Div', 'Sect', 'Art', 'Part', 'NonStruct', 'BlockQuote', 'Note'}
+TEXT_OPS = {'Tj', 'TJ', "'", '"'}  # the operators that draw text
 
 
 def setup(run: ApplyRun) -> None:

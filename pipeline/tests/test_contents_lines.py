@@ -1121,7 +1121,8 @@ def test_every_reason_has_words():
     import pipesrc
 
     src = pipesrc.MODULES['lib/contents.py'].split('def read_page')[1]
-    app = pipesrc.between('CT_STEP', 'fix_rule_headings', 'apply.py')
+    app = pipesrc.MODULES['lib/apply_back.py']
+    app = app[app.index('\nCT_CHAIN = ') : app.index('\ndef fix_backmatter(')]
     codes = (
         set(re.findall(r"'why': '(\w+)'", src + app))
         | set(re.findall(r"why(?:, x)? = '(\w+)'", app))

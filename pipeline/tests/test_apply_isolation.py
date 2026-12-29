@@ -133,7 +133,7 @@ def test_what_is_replaced_during_a_run_is_always_read_from_the_run():
         for f in functions(tree):
             if f.name not in ('start', 'setup'):
                 replaced |= on_run(f, ast.Store)
-    assert {'TREE_V', 'DOC', 'CHILD_RULE'} <= replaced <= {'TREE_V', 'DOC', 'CHILD_RULE', '_FORM_USES', 'BM_HDR'}
+    assert replaced == {'TREE_V', 'DOC', 'CHILD_RULE', '_FORM_USES', 'BM_HDR'}
     for name, tree in {'apply.py': APPLY, **LIBS}.items():  # a name of its own would keep the first value
         own = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} & replaced
         assert not own, (name, own)
@@ -141,20 +141,40 @@ def test_what_is_replaced_during_a_run_is_always_read_from_the_run():
 
 def test_every_name_taken_from_the_run_is_put_there():
     """A name that nothing puts on the run would stop only the step that reads it, and most steps log an error and go on."""
-    there = {'bind', 'provide'}
+    there, given = {'bind', 'provide'}, set()
     for tree in (APPLY, *LIBS.values()):
         there |= on_run(tree, ast.Store)
     for n in ast.walk(APPLY):
         if isinstance(n, ast.Call) and ast.unparse(n.func) == 'run.provide':
-            there |= {k.arg for k in n.keywords}
+            given |= {k.arg for k in n.keywords}
     for name, tree in LIBS.items():
-        assert not on_run(tree, ast.Load) - there, name
+        assert not on_run(tree, ast.Load) - there - given, name
+    # what apply.py gives stays the object it gave: no function of apply.py puts another one under the same name
+    again = {x for n in ast.walk(APPLY) if isinstance(n, ast.Global) for x in n.names}
+    assert not again & given
+
+
+CHANGES = 'add append clear discard extend insert pop popitem remove setdefault sort update'.split()
+
+
+def changed(function):
+    """The names whose object a function changes: name[…] = x, del name[…], name.append(x)."""
+    out = set()
+    for n in ast.walk(function):
+        if isinstance(n, ast.Subscript) and not isinstance(n.ctx, ast.Load):
+            out.add(ast.unparse(n.value))
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in CHANGES:
+            out.add(ast.unparse(n.func.value))
+    return out
 
 
 def test_the_modules_keep_nothing_of_a_run():
-    assert len(LIBS) >= 3
+    assert len(LIBS) == 9
     for name, tree in LIBS.items():
         assert not [n.names for n in ast.walk(tree) if isinstance(n, ast.Global)], name
+        assert not [d for f in functions(tree) for d in f.decorator_list if 'cache' in ast.unparse(d)], name
+        tables = {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        assert not [(f.name, tables & changed(f)) for f in functions(tree) if tables & changed(f)], name
         # nothing is worked out from the environment or a run while the module is imported
         for n in tree.body:
             if not isinstance(n, (ast.FunctionDef, ast.ClassDef)):

@@ -19,6 +19,16 @@ from typing import Any
 import pikepdf
 
 from lib import backmatter, latetext, notelines, settings
+from lib.apply_back import (
+    BM_HEADS,
+    BM_HOLDERS,
+    _bm_collect,
+    _bm_lists,
+    _bm_refresh_parents,
+    _bm_type,
+    _bm_units,
+    _ct_top_line,
+)
 from lib.apply_run import ApplyRun, ok
 from lib.apply_tree import (
     S,
@@ -109,7 +119,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
 
     t0 = time.time()
     built_ct = {b['page'] for b in (run.log.get('contents') or {}).get('built') or []}
-    blocks, belem, _, text = run._bm_collect()
+    blocks, belem, _, text = _bm_collect(run)
     heads = []
     for i, b in enumerate(blocks):
         if (
@@ -117,7 +127,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
             or b['page'] >= run.INDEX_FROM
             or b['page'] in built_ct
             or b['page'] in taken
-            or run._bm_type(belem[i]) not in ('P', *run.BM_HEADS)
+            or _bm_type(run, belem[i]) not in ('P', *BM_HEADS)
         ):
             continue
         if len(run.elem_chars(belem[i])) <= 60 and notelines.section_head(text(i)):
@@ -138,14 +148,14 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
         for l in backmatter.read_lines(cs, visual={p}):
             n = collections.Counter(ii[u] for u, _ in l['chars'])
             b, k = n.most_common(1)[0]
-            t = run._bm_type(belem[b])
+            t = _bm_type(run, belem[b])
             out.append(
                 {
                     'pg': p,
                     'top': l['top'],
                     'text': backmatter.norm(run.GT(backmatter.line_chars(l, cs))),
                     'blocks': set(n),
-                    'level': t if k * 2 > len(l['chars']) and t in run.BM_HEADS else '',
+                    'level': t if k * 2 > len(l['chars']) and t in BM_HEADS else '',
                     'whole': len(n) == 1 and k == sum(1 for c in chars[b] if str(c.get('text') or '').strip()),
                 }
             )
@@ -242,7 +252,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
     if shared['created']:
         run.fix_notes()  # a unique /ID on each, and the IDTree
         reindex(run)
-        run._bm_refresh_parents(shared['created'])
+        _bm_refresh_parents(run, shared['created'])
     return (
         {
             'chapters': True,
@@ -267,22 +277,20 @@ def _nl_chapter(run: ApplyRun, res, h, on, repeats, n, blocks, belem, text, shar
         on |= {i for i in range(min(on), max(on)) if not text(i)}  # what holds no text goes with what stands around it
     all_on = on = sorted(on)
     for _ in range(3):
-        E = [i for i in on if run._bm_type(belem[i]) not in run.BM_HEADS]
+        E = [i for i in on if _bm_type(run, belem[i]) not in BM_HEADS]
         if not E:
             return refuse('no_lines')
         if shared['noted'] & {blocks[i]['page'] for i in E}:
             return refuse('has_note_tags')
-        lists, extra, why = run._bm_lists(E, belem)
+        lists, extra, why = _bm_lists(run, E, belem)
         if why:
             return refuse(why)
         if extra:
             return refuse('list_outside_section')
         if any(blocks[i].get('spoken') or '/E' in belem[i] for i in E):
             return refuse('spoken_text')
-        units = run._bm_units(belem, sorted({h, *on}), lists)
-        heads = {
-            u for u, un in enumerate(units) if un['block'] == h or run._bm_type(belem[un['block']]) in run.BM_HEADS
-        }
+        units = _bm_units(run, belem, sorted({h, *on}), lists)
+        heads = {u for u, un in enumerate(units) if un['block'] == h or _bm_type(run, belem[un['block']]) in BM_HEADS}
         r = notelines.read_notes(
             [un['chars'] for un in units],
             heads,
@@ -305,7 +313,7 @@ def _nl_chapter(run: ApplyRun, res, h, on, repeats, n, blocks, belem, text, shar
     z = max(g for g, x in enumerate(G_) if x['kind'] in ('note', 'unsure'))
     rest = sum(len(line[i]) for x in G_[z + 1 :] if x['kind'] != 'running' for q in x['paras'] for i in q)
     rest += sum(
-        len(text(i)) for i in set(all_on) - set(on) if run._bm_type(belem[i]) not in run.BM_HEADS and len(text(i)) > 60
+        len(text(i)) for i in set(all_on) - set(on) if _bm_type(run, belem[i]) not in BM_HEADS and len(text(i)) > 60
     )
     from1 = G_[min(g for g, x in enumerate(G_) if x['kind'] in ('note', 'unsure'))]['n'] == 1
     # a "Notes" line in mid-chapter, or a next title with no tag
@@ -363,9 +371,9 @@ def _nl_after(run: ApplyRun, last, to, skip):
     out, stack = [], [(run.DOC, False)]
     while stack:
         n, head = stack.pop()
-        if n.objgen in skip or run._bm_type(n) in notelines.NOT_READ:
+        if n.objgen in skip or _bm_type(run, n) in notelines.NOT_READ:
             continue
-        head = head or run._bm_type(n) in run.BM_HEADS
+        head = head or _bm_type(run, n) in BM_HEADS
         pg = run.eff_pg.get(n.objgen)
         for k in kids(run, n):
             if is_elem(run, k):
@@ -385,7 +393,7 @@ def _note_lines(run: ApplyRun, res):
     left_out = [p for p in run.NOTES if p in built_ct]
     if left_out:
         res['left_out'] = left_out
-    col = run._bm_collect()
+    col = _bm_collect(run)
     got = _nl_try(run, run.NOTES, built_ct, col)
     if run.NL_REACH:
         try:
@@ -435,8 +443,8 @@ def _nl_reach(run: ApplyRun, got, built_ct, col, res):
     )
     while True:  # read on while the notes go on, twice as far each time
         a, to = to, min(lim - 1, max(near, to))
-        noted |= {p for p in range(a if a == last else a + 1, to + 1) if notelines.notes_head(run._ct_top_line(p))} | (
-            {p for p in run.NOTES if p not in built_ct and notelines.notes_head(run._ct_top_line(p))}
+        noted |= {p for p in range(a if a == last else a + 1, to + 1) if notelines.notes_head(_ct_top_line(run, p))} | (
+            {p for p in run.NOTES if p not in built_ct and notelines.notes_head(_ct_top_line(run, p))}
             if a == last
             else set()
         )
@@ -572,10 +580,10 @@ def _nl_try(run: ApplyRun, rng, built_ct, col, cut=None, rest=()):
             and follows([c for c in run.elem_chars(belem[i]) if str(c.get('text') or '').strip()])
         )
     ]
-    E = [i for i in on if run._bm_type(belem[i]) not in run.BM_HEADS]
+    E = [i for i in on if _bm_type(run, belem[i]) not in BM_HEADS]
     if not E:
         return refuse('no_lines')
-    lists, extra, why = run._bm_lists(E, belem)
+    lists, extra, why = _bm_lists(run, E, belem)
     if why:
         return refuse(why)
     if extra:
@@ -590,15 +598,15 @@ def _nl_try(run: ApplyRun, rng, built_ct, col, cut=None, rest=()):
             i
             for i, b in enumerate(blocks)
             if last < (b['page'] or 0) <= to
-            and run._bm_type(belem[i]) == 'P'
+            and _bm_type(run, belem[i]) == 'P'
             and not b.get('spoken')
             and '/E' not in belem[i]
-            and run._bm_type(run.parent_of[belem[i].objgen]) in run.BM_HOLDERS
+            and _bm_type(run, run.parent_of[belem[i].objgen]) in BM_HOLDERS
         ]
     )
-    units = run._bm_units(belem, on, lists)
+    units = _bm_units(run, belem, on, lists)
     n_on = len(units)
-    units += run._bm_units(belem, tail)
+    units += _bm_units(run, belem, tail)
     more = [
         (cs, h_)
         for cs, h_ in _nl_after(
@@ -609,7 +617,7 @@ def _nl_try(run: ApplyRun, rng, built_ct, col, cut=None, rest=()):
         )
         if not cut or follows(cs)
     ]
-    heads = {u for u, un in enumerate(units) if run._bm_type(belem[un['block']]) in run.BM_HEADS} | {
+    heads = {u for u, un in enumerate(units) if _bm_type(run, belem[un['block']]) in BM_HEADS} | {
         len(units) + k for k, (_, h_) in enumerate(more) if h_
     }
     css = [un['chars'] for un in units] + [cs for cs, _ in more]
@@ -619,7 +627,7 @@ def _nl_try(run: ApplyRun, rng, built_ct, col, cut=None, rest=()):
     first = next(x['page'] for x in r['groups'] if x['kind'] in ('note', 'unsure'))
     res['headed'] = bool(
         r['headed']
-        or notelines.notes_head(run._ct_top_line(first))
+        or notelines.notes_head(_ct_top_line(run, first))
         or any(  # tagged, hidden as a running head, or on the page before
             b['kind'] == 'head' and 0 < rng[0] - (b['page'] or 0) <= 2 and notelines.notes_head(text(i))
             for i, b in enumerate(blocks)
@@ -684,7 +692,7 @@ def _nl_plan(run: ApplyRun, units, n_on, r, belem, lists, joins, left, shared=No
         m = units[u]['block']
         langs[g].add(lang_of[u][0])
         whole[m].add(g)
-        if run._bm_type(belem[m]) in run.BM_HEADS and 'heading' not in (G_[g]['kind'], G_[g].get('was')):
+        if _bm_type(run, belem[m]) in BM_HEADS and 'heading' not in (G_[g]['kind'], G_[g].get('was')):
             stay.add(g)  # a heading's own text read into a note
     stay |= {g for g, v in langs.items() if len(v) > 1}
     unsure = [g for g, x in enumerate(G_) if x['kind'] == 'unsure' or x['kind'] == 'note' and g in stay]
@@ -695,7 +703,7 @@ def _nl_plan(run: ApplyRun, units, n_on, r, belem, lists, joins, left, shared=No
         return {'why': 'notes_cannot_move', 'notes': len(built), 'unread': len(unsure)}
     # what becomes of each run: its note's; its old list's or paragraph's, when that holds no line of a built note and so stays
     # as it was; else a paragraph of its own
-    gone = {m for m, gs in whole.items() if run._bm_type(belem[m]) not in run.BM_HEADS and gs & built}
+    gone = {m for m, gs in whole.items() if _bm_type(run, belem[m]) not in BM_HEADS and gs & built}
     keys = {}
     for u in use:
         m = units[u]['block']
@@ -969,4 +977,4 @@ def _nl_write(run: ApplyRun, res, units, r, p, shared=None):
         return  # the rest once, after the last chapter
     run.fix_notes()  # a unique /ID on each, and the IDTree
     reindex(run)
-    run._bm_refresh_parents(created)
+    _bm_refresh_parents(run, created)
