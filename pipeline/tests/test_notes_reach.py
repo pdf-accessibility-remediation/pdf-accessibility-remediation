@@ -318,6 +318,31 @@ def test_the_notes_past_the_named_pages_are_built_to_the_bibliography(tmp_path, 
     )  # the bibliography's list is as it was
 
 
+def label(t, p):
+    return {'S': 'P', 'text': t, 'page': p}
+
+
+def test_a_chapters_short_title_is_known_under_a_label_that_was_joined_to_it(tmp_path):
+    """The notes say "Harbor", the chapter's heading "CHAPTER 2 Harbor"."""
+    blocks = [label('CHAPTER 2', 1), h('Harbor', 1, 'H1'), body(1), H1] + A + B + [h('Harbor', 4)] + C
+    pdf, nl, ver = case(tmp_path, blocks + [h('Bibliography', 5, 'H1')] + Z, RANGE, groups={**GALL, **GZ})
+    assert opens(pdf) == nums((1, 24), (1, 9)) and nl['read_on']['pages'] == [3, 4]
+    assert said(pdf, tags(pdf, 'H1')[0]) == ['CHAPTER 2', 'Harbor'] and ver['note_lines']['problems'] == []
+
+
+def test_a_title_that_two_labels_stand_above_names_no_chapter(tmp_path):
+    parts = [label('PART ONE', 1), h('Exercises', 1), body(1), label('PART TWO', 1), h('Exercises', 1), body(1)]
+    pdf, nl, _ = case(tmp_path, parts + [H1] + A + B + [h('Exercises', 4)] + C, RANGE, groups=GALL)
+    assert opens(pdf) == nums((1, 24)) and nl['stopped']['text'] == 'Exercises'
+    assert [said(pdf, e)[0] for e in tags(pdf, 'H2')][:2] == ['PART ONE', 'PART TWO']
+
+
+def test_a_notes_heading_on_the_page_before_is_seen_under_its_label(tmp_path):
+    blocks = [body(1), label('APPENDIX B', 1), h('Notes on the Text', 1, 'H1')] + A + B
+    pdf, nl, _ = case(tmp_path, blocks, RANGE, groups={**GA, **GB})
+    assert nl['headed'] and said(pdf, tags(pdf, 'H1')[0]) == ['APPENDIX B', 'Notes on the Text']
+
+
 def test_the_notes_end_in_mid_page_where_the_bibliography_begins(tmp_path):
     B1, g1 = L_(16, 20, 3, 'b')
     Z1, gz = L_(1, 6, 3, 'z')

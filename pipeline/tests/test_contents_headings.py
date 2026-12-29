@@ -746,6 +746,28 @@ def test_the_headings_are_written_and_the_bookmarks_follow(tmp_path):
     assert log['applied']['heading: a title that the contents page names'] == 2
 
 
+def test_headings_with_a_joined_label_still_stand_for_their_entries(tmp_path):
+    """The contents page says "Harbor", the heading "Chapter One Harbor": the paragraphs beside it get its level all the same."""
+    src, out, w = str(tmp_path / 'b.pdf'), str(tmp_path / 'out.pdf'), tmp_path / 'workorder.json'
+    words = [('Harbor', 'One'), ('Lantern', 'Two'), ('Copper', 'Three'), ('Garden', ''), ('The Deep Well', '')]
+    blocks = [
+        {'S': 'H1', 'text': 'The Island Book', 'page': 1},
+        {'S': 'P', 'lines': [f'{t} {n}' for n, (t, _) in enumerate(words, 1)], 'page': 2},
+    ]
+    for page, (t, no) in enumerate(words, 3):
+        blocks += [
+            *([{'S': 'P', 'text': f'Chapter {no}', 'page': page}] if no else []),
+            {'S': 'H2' if no else 'P', 'text': t, 'page': page},
+            {'S': 'P', 'text': 'Body text of a chapter goes on for a line.', 'page': page},
+        ]
+    book(src, 7, blocks)
+    w.write_text(json.dumps(TOC))
+    run('apply.py', src, w, out, '--role=intake')
+    log = json.load(open(out + '.log.json'))
+    assert [row['into'] for row in log['joined']] == ['Harbor', 'Lantern', 'Copper'] and not log['failed']
+    assert made(log) == {'Garden': 'H2', 'The Deep Well': 'H2'}
+
+
 @pytest.mark.parametrize('own_page', [True, False])
 def test_a_list_of_tables_through_the_whole_step(tmp_path, own_page):
     """231b: the tables' titles stay paragraphs, with the list on a page of its own or below the chapters. The chapters still get their headings."""

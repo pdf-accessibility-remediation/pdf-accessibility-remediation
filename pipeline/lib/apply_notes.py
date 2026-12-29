@@ -161,6 +161,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
                     'blocks': set(n),
                     'level': t if k * 2 > len(l['chars']) and t in BM_HEADS else '',
                     'whole': len(n) == 1 and k == sum(1 for c in chars[b] if str(c.get('text') or '').strip()),
+                    'label': backmatter.norm(run.LABEL_OF.get(belem[b].objgen, '')),
                 }
             )
         kept[p] = out

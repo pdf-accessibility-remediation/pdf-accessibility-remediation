@@ -293,6 +293,8 @@ Decisions tied to a page (contents, notes and index pages, running-head rules, w
 - **The page is paired only by its place.** Its text or pictures were edited, or the page looks like another that was kept or removed, or a page was added inside the range the decision covers. The decision comes back as a card to check, and the contents pages and their link fixes are no longer applied quietly.
 - **The edit removed the page.** The decision is listed with that reason, and you decide it yourself.
 
+A chapter label that was kept separate from its title is looked up by its words as well: the choice is carried only when the same label still stands directly above the same title, once on that page. Otherwise it is listed with the reason, also when no page was added or removed.
+
 The summary says which pages were added or removed. Pages that were moved to another place by the edit are not followed: a moved page is read as removed and added. Of two pages the edit swapped, the one that stays in the longest run of pages in order is followed and the other is listed. An untagged PDF works the same way, with the pages compared between the two intake copies (tested on ilokano with an added page).
 
 What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. An untagged original works the same way: intake tags the earlier run's file and the edited one, and the decisions are matched between those two. Use `--to pipeline` to have the AI decide the whole PDF again.

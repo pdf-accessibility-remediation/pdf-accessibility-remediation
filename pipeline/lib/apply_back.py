@@ -15,7 +15,7 @@ import collections, re
 import pikepdf
 
 from lib import backmatter, headlist, ruleheads, settings
-from lib.apply_outline import fix_outline
+from lib.apply_outline import fix_outline, title_chars
 from lib.apply_run import ApplyRun, _stale, ok, reject
 from lib.apply_tables import table_attr
 from lib.apply_text import GT, box_of, desc_runs, elem_chars, elem_gaptext
@@ -207,7 +207,7 @@ def _bm_collect(run: ApplyRun):
 
     def etext(e):
         if e.objgen not in TX:
-            TX[e.objgen] = elem_gaptext(run, e)  # spaces from gaps: words drawn as runs of their own read apart
+            TX[e.objgen] = GT(run, title_chars(run, e))  # spaces from gaps: words drawn as runs of their own read apart
         return TX[e.objgen]
 
     keep, rheads = [], []  # rheads: the running heads left out, (page, text), for plan()
@@ -216,7 +216,7 @@ def _bm_collect(run: ApplyRun):
     # either: read only if a section needs it
     for i, b in enumerate(blocks):
         if b['kind'] == 'head' or (b['kind'] == 'entry' and mapped(run, S(belem[i])) == 'P' and not b['custom']):
-            cs_ = elem_chars(run, belem[i])
+            cs_ = title_chars(run, belem[i])
             if len(cs_) > 80:
                 keep.append(i)
                 continue

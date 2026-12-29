@@ -2510,7 +2510,7 @@ def scripts_seen(doc, text_pages, scan_pages, tmp, detail=None, others=None):
             tried += 1
             if detail is not None:
                 detail.append({'page': i, **d})  # --languages: each sampled page's reading
-            if osd_readable(d):  # review 02 M1: low-conf noise never feeds main()'s found_/cjk_seen
+            if osd_readable(d):  # review 02 M1: low-conf noise never feeds choose_language's cjk_found
                 readable += 1
                 if s:
                     osd[s] += 1
@@ -2683,8 +2683,8 @@ class IntakeRun:
         self.named: list[int] = []  # and this run's too
         self.prop: dict[int, str] = {}  # {page to read again: why it is proposed}
         self.seen_chars = {}  # {page: what the CJK check read on it}, for the pages read again
-        # choose_language: whether CJK text was found; from make_plan on, {page: the CJK characters read on it}
-        self.cjk_seen: Any = {}
+        self.cjk_found: bool = False  # choose_language: CJK text in the text layer or on a scanned page
+        self.cjk_seen: dict[int, int] = {}  # probe_cjk: {page: the CJK characters read on it}
         # the working copy
         self.cur = self.ocr_out = self.tagged_out = None
         self.before: dict[str, Any] = {}  # keepers() of the original
@@ -3043,18 +3043,18 @@ def choose_language(job: IntakeRun) -> None:
         'why': lang_why,
     }
     job.ocr_lang, job.score_lang = ocr_lang, score_lang
-    job.cjk_seen = any(sc[k] or found_[k] for k in ('han', 'kana', 'hangul'))
+    job.cjk_found = any(sc[k] or found_[k] for k in ('han', 'kana', 'hangul'))
     job.cjk_pack = any(l in score_lang for l in ('jpn', 'chi', 'kor'))
 
 
 def flag_language(job: IntakeRun, pages: list[int]) -> None:
     """A CHECK only when OCR text is planned (plan-only) or kept (run)."""
-    if job.cjk_seen and pages and not any(l in job.ocr_lang for l in ('jpn', 'chi', 'kor')):
+    if job.cjk_found and pages and not any(l in job.ocr_lang for l in ('jpn', 'chi', 'kor')):
         job.flag(
             'OCR language',
-            'Chinese, Japanese or Korean text was found and OCR_LANG names no CJK pack, so OCR used English '
-            'only. Set OCR_LANG (e.g. chi_tra+eng, jpn+eng or kor+eng) and run again, or a person reads the CJK text on the '
-            "OCR'd pages",
+            f'Chinese, Japanese or Korean text was found, and the OCR language ({job.ocr_lang}) has no CJK pack. '
+            'Set OCR_LANG to an installed CJK pack (e.g. chi_tra+eng, jpn+eng or kor+eng) and run again, or a person reads the '
+            "CJK text on the OCR'd pages",
             pages,
         )
 

@@ -31,6 +31,7 @@ from lib import (
     headlist,
     ruleheads,
     keeplines,
+    labeljoin,
     latetext,
     ocrpages,
     tablereview,
@@ -1425,6 +1426,10 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         trial, ai, digest, inp, chosen, bool(data.get('hand_edit'))
     )  # #227: always for the AI's own rules, which the cards show
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))
+    # the chapter labels joined to their titles: those of the AI's own order, those that the current result got from hidden lines, and those kept separate
+    data['addable'][labeljoin.KIND] = labeljoin.addable(
+        labeljoin.offers(trial.get(labeljoin.LOG), order or ai, labeljoin.late(rec)), core._index(digest)[0], ai
+    )
     lp, lv = (
         os.path.join(p['dir'], headlist.FILE),
         headlist.basis(rec.get('apply'), rec.get('workorder'), offered),

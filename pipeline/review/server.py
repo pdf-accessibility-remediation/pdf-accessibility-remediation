@@ -64,7 +64,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  once, or refused with the reason (refused, code). Either way the answer holds the saved choices (saved, base)
     POST /suggested-undo {base, win, press}  → one press taken back, but for the rows a person decided by hand since: {undone, stay, saved, base}
     POST /heading-find {obj}     "Find lines that look like this one": {card} (one of the groups, or a new one), or {none: why}. Nothing is written
-    POST /no-text {pages, choice, picture, heading, reviewer, marks, sheet, one_by_one} or {pages, remove, …}  → a person's decision about scanned pages
+    POST /no-text {pages, choice, picture, heading, reviewer, marks, new_mark, sheet, one_by_one} or {pages, remove, …}  → a person's decision about scanned pages
                                  without OCR text, or taking it back (review/ocr.py record_no_text); at once, on its own, like a verdict
     POST /close                  OCR-only mode (review_ocr.py --serve): Close without a verdict, the server stops
 
@@ -1748,7 +1748,7 @@ def _serve(
             if (
                 self.path == '/no-text'
             ):  # B1.1: scanned pages that intake left without text: a person's decision about each, or taking it back; at once
-                fields = {k: body.get(k) for k in ('pages', 'choice', 'picture', 'reviewer', 'marks', 'one_by_one')}
+                fields = {k: body.get(k) for k in O.NO_TEXT_FIELDS}
                 fields.update(remove=body.get('remove') is True, sheet=body.get('sheet') is True)
                 if 'heading' in body:
                     fields['heading'] = body['heading']  # null is an answer (paragraphs), and none at all isn't

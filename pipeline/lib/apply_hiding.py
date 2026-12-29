@@ -1164,6 +1164,33 @@ def _hide_split_line(run: ApplyRun, plan: _Plan, job: _RuleWork, view: _PageWork
         _leave(plan, job.ri, cl['ms'], 'the line is split across tags that also hold other runs')
 
 
+def _already_hidden(run: ApplyRun, plan: _Plan, job: _RuleWork) -> bool:
+    """Whether a rule that matched nothing has nothing to match: on each of its pages a whole line that it names was decoration in the PDF as it
+    came in, and nothing that is read on any of them fits it (lib/rulemisses.py). In any doubt False, and the rule is listed for a person."""
+    pages = set(pages_named(job.rule['pages']))
+    if job.orphans or not job.rule.get('regex') or not pages or not pages.issubset(range(1, len(run.PL.pages) + 1)):
+        return False
+    number = job.ri + 1
+    if (
+        any(ri == job.ri for ri, _m in plan.why_left)
+        or any(x['index'] == number for x in plan.guard)
+        or any(x['index'] == number for x in run.log.get('text_rules_refused') or [])
+    ):
+        return False  # it did match
+    # op_leftover_text runs before this step: what is decoration on its pages may be so since then
+    if not pages.isdisjoint(x['page'] for x in (run.log.get('leftover_text') or {}).get('tagged') or []):
+        return False
+    gap_text, top_max = run.bind(GT), job.rule.get('top_max', 1e9)
+    for pno in pages:
+        lines = _lines_of(run, plan, pno)[1]
+        if not rulemisses.hidden_whole(job.rxs, lines, run.PL.pages[pno - 1].chars, top_max, gap_text):
+            return False
+    return not any(
+        rulemisses.still_read(job.rxs, _visible_lines(run, plan, pno), run.PL.pages[pno - 1].chars, gap_text)
+        for pno in pages
+    )
+
+
 def _say_unmatched(run: ApplyRun, plan: _Plan, job: _RuleWork):
     """What is said of a rule outside the bands that hid nothing."""
     rh_lbl = topics.clean_rh_label(job.label)
@@ -1212,6 +1239,10 @@ def _say_unmatched(run: ApplyRun, plan: _Plan, job: _RuleWork):
                     else {'made': True}
                 ),
             }
+        )
+    elif job.matched == 0 and _already_hidden(run, plan, job):
+        run.log.setdefault('rules_already_hidden', []).append(
+            {'rule': job.ri + 1, 'label': job.label, 'pages': list(pages_named(job.rule['pages']))}
         )
     # one entry for every rule with this label; its running heads still read are counted there, once
     # (structrows)

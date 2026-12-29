@@ -2,15 +2,19 @@
 children that a table or a list may not hold, and lines that intake left hidden and a person wants read.
 """
 
-import collections, re, unicodedata
+import collections, os, re, tempfile, unicodedata
 
 import pikepdf
 
-from lib import gaptext, keptscans, listkids, restoreline
+from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
+import pdfplumber
+
+from lib import hiddenlines, keptscans, labeljoin, listkids, restoreline
 from lib.apply_back import _bm_refresh_parents
 from lib.apply_forms import run_spoken
+from lib.apply_headings import LabelReading, fold_label, hidden_by_order, label_joins
 from lib.apply_index import pt_new_key
-from lib.apply_outline import fix_outline
+from lib.apply_outline import fix_outline, headings_now, starts_with
 from lib.apply_parts import (
     HEADING_LEVEL,
     HEADING_TYPES,
@@ -20,12 +24,13 @@ from lib.apply_parts import (
     _rm,
     containers,
     form_slot_set,
+    goes_in_a_circle,
     live_types,
     stm_refusal,
 )
 from lib.apply_run import PG, ApplyRun, ok, reject, rule_fix
 from lib.apply_tables import IN_A_TABLE, _set_parent, kept_caption, settle_tables, wrong_kids
-from lib.apply_text import pages_of, pp
+from lib.apply_text import desc_runs, pages_of, pp
 from lib.apply_tree import (
     GROUPING,
     KidSets,
@@ -52,7 +57,7 @@ from lib.apply_tree import (
     tree_set,
     without,
 )
-from lib.workorder_check import STANDARD_TYPES, pages_named
+from lib.workorder_check import STANDARD_TYPES
 
 
 def op_document(run: ApplyRun, spec):
@@ -592,16 +597,6 @@ def fix_empty_tags(run: ApplyRun):
         )
 
 
-def _hidden_by_order(run: ApplyRun, pno: int, text: str) -> bool:
-    """Whether a hiding rule of the work order names this printed line on this page."""
-    for rule in (run.wo.get('artifacts') or {}).get('text_rules') or []:
-        if pno in pages_named(rule.get('pages') or []) and any(
-            rx.fullmatch(text) for rx in gaptext.rule_patterns(rule.get('regex', '.*'))
-        ):
-            return True
-    return False
-
-
 def _characters_follow(run: ApplyRun, line: restoreline.Restored, pno: int) -> None:
     """The characters of a line given back get its tag and numbers in the kept reading of the page too, for the steps after this one."""
     for c in run.PL.pages[pno - 1].chars:
@@ -627,13 +622,82 @@ def _give_role(run: ApplyRun, line: restoreline.Restored) -> bool:
     return True
 
 
+class _SavedWords:
+    """The characters of the PDF as it is now, read from a copy in `folder`: the language step has split marked content since run.PL was read, so a
+    heading's words are no longer all found there. Words that a form draws are not looked up."""
+
+    def __init__(self, run: ApplyRun, folder: str) -> None:
+        self.run, self.path = run, os.path.join(folder, 'now.pdf')
+        self.at: dict[int, dict[int, list[dict]]] = {}
+        run.pdf.save(self.path)
+
+    def _page(self, page: int) -> dict[int, list[dict]]:
+        if page not in self.at:
+            found = self.at[page] = collections.defaultdict(list)
+            with pdfplumber.open(self.path) as pl:
+                for c in pl.pages[page - 1].chars:
+                    if c.get('mcid') is not None and c.get('mcs') is None and c.get('tag') != 'Artifact':
+                        found[c['mcid']].append({**c, 'pg': page})
+        return self.at[page]
+
+    def of(self, el: pikepdf.Dictionary) -> list[dict]:
+        """In the order they are read; none when a part of the tag is not found on its page."""
+        out = []
+        for page, stream, mcid in desc_runs(self.run, el, self.run.eff_pg.get(el.objgen)):
+            chars = self._page(page).get(mcid) if page and stream is None else None
+            if not chars:
+                return []
+            out += chars
+        return out
+
+
+def join_restored_labels(run: ApplyRun, lines: list[restoreline.Restored]) -> None:
+    """The chapter labels among the lines that the rule gave back become part of the titles below them, by the same checks as the labels that had a tag
+    from the start (apply_headings.join_labels). Never a line that a person decided about. Everything is checked before the first change."""
+    asked = {
+        line.tag.objgen: line
+        for line in lines
+        if len(line.rows) == 1
+        and line.rows[0]['by'] == 'rule'
+        and line.rows[0]['role'] == 'P'
+        and not line.joined
+        and labeljoin.is_label(line.rows[0]['text'])
+    }
+    if not asked:
+        return
+    reindex(run)
+    type_of = live_types(run)
+    levels = [(el.objgen, level) for el, level in headings_now(run)]
+
+    def kind(el: pikepdf.Dictionary) -> str:
+        return '' if goes_in_a_circle(run, S(el)) else type_of(S(el))
+
+    with tempfile.TemporaryDirectory() as folder:
+        reading = LabelReading(levels, dict(levels), {}, kind, kind, _SavedWords(run, folder).of)
+        joins = label_joins(run, reading, labeljoin.RESTORED, asked)
+    try:
+        for join, pair in joins:
+            fold_label(run, join, pair, labeljoin.RESTORED)
+            row = asked[pair.label.tag].rows[0]
+            row['heading_join'] = {
+                'into': pair.names[1],
+                'level': dict(levels)[join.into],
+                'reads': labeljoin.reads(pair),
+            }
+            starts_with(run, join.into, pair.label.text, pair.label.box[1])
+    except Exception as e:
+        raise hiddenlines.HalfWritten(
+            f'a chapter label was joined to its title only in part ({type(e).__name__}: {e})'
+        ) from e
+
+
 def restore_hidden_lines(run: ApplyRun) -> None:
     """The lines that intake would have given back had it not used an earlier intake again, and those that a person chose to have read aloud. After every
     step that changes tags and before the links get their last names; the bookmarks are made again when one of the lines is a heading."""
     record = keptscans._record(run.SRC) if run.ROLE == 'intake' else None
     listed = record.get('hidden_lines') if record and keptscans._this_file(run.SRC, record) else None
     rows = restoreline.wanted(
-        listed if isinstance(listed, dict) else None, run.wo.get(restoreline.KEY), run.bind(_hidden_by_order)
+        listed if isinstance(listed, dict) else None, run.wo.get(restoreline.KEY), run.bind(hidden_by_order)
     )
     if not rows:
         return
@@ -647,6 +711,7 @@ def restore_hidden_lines(run: ApplyRun) -> None:
     if heading:
         reindex(run)
         fix_outline(run)
+    join_restored_labels(run, lines)
     if lines:
         ok(run, 'hidden line read aloud again', sum(len(line.rows) for line in lines))
     for row in rows:

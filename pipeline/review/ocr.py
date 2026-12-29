@@ -1566,6 +1566,26 @@ def _same_choice(new: dict[str, Any] | None, had: dict[str, Any] | None) -> bool
     return all(had.get(key) == value for key, value in new.items() if key != 'date')
 
 
+NO_TEXT_FIELDS = (
+    'pages',
+    'choice',
+    'picture',
+    'reviewer',
+    'marks',
+    'one_by_one',
+    'new_mark',
+)  # what the page sends as is
+
+
+def _new_mark(asked: Any, review: dict[str, Any]) -> str:
+    """The mark of a new decision about a page without OCR text: the one that its window made up for this press (fields['new_mark']), so that the window
+    knows its own save again when the answer was lost. Another one when it is no mark, or was used before."""
+    used = {d.get('rev') for d in [*(review.get(OP.DECISIONS) or {}).values(), *(review.get(OP.DECISIONS_WERE) or [])]}
+    if isinstance(asked, str) and re.fullmatch('[0-9a-f]{16}', asked) and asked not in used:
+        return asked
+    return secrets.token_hex(8)
+
+
 def record_no_text(
     R: str,
     fields: dict[str, Any],
@@ -1577,7 +1597,7 @@ def record_no_text(
     wait: float | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Record one decision for each page in fields['pages'], or take theirs back (fields['remove']). fields['marks'] {page: no_text()'s mark}: refused when a page's
-    decision is another one by now. The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
+    decision is another one by now. fields['new_mark']: see _new_mark(). The same locks as record(). Returns ({page: its decision, None when taken back}, record.json or None)."""
     R = os.path.abspath(R)
 
     def go(intake, rec):
@@ -1634,7 +1654,7 @@ def record_no_text(
                     'recorded': now,
                     'via': via,
                     **({'session': session} if session else {}),
-                    'rev': secrets.token_hex(8),
+                    'rev': _new_mark(fields.get('new_mark'), rv),
                 }
             if (old or {}).get('choice') == TEXT_HERE or (d or {}).get('choice') == TEXT_HERE:
                 changed.append(p)

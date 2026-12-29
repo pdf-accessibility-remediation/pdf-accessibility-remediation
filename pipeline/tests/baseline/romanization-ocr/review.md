@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 28, 2026, at 6:56 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 29, 2026, at 3:11 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.310 ($0.0063 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 10.2s · reuse saved reply 0.4s · apply 6.3s · verify 5.0s · total 22.2s
+Time: intake 0.3s · audit 14.1s · reuse saved reply 0.5s · apply 9.9s · verify 7.4s · total 32.2s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.3s · audit 10.2s · reuse saved reply 0.4s · apply 6.3s · veri
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 21 (9 deferred by the AI · 6 deferred by the pipeline · 6 CHECK rows)  
+**Needs a person:** 20 (9 deferred by the AI · 5 deferred by the pipeline · 6 CHECK rows)  
 **AI decisions:** 176 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand | 14 pages, PDF 12 (printed 3) to PDF 49 (printed 40) | [§6](#6-pages-the-audit-marked-for-a-person) |
 | Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | 48 pages, PDF 1 to PDF 49 (printed 40) | [§10](#10-fonts) |
 | Text layer not compared with OCR on enough pages: fewer than 5 sample pages could be compared | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| … and 16 more | | §1, §16, §17 |
+| … and 15 more | | §1, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -73,7 +73,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 2 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21 (printed 12)) · 14 areas tabular in part, unclear (PDF 12–13 (printed 3–4), PDF 20 (printed 11), PDF 22–23 (printed 13–14), PDF 25–26 (printed 16–17), PDF 33 (printed 24), PDF 38 (printed 29), PDF 41–42 (printed 32–33), PDF 47 (printed 38), PDF 49 (printed 40)) · 15 have to be tagged by hand |
-| Nothing deferred by the pipeline | **CHECK** | 6 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 5 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
@@ -441,7 +441,6 @@ Reviewer note from the AI: Full-page scans, including the cover and the blank pa
 - running head "book title" was not hidden on PDF 12–48 (printed 3–39): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "Yale and Pinyin" was not hidden on PDF 11–25 (printed 2–16): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "Pinyin and Wade-Giles" was not hidden on PDF 29–49 (printed 20–40): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "page number" was not hidden on PDF 12–13 (printed 3–4), PDF 15 (printed 6), PDF 18–21 (printed 9–12), PDF 23–25 (printed 14–16), PDF 37–39 (printed 28–30), PDF 41–46 (printed 32–37), PDF 48–49 (printed 39–40): nothing was hidden by these 21 rules on 21 pages, rules 10–11, 13, 16–19, 21–23, 35–37, 39–44, 46–47; check their patterns against the pages (spacing, split runs)
 - Lines hidden by the AI's rules that may be part of the text: 3 lines on 3 pages: PDF 8 (printed vii) "Contents"; PDF 11 (printed 2) "2"; PDF 22 (printed 13) "13". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it, or its words don't look like a running head of the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
 - Notes marked * on 1 page are not tagged as notes: PDF 28 (printed 19): a screen reader reads each one as ordinary text, wherever it stands on the page. Tag each as a note, after the words it belongs to
 

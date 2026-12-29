@@ -129,7 +129,7 @@ def still_heading(h, wo, log):
     if to and not str(to).startswith('H'):
         return False
     kept = {(x.get('page'), ' '.join(str(x.get('text') or '').split())) for x in log.get('text_rules_refused') or []}
-    missed = rulemisses.missed(log.get('deferred'))
+    missed = rulemisses.inactive(log)
     for n, r in enumerate(
         (wo.get('artifacts') or {}).get('text_rules') or [], 1
     ):  # a running-head rule whose words are the whole heading

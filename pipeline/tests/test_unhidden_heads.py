@@ -5,7 +5,7 @@ import dataclasses
 import pikepdf
 import pytest
 
-from lib import auditrows, headcover, unhiddenheads
+from lib import apply_hiding, auditrows, headcover, unhiddenheads
 from test_band_rules import apply, book
 from test_band_whole_lines import report
 
@@ -151,6 +151,17 @@ def test_the_running_head_becomes_text_and_stays_listed(tmp_path, monkeypatch):
     assert type_of(out) == '/P'
     assert [d['rule'] for d in log['deferred'] if 'was not hidden' in d['what']] == [1]
     assert not log['failed']
+
+
+def test_a_rule_that_nobody_has_to_check_still_names_the_running_head(tmp_path, monkeypatch):
+    """A rule whose lines were decoration already hid nothing either, so a heading that it names and that is read becomes text the same way."""
+    path, obj = scanned(tmp_path)
+    monkeypatch.setattr(apply_hiding, '_already_hidden', lambda *_: True)
+    log, out = apply(tmp_path, path, [RULE], monkeypatch)
+    assert [x['rule'] for x in log['rules_already_hidden']] == [1]
+    assert not [d for d in log['deferred'] if 'was not hidden' in d['what']]
+    assert [(x['obj'], x['how'], x['rule']) for x in log['made_text']] == [(obj, 'running_head', 1)]
+    assert type_of(out) == '/P' and not log['failed']
 
 
 @pytest.mark.parametrize(

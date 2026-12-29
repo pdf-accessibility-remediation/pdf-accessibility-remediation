@@ -185,6 +185,127 @@ def test_a_smaller_heading_that_names_no_chapter_does_not(t):
     assert not N.ends_chapter(rs, 2, 2)
 
 
+def joined(tmp_path):
+    """[(the line, the heading it became the start of, whether that was automatic)] of the last run."""
+    log = json.loads((tmp_path / 'out.pdf.log.json').read_text())
+    return [(row['text'], row['into'], bool(row.get('auto'))) for row in log.get('joined') or []]
+
+
+@pytest.mark.parametrize('label', ['PART II', 'Part Two', 'PART 2', 'Chapter 2', 'Appendix B'])
+def test_a_label_joined_to_a_smaller_heading_still_ends_them(tmp_path, label):
+    """The label is part of the heading by the time the notes are read, and counts as it did above it."""
+    got, ss, pdf, _ = sections(tmp_path, ONE + A4 + [P(label, 3), h('The Garden', 3, 'H3'), body(3), *then(4)], G4)
+    assert joined(tmp_path) == [(label, 'The Garden', True)]
+    assert got == [([2, 2], 4, None)] and len(tags(pdf)) == 4 and ss[0]['end']['level'] == 'H3'
+
+
+@pytest.mark.parametrize('label', ['Section 2', 'Unit 2', 'Book II', 'Volume 2'])
+def test_a_joined_label_of_another_kind_ends_them_no_more_than_above_the_heading(tmp_path, label):
+    (tmp_path / 'b').mkdir()
+    after = [P(label, 3), h('The Garden', 3, 'H3'), body(3), *then(4)]
+    apart = {**WO, 'keep_apart': [{'page': 3, 'text': label, 'into': 'The Garden'}]}
+    assert sections(tmp_path, ONE + A4 + after, G4)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == [(label, 'The Garden', True)]
+    ((_pages, built, why),) = sections(tmp_path / 'b', ONE + A4 + after, G4, wo=apart)[0]
+    assert (built, why) == (0, 'not_chapter_end') and joined(tmp_path / 'b') == []
+
+
+def test_a_label_above_the_notes_heading_itself_stays_apart_and_the_notes_are_built(tmp_path):
+    opening = [h('Chapter One', 2, 'H1'), body(2), P('APPENDIX A', 2), h('Notes', 2, 'H2')]
+    assert sections(tmp_path, opening + A4 + then(3), G4)[0] == [([2, 2], 4, None)]
+    assert joined(tmp_path) == []
+
+
+def test_a_subheading_that_begins_with_a_part_of_its_own_does_not_end_them(tmp_path):
+    after = [h('Part 1: Methods', 3, 'H3'), body(3), *then(4)]
+    assert sections(tmp_path, ONE + A4 + after, G4)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == []
+
+
+def test_a_joined_label_that_another_page_repeats_is_no_chapters(tmp_path):
+    """The other page has the line further down, where it is no running head to the step that joins labels."""
+    after = [P('PART II', 3), h('Drills', 3, 'H3'), body(3), body(4), body(5), P('PART II', 5), body(5), *then(6)]
+    assert sections(tmp_path, ONE + A4 + after, G4, n=7)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == [('PART II', 'Drills', True)]
+
+
+SPLIT = {'S': 'P', 'lines': ['PART', 'II']}  # a label on two lines
+
+
+@pytest.mark.parametrize('under', [[], [h('More Drills', 5, 'H3')]], ids=['a paragraph', 'above a heading'])
+@pytest.mark.parametrize('top', [True, False], ids=['at the top', 'further down'])
+def test_a_label_on_two_lines_that_another_page_repeats_is_no_chapters(tmp_path, top, under):
+    """At the top of its page the repeat is a running head to the step that joins labels. Further down only the notes step can see it."""
+    again = [{**SPLIT, 'page': 5}, *under]
+    after = [{**SPLIT, 'page': 3}, h('Drills', 3, 'H3'), body(3), body(4)]
+    after += [*again, body(5)] if top else [body(5), body(5), *again, body(5)]
+    ((_pages, built, why),) = sections(tmp_path, ONE + A4 + [*after, *then(6)], G4, n=7)[0]
+    assert (built, why) == (0, 'starts_inside_text' if top else 'not_chapter_end')
+    assert (('PART II', 'Drills', True) in joined(tmp_path)) is not top
+
+
+def test_a_label_on_two_lines_that_stands_on_no_other_page_ends_them(tmp_path):
+    after = [{**SPLIT, 'page': 3}, h('Drills', 3, 'H3'), body(3), body(4), body(5), *then(6)]
+    got, _, pdf, _ = sections(tmp_path, ONE + A4 + after, G4, n=7)
+    assert got == [([2, 2], 4, None)] and len(tags(pdf)) == 4
+    assert joined(tmp_path) == [('PART II', 'Drills', True)]
+
+
+@pytest.mark.parametrize(
+    'label,again,ends',
+    [
+        ('PART II', ['PART', 'II'], False),
+        ('PART II', ['Part', 'ii'], False),
+        ('PART II', ['212 PART', 'II'], False),
+        ('PART II', ['PART 212', 'II'], False),
+        ('PART II', ['PART', 'II 212'], False),
+        ('PART II', ['PART', '212', 'II'], False),
+        ('PART II', ['PART', 'III'], True),
+        ('PART II', ['PART', 'II', 'III'], False),
+        ('PART II', ['PART', 'II of the book'], True),
+        ('PART II', ['II', 'PART'], True),
+        ('Chapter 2', ['CHAPTER', '2'], False),
+        ('Chapter 2', ['CHAPTER', '2 45'], False),
+        ('Chapter 2', ['CHAPTER', '45'], True),
+        ('Chapter 2', ['CHAPTER 4', '2'], True),  # chapter 4, on a page 2 of its own
+    ],
+)
+def test_a_label_is_the_same_on_one_line_or_on_more(label, again, ends):
+    heading = [{'pg': 9, 'text': t, 'level': 'H3', 'whole': False, 'label': label} for t in (label, 'Drills')]
+    notes = rows((8, [('NOTES', 'H3'), ('1. See the river.', '')]))
+    rs = notes + heading + rows((9, [(PROSE, '')]), (11, [(PROSE, ''), *((t, '') for t in again), (PROSE, '')]))
+    assert N.ends_chapter(rs, 2, 2) is ends
+    above = notes + rows((9, [(label, ''), ('Drills', 'H3'), (PROSE, '')])) + rs[5:]  # the label not joined
+    assert N.ends_chapter(above, 2, 3) is ends
+
+
+def test_the_lines_of_two_pages_make_no_label():
+    rs = rows(
+        (8, [('NOTES', 'H3')]), (9, [('PART II', ''), ('Drills', 'H3')]), (10, [('PART', '')]), (11, [('II', '')])
+    )
+    assert N.ends_chapter(rs, 1, 2)
+
+
+@pytest.mark.parametrize(
+    'label,lines,page,again,ends',
+    [
+        ('PART II', ['PART II', 'Drills'], 9, '', True),
+        ('PART II', ['PART', 'II', 'Drills'], 9, '', True),  # a label on two lines
+        ('PART II', ['PART', 'II', 'Drills'], 9, 'Part II 11', False),  # a running head
+        ('PART II', ['PART II', 'Drills'], 8, '', False),  # a chapter begins on a page of its own
+        ('Part 1', ['Part 1', 'Methods'], 9, '', True),
+        ('', ['Part 1', 'Methods'], 9, '', False),  # the same words, but no label was joined
+        ('SECTION 4', ['SECTION 4', 'Drills'], 9, '', False),
+    ],
+)
+def test_a_joined_label_is_judged_as_if_it_stood_above_its_title(label, lines, page, again, ends):
+    heading = [{'pg': page, 'text': t, 'level': 'H3', 'whole': False, 'label': label} for t in lines]
+    notes = rows((8, [('NOTES', 'H3'), ('1. See the river.', '')]))
+    rs = notes + heading + rows((page, [(PROSE, '')]), (11, [(again or PROSE, '')]))
+    z, e, _, _ = N.chapter_end(rs, 0)
+    assert (z, e) == (2, 2) and N.ends_chapter(rs, z, e) is ends
+
+
 def test_a_running_head_under_a_misread_page_number_does_not_cut_the_last_note(tmp_path):
     """222r fix 3: the page holds only the end of note 9, which opens with a small letter. The head is not part of the note."""
     A, ga = lst(1, 8, 45, [3, 9], 'a')

@@ -2,12 +2,15 @@
 
 op_rolemap(run, spec), op_rolemap_standard(run, …), op_retype(run, spec)    a style's level, and one tag's
 op_merges(run, spec), op_join(run, spec), op_heading_groups(run, …)    lines that are one heading
+join_labels(run), label_joins(run, …)    the chapter labels that go into their titles without a decision (lib/labeljoin.py)
 op_unhidden_heads(run, …), op_missed_h1(run, …)    headings that no decision named
 op_drop_caps(run, …)             a paragraph's large first letter in a tag of its own
 settle_caption_levels(run)       captions with the level that other headings with their words have
 """
 
 import collections, re, statistics
+from collections.abc import Callable, Collection, Iterator
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pikepdf
@@ -18,7 +21,9 @@ from lib import (
     gaptext,
     headgroups,
     joinheads,
+    labeljoin,
     listrule,
+    markspeech,
     ruleheads,
     rulemisses,
     scripts,
@@ -34,11 +39,14 @@ from lib.apply_parts import (
     HEADING_TYPES,
     form_slot_set,
     give_type,
+    goes_in_a_circle,
     moved_kids,
+    order_of_style,
     point_at,
     run_owner,
     set_attr,
     stm_refusal,
+    style_in_the_end,
 )
 from lib.apply_run import ApplyRun, guarded_step, obj, ok, reject
 from lib.apply_tables import kept_caption, later_retypes, settle_tables
@@ -71,7 +79,7 @@ from lib.apply_tree import (
     without,
 )
 from lib.sections import excerpt
-from lib.workorder_check import STANDARD_TYPES
+from lib.workorder_check import STANDARD_TYPES, pages_named
 
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 CAPTION_KEPT = "its table or list can't be taken apart, so it stays the caption"
@@ -84,6 +92,8 @@ def setup(run: ApplyRun) -> None:
     # headings that _make_text() made paragraphs: a new level for every P is not meant for them
     run.MADE_TEXT: set[tuple[int, int]] = set()
     run.JOINED: set[tuple[int, int]] = set()  # the tags that op_join folded into a heading
+    # the step runs for every book: chapter labels are joined to their titles also when the order names no join
+    run.wo['join'] = run.wo.get('join') or []
     # headings that the order joins and makes text, by tag or by style: the join is refused, and the heading below
     # needs them
     run.NOT_JOINED: set[tuple[int, int]] = set()
@@ -244,10 +254,17 @@ def _types_to_come(run: ApplyRun) -> dict[tuple[int, int], str]:
 
 
 def _type_in_the_end(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> str:
-    if el.objgen in run.MADE_TEXT and el.objgen not in new:
+    """The type of a tag after every step that changes types: what the order says of the tag itself, then of its name, then what the role map leads to."""
+    if el.objgen in new:
+        return new[el.objgen]
+    if el.objgen in run.MADE_TEXT:
         return 'P'
+    pending = run.PENDING_STD.get(S(el))  # op_rolemap_standard() says for which tags it isn't meant
+    if pending and el.objgen not in run.KEPT_AS_TEXT | run.RESTORED_OG:
+        if pending in HEADING_LEVEL or el.objgen not in run.NOT_JOINED:
+            return pending
     # what the order says is final (fix_standard_remaps)
-    return new.get(el.objgen) or run.PENDING_STD.get(S(el)) or _style_becomes(run, S(el)) or mapped(run, S(el))
+    return S(el) if run.TYPE_GIVEN.get(el.objgen) == S(el) else style_in_the_end(run, S(el))
 
 
 def _leaves_outline(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> bool:
@@ -264,18 +281,12 @@ def _leaves_outline(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, 
     return is_toc_entry(run, el, style, spec)
 
 
-def _style_becomes(run: ApplyRun, style: str) -> str | None:
-    """The type that this order gives a style of the publisher's own (op_rolemap has written it into the RoleMap; mapped() still says what it was)."""
-    target = (run.wo.get('rolemap') or {}).get(style)
-    return target if style not in STANDARD_TYPES and target in STD_HEADINGS else None
-
-
 def _keep_its_level(run: ApplyRun, line: joinheads.Piece, was: dict[tuple[int, int], int]) -> None:
     """A line whose join was refused, and that the same order makes text, stays the heading it was: the heading below it would skip a level."""
     run.NOT_JOINED.add(line.tag)
     el = run.pdf.get_object(line.tag)
-    target = _style_becomes(run, S(el))
-    if target and target not in HEADING_LEVEL:  # the style as a whole is text now: this one tag gets its level by name
+    target = style_in_the_end(run, S(el))
+    if target not in HEADING_LEVEL:  # the style as a whole is text now: this one tag gets its level by name
         reject(run, f'rolemap {S(el)} → {target}, {line.tag[0]} {line.tag[1]}', joinheads.SKIPS)
         give_type(run, el, f'H{was[line.tag]}')
 
@@ -359,7 +370,7 @@ def _heading_line(
 def op_unhidden_heads(run: ApplyRun, _spec: Any) -> None:
     """A running head that a hiding rule names and could not hide becomes ordinary text (lib/unhiddenheads.py says which). Runs after `merges`, which can
     take the book's other H1 away."""
-    missed = rulemisses.missed(run.log['deferred'])
+    missed = rulemisses.inactive(run.log)
     if not missed or not unhiddenheads.is_scan(run.PL.pages, str(run.pdf.docinfo.get('/Producer', ''))):
         return
     reindex(run)
@@ -415,7 +426,7 @@ def _join_piece(run: ApplyRun, name: str, new: dict[tuple[int, int], str], usual
 
 def _level_is_given(run: ApplyRun, el: pikepdf.Dictionary, name: str, new: dict[tuple[int, int], str]) -> bool:
     """Whether the work order says the level of this heading: a new one by its tag or its style, or that the one it has is right."""
-    level = new.get(el.objgen) or (run.wo.get('rolemap') or {}).get(S(el))
+    level = new.get(el.objgen) or (run.wo.get('rolemap') or {}).get(S(el)) or order_of_style(run, S(el))[1]
     return level in HEADING_LEVEL or name in (run.wo.get('headings_kept') or [])
 
 
@@ -432,9 +443,13 @@ def _in_cells(run: ApplyRun, el: pikepdf.Dictionary) -> bool:
 def _says_nothing(run: ApplyRun, parent: tuple[int, int], i: int) -> bool:
     """Whether a screen reader has nothing to say at this place among a tag's children."""
     k = kids(run, run.pdf.get_object(parent))[i]
+    return is_elem(run, k) and _silent(run, k)
+
+
+def _silent(run: ApplyRun, k: pikepdf.Dictionary) -> bool:
+    """Whether a tag has nothing that a screen reader says."""
     return (
-        is_elem(run, k)
-        and not desc_runs(run, k, run.eff_pg.get(k.objgen))
+        not desc_runs(run, k, run.eff_pg.get(k.objgen))
         and not _holds_link(run, k)
         and not any(x in k for x in ('/ActualText', '/Alt'))
     )
@@ -487,11 +502,7 @@ def op_join(run: ApplyRun, spec: list[dict]) -> None:
     for join in joins:
         head = run.pdf.get_object(join.into)
         words = {tag: elem_gaptext(run, run.pdf.get_object(tag)) for tag in (*join.before, join.into, *join.after)}
-        for tag in (*join.before[1:], join.into, *join.after):
-            run.JOIN_STARTS.add(desc_runs(run, run.pdf.get_object(tag), run.eff_pg.get(tag))[0])
-        for tag, first in [(t, True) for t in reversed(join.before)] + [(t, False) for t in join.after]:
-            fold(run, run.pdf.get_object(tag), head, first)
-            run.JOINED.add(tag)
+        for tag, first in _fold_join(run, join):
             run.log.setdefault('joined', []).append(
                 {
                     'page': run.eff_pg.get(join.into),
@@ -503,6 +514,241 @@ def op_join(run: ApplyRun, spec: list[dict]) -> None:
             ok(run, 'heading: a label or subtitle joined to its title')
     if joins:
         bookmarks_follow(run, {tag: join.into for join in joins for tag in (*join.before, *join.after)})
+    join_labels(run)
+
+
+def _fold_join(run: ApplyRun, join: joinheads.Join) -> Iterator[tuple[tuple[int, int], bool]]:
+    """Folds the lines of one join into its heading, one after the other. After each: (the line's tag, whether it stands before the title)."""
+    head = run.pdf.get_object(join.into)
+    for tag in (*join.before[1:], join.into, *join.after):
+        run.JOIN_STARTS.add(desc_runs(run, run.pdf.get_object(tag), run.eff_pg.get(tag))[0])
+    for tag, first in [(t, True) for t in reversed(join.before)] + [(t, False) for t in join.after]:
+        fold(run, run.pdf.get_object(tag), head, first)
+        run.JOINED.add(tag)
+        yield tag, first
+
+
+# ------------------------------------------------------------------ chapter labels that no decision named (lib/labeljoin.py)
+# a label or a title inside one of these is a part of it
+NOT_FOR_LABELS = joinheads.CELLS | {'Note', 'TOC', 'TOCI', 'BibEntry', 'Index', 'Caption', 'Figure', 'Formula'}
+Tag = tuple[int, int]
+
+
+def hidden_by_order(run: ApplyRun, pno: int, text: str) -> bool:
+    """Whether a hiding rule of the work order names this printed line on this page."""
+    for rule in (run.wo.get('artifacts') or {}).get('text_rules') or []:
+        if pno in pages_named(rule.get('pages') or []) and any(
+            rx.fullmatch(text) for rx in gaptext.rule_patterns(rule.get('regex', '.*'))
+        ):
+            return True
+    return False
+
+
+def _tags_above(run: ApplyRun, el: pikepdf.Dictionary) -> Iterator[pikepdf.Dictionary]:
+    """The tags around a tag, the nearest first, without the root of the tree: that is no tag and has no type."""
+    above = run.parent_of.get(el.objgen)
+    while above is not None and is_elem(run, above) and above.objgen != run.st.objgen:
+        yield above
+        above = run.parent_of.get(above.objgen)
+
+
+def _tags_inside(run: ApplyRun, el: pikepdf.Dictionary) -> Iterator[pikepdf.Dictionary]:
+    """Every tag under a tag, at any depth."""
+    for k in kids(run, el):
+        if is_elem(run, k):
+            yield k
+            yield from _tags_inside(run, k)
+
+
+def _read_before_headings(
+    run: ApplyRun, headings: Collection[Tag]
+) -> list[tuple[pikepdf.Dictionary, pikepdf.Dictionary]]:
+    """[(a tag, the heading read right after it)] of every heading that has a tag with text before it under the same parent."""
+    out, siblings = [], collections.defaultdict(list)
+    for el, parent in all_elems(run):
+        before = siblings[parent.objgen]
+        if el.objgen in headings and (last := next((k for k in reversed(before) if not _silent(run, k)), None)):
+            out.append((last, el))
+        before.append(el)
+    return out
+
+
+def _holds_type(run: ApplyRun, el: pikepdf.Dictionary, kind: str) -> bool:
+    return any(is_elem(run, k) and (mapped(run, S(k)) == kind or _holds_type(run, k, kind)) for k in kids(run, el))
+
+
+@dataclass(frozen=True)
+class LabelReading:
+    """How the tree reads at the moment: join_labels() asks before the types are changed, join_restored_labels() at the end of the run."""
+
+    levels: list[tuple[Tag, int]]  # the book's headings in reading order, 0 for one that is none in the end
+    was: dict[Tag, int]
+    new: dict[Tag, str]  # the types that a later step gives
+    now: Callable[[pikepdf.Dictionary], str]  # a tag's type as it is
+    kind: Callable[[pikepdf.Dictionary], str]  # and in the end, '' when that can't be told
+    chars: Callable[[pikepdf.Dictionary], list[dict[str, Any]]]  # the characters of a tag, in the order they are read
+
+
+def _label_pair(
+    run: ApplyRun, label: pikepdf.Dictionary, title: pikepdf.Dictionary, reading: LabelReading, scan: bool
+) -> labeljoin.Pair:
+    """The two tags with everything that speaks for or against joining them."""
+    names = tuple(f'{el.objgen[0]} {el.objgen[1]}' for el in (label, title))
+    chars = [[c for c in reading.chars(el) if c['text'].strip()] for el in (label, title)]
+    pieces = [
+        replace(
+            _join_piece(run, name, reading.new, 0),
+            kind=reading.kind(el),
+            text=GT(run, reading.chars(el)),
+            box=_box_around(own),
+        )
+        for name, el, own in zip(names, (label, title), chars)
+    ]
+    page = next(iter(sorted(pieces[1].pages)), 0)
+    printed = run.PL.pages[page - 1].chars if page else []
+    own = {labeljoin.spot(c) for part in chars for c in part}
+    runs = {(p, stream, mcid) for p, stream, mcid in desc_runs(run, label, run.eff_pg.get(label.objgen))}
+    given = run.KEPT_AS_TEXT | run.RESTORED_OG | run.MADE_TEXT | run.NOT_JOINED
+    above = list(_tags_above(run, title))
+    parts = [k for el in (label, title) for k in kids(run, el) if is_elem(run, k)]
+    inside = [n for el in (label, title) for n in _tags_inside(run, el)]
+    return labeljoin.Pair(
+        page,
+        *pieces,
+        names,
+        (S(label), S(title)),
+        run.PL.pages[page - 1].vis[3] - run.PL.pages[page - 1].vis[1] if page else 0,
+        type_now=reading.now(label),
+        contained=any({mapped(run, S(n)), reading.kind(n)} & NOT_FOR_LABELS for n in above)
+        or any(reading.kind(k) not in HEAD_KIDS for k in parts)
+        or any(_leaves_outline(run, el, reading.new) for el in (label, title)),
+        decided=not given.isdisjoint({label.objgen, title.objgen}) or not run.KEPT_RUNS.isdisjoint(runs),
+        link=_holds_link(run, label) or _holds_type(run, label, 'Link'),
+        spoken=any(k in n for n in (title, *above) for k in ('/ActualText', '/Alt', '/E')),
+        hidden=hidden_by_order(run, page, pieces[0].text),
+        head_running=scan and _likely_running(run, title, page, pieces[1].text, chars[1]),
+        text_between=labeljoin.between(printed, *pieces, own),
+        unread=not all(chars),
+        circular=not all(reading.kind(n) for n in (*above, *inside)),
+    )
+
+
+def _box_around(chars: list[dict[str, Any]]) -> tuple[float, float, float, float] | None:
+    if not chars:
+        return None
+    return (
+        min(c['x0'] for c in chars),
+        min(c['top'] for c in chars),
+        max(c['x1'] for c in chars),
+        max(c['bottom'] for c in chars),
+    )
+
+
+def _likely_running(
+    run: ApplyRun, title: pikepdf.Dictionary, page: int, text: str, chars: list[dict[str, Any]]
+) -> bool:
+    """Whether the audit's own test calls this heading a likely running head (lib/unhiddenheads.py)."""
+    own = {labeljoin.spot(c) for c in chars}
+    runs = frozenset(
+        (c.get('mcs') or 0, c['mcid'])
+        for c in (run.PL.pages[page - 1].chars if page else [])
+        if c.get('mcid') is not None and labeljoin.spot(c) in own
+    )
+    line = unhiddenheads.Line(title.objgen, page, text, 1, runs=runs)
+    return title.objgen in unhiddenheads.likely([line], run.PL.pages)
+
+
+def _label_speaks(run: ApplyRun, pair: labeljoin.Pair) -> str | None:
+    """Why the label's own words speak against a pair: a tag inside it, at any depth, has a spoken text or a description, or the marks in the page's content
+    give it other words than it prints. The label's own tag is held against _why_held(); lib/restorecheck.py holds the marks of the finished PDF against
+    the same rule."""
+    label = run.pdf.get_object(pair.label.tag)
+    if any(key in n for n in _tags_inside(run, label) for key in markspeech.SAYS):
+        return labeljoin.SPOKEN_LABEL
+    runs = [(stream, mcid) for _page, stream, mcid in desc_runs(run, label, run.eff_pg.get(pair.label.tag))]
+    said = markspeech.replaced(
+        run.pages[pair.page - 1], runs, lambda one: ''.join(c['text'] for c in run.RI.chars_at(pair.page, *one))
+    )
+    return labeljoin.SPOKEN_LABEL if said else None
+
+
+def label_joins(
+    run: ApplyRun, reading: LabelReading, source: str, only: Collection[Tag] | None = None
+) -> list[tuple[joinheads.Join, labeljoin.Pair]]:
+    """The labels that become part of the title below them, each with its pair; the others are counted in the log. only: the tags to look at, known to be
+    labels."""
+    heads = {tag for tag, level in reading.levels if level}
+    found = [
+        (label, title)
+        for label, title in _read_before_headings(run, heads)
+        if (
+            label.objgen in only
+            if only is not None
+            else reading.kind(label) == 'P' and labeljoin.is_label(GT(run, reading.chars(label)))
+        )
+    ]
+    if not found:
+        return []
+    scan = unhiddenheads.is_scan(run.PL.pages, str(run.pdf.docinfo.get('/Producer', '')))
+    pairs = [_label_pair(run, label, title, reading, scan) for label, title in found]
+    times = collections.Counter((pair.page, labeljoin.bare(pair.label.text)) for pair in pairs)
+    book = labeljoin.Book(
+        run.wo,
+        labeljoin.top_lines(run.PL.pages),
+        lambda page: page in run.TOC_PAGES or page in run.NOTES or page >= run.INDEX_FROM,
+        frozenset(key for key, n in times.items() if n > 1),
+    )
+    joins = []
+    for pair in pairs:
+        if named := labeljoin.other_title(run.wo, pair.page, pair.label.text, pair.title.text):
+            why = f'{labeljoin.OTHER_TITLE}: “{pair.label.text}” on PDF {pair.page} is above “{pair.title.text}” now, not “{named}”'
+            reject(run, labeljoin.KEY, why, one_tag=True)
+        why = labeljoin.why_not(pair, book) or _label_speaks(run, pair)
+        if not why:
+            row = {'obj': pair.names[0], 'into': pair.names[1]}
+            made, refused = joinheads.plan(
+                [row],
+                dict(zip(pair.names, (pair.label, pair.title))),
+                run.bind(_says_nothing),
+                reading.levels,
+                reading.was,
+            )
+            why = refused[0][1] if refused else None
+            joins += [(join, pair) for join in made]
+        if why:
+            labeljoin.log_refused(run.log, pair, source, why)
+    return joins
+
+
+def join_labels(run: ApplyRun) -> None:
+    """The chapter labels that stand alone above their titles in tags of their own, once the order's joins are made. No level, no merge and no decision of the
+    order is changed by it."""
+    kept = run.wo.get(labeljoin.KEY) or []
+    for it in kept if isinstance(kept, list) else [kept]:
+        if bad := labeljoin.faulty(it):
+            reject(run, labeljoin.KEY, bad)
+    reindex(run)
+    new = _types_to_come(run)
+    levels, was = _outline_levels(run, new)
+    reading = LabelReading(
+        levels,
+        was,
+        new,
+        lambda el: mapped(run, S(el)),
+        lambda el: '' if goes_in_a_circle(run, S(el)) else _type_in_the_end(run, el, new),
+        run.bind(elem_chars),
+    )
+    for join, pair in label_joins(run, reading, labeljoin.TAG):
+        fold_label(run, join, pair, labeljoin.TAG)
+
+
+def fold_label(run: ApplyRun, join: joinheads.Join, pair: labeljoin.Pair, source: str) -> None:
+    """Carries out one of label_joins() and logs it."""
+    run.LABEL_OF[join.into] = pair.label.text
+    for tag, _first in _fold_join(run, join):
+        run.log.setdefault('joined', []).append(labeljoin.joined_row(pair, source))
+        ok(run, 'heading: a chapter label joined to its title automatically')
+        bookmarks_follow(run, {tag: join.into})
 
 
 def _own_captions(run: ApplyRun, group: pikepdf.Dictionary) -> set[tuple[int, int]]:

@@ -42,6 +42,8 @@ PASSAGE_MIN words) is one place for the whole run.
 """
 
 import os, re, json, bisect, hashlib, unicodedata, collections
+from typing import Any
+
 from lib import scripts, ocrwords
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -417,7 +419,50 @@ def marked(word):
     )
 
 
-_CORE = re.compile(r'^\W*(.*?)\W*$', re.S)
+_CORE = re.compile(r'^(\W*)(.*?)\W*$', re.S)
+
+
+class _Typed(str):
+    """A word of a corrected text without the punctuation around it. The pairing hands it on as it is, so it still says how many marks like an ʻokina stood
+    in front of it there: another place of the page may have the same letters with other marks."""
+
+    marks = 0
+
+
+def _typed_words(text: str | None) -> list[_Typed]:
+    out = []
+    for word in str(text or '').split():
+        before, letters = _CORE.match(word).groups()
+        if letters:
+            out.append(_Typed(unicodedata.normalize('NFC', letters)))
+            out[-1].marks = sum(before.count(mark) for mark in ocrwords.OKINA_LIKE)
+    return out
+
+
+def _keeps_its_mark(word: dict[str, Any], share: list[str]) -> bool:
+    """Whether the mark in front of an OCR word stays beside the ʻokina that a person typed: as many marks were typed in front of this very word as the OCR
+    has there. One who typed the ʻokina alone put it in the place of the mark."""
+    before = word['all'][: max(word['all'].find(word['text']), 0)]
+    return bool(share) and getattr(share[0], 'marks', 0) >= sum(before.count(mark) for mark in ocrwords.OKINA_LIKE)
+
+
+def _marks_put_beside(words: list[dict[str, Any]], start: list[_Typed], typed: list[_Typed], persons: set[int]) -> None:
+    """Where a person only typed a mark in front of a word that has its ʻokina already, both are read. The pairing compares the letters alone, so it calls
+    such a word unchanged. words: the page's OCR words; start: the text that the box began with; persons: the words that have the person's letters."""
+    from lib import ocrfix
+
+    shares = [share for share, _added in ocrfix.parts(start, typed)]
+    more = {
+        n for n, (word, share) in enumerate(zip(start, shares)) if share[:1] == [word] and share[0].marks > word.marks
+    }
+    if not more:
+        return
+    for begun, own, sure in ocrfix.align([w['text'] for w in words], start):
+        if not sure or len(begun) != 1 or len(own) != 1 or begun[0] not in more or own[0] in persons:
+            continue
+        word = words[own[0]]
+        if 'spoken' in word and _keeps_its_mark(word, shares[begun[0]]):
+            word['over_mark'] = False
 
 
 def corrected_words(words, runs, text):
@@ -442,17 +487,19 @@ def corrected_words(words, runs, text):
     if not text or ocrfix.stale(here, ocrfix.words(base)):
         return
     ws = [w for w in words if w['text']]
-    core = lambda t: [unicodedata.normalize('NFC', c) for c in (_CORE.match(x).group(1) for x in ocrfix.words(t)) if c]
-    cores = core(text)
+    cores = _typed_words(text)
     if not ws:
         return
     mine = ()
     if start:
-        got, mine = ocrfix.from_start([w['text'] for w in ws], core(start), cores) or (None, ())
+        begun = _typed_words(start)
+        got, mine = ocrfix.from_start([w['text'] for w in ws], begun, cores) or (None, ())
         shares = got and [x for x, _ in got]
+        if got:
+            _marks_put_beside(ws, begun, cores, mine)
     else:
         shares = ocrfix.plan_change(
-            [w['text'] for w in ws], core(base), cores
+            [w['text'] for w in ws], _typed_words(base), cores
         )  # what the person changed only, as apply.py
     if shares is None:
         return  # a change apply.py can't place: not attached
@@ -461,13 +508,10 @@ def corrected_words(words, runs, text):
             w.pop('spoken', None)  # the person's word, not the AI's reading of it
         if share == [w['text']]:
             continue
-        if len(share) == 1:
-            w['spoken'] = unicodedata.normalize('NFC', share[0])
-        elif not share:
-            w['spoken'] = ''
+        ocrwords.speak(w, ' '.join(share), False if _keeps_its_mark(w, share) else None)
+        if not share:
             w['chars'] = []
-        else:
-            w['spoken'] = unicodedata.normalize('NFC', ' '.join(share))
+        elif len(share) > 1:
             w['parts'] = [unicodedata.normalize('NFC', x) for x in share]
 
 
@@ -610,14 +654,7 @@ def page_places(
     #     paired word by word as apply.py pairs them). The reading decides the class and the form; the place stays the OCR
     #     characters (the indexes), so the tag lands where apply.py put the reading.
     if spoken:
-        forms_ = spoken.get('forms') or {}
-        for w in words:
-            if w['text'] in forms_:
-                w['spoken'] = unicodedata.normalize('NFC', forms_[w['text']])
-        for k, place in ocrwords.single_readings(
-            [w['chars'] for w in words], spoken.get('places') or [], PUNCTUATION
-        ).items():
-            words[k]['spoken'] = unicodedata.normalize('NFC', place['reads'])
+        ocrwords.speak_words(words, spoken, PUNCTUATION)
         if spoken.get('reading'):
             from lib import pagereads
 
@@ -626,13 +663,13 @@ def page_places(
                 [words[k]['text'] for k in idx_], spoken['reading']
             )  # as apply.py pairs them
             for i_, r in changes.items():
-                words[idx_[i_]]['spoken'] = r
+                ocrwords.speak(words[idx_[i_]], r)
         if spoken.get('correction'):
             corrected_words(words, runs, spoken['correction'])
         for w in words:
             if 'spoken' in w:
                 w['printed'] = w['text']
-                w['all'] = w['all'].replace(w['text'], w['spoken'], 1) if w['text'] else w['all']
+                w['all'] = ocrwords.as_spoken(w)
                 w['text'] = w['spoken']
     # 2. rejoin a word broken by a hyphen at a line end, for the list check only: only at a real line end (line_end), or
     #    when the rejoined word is English (a real break the line-end test misjudges: "prac-" / "tices" beside a drop cap or

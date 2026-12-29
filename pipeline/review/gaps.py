@@ -15,6 +15,7 @@ from lib import (
     headlist,
     keeplines,
     keptscans,
+    labeljoin,
     latetext,
     morenumbers,
     ruleheads,
@@ -528,6 +529,13 @@ def diff(ai: Any, final: Any, where: str = '') -> list[dict]:
             if not where and k == keeplines.KEY:
                 out += [
                     {'where': k, 'change': 'added', 'person': keeplines.short(x)}
+                    for x in final.get(k) or []
+                    if x not in (ai.get(k) or [])
+                ]
+                continue
+            if not where and k == labeljoin.KEY:
+                out += [
+                    {'where': k, 'change': 'added', 'person': labeljoin.short(x)}
                     for x in final.get(k) or []
                     if x not in (ai.get(k) or [])
                 ]

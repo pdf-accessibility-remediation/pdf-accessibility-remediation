@@ -9,6 +9,7 @@ uses; OCR layers such as Acrobat 8's draw each word apart with no space characte
 A word is a suspect when OCR's look-alikes for letters it doesn't know show in it:
   - "ii" for ā, ū, ü or ñ (nibbāna → nibbiina), or ; : ¢ £ | between letters for ṇ, ḍ, ṃ (put;l¢arlka);
   - a quote mark for the ʻokina inside a word of Hawaiian shape (Hawai‘i, Moloka‘i; never don't or O'Brien).
+A word whose only such mark stands in front of it ('Ohana) is no suspect by its letters: opening_okina() finds it, and audit.py lists it after them.
 One reading is applied to every occurrence of a form, so a form must stand for one printed word. A kahakō that OCR
 dropped (Māui → Maui) leaves a normal-looking word, and in Hawaiian the same letters can be two words (na / nā, ʻaina /
 ʻāina), so such words are not suspects: fixing them needs a reading per occurrence.
@@ -20,10 +21,10 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
-from lib import gaptext
+from lib import gaptext, okinaplaces
 
 SUSPECT = re.compile(r'(?<=[A-Za-z])ii|ii(?=[a-z])|[A-Za-z][;:¢£·|][A-Za-z¢£]|[¢£]')
 OKINA = 'ʻ'  # U+02BB, the correct character
@@ -116,6 +117,140 @@ def opens_with_a_quote(reading: str) -> bool:
     """Whether a reading of Hawaiian shape begins with a mark that may be an ʻokina or an opening quotation mark."""
     first = re.split('[-‐‑]', POSSESSIVE.sub('', unicodedata.normalize('NFC', reading)))[0]
     return hawaiian_shape(first) and first[0] in OKINA_LIKE and first[1].lower() in HAW_VOWELS
+
+
+CLOSING_QUOTE = re.compile(
+    r"(?<=\S)['’]\W*\d*\W*$"
+)  # a mark that ends a word: "aloha'", "aloha,'", "aloha'.26" (a note number)
+QUOTE_NEAR = 5  # words after an opening mark in which a closing one makes the two a pair of quotation marks
+
+
+def has_closing_quote_ahead(word: str, following: list[str]) -> bool:
+    """Whether a closing single quotation mark ends the word, or one of the next QUOTE_NEAR words of its line: then the mark in front of the word may
+    open a quotation ("'Alana Kealoha'"). A possessive or a contraction (Keola's, don't) has its mark inside the word, so it closes nothing."""
+    return any(CLOSING_QUOTE.search(text) for text in [word, *following[:QUOTE_NEAR]])
+
+
+def following_on_line(page_words: list[list[dict[str, Any]]], n: int) -> list[str]:
+    """The words after the word at n that stand on its line, QUOTE_NEAR at most: what has_closing_quote_ahead() looks at."""
+    out: list[str] = []
+    last = page_words[n][-1]
+    for word in page_words[n + 1 : n + 1 + QUOTE_NEAR]:
+        if not gaptext._same_line(last, word[0]):
+            break
+        out.append(''.join(c['text'] for c in word))
+        last = word[-1]
+    return out
+
+
+def opening_okina(word_text: str) -> bool:
+    """Whether the mark in front of a word may be the ʻokina that the word begins with: "'Ohana", which suspect() can't tell, since core() leaves
+    the mark out. The word has Hawaiian shape and begins with a vowel after the mark. Its first part is no English word ("'one", "'One-sided"), and
+    no closing quotation mark ends it ("'aloha'")."""
+    from lib import langcands
+
+    letters = core(word_text)
+    at = word_text.find(letters) if letters else 0
+    if at < 1 or word_text[at - 1] not in OKINA_LIKE or not opens_with_a_quote(word_text[at - 1] + letters):
+        return False
+    first = re.split('[-‐‑]', POSSESSIVE.sub('', letters))[0]
+    if re.fullmatch('i+', first.lower()):  # a roman numeral in quotation marks
+        return False
+    return not langcands.in_english(first) and not has_closing_quote_ahead(word_text, [])
+
+
+def at_its_mark(text: str, start: int, end: int, reading: str, quotation: bool = False) -> tuple[int, str]:
+    """(where to write, what to write) for a reading of the word whose letters stand from start to end in the OCR text. An ʻokina that begins the
+    reading takes the place of the mark standing there, and is never added where the OCR text has none: the rest of the reading is written without
+    it. quotation: the mark standing there opens a quotation, so it is no ʻokina."""
+    if reading[:1] not in tuple(OKINA_LIKE + OKINA) or text[start] in LETTER_MARKS:
+        return start, reading
+    if start and text[start - 1] in OKINA_LIKE and not quotation:
+        return start - 1, reading
+    return start, reading.lstrip(OKINA_LIKE + OKINA) or text[start:end]
+
+
+def between_numbers(word: str, lengths: list[int]) -> list[tuple[int, int]]:
+    """(start, end) of the parts of a word between the raised tone or note numbers drawn on their own beside them ("3", "k'e", "4"; the compound "hsi", "1",
+    "-k'e", "4"): each is compared with the forms by itself. A number inside the word parts it only before a hyphen, and digits in a letter's own piece never
+    do: the OCR makes them of letters. lengths: how many letters each piece of the word has, in order."""
+    if len(lengths) < 2 or sum(lengths) != len(word):
+        return [(0, len(word))]
+    out, at, part = [], 0, None
+    for length in lengths:
+        begin, at = at, at + length
+        piece = word[begin:at]
+        if any(ch.isalpha() for ch in piece):
+            part = (part[0] if part else begin, at)
+        elif part and any(ch.isdigit() for ch in piece) and word[at : at + 1] in ('-', '‐'):
+            out.append(part)
+            part = None
+    return out + [part] if part else out or [(0, len(word))]
+
+
+def quoted_words(texts: list[str], chars: list[list[dict[str, Any]]]) -> set[int]:
+    """The numbers of a page's words that begin with a quotation mark: a closing one ends the word, or one of the next QUOTE_NEAR on its line.
+    texts: the words with their punctuation. chars: the characters of each, by which their lines are told; a word may come without any."""
+    out = set()
+    for n, text in enumerate(texts):
+        if not mark_before(text):
+            continue
+        last, following = chars[n], []
+        for after, its_chars in zip(texts[n + 1 : n + 1 + QUOTE_NEAR], chars[n + 1 : n + 1 + QUOTE_NEAR]):
+            if last and its_chars and not gaptext._same_line(last[-1], its_chars[0]):
+                break
+            following.append(after)
+            last = its_chars or last
+        if has_closing_quote_ahead(text, following):
+            out.add(n)
+    return out
+
+
+def opens_quotation(form: str, n: int, quoted: Collection[int]) -> bool:
+    """Whether the mark in front of the word at n keeps its place although the form's reading begins with an ʻokina. That holds only for a form
+    known by that mark alone: one that looks misread by its letters is written as op_ocr_words always wrote it. quoted: quoted_words()."""
+    return n in quoted and not suspect(form)
+
+
+def speak_words(words: list[dict[str, Any]], spoken: dict[str, Any], punctuation: float) -> None:
+    """Gives each word of a page ('text', 'all': with its punctuation, 'chars') the reading that op_ocr_words writes there, as word['spoken'].
+    spoken: {'forms': {form: reading}, 'places': the places of this page with a reading of their own}. An ʻokina that is not written, because
+    the OCR text has no mark for it, is no part of what is spoken."""
+    forms, chars = spoken.get('forms') or {}, [word['chars'] for word in words]
+    quoted = quoted_words([word['all'] for word in words], chars) if forms else set()
+    readings = {
+        n: (forms[word['text']], opens_quotation(word['text'], n, quoted))
+        for n, word in enumerate(words)
+        if word['text'] in forms
+    }
+    for n, place in single_readings(chars, spoken.get('places') or [], punctuation).items():
+        readings[n] = (place['reads'], False)
+    for n, (reading, quotation) in readings.items():
+        form, over = words[n]['text'], False
+        shown = unicodedata.normalize('NFC', words[n]['all'])
+        start = shown.find(form) if form else -1
+        if start >= 0:
+            begin, reading = at_its_mark(shown, start, start + len(form), reading, quotation)
+            over = begin < start
+        speak(words[n], reading, over)
+
+
+def speak(word: dict[str, Any], reading: str, over: bool | None = None) -> None:
+    """Gives a word its word['spoken']. over: whether the reading's ʻokina stands in the place of the mark in front of the word, as at_its_mark() says
+    ('over_mark'). None: a reading that is written with its ʻokina in any case (op_page_readings), which takes the mark when there is one."""
+    if over is None:
+        at = word['all'].find(word['text'])
+        over = reading.startswith(OKINA) and at > 0 and word['all'][at - 1] in OKINA_LIKE
+    word['spoken'], word['over_mark'] = unicodedata.normalize('NFC', reading), over
+
+
+def as_spoken(word: dict[str, Any]) -> str:
+    """The word with its punctuation as a screen reader gets it: what speak() gave it, in the place of its letters and of the mark that it stands over."""
+    at = word['all'].find(word['text']) if word['text'] else -1
+    if at < 0:
+        return word['all']
+    begin = at - 1 if at and word.get('over_mark') else at
+    return word['all'][:begin] + word['spoken'] + word['all'][at + len(word['text']) :]
 
 
 def one_okina(reading: str, marked: bool = False) -> str:
@@ -426,11 +561,19 @@ def replay_verdict(
     )
 
 
-def placed(x):
-    """An apply log's ocr_words row (by_form) -> (places given the printed spelling, places the form has in text a reader meets).
-    #224: review.md, its checks and the word's card all count from here. A record from before not_placed was kept says nothing is left."""
-    done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
-    return done, done + (x.get('not_placed') or 0)
+placed = (
+    okinaplaces.counts
+)  # (places with the whole reading, places the form has in text a reader meets) of a row of by_form
+
+
+def left_words(log_words: dict[str, Any], pages_text: Callable[[list[int]], str]) -> str:
+    """The end of the report's row about OCR words: the places without the reading, and those where its first ʻokina was left out. Each part is listed as
+    an item of its own too, which lib/glance.py knows by these words. log_words: the apply log's ocr_words. pages_text(pages) -> "PDF 3, PDF 5"."""
+    rows = [row for row in log_words.get('by_form') or [] if row.get('not_placed')]
+    count = sum(row['not_placed'] for row in rows)
+    pages = [page for row in rows for page in row.get('not_placed_pages') or []]
+    said = f' · not corrected in {count} more place{"" if count == 1 else "s"}: {pages_text(pages)}' if count else ''
+    return said + okinaplaces.row_end(log_words, pages_text)
 
 
 MET = (
@@ -439,6 +582,7 @@ MET = (
     'not_placed',
     'single_places',
     'unread_places',
+    'no_mark',
 )  # by_form: counts of places the step met without giving them the form's reading
 # what the last result did with one place of a form (apply.py's log, by_place)
 PLACE_SAYS = {
@@ -454,29 +598,34 @@ PLACE_SAYS = {
 }
 
 
-def placed_words(x):
-    """The same row in words, for the word's card on the review page."""
-    done, n = placed(x)
+def placed_words(x: dict[str, Any], log_words: dict[str, Any] | None = None) -> str:
+    """The same row in words, for the word's card on the review page. log_words: the log's ocr_words that it is from."""
+    done, n = placed(x, log_words)
     left = x.get('not_placed_pages') or []
     hid = x.get('hidden') or 0
     s = (
         f'Corrected in {done} of {n} places. Not corrected on: {", ".join(f"PDF {p}" for p in left)}.'
-        if n > done
+        if x.get('not_placed')
         else f'Corrected in {done} place{"" if done == 1 else "s"}.'
         if done
         else ''
         if any(x.get(k) for k in MET)
         else 'Not found in the page text.'
     )
-    for key, says in (
-        ('single_places', 'read one by one'),
-        ('unread_places', 'left as the OCR read it, without a reading of its own'),
+    for count, says in (
+        (okinaplaces.one_by_one(x, log_words), 'read one by one'),
+        (x.get('unread_places'), 'left as the OCR read it, without a reading of its own'),
     ):
-        if x.get(key):
-            s = f'{s} {x[key]} place{" was" if x[key] == 1 else "s were"} {says if x[key] == 1 else says.replace("its own", "their own")}.'.strip()
+        if count:
+            s = f'{s} {count} place{" was" if count == 1 else "s were"} {says if count == 1 else says.replace("its own", "their own")}.'.strip()
     return ' '.join(
         filter(
-            None, [s, f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '']
+            None,
+            [
+                s,
+                f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '',
+                *okinaplaces.card(x, log_words),
+            ],
         )
     )
 

@@ -50,6 +50,7 @@ from lib import (  # noqa: E402
     headgroups,
     keeplines,
     keptscans,
+    labeljoin,
     latetext,
     morenumbers,
     plainwhy,
@@ -496,6 +497,7 @@ def trial_result(log: dict, seconds: float | None, key: dict) -> dict[str, Any]:
     """The saved result of a trial run, from an apply.py log: one builder for dry_run() and keep_trial() (review 02 M2), so a
     kept result has exactly a trial run's form. Its source is part of dryrun_key()."""
     sm = section_moves(log)
+    labels = labeljoin.shown(log, labeljoin.TAG)  # those of a hidden line given back come after the trial run stops
     return {
         'figure_moves': log.get('figure_moves') or [],
         'figures_named': True,  # #227: this trial names every figure it moves (figure_review)
@@ -512,6 +514,8 @@ def trial_result(log: dict, seconds: float | None, key: dict) -> dict[str, Any]:
         'page_numbers': log.get('page_numbers') or {},
         # #227: text read far after its page, with the places a person can choose, for lib/latetext.py
         latetext.LOG: log.get(latetext.LOG) or [],
+        # the chapter labels joined to their titles without a decision, for lib/labeljoin.py
+        **({labeljoin.LOG: labels} if any(labels.values()) else {}),
         # pages whose label isn't the number they print, for the review page's words
         **({'label_says': log['label_says']} if log.get('label_says') else {}),
         **(
@@ -849,6 +853,10 @@ def prepare(R: str, pdf: str) -> dict[str, Any]:
     data['addable'][morenumbers.KIND] = number_offers(trial, ai, digest, pdf, saved.get('additions'), bool(raw))
     # #227: text read far after the page it is printed on
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))
+    # the chapter labels joined to their titles automatically, each of which a person can keep separate
+    data['addable'][labeljoin.KIND] = labeljoin.addable(
+        labeljoin.offers(trial.get(labeljoin.LOG), ai), _index(digest)[0], ai
+    )
     he = hand_edit(R, raw)
     if he:  # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
@@ -894,7 +902,7 @@ def auto_rows(R: str, data: dict, ai: dict, digest: dict, run_dir: str | None = 
     adds = [
         t
         for k, ts in (data.get('addable') or {}).items()
-        if k not in (headgroups.KIND, ruleheads.KIND)
+        if k not in (headgroups.KIND, ruleheads.KIND, labeljoin.KIND)
         for t in ts or []
     ]
     last = (
@@ -967,6 +975,8 @@ def _check_person(R, w, drop):
         ruleheads.check_orders(w, _offered(R, ruleheads.KIND), drop)
     if keeplines.KEY in w:
         keeplines.check_orders(w, _offered(R, keeplines.KIND), drop)
+    if labeljoin.KEY in w:
+        labeljoin.check_orders(w, _offered(R, labeljoin.KIND), drop)
     if morenumbers.KEY in w:
         morenumbers.check_orders(w, _offered(R, morenumbers.KIND), drop)
     if latetext.KEY in w:

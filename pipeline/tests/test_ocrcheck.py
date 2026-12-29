@@ -217,6 +217,7 @@ def test_a_check_that_cannot_be_started_leaves_it_to_ocrmypdf(tmp_path, fake, mo
     assert not (tmp_path / 'tmp' / 'ocr_check.pdf').exists() and 'could not be started' in capsys.readouterr().err
 
 
+@pytest.mark.serial  # it checks child processes of its own pytest process with pgrep
 def test_the_check_is_never_taken_for_the_auto_tagger(tmp_path, fake, monkeypatch):
     """The auto-tagger's watcher records intake's child processes in the slot file, and looks less often once it has one: not the check."""
     monkeypatch.setenv('FAKE_CHECK', 'slow')

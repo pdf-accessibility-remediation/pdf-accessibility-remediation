@@ -5,7 +5,7 @@ and by where the numbers stand on the page. apply.py writes the tags, verify.py 
 Nothing here changes or repairs text: a number OCR misread ("I." for 1, "2 1" for 21) is only recognised as the one expected."""
 
 import collections, difflib, math, re, statistics
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 from lib import backmatter
 
@@ -1128,18 +1128,53 @@ def _mid_sentence(rows, i):
     )
 
 
+def over_lines(label: str, lines: Iterable[str]) -> list[str]:
+    """What the printed lines of one page read when two or more in a row are taken together, up to as many as the label has words: "PART" above "II" is
+    "PART II". Where the label has no figures of its own, a page number beside or between the lines is left out ("PART 45" above "II")."""
+    parts = [line.split() for line in lines]
+    if not re.search(r'\d', label):
+        parts = [[word for word in words if not re.fullmatch(r'\W*\d{1,4}\W*', word)] for words in parts]
+    texts = [' '.join(words) for words in parts if words]
+    most = len(label.split())
+    return [' '.join(texts[i : i + n]) for n in range(2, most + 1) for i in range(len(texts) - n + 1)]
+
+
 def _repeated(rows, r):
-    """Does r's line stand on another page too, a page number beside it or not, in capitals or not? A running head, then, and no chapter's title."""
+    """Does r's line stand on another page too, a page number beside it or not, in capitals or not? A running head, then, and no chapter's title. A
+    chapter's label may stand there on more than one line."""
     t = r['text'].strip()
-    if not CHAPTER_LABEL.match(t):
+    label = CHAPTER_LABEL.match(t)
+    if not label:
         t = PAGE_NO.sub('', t)  # "Chapter 2 The Garden 45"; in "Chapter 2" the number is its own
     same = re.compile(rf'(?:\d{{1,4}}\W+)?{re.escape(t)}(?:\W+\d{{1,4}})?', re.I)
-    return any(x['pg'] != r['pg'] and same.fullmatch(x['text'].strip()) for x in rows)
+    others = collections.defaultdict(list)
+    for x in rows:
+        if x['pg'] != r['pg']:
+            others[x['pg']].append(x['text'].strip())
+    return any(
+        same.fullmatch(text) for lines in others.values() for text in (*lines, *(over_lines(t, lines) if label else ()))
+    )
+
+
+def _joined_label_ends(rows: list[dict[str, Any]], e: int) -> bool:
+    """ends_chapter() for a heading that took the label above it as its start ('label'): the label is judged as if it still stood above the title, so
+    a subheading that only begins with "Part 1" is none of these. It counts on a later page than the notes' heading, rows[0]'s. The title can't be a
+    back-matter one: lib/labeljoin.py joins no label to those."""
+    label, page = rows[e]['label'], rows[e]['pg']
+    return bool(
+        CHAPTER_LABEL.match(label)
+        and NAMED_LABEL.match(label)
+        and page > rows[0]['pg']
+        and not _repeated(rows, {'pg': page, 'text': label})
+    )
 
 
 def ends_chapter(rows, z, e):
     """Is what chapter_end stopped at (rows z to e) a chapter's end, and not a subheading in mid-chapter? "Chapter", "Part" or
-    "Appendix" above a smaller heading, or opening it, says so when no other page repeats the line."""
+    "Appendix" above a smaller heading, or opening it, says so when no other page repeats the line. 'label' of a row, if it has one: the
+    label that apply.py joined to the heading the line stands in."""
+    if rows[e].get('label') and not chapter_level(rows[e]['level'], ''):
+        return _joined_label_ends(rows, e)
     return (
         chapter_level(rows[e]['level'], rows[e]['text'])
         or untagged_title(rows, e)

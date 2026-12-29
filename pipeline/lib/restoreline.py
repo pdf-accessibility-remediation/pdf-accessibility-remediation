@@ -503,5 +503,7 @@ def outcome(row: dict) -> str:
         return f', not read aloud: {words(row.get("why") or "")}'
     if row.get('joined'):
         return ', as part of the paragraph above it'
+    if row.get('heading_join'):
+        return f', as the start of the level {row["heading_join"]["level"]} heading below it'
     said = f', as a level {row["role"][1]} heading' if row['role'] != 'P' else ', as a paragraph'
     return said + (f' ({row["note"]})' if row.get('note') else '')

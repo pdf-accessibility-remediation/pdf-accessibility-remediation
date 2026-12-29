@@ -13,6 +13,7 @@ from lib import (
     headgroups,
     keeplines,
     keptscans,
+    labeljoin,
     langreq,
     langtag,
     latetext,
@@ -325,6 +326,12 @@ def add_entries(
         # #227: a line that a hiding rule names, read by screen readers after all or hidden again
         if k == keeplines.KIND:
             w_ = keeplines.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
+            if w_:
+                _refuse(refused, aid, w_)
+            continue
+        # a chapter label that is joined to its title automatically, kept separate or joined after all
+        if k == labeljoin.KIND:
+            w_ = labeljoin.add(wo, t, {**v, 'by': press_name(v)} if isinstance(v, dict) else v, reviewer, tag)
             if w_:
                 _refuse(refused, aid, w_)
             continue

@@ -400,8 +400,8 @@ def test_a_form_run_together_with_a_common_word_is_corrected_and_listed(tmp_path
     'ocr, form, reads, common',
     [
         ('aniitman', 'iitman', 'ātman', 'an'),
-        ('kanaka', 'kana', 'kāna', 'ka'),  # real words: only "the", "of" and "and" are split off
-        ('themii', 'mii', 'mā', 'the'),
+        ('kaniika', 'kanii', 'kanā', 'ka'),  # real words: only "the", "of" and "and" are split off
+        ('thenii', 'nii', 'nā', 'the'),
         ('nibbiinathe', 'nibbiina', 'nibbāna', 'the'),
     ],
 )  # a short form, and a form in front

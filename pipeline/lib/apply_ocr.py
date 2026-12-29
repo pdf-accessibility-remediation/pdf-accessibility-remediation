@@ -771,8 +771,8 @@ def _without_gone(run: ApplyRun, item: dict, at: list, cand: list, conts: dict) 
     if any(x.get('kind') == 'cjk' for x in readings):
         lines = _ocr_lines(cand, conts)
         places = [_ocr_places(run, line, cand, run.pages[item['page'] - 1], conts, layouts) for line in lines]
-    old = [word for _runs, word, _chars in at]
-    single = ocrwords.single_readings([chars for _runs, _word, chars in at], places_read(run).get(item['page'], []))
+    old, their_chars = [word for _runs, word, _chars in at], [chars for _runs, _word, chars in at]
+    single = ocrwords.single_readings(their_chars, places_read(run).get(item['page'], []))
     now = ocrfix.readings_now(
         old,
         [runs for runs, _word, _chars in at],
@@ -782,6 +782,7 @@ def _without_gone(run: ApplyRun, item: dict, at: list, cand: list, conts: dict) 
         lines,
         places,
         {n: (p['text'], p['reads']) for n, p in single.items()},
+        ocrwords.quoted_words(old, their_chars),
     )
     return ocrfix.withdrawn(old, item['start'], item['text'], now)
 

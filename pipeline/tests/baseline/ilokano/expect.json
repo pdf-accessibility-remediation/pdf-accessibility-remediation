@@ -9,6 +9,7 @@
    "document: title": 1,
    "figure: alt text": 4,
    "flatten: false list → paragraphs": 11,
+   "heading: a chapter label joined to its title automatically": 2,
    "hidden line read aloud again": 2,
    "hyphens: word joined across a line end (spoken text)": 147,
    "links: /Contents set": 17,
@@ -20,7 +21,7 @@
    "retype → P": 1,
    "tab order: /Tabs /S set on pages with annotations": 3
   },
-  "deferred": 2,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0
@@ -90,7 +91,7 @@
    "LI": 124,
    "Lbl": 124,
    "Link": 17,
-   "P": 410,
+   "P": 408,
    "Reference": 12,
    "Span": 181,
    "TOC": 1,

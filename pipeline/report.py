@@ -57,6 +57,7 @@ from lib import captionlevels  # #227: the captions whose level the pipeline set
 from lib import captionplaces  # #227: the page of a caption that the digest names only with its table or list
 from lib import spokenwords as spokenwords_
 from lib import ocrwords as ocrwords_
+from lib import okinaplaces
 from lib import pagereads as pagereads_
 from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
@@ -839,6 +840,7 @@ record = {
                 'hidden_odd',
                 'lines_kept',
                 'rules_kept',
+                'rules_already_hidden',
                 'drawing_lines',
                 'page_numbers',
                 'heading_groups',
@@ -1585,12 +1587,8 @@ cjk_unread = sorted(
 ow = log.get('ocr_words') or {}
 ow_forms = ow.get('by_form') or []
 ow_missing = [x for x in ow_forms if not any(x.get(k) for k in ('found', *ocrwords_.MET))]
-ow_single = [
-    x for x in ow.get('by_place') or [] if x['outcome'] == 'placed'
-]  # places corrected one by one: never part of a form's own count
-ow_single_words = (
-    f' and {len(ow_single)} place{"" if len(ow_single) == 1 else "s"} read one by one' if ow_single else ''
-)
+ow_single = okinaplaces.full_single(ow)  # places corrected one by one: never part of a form's own count
+ow_single_words = f' and {ow_single} place{"" if ow_single == 1 else "s"} read one by one' if ow_single else ''
 ow_short = [
     x for x in ow_forms if x.get('not_placed')
 ]  # #224: corrected in only some of its places, or in none the pipeline can follow
@@ -2128,18 +2126,12 @@ checks = [
                 ok(
                     not ow_missing
                     and not ow_short
+                    and not ow.get('no_mark')
                     and not ow_run.get('not_sent')
                     and not digest.get('ocr_words_not_sent')
                 ),
-                f'{len(ow_forms)} misread forms given their printed spelling in {sum(x.get("found") or 0 for x in ow_forms)} places{ow_single_words}'
-                + (
-                    lambda n_, ps: f' · not corrected in {n_} more place{"" if n_ == 1 else "s"}: {pgs(ps)}'
-                    if n_
-                    else ''
-                )(
-                    sum(x['not_placed'] for x in ow_short),
-                    [p for x in ow_short for p in x.get('not_placed_pages') or []],
-                )  # #224
+                f'{len(ow_forms)} misread forms given their printed spelling in {okinaplaces.full(ow)} places{ow_single_words}'
+                + ocrwords_.left_words(ow, pgs)  # #224
                 + (f' · {len(ow_missing)} not found in the page text' if ow_missing else '')
                 + (
                     f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI'
@@ -4349,32 +4341,11 @@ def ow_by(x):
     )
 
 
-def ow_where(x: dict) -> str:
-    """The places of a form for the table: those with the form's reading, then those read or left one by one."""
-    first = (
-        '{} of {}'.format(*ocrwords_.placed(x))
-        if x.get('not_placed')
-        else str(x['found'])
-        if x.get('found')
-        else 'on pages read whole'
-        if x.get('in_page_readings')
-        else 'hidden'
-        if x.get('hidden')
-        else ''
-    )
-    apart = [
-        f'{x[key]} {says}'
-        for key, says in (('single_places', 'read one by one'), ('unread_places', 'left as the OCR read it'))
-        if x.get(key)
-    ]
-    return ', '.join([*([first] if first else []), *apart]) or '**not found**'
-
-
 if ow_forms or digest.get('ocr_words'):
     n += 1
     checked = ow_run.get('sent', len(dw))
     L += [
-        f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {sum(x.get("found") or 0 for x in ow_forms)} places{ow_single_words})',
+        f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {okinaplaces.full(ow)} places{ow_single_words})',
         '',
         'The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan'
         + (
@@ -4406,7 +4377,7 @@ if ow_forms or digest.get('ocr_words'):
     if ow_forms:
         L += ['| OCR text | Printed | Read by | Places | First pages |', '|---|---|---|---:|---|']
         L += [
-            f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | {ow_where(x)}'
+            f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | {okinaplaces.table_cell(x, ow)}'
             + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |'
             for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))
         ]
@@ -4476,21 +4447,8 @@ if ow_forms or digest.get('ocr_words'):
             )
     form_says = {x['text']: x['reads'] for x in ow_forms}
     for x in ow.get('by_place') or []:  # one place of a form; one that was corrected as its form is only counted, above
-        if x['outcome'] == 'placed' and x['reads'] == form_says.get(x['text']):
-            continue
-        L.append(
-            line(
-                f'- {pg(x["page"])}: "{x["text"]}", number {x["nth"]} of this word on the page, '
-                + (
-                    'has no reading of its own. '
-                    if x.get('unread')
-                    else f'was read from its own crop, as "{x["reads"]}". '
-                )
-                + ocrwords_.PLACE_SAYS[x['outcome']],
-                pages=[x['page']],
-                entry=False,
-            )
-        )
+        if said := okinaplaces.place_line(x, form_says.get(x['text']), ocrwords_.PLACE_SAYS):
+            L.append(line(f'- {pg(x["page"])}: {said}', pages=[x['page']], entry=False))
     one_each = {w_['text']: w_.get('pages') or [] for w_ in digest.get('ocr_words') or []}
     for x in digest.get('ocr_forms_one_reading') or []:
         says_ = (
@@ -4521,7 +4479,7 @@ if ow_forms or digest.get('ocr_words'):
             )
         )
     for x in ow_short:  # #224: each shortfall by name, with the pages left
-        done, tot = ocrwords_.placed(x)
+        done, tot = ocrwords_.placed(x, ow)
         ps = x.get('not_placed_pages') or []
         L.append(
             line(

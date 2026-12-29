@@ -21,7 +21,7 @@ beside it, as apply.py would have rejected it. Without it (a run audited before 
 import json, re, unicodedata
 from collections.abc import Callable, Collection
 from typing import Any
-from lib import joinheads, readorder, langtag, langreq, ocrwords, tablegrid, latefig
+from lib import joinheads, labeljoin, readorder, langtag, langreq, ocrwords, tablegrid, latefig
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
@@ -131,7 +131,13 @@ PERSON = {
     'figure_review',
     'move_text',
     'restore_hidden_lines',
-}  # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures, lib/restoreline.py). In the AI's order they are unknown keys
+    labeljoin.KEY,
+}  # #227: only a person decides these, on the review page (review/approvals.py, lib/ruleheads.py, lib/keeplines.py, lib/morenumbers.py, lib/headgroups.py, review/core.py decide_figures, lib/restoreline.py, lib/labeljoin.py). In the AI's order they are unknown keys
+AT_THE_TOP = (
+    'keep_lines',
+    'page_numbers',
+    labeljoin.KEY,
+)  # #227: the AI keeps no hidden line and no label apart, and approves no page numbers; a person's stand at the top, never inside `artifacts`
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")  # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 
@@ -487,6 +493,19 @@ def _place_reading(place: dict[str, Any], reads: str) -> dict[str, Any]:
     }
 
 
+def _check_person_keys(
+    wo: dict[str, Any],
+    last: int,
+    drop: Callable[[str, Any, str], None],
+    person: Callable[[dict[str, Any], Callable[[str, Any, str], None]], Any],
+) -> None:
+    """What only a person decides: person() is the review page's check of what they approved (#227), and decide.py's of what came along to a PDF edited by hand;
+    an AI's answer has no such keys left here. last: the PDF's last page."""
+    if labeljoin.KEY in wo and not labeljoin.keep_good(wo, last, drop):
+        del wo[labeljoin.KEY]
+    person(wo, drop)
+
+
 def check(
     wo,
     digest,
@@ -559,7 +578,7 @@ def check(
         if k not in KNOWN and k not in META and not (person and k in PERSON):
             drop(k, wo.pop(k), 'unknown key')
     if person:
-        person(wo, drop)  # #227: the review page checks what a person approved; decide.py passes nothing here
+        _check_person_keys(wo, N, drop, person)
     if isinstance(wo.get('deferrals'), (dict, str)):
         wo['deferrals'] = [wo['deferrals']]  # one deferral outside a list still reaches a person
     note = wo.get('notes_for_reviewer')
@@ -596,10 +615,7 @@ def check(
 
     if 'artifacts' in wo:
         a = wo['artifacts']
-        for k in (
-            'keep_lines',
-            'page_numbers',
-        ):  # #227: the AI keeps no hidden line and approves no page numbers; a person's stand at the top
+        for k in AT_THE_TOP:
             if k in a:
                 drop(f'artifacts.{k}', a.pop(k), 'unknown key')
         a['elements'] = keep(

@@ -27,6 +27,7 @@ letters can't be followed; the page image never changes. The language finder pai
 """
 
 import bisect, collections, difflib, functools, hashlib, itertools, re, unicodedata
+from collections.abc import Collection
 from typing import Any, NamedTuple
 
 from lib import scripts
@@ -589,7 +590,9 @@ class Readings(NamedTuple):
 
     now: dict[int, str]  # {number of an OCR word: the word as the PDF gets it}
     places: list[Place]
-    forms: dict[str, str]  # the work order's word forms, for one inside a longer word
+    formed: set[
+        int
+    ]  # the words of `now` that have the reading of a form or of a single place: every mark in them is one that is written there
 
 
 def withdrawn(old: list[str], start: str, text: str, readings: Readings) -> tuple[str, str, list[str]]:
@@ -639,9 +642,9 @@ def _stands(said: str, numbers: list[int], old: list[str], readings: Readings) -
     if any(unicodedata.category(c) == 'Co' for c in ocr) or _same(said, ocr) and not _more_okina(said, ocr):
         return True
     if any(n in readings.now for n in numbers):
-        return _same(said, ''.join(readings.now.get(n, old[n]) for n in numbers))
-    if any(_same(said, _respelled_inside(ocr, form, reading)) for form, reading in readings.forms.items()):
-        return True
+        now = ''.join(readings.now.get(n, old[n]) for n in numbers)
+        exact = all(n in readings.formed for n in numbers if n in readings.now)
+        return _same(said, now) and not (exact and _more_okina(said, now))
     here = [p for p in readings.places if not set(numbers).isdisjoint(p.words)]
     if not here:
         return False
@@ -674,11 +677,6 @@ def _more_okina(said: str, ocr: str) -> bool:
     return said.count('\u02bb') > ocr.count('\u02bb')
 
 
-def _respelled_inside(word: str, form: str, reading: str) -> str:
-    """The word with the form respelled where it stands between other marks or numbers in it ("wai4-k'e1", the form "k'e")."""
-    return re.sub(rf'(?<![^\W\d_]){re.escape(form)}(?![^\W\d_])', lambda _found: reading, word)
-
-
 def forms_now(items: Any) -> dict[str, str]:
     """{word form: its reading} of the work order's ocr_words, as op_ocr_words writes them: a note number that was left out is put back, and
     a reading that adds punctuation is left out."""
@@ -706,25 +704,47 @@ def readings_now(
     lines: list[list[int]],
     places: list[list[tuple]],
     single: dict[int, tuple[str, str]] | None = None,
+    quoted: Collection[int] = (),
 ) -> Readings:
     """268r (a): what the AI's readings of now make of a page's OCR words, by the rules of the steps that write them (op_page_readings,
     cjk_page_reading, op_ocr_words). Read only.
 
     ocr: the words; pieces: where each stands, [(operator, start, end), …]; page_readings: the page's readings; forms: forms_now(); texts: the
     page's text operators; lines, places: its OCR lines as numbers of operators, and as cjkocr.stretches takes them (for a CJK reading). single:
-    {word: (its form, the reading of that one place)}, used there in place of the form's."""
+    {word: (its form, the reading of that one place)}, used there in place of the form's. quoted: ocrwords.quoted_words()."""
     single = single or {}
-    out = Readings({}, [], forms)
+    out = Readings({}, [], set())
     for reading in page_readings:
         if reading.get('kind') == 'cjk':
             _cjk_now(ocr, pieces, texts, _cjk_written(reading['text'], texts, lines, places), out)
         else:
             _words_now(ocr, reading, out)
     for n, word in enumerate(ocr):
-        found = None if n in out.now else _form_of(word, dict([single[n]]) if n in single else forms)
-        if found:
-            out.now[n] = _put(word, *found)
+        if n in out.now:
+            continue
+        if n in single:
+            found = _form_of(word, dict([single[n]]))
+            said = _put_form(word, *found, (), n) if found else None
+        else:
+            said = _with_forms(word, [end - begin for _operator, begin, end in pieces[n]], forms, quoted, n)
+        if said is not None:
+            out.now[n] = said
+            out.formed.add(n)
     return out
+
+
+def _with_forms(word: str, lengths: list[int], forms: dict[str, str], quoted: Collection[int], n: int) -> str | None:
+    """The word at n as op_ocr_words writes it: it is a form, or its parts between raised numbers are ("wai4-k'e1", drawn in four pieces). None when no form is
+    found there. lengths: how many letters each of its pieces has."""
+    from lib import ocrwords
+
+    if found := _form_of(word, forms):
+        return _put_form(word, *found, quoted, n)
+    out, any_ = word, False
+    for begin, end in reversed(ocrwords.between_numbers(word, lengths)):
+        if found := _form_of(word[begin:end], forms):
+            out, any_ = out[:begin] + _put_form(word[begin:end], *found, quoted, n) + out[end:], True
+    return out if any_ else None
 
 
 def _form_of(word: str, forms: dict[str, str]) -> tuple[int, int, str] | None:
@@ -739,8 +759,18 @@ def _form_of(word: str, forms: dict[str, str]) -> tuple[int, int, str] | None:
     return found.start(2), found.end(2), forms[found[2]]
 
 
+def _put_form(word: str, begin: int, end: int, reading: str, quoted: Collection[int], n: int) -> str:
+    """The word at n with the reading of its form, as op_ocr_words writes it: an ʻokina at the start only over a mark that stands there."""
+    from lib import ocrwords
+
+    quotation = ocrwords.opens_quotation(word[begin:end], n, quoted)
+    begin, reading = ocrwords.at_its_mark(word, begin, end, reading, quotation)
+    return word[:begin] + reading + word[end:]
+
+
 def _put(word: str, begin: int, end: int, reading: str) -> str:
-    """The word with its letters from begin to end as the reading has them. A quotation mark before them that was the reading's ʻokina goes."""
+    """The word with its letters from begin to end as the reading of the whole page has them, also with an ʻokina that the OCR text has no mark for
+    (op_page_readings). A quotation mark before them that was the reading's ʻokina goes."""
     from lib import ocrwords
 
     if reading.startswith(ocrwords.OKINA) and word[max(0, begin - 1) : begin] in tuple(ocrwords.OKINA_LIKE):

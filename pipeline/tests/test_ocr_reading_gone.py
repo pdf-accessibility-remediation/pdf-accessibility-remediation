@@ -4,10 +4,13 @@ the person typed and in a line without spaces (#224). Made-up words, synthetic p
     python -m pytest tests/test_ocr_reading_gone.py -q
 """
 
+import itertools
 import os
 import shutil
 import pytest
 import test_ocr_correction_start as correction_start
+from lib import ocrwords
+from test_ocr_word_pieces import heard as pieces_heard, layer
 from test_ocr_correction_start import (
     O,
     finish,
@@ -34,10 +37,19 @@ START = 'nā mea kahiko\nka ʻāina nui'
 
 
 def without_gone(ocr, start, text, readings=(), forms=()):
-    """ocrfix.withdrawn with today's page readings (their texts) and word forms ((OCR form, reading) pairs), as apply.py calls it."""
+    """ocrfix.withdrawn with today's page readings (their texts) and word forms ((OCR form, reading) pairs), as apply.py calls it. A word given as
+    "wai|4" is drawn in two pieces."""
     items = ocrfix.forms_now([{'text': form, 'reads': reads} for form, reads in forms])
+    pieces, ocr, count = [word.split('|') for word in ocr], [word.replace('|', '') for word in ocr], itertools.count()
     now = ocrfix.readings_now(
-        ocr, [[(n, 0, len(word))] for n, word in enumerate(ocr)], [{'text': t} for t in readings], items, ocr, [], []
+        ocr,
+        [[(next(count), 0, len(piece)) for piece in word] for word in pieces],
+        [{'text': t} for t in readings],
+        items,
+        [piece for word in pieces for piece in word],
+        [],
+        [],
+        quoted=ocrwords.quoted_words(ocr, [[] for _word in ocr]),
     )
     return ocrfix.withdrawn(ocr, start, text, now)
 
@@ -80,8 +92,10 @@ def test_a_reading_that_is_gone_leaves_neither_text(text, readings, want):
 @pytest.mark.parametrize(
     'ocr, start, readings, forms',
     [
-        (["k'e3"], "k'ê3", [], [("k'e", "k'ê")]),
-        (["wai4-k'e1"], "wai4-k'ê1", [], [("k'e", "k'ê")]),  # a form is read inside a longer OCR word
+        (["k'e|3"], "k'ê3", [], [("k'e", "k'ê")]),
+        (["wai|4|-k'e|1"], "wai4-k'ê1", [], [("k'e", "k'ê")]),  # a form is read between raised numbers
+        (['2|Awaii'], '2Awaiʻi', [], [('Awaii', 'ʻAwaiʻi')]),
+        (["2|'Awaii"], '2ʻAwaiʻi', [], [('Awaii', 'ʻAwaiʻi')]),  # the OCR text has the mark there
         (["'ohi'a"], 'ʻōhiʻa', [], [("ohi'a", 'ʻōhiʻa')]),
         (['Hawaii,'], 'Hawaiʻi,', [], [('Hawaii', 'Hawaiʻi')]),
         (['a', '0'], 'ao', ['ao nui'], []),
@@ -94,11 +108,49 @@ def test_a_reading_that_still_stands_is_kept(ocr, start, readings, forms):
         start + ' hou nui',
         [],
     )
-    assert without_gone(ocr + ['nui'], start + ' nui', start + ' hou nui') == (
-        ' '.join(ocr) + ' nui',
-        ' '.join(ocr) + ' hou nui',
+    plain = ' '.join(ocr).replace('|', '')
+    assert without_gone(ocr + ['nui'], start + ' nui', start + ' hou nui') == (plain + ' nui', plain + ' hou nui', [])
+
+
+@pytest.mark.parametrize(
+    'word, was, now',
+    [
+        ('2Awaii', '2ʻAwaiʻi', '2Awaii'),  # the number stands in the word's own piece: no form is read there
+        ('2-Awaii', '2-ʻAwaiʻi', '2-Awaii'),
+        ("wai4-k'e1", "wai4-k'ê1", "wai4-k'e1"),
+        ('2|Awaii', '2ʻAwaiʻi', '2Awaiʻi'),  # read by itself, without the ʻokina that the OCR text has no mark for
+        ('Awaii', 'ʻAwaiʻi', 'Awaiʻi'),
+        ("'Alana'", "ʻAlana'", "'Alana'"),  # the mark opens a quotation
+    ],
+)
+def test_a_reading_that_is_not_written_there_does_not_come_back_with_a_correction(word, was, now):
+    """The start of the saved correction has it, from a PDF of before. The person's own word beside it stays, and so does one typed over it."""
+    forms = [('Awaii', 'ʻAwaiʻi'), ("k'e", "k'ê"), ('Alana', 'ʻAlana')]
+    assert without_gone(['the', word, 'lei'], f'the {was} lei', f'the {was} hou lei', forms=forms) == (
+        f'the {now} lei',
+        f'the {now} hou lei',
         [],
     )
+    typed = without_gone(['the', word, 'lei'], f'the {was} lei', 'the ʻĀwaiʻī lei', forms=forms)
+    assert typed[1:] == ('the ʻĀwaiʻī lei', [])
+
+
+@pytest.mark.parametrize(
+    'word, was, reads',
+    [
+        ('2|Awaii', '2ʻAwaiʻi', '2Awaiʻi'),
+        ('2-Awaii', '2-ʻAwaiʻi', '2-Awaii'),
+        ('2Awaii', '2ʻAwaiʻi', '2Awaii'),
+        ('Awaii', 'ʻAwaiʻi', 'Awaiʻi'),
+        ("'Awaii", 'ʻAwaiʻi', 'ʻAwaiʻi'),
+    ],
+)
+def test_the_pdf_never_gets_an_okina_back_that_has_no_mark(tmp_path, word, was, reads):
+    layer(str(tmp_path / 'src.pdf'), [['the', word, 'and', 'lei']])
+    order = {'schema': 'workorder/0.2', 'ocr_words': [{'id': 1, 'text': 'Awaii', 'reads': 'ʻAwaiʻi', 'count': 1}]}
+    _src, out, log, v = corrected(tmp_path, text=f'the {was} hou and lei', start=f'the {was} and lei', wo=order)
+    unharmed(v)
+    assert pieces_heard(out).split() == ['the', reads, 'hou', 'and', 'lei'] and not log['rejected']
 
 
 def test_digits_whose_font_map_was_corrected_are_no_reading():
