@@ -1443,17 +1443,30 @@ notes_ = [e for e in elems if mapped(e['style']) == 'Note']
 empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:
     forms = collections.OrderedDict()
+    # the words that are no suspects by their letters. One is listed only when a place of it opens with a mark like an ʻokina (opening_okina), and
+    # that shows later than its first places: each is counted from the start, with and without the mark
+    others = collections.OrderedDict()
     for pno, p in enumerate(PL.pages, 1):
         words_here = list(ocrwords.words(p.chars, page_chars))  # split at spaces and at gaps (lib/ocrwords.py)
-        for word, (core, nth) in zip(words_here, ocrwords.occurrences(words_here)):
-            if not ocrwords.suspect(core):
+        for word_no, (word, (core, nth)) in enumerate(zip(words_here, ocrwords.occurrences(words_here))):
+            if not core:
                 continue
-            f = forms.setdefault(core, {'count': 0, 'pages': [], 'at': None, 'spots': [], 'marked': 0})
+            is_suspect = ocrwords.suspect(core)
+            f = (forms if is_suspect else others).setdefault(
+                core, {'count': 0, 'pages': [], 'at': None, 'spots': [], 'marked': 0}
+            )
             f['count'] += 1
-            marked = ocrwords.mark_before(''.join(c['text'] for c in word))
-            f['marked'] += marked
+            word_text = ''.join(c['text'] for c in word)
+            marked = ocrwords.mark_before(word_text)
+            # the mark of a quotation is no ʻokina
+            is_okina = marked and not ocrwords.has_closing_quote_ahead(
+                word_text, ocrwords.following_on_line(words_here, word_no)
+            )
+            f['marked'] += is_okina
             if pno not in f['pages']:
                 f['pages'].append(pno)
+            if not is_suspect and (f['at'] or not is_okina or not ocrwords.opening_okina(word_text)):
+                continue
             box = [
                 min(c['x0'] for c in word),
                 min(c['top'] for c in word),
@@ -1468,6 +1481,13 @@ if is_scan:
         forms.items(), key=lambda kv: -kv[1]['count']
     )  # most frequent first: decide.py leaves the last ones out when not all fit into its request
     by_place, one_reading = ocrwords.forms_by_place([(core, f['count']) for core, f in ranked])
+    # after every suspect, so each of those keeps the id a saved answer names it by. `at` is the first place with the mark: the crop shows that one,
+    # and its page comes first, since the review page opens the first page of a form
+    opened = sorted(((core, f) for core, f in others.items() if f['at']), key=lambda kv: -kv[1]['count'])
+    for _core, f in opened:
+        shown = f['at'][0]
+        f['pages'] = [shown, *(n for n in f['pages'] if n != shown)]
+    ranked += opened
     id_of = {core: i for i, (core, _f) in enumerate(ranked, 1)}
     spots = [(core, spot) for core in by_place for spot in forms[core]['spots']]
     for i, (core, spot) in enumerate(

@@ -9,6 +9,7 @@ uses; OCR layers such as Acrobat 8's draw each word apart with no space characte
 A word is a suspect when OCR's look-alikes for letters it doesn't know show in it:
   - "ii" for ā, ū, ü or ñ (nibbāna → nibbiina), or ; : ¢ £ | between letters for ṇ, ḍ, ṃ (put;l¢arlka);
   - a quote mark for the ʻokina inside a word of Hawaiian shape (Hawai‘i, Moloka‘i; never don't or O'Brien).
+A word whose only such mark stands in front of it ('Ohana) is no suspect by its letters: opening_okina() finds it, and audit.py lists it after them.
 One reading is applied to every occurrence of a form, so a form must stand for one printed word. A kahakō that OCR
 dropped (Māui → Maui) leaves a normal-looking word, and in Hawaiian the same letters can be two words (na / nā, ʻaina /
 ʻāina), so such words are not suspects: fixing them needs a reading per occurrence.
@@ -116,6 +117,57 @@ def opens_with_a_quote(reading: str) -> bool:
     """Whether a reading of Hawaiian shape begins with a mark that may be an ʻokina or an opening quotation mark."""
     first = re.split('[-‐‑]', POSSESSIVE.sub('', unicodedata.normalize('NFC', reading)))[0]
     return hawaiian_shape(first) and first[0] in OKINA_LIKE and first[1].lower() in HAW_VOWELS
+
+
+CLOSING_QUOTE = re.compile(
+    r"(?<=\S)['’]\W*\d*\W*$"
+)  # a mark that ends a word: "aloha'", "aloha,'", "aloha'.26" (a note number)
+QUOTE_NEAR = 5  # words after an opening mark in which a closing one makes the two a pair of quotation marks
+
+
+def has_closing_quote_ahead(word: str, following: list[str]) -> bool:
+    """Whether a closing single quotation mark ends the word, or one of the next QUOTE_NEAR words of its line: then the mark in front of the word may
+    open a quotation ("'Alana Kealoha'"). A possessive or a contraction (Keola's, don't) has its mark inside the word, so it closes nothing."""
+    return any(CLOSING_QUOTE.search(text) for text in [word, *following[:QUOTE_NEAR]])
+
+
+def following_on_line(page_words: list[list[dict[str, Any]]], n: int) -> list[str]:
+    """The words after the word at n that stand on its line, QUOTE_NEAR at most: what has_closing_quote_ahead() looks at."""
+    out: list[str] = []
+    last = page_words[n][-1]
+    for word in page_words[n + 1 : n + 1 + QUOTE_NEAR]:
+        if not gaptext._same_line(last, word[0]):
+            break
+        out.append(''.join(c['text'] for c in word))
+        last = word[-1]
+    return out
+
+
+def opening_okina(word_text: str) -> bool:
+    """Whether the mark in front of a word may be the ʻokina that the word begins with: "'Ohana", which suspect() can't tell, since core() leaves
+    the mark out. The word has Hawaiian shape and begins with a vowel after the mark. Its first part is no English word ("'one", "'One-sided"), and
+    no closing quotation mark ends it ("'aloha'")."""
+    from lib import langcands
+
+    letters = core(word_text)
+    at = word_text.find(letters) if letters else 0
+    if at < 1 or word_text[at - 1] not in OKINA_LIKE or not opens_with_a_quote(word_text[at - 1] + letters):
+        return False
+    first = re.split('[-‐‑]', POSSESSIVE.sub('', letters))[0]
+    if re.fullmatch('i+', first.lower()):  # a roman numeral in quotation marks
+        return False
+    return not langcands.in_english(first) and not has_closing_quote_ahead(word_text, [])
+
+
+def at_its_mark(text: str, start: int, end: int, reading: str, quotation: bool = False) -> tuple[int, str]:
+    """(where to write, what to write) for a reading of the word whose letters stand from start to end in the OCR text. An ʻokina that begins the
+    reading takes the place of the mark standing there, and is never added where the OCR text has none: the rest of the reading is written without
+    it. quotation: the mark standing there opens a quotation, so it is no ʻokina."""
+    if reading[:1] not in tuple(OKINA_LIKE + OKINA) or text[start] in LETTER_MARKS:
+        return start, reading
+    if start and text[start - 1] in OKINA_LIKE and not quotation:
+        return start - 1, reading
+    return start, reading.lstrip(OKINA_LIKE + OKINA) or text[start:end]
 
 
 def one_okina(reading: str, marked: bool = False) -> str:
@@ -439,6 +491,7 @@ MET = (
     'not_placed',
     'single_places',
     'unread_places',
+    'no_mark',
 )  # by_form: counts of places the step met without giving them the form's reading
 # what the last result did with one place of a form (apply.py's log, by_place)
 PLACE_SAYS = {
@@ -474,9 +527,17 @@ def placed_words(x):
     ):
         if x.get(key):
             s = f'{s} {x[key]} place{" was" if x[key] == 1 else "s were"} {says if x[key] == 1 else says.replace("its own", "their own")}.'.strip()
+    bare = x.get('no_mark') or 0
     return ' '.join(
         filter(
-            None, [s, f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '']
+            None,
+            [
+                s,
+                f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '',
+                f'No ʻokina was added in front of the word in {bare} place{"" if bare == 1 else "s"}: the OCR text has no mark for one there.'
+                if bare
+                else '',
+            ],
         )
     )
 
