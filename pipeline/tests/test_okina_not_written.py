@@ -264,6 +264,43 @@ def test_each_place_is_said_once_with_what_became_of_it(tmp_path, line, reading,
     assert len(items) == 1 and not rows
 
 
+@pytest.mark.parametrize(
+    'second, heard_, table, card',
+    [
+        (
+            'ʻAwaiʻi',
+            'Awaiʻi',
+            '1, 1 read one by one, 2 corrected except for the ʻokina, since the OCR text has no mark for it',
+            'Corrected in 1 place. 1 place was read one by one. '
+            'Corrected except for the ʻokina in 2 places: the OCR text has no mark for one there.',
+        ),
+        (
+            'ʻAwaii',
+            'Awaii',
+            '1, 1 read one by one, 1 corrected except for the ʻokina, since the OCR text has no mark for it, '
+            '1 without the ʻokina, since the OCR text has no mark for it',
+            'Corrected in 1 place. 1 place was read one by one. '
+            'Corrected except for the ʻokina in 1 place: the OCR text has no mark for one there. '
+            'No ʻokina was added in front of the word in 1 place: the OCR text has no mark for one there.',
+        ),
+    ],
+)
+def test_a_place_read_one_by_one_is_said_once_too(tmp_path, second, heard_, table, card):
+    """Four places of one form: the first two have readings of their own, the other two get the form's."""
+    src = layer(str(tmp_path / 'src.pdf'), [["'Awaii", 'Awaii', "'Awaii", 'Awaii']])
+    places = [{**p, 'reads': reads} for p, reads in zip(places_of(src, form='Awaii'), ['ʻAwaiʻi', second])]
+    order = {'ocr_words': [{'id': 1, 'text': 'Awaii', 'reads': 'ʻAwaiʻi', 'count': 4}], 'ocr_places': places}
+    row, review, record = reported(tmp_path, src, order)
+    assert heard(str(tmp_path / 'run' / 'book.pdf')).split() == ['ʻAwaiʻi', heard_, 'ʻAwaiʻi', 'Awaiʻi']
+    words = record['apply']['ocr_words']
+    (form,) = words['by_form']
+    assert (form['found'], form['single_places'], form['no_mark']) == (2, 2, 2)
+    assert f'| Awaii | ʻAwaiʻi | AI | {table} |' in review
+    assert sum(int(part.split()[0]) for part in table.split(', ') if part[0].isdigit()) == 4
+    assert ocrwords.placed_words(form, words) == card
+    assert 'in 1 places and 1 place read one by one ·' in row
+
+
 def test_the_list_of_the_pipeline_names_each_word_with_its_pages_once():
     counted = collections.Counter(
         {

@@ -612,12 +612,12 @@ def placed_words(x: dict[str, Any], log_words: dict[str, Any] | None = None) -> 
         if any(x.get(k) for k in MET)
         else 'Not found in the page text.'
     )
-    for key, says in (
-        ('single_places', 'read one by one'),
-        ('unread_places', 'left as the OCR read it, without a reading of its own'),
+    for count, says in (
+        (okinaplaces.one_by_one(x, log_words), 'read one by one'),
+        (x.get('unread_places'), 'left as the OCR read it, without a reading of its own'),
     ):
-        if x.get(key):
-            s = f'{s} {x[key]} place{" was" if x[key] == 1 else "s were"} {says if x[key] == 1 else says.replace("its own", "their own")}.'.strip()
+        if count:
+            s = f'{s} {count} place{" was" if count == 1 else "s were"} {says if count == 1 else says.replace("its own", "their own")}.'.strip()
     return ' '.join(
         filter(
             None,

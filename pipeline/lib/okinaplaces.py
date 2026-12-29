@@ -11,7 +11,8 @@ verify.py holds against the PDF), so a partly corrected place is one of them. Wh
     log_rows(counted)               apply.py's log: ocr_words.okina_left_out, [{text, page, how, why, places}]
     left_out(log_words, text)       the same rows, those of single places included (by_place), of one form or of all
     full(log_words)                 how many places have the whole reading, single places not counted
-    counts(form, rows)              (places with the whole reading, places that the form has in text a screen reader meets)
+    counts(form, log_words)         (places with the whole reading, places that the form has in text a screen reader meets)
+    one_by_one(form, log_words)     how many more were read one by one
     row_end, table_cell, card, place_says, reasons      the words for review.md's check, its table, the word's card, a single place's card and the
                                     pipeline's own list
 
@@ -82,6 +83,12 @@ def counts(form: Row, log_words: dict[str, Any] | None = None) -> tuple[int, int
     return done, done + _count(rows) + (form.get('not_placed') or 0)
 
 
+def one_by_one(form: Row, log_words: dict[str, Any] | None = None) -> int:
+    """How many places of a form were read one by one, but for those named as places without the ʻokina."""
+    rows = left_out(log_words, form.get('text', '')) if log_words else []
+    return (form.get('single_places') or 0) - (_count(rows) - _count(_own(form, log_words)))
+
+
 def row_end(log_words: dict[str, Any], pages_text: Callable[[list[int]], str]) -> str:
     """The end of the report's row about OCR words. Each part is listed as an item of its own too, which lib/glance.py knows by these words."""
     rows, old = left_out(log_words), log_words.get('no_mark')
@@ -109,7 +116,7 @@ def table_cell(form: Row, log_words: dict[str, Any]) -> str:
         else 'hidden'
         if form.get('hidden')
         else '',
-        f'{form["single_places"]} read one by one' if form.get('single_places') else '',
+        f'{single} read one by one' if (single := one_by_one(form, log_words)) else '',
         f'{form["unread_places"]} left as the OCR read it' if form.get('unread_places') else '',
     ]
     words = {PARTIAL: 'corrected except for the ʻokina', UNCHANGED: 'without the ʻokina'}

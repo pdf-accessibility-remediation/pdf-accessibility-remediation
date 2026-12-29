@@ -30,6 +30,7 @@ it was chosen for. A label that stands above another title is a new pair. The AI
 
 import collections
 import datetime
+import functools
 import hashlib
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -186,12 +187,14 @@ class Book:
         lambda page: False
     )  # whether a page belongs to the contents, the notes or the index
     twice: frozenset[tuple[int, str]] = frozenset()  # the labels that stand on their page more than once
-    named: dict[str, set[tuple[str, ...]]] = field(init=False)  # named_in(order)
-    apart: dict[tuple[int, str], str] = field(init=False)  # kept_apart(order)
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, 'named', named_in(self.order))
-        object.__setattr__(self, 'apart', kept_apart(self.order))
+    @functools.cached_property
+    def named(self) -> dict[str, set[tuple[str, ...]]]:
+        return named_in(self.order)
+
+    @functools.cached_property
+    def apart(self) -> dict[tuple[int, str], str]:
+        return kept_apart(self.order)
 
 
 def named_in(order: Any) -> dict[str, set[tuple[str, ...]]]:
