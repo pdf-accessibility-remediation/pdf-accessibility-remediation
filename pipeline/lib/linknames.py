@@ -1,5 +1,10 @@
-"""linknames.py (#227): what a link on a contents page says, taken from the entry that the link stands in. No AI.
+"""linknames.py (#227): what a link says: the words under its area, and on a contents page the entry that it stands in. No AI.
 
+    linknames.readable(chars, web)          # the words of a link's characters: "Japanese" where the file draws "J apanese"
+    linknames.without_silent_spaces(chars)  # the characters without the spaces that take no room on the page
+    linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
+    linknames.address_in(address)           # a pattern that finds a web address in a text, however its lines break
+    linknames.spaced_as(now, spoken)        # the accepted spoken text of a link's heading, where only its spaces differ from the name
     linknames.said(words, printed)          # 'The Mission, page 31' for the entry "The Mission 31" that leads to the page printing 31, else None
     linknames.with_own_words(now, new)      # the same, with the words of its own that the link says before it now
     linknames.links_of(entry, ...)          # the links inside one entry, without those of an entry inside it
@@ -17,8 +22,16 @@ import re
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
-from lib import linkalts
+from lib import gaptext, linkalts
 
+# characters written without a space between them, also at a line change (Korean has spaces)
+CJK = re.compile(
+    '[\u2e80-\u2fdf\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]'
+)
+ADDRESS = re.compile(r'https?://|www\.', re.I)
+# A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
+# leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words).
+NO_ROOM_EM = 0.06
 NUMBER = re.compile(
     r'(?P<words>.*?)(?P<gap>\s*(?:[.·•…_]\s*){2,}|\s*…\s*|\s*)(?P<number>\d+|[ivxlcdm]+|[IVXLCDM]+)', re.S
 )
@@ -37,6 +50,125 @@ SAYS_PAGE = re.compile(r'\bpage\s+(\w+)\W*$', re.I)
 
 def _one_line(text: Any) -> str:
     return re.sub(r'\s+', ' ', str(text or '')).strip()
+
+
+def _upright(*chars: dict[str, Any]) -> bool:
+    return all(char.get('upright', True) is not False for char in chars)
+
+
+def _size(*chars: dict[str, Any]) -> float:
+    return max(1.0, *(float(char.get('size') or 0) for char in chars))
+
+
+def _right_edge(chars: list[dict[str, Any]], at: int) -> float:
+    """The right edge of the character chars[at]. A combining mark drawn over a letter ends where that letter ends."""
+    edge = chars[at]['x1']
+    while at and gaptext.ZERO_WIDTH.fullmatch(chars[at]['text']) and chars[at - 1]['text'].strip():
+        at -= 1
+        edge = max(edge, chars[at]['x1'])
+    return edge
+
+
+def _no_room(chars: list[dict[str, Any]], before: int, after: int) -> bool:
+    """Whether the characters at `before` and `after` stand side by side on one upright line, too close for a space between them."""
+    left, right = chars[before], chars[after]
+    size = _size(left, right)
+    if not _upright(left, right) or abs(right['bottom'] - left['bottom']) > 0.5 * size or right['x0'] <= left['x0']:
+        return False
+    return right['x0'] - _right_edge(chars, before) < NO_ROOM_EM * size
+
+
+def _new_line(last: dict[str, Any], char: dict[str, Any]) -> bool:
+    """Whether char stands on another printed line than last. A raised note number, a large first letter and the letters of a column set one
+    under another don't."""
+    if last.get('page_number') != char.get('page_number'):
+        return True
+    if char['top'] == last['top'] or not _upright(last, char):
+        return False
+    shared = min(last['bottom'], char['bottom']) - max(last['top'], char['top'])
+    if shared >= 0.5 * min(last['bottom'] - last['top'], char['bottom'] - char['top']):
+        return False
+    near = 0.3 * _size(last, char)
+    return abs(char['x0'] - last['x0']) >= near or abs(char['x1'] - last['x1']) >= near
+
+
+def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same characters without the spaces that take no room on the page: some files draw a space inside a word and move back over it
+    ("J apanese"). chars: pdfplumber's, in the order they are read. A space at the start or the end, at a line change or in turned text stays."""
+    chars = [char for char in chars if char.get('text')]
+    out: list[dict[str, Any]] = []
+    spaces: list[dict[str, Any]] = []
+    last = None
+    for at, char in enumerate(chars):
+        if not char['text'].strip():
+            spaces.append(char)
+            continue
+        if spaces and (last is None or not _no_room(chars, last, at)):
+            out += spaces
+        spaces = []
+        out.append(char)
+        last = at
+    return out + spaces
+
+
+def readable(chars: Iterable[dict[str, Any]], web: bool = False) -> str:
+    """What a link's characters say: without_silent_spaces(), and a space where a new line begins without one, except after a hyphen,
+    between two letters of Chinese or Japanese, and inside a printed web address, which can run on to the next line. web: the link leads to a
+    web address, and its area may hold only a piece of it: nothing is added."""
+    out: list[str] = []
+    word = 0  # where the last word begins in out
+    last = None
+    for char in without_silent_spaces(chars):
+        if not char['text'].strip():
+            out.append(char['text'])
+            word, last = len(out), None
+            continue
+        if (
+            not web
+            and last is not None
+            and last['text'][-1] not in gaptext.HYPHENS
+            and _new_line(last, char)
+            and not (CJK.match(last['text'][-1]) and CJK.match(char['text']))
+            and not ADDRESS.search(''.join(out[word:]))
+        ):
+            out.append(' ')
+            word = len(out)
+        out.append(char['text'])
+        last = char
+    return ''.join(out)
+
+
+def address_in(address: str) -> str:
+    """A pattern that finds a web address in a text, with http or https, with the spaces and hyphens of a line change in it, and with an en
+    dash printed for a hyphen. An address that begins with www. may stand without http."""
+    between = '[\\s\u00ad\u200b\u2010-]*'
+    printed = {"'": "['’]", '’': "['’]", '-': '[-\u2010-\u2013]'}
+    rest = re.sub(r'^https?://', '', address, flags=re.I)
+    bare = rest.lower().startswith('www.')
+    start = between.join(('(?:https?:', '/', '/', ')?' if bare else ')')) if bare or rest != address else ''
+    return start + between.join(printed.get(char, re.escape(char)) for char in rest) + '[\u00ad\u200b]*'
+
+
+def own_address(text: str, address: str) -> str:
+    """`text` with no space inside the link's own web address, which it holds whole or is a printed piece of: such a space is never part of it."""
+
+    def closed(piece: str) -> str:
+        return re.sub('[\\s\u200b]+', '', piece)
+
+    if address and (found := re.search(address_in(address), text)):
+        return text[: found.start()] + closed(found[0]) + text[found.end() :]
+    whole = closed(text)
+    printed = re.sub(r'^https?://', '', whole, flags=re.I).strip('.,;:()')
+    is_address = '/' in whole or len(re.findall('[._=-]', whole)) > 1 or ADDRESS.match(whole)
+    return whole if is_address and printed and printed.lower() in address.lower() else text
+
+
+def spaced_as(now: str, spoken: str) -> str | None:
+    """`spoken` in one line, where a link says exactly its characters with other spaces between them now, else None."""
+    if ''.join(now.split()) != ''.join(spoken.split()):
+        return None
+    new = _one_line(spoken)
+    return new if new and new != now else None
 
 
 def several(words: str, numbers: Collection[str], above: str | None = None) -> bool:

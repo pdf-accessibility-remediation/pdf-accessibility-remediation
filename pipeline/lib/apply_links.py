@@ -4,7 +4,8 @@ op_links(run, spec)              each link's area tied to its printed words
 op_link_text(run, spec)          an empty link tag around the words under its area
 describe_url_links(run, …)       a link that prints only an address
 links_as_they_were(run), settle_link_alts(run), drop_link_alts(run)    an alt text that says less than the printed words goes
-name_links(run), name_contents_links(run)    links that said "link object"
+name_links(run), name_contents_links(run)    links that said "link object", and links in a contents entry
+space_heading_links(run)         a heading's link says the heading's accepted spoken text where only the spaces differ
 """
 
 import collections, decimal, re
@@ -59,6 +60,7 @@ def setup(run: ApplyRun) -> None:
         for k, v in run.pdf.Root.Dests.items():
             run.NAMED[str(k).lstrip('/').encode()] = v
     run.LINK_SAID = []  # each link with the words its description was made from (_nl_links)
+    run.LINK_PLACES = {}  # {the area of each of those links: the place that it led to then}
     run.NAMED_LINKS = {}  # {a link that said "link object": (its tag, what review.md lists about its new name)}
     run.SENTENCE_OF = {}  # {a link's area: what review.md lists about its description that was only a URL}
 
@@ -394,6 +396,102 @@ def name_contents_links(run: ApplyRun) -> None:
     if changed:
         run.log['links_by_entry'] = changed
         ok(run, 'links: named by their own contents entry', len(changed))
+    space_heading_links(run)
+
+
+HEADING = re.compile(r'H\d?')
+
+
+def _tags_under(run: ApplyRun, tag: pikepdf.Dictionary, depth: int = 0) -> Iterator[pikepdf.Dictionary]:
+    """Every tag inside this one, in reading order."""
+    for kid in kids(run, tag):
+        if is_elem(run, kid):
+            yield kid
+            if depth < 30:
+                yield from _tags_under(run, kid, depth + 1)
+
+
+def _only_link(run: ApplyRun, heading: pikepdf.Dictionary, now: Callable[[str], str]) -> tuple | None:
+    """(the Link tag, its area) of a heading that holds one link with one area, and no picture. None for any other, and for one in a contents list."""
+    up = heading
+    while up is not None and up.objgen in run.parent_of:
+        if now(S(up)) in ('TOC', 'TOCI'):
+            return None
+        up = run.parent_of[up.objgen]
+    inside = list(_tags_under(run, heading))
+    links = [tag for tag in inside if now(S(tag)) == 'Link']
+    if len(links) != 1 or any(now(S(tag)) in ('Figure', 'Formula', 'TOC', 'TOCI') for tag in inside):
+        return None
+    areas = [kid for kid in kids(run, links[0]) if is_objr(run, kid)]
+    if len(areas) != 1 or not _is_link_area(run, areas[0]) or '/ActualText' in links[0]:
+        return None
+    return links[0], areas[0].Obj
+
+
+def _reading_stands(run: ApplyRun, item: dict, heading: pikepdf.Dictionary, link: pikepdf.Dictionary) -> bool:
+    """Whether the heading is still read as its accepted spoken text: from its own tag, or from every one of the tags on the words that differ,
+    and then the link has to hold all words of the heading."""
+    if item['outcome'] == 'whole':
+        return str(heading.get('/ActualText', '')) == item['spoken']
+    pieces = [group['spoken'] for group in item.get('groups') or []]
+    if item['outcome'] != 'narrowed' or not pieces or '/ActualText' in heading:
+        return False
+    spoken = iter([str(tag.ActualText) for tag in _tags_under(run, heading) if '/ActualText' in tag])
+    all_words = desc_runs(run, heading, run.eff_pg.get(heading.objgen))
+    return all(piece in spoken for piece in pieces) and all_words == desc_runs(run, link, run.eff_pg.get(link.objgen))
+
+
+def _same_place(run: ApplyRun, area: pikepdf.Dictionary) -> bool:
+    """Whether a link leads to one place in this PDF, the one it led to when op_links() described it."""
+    if '/AA' in area or ('/A' in area and '/Dest' in area) or not isinstance(link_target(run, area), int):
+        return False
+    return dest_place(run, area) == run.LINK_PLACES.get(area.objgen)
+
+
+def space_heading_links(run: ApplyRun) -> None:
+    """The last step for the links' names: a heading's own link says the heading's accepted spoken text where the two differ in their spaces alone.
+    Only a name that this run wrote changes, with the alt text that name_links() took from it. A link without an alt text gets none."""
+    reindex(run)
+    now = live_types(run)
+    headings = [(item, run._SP_EL.get(item['obj'])) for item in run.SPOKEN['items']]
+    readings = collections.Counter(heading.objgen for _item, heading in headings if heading is not None)
+    ours = {area.objgen for _pno, area, _text, _fix in run.LINK_SAID}
+    found = []
+    for item, heading in headings:
+        if heading is None or readings[heading.objgen] != 1 or heading.objgen not in run.parent_of:
+            continue
+        own = _only_link(run, heading, now) if HEADING.fullmatch(now(S(heading))) else None
+        if own is None or own[1].objgen not in ours or not _same_place(run, own[1]):
+            continue
+        name = linknames.spaced_as(str(own[1].get('/Contents', '')), item['spoken'])
+        if name and _reading_stands(run, item, heading, own[0]):
+            found.append((heading, *own, name))
+    if not found:
+        return
+    held = collections.Counter(
+        kid.Obj.objgen for tag, _ in all_elems(run) for kid in kids(run, tag) if is_objr(run, kid)
+    )
+    on_pages = collections.defaultdict(list)
+    for pno, page in enumerate(run.pages, 1):
+        for area in page.obj.get('/Annots') or []:
+            on_pages[area.objgen].append(pno)
+    changed = []
+    for heading, link, area, name in found:
+        page = {place[0] for place in desc_runs(run, heading, run.eff_pg.get(heading.objgen))}
+        if held[area.objgen] != 1 or len(on_pages[area.objgen]) != 1 or page != set(on_pages[area.objgen]):
+            continue
+        was = str(area.Contents)
+        if '/Alt' in link:
+            _tag, row = run.NAMED_LINKS.get(link.objgen, (None, {}))
+            if str(link.Alt) != was or row.get('from') != 'target' or row['name'] != was:
+                continue  # another name than this run's
+            link.Alt = pikepdf.String(name)
+            row['name'] = name
+        area.Contents = pikepdf.String(name)
+        changed.append({'page': on_pages[area.objgen][0], 'was': was, 'now': name})
+    if changed:
+        run.log['links_by_heading'] = changed
+        ok(run, 'links: given the spacing of their heading', len(changed))
 
 
 def _walk_names(run: ApplyRun, node):
@@ -478,12 +576,16 @@ def runs_into(run: ApplyRun, W, o, pno, runs, fm, idxs):
     return out
 
 
+def _leads_to_web(area: pikepdf.Dictionary) -> bool:
+    action = area.get('/A')
+    return action is not None and str(action.get('/S')) == '/URI'
+
+
 def contents_for(run: ApplyRun, pno, a, text, fix, notes=None):
     notes = run.NOTES if notes is None else notes
     t = re.sub(r'\s+', ' ', text).strip()
-    act = a.get('/A')
-    if act is not None and str(act.get('/S')) == '/URI':
-        return t or str(act.URI)
+    if _leads_to_web(a):
+        return t or str(a.A.URI)
     dp = dest_page(run, a)
     if pno in run.TOC_PAGES:
         r = [float(v) for v in a.Rect]
@@ -501,9 +603,7 @@ def contents_for(run: ApplyRun, pno, a, text, fix, notes=None):
             else:
                 rows.append([c['bottom'], [c]])
         order = {id(c): i for i, c in enumerate(run.PL.pages[pno - 1].chars)}
-        full = ' '.join(
-            ''.join(x['text'] for x in sorted(cs, key=lambda x: (round(x['x0']), order[id(x)]))) for _, cs in rows
-        )
+        full = ' '.join(linknames.readable(sorted(cs, key=lambda x: (round(x['x0']), order[id(x)]))) for _, cs in rows)
         full = re.sub(r'\s+', ' ', full).strip()
         for f_, r_ in fix:
             full = re.sub(f_, r_, full)
@@ -643,7 +743,8 @@ def op_link_text(run: ApplyRun, _=None):
         fm = {r: side_by_side(run, o, pno, [r]) for r in mc}
         if not all(t[2] for t in fm.values()):
             return
-        text = re.sub(r'\s+', ' ', GT(run, [c for i in order for c in run.RI.chars_at(*units[i][0])])).strip()
+        said = linknames.without_silent_spaces(c for i in order for c in run.RI.chars_at(*units[i][0]))
+        text = re.sub(r'\s+', ' ', GT(run, said)).strip()
         if not names_a_link(text):
             return
         dp = dest_page(run, mine[0][1])
@@ -809,9 +910,12 @@ def op_links(run: ApplyRun, spec):
         wholly = [r for r in under if whole_run(r)]
         if wholly:
             under = wholly
-            text = ''.join(c['text'] for c in pagechars if c.get('mcid') is not None and _run_at(c) in wholly)
+            said = [c for c in pagechars if c.get('mcid') is not None and _run_at(c) in wholly]
         else:
-            text = ''.join(c['text'] for c in chars)
+            said = chars
+        text = linknames.readable(said, web=_leads_to_web(a))
+        if _leads_to_web(a):
+            text = linknames.own_address(text, str(a.A.get('/URI', '')))
         to = dest_page(run, a)
         if own_names and linknames.stays(str(a.get('/Contents', '')), run.CITED.get(to, run.labels.get(to))):
             ok(run, 'links: the description in the edited PDF kept')  # the earlier run's, or one that a person wrote
@@ -819,6 +923,7 @@ def op_links(run: ApplyRun, spec):
             a.Contents = pikepdf.String(contents_for(run, pno, a, text, fix))
             ok(run, 'links: /Contents set')
             run.LINK_SAID.append((pno, a, text, fix))
+            run.LINK_PLACES[a.objgen] = dest_place(run, a)
         W = wrapper.get(a.objgen)
         if '/StructParent' not in a:
             _add_struct_parent(run, a)
@@ -987,6 +1092,17 @@ POINTING_ONLY = {
 }
 
 
+def _said_text(run: ApplyRun, tag: pikepdf.Dictionary) -> str:
+    """The tag's text for a link's description: elem_text(), with its spaces as linknames.readable() reads them, so that the addresses in it
+    and the words around them are whole."""
+    parts: list[list[dict]] = [[]]
+    for place in desc_runs(run, tag, run.eff_pg.get(tag.objgen)):
+        if place in run.JOIN_STARTS:
+            parts.append([])
+        parts[-1] += run.RI.chars_at(*place) if place[0] else []
+    return ' '.join(linknames.readable(chars) for chars in parts)
+
+
 def whole_sentence(run: ApplyRun, pno, blk, text):
     """blk's text with the paragraphs before it on this page while it starts inside a sentence, or inside a bracket that the one before opened: a
     tagger can cut one printed paragraph in two."""
@@ -996,7 +1112,7 @@ def whole_sentence(run: ApplyRun, pno, blk, text):
         blk = next((k for k in reversed(ks[:at]) if elem_text(run, k).strip()), None)
         if blk is None or mapped(run, S(blk)) != 'P' or pages_of(run, blk) - {None} != {pno}:
             break
-        was = elem_text(run, blk).rstrip()
+        was = _said_text(run, blk).rstrip()
         if not text.lstrip()[:1].islower() and was.count('(') <= was.count(')'):
             break
         text = was + ' ' + text
@@ -1039,6 +1155,22 @@ def licence_name(run: ApplyRun, pno, a, el, blk, text, uri):
     )
 
 
+SENTENCE = 2000  # characters before and after an address: more than its sentence
+
+
+def _around_address(run: ApplyRun, pno: int, own: str, before: str, after: str) -> str:
+    """The text before and after a link's address, which stands as NUL, without the whole addresses that the other links on this page and the
+    pages beside it lead to, also those that a line change cuts."""
+    near = before[-SENTENCE:] + '\x00' + after[:SENTENCE]
+    pages = list(run.pages)[max(0, pno - 2) : pno + 1]
+    others = {str(a.A.get('/URI', '')) for page in pages for a in page.obj.get('/Annots') or [] if _leads_to_web(a)}
+    for address in sorted(others - {own}, key=len, reverse=True):
+        if linknames.ADDRESS.match(address):
+            # not the beginning of a longer address; with the number of the next note
+            near = re.sub(linknames.address_in(address) + r'/?(?![/?=&%#_~-]*\w)(?:\.\d{1,3}(?=\.\s))?', '', near)
+    return before[:-SENTENCE] + near + after[SENTENCE:]
+
+
 def describe_url_links(run: ApplyRun, live):
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
@@ -1077,8 +1209,8 @@ def describe_url_links(run: ApplyRun, live):
             text = elem_text(run, blk) if blk is not None and blk.objgen in run.parent_of else ''
             if text:  # #223: a page that draws no spaces (words placed apart): spaces from gaps,
                 gt = elem_gaptext(run, blk)  # taken only when they differ from the text in spacing alone (L-e)
-                if len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text):
-                    text = gt
+                spaced = len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text)
+                text = gt if spaced else _said_text(run, blk)
             if blk is not None and blk.objgen in run.parent_of:
                 memo[blk.objgen] = text
         licence = licence_name(run, pno, a, el, blk, text, uri)
@@ -1102,14 +1234,16 @@ def describe_url_links(run: ApplyRun, live):
             {trim(re.sub(r'\s+', '', printed)), trim(uri), trim(cur.strip())} - {''}, key=len, reverse=True
         ):
             # the printed URL may break across lines
-            hit = re.search(r'[\s\u00ad\u2010-]*'.join(map(re.escape, cand)), text)
+            hit = re.search(linknames.address_in(cand), text)
             if hit:
                 break
         if hit is None:
             entry['why'] = 'the URL was not found in the text around the link'
             out.append(entry)
             continue
-        t = text[: hit.start()] + '\x00' + text[hit.end() :]
+        t = _around_address(run, pno, uri, text[: hit.start()], text[hit.end() :])
+        # a note or an entry that ends in an address runs into the next one's number or name: no space is read at a line change inside an address
+        t = re.sub(r'(?<=\x00)([.!?][\u201d"\u2019)]*)(?=\d{1,3}\.\s|[A-Z][^\W\d_]*[\s,.])', r'\1 ', t)
         t = re.sub(r'\s+', ' ', t).strip()
         if mapped(run, S(blk)) != 'Caption':
             # also before a note number
@@ -1133,7 +1267,7 @@ def describe_url_links(run: ApplyRun, live):
         t = re.sub(r'\s+([.,;:!?)])', r'\1', re.sub(r'\s+', ' ', t)).strip()
         t = re.sub(r'([.,;:])[.,;:]+', r'\1', t).strip(' ,;:')
         t = re.sub(r'([.!?][\u201d"\u2019])[.,]', r'\1', t)
-        t = re.sub(r'(?<=[.!?])\s+\d{1,3}\.$', '', t)  # the next note's number
+        t = re.sub(r'(?:(?<=[.!?])\s+|(?<=\)\.))\d{1,3}\.$', '', t)  # the next note's number
         if not re.search(r'[^\W\d_]{2,}', t):
             entry['why'] = 'no words around the URL in its sentence; a person must write the description'
             out.append(entry)
