@@ -75,7 +75,7 @@ No AI step sends a temperature: each model uses its own default. Many models rej
 
 Until December 2026, some requests had temperature `0`: those of page readings and "Suggest language with AI", and those of other steps to models that take the setting. This is what happens with runs from that time:
 
-- **A saved reply used again** (`FROM=`, `REPLY=`) works as before, and nothing is sent. The new record keeps the original run's `run.temperature` as it is: a number, or `"omitted: …"` with the reason. New runs don't write this field.
+- **A saved reply used again** (`FROM=`, `REPLY=`) works as before, and nothing is sent. The new record keeps the original run's `run.temperature` as it is: a number, or `"omitted: …"` with the reason. New runs don't write this field, because they send none. The oldest records don't have it either, but those runs were sent with temperature `0`.
 - **A run that stopped partway** goes on from its answers if its requests had no temperature, as with the default model. If they had one, today's requests are different ones. The kept answers are then not used, and nothing is sent before an estimate has shown the new cost.
 - **A folder of the [second model check](verify-model.md)** whose questions had a temperature is refused. Use a new folder.
 
