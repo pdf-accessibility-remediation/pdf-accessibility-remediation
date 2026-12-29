@@ -663,7 +663,8 @@ a section are those of the step above, with these differences.
   chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
   opens with "Chapter" or "Appendix" and a number or letter. A label that was [joined to the heading automatically](#chapter-labels-joined-automatically)
   counts as one printed above it, so "Part Two" does too, but a subheading of its own such as "Part 1: Methods" doesn't. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
-  (from the "Notes" heading to at least two pages past the end): it is then a running head. A chapter title that got no heading tag also
+  (from the "Notes" heading to at least two pages past the end): it is then a running head. A label printed on two lines, "PART" above
+  "II", is the same label as "PART II" there. A chapter title that got no heading tag also
   counts when the chapter's number stands alone at the top of the page over a title in capitals, unless the text under it opens with a
   small letter: the last note then goes on there, under a running head. Any other smaller heading means the notes may stand in the middle
   of a chapter, and the section is left as it was.
@@ -1254,7 +1255,7 @@ A chapter label that stands alone in a paragraph directly above its title is joi
 - **The title is a heading with words of its own,** and doesn't begin with a label already.
 - **The title doesn't name a section that later steps look for,** such as "Bibliography", "Index", "Notes" or "About the Author". They know it by these words alone, so "Appendix B" above "Bibliography" stays a paragraph, and the entries below still get their tags.
 - **The label is printed as the line above the title,** in the same column, close to it, and with no text between them.
-- **It is no running head:** no other page has the same label among its first lines.
+- **It is no running head:** no other page has the same label among its first lines, whether it is printed on one line or on two ("PART" above "II").
 - **Nothing else was decided about the two:** the work order names neither of them, except for the title's level, and none of its hiding rules takes the label.
 - **Both are ordinary text of a chapter:** neither stands in a table, a list, a note, a contents entry or a picture, or on a page of the contents, the notes or the index. The label is no link, neither has a spoken text of its own, no tag inside the label, at any depth, has an `/ActualText`, `/Alt` or `/E`, and no such mark in the page's content gives the label other words.
 

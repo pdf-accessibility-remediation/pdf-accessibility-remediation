@@ -253,15 +253,18 @@ def top_lines(pages: Sequence[Any]) -> dict[int, list[list[str]]]:
 
 
 def _on_top(text: str, page: int, tops: dict[int, list[list[str]]]) -> bool:
-    """Whether another page has this label among its first lines, alone or beside its page number. A running head is printed alike from page to page, so its
-    capitals count: "CHAPTER 1" above a title is not the "26 Chapter 1" of the pages after it."""
+    """Whether another page has this label among its first lines, on one line or more, alone or beside its page number. A running head is printed alike from
+    page to page, so its capitals count: "CHAPTER 1" above a title is not the "26 Chapter 1" of the pages after it."""
 
     def letters(words: Iterable[str]) -> str:
         return ''.join(''.join(words).split()).rstrip('.:')
 
     wanted = letters([text])
     for number, lines in tops.items():
-        for words in lines if number != page else ():
+        if number == page:
+            continue
+        together = notelines.over_lines(text, [' '.join(words) for words in lines])
+        for words in [*lines, *(read.split() for read in together)]:
             readings = [words]
             if len(words) > 2:
                 readings += [words[1:]] if runheads.value(words[0]) else []

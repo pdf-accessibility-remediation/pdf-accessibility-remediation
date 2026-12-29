@@ -229,6 +229,63 @@ def test_a_joined_label_that_another_page_repeats_is_no_chapters(tmp_path):
     assert joined(tmp_path) == [('PART II', 'Drills', True)]
 
 
+SPLIT = {'S': 'P', 'lines': ['PART', 'II']}  # a label on two lines
+
+
+@pytest.mark.parametrize('under', [[], [h('More Drills', 5, 'H3')]], ids=['a paragraph', 'above a heading'])
+@pytest.mark.parametrize('top', [True, False], ids=['at the top', 'further down'])
+def test_a_label_on_two_lines_that_another_page_repeats_is_no_chapters(tmp_path, top, under):
+    """At the top of its page the repeat is a running head to the step that joins labels. Further down only the notes step can see it."""
+    again = [{**SPLIT, 'page': 5}, *under]
+    after = [{**SPLIT, 'page': 3}, h('Drills', 3, 'H3'), body(3), body(4)]
+    after += [*again, body(5)] if top else [body(5), body(5), *again, body(5)]
+    ((_pages, built, why),) = sections(tmp_path, ONE + A4 + [*after, *then(6)], G4, n=7)[0]
+    assert (built, why) == (0, 'starts_inside_text' if top else 'not_chapter_end')
+    assert (('PART II', 'Drills', True) in joined(tmp_path)) is not top
+
+
+def test_a_label_on_two_lines_that_stands_on_no_other_page_ends_them(tmp_path):
+    after = [{**SPLIT, 'page': 3}, h('Drills', 3, 'H3'), body(3), body(4), body(5), *then(6)]
+    got, _, pdf, _ = sections(tmp_path, ONE + A4 + after, G4, n=7)
+    assert got == [([2, 2], 4, None)] and len(tags(pdf)) == 4
+    assert joined(tmp_path) == [('PART II', 'Drills', True)]
+
+
+@pytest.mark.parametrize(
+    'label,again,ends',
+    [
+        ('PART II', ['PART', 'II'], False),
+        ('PART II', ['Part', 'ii'], False),
+        ('PART II', ['212 PART', 'II'], False),
+        ('PART II', ['PART 212', 'II'], False),
+        ('PART II', ['PART', 'II 212'], False),
+        ('PART II', ['PART', '212', 'II'], False),
+        ('PART II', ['PART', 'III'], True),
+        ('PART II', ['PART', 'II', 'III'], False),
+        ('PART II', ['PART', 'II of the book'], True),
+        ('PART II', ['II', 'PART'], True),
+        ('Chapter 2', ['CHAPTER', '2'], False),
+        ('Chapter 2', ['CHAPTER', '2 45'], False),
+        ('Chapter 2', ['CHAPTER', '45'], True),
+        ('Chapter 2', ['CHAPTER 4', '2'], True),  # chapter 4, on a page 2 of its own
+    ],
+)
+def test_a_label_is_the_same_on_one_line_or_on_more(label, again, ends):
+    heading = [{'pg': 9, 'text': t, 'level': 'H3', 'whole': False, 'label': label} for t in (label, 'Drills')]
+    notes = rows((8, [('NOTES', 'H3'), ('1. See the river.', '')]))
+    rs = notes + heading + rows((9, [(PROSE, '')]), (11, [(PROSE, ''), *((t, '') for t in again), (PROSE, '')]))
+    assert N.ends_chapter(rs, 2, 2) is ends
+    above = notes + rows((9, [(label, ''), ('Drills', 'H3'), (PROSE, '')])) + rs[5:]  # the label not joined
+    assert N.ends_chapter(above, 2, 3) is ends
+
+
+def test_the_lines_of_two_pages_make_no_label():
+    rs = rows(
+        (8, [('NOTES', 'H3')]), (9, [('PART II', ''), ('Drills', 'H3')]), (10, [('PART', '')]), (11, [('II', '')])
+    )
+    assert N.ends_chapter(rs, 1, 2)
+
+
 @pytest.mark.parametrize(
     'label,lines,page,again,ends',
     [

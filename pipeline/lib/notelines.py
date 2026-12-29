@@ -5,7 +5,7 @@ and by where the numbers stand on the page. apply.py writes the tags, verify.py 
 Nothing here changes or repairs text: a number OCR misread ("I." for 1, "2 1" for 21) is only recognised as the one expected."""
 
 import collections, difflib, math, re, statistics
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 from lib import backmatter
 
@@ -1128,13 +1128,32 @@ def _mid_sentence(rows, i):
     )
 
 
+def over_lines(label: str, lines: Iterable[str]) -> list[str]:
+    """What the printed lines of one page read when two or more in a row are taken together, up to as many as the label has words: "PART" above "II" is
+    "PART II". Where the label has no figures of its own, a page number beside or between the lines is left out ("PART 45" above "II")."""
+    parts = [line.split() for line in lines]
+    if not re.search(r'\d', label):
+        parts = [[word for word in words if not re.fullmatch(r'\W*\d{1,4}\W*', word)] for words in parts]
+    texts = [' '.join(words) for words in parts if words]
+    most = len(label.split())
+    return [' '.join(texts[i : i + n]) for n in range(2, most + 1) for i in range(len(texts) - n + 1)]
+
+
 def _repeated(rows, r):
-    """Does r's line stand on another page too, a page number beside it or not, in capitals or not? A running head, then, and no chapter's title."""
+    """Does r's line stand on another page too, a page number beside it or not, in capitals or not? A running head, then, and no chapter's title. A
+    chapter's label may stand there on more than one line."""
     t = r['text'].strip()
-    if not CHAPTER_LABEL.match(t):
+    label = CHAPTER_LABEL.match(t)
+    if not label:
         t = PAGE_NO.sub('', t)  # "Chapter 2 The Garden 45"; in "Chapter 2" the number is its own
     same = re.compile(rf'(?:\d{{1,4}}\W+)?{re.escape(t)}(?:\W+\d{{1,4}})?', re.I)
-    return any(x['pg'] != r['pg'] and same.fullmatch(x['text'].strip()) for x in rows)
+    others = collections.defaultdict(list)
+    for x in rows:
+        if x['pg'] != r['pg']:
+            others[x['pg']].append(x['text'].strip())
+    return any(
+        same.fullmatch(text) for lines in others.values() for text in (*lines, *(over_lines(t, lines) if label else ()))
+    )
 
 
 def _joined_label_ends(rows: list[dict[str, Any]], e: int) -> bool:

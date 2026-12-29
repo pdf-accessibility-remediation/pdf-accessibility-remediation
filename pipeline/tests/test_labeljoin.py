@@ -174,6 +174,28 @@ def test_a_label_that_is_printed_at_the_top_of_another_page_may_be_a_running_hea
     assert why(tops={5: [], page: [['Some', 'line'], line]}) == (labeljoin.RUNNING if running else None)
 
 
+@pytest.mark.parametrize(
+    'label, lines, page, running',
+    [
+        ('CHAPTER 3', [['CHAPTER'], ['3']], 7, True),
+        ('CHAPTER 3', [['41', 'CHAPTER'], ['3']], 7, True),
+        ('CHAPTER 3', [['CHAPTER'], ['3', '41']], 7, True),
+        ('PART II', [['41'], ['PART'], ['II']], 7, True),
+        ('PART II', [['PART', '41'], ['II']], 7, True),
+        ('PART II', [['PART'], ['II', '41']], 7, True),
+        ('PART II', [['PART'], ['II', 'xii']], 7, True),
+        ('CHAPTER 3', [['CHAPTER'], ['3']], 5, False),  # the label itself
+        ('CHAPTER 3', [['CHAPTER'], ['30']], 7, False),
+        ('CHAPTER 3', [['CHAPTER'], ['3', 'Boats']], 7, False),
+        ('CHAPTER 3', [['CHAPTER', '4'], ['3']], 7, False),  # chapter 4, on a page 3 of its own
+        ('CHAPTER 3', [['Chapter'], ['3']], 7, False),
+        ('PART II', [['PART'], ['III']], 7, False),
+    ],
+)
+def test_a_label_on_two_lines_at_the_top_of_another_page_may_be_a_running_head(label, lines, page, running):
+    assert why(tops={5: [], page: lines}, label=label) == (labeljoin.RUNNING if running else None)
+
+
 # ------------------------------------------------------------------ the report's list
 def entry(number, *lines):
     """lines: (words, the runs that print them). As lib/structrows.py's page_entry() keeps them."""
