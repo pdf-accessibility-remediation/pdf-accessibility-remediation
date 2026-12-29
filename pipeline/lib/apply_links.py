@@ -230,8 +230,8 @@ def own_entry(said, entry):
 def name_links(run: ApplyRun):
     """#227, levels 2 and 3: a link that still says "link object" has no printed words. A picture in it with an alt text of its own names
     it; else its description does, where the link leads somewhere that can be read. A web link whose description doesn't hold its
-    address takes the address as both: the words under its area are often parts of other lines. The other links stay as they are and
-    are listed."""
+    address, or whose areas say the address and pieces of it, takes the address as both: the words under its area are often parts of
+    other lines. The other links stay as they are and are listed."""
     now, unnamed, on_page, unsaid = live_types(run), [], {}, []
 
     def told(e):
@@ -261,13 +261,16 @@ def name_links(run: ApplyRun):
         if to is None:
             unnamed.append({'page': p})
             continue
-        name = ' '.join(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
+        said = list(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
+        name = ' '.join(said)
+        # a line change cuts an address: each area says the whole of it or a piece
+        pieces = isinstance(to, str) and len(said) > 1 and all(part in to for part in said)
         if not names_a_link(name):
             name = f'Go to page {run.labels.get(to, to)}' if isinstance(to, int) else to
         web = (
             isinstance(to, str)
             and re.match(r'(?:https?://|www\.)', to, re.I)
-            and to not in name
+            and (to not in name or pieces)
             and not licencelinks.says(name, to)
         )
         new = to if web else own_entry(name, run.ENTRY_OF.get(e.objgen, ''))
@@ -1091,6 +1094,28 @@ POINTING_ONLY = {
     'on',
 }
 
+# The words of a date, and of the day an address was read: "Accessed October 3, 2023."
+DATE_ONLY = {
+    'accessed',
+    'retrieved',
+    'visited',
+    'viewed',
+    'consulted',
+    'checked',
+    *('january', 'february', 'march', 'april', 'may', 'june'),
+    *('july', 'august', 'september', 'october', 'november', 'december'),
+    *('jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec'),
+}
+DATE_FILL = {'last', 'in', 'as', 'of', 'by', 'st', 'nd', 'rd', 'th'}
+
+
+def only_a_date(text: str) -> bool:
+    """Whether a sentence without its address says no more than a date, with or without words that point: "See (accessed May 5, 2021)." names
+    nothing. A month that a line change cut ("Octo-ber") counts as one word."""
+    whole = re.sub(r'(?<=[^\W\d_])[-\u00ad]\s?(?=[a-z])', '', text)
+    words = {word.lower() for word in re.findall(r'[^\W\d_]+', whole)}
+    return bool(words & DATE_ONLY) and words <= POINTING_ONLY | DATE_ONLY | DATE_FILL
+
 
 def _said_text(run: ApplyRun, tag: pikepdf.Dictionary) -> str:
     """The tag's text for a link's description: elem_text(), with its spaces as linknames.readable() reads them, so that the addresses in it
@@ -1270,6 +1295,10 @@ def describe_url_links(run: ApplyRun, live):
         t = re.sub(r'(?:(?<=[.!?])\s+|(?<=\)\.))\d{1,3}\.$', '', t)  # the next note's number
         if not re.search(r'[^\W\d_]{2,}', t):
             entry['why'] = 'no words around the URL in its sentence; a person must write the description'
+            out.append(entry)
+            continue
+        if only_a_date(t):
+            entry['why'] = 'the sentence around the URL only gives a date; a person must write the description'
             out.append(entry)
             continue
         a.Contents = pikepdf.String(t)

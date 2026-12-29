@@ -193,6 +193,56 @@ def test_a_note_that_only_points_to_its_address_goes_to_a_person(tmp_path):
     assert contents(out) == ['https://two.org/a'] and 'only points to it' in log['link_descriptions'][0]['why']
 
 
+@pytest.mark.parametrize(
+    'text, alone',
+    [
+        ('Accessed October 22, 2022.', True),
+        ('Accessed Octo-ber 2, 2023.', True),
+        ('See (accessed May 5, 2021).', True),
+        ('See, last visited on the 12th of September 2018.', True),
+        ('Online: (retrieved February 22, 2019).', True),
+        ('April 17, 2020.', True),
+        ('July 1995.', True),
+        ('Video clip, accessed May 5, 2021.', False),
+        ('Water Almanac, July 1995.', False),
+        ('March of the Rivers, 2020.', False),
+        ('LC record available at.', False),
+        ('Please visit for more.', False),
+        ('2020.', False),
+        ('', False),
+    ],
+)
+def test_a_sentence_that_says_no_more_than_a_date(text, alone):
+    assert apply_links.only_a_date(text) is alone
+
+
+@pytest.mark.parametrize(
+    'before, after, says',
+    [
+        ('See ', ' (accessed May 5, 2021).', None),
+        ('Online: ', ' (retrieved February 22, 2019).', None),
+        ('Water Almanac, ', ' (accessed May 5, 2021).', 'Water Almanac, (accessed May 5, 2021).'),
+    ],
+)
+def test_a_link_never_takes_a_date_alone_as_its_name(tmp_path, before, after, says):
+    """The address stays the description, and the link is listed for a person with the reason."""
+    pieces = [{'text': before}, {'text': 'https://two.org/a'}, {'text': after}]
+    link = {'over': [1], 'at': 1, 'alt': None, 'words': True, 'to': web('https://two.org/a')}
+    _, _, log, out = book(tmp_path, pieces, [link])
+    row = log['link_descriptions'][0]
+    assert contents(out) == [says or 'https://two.org/a'] and row['description'] == says
+    assert ('only gives a date; a person must write' in row.get('why', '')) is (says is None)
+
+
+def test_an_address_on_two_lines_is_said_once(tmp_path):
+    """One area says the whole address and the other a piece of it. A tag without words takes its name from its areas: the piece adds nothing."""
+    address = 'https://two.org/zone/paper.html'
+    pieces = [{'text': f'{address} {address}'}, 'NL', {'text': 'zone/paper.html zone/paper.html', 'parent': 'Q'}]
+    link = {'over': [[0], [1]], 'share': 0.5, 'to': web(address)}
+    _, alts, _, out = book(tmp_path, pieces, [link], Q)
+    assert alts == [address] and contents(out) == [address] * 2
+
+
 def test_a_sentence_with_two_addresses_holds_no_piece_of_either(tmp_path):
     """Each address is cut by a line change with a space character; each link's area covers the first line of its own address."""
     pieces = [

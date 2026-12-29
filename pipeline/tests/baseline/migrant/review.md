@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 29, 2026, at 3:12 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 29, 2026, at 4:04 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 59.4s · reuse saved reply 0.6s · apply 146.2s · verify 45.6s · total 252.9s
+Time: intake 0.9s · audit 53.9s · reuse saved reply 0.5s · apply 127.1s · verify 39.0s · total 221.4s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 1.1s · audit 59.4s · reuse saved reply 0.6s · apply 146.2s · ve
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 15 (6 deferred by the AI · 2 deferred by the pipeline · 7 CHECK rows)  
 **AI decisions:** 101 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 62 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
+**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 61 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 30 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 30 pages, PDF 11 (printed x) to PDF 248 (printed 231) | [Automated Checks](#automated-checks) |
-| 4 links whose only text is a web address (PDF 197 (printed 180), PDF 243 (printed 226), PDF 244 (printed 227)) | PDF 197 (printed 180), PDF 243 (printed 226), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-66) |
+| 5 links whose only text is a web address (PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227)) | PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-66) |
 | Work-order decisions not applied: 1 section move (the place to move this section to was not found) | see §19 | [§19](#19-decisions-not-applied-1) |
 | Reading order jumps back up a column (2 jumps) | PDF 211 (printed 194) | [§15](#15-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§15](#15-wcag-checks-verapdf-does-not-make) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 4: PDF 197 (printed 180), PDF 243 (printed 226), PDF 244 (printed 227) |
+| No link whose only text is a URL | **CHECK** | 5: PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -268,7 +268,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 102 (printed 85) | https://www.oxfordbibliographies.com/view/document/obo-9780199730414/obo-9780199730414-0079.xml | Jones, “Disease in the Atlantic World,” Oxford Bibliographies |
 | PDF 197 (printed 180) | http://www.coffeereview.com/ | Kona coffees regularly earn scores in the nineties (of a possible 100) from Coffee Review: The World’s Leading Coffee-Buying Guide, (ac-cessed May 5, 2021). |
 | PDF 197 (printed 180) | https://www.huladaddy.com/catalog-coffee | **still the URL: the sentence around the URL only points to it; a person must write the description** |
-| PDF 200 (printed 183) | https://www.greenwellfarms.com/ | See (accessed May 5, 2021). |
+| PDF 200 (printed 183) | https://www.greenwellfarms.com/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 201 (printed 184) | http://konacoffeefest.com/ | The festival’s website is (accessed May 5, 2021). |
 | PDF 211 (printed 194) | https://www.papakilodatabase.com/ | Source: Papakilo Database, (accessed March 31, 2021). |
 | PDF 223 (printed 206) | https://totakeresponsibility.blogspot.com/2012/09/kuapa-pond-keahupuaomaunalua-pond.html | Young, “Kuapā Pond (Keahupuaomaunalua Pond),” Blog Post, September 4, 2012 |
@@ -385,6 +385,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 ### 14. Structure Left for a Person
 
 - PDF 197 (printed 180): a link's description is only its URL (https://www.huladaddy.com/catalog)
+- PDF 200 (printed 183): a link's description is only its URL (www.greenwellfarms.com/)
 - PDF 243 (printed 226): a link's description is only its URL (https://www.govinfo.gov/content/pkg)
 - PDF 244 (printed 227): a link's description is only its URL (http://legcounsel.house.gov/Comps/Fishermen’s%20Protective%20Act%20Of%20)
 - PDF 244 (printed 227): a link's description is only its URL (https://www)
@@ -467,7 +468,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | notes: Note with /ID | 1013 |
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
-| links: URL-only description replaced by the sentence around it | 62 |
+| links: URL-only description replaced by the sentence around it | 61 |
 | order: figure moved to its page | 1 |
 | split words: word joined inside a line (spoken text) | 2654 |
 | spoken text: placed on the corrected words | 1 |

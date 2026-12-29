@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 29, 2026, at 3:16 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 29, 2026, at 4:07 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 29.5s · reuse saved reply 0.2s · apply 19.1s · verify 29.4s · total 78.9s
+Time: intake 0.4s · audit 17.6s · reuse saved reply 0.1s · apply 13.9s · verify 24.4s · total 56.4s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.7s · audit 29.5s · reuse saved reply 0.2s · apply 19.1s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 9 (2 deferred by the AI · 2 deferred by the pipeline · 5 CHECK rows)  
+**Needs a person:** 10 (2 deferred by the AI · 2 deferred by the pipeline · 6 CHECK rows)  
 **AI decisions:** 72 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 15 · empty tags removed 13 · title shown in the window 1 · Document root 1  
+**Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · empty tags removed 13 · link descriptions that were only a URL 9 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | 1 empty tag kept (13 removed): something refers to it, or it carries settings of its own (listed under "Empty Tags") | see §8 | [§8](#8-empty-tags-13-removed-1-kept) |
 | Captions not grouped with their figure: PDF 75 (printed 62): 2 captions | PDF 75 (printed 62) | [§10](#10-structure-left-for-a-person) |
+| 6 links whose only text is a web address (PDF 210 (printed 197), PDF 213 (printed 200), PDF 214 (printed 201), PDF 216 (printed 203), PDF 217 (printed 204)) | 5 pages, PDF 210 (printed 197) to PDF 217 (printed 204) | [§7](#7-links-whose-description-was-only-a-url-15) |
 | Elements outside the document's main container: 772 elements sitting at the top level | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts not embedded or missing character maps: 1 not embedded | PDF 119 (printed 106), PDF 131 (printed 118), PDF 139 (printed 126) | [§5](#5-fonts) |
-| Sections read away from their printed place already in the original (1) | PDF 5 (printed iv) | [§12](#12-wcag-checks-verapdf-does-not-make) |
-| … and 4 more | | §13, §14 |
+| … and 5 more | | §12, §13, §14 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | **CHECK** | PDF 75 (printed 62): 2 captions |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 6: PDF 210 (printed 197), PDF 213 (printed 200), PDF 214 (printed 201), PDF 216 (printed 203), PDF 217 (printed 204) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | **CHECK** | P 707, H1 1, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 |
@@ -204,13 +204,13 @@ The description (what a screen reader announces) was set to the book's own sente
 | Page | URL | Description now |
 |---|---|---|
 | PDF 152 (printed 139) | http://www.korea-dpr.info/lib/202.pdf | An English translation of the complete set is available in PDF format on North Korea’s official state website. |
-| PDF 210 (printed 197) | https://www.cao.go.jp/cool_japan/english/report_en/pdf/vision2-en.pdf | Online: (accessed February 5, 2019). |
+| PDF 210 (printed 197) | https://www.cao.go.jp/cool_japan/english/report_en/pdf/vision2-en.pdf | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 210 (printed 197) | https://www.dailynk.com/english/north-korean-history-through-the-l/ | “North Korean History through the Lens of Soviet Power,”. |
-| PDF 213 (printed 200) | https://web.archive.org/web/20031217175315/ | Online: (retrieved February 22, 2019). |
-| PDF 213 (printed 200) | http://www.iaea.org/Publications/Documents/Infcircs/Others/infcirc457.pdf | Online: (retrieved February 22, 2019). |
-| PDF 214 (printed 201) | https://jbpress.ismedia.jp/articles/-/59068 | Online: (accessed March 9, 2020). |
-| PDF 216 (printed 203) | https://www.marxists.org/archive/kim-il-sung/1955/12/28.htm | Online: (accessed June 25, 2019). |
-| PDF 217 (printed 204) | http://www.korea-dpr.info/lib/103.pdf | Online: (accessed June 27, 2018). |
+| PDF 213 (printed 200) | https://web.archive.org/web/20031217175315/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 213 (printed 200) | http://www.iaea.org/Publications/Documents/Infcircs/Others/infcirc457.pdf | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 214 (printed 201) | https://jbpress.ismedia.jp/articles/-/59068 | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 216 (printed 203) | https://www.marxists.org/archive/kim-il-sung/1955/12/28.htm | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 217 (printed 204) | http://www.korea-dpr.info/lib/103.pdf | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 218 (printed 205) | http://www.nukestrat.com/korea/koreahistory.htm | “A History of US Nuclear Weapons in South Korea.” The. |
 | PDF 218 (printed 205) | https://www.latimes.com/archives/la-xpm-1986-09-27-mn-10375-story.html | “Nakasone Apologizes to Americans for March 9, 2020). |
 | PDF 220 (printed 207) | https://apjjf.org/-C.-Douglas-Lummis/2474/article.html | “Ruth Benedict’s Obituary for Japanese Culture.” Japan. |
@@ -236,6 +236,12 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 
 - PDF 75 (printed 62): a caption is not grouped with a figure (it sits inside root)
 - PDF 75 (printed 62): a caption is not grouped with a figure (it sits inside root)
+- PDF 210 (printed 197): a link's description is only its URL (https://www.cao.go.jp/cool_japan/english/report_en/pdf/vision2-en.pdf)
+- PDF 213 (printed 200): a link's description is only its URL (https://web.archive.org)
+- PDF 213 (printed 200): a link's description is only its URL (http://www.iaea.org/Publications/Documents)
+- PDF 214 (printed 201): a link's description is only its URL (https://jbpress.ismedia.jp/articles/-/59068)
+- PDF 216 (printed 203): a link's description is only its URL (https://www.marxists.org/archive/kim-il-sung/1955/12/28.htm)
+- PDF 217 (printed 204): a link's description is only its URL (http://www.korea-dpr.info/lib/103.pdf)
 
 ### 11. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -290,7 +296,7 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | figure: moved into Document, first | 1 |
 | links: /Contents set | 1963 |
 | links: joined existing Link | 1963 |
-| links: URL-only description replaced by the sentence around it | 15 |
+| links: URL-only description replaced by the sentence around it | 9 |
 | structure: empty tag removed (proven empty) | 13 |
 | hyphens: word joined across a line end (spoken text) | 3 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 1994 |

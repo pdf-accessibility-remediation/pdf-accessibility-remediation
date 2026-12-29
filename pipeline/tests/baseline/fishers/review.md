@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 29, 2026, at 3:13 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.233 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 29, 2026, at 4:05 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.233 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 39.8s · reuse saved reply 0.3s · apply 46.9s · verify 32.0s · total 119.6s
+Time: intake 0.5s · audit 36.5s · reuse saved reply 0.2s · apply 40.2s · verify 29.5s · total 106.9s
 
 ## Overview
 
@@ -26,14 +26,14 @@ Time: intake 0.6s · audit 39.8s · reuse saved reply 0.3s · apply 46.9s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 17 (5 deferred by the AI · 3 deferred by the pipeline · 9 CHECK rows)  
 **AI decisions:** 147 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 60 · link descriptions that were only a URL 10 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Links missing text or description: 1 unresolved | see §12 | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Nested links (a link inside another link): 11 | see §12 | [§12](#12-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Work-order decisions not applied: 6 alt texts (not a Figure) · 5 spoken texts (it adds or changes words or punctuation) · 1 other decision (the two do not stand in the same part of the tag tree) | 7 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§21](#21-decisions-not-applied-12) |
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
+| No link whose only text is a URL | **CHECK** | 2: PDF 5 (printed iv), PDF 158 (printed 133) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -343,7 +343,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 102 (printed 77) | http://www.thuvienphapluat.vn/archive/Phap-lenh/Ordinance-No-21-2004-PL-UBTVQH11-of-June-29-2004-on-beliefs-and-religions-vb76132t14.aspx | See also Ordinance of the Standing Committee of the National Assembly No.21/2004/Pl-UBTVQH11 of June 2004 Regarding Religious Beliefs and Religious Organizations (available at, last accessed 4 June 2018). |
 | PDF 152 (printed 127) | http://vovworld.vn/en-US/current-affairs/china-has-no-reason-when-citing-the-1958-diplomatic-note-250365 | See ‘China has no reason when citing the 1958 Diplomatic Note’, accessed 12 September 2018. |
 | PDF 152 (printed 127) | http://www.bbc.co.uk/vietnamese/vietnam/story/2008/09/080917_luuvanloi_inv.shtml | For a defence of Ph m Văn Đồng by Lưu Văn Lợi, a retired Vietnamese diplomat, see, accessed 22 February 2018. |
-| PDF 158 (printed 133) | https://en.vietnam.com/news/article/ly-son-island-of-history-and-economy.html | See, accessed 12 September 2018. |
+| PDF 158 (printed 133) | https://en.vietnam.com/news/article/ly-son-island-of-history-and-economy.html | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 167 (printed 142) | http://www.iseas.edu.sg/viewpoint/mr22mar10.pdf | China claims over 80 per cent of the South China Sea; see for example Michael Richardson, ‘Territorial Claims in South China: LNG deal with KL shows Beijing may be easing off ’, Strait Times, 22 March 2010, ac-cessed 26 August 2010. |
 | PDF 244 (printed 219) | http://www.archives.gov.vn/cong_bo_gioi_thien_tl/mlnews.2006=9-18.75735954401 | Nguyễn Thị Kim Bình. ‘Đời sống làng xã tỉnh Quảng Ngãi qua các bản hương ước’ [Village Life of Quảng Ngãi Province through the ‘Convention’], access on 18 September 2006. |
 | PDF 256 (printed 231) | https://doi.org/10.1017/trn.2016.3 | TRaNS: Trans-Regional and -National Studies of Southeast Asia, Available on CJO DOI |
@@ -372,6 +372,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 ### 15. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0)
+- PDF 158 (printed 133): a link's description is only its URL (https://en.vietnam.com/news/article/ly-son-island-of-history-and-economy.)
 
 ### 16. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -500,7 +501,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: placed beside nearest text | 1 |
 | links: already tied to a Link inside the document | 1 |
 | links: references to off-page annotations removed | 3 |
-| links: URL-only description replaced by the sentence around it | 11 |
+| links: URL-only description replaced by the sentence around it | 10 |
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 166 |
 | structure: unused index entries of removed empty tags cleared | 3 |
