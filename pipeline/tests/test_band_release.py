@@ -5,15 +5,14 @@ a line in a heading must look like other pages' running heads, a lone number mus
     python -m pytest tests/test_band_release.py -q
 """
 
-import os, re, sys
+import os, sys
 import pikepdf, pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pipesrc  # noqa: E402
 from test_band_rules import book, apply, artifacts  # noqa: E402
 from test_form_steps import apply_verify, five  # noqa: E402
 from test_strays import Book, slot  # noqa: E402
-from lib import bands, pagenums  # noqa: E402
+from lib import apply_run, bands, pagenums  # noqa: E402
 
 HEAD = {
     'label': 'running head',
@@ -311,9 +310,10 @@ def test_a_refusal_of_one_tag_is_recorded_once_for_each_rule_name(tmp_path, monk
 
 
 def rejecter():
-    """(apply.py's reject, the list it writes), taken from its source (apply.py is a script: importing it would run it). No tag is on a page."""
-    ns = pipesrc.load(['reject', 'op_page'], 'apply.py', {'log': {'rejected': []}, 're': re, 'eff_pg': {}})
-    return ns['reject'], ns['log']['rejected']
+    """(apply.py's reject, the list it writes) for a run that holds nothing else. No tag is on a page."""
+    run = apply_run.ApplyRun()
+    run.log, run.eff_pg = {'rejected': []}, {}
+    return run.bind(apply_run.reject), run.log['rejected']
 
 
 def test_the_same_refusal_of_two_decisions_stays_two():

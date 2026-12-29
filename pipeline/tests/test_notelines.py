@@ -1349,7 +1349,7 @@ def test_every_reason_has_words():
     def plain(code):  # every call on one line, whatever the layout
         return ast.unparse(ast.parse(code))
 
-    step = plain(pipesrc.between('NL_STEP', '_nl_write', 'apply.py'))
+    step = plain(pipesrc.MODULES['lib/apply_notes.py'])
     lists = plain(pipesrc.between('_bm_lists', '_bm_lists', 'apply.py'))
     lib = pipesrc.MODULES['lib/notelines.py']
     lib = plain(lib[lib.index('def read_notes') :])

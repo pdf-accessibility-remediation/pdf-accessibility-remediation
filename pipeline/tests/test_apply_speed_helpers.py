@@ -14,6 +14,8 @@ import pikepdf
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from lib import apply_tree  # noqa: E402
 
 
 def tree_pdf(path, typed):
@@ -83,7 +85,8 @@ def tree_pdf(path, typed):
 
 @pytest.fixture(params=[True, False], ids=['typed', 'untyped'])
 def applied(request, tmp_path, monkeypatch):
-    """apply.py run in this process on tree_pdf with an empty work order; its live globals afterwards."""
+    """apply.py run in this process on tree_pdf with an empty work order; its globals afterwards. What the run keeps is on
+    g['run'], and the functions are bound to it."""
     src = tree_pdf(str(tmp_path / 'b.pdf'), request.param)
     wo = tmp_path / 'wo.json'
     wo.write_text(json.dumps({'schema': 'workorder/0.2'}))
@@ -94,7 +97,8 @@ def applied(request, tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(PIPE)
     with contextlib.redirect_stdout(io.StringIO()):
         g = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
-    return g['reindex'].__globals__, request.param
+    g['_kids'], g['_kog'] = apply_tree._kids, apply_tree._kog  # apply.py itself has no use for these two
+    return g, request.param
 
 
 def everything(g):
@@ -114,7 +118,7 @@ def everything(g):
 
 def test_the_book_kind_is_read_from_its_first_elements(applied):
     g, typed = applied
-    assert g['ELEMS_UNTYPED'] is (not typed)
+    assert g['run'].ELEMS_UNTYPED is (not typed)
 
 
 def test_kids_by_index_equal_kids_by_iteration(applied):
@@ -134,7 +138,7 @@ def test_kids_by_index_equal_kids_by_iteration(applied):
 def test_type_and_the_tests_built_on_it_match_a_plain_get(applied, monkeypatch, untyped):
     """Both settings of ELEMS_UNTYPED on both kinds of book, so a wrong guess of the kind costs time, never an answer."""
     g, _ = applied
-    monkeypatch.setitem(g, 'ELEMS_UNTYPED', untyped)
+    monkeypatch.setattr(g['run'], 'ELEMS_UNTYPED', untyped)
     seen = 0
     odd = [
         g['pdf'].make_indirect(pikepdf.Object.parse(b))
@@ -186,7 +190,7 @@ def test_kept_instructions_are_read_again_once_the_page_changes(applied, monkeyp
     assert pikepdf.unparse_content_stream(was) == plain()
     was.clear()  # the list is the caller's own
     assert pikepdf.unparse_content_stream(g['_parsed'](page)) == plain()
-    monkeypatch.setitem(g, 'TREE_CHECK', False)
+    monkeypatch.setattr(g['run'], 'TREE_CHECK', False)
     calls = []
     parse = pikepdf.parse_content_stream
     monkeypatch.setattr(pikepdf, 'parse_content_stream', lambda *a: calls.append(1) or parse(*a))
@@ -207,7 +211,7 @@ def test_the_index_without_the_removed_tags_equals_a_new_walk(applied):
     par = g['parent_of'][out[0].objgen]
     g['set_kids'](par, g['without'](g['kids'](par), out[0]))
     g['_index_without'](was, out)
-    assert g['_kept'] == {'index': g['TREE_V'], 'elems': g['TREE_V']}
+    assert g['run']._kept == {'index': g['run'].TREE_V, 'elems': g['run'].TREE_V}
     left = [e.objgen for e, _ in g['all_elems']()]
     g['reindex']()  # both raise when they differ from a new walk
     assert left == [e.objgen for e, _ in was if e.objgen != out[0].objgen] and out[0].objgen not in g['parent_of']

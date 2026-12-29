@@ -24,13 +24,17 @@ from lib import langtrial  # noqa: E402
 import langpdf, pipesrc  # noqa: E402
 
 # A test-only way to make a step past the stop find a stale index: the step's first call runs apply.py's own _stale(),
-# as a kept index that differs would (no hook in apply.py itself)
+# as a kept index that differs would (no hook in apply.py itself). The step has its run as its first argument, or, while it
+# stands in apply.py, among that file's globals
 TRACE = r"""
 import sys, runpy
 at = sys.argv[1]; sys.argv = sys.argv[2:]
 def tr(frame, event, arg):
-    if event == 'call' and frame.f_code.co_name == at and '_stale' in frame.f_globals:
-        frame.f_globals['_stale']('test: a stale index in ' + at)
+    if event == 'call' and frame.f_code.co_name == at:
+        run = frame.f_locals.get('run') or frame.f_globals.get('run')
+        if run is not None:
+            from lib import apply_run
+            apply_run._stale(run, 'test: a stale index in ' + at)
     return None
 sys.settrace(tr)
 runpy.run_path(sys.argv[0], run_name='__main__')

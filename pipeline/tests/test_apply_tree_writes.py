@@ -14,6 +14,7 @@ and an .update( on an object built elsewhere. The check mode (APPLY_TREE_CHECK=1
 tools/regression.py) walks again wherever the kept index would be used and stops on any difference.
 Rule 2, apply.py and lib/*.py: /K is read only through kids(), which returns a Python list, so no /K array is ever changed in
 place. The functions of lib/ that read it themselves are listed in OWN_READERS.
+The two are held in lib/apply_tree.py, on the run that each function takes first (tests/test_apply_isolation.py: how a run is kept).
 Then, on a real apply.py run (runpy, its globals kept): a /MCID written through tree_set() after a kept walk is seen by the
 next reindex(), and a /MCID written around it is caught by the check mode, which prints its marker and stops with
 TreeIndexStale (a BaseException, so apply.py's `except Exception` handlers can't swallow it).
@@ -184,6 +185,7 @@ def reads_k(tree):
 # The functions of lib/ that read /K themselves. Every other one, a new one too, is held to rule 2: use kids(), or, when that
 # can't be, make sure that no /K array is changed in place and add the function here.
 OWN_READERS = {
+    'apply_tree.py': {'_kids'},  # kids()' own reader (round 21)
     'autoclear.py': {'tag', 'blank_picture'},
     'c2groups.py': {'picture_groups', '_runs'},
     'colorder.py': {'document', 'owners', 'indexed', 'look', 'transfer'},
@@ -205,7 +207,7 @@ OWN_READERS = {
 
 def test_rule_2_k_is_read_only_through_kids():
     readers = {name: reads_k(pipesrc.parsed(text)) for name, text in pipesrc.under('apply.py', 'lib').items()}
-    assert readers.pop('apply.py') <= {'kids', '_kids', 'tree_set'}  # _kids: kids' own reader (round 21)
+    assert not readers.pop('apply.py')
     assert {name.removeprefix('lib/'): found for name, found in readers.items() if found} == OWN_READERS
 
 
@@ -272,7 +274,7 @@ def applied(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(PIPE)
     with contextlib.redirect_stdout(io.StringIO()):
         g = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
-    return g['reindex'].__globals__, tmp_path  # the live globals (run_path hands back a copy)
+    return g, tmp_path  # what changes during a run is on g['run'] (lib/apply_run.py), which its functions are bound to
 
 
 def mcr_of(g):
@@ -289,9 +291,9 @@ def test_an_mcid_written_through_tree_set_is_seen_by_the_next_reindex(applied):
     g['reindex']()  # the second call uses the kept index (and checks it)
     el, ref = mcr_of(g)
     pno = next(p for (p, m), o in g['owner'].items() if o.objgen == el.objgen)
-    v = g['TREE_V']
+    v = g['run'].TREE_V
     g['tree_set'](ref, '/MCID', 7)
-    assert g['TREE_V'] == v + 1
+    assert g['run'].TREE_V == v + 1
     g['reindex']()
     assert g['owner'][(pno, 7)].objgen == el.objgen and (pno, 0) not in g['owner']
 

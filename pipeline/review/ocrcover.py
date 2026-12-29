@@ -88,6 +88,9 @@ HERE = core.HERE
 CODE_FILES = ('apply.py',) + tuple(
     f'lib/{n}.py'
     for n in (
+        # every part of apply.py: their steps share the tag tree and the page's content
+        *sorted(f[:-3] for f in os.listdir(os.path.join(HERE, 'lib')) if f.startswith('apply_') and f.endswith('.py')),
+        'settings',
         'cjkocr',
         'gaptext',
         'hidfont',
