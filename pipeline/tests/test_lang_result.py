@@ -709,8 +709,9 @@ def test_a_piece_from_a_taken_back_rule_run_leaves_the_place_tagged_in_part():
     assert e['tagged'] == [pid] and e['refused'] == {}
     assert e['part'] == {pid: {'tagged': 2, 'of': 3, 'why': 'the page would look different'}}
     src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()  # the take-back path passes the piece on
-    i = src.index("LANG['local_rule_places'].remove(x)         # review 27 L1")
+    src = ' '.join(src.split())  # whatever the line breaks
+    i = src.index("LANG['local_rule_places'].remove( x ) # review 27 L1")
     assert (
-        "**({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {})})   # review 31 L1"
+        "**({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {}), }, ) # review 31 L1"
         in src[i : i + 400]
     )

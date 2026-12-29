@@ -256,7 +256,7 @@ def test_records_are_never_images_and_only_pdfs_and_images_go():
     src = open(os.path.join(HERE, 'review', 'clear.py'), encoding='utf-8').read()
     assert (
         "IMAGES = ('.png', '.jpg', '.jpeg')" in src
-        and "if f.lower().endswith('.pdf'): add(" in src
+        and "if f.lower().endswith('.pdf'): add(" in ' '.join(src.split())
         and 'rmtree' not in src
     )
 

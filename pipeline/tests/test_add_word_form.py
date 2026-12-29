@@ -1021,7 +1021,8 @@ def test_a_failed_box_build_is_tried_again(R, monkeypatch):
     finally:
         stop(port, t)
     src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
-    assert "for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]" in src
+    flat = ' '.join(src.split())  # whatever the line breaks
+    assert "for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]" in flat
 
 
 # ------------------------------------------------------------------ round 16: Quick View (Patrick; review 15 L3)
@@ -1716,7 +1717,7 @@ def test_the_search_reads_with_pdfium_only_under_the_servers_lock(tmp_path):
     t.join(30)
     assert done == ['found']
     server_src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
-    assert "form_search['s'].pdfium_lock = render_lock" in server_src
+    assert "form_search[ 's' ].pdfium_lock = render_lock" in ' '.join(server_src.split())
 
 
 def test_the_check_keeps_a_person_s_places_and_refuses_a_broken_list():
@@ -1846,8 +1847,9 @@ def test_the_preload_waits_while_the_foreground_works_and_a_search_reads_only_wh
 
 def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
     src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
-    assert "form_search['s'].fg = fg" in src and "try: preload['seconds'] = word_search().preload()" in src
-    assert 'with fg: self.get()' in src and 'with fg: self.post()' in src and 'with fg: _boxes_work(src, key)' in src
+    flat = ' '.join(src.split())  # whatever the line breaks
+    assert "form_search['s'].fg = fg" in src and "try: preload['seconds'] = ( word_search().preload() )" in flat
+    assert 'with fg: self.get()' in flat and 'with fg: self.post()' in flat and 'with fg: _boxes_work(src, key)' in flat
     down = src[src.index('def close_down(') :]
     assert (
         down.index('jobs.close()')
@@ -1872,8 +1874,8 @@ def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
     fg.wait_idle()
     assert (
         server.SWITCH == 0.0005
-        and 'was = sys.getswitchinterval(); sys.setswitchinterval(SWITCH)' in src
-        and 'finally: sys.setswitchinterval(was)' in src
+        and 'was = sys.getswitchinterval() sys.setswitchinterval(SWITCH)' in flat
+        and 'finally: sys.setswitchinterval(was)' in flat
     )
 
 
@@ -2271,7 +2273,7 @@ def test_round30_page_items():
     )  # scrolled places hidden under the legend
     srv = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert (
-        "if path == '/lang-italics' and not ocr_only:" in srv
+        "if ( path == '/lang-italics' and not ocr_only ):" in ' '.join(srv.split())
         and 'async function langItalics(group, seq)' in p
         and 'langItalics(group, seq);' in p
     )

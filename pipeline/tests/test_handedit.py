@@ -793,7 +793,8 @@ def test_an_old_hand_edit_json_without_tag_keys_says_nothing_about_tags():
         "he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.'"
         in page
     )
-    assert "if 'tags_compared' not in he: return []" in open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
+    report = open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
+    assert "if 'tags_compared' not in he: return []" in ' '.join(report.split())
 
 
 def test_import_refuses_an_unchanged_file_a_missing_note_and_an_in_place_edit(tmp_path):

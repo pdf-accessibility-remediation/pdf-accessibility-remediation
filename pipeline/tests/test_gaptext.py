@@ -163,7 +163,7 @@ def test_no_other_place_compiles_a_running_head_rule():
     import pathlib
 
     pipe = pathlib.Path(gaptext.__file__).parent.parent
-    rule = re.compile(r"\bre\.(?:compile|search|fullmatch|match)\(.*'regex'|loosen\(")
+    rule = re.compile(r"\bre\.(?:compile|search|fullmatch|match)\(\s*.*'regex'|loosen\(")
     files = [*pipe.glob('*.py'), *(pipe / 'lib').glob('*.py'), *(pipe / 'review').glob('*.py')]
     assert {f.name for f in files if rule.search(f.read_text(encoding='utf-8'))} == {
         'gaptext.py',

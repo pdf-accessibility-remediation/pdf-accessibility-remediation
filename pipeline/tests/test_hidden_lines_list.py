@@ -572,7 +572,7 @@ def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
     ids = [it['id'] for it in items]
     made_by = set(
         re.findall(
-            r"add\((?:f?'[^']*'(?: if k == 0 else f'[^']*')?), '(\w+)'",
+            r"add\(\s*(?:f?'[^']*'(?:\s+if k == 0\s+else f'[^']*')?),\s*'(\w+)'",
             inspect.getsource(core.build_items) + inspect.getsource(core._order_findings),
         )
     )

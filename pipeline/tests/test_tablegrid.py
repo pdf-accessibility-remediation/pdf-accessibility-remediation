@@ -160,7 +160,7 @@ def test_a_refusal_has_a_code_and_a_row(rows, reading, code, row):
 
 def test_every_code_raised_is_listed_and_every_listed_code_is_raised():
     src = inspect.getsource(tablegrid)
-    raised = set(re.findall(r"Refused\((?:f?'(?:[^'\\]|\\.)*'),\s*'(\w+)'", src))
+    raised = {code for _, code in re.findall(r"""Refused\(\s*f?(['"])(?:(?!\1)[^\\]|\\.)*\1,\s*'(\w+)'""", src)}
     assert raised == set(tablegrid.CODES)
 
 

@@ -240,7 +240,7 @@ def test_a_language_chosen_at_the_stop_shows_in_review_md_and_on_the_review_page
     src = open(
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report.py'), encoding='utf-8'
     ).read()  # report.py runs on import
-    assert "Language chosen at intake\\'s CJK stop (checklist 3.7)" in src and 'reocr_choice' in src
+    assert '"Language chosen at intake\'s CJK stop (checklist 3.7)"' in src and 'reocr_choice' in src
 
 
 def test_keep_at_the_cjk_stop(setup, monkeypatch):

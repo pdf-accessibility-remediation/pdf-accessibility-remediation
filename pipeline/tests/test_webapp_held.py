@@ -478,7 +478,7 @@ def test_the_batch_page_counts_held_pdfs_apart(setup):
         and "' to ask the AI again or to review without them.'" in js
     )
     src = open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()
-    assert 'if HM.held(R): held_n += 1' in src and "'held': held_n" in src
+    assert 'if HM.held(R): held_n += 1' in ' '.join(src.split()) and "'held': held_n" in src
 
 
 def test_the_card_says_every_request_goes_again_when_the_instructions_changed(setup):
@@ -786,10 +786,11 @@ def test_the_run_page_warns_beside_the_cost_when_forms_are_held_back(setup):
 def test_the_batch_estimate_lists_the_pdfs_that_hold_forms_back(setup):
     from webapp import batches as BT
 
-    src = open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read()
+    src = ' '.join(open(os.path.join(HERE, 'webapp', 'batches.py'), encoding='utf-8').read().split())
     assert (
-        "held_back.append({'name': titles[R], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})" in src
-        and "'held_back': held_back}" in src
+        "held_back.append( {'name': titles[R], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']} )"
+        in src
+        and "'held_back': held_back, }" in src
     )
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
     assert 'heldBackLine(T.held_back)' in js

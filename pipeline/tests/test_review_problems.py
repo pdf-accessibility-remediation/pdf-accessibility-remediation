@@ -376,7 +376,7 @@ def test_every_reason_the_check_gives_has_a_fix():
         out = set()
         for m in re.finditer(r"""f?'((?:[^'\\\n]|\\.)*)'""", src):
             t = m.group(1).replace("\\'", "'")
-            if ' ' in t and not t.startswith('page {'):
+            if ' ' in t.strip() and not t.startswith('page {'):
                 out.add(re.sub(r'\{[^}]*\}', 'N', t))
         return out
 

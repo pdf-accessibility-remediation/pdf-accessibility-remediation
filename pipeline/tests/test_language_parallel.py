@@ -141,9 +141,9 @@ def test_the_app_sets_books_at_once_at_a_jobs_start_from_the_settings_then():
     env = jobs.start_env({'PATH': '/bin', 'BOOKS_AT_ONCE': '40'}, {'max_jobs': 4})
     assert env['PATH'] == '/bin' and env['BOOKS_AT_ONCE'] == '4'
     assert jobs.start_env({}, {'max_jobs': 3})['BOOKS_AT_ONCE'] == '3'
-    src = text('webapp', 'jobs.py')
+    src = ' '.join(text('webapp', 'jobs.py').split())  # whatever the line breaks
     assert "j['env'] = start_env(j['env'], s)" in src and src.index("j['env'] = start_env(j['env'], s)") < src.index(
-        '_start(J, j); busy_runs'
+        '_start(J, j) busy_runs'
     )
 
 

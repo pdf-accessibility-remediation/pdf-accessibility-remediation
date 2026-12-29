@@ -1321,7 +1321,7 @@ def row_names():
     src = open(os.path.join(os.path.dirname(H.__file__), 'report.py'), encoding='utf-8').read()
     own = [
         re.sub(r'\{\w+\}', '150', n).replace("\\'", "'")
-        for n in re.findall(r"\(f?'((?:[^'\\\n]|\\.)+)',\s*(?:ok\(|'CHECK')", src)
+        for _, n in re.findall(r"""\(\s*f?(['"])((?:(?!\1)[^\\\n]|\\.)+)\1,\s*(?:ok\(|'CHECK')""", src)
     ]
     return sorted(
         {

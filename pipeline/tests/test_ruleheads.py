@@ -457,4 +457,4 @@ def test_who_chose_is_read_from_the_result_when_the_order_is_lost():
     ruleheads.add(wo, t, 'P', 'Lee')
     assert wo['rule_headings'][0]['by'] == 'Pat' and ruleheads.order_of({}) == {'rule_headings': []}
     code = open(os.path.join(PIPE, 'review', 'sessions.py'), encoding='utf-8').read()
-    assert "was = order or (ruleheads.order_of(rec.get('apply'))" in code
+    assert "was = order or ( ruleheads.order_of(rec.get('apply'))" in ' '.join(code.split())

@@ -24,16 +24,21 @@ def src(rel):
     return open(os.path.join(HERE, rel), encoding='utf-8').read()
 
 
+def flat(rel):
+    """A file's text with one space for every line break and indent: where a line ends doesn't matter to the test."""
+    return ' '.join(src(rel).split())
+
+
 # ------------------------------------------------------------------ the log lines, one assertion each
 def test_the_review_page_line_is_what_the_server_prints():
-    assert "print(f'review page: {url}" in src(
+    assert "print( f'review page: {url}" in flat(
         'review/server.py'
     ) and "url = f'http://localhost:{srv.server_address[1]}/'" in src('review/server.py')
     assert logs.review_url('x\nreview page: http://localhost:8766/\n  open it') == 'http://localhost:8766/'
 
 
 def test_review_recorded_line():
-    assert "print(f'review recorded: " in src('review_workorder.py') and logs.RECORDED == 'review recorded: '
+    assert "print( f'review recorded: " in flat('review_workorder.py') and logs.RECORDED == 'review recorded: '
 
 
 def test_step_lines_of_sessions_run():
@@ -1785,9 +1790,9 @@ def test_paths_are_checked_where_they_are_used(setup):
     os.makedirs(os.path.join(s['jobs'], 'jobs'), exist_ok=True)
     open(os.path.join(s['jobs'], 'secret.json'), 'w').write('{"x": 1}')
     assert jobs.load(s['jobs'], '../secret') is None and jobs.read_log(s['jobs'], '../secret') == ('', 0)
-    srv = src('webapp/server.py')
+    srv = flat('webapp/server.py')
     for line in (
-        'rp = os.path.realpath(p)                     # only files inside the runs folder',
+        'rp = os.path.realpath(p) # only files inside the runs folder',
         'if not rp.startswith(RUNS + os.sep) or not os.path.isfile(rp)',
         'return B if B.startswith(BB + os.sep)',
         'if p.startswith(base + os.sep) and os.path.isfile(p): out[n] = p',
@@ -2098,7 +2103,7 @@ def test_handoff_13_small_changes():
         and 'needed for <b>Approved</b> and <b>Not Approved</b>' in page
     )
     assert '<b>Approved</b> needs this box' in page and 'white-space: nowrap; font-weight: 600; }' not in page
-    assert 'id="hdrOcrLink"' not in page and "if original: data['book'] = original" in src('review/server.py')
+    assert 'id="hdrOcrLink"' not in page and "if original: data['book'] = original" in flat('review/server.py')
     assert 'select "Stop reviewing" first, then "' in rn and 'd.opener' not in rh and 'openers = new WeakMap()' in rh
 
 

@@ -954,7 +954,10 @@ def test_round32_page_rules():
         and 'bulk_undo: state.bulk_undo || null' in page
     )  # round 34: saved
     srv = open(os.path.join(HERE, 'review', 'server.py'), encoding='utf-8').read()
-    assert "bu = core.bulk_undo_record(body.get('bulk_undo'))" in srv and "**({'bulk_undo': bu} if bu else {})" in srv
+    flat = ' '.join(srv.split())  # whatever the line breaks
+    assert (
+        "bu = core.bulk_undo_record( body.get('bulk_undo') )" in flat and "**({'bulk_undo': bu} if bu else {})" in srv
+    )
 
 
 def test_the_saved_undo_record_keeps_only_its_shape():

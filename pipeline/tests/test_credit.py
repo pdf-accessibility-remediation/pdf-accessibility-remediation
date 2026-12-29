@@ -217,9 +217,9 @@ def test_an_own_provider_key_without_a_limit_has_no_figure(setup, monkeypatch, k
 
 def test_the_command_lines_credit_keeps_an_answer_without_a_limit():
     """decide.py reads the two answers as webapp/credit.py does (the module can't be imported: it runs)."""
-    same = "name = url.rsplit('/', 1)[1]; data[name] = d; v = pick(d)"
+    same = "name = url.rsplit('/', 1)[1] data[name] = d v = pick(d)"  # three lines of the source
     for f in ('decide.py', 'webapp/credit.py'):
-        assert same in open(os.path.join(HERE, f), encoding='utf-8').read(), f
+        assert same in ' '.join(open(os.path.join(HERE, f), encoding='utf-8').read().split()), f
 
 
 def test_no_key(monkeypatch):

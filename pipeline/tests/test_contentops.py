@@ -82,7 +82,8 @@ def test_a_read_of_op_the_test_cannot_follow_fails(line):
 
 def test_verify_parses_its_loop_with_the_filter():
     src = verify_src()
-    assert 'pikepdf.parse_content_stream(stream, CO.FILTER)' in src and 'contentops as CO' in src
+    flat = ' '.join(src.split())  # whatever the line breaks
+    assert 'pikepdf.parse_content_stream( stream, CO.FILTER )' in flat and 'contentops as CO' in src
 
 
 def test_the_filter_keeps_inline_images_whole():

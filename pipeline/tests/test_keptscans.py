@@ -318,7 +318,7 @@ def test_the_marker_reaches_both_requests():
     )
     src = open(os.path.join(PIPE, 'decide.py'), encoding='utf-8').read()
     assert (
-        src.count("' A page scan kept as a picture (kept_by_picture_test)") == 1
+        src.count('" A page scan kept as a picture (kept_by_picture_test)') == 1
     )  # the first request's label: the same words
 
 
