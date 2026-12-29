@@ -129,7 +129,7 @@ def still_open(digest: dict[str, Any], wo: dict[str, Any], left: Iterable[str], 
     some since. log: apply.py's. A heading that only a rule names which hid nothing is open too. One that apply.py made ordinary text is no heading now."""
     more = digest.get('headings_not_shown') or []
     unnamed = {h['obj'] for h in omitted(digest, wo, more)}
-    unnamed_now = {h['obj'] for h in omitted(digest, wo, more, rulemisses.missed(log.get('deferred')))}
+    unnamed_now = {h['obj'] for h in omitted(digest, wo, more, rulemisses.inactive(log))}
     open_ = (set(left) & unnamed) | (unnamed_now - unnamed) | refused(log.get('rejected') or [], wo, digest)
     return open_ - {row['obj'] for row in log.get('made_text') or []}
 
