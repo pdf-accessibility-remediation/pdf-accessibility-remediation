@@ -5,7 +5,7 @@ every run.json here is synthetic, and no job here may send.
     python -m pytest tests/test_spend.py -q
 """
 
-import os, sys, json, time, hashlib, subprocess
+import ast, os, sys, json, time, hashlib, subprocess
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -893,8 +893,12 @@ def test_the_prompt_check_fails_closed(setup):
             SP.authorize(s, 'workorder', 'bk/l1', str(R), est['fingerprint'])
     finally:
         SP.current_model_and_prompt = orig
+
+
+def test_the_prompt_check_is_written_to_fail_closed():
     src = open(os.path.join(HERE, 'webapp', 'spend.py'), encoding='utf-8').read()
-    assert 'prompt and prompt' not in src and 'not prompt or prompts - {prompt}' in src
+    code = ast.unparse(ast.parse(src))  # every statement on one line, whatever the layout
+    assert 'prompt and prompt' not in code and 'not prompt or prompts - {prompt}' in src
 
 
 def test_file_names_are_cleaned_on_every_page(setup):
@@ -940,6 +944,18 @@ def test_auto_without_a_fingerprint_is_still_refused(setup):
     assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')['paid']
 
 
+def python_strings(source):
+    """Every string a script holds, in any quotes, the text of its f-strings too, but no docstring and no comment."""
+    tree = ast.parse(source)
+    docs = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if ast.get_docstring(node, clean=False) is not None:
+                docs.add(id(node.body[0].value))
+    texts = [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    return [n.value for n in texts if id(n) not in docs]
+
+
 def test_start_remediation_is_described_by_its_worst_case_line():
     """Patrick, 2026-11-06: "Spend" became "Start remediation" (visible words only: the kind, routes and ids stay 'spend'),
     and the button is described by the worst-case line. No visible "Spend" is left in the pages' strings."""
@@ -971,8 +987,11 @@ def test_start_remediation_is_described_by_its_worst_case_line():
         'spend.py',
     ):
         src = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
-        code = '\n'.join(l.split('//')[0] if f.endswith('.js') else l.split('#')[0] for l in src.splitlines())
-        strings = re.findall(r"""'[^'\n]*'|"[^"\n]*\"""", re.sub(r'"""[\s\S]*?"""', '', code))  # in either quotes
+        if f.endswith('.py'):
+            strings = python_strings(src)
+        else:
+            code = '\n'.join(l.split('//')[0] for l in src.splitlines())
+            strings = re.findall(r"""'[^'\n]*'|"[^"\n]*\"""", code)  # in either quotes
         assert not [s for s in strings if re.search(r'\bSpend\b', s)], f
 
 

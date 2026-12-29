@@ -3,7 +3,7 @@
 python -m pytest tests/test_tablegrid.py -q
 """
 
-import re, inspect, pytest
+import ast, inspect, pytest
 from lib import tablegrid
 from lib.tablegrid import Cell, Refused, place, plan, check_leaving
 
@@ -159,9 +159,9 @@ def test_a_refusal_has_a_code_and_a_row(rows, reading, code, row):
 
 
 def test_every_code_raised_is_listed_and_every_listed_code_is_raised():
-    src = inspect.getsource(tablegrid)
-    raised = {code for _, code in re.findall(r"""Refused\(\s*f?(['"])(?:(?!\1)[^\\]|\\.)*\1,\s*'(\w+)'""", src)}
-    assert raised == set(tablegrid.CODES)
+    calls = [n for n in ast.walk(ast.parse(inspect.getsource(tablegrid))) if isinstance(n, ast.Call)]
+    raised = [n.args[1] for n in calls if ast.unparse(n.func) == 'Refused']  # Refused(why, code, row)
+    assert {ast.literal_eval(code) for code in raised} == set(tablegrid.CODES)
 
 
 def test_title_and_note_rows_that_cannot_leave_are_refused_with_their_code():

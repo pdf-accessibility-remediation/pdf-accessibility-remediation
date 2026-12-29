@@ -215,6 +215,9 @@ def test_run_apply_passes_the_trial_and_only_dry_run_asks_for_one(tmp_path, monk
     LR, lpdf, _ = _make_sample(tmp_path / 'lang')
     core.dry_run(LR, lpdf)
     assert seen == ['moves', 'lang']
+
+
+def test_only_dry_run_asks_for_a_trial_in_the_source():
     # the real apply (run_api.sh, batch_api.sh) and the draft never stop early
     for f in ('run_api.sh', 'batch_api.sh'):
         text = pathlib.Path(PIPE, f).read_text(encoding='utf-8')
@@ -222,9 +225,11 @@ def test_run_apply_passes_the_trial_and_only_dry_run_asks_for_one(tmp_path, monk
     assert 'trial' not in inspect.getsource(core.draft_pdf)
     made = [n for n in ast.walk(ast.parse(inspect.getsource(core))) if isinstance(n, ast.Call)]
     calls = [ast.unparse(n) for n in made if ast.unparse(n.func).endswith('run_apply')]
-    assert len(calls) == 2 and [c for c in calls if 'trial=' in c] == [
-        "run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)"
-    ], calls
+    want = "run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)"
+    assert len(calls) == 2 and [c for c in calls if 'trial=' in c] == [want], calls
+    # what comes back is taken in this order: the exit code, then the log
+    taken = [ast.dump(n) for n in ast.walk(ast.parse(inspect.getsource(core.dry_run))) if isinstance(n, ast.Assign)]
+    assert ast.dump(ast.parse(f'code, log = {want}').body[0]) in taken
     assert "trial='lang' if trial_lp is not None else 'moves'" in inspect.getsource(
         core.dry_run
     )  # the choice is hashed into dryrun_key()

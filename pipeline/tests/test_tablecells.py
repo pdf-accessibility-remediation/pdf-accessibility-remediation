@@ -7,7 +7,7 @@ What is tested: which cells count as empty (text, ActualText, Alt, a Figure or F
 whether a row can leave its table, and that apply.py and audit.py each call this one rule and keep none of their own.
 """
 
-import os, re, pikepdf
+import ast, os, pikepdf
 from lib import tablecells as T
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +94,5 @@ def test_apply_and_audit_use_this_rule_and_keep_none_of_their_own():
     for name in ('apply.py', 'audit.py'):
         src = open(os.path.join(HERE, name), encoding='utf-8').read()
         assert 'tablecells.cell_empty(' in src and 'tablecells.row_facts(' in src, name
-        assert not re.search(r"'/ActualText' in k or '/Alt' in k", src), (
-            name
-        )  # the test itself lives only in lib/tablecells.py
+        # the test itself lives only in lib/tablecells.py (unparse: one line for each statement, whatever the layout)
+        assert "'/ActualText' in k or '/Alt' in k" not in ast.unparse(ast.parse(src)), name

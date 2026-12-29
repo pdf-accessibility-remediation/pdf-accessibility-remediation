@@ -127,20 +127,22 @@ def test_a_place_inside_a_fixed_rule_run_is_recorded_and_not_counted_twice(tmp_p
 
 def test_every_reason_the_executor_records_has_plain_words():
     """Review 25 N1: each reason apply.py passes to lang_refuse (directly, through run_at, or plan_phrase's no()) is worded."""
-    import re
+    import ast
 
-    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
-    whys = set(re.findall(r"lang_refuse\([^,]+,\s*[^,]+,\s*'([^']+)'", src)) | set(
-        re.findall(r"return no\('([^']+)'\)", src)
-    )
-    whys |= set(re.findall(r'return no\("([^"]+)"\)', src)) | set(re.findall(r"refuse_unit\(pno, u, '([^']+)'\)", src))
-    whys |= set(re.findall(r"return [a-z_]+, [a-z_]+, '([^']+)'", src)) | {
-        SPOKEN,
-        'inside a Figure',
-        'inside a Formula',
-        'the page would look different',
-    }
-    assert whys and not [w for w in whys if w not in langresult.WHY_WORDS]
+    given = []
+    for node in ast.walk(ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in ('lang_refuse', 'refuse_unit'):
+            given += node.args[2:3]  # (page, run, why)
+        elif isinstance(node, ast.Return) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'no':
+            given += node.value.args[:1]
+        elif isinstance(node, ast.Return) and isinstance(node.value, ast.Tuple) and len(node.value.elts) == 3:
+            given.append(node.value.elts[2])  # (None, None, why)
+    given += [part for why in given if isinstance(why, ast.BoolOp) for part in why.values]  # why or 'a reason'
+    whys = {why.value for why in given if isinstance(why, ast.Constant) and isinstance(why.value, str)}
+    whys.remove('list_items')  # the lists step's own code, not a language reason
+    assert len(whys) >= 15
+    whys |= {SPOKEN, 'inside a Figure', 'inside a Formula', 'the page would look different'}
+    assert not [w for w in whys if w not in langresult.WHY_WORDS]
 
 
 def test_an_older_record_is_not_read_as_exact():

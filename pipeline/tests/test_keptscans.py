@@ -316,10 +316,12 @@ def test_the_marker_reaches_both_requests():
     assert 'kept as a picture' in FP.label(f) and 'kept as a picture' not in FP.label(
         {**f, 'kept_by_picture_test': None}
     )
-    src = open(os.path.join(PIPE, 'decide.py'), encoding='utf-8').read()
-    assert (
-        src.count('" A page scan kept as a picture (kept_by_picture_test)') == 1
-    )  # the first request's label: the same words
+    import ast
+
+    tree = ast.parse(open(os.path.join(PIPE, 'decide.py'), encoding='utf-8').read())
+    texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    # the first request's label: the same words
+    assert sum(t.count(' A page scan kept as a picture (kept_by_picture_test)') for t in texts) == 1
 
 
 def test_the_audit_marks_a_kept_page_scan(tmp_path):

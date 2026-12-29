@@ -163,7 +163,17 @@ def test_a_reapply_record_that_lost_the_pages_still_counts_them(tmp_path):
 
 
 def test_a_reapply_keeps_the_pages_in_the_records_total():
-    assert 'cost_pages = 0 if prev' not in open(os.path.join(HERE, 'report.py'), encoding='utf-8').read()
+    """report.py works out cost_pages once, the same way for a first run and a re-apply: never 0 because of an earlier record."""
+    import ast
+
+    tree = ast.parse(open(os.path.join(HERE, 'report.py'), encoding='utf-8').read())
+    stored = [
+        n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == 'cost_pages' and isinstance(n.ctx, ast.Store)
+    ]
+    made = [n.value for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == 'cost_pages']
+    assert len(stored) == len(made) == 1  # at the top level, so under no condition
+    inside = list(ast.walk(made[0]))
+    assert not [n for n in inside if isinstance(n, ast.IfExp) or (isinstance(n, ast.Name) and n.id == 'prev')]
 
 
 def test_the_batch_counts_pages_at_every_stage(tmp_path):

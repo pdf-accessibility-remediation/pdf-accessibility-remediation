@@ -1343,10 +1343,16 @@ def test_the_ai_item_about_the_same_notes_says_what_was_done_and_still_counts():
 
 def test_every_reason_has_words():
     """Each reason read_notes() and fix_note_lines() can give is said in review.md in plain words."""
-    app = open(os.path.join(PIPE, 'apply.py')).read()
-    step = app[app.index('NL_STEP =') : app.index('# ====', app.index('def _nl_write'))]
-    lists = app[app.index('def _bm_lists') : app.index('def _bm_units')]
-    lib = open(os.path.join(PIPE, 'lib', 'notelines.py')).read().split('def read_notes')[1]
+    import ast
+
+    def plain(code):  # every call on one line, whatever the layout
+        return ast.unparse(ast.parse(code))
+
+    app = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
+    step = plain(app[app.index('NL_STEP =') : app.index('# ====', app.index('def _nl_write'))])
+    lists = plain(app[app.index('def _bm_lists') : app.index('def _bm_units')])
+    lib = open(os.path.join(PIPE, 'lib', 'notelines.py'), encoding='utf-8').read()
+    lib = plain(lib[lib.index('def read_notes') :])
     codes = (
         set(re.findall(r"refuse\('(\w+)'", step))
         | set(re.findall(r"'why': '(\w+)'", step))

@@ -1316,13 +1316,21 @@ def test_the_command_that_records_the_evaluation_reads_results_of_the_version_be
 # ------------------------------------------------------------------ what a person does about each row (H2)
 def row_names():
     """Every "Automated Checks" row that can ask for a person: the ones report.py writes itself, and the lists it takes from lib/."""
+    import ast
     from lib import contrast, intakerows
 
     src = open(os.path.join(os.path.dirname(H.__file__), 'report.py'), encoding='utf-8').read()
-    own = [
-        re.sub(r'\{\w+\}', '150', n).replace("\\'", "'")
-        for _, n in re.findall(r"""\(\s*f?(['"])((?:(?!\1)[^\\\n]|\\.)+)\1,\s*(?:ok\(|'CHECK')""", src)
-    ]
+    own = []
+    for row in ast.walk(ast.parse(src)):  # (name, ok(…) or 'CHECK', …)
+        if not isinstance(row, ast.Tuple) or len(row.elts) < 2:
+            continue
+        name, state = row.elts[:2]
+        if ast.unparse(state) != "'CHECK'" and not ast.unparse(state).startswith('ok('):
+            continue
+        if isinstance(name, ast.JoinedStr):
+            own.append(''.join(part.value if isinstance(part, ast.Constant) else '150' for part in name.values))
+        elif isinstance(name, ast.Constant):
+            own.append(name.value)
     return sorted(
         {
             *own,

@@ -6,6 +6,7 @@ folder is left byte for byte as it was.
 The small PDF, the run and all replies are made up. No test opens a connection: urlopen raises.
 """
 
+import ast
 import concurrent.futures
 import copy
 import hashlib
@@ -1142,6 +1143,17 @@ def test_another_pdf_is_refused(made_run, tmp_path):
     assert code == 1 and fake.sent == []
 
 
+def imported(source: str) -> set[str]:
+    """Every part of every module and name that a script imports: {'lib', 'verifier', 'check'} for `from lib.verifier import check`."""
+    names = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            names += [alias.name for alias in node.names]
+        if isinstance(node, ast.ImportFrom):
+            names.append(node.module or '')
+    return {part for name in names for part in name.split('.')}
+
+
 def test_no_ordinary_step_starts_the_check():
     names = [
         'run_api.sh',
@@ -1166,7 +1178,9 @@ def test_no_ordinary_step_starts_the_check():
     paths.remove(os.path.join(PIPELINE, 'lib', 'verifier.py'))
     for path in paths:
         with open(path, encoding='utf-8') as f:
-            assert not re.search(r'verify_model|lib/verifier|import (?:\([^)]*|.*)\bverifier\b', f.read()), path
+            source = f.read()
+        assert not re.search(r'verify_model|lib[./]verifier|import .*\bverifier\b', source), path
+        assert not path.endswith('.py') or 'verifier' not in imported(source), path
 
 
 # ---------------------------------------------------------------- the two models

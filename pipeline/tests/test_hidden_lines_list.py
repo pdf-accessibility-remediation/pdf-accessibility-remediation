@@ -566,17 +566,20 @@ def drawn(tmp_path, monkeypatch, say=None, **own):
     return html if say else (re.findall(r'<article class="card(?: added)?" id="card-([^"]+)"', html), html)
 
 
+def card_kinds():
+    """The key each add(id, key, …) of build_items() and _order_findings() gives its card. A key kept in a variable isn't among them."""
+    import ast
+
+    source = inspect.getsource(core.build_items) + inspect.getsource(core._order_findings)
+    calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'add']
+    return {n.args[1].value for n in calls if isinstance(n.args[1], ast.Constant)}
+
+
 def test_the_page_draws_a_card_for_every_kind_of_entry(tmp_path, monkeypatch):
     """One card that cannot be drawn leaves the page with none at all. A "Reading Order" entry isn't in the work order, so it has no place there."""
     items = core.build_items(FULL, AUDIT, PARTS, FOUND)
     ids = [it['id'] for it in items]
-    made_by = set(
-        re.findall(
-            r"add\(\s*(?:f?'[^']*'(?:\s+if k == 0\s+else f'[^']*')?),\s*'(\w+)'",
-            inspect.getsource(core.build_items) + inspect.getsource(core._order_findings),
-        )
-    )
-    assert made_by - {it['key'] for it in items} == {
+    assert card_kinds() - {it['key'] for it in items} == {
         'language_parts'
     }  # a new kind of entry has to be added above; word forms are rows, not cards
     assert {it['ai']['finding'] for it in items if it['loc'] is None} == {'away', 'jump', 'across', 'figures', 'late'}

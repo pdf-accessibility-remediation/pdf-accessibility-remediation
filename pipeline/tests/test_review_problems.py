@@ -372,17 +372,27 @@ def test_the_order_finish_writes_has_no_card_marks(tmp_path):
 
 
 def test_every_reason_the_check_gives_has_a_fix():
-    def whys(src):  # the string literals with a space: the reasons ({…} as N)
-        out = set()
-        for m in re.finditer(r"""f?'((?:[^'\\\n]|\\.)*)'""", src):
-            t = m.group(1).replace("\\'", "'")
-            if ' ' in t.strip() and not t.startswith('page {'):
-                out.add(re.sub(r'\{[^}]*\}', 'N', t))
+    import ast
+
+    def whys(function):  # its strings with a space, in any quotes: the reasons (a value in an f-string as N)
+        out, todo = set(), [ast.parse(inspect.getsource(function))]
+        while todo:
+            node = todo.pop()
+            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+                continue  # a docstring
+            if isinstance(node, ast.JoinedStr):
+                t = ''.join(part.value if isinstance(part, ast.Constant) else 'N' for part in node.values)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                t = node.value
+            else:
+                todo += ast.iter_child_nodes(node)
+                continue
+            if ' ' in t.strip() and t != 'page N':
+                out.add(t)
         return out
 
-    adds = re.search(r'def add_entries.*?return refused', inspect.getsource(core), re.S).group(0)
-    found = whys(inspect.getsource(workorder_check.check)) | {
-        w for w in whys(adds) if not w.startswith('added ') or w == 'added twice'
+    found = whys(workorder_check.check) | {
+        w for w in whys(core.add_entries) if not w.startswith('added ') or w == 'added twice'
     }
     assert len(found) > 40 and not [w for w in found if w not in core.FIX]
     assert core.fix('more than 3 section moves', 80) == 'At most 3 sections can be moved. Reject one of the moves.'

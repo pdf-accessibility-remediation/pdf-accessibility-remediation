@@ -160,12 +160,25 @@ def test_excluded():
 
 def test_no_other_place_compiles_a_running_head_rule():
     """apply.py, the running-head rows and the review page must read a rule the same way. Two places test a rule as written on purpose."""
-    import pathlib
+    import ast, pathlib
+
+    def reads_a_rule(tree):
+        """Does a call hand a rule's 'regex' to re, or call loosen()?"""
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            name = ast.unparse(call.func)
+            if name.split('.')[-1] == 'loosen':
+                return True
+            if name in ('re.compile', 're.search', 're.fullmatch', 're.match'):
+                given = [n for a in [*call.args, *call.keywords] for n in ast.walk(a)]
+                if any(isinstance(n, ast.Constant) and n.value == 'regex' for n in given):
+                    return True
+        return False
 
     pipe = pathlib.Path(gaptext.__file__).parent.parent
-    rule = re.compile(r"\bre\.(?:compile|search|fullmatch|match)\(\s*.*'regex'|loosen\(")
     files = [*pipe.glob('*.py'), *(pipe / 'lib').glob('*.py'), *(pipe / 'review').glob('*.py')]
-    assert {f.name for f in files if rule.search(f.read_text(encoding='utf-8'))} == {
+    assert {f.name for f in files if reads_a_rule(ast.parse(f.read_text(encoding='utf-8')))} == {
         'gaptext.py',
         'auditrows.py',
         'workorder_check.py',

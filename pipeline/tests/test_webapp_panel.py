@@ -7,7 +7,7 @@ No book, no model. The review page itself is tested on a synthetic run (as test_
 Review again → Finish → apply is in the real-run tests of the builder report.
 """
 
-import os, re, sys, json, time, shutil, signal, threading, subprocess, urllib.request, urllib.parse
+import ast, os, re, sys, json, time, shutil, signal, threading, subprocess, urllib.request, urllib.parse
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -25,20 +25,47 @@ def src(rel):
 
 
 def flat(rel):
-    """A file's text with one space for every line break and indent: where a line ends doesn't matter to the test."""
+    """A file's text with one space for every line break and indent: where a line ends doesn't matter to the test. It also joins
+    the spaces inside a message, so use printed_texts() for what a script prints."""
     return ' '.join(src(rel).split())
+
+
+def plain(rel):
+    """A script's code written again by ast.unparse: every statement on one line, no comments, whatever the layout."""
+    return ast.unparse(ast.parse(src(rel)))
+
+
+def printed_texts(rel):
+    """The text each print() of a script begins with, exactly as printed, with {name} for a value in it."""
+    out = []
+    for node in ast.walk(ast.parse(src(rel))):
+        if not (isinstance(node, ast.Call) and ast.unparse(node.func) == 'print' and node.args):
+            continue
+        first = node.args[0]
+        while isinstance(first, ast.BinOp):
+            first = first.left
+        parts = first.values if isinstance(first, ast.JoinedStr) else [first]
+        text = ''
+        for part in parts:
+            if isinstance(part, ast.Constant):
+                text += str(part.value)
+            else:
+                text += '{' + ast.unparse(part.value if isinstance(part, ast.FormattedValue) else part) + '}'
+        out.append(text)
+    return out
 
 
 # ------------------------------------------------------------------ the log lines, one assertion each
 def test_the_review_page_line_is_what_the_server_prints():
-    assert "print( f'review page: {url}" in flat(
-        'review/server.py'
-    ) and "url = f'http://localhost:{srv.server_address[1]}/'" in src('review/server.py')
+    lines = [t for t in printed_texts('review/server.py') if re.match(r'\s*review\s+page', t)]
+    assert len(lines) == 1 and lines[0].startswith('review page: {url}\n')  # logs.URL reads to the end of the line
+    assert "url = f'http://localhost:{srv.server_address[1]}/'" in src('review/server.py')
     assert logs.review_url('x\nreview page: http://localhost:8766/\n  open it') == 'http://localhost:8766/'
 
 
 def test_review_recorded_line():
-    assert "print( f'review recorded: " in flat('review_workorder.py') and logs.RECORDED == 'review recorded: '
+    lines = [t for t in printed_texts('review_workorder.py') if re.match(r'\s*review\s+recorded', t)]
+    assert lines and all(re.match(r'review recorded: \S', t) for t in lines) and logs.RECORDED == 'review recorded: '
 
 
 def test_step_lines_of_sessions_run():
@@ -1782,7 +1809,10 @@ def test_csp_finds_a_script_closed_with_a_space_and_never_hangs():
 def test_after_body_finds_the_tag_without_a_regex():
     assert W.after_body('<html><BODY class="x">t', '[B]') == '<html><BODY class="x">[B]t'
     assert W.after_body('<html>no body', '[B]') == '[B]<html>no body'
-    assert "re.search(r'<body" not in src('webapp/server.py') and 'SCRIPT = re.compile' not in src('webapp/server.py')
+    made = [ast.unparse(n) for n in ast.walk(ast.parse(src('webapp/server.py'))) if isinstance(n, ast.Call)]
+    patterns = [call for call in made if call.startswith('re.')]
+    assert patterns and not [call for call in patterns if '<body' in call]
+    assert 'SCRIPT = re.compile' not in plain('webapp/server.py')
 
 
 def test_paths_are_checked_where_they_are_used(setup):
@@ -1805,9 +1835,9 @@ def test_paths_are_checked_where_they_are_used(setup):
 def test_no_request_string_is_joined_onto_a_path():
     """CodeQL (PR #46): each request segment only picks an entry from the real folder's listing (config.entry); the
     folders the handlers open, list or test are built from names on disk only."""
-    srv = src('webapp/server.py')
+    srv, code = src('webapp/server.py'), plain('webapp/server.py')
     for gone in ('os.path.join(runs, *segs', 'rest[2]))', 'os.path.join(BB, segs[0])', 'if os.path.isdir(d) else None'):
-        assert gone not in srv, gone
+        assert gone not in code, gone
     for fn in ('def find_run', 'def version_dir', 'def batch_dir'):
         assert 'config.entry(' in srv[srv.index(fn) : srv.index('\ndef ', srv.index(fn) + 1)], fn
     assert 'd, sid = version_dir(R, rest[2]), rest[2]' in srv and "B = batch_dir(s['runs'], segs[0])" in srv

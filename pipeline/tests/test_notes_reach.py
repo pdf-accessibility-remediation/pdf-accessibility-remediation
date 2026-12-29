@@ -263,11 +263,17 @@ def test_no_note_runs_on_for_pages():
 
 
 def test_every_stop_has_words():
-    import os, re
+    import ast
 
-    lib = open(N.__file__).read()
-    step = lib[lib.index('def reach(') : lib.index('def _title_line(')]
-    codes = set(re.findall(r"stop = .*?, '(\w+)'; break", step)) | set(re.findall(r"return '(\w+)'", step))
+    lib = open(N.__file__, encoding='utf-8').read()
+    codes = set()
+    for node in ast.walk(ast.parse(lib[lib.index('def reach(') : lib.index('def _title_line(')])):
+        said = node.value if isinstance(node, ast.Return) else None
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'stop':
+            said = node.value.elts[-1] if isinstance(node.value, ast.Tuple) else None  # stop = where, 'code'
+        for part in [said.body, said.orelse] if isinstance(said, ast.IfExp) else [said]:  # 'code' if … else None
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                codes.add(part.value)
     assert codes == set(N.REACH_SAID) and not [w for w in N.REACH_SAID.values() if '_' in w or w.endswith('.')]
 
 
