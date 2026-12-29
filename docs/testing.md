@@ -29,6 +29,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_one_item_lists.py`: the one-item list rule on lists that hold tags of their own (links, lists, tables, figures), through `audit.py` and `apply.py`: the tags it leaves, each reason to leave a list alone, the language that moves to the pieces, and that the audit hides exactly the lists the executor handles.
 - `test_dropcaps.py` (#227): a paragraph's large first letter in a tag of its own, through `apply.py`, `verify.py` and `report.py`: the letters that move, the look-alikes and the tags that keep one where it is, the tag tree and its index after the move, the unchanged page, and the row that lists the pages.
 - `test_docs_rules.py` (#202): the rules below that a script can check: the pipeline diagram the same in the README and Overview, every page with a parent and listed on its group or parent page, no checklist step numbers, and every link between docs pages landing on a page and a heading.
+- `test_code_size.py`: no file and no function of the pipeline is longer than its limit, apart from the older ones it names (see [Size limits](#size-limits)).
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:
   - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
@@ -185,6 +186,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review again reuses them and shows the same cards as a fresh trial run.
     - Nothing is kept when the AI turned the figure step off, after a review or a re-apply, when anything in the key changed during the run, with no key or no apply log, when the record's order differs, or into any folder but the run's own `_audit/`.
     - One builder makes the result (its source and `trial_order`'s are in the key), and a whole `run_api.sh` run on a saved reply keeps it, after which a re-apply leaves it byte for byte as it was.
+- `test_apply_isolation.py`: two different made-up PDFs applied one after the other in one process give the same PDFs, logs and printed lines as a process of its own gives each; and, in the code, `lib/apply_*.py` keep nothing between runs.
 - `test_settings.py`: each function of `lib/settings.py` with a variable that isn't set, is set to nothing, is set, and changes while the program runs; the same from a mapping; and its lists against `review/core.py`'s.
 - `test_apply_trial.py` (#220): `apply.py --trial=moves|lang` gives what the review page reads (the figure moves, the section moves made and refused, `trial_lang.json` with a refused place and a fixed-rule span, and with no language entry at all) exactly as a whole apply does, writes no PDF, and in check mode still runs the later steps (a stale index there still stops the run); production stops at the trial point; an unknown argument stops `apply.py`; only `dry_run()` asks for a trial, never `run_api.sh` or the draft.
 - `test_apply_reproducible.py` (#220): `apply.py` writes the same bytes for the same input, with no `SOURCE_DATE_EPOCH`: the blank TrueType font of the OCR-font step has fixed `head` dates whatever the clock, and two applies of a synthetic PDF a second apart give the same sha256 (the PDF's `/ID` is made from its content).
@@ -611,9 +613,26 @@ Before a commit, run this from the repository's root:
 ```bash
 ruff format .            # lays out the files
 ruff format --check .    # changes nothing; fails when a file isn't laid out this way (CI runs this)
+ruff check .             # changes nothing; fails when a lint rule finds something (CI runs this)
 ```
 
-Only the format is checked. Ruff's lint rules and import sorting are not used.
+Two of Ruff's lint rules are used. Import sorting and the others are not.
+
+- **`F`:** a name that doesn't exist, or an import or variable that nothing uses. An import that is kept for what it does says so on its line: `# noqa: F401` and the reason.
+- **`B023`:** a function made inside a loop that reads the loop's variable, which may hold another value by the time the function runs. Pass the value to the function instead.
+
+`ruff.toml` lists the older files that still break `B023`. Take a file off the list when its last case is gone, and don't add one. Tests may import and repeat the name of a pytest fixture, so `F401` and `F811` are off for them.
+
+### Size limits
+
+`test_code_size.py` keeps files and functions short enough to read. It counts every Python file under `pipeline/` except the tests:
+
+| | Limit |
+|---|---|
+| A file | 2,500 lines |
+| A function | 300 lines and 150 statements, with those of the functions inside it |
+
+The test names the older files and functions that are longer. When one of them is within the limits, or gone, the test fails until its name is taken off, so the lists only get shorter. For anything new that is too long, split it instead of adding a name.
 
 `.git-blame-ignore-revs` lists the commits on main that changed only the layout, so that `git blame` can name the commit that wrote a line instead. GitHub reads the file by itself. For your own clone, run this once: `git config blame.ignoreRevsFile .git-blame-ignore-revs`. A pull request that only changes the layout is added after its merge, because its commit on main has no SHA before that.
 
@@ -623,8 +642,8 @@ Only the format is checked. Ruff's lint rules and import sorting are not used.
 
 - **`ci.yml`:**
   - `unit-tests.yml`, once for Python 3.13 and once for 3.14: compile check, shell syntax, `pip-audit` (once in all) and the unit tests, in two parts side by side with four workers each. `tools/shard_tests.py` works the parts out from the files in `tests/`, so a new test file needs no entry anywhere. A part that fails names the failed tests and prints the command that runs it again; one that hangs is stopped after 45 minutes
-  - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version
-  - `format-check`: installs the pinned ruff and runs `ruff format --check .` (see [Code format](#code-format)); a few seconds
+  - `validate (Python 3.13)` and `validate (Python 3.14)`: the two checks a PR needs. Each passes only when both parts passed on its version and `format-check` passed
+  - `format-check`: installs the pinned ruff and runs `ruff format --check .` and `ruff check .` (see [Code format](#code-format)); a few seconds
   - a job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
 - **`pdf-validation.yml`, only when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample

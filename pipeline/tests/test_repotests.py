@@ -11,7 +11,7 @@ shard_tests.py: every test file is in exactly one part, and the parts take about
 ports.py: a review page that never starts is ended.
 """
 
-import os, re, shutil, signal, subprocess, sys
+import os, re, shutil, signal, subprocess, sys, textwrap
 import pytest
 from ports import printed_port
 
@@ -267,8 +267,21 @@ def test_ci_keeps_the_names_of_the_required_checks_and_never_skips_them():
         r'- python: "(.*)"\n +tests: (.*)', job
     ) == [('3.13', 'tests-313'), ('3.14', 'tests-314')]
     assert (
-        'needs: [tests-313, tests-314]' in job
+        'needs: [tests-313, tests-314, format-check]' in job
         and '\n    if: always() ' in job
-        and 'if [ "$RESULT" = success ]; then exit 0; fi' in job
-        and job.rstrip().endswith('exit 1')
+        and 'RESULT: ${{ needs[matrix.tests].result }}' in job
+        and 'FORMAT: ${{ needs.format-check.result }}' in job
     )
+
+
+@pytest.mark.parametrize('tests', ['success', 'failure', 'cancelled', 'skipped'])
+@pytest.mark.parametrize('layout', ['success', 'failure', 'cancelled', 'skipped'])
+def test_a_required_check_passes_only_with_the_tests_and_the_format_check(tests, layout):
+    """The step's own script, run with what GitHub would hand it."""
+    job = workflow('ci.yml').split('\n  validate:')[1].split('\n  format-check:')[0]
+    script = textwrap.dedent(job.split('        run: |\n')[1])
+    env = {'PATH': os.environ['PATH'], 'RESULT': tests, 'FORMAT': layout, 'PYTHON': '3.13', 'RUN': '1', 'REPO': 'a/b'}
+    r = subprocess.run(['bash', '-e', '-c', script], env=env, capture_output=True, text=True)
+    assert (r.returncode == 0) == (tests == layout == 'success'), r.stdout + r.stderr
+    assert ('gh run rerun 1 --failed' in r.stdout) == (tests != 'success')
+    assert ('The job format-check says' in r.stdout) == (layout != 'success')
