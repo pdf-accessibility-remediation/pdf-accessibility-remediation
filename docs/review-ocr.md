@@ -329,12 +329,12 @@ NVDA, JAWS and Adobe Acrobat on Windows have not been tested on corrected OCR te
 |---|---|
 | 1, 3, 4, 7 | `lib/hidfont.py`, the blank font a corrected word is written in when the layer is another program's: its letters, widths and the text each letter stands for |
 | 2, 12 | `lib/opwords.py`, which shares a word over the pieces the OCR drew it in |
-| 5, 15 | `lib/ocrgap.py`, which finds the gap for a missed word, and `_gap_after` in `apply.py` |
-| 6, 16 | `op_ocr_corrections` in `apply.py`: the missed word is written with the word before it |
+| 5, 15 | `lib/ocrgap.py`, which finds the gap for a missed word, and `_gap_after` in `lib/apply_ocr.py` |
+| 6, 16 | `op_ocr_corrections` in `lib/apply_ocr.py`: the missed word is written with the word before it |
 | 8, 18 | `lib/hidfont.py` for line 8. For both, the tag's language (`Lang`) picks the voice |
-| 9, 19 | `op_ocr_words` in `apply.py` |
-| 10 | Spoken text (ActualText): `_write_fixes` in `apply.py`. A failure here is the program's own limit: see [Where spoken text remains](#where-spoken-text-remains) |
-| 11, 13, 14, 17 | `_write_fixes` in `apply.py`, which writes in OCRmyPDF's own font |
+| 9, 19 | `op_ocr_words` in `lib/apply_ocrwords.py` |
+| 10 | Spoken text (ActualText): `_write_fixes` in `lib/apply_ocrwrite.py`. A failure here is the program's own limit: see [Where spoken text remains](#where-spoken-text-remains) |
+| 11, 13, 14, 17 | `_write_fixes` in `lib/apply_ocrwrite.py`, which writes in OCRmyPDF's own font |
 
 If only page 1 fails, the cause is likely the blank font. If line 1 passes and line 2 fails, it is the pieces. If the word is heard and the printed word too, the OCR's text is still there: read the page's text with pdfplumber to see it.
 
@@ -466,7 +466,7 @@ A replaced correction goes to `ocr_corrections_history` with `replaced`; a remov
 - Every rewrite is logged in `ocr_text_rewritten` (page → [[old, new]]) with its run in `ocr_text_rewritten_at` (page → [[stream, MCID]]); verify.py allows each at its own run, with every space kept, and nothing else (see [OCR words](ocr-words.md)).
 - It runs before `actual_text`, so a heading's spoken text is corrected from the rewritten runs (`corrected_spoken`: its letters lined up with the printed letters, case, spaces, hyphens and ligatures aside) or left out with its reason (`spoken_text` item outcome `removed`). Bookmarks are built from the rewritten text (`elem_text(now=True)`).
 - Language places stay on the source characters: a whole-run tag survives a change in length (`count_fits`), and a part tag inside a rewritten run follows `_RUN_MAP`, which says where each source character stands in the run now; without that map it is refused (`language_parts.refused_places`). The same rules hold for #49 page readings and #173 CJK readings.
-- A page whose OCR words match `base` less than 60% (`lib/ocrfix.stale`) is left out and deferred, with the reason (`reason`: `no_text`, `other_text`, `not_ocr_text`, `not_certain`, `not_followed`; `CORR_WHY` and `CORR_DO` in apply.py, `LEFT_WHY` and `LEFT_DO` in review/ocr.py for the page).
+- A page whose OCR words match `base` less than 60% (`lib/ocrfix.stale`) is left out and deferred, with the reason (`reason`: `no_text`, `other_text`, `not_ocr_text`, `not_certain`, `not_followed`; `CORR_WHY` and `CORR_DO` in `lib/apply_ocr.py`, `LEFT_WHY` and `LEFT_DO` in review/ocr.py for the page).
 
 The log's `ocr_corrections.pages` records each page (`text_sha256`, `base_sha256`, `start_sha256` with a `start`, then `attached`, `changed`, `rewritten`, `spans` and `spans_why`, `ai_kept` (the AI's other readings were kept), `kept_ocr` (words set back to the OCR's spelling), `readings_gone` (the correction's two texts without the AI readings rejected or changed since, when there were any: a rejected reading gives way to the OCR's word, a changed one to the reading of now, also beside a word the reviewer typed, `lib/ocrfix.withdrawn`; the box of a first review takes them from the draft's log. Each place on the page is compared by itself, so the same word elsewhere, or a word that differs only in its ʻokina, doesn't make an old reading look current. When the texts don't show which of two equal words the reviewer kept, the page is left out as `not_certain` with that `word`), `changes` (a word the OCR set letter by letter, "T h e", is one word there), or `reason`, `why` and, with a `start`, the `word` it stopped at). A page reading's entry counts `corrected_by_person`, the words it left to the reviewer: only words the reviewer changed. An AI word left beside a typed one, or the AI's letters in a Chinese or Japanese line where the reviewer changed another letter, stay listed as the AI's (`_left_of`). `page_readings_not_attached` lists the corrected pages whose AI reading was skipped. `report.py` writes the row and section from it. A session's record keeps the corrections it applied (`ocr_corrections`: page, reviewer, date, fingerprint).
 

@@ -74,7 +74,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `handedit.py` | A PDF edited by hand in Acrobat: exports a copy, and brings an edited one back as a new run (see [handedit.py](#handeditpy)) |
 | `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures it touched and opinions on the changed text, reading order and tables (see [handedit_check.py](#handedit_checkpy)) |
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
-| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
+| `review/` | The review step's code: `core.py` and the modules beside it (cards, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-page.css`, `scorecard.css` and `scorecard.js` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocrcover.py` | Which text an approval of the OCR text was given for, and whether the finished PDF still holds it (#227, see [The text an approval covers](review-ocr.md#the-text-an-approval-covers)) |
 | `review/editedocr.py` | What an edited copy takes over about the OCR text from the run it came from (#224, see [OCR text approvals](hand-edits.md#ocr-text-approvals)) |
@@ -132,6 +132,23 @@ See [Editing the PDF by hand](hand-edits.md).
 After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<figure id>`, `--ask reread:<page>` and `--asks FILE` send only the requests you name (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
 
 ### review/
+
+`core.py` holds the steps that work on a run's folder: the trial run, the draft PDF, the page's data, the check and "Finish review". The rest of the review's logic is in the modules below, and every name in them can also be read from `core.py`:
+
+| File | Role |
+|---|---|
+| `review/basics.py` | Reading and saving JSON files, a file's sha256, and the values a person types on a card. It imports nothing from the review |
+| `review/choices.py` | What a person's choice on a card means: its status, the group button it came from, who made it and in which session, and an approval carried over from an earlier version |
+| `review/order.py` | The original's reading order for the page, its findings as cards, and what a section move would do |
+| `review/items.py` | The cards: every decision of the work order, with its context and priority group |
+| `review/addable.py` | What a person can add that the AI did not decide (a heading, an alt text, a section move) |
+| `review/edited.py` | The review of a PDF that was edited by hand and brought back |
+| `review/langrows.py` | The "Languages" section: its groups, their rows, and the counts the record keeps |
+| `review/langplaces.py` | Where the word forms of the "Languages" section stand in the PDF, and which places a tag can't reach |
+| `review/dictrule.py` | The Dictionary Language Rule, the word forms the language filter left out, and suspected OCR misreads |
+| `review/decisions.py` | A person's choices and additions put into the work order, and the page's own records kept with them |
+| `review/gaps.py` | What is still missing once the reviewed order is applied, and what the person changed |
+| `review/problems.py` | The check's verdict on the reviewed order, each problem on the card it belongs to |
 
 `palette.css` holds the app's one set of colors, light and dark, the look of every scrollbar (a thin rounded thumb, with no track behind it), and the rule that keeps the page behind a modal pop-up from scrolling. The notes boxes are not modal, so the page still scrolls beside them. `report_html.py` inlines it in `review.html` and `summary.html`, and every page of the app loads it. The review page (`page.html`) is one self-contained file, so it keeps its own copy of all of it, word for word; `tests/test_webapp_home.py` fails when the two differ. The app serves a saved report or `summary.html` with today's `palette.css` after the page's own copy, so older files show the current colors; the files on disk are not changed. The dark colors are written twice: for the computer's setting and for the light or dark choice made on the home page.
 
@@ -230,8 +247,8 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/cjk_sheet_page.js` | The script of those sheets' web page |
 | `tools/shard_tests.py` | The unit test files of one part of the suite (`1/2`), for CI |
 | `tests/` | The unit tests (`bash tools/repotests.sh <test files>`) and `tests/baseline/`: the regression baseline (per book a saved reply, `review.md` and `expect.json`; `meta.json`; `UPDATES.md`, why each update was made). See [Testing](testing.md) |
-| `requirements-dev.txt` | `requirements.txt` plus pytest, pytest-xdist and ruff, pinned: `pip install -r requirements-dev.txt` to run the tests and format the code |
-| `ruff.toml` (repository root) | The settings of `ruff format`, which lays out the Python code (see [Testing](testing.md#code-format)) |
+| `requirements-dev.txt` | `requirements.txt` plus pytest, pytest-xdist and ruff, pinned: `pip install -r requirements-dev.txt` to run the tests, and to format and lint the code |
+| `ruff.toml` (repository root) | The settings of `ruff format`, which lays out the Python code, and of `ruff check`, which looks for a few kinds of mistakes in it (see [Testing](testing.md#code-format)) |
 | `.git-blame-ignore-revs` (repository root) | The commits that changed only the code's layout, for `git blame` to skip (see [Testing](testing.md#code-format)) |
 
 ### scan.py
@@ -423,8 +440,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/altonly.py` | Whether two PDFs differ in nothing but the alt text of their figures, for a copy edited by hand (#227). See [hand-edits.md](hand-edits.md) |
 | `lib/contentops.py` | The content-stream operators `verify.py`'s untagged-content loop acts on, and the filter that asks pikepdf for those only (an inline image named `BI ID EI`, all three); the loop and the filter share this one list; also `MC_FILTER`, `BDC` and `Do` only, for `verify.py`'s marked-content pass over forms with their own `/StructParents` (#220) |
 | `lib/spokenwords.py` | Where the work order's spoken text goes (#180): the printed words it changes (letter case, joins, line-end hyphens) and the spaces it adds, read from the characters and the gap text; the plain-words outcome the review page and review.md show. What it records: [lib/spokenwords.py](#libspokenwordspy) |
-| `apply.py` `op_split_words` | Words split by a marked space inside a line (#177): record.json's `apply.split_words` holds the words found (`found_compounds`: the hyphenated compounds among them), joined, and left by reason (`left`, `refused`), how many Spans were written, and every marked space by pattern (`marks`); `verify.split_words` the check of each Span, the count, `compounds` and `marks`. With the step off it holds only `off` |
-| `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged, the refusals with their reasons, and per section the paragraphs left out of it as prose or a list of names (`left_out`: page, opening text, why); `verify.backmatter` the count and where each tag sits |
+| `lib/apply_spoken.py` `op_split_words` | Words split by a marked space inside a line (#177): record.json's `apply.split_words` holds the words found (`found_compounds`: the hyphenated compounds among them), joined, and left by reason (`left`, `refused`), how many Spans were written, and every marked space by pattern (`marks`); `verify.split_words` the check of each Span, the count, `compounds` and `marks`. With the step off it holds only `off` |
+| `lib/apply_backmatter.py` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `fix_backmatter` in `lib/apply_backmatter.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged, the refusals with their reasons, and per section the paragraphs left out of it as prose or a list of names (`left_out`: page, opening text, why); `verify.backmatter` the count and where each tag sits |
 | `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and the check of a spoken text against the print (one copy for `apply.py` and `verify.py`). What it records: [lib/hyphens.py](#libhyphenspy) |
 | `lib/evidence.py` | What the automated checks found for each of the evaluation's 17 checks ("Passed", "Found", "None Found", "Requires a Person", "Not Checked", with a sentence), worked out from `record.json` when a page is drawn and never stored. The report's scorecard and the evaluation page read it. Changes nothing |
 | `lib/contrast.py` | Text contrast (#226): starts and collects the check for `verify.py`, groups what was measured, and holds every word the report and the evaluation page show about it. Standard library only. See [Text contrast](verapdf.md#text-contrast) |
@@ -437,7 +454,6 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/verifypages.py` | What `verify.py` reads on every page of the original and the result: whether it looks the same, its text, spoken text and what is hidden. One page at a time, so that `lib/pagework.py` can spread the pages. Changes nothing |
 | `lib/verifier.py` | For `verify_model.py`: picks the decisions, writes the questions without the first answer, judges the replies and scores them |
 | `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests and page readings `AI_PARALLEL` at a time, the language step `LANGUAGE_PARALLEL` at a time (more than 16 only while `BOOKS_AT_ONCE` PDFs stay at or under 96 in all, #220; `AI_PARALLEL` when only it is set) |
-| `lib/models.py` | `TEMPERATURE` for the work order, the figure requests and the language step, and the models sent none (see [Temperature](models.md#temperature)) |
 | `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply. `lib/replies.py` also tells the forms of a saved reply apart (#227), and keeps the answers of a run that stopped partway |
 | `lib/resumepass.py` | A paid run that stopped partway goes on from its answers (#227): what each request asked, which answer came, the state of each request and its cost in `attempts.json`; which answers the next start can use, and what the log says about them |
 | `lib/replay.py` | Saved AI answers used again: writes a reply and the files of the steps after it as one bundle, checks it before anything is applied, and records what each answer was used for (`REPLAY_MODE`, see [Batch runs](batch-runs.md#exact-replays-and-comparisons)). Used by `run_api.sh`, `batch_api.sh` `FROM=`, `--replay-to` and `tools/regression.py` |
@@ -468,6 +484,53 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127), and what a form XObject holds and where it is drawn, for the audit and the executor |
 | `lib/fontname.py` | A font's name as text, whatever bytes it holds |
 | `lib/titles.py` | Title Case for the labels the app and the dashboards show |
+
+### lib/apply_*.py
+
+`apply.py` runs its steps in order; the steps themselves are in these modules. What one run works on and keeps is a single object, `ApplyRun`, which every step takes first. The modules keep nothing themselves, so nothing of one PDF can reach the next.
+
+| File | Role |
+|---|---|
+| `lib/apply_run.py` | What one run works on and keeps (`ApplyRun`), how it starts, and how its steps record what they did |
+| `lib/apply_tree.py` | Reading and writing the tag tree, and the index kept of it (see [Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
+| `lib/apply_text.py` | The characters of runs and tags, and the pages and boxes they stand on |
+| `lib/apply_forms.py` | Which stream draws a marked run, the page's own content or a form XObject (#165), and what that stream holds |
+| `lib/apply_parts.py` | What a step asks before it moves, retypes or removes a tag, and the small writes that go with it |
+| `lib/apply_headings.py` | Heading levels, joined heading lines, and the words that a rule or a person makes a heading |
+| `lib/apply_moves.py` | The reading order: sections, texts and figures moved to where they are read |
+| `lib/apply_lists.py` | Lists, contents lists and notes, and what only looked like a list |
+| `lib/apply_tables.py` | Tables: those a person approved beside the page, a table's own children, header cells and their direction |
+| `lib/apply_figures.py` | Alt text and captions, and untagged pages that hold a drawing |
+| `lib/apply_links.py` | Links: their tags, their alt text, and the words that say where they go |
+| `lib/apply_language.py` | Language tags: which runs get which language, and which places are refused, with the reason |
+| `lib/apply_langpass.py`, `lib/apply_langsplit.py` | The late work of the language step: runs that hold a language place or a spoken text are split, each page is drawn again and compared, and only what passed is written |
+| `lib/apply_speech.py`, `lib/apply_spoken.py` | The work order's spoken text, narrowed to the words that differ from the print (#180), and words read as one although they are printed in pieces (#176, #177) |
+| `lib/apply_ocr.py` | Hidden text of scanned pages: page readings and a person's corrections |
+| `lib/apply_ocrwords.py` | Each misread word form that the work order names, given its printed spelling wherever it stands |
+| `lib/apply_ocrlayer.py` | An OCR layer as it stands: its fonts' codes, its words, and the operators that draw each word |
+| `lib/apply_ocrwrite.py` | The one writer of corrected text into a scanned page's hidden text |
+| `lib/apply_hiding.py` | The hiding step: what the work order's rules name (running heads, page numbers, decoration) is marked as an artifact |
+| `lib/apply_artifacts.py` | What stands around the hiding step: what it starts from, the page numbers the book confirms, and page pictures hidden in favour of the page's own text |
+| `lib/apply_bands.py`, `lib/apply_wholelines.py` | The lines at the top and bottom of a page that a hiding rule names; each is hidden whole or not at all |
+| `lib/apply_untagged.py` | Text that no tag holds: outside the visible page, left out by the original, or cut off from the tree |
+| `lib/apply_paths.py` | Untagged lines and boxes that carry no content, made decoration |
+| `lib/apply_back.py` | A book's paragraphs and lists, read for the steps that build its back matter, contents and notes |
+| `lib/apply_backmatter.py` | Bibliography entries and the index |
+| `lib/apply_contents.py` | Contents pages written again from their printed lines, and the headings they prove |
+| `lib/apply_notes.py` | Numbered endnotes of an auto-tagged book, read from their printed lines |
+| `lib/apply_fonts.py` | The PDF's fonts put right, and the check that an edit leaves a page looking the same |
+| `lib/apply_finish.py` | What is put right in every file: the root, the title, the role map's loops, empty tags, and children that a table or list may not hold |
+| `lib/apply_outline.py` | Bookmarks made from the heading tags when the file has none |
+| `lib/apply_index.py` | The index from marked content to tags (ParentTree), made to match the tag tree at the end |
+
+### lib/intake_*.py
+
+| File | Role |
+|---|---|
+| `lib/intake_text.py` | Comparing and scoring text for `intake.py`: error rates, marks and math symbols, and what a CJK probe read on a page |
+| `lib/intake_language.py` | Which scripts a book's pages show, which scanned pages to sample, and the OCR language suggested from them |
+| `lib/intake_pages.py` | Page geometry: the visible area, two-page spreads, tag coverage, and whether a page looks and reads the same after a step |
+| `lib/intake_report.py` | `intake.md`, its overview and the one-line summary, written from `intake.py`'s record |
 
 ### lib/sections.py
 

@@ -1376,7 +1376,7 @@ Reading-order check IDs are `reading_order:away:<section>`, `reading_order:jump:
 
 ### For a front end later
 
-The logic is in `pipeline/review/core.py`, apart from the web layer (`server.py`, `page.html`). A front end can call `core.py` and replace those two files. The contract is two JSON formats:
+The logic is in `pipeline/review/core.py` and the modules beside it that it gathers (see [review/](files.md#review)), apart from the web layer (`server.py`, `page.html`). A front end can call `core.py` and replace those two files. The contract is two JSON formats:
 
 - **Items** (`review_items.json`, from `core.build_items`): `{id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images, loc, field}`.
   - `id` is stable for a given AI work order (`retype:1154 0`, `rolemap:H4`, `alt:4081 0`, `document.title`, `artifacts.text_rules:0`, `deferrals:2`, `key:sections`).

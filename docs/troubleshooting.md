@@ -112,7 +112,7 @@ Worse, PDF 2.0 types (`FENote`, `Title`, `Aside`, `Em`, `Strong`, `Sub`, `Docume
 Then remove the guard for PDF 2.0:
 
 1. **veraPDF profile by version:** pin `WCAG-2-2-Machine-PDF20.xml` (veraPDF-validation-profiles `rel/1.30`), and have `vera.start()` choose it for PDF 2.0. Classify its ISO 14289-2 rules in `verapdf/rules.json` (WCAG or PDF/UA-only) and in `vera.py` (`EXECUTOR`, `KEY`, `PERSON`).
-2. **Namespace-aware role mapping:** read `/NS` on tags and `/Namespaces` with `RoleMapNS` in `audit.py` (`mapped`, styles), `apply.py` (`mapped`, `RMAP`, `op_rolemap`, `fix_standard_remaps`, `fix_rolemap_cycles`) and `verify.py`.
+2. **Namespace-aware role mapping:** read `/NS` on tags and `/Namespaces` with `RoleMapNS` in `audit.py` (`mapped`, styles), `lib/apply_tree.py` (`mapped`, `RMAP`), `lib/apply_headings.py` (`op_rolemap`), `lib/apply_finish.py` (`fix_standard_remaps`, `fix_rolemap_cycles`) and `verify.py`.
 3. **PDF 2.0 types:** treat `FENote`, `Title`, `Aside`, `Em`, `Strong`, `Sub` and `DocumentFragment` as standard, and never map them back to PDF 1.7 types. Teach the prompt (a new version) the PDF 2.0 equivalents for notes, titles and lists.
 4. **PDF/UA-2 requirements the executor could meet:** structure destinations for internal links (8.8-2), `Ref` on TOCI (8.2.5.8-1), the Document tag in the PDF 2.0 namespace (8.2.5.2-2), `Lbl`/`LI` rules, and MathML for formulas (associated files).
 5. **Test files:** at least one real tagged PDF 2.0 book; there is none in `samples/` yet.
