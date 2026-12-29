@@ -2440,7 +2440,7 @@ def _tagger_children(
             if kids and kids != seen:
                 tagger_record(slot, sorted(kids))
                 seen = kids
-        except Exception as e:  # noqa: BLE001: the watcher must outlive any one pass
+        except Exception as e:  # noqa: BLE001  # the watcher must outlive any one pass
             if type(e).__name__ not in told:
                 told.add(type(e).__name__)
                 say(
