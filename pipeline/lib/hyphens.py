@@ -17,9 +17,17 @@ The rules (handoff/166-form-text-tag-tree/08 §3–§4, 10 §3):
 - break or keep (`decide`): a number keeps the hyphen; a capitalized second half keeps it; then the book's own spellings
   (printed whole, or hyphenated inside a line), then the English word list; neither: can't tell;
 - a half cut short by a space glyph inside the word ("per-" "for" | "mance", "u-" of "hu-mors") is left as printed.
+
+A typescript is often double-spaced, so its next line stands more than 2 em below. page_pairs() asks its caller's `spaced` about such
+a pair and about no other; WideLines answers from the lines around it (lib/apply_scanhyphens.py, for scanned text only).
 """
 
-import re, collections, unicodedata
+import collections
+import re
+import unicodedata
+from collections.abc import Callable
+from typing import Any, NamedTuple
+
 from lib import langcands as L, ocrwords
 
 HY = '-‐‑'
@@ -135,9 +143,9 @@ def behind(i, hy, b0, left=None):
     )
 
 
-def geometry(hy, b0, chars, images, LI=None):
+def geometry(hy, b0, chars, images, LI=None, dy_max=DY_MAX):
     """Rule 2: (why, dx, dy). why 'ok' when the second half's first character b0 starts the next line in the hyphen's
-    column: 'up' (not below), 'far' (more than 2 em below), 'not_below' (more than 3 em from the hyphen line's start, which
+    column: 'up' (not below), 'far' (more than dy_max em below), 'not_below' (more than 3 em from the hyphen line's start, which
     is found by walking left from the hyphen while each gap is under 1.5 em), 'between' (a character or image between; an
     image behind both lines is not)."""
     em = L._em(hy)
@@ -160,7 +168,7 @@ def geometry(hy, b0, chars, images, LI=None):
     dy = (b0['top'] - hy['top']) / em
     if dy <= DY_MIN:
         return 'up', dx, dy
-    if dy > DY_MAX:
+    if dy > dy_max:
         return 'far', dx, dy
     if dx < -DX or dx > DX:
         return 'not_below', dx, dy
@@ -181,6 +189,70 @@ def geometry(hy, b0, chars, images, LI=None):
         if i['bottom'] > lo and i['top'] < hi and i['x1'] > x0 and i['x0'] < x1 and not behind(i, hy, b0, start):
             return 'between', dx, dy
     return 'ok', dx, dy
+
+
+class LineStart(NamedTuple):
+    """Where a line of text begins: its left edge, its bottom, its size in points."""
+
+    x0: float
+    bottom: float
+    em: float
+
+
+class WideLines:
+    """Whether the text around a pair is double-spaced, so that a next line more than 2 em below is still the next line.
+
+    block_of(character): the paragraph the character belongs to, or None for text that isn't running text (a note, a caption, a table
+    cell). The answer comes from the lines around the pair in its own column, never from the page as a whole: two lines far apart, or a
+    page that is double-spaced elsewhere, prove nothing."""
+
+    MOST = 3.5  # ems: the widest line distance that counts
+    SAME = 0.1  # two line distances are the same when they differ by less than this share
+    SIZE = 0.15  # so for two type sizes
+    NEAREST, LEAST = 6, 3  # the line distances looked at, and how many of them must be the pair's own
+    REACH = 8  # how far from the pair they may stand, in its own line distances
+
+    def __init__(self, chars: list[dict[str, Any]], block_of: Callable[[dict[str, Any]], Any]) -> None:
+        self.block_of = block_of
+        self.starts: list[LineStart] = []
+        index = L.LineIndex(chars)
+        for c in index.chars:
+            em = L._em(c)
+            follows = any(
+                other is not c and other['x0'] < c['x0'] and c['x0'] - other['x1'] < 1.5 * em for other in index.near(c)
+            )
+            if not follows and block_of(c) is not None:
+                self.starts.append(LineStart(c['x0'], c['bottom'], em))
+
+    def holds(self, hy: dict[str, Any], b0: dict[str, Any]) -> bool:
+        """The second half b0 stands one line of double-spaced text below the hyphen hy."""
+        em, gap = L._em(hy), b0['bottom'] - hy['bottom']
+        block = self.block_of(hy)
+        if block is None or block != self.block_of(b0) or not 0 < gap <= self.MOST * em:
+            return False
+        if abs(L._em(b0) - em) > self.SIZE * em:
+            return False
+        near = self._distances(hy, b0, em, gap)
+        same = [d for d in near if abs(d - gap) <= self.SAME * gap]
+        closer = [d for d in near if d < (1 - self.SAME) * gap]
+        return len(same) >= self.LEAST and 2 * len(same) >= len(near) and not closer
+
+    def _distances(self, hy: dict[str, Any], b0: dict[str, Any], em: float, gap: float) -> list[float]:
+        """The distances between the lines nearest to the pair that stand in its column and have its size, the pair's own left out."""
+        rows: list[LineStart] = []
+        for s in sorted(self.starts, key=lambda s: (s.bottom, s.x0)):
+            in_column = b0['x0'] - em <= s.x0 <= b0['x0'] + DX * em
+            if not in_column or abs(s.em - em) > self.SIZE * em:
+                continue
+            if not rows or s.bottom - rows[-1].bottom > em / 2:
+                rows.append(s)
+        middle = (hy['bottom'] + b0['bottom']) / 2
+        apart = []
+        for upper, lower in zip(rows, rows[1:]):
+            away = max(upper.bottom - middle, middle - lower.bottom)
+            if 0 <= away <= self.REACH * gap:  # below 0 the pair's own distance lies between them
+                apart.append((away, lower.bottom - upper.bottom))
+        return [d for _away, d in sorted(apart)[: self.NEAREST]]
 
 
 def _span(chars, token, side):
@@ -214,13 +286,15 @@ def spoken_of(chars, hy=None):
     return ''.join(LIGS.get(c['text'], c['text']) for c in chars if c is not hy and c['text'].strip())
 
 
-def page_pairs(chars, ws, images, whole, inner, next_first=None):
+def page_pairs(chars, ws, images, whole, inner, next_first=None, spaced=None):
     """Every hyphen that ends a word in tagged text on one page, decided: a list of dicts {why, page-local data}.
     why 'ok' for a pair to join (decided 'break', rule 2 passed, no half cut short); otherwise the reason it stays as
     printed: 'mid_line', 'same_line_next', 'not_line_end', 'page_break', 'up', 'far', 'not_below', 'between',
     'cut_short', 'keep' (a hyphen the word keeps), 'unsure', 'no_second_half', 'halves'. ws: words(chars).
     A pair carries 'first' (the first half's characters, through the hyphen), 'hy', 'second' (the second half's), a, b,
-    'cls', 'rule', 'spoken', 'over_picture' (an image lies behind both halves: apply.py leaves the word as printed)."""
+    'cls', 'rule', 'spoken', 'over_picture' (an image lies behind both halves: apply.py leaves the word as printed).
+    spaced(hy, b0): asked only about a pair that is 'far', whether its lines are double-spaced (WideLines.holds). Every other rule
+    then applies to it as to any pair."""
     out = []
     texts = [''.join(c['text'] for c in w) for w in ws]
     LI = None
@@ -264,6 +338,8 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
         cls, rule = decide(a, b, whole, inner)
         r.update(b=b, cls=cls, rule=rule)
         g = geometry(hy, b0, chars, images, LI)[0] if b0['top'] > hy['top'] else 'up'
+        if g == 'far' and spaced is not None and spaced(hy, b0):
+            g = geometry(hy, b0, chars, images, LI, WideLines.MOST)[0]
         if g != 'ok':
             out.append(dict(r, why=g))
             continue

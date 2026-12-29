@@ -55,6 +55,7 @@ from lib import (
     apply_parts,
     apply_paths,
     apply_run,
+    apply_scanhyphens,
     apply_speech,
     apply_spoken,
     apply_tables,
@@ -328,6 +329,8 @@ attempt('fix_form_keys', apply_index.fix_form_keys)
 attempt('fix_ocr_fonts', apply_fonts.fix_ocr_fonts)
 attempt('fix_tabs', apply_index.fix_tabs)
 attempt('fix_font_maps', apply_fonts.fix_font_maps)
+# the last step that writes a page's content: it reads the pages as every other step left them
+attempt('scan_hyphens', apply_scanhyphens.mark_scan_hyphens)
 left = [S(k) for k in kids(run, run.st) if is_elem(run, k) and not same(k, run.DOC)]
 if left:
     log['deferred'].append({'what': 'elements still outside the Document', 'count': len(left)})
