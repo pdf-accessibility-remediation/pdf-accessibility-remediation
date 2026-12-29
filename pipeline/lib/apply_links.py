@@ -2,27 +2,38 @@
 
 op_links(run, spec)              each link's area tied to its printed words
 op_link_text(run, spec)          an empty link tag around the words under its area
-describe_url_links(run, …)       a link that prints only an address
+describe_url_links(run, …)       a link that prints only an address says the sentence around it, also where a line change cuts the address
+settle_line_ends(run)            the words in those sentences whole again where the hyphen step joined them
 links_as_they_were(run), settle_link_alts(run), drop_link_alts(run)    an alt text that says less than the printed words goes
 name_links(run), name_contents_links(run)    links that said "link object", and links in a contents entry
 space_heading_links(run)         a heading's link says the heading's accepted spoken text where only the spaces differ
 """
 
-import collections, decimal, re
+import bisect, collections, dataclasses, decimal, itertools, re
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import pikepdf
 
-from lib import inputrole, langreq, licencelinks, linkalts, linknames, linksentence, listrule
+from lib import (
+    gaptext,
+    hyphens,
+    inputrole,
+    langreq,
+    licencelinks,
+    linkalts,
+    linknames,
+    linksentence,
+    listrule,
+)
 from lib.apply_back import _bm_type
 from lib.apply_figures import readable
 from lib.apply_forms import _form_check, drawn_here, elem_of, form_of, form_slot_why, index_set, kid_for, run_spoken
 from lib.apply_language import lang_refuse, unspoken_owner
 from lib.apply_parts import alt_goes, live_types, run_owner
-from lib.apply_run import PG, ApplyRun, guarded, ok
+from lib.apply_run import PG, ApplyRun, guarded, guarded_step, ok
 from lib.apply_spoken import _on, _sp_under, hy_off, undo_whole_tag
-from lib.apply_text import GT, desc_runs, elem_gaptext, pages_of
+from lib.apply_text import GT, desc_runs, pages_of
 from lib.apply_tree import (
     S,
     all_elems,
@@ -62,7 +73,10 @@ def setup(run: ApplyRun) -> None:
     run.LINK_SAID = []  # each link with the words its description was made from (_nl_links)
     run.LINK_PLACES = {}  # {the area of each of those links: the place that it led to then}
     run.NAMED_LINKS = {}  # {a link that said "link object": (its tag, what review.md lists about its new name)}
-    run.SENTENCE_OF = {}  # {a link's area: what review.md lists about its description that was only a URL}
+    run.URL_NAMES = []  # one UrlName for each printed web address that a link says (describe_url_links)
+    run.SENTENCE_OF = {}  # {a link's area: its UrlName, with what review.md lists about it}
+    run.KEEPS_HYPHEN = {}  # {the two parts of a word that a soft hyphen cuts: whether the book writes it with a hyphen}
+    run.LINE_TEXT = []  # one text: the book's, line by line in lower case, read when the first such word is asked about
 
 
 def _page_of_tag(run: ApplyRun, tag: pikepdf.Dictionary, above: int | None) -> int | None:
@@ -179,6 +193,8 @@ def drop_link_alts(run: ApplyRun) -> None:
     if gone:
         run.log['link_alts'] = sorted(gone, key=lambda x: x['page'] or 0)
         ok(run, 'link: alt text that said less than the printed words taken away', len(gone))
+    settle_line_ends(run)  # before name_links(), which can take a link's sentence as its tag's alt text
+    _count_url_names(run)
 
 
 is_placeholder, names_a_link = linkalts.placeholder, linkalts.names
@@ -294,8 +310,7 @@ def name_links(run: ApplyRun):
     if unnamed:
         run.log['links_unnamed'] = unnamed
     if any(unsaid):
-        # what a link no longer says isn't listed
-        run.log['link_descriptions'] = [x for x in run.log['link_descriptions'] if not any(x is y for y in unsaid)]
+        _unlist(run, [name for name in unsaid if name])
 
 
 def _entry_pieces(run: ApplyRun, tag: pikepdf.Dictionary, depth: int = 0) -> Iterator[str | list[dict]]:
@@ -319,16 +334,20 @@ def _entry_words(run: ApplyRun, entry: pikepdf.Dictionary) -> str | None:
     if '/ActualText' in entry or '/Alt' in entry:
         return None
     parts, chars = [], []
+
+    def spaced() -> str:
+        return _whole_words(run, GT(run, linknames.without_silent_soft_hyphens(chars)))
+
     for piece in _entry_pieces(run, entry):
         if isinstance(piece, list):
             chars += piece
             continue
         if chars:
-            parts.append(GT(run, chars))
+            parts.append(spaced())
             chars = []
         parts.append(piece)
     if chars:
-        parts.append(GT(run, chars))
+        parts.append(spaced())
     return ''.join(parts) if len(parts) < 2 or ' ' in ''.join(parts) else None
 
 
@@ -584,9 +603,36 @@ def _leads_to_web(area: pikepdf.Dictionary) -> bool:
     return action is not None and str(action.get('/S')) == '/URI'
 
 
+def _keeps_hyphen(run: ApplyRun, first: str, second: str) -> bool:
+    """Whether a word that a soft hyphen cuts at the end of a line is written with a hyphen: by the book's own spellings, then the word list."""
+    if (first, second) not in run.KEEPS_HYPHEN:
+        if not run.LINE_TEXT:
+            out, last = [], None
+            for page in run.PL.pages:
+                for char in page.chars:
+                    if last is not None and char['text'].strip():
+                        out.append('' if linknames.same_line(last, char) else '\n')
+                    out.append(char['text'])
+                    last = char if char['text'].strip() else last
+                last = None
+                out.append('\n')
+            run.LINE_TEXT.append(re.sub('[\u2010\u2011]', '-', ''.join(out).lower()))
+        whole, inner = (
+            collections.Counter({word: len(re.findall(rf'(?<![\w-]){re.escape(word)}(?![\w-])', run.LINE_TEXT[0]))})
+            for word in (f'{first}{second}'.lower(), f'{first}-{second}'.lower())
+        )
+        run.KEEPS_HYPHEN[first, second] = hyphens.decide(first, second, whole, inner)[0] == 'printed'
+    return run.KEEPS_HYPHEN[first, second]
+
+
+def _whole_words(run: ApplyRun, text: str) -> str:
+    """`text` as a link's name has it: no word cut by a soft hyphen, and none of the characters that some files put into their text by mistake."""
+    return linknames.without_soft_hyphens(text.replace('\x00', ''), run.bind(_keeps_hyphen))
+
+
 def contents_for(run: ApplyRun, pno, a, text, fix, notes=None):
     notes = run.NOTES if notes is None else notes
-    t = re.sub(r'\s+', ' ', text).strip()
+    t = re.sub(r'\s+', ' ', _whole_words(run, text)).strip()
     if _leads_to_web(a):
         return t or str(a.A.URI)
     dp = dest_page(run, a)
@@ -607,7 +653,7 @@ def contents_for(run: ApplyRun, pno, a, text, fix, notes=None):
                 rows.append([c['bottom'], [c]])
         order = {id(c): i for i, c in enumerate(run.PL.pages[pno - 1].chars)}
         full = ' '.join(linknames.readable(sorted(cs, key=lambda x: (round(x['x0']), order[id(x)]))) for _, cs in rows)
-        full = re.sub(r'\s+', ' ', full).strip()
+        full = re.sub(r'\s+', ' ', _whole_words(run, full)).strip()
         for f_, r_ in fix:
             full = re.sub(f_, r_, full)
         m = re.match(r'^(.*?)\s*([0-9]+|[ivxlc]+)$', full)
@@ -747,7 +793,8 @@ def op_link_text(run: ApplyRun, _=None):
         if not all(t[2] for t in fm.values()):
             return
         said = linknames.without_silent_spaces(c for i in order for c in run.RI.chars_at(*units[i][0]))
-        text = re.sub(r'\s+', ' ', GT(run, said)).strip()
+        text = GT(run, linknames.without_silent_soft_hyphens(said))
+        text = re.sub(r'\s+', ' ', _whole_words(run, text)).strip()
         if not names_a_link(text):
             return
         dp = dest_page(run, mine[0][1])
@@ -1094,7 +1141,17 @@ POINTING_ONLY = {
     'on',
 }
 
-# The words of a date, and of the day an address was read: "Accessed October 3, 2023."
+# A sentence that only says that something is at the address: "The full worksheet is available at." Its words name no title, no person and no place:
+# one to three small words after "the" or "this", or a word like "text" alone ("Text available at"). "LC record available at" says what is there,
+# and so does a sentence with more in it.
+ONLY_AVAILABLE = re.compile(
+    r'(?:(?:[Tt]h(?:e|is|ese)|[Aa]n?)(?: [a-z]+){1,3} (?:is|are|can be|may be) (?:also )?'
+    r'(?:available|found|accessed|downloaded|viewed)|(?:[Ff]ull )?(?:[Tt]ext|[Dd]ocument|[Ff]ile|[Cc]opy|[Tt]ranscript) available)'
+    r' (?:online )?(?:at|from|here):?'
+)
+
+# The words of a date, and of the day an address was read or changed: "Accessed October 3, 2023.", "Last modified May 5, 2021."
+CHANGED = {'updated', 'modified', 'revised'}  # inside quotation marks each of these can be a title
 DATE_ONLY = {
     'accessed',
     'retrieved',
@@ -1102,11 +1159,12 @@ DATE_ONLY = {
     'viewed',
     'consulted',
     'checked',
+    *CHANGED,
     *('january', 'february', 'march', 'april', 'may', 'june'),
     *('july', 'august', 'september', 'october', 'november', 'december'),
     *('jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec'),
 }
-DATE_FILL = {'last', 'in', 'as', 'of', 'by', 'st', 'nd', 'rd', 'th'}
+DATE_FILL = {'last', 'in', 'as', 'of', 'by', 'st', 'nd', 'rd', 'th', 'archived'}
 
 
 def only_a_date(text: str) -> bool:
@@ -1114,18 +1172,54 @@ def only_a_date(text: str) -> bool:
     nothing. A month that a line change cut ("Octo-ber") counts as one word."""
     whole = re.sub(r'(?<=[^\W\d_])[-\u00ad]\s?(?=[a-z])', '', text)
     words = {word.lower() for word in re.findall(r'[^\W\d_]+', whole)}
-    return bool(words & DATE_ONLY) and words <= POINTING_ONLY | DATE_ONLY | DATE_FILL
+    dates = DATE_ONLY - CHANGED if re.search('["\u201c\u201d]', text) else DATE_ONLY
+    return bool(words & dates) and words <= POINTING_ONLY | dates | DATE_FILL
+
+
+Pieces = list[
+    tuple[str, dict[str, Any] | None]
+]  # linknames.pieces(): what is read, and the character that it comes from
+
+
+def _read(run: ApplyRun, groups: list[list[tuple]]) -> Pieces:
+    """The text of these runs for a link's description, with its spaces as linknames.readable() reads them, so that the addresses in it and the
+    words around them are whole, and with a space between two groups. On a page that draws no spaces (words placed apart, #223) the spaces come
+    from the gaps."""
+    parts: list[list[dict]] = []
+    for group in groups:
+        parts.append([])
+        for place in group:
+            if place in run.JOIN_STARTS:
+                parts.append([])
+            parts[-1] += run.RI.chars_at(*place) if place[0] else []
+    chars = [char for part in parts for char in part]
+    drawn = ' '.join(''.join(char['text'] or '' for char in part) for part in parts)
+    if len(GT(run, chars).split()) > 2 * len(drawn.split()):
+        found = gaptext.breaks(linknames.without_silent_soft_hyphens(chars), lambda pno: run.PL.pages[pno - 1].chars)
+        return [
+            piece for char, apart in zip(*found) for piece in ([(' ', None)] if apart else []) + [(char['text'], char)]
+        ]
+    out: Pieces = []
+    for at, part in enumerate(parts):
+        out += ([(' ', None)] if at else []) + linknames.pieces(part)
+    return out
+
+
+def _joined(pieces: Pieces) -> str:
+    return ''.join(text for text, _char in pieces)
+
+
+def _kid_places(run: ApplyRun, parent: pikepdf.Dictionary, kid: Any) -> list[tuple]:
+    """The runs under one kid of a tag: a tag's own, or the one that the kid is."""
+    if is_elem(run, kid):
+        return desc_runs(run, kid, run.eff_pg.get(kid.objgen))
+    place = run_of(run, kid, run.eff_pg.get(parent.objgen))
+    return [place] if place else []
 
 
 def _said_text(run: ApplyRun, tag: pikepdf.Dictionary) -> str:
-    """The tag's text for a link's description: elem_text(), with its spaces as linknames.readable() reads them, so that the addresses in it
-    and the words around them are whole."""
-    parts: list[list[dict]] = [[]]
-    for place in desc_runs(run, tag, run.eff_pg.get(tag.objgen)):
-        if place in run.JOIN_STARTS:
-            parts.append([])
-        parts[-1] += run.RI.chars_at(*place) if place[0] else []
-    return ' '.join(linknames.readable(chars) for chars in parts)
+    """The tag's text as _read() has it."""
+    return _joined(_read(run, [desc_runs(run, tag, run.eff_pg.get(tag.objgen))]))
 
 
 def whole_sentence(run: ApplyRun, pno, blk, text):
@@ -1183,116 +1277,411 @@ def licence_name(run: ApplyRun, pno, a, el, blk, text, uri):
 SENTENCE = 2000  # characters before and after an address: more than its sentence
 
 
-def _around_address(run: ApplyRun, pno: int, own: str, before: str, after: str) -> str:
-    """The text before and after a link's address (linksentence.OWN), without the whole addresses that the other links on this page and the
-    pages beside it lead to."""
-    near = before[-SENTENCE:] + linksentence.OWN + after[:SENTENCE]
+@dataclasses.dataclass
+class Block:
+    """The text that a link's sentence is read from: the tag it stands in, and each piece of the text with the character that it comes from."""
+
+    tag: pikepdf.Dictionary | None
+    pieces: Pieces
+    text: str = dataclasses.field(init=False)
+    starts: list[int] = dataclasses.field(init=False)  # where each piece begins in the text
+
+    def __post_init__(self) -> None:
+        self.text = _joined(self.pieces)
+        self.starts = [0, *itertools.accumulate(len(text) for text, _char in self.pieces)][:-1]
+
+    def char(self, at: int) -> dict[str, Any] | None:
+        """The character that the text has at this place, None for a space that no character draws."""
+        return self.pieces[bisect.bisect_right(self.starts, at) - 1][1]
+
+    def cut(self, at: int) -> tuple[Pieces, Pieces]:
+        """The pieces before and after a place in the text."""
+        first = bisect.bisect_left(self.starts, at)
+        if not first or first < len(self.starts) and self.starts[first] == at or at >= len(self.text):
+            return self.pieces[:first], self.pieces[first:]
+        text, char = self.pieces[first - 1]  # a place inside a piece
+        inside = at - self.starts[first - 1]
+        return [*self.pieces[: first - 1], (text[:inside], char)], [(text[inside:], None), *self.pieces[first:]]
+
+
+def _holds_blocks(run: ApplyRun, tag: pikepdf.Dictionary) -> bool:
+    """Whether a tag holds whole paragraphs, notes and headings, so that its text is never one sentence."""
+    return is_container(run, tag) or mapped(run, S(tag)) in ('Document', 'Div')
+
+
+def _beside(run: ApplyRun, parent: pikepdf.Dictionary, tag: pikepdf.Dictionary) -> list[list[tuple]]:
+    """The runs of a tag that stands among the paragraphs of its section, and of what its sentence can go on in, each block by itself. A note goes on
+    in the note beside it only where a sentence is cut (the second begins with a small letter). The text of a link without a paragraph goes on in
+    the text and the paragraphs beside it. A heading, another note, a caption, a list, a table, a figure and a section each end it."""
+    around = kids(run, parent)
+    own = next(at for at, kid in enumerate(around) if is_elem(run, kid) and same(kid, tag))
+    is_note = mapped(run, S(tag)) == 'Note'
+
+    def kind(at: int) -> str | None:
+        return mapped(run, S(around[at])) if is_elem(run, around[at]) else None
+
+    def goes_on(second: int, new: int) -> bool:
+        """Whether the sentence can go on into the kid at `new`. second: the later one of the two that would be joined."""
+        if is_note:
+            return (
+                kind(new) == 'Note'
+                and _joined(_read(run, [_kid_places(run, parent, around[second])])).lstrip()[:1].islower()
+            )
+        return kind(new) in {None, 'P', *INLINE} - {'Note'}
+
+    first = last = own
+    size = 0
+    while first and size < 2 * SENTENCE and goes_on(first, first - 1):
+        first -= 1
+        size += sum(len(run.RI.chars_at(*place)) for place in _kid_places(run, parent, around[first]) if place[0])
+    size = 0
+    while last + 1 < len(around) and size < 2 * SENTENCE and goes_on(last + 1, last + 1):
+        last += 1
+        size += sum(len(run.RI.chars_at(*place)) for place in _kid_places(run, parent, around[last]) if place[0])
+    groups: list[list[tuple]] = [[]]
+    for at in range(first, last + 1):
+        apart = kind(at) in ('P', 'Note')
+        groups += [[]] if apart else []
+        groups[-1] += _kid_places(run, parent, around[at])
+        groups += [[]] if apart else []
+    return [group for group in groups if group]
+
+
+def _block_of(run: ApplyRun, tag: Any) -> Block:
+    """The text around a link: that of the paragraph, the entry or the note that its tag stands in, never that of a whole section."""
+    if not isinstance(tag, pikepdf.Dictionary):
+        return Block(None, [])
+    while tag.objgen in run.parent_of and mapped(run, S(tag)) in INLINE:
+        parent = run.parent_of[tag.objgen]
+        if _holds_blocks(run, parent):
+            return Block(tag, _read(run, _beside(run, parent, tag)))
+        tag = parent
+    if tag.objgen not in run.parent_of:
+        return Block(None, [])
+    return Block(tag, _read(run, [desc_runs(run, tag, run.eff_pg.get(tag.objgen))]))
+
+
+@dataclasses.dataclass
+class UrlLink:
+    """One link area that leads to a web address or says one."""
+
+    page: int
+    area: pikepdf.Dictionary
+    uri: str
+    said: str  # its description before this step
+    tag: Any
+    own: set[int]  # its printed characters, each by its id()
+
+    def says_address(self) -> bool:
+        """Whether the description is a web address and nothing else."""
+        marks = ' .,;:()'
+        return bool(URL_ONLY.fullmatch(self.said)) or bool(self.uri) and self.said.strip(marks) == self.uri.strip(marks)
+
+    def says(self, text: str) -> None:
+        self.area.Contents = pikepdf.String(text)
+
+
+@dataclasses.dataclass
+class UrlName:
+    """One printed web address, and the links that say it: a line change cuts an address into two areas, each with a piece of it."""
+
+    row: dict[str, Any]  # what review.md lists
+    block: Block
+    span: tuple[int, int] | None  # where the block's text has the address
+    links: list[UrlLink] = dataclasses.field(default_factory=list)
+    others: set[str] = dataclasses.field(default_factory=set)  # the addresses that links near it lead to, its own too
+
+    def still_said(self) -> list[UrlLink]:
+        """The links that have the listed description now."""
+        return [x for x in self.links if str(x.area.get('/Contents', '')) == self.row['description']]
+
+
+def _url_link(run: ApplyRun, pno: int, area: pikepdf.Dictionary) -> UrlLink | None:
+    uri = str(area.A.get('/URI', '')) if _leads_to_web(area) else ''
+    said = str(area.get('/Contents', ''))
+    if not uri and not URL_ONLY.fullmatch(said):
+        return None
+    found = nt_find(run, run.st.ParentTree, int(area.StructParent)) if '/StructParent' in area else None
+    tag = found[0].Nums[found[1]] if found else None
+    under = {id(char) for char in rect_chars(run, pno, area)}
+    tagged = set()
+    if isinstance(tag, pikepdf.Dictionary) and tag.objgen in run.parent_of and mapped(run, S(tag)) == 'Link':
+        places = desc_runs(run, tag, run.eff_pg.get(tag.objgen))
+        tagged = {id(char) for place in places if place[0] for char in run.RI.chars_at(*place)}
+    # an area around two lines also covers the words beside the address: the tag has the link's own
+    return UrlLink(pno, area, uri, said, tag, under & tagged or tagged or under)
+
+
+def _list_suspect(run: ApplyRun, link: UrlLink) -> None:
+    """A link address that looks broken is listed, not changed."""
+    uri = link.uri
+    if uri and (uri.count(')') > uri.count('(') or uri.count(']') > uri.count('[') or re.search(r'[.,;:]$', uri)):
+        run.log.setdefault('link_addresses_suspect', []).append(
+            {
+                'page': link.page,
+                'uri': uri,
+                'why': 'the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken',
+            }
+        )
+
+
+def _trimmed(address: str) -> str:
+    """An address without the punctuation after it: a closing bracket that it has no opening for belongs to the sentence."""
+    address = address.rstrip('.,;:')
+    while address.endswith(')') and address.count(')') > address.count('('):
+        address = address[:-1].rstrip('.,;:')
+    return address
+
+
+ADDRESS_WORD = re.compile(r'[^\s<>()\[\]\u201c\u201d"]+')
+ADDRESS_MARK = re.compile(
+    r'[/_=&%?#~@]|\w\.\w'
+)  # what a word of a book doesn't have, and the next line of a web address does
+
+
+def _address_end(block: Block, end: int, linked: set[int]) -> int:
+    """Where a printed address ends that the text has up to `end`: some links lead to less than the page prints. It goes on over the characters of the
+    links that lead to the same address (linked), and on a new line only where the next word is one of an address."""
+    while end and end < len(block.text):
+        begin = end
+        while begin < len(block.text) and block.text[begin].isspace():
+            begin += 1
+        word = ADDRESS_WORD.match(block.text, begin)
+        last, char = block.char(end - 1), block.char(begin) if word else None
+        if word is None or char is None or last is None or id(char) not in linked:
+            return end
+        new_line = not linknames.same_line(last, char)
+        stop = begin
+        while stop < word.end():  # as far as the links go, and to the end of the line
+            here = block.char(stop)
+            if here is None or id(here) not in linked or not linknames.same_line(char, here):
+                break
+            stop += 1
+        more = _trimmed(block.text[begin:stop])
+        if not more or not new_line and (begin > end or more[0] in '.,;:'):
+            return end
+        if new_line and (not ADDRESS_MARK.search(more) or linknames.ADDRESS.match(more)):
+            return end
+        end = begin + len(more)
+        if len(more) < stop - begin:
+            return end
+    return end
+
+
+def _find_address(block: Block, link: UrlLink, linked: set[int]) -> tuple[tuple[int, int] | None, bool]:
+    """(where the block's text has the link's address, whether that is the place under the link): a list can print one address many times. A link that
+    says something else than an address is asked about the one that it leads to alone: its words are no address."""
+    addresses = {_trimmed(link.uri)} | ({_trimmed(link.said.strip())} if link.says_address() else set())
+    first = None
+    for address in sorted(addresses - {''}, key=len, reverse=True):
+        # the printed URL may break across lines
+        for hit in re.finditer(linknames.address_in(address), block.text):
+            span = hit.start(), _address_end(block, hit.end(), linked)
+            if any(id(block.char(at)) in link.own for at in range(*span)):
+                return span, True
+            first = first or hit.span()
+    return first, False
+
+
+def _addresses_near(run: ApplyRun, pno: int) -> set[str]:
+    """The web addresses that the links on a page and on the pages beside it lead to."""
     pages = list(run.pages)[max(0, pno - 2) : pno + 1]
-    others = {str(a.A.get('/URI', '')) for page in pages for a in page.obj.get('/Annots') or [] if _leads_to_web(a)}
-    near = linksentence.without_others(near, others - {own})
-    return before[:-SENTENCE] + near + after[SENTENCE:]
+    return {str(a.A.get('/URI', '')) for page in pages for a in page.obj.get('/Annots') or [] if _leads_to_web(a)}
 
 
-def describe_url_links(run: ApplyRun, live):
+def _sentence_around(run: ApplyRun, name: UrlName, before: str, after: str) -> tuple[str | None, str]:
+    """(the book's own sentence around an address without the address, '') or (None, why a person must write the description)."""
+    near = linksentence.around(before[-SENTENCE:], after[:SENTENCE], name.others)
+    t = linksentence.plain(before[:-SENTENCE]) + near + linksentence.plain(after[SENTENCE:])
+    t = linksentence.sentence(t, whole=mapped(run, S(name.block.tag)) == 'Caption')
+    t = linknames.without_soft_hyphens(t, run.bind(_keeps_hyphen))
+    pre, post = t.split(linksentence.OWN, 1)  # review 06 R2: the URL ended its sentence, and the words left only
+    pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()  # point to it ("For details, see <url>."): no words
+    ends = not re.search(r'[^\W_]', post)
+    # 07: every word only points; "LC record available at", "TRaNS: … DOI:" name where the link goes
+    points = re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I) and all(
+        w.lower() in POINTING_ONLY for w in re.findall(r'[^\W\d_]+', pre)
+    )
+    if ends and points or (ends or only_a_date(post)) and ONLY_AVAILABLE.fullmatch(pre.rstrip(' ([<')):
+        return None, 'the sentence around the URL only points to it; a person must write the description'
+    t = t.replace(linksentence.OWN, '')
+    t = re.sub(r'(?:https?://|www\.)\S+', '', t)  # other URLs in the same sentence: removed too, never rewritten
+    t = re.sub(r'\(\s*\)|\[\s*\]|<\s*>', '', t)
+    t = re.sub(r'\s+([.,;:!?)])', r'\1', re.sub(r'\s+', ' ', t)).strip()
+    t = re.sub(r'([.,;:])[.,;:]+', r'\1', t).strip(' ,;:')
+    t = re.sub(r'([.!?][\u201d"\u2019])[.,]', r'\1', t)
+    t = re.sub(r'(?:(?<=[.!?])\s+|(?<=\)\.))\d{1,3}\.$', '', t)  # the next note's number
+    if not re.search(r'[^\W\d_]{2,}', t):
+        return None, 'no words around the URL in its sentence; a person must write the description'
+    if only_a_date(t):
+        return None, 'the sentence around the URL only gives a date; a person must write the description'
+    return t, ''
+
+
+def _describe(run: ApplyRun, name: UrlName) -> None:
+    """One printed address: every link that says it, or a piece of it, gets the licence's name or the sentence around it."""
+    row, block = name.row, name.block
+    for link in name.links:
+        licence = licence_name(run, link.page, link.area, link.tag, block.tag, block.text, link.uri)
+        if licence:
+            for each in name.links:
+                each.says(licence)
+            link.tag.Alt = pikepdf.String(licence)
+            row.update(description=licence, how='licence')
+            return
+    if name.span is None:
+        row['why'] = 'the URL was not found in the text around the link'
+        return
+    before, after = block.text[: name.span[0]], block.text[name.span[1] :]
+    said, why = _sentence_around(run, name, before, after)
+    if said is None:
+        row['why'] = why
+        return
+    row['description'] = said
+    for link in name.links:
+        link.says(said)
+
+
+def describe_url_links(run: ApplyRun, live: list[tuple[int, pikepdf.Dictionary]]) -> None:
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
     person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed.
-    A link to a Creative Commons licence takes the licence's name as the page prints it (licence_name)."""
+    A link to a Creative Commons licence takes the licence's name as the page prints it (licence_name).
+    An address that a line change cuts can have a link area on each line. They are one address: one row in review.md, and the same sentence."""
     out = run.log.setdefault('link_descriptions', [])
-    # 07 (the 19-book rerun): one reading per block. Pearl's 20 URL-only links share one 562,052-character Story, read
-    # twice per link (text, then spaces from gaps): +16 s. This loop writes only the annotations' /Contents, which neither
-    # elem_text nor elem_chars reads, so a block's text and gap text stay the same across its links.
-    memo = {}
-    for pno, a in live:
-        act = a.get('/A')
-        uri = str(act.get('/URI', '')) if act is not None and str(act.get('/S')) == '/URI' else ''
-        if uri and (uri.count(')') > uri.count('(') or uri.count(']') > uri.count('[') or re.search(r'[.,;:]$', uri)):
-            run.log.setdefault('link_addresses_suspect', []).append(
-                {
-                    'page': pno,
-                    'uri': uri,
-                    'why': 'the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken',
-                }
-            )
-        cur = str(a.get('/Contents', ''))
-        if not URL_ONLY.fullmatch(cur) and not (uri and cur.strip(' .,;:()') == uri.strip(' .,;:()')):
-            continue
-        el = None
-        if '/StructParent' in a:
-            r = nt_find(run, run.st.ParentTree, int(a.StructParent))
-            el = r[0].Nums[r[1]] if r else None
-        blk = el if isinstance(el, pikepdf.Dictionary) else None
-        while blk is not None and blk.objgen in run.parent_of and mapped(run, S(blk)) in INLINE:
-            blk = run.parent_of[blk.objgen]
-        entry = run.SENTENCE_OF[a.objgen] = {'page': pno, 'url': uri or cur.strip(), 'description': None}
-        if blk is not None and blk.objgen in run.parent_of and blk.objgen in memo:
-            text = memo[blk.objgen]
+    links = [link for link in (_url_link(run, pno, a) for pno, a in live) if link]
+    linked = collections.defaultdict(set)
+    for link in links:
+        linked[link.uri] |= link.own
+        _list_suspect(run, link)
+    # 07 (the 19-book rerun): one reading per tag. This step writes only the annotations' /Contents, which the text doesn't have.
+    blocks: dict[tuple, Block] = {}
+    names: dict[tuple, UrlName] = {}
+    for link in links:
+        whole = link.says_address()
+        if not whole and not (linknames.ADDRESS.match(link.uri) and re.fullmatch(r'\S+', link.said.strip())):
+            continue  # it says words, or an e-mail address
+        key = link.tag.objgen if isinstance(link.tag, pikepdf.Dictionary) else link.area.objgen
+        if key not in blocks:
+            blocks[key] = _block_of(run, link.tag)
+        block = blocks[key]
+        span, own = _find_address(block, link, linked[link.uri])
+        if not whole:  # a piece of an address, or one word that leads to it
+            piece = linknames.closed(link.said).strip('.,;:()')
+            if not own or not piece or piece not in linknames.closed(block.text[slice(*span)]):
+                continue
+        place = (link.uri, id(block.char(span[0]))) if own else link.area.objgen
+        if place not in names:
+            row = {'page': link.page, 'url': link.uri or link.said.strip(), 'description': None}
+            names[place] = UrlName(row, block, span, others=_addresses_near(run, link.page))
+        names[place].links.append(link)
+        run.SENTENCE_OF[link.area.objgen] = names[place]
+    for name in names.values():
+        _describe(run, name)
+        out.append(name.row)
+        run.URL_NAMES.append(name)
+    _count_url_names(run)
+
+
+def _count_url_names(run: ApplyRun) -> None:
+    """The lines of log['applied'] about these links, counted from the rows that review.md lists, so that the two always agree. After every
+    step that changes a row."""
+    rows = run.log.get('link_descriptions') or []
+    listed = {id(row) for row in rows}
+    more = sum(max(0, len(name.still_said()) - 1) for name in run.URL_NAMES if id(name.row) in listed)
+    for label, count in (
+        (
+            'links: URL-only description replaced by the sentence around it',
+            sum(1 for row in rows if row['description'] and not row.get('how')),
+        ),
+        (
+            'links: named by the licence printed beside them',
+            sum(1 for row in rows if row['description'] and row.get('how') == 'licence'),
+        ),
+        ('links: the same description for the rest of an address on another line', more),
+    ):
+        if count:
+            run.log['applied'][label] = count
         else:
-            text = elem_text(run, blk) if blk is not None and blk.objgen in run.parent_of else ''
-            if text:  # #223: a page that draws no spaces (words placed apart): spaces from gaps,
-                gt = elem_gaptext(run, blk)  # taken only when they differ from the text in spacing alone (L-e)
-                spaced = len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text)
-                text = gt if spaced else _said_text(run, blk)
-            if blk is not None and blk.objgen in run.parent_of:
-                memo[blk.objgen] = text
-        licence = licence_name(run, pno, a, el, blk, text, uri)
-        if licence:
-            a.Contents = pikepdf.String(licence)
-            el.Alt = pikepdf.String(licence)
-            entry.update(description=licence, how='licence')
-            out.append(entry)
-            ok(run, 'links: named by the licence printed beside them')
-            continue
-        printed = ''.join(c['text'] for c in rect_chars(run, pno, a))
-        hit = None
+            run.log['applied'].pop(label, None)
 
-        def trim(u):  # a closing bracket the URL has no opening for belongs to the sentence
-            u = u.rstrip('.,;:')
-            while u.endswith(')') and u.count(')') > u.count('('):
-                u = u[:-1].rstrip('.,;:')
-            return u
 
-        for cand in sorted(
-            {trim(re.sub(r'\s+', '', printed)), trim(uri), trim(cur.strip())} - {''}, key=len, reverse=True
-        ):
-            # the printed URL may break across lines
-            hit = re.search(linknames.address_in(cand), text)
-            if hit:
-                break
-        if hit is None:
-            entry['why'] = 'the URL was not found in the text around the link'
-            out.append(entry)
+def _joined_line_ends(run: ApplyRun) -> dict[int, int]:
+    """{the id() of each line-end hyphen that a reader no longer says: that of the first character after it}. Only pairs whose Span is in the finished
+    tag tree: one that was planned, or written and taken back since, is still read with its hyphen. A record doesn't name its pair, so where some of
+    the same word on one page were taken back, none of them counts."""
+    done = collections.defaultdict(list)
+    for hid in run.HY_DONE:
+        _page, pair = run.HY_CAND[hid]
+        if isinstance(pair, dict) and pair.get('second'):
+            plan = run._HY_BY[hid]
+            done[plan['page'], plan['spoken'], plan['text']].append(pair)
+    written = collections.Counter((r['page'], r['spoken'], r['text']) for r in run.HYR['written'])
+    read = collections.Counter(
+        (run.eff_pg.get(tag.objgen), str(tag.ActualText))
+        for tag, _parent in all_elems(run)
+        if tag.objgen in run.PAIR_SPANS and '/ActualText' in tag
+    )
+    return {
+        id(pair['hy']): id(pair['second'][0])
+        for (page, spoken, text), pairs in done.items()
+        if len(pairs) == written[page, spoken, text] and read[page, spoken] >= len(pairs)
+        for pair in pairs
+    }
+
+
+def _without_line_ends(pieces: Pieces, joined: dict[int, int]) -> str:
+    """The text without the hyphens of _joined_line_ends(), and without a space between the two parts of their words."""
+    out, skip = [], 0
+    for at, (text, char) in enumerate(pieces):
+        if skip:
+            skip -= 1
             continue
-        t = _around_address(run, pno, uri, text[: hit.start()], text[hit.end() :])
-        t = linksentence.sentence(t, whole=mapped(run, S(blk)) == 'Caption')
-        pre, post = t.split(linksentence.OWN, 1)  # review 06 R2: the URL ended its sentence, and the words left only
-        pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()  # point to it ("For details, see <url>."): no words
-        # 07: every word only points;
-        if (
-            not re.search(r'[^\W_]', post)
-            and re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I)
-            and all(w.lower() in POINTING_ONLY for w in re.findall(r'[^\W\d_]+', pre))
-        ):
-            # "LC record available at", "TRaNS: … DOI:" name where the link goes
-            entry['why'] = 'the sentence around the URL only points to it; a person must write the description'
-            out.append(entry)
+        if char is not None and id(char) in joined:
+            after = at + 1
+            while after < len(pieces) and not pieces[after][0].strip():
+                after += 1
+            if after < len(pieces) and id(pieces[after][1]) == joined[id(char)]:
+                skip = after - at - 1
+                continue
+        out.append(text)
+    return ''.join(out)
+
+
+@guarded_step('links: words whole at line ends')
+def settle_line_ends(run: ApplyRun) -> None:
+    """The sentences of describe_url_links() with their line-end words whole ("Janu-|ary" as "January"), once the hyphen step's Spans are written and
+    settled. Each hyphen goes by the character that it is, so one that the book keeps ("self-care") stays, and no address changes. A sentence that
+    turns out to say nothing now ("See infor-|mation at") goes back to the address and is listed for a person."""
+    joined = _joined_line_ends(run)
+    if not joined:
+        return
+
+    def letters(text: str) -> str:
+        return re.sub(r'[\W_]+', '', text)
+
+    for name in run.URL_NAMES:
+        early = name.row['description']
+        if early is None or name.row.get('how') or len(name.still_said()) != len(name.links):
             continue
-        t = t.replace(linksentence.OWN, '')
-        t = re.sub(r'(?:https?://|www\.)\S+', '', t)  # other URLs in the same sentence: removed too, never rewritten
-        t = re.sub(r'\(\s*\)|\[\s*\]|<\s*>', '', t)
-        t = re.sub(r'\s+([.,;:!?)])', r'\1', re.sub(r'\s+', ' ', t)).strip()
-        t = re.sub(r'([.,;:])[.,;:]+', r'\1', t).strip(' ,;:')
-        t = re.sub(r'([.!?][\u201d"\u2019])[.,]', r'\1', t)
-        t = re.sub(r'(?:(?<=[.!?])\s+|(?<=\)\.))\d{1,3}\.$', '', t)  # the next note's number
-        if not re.search(r'[^\W\d_]{2,}', t):
-            entry['why'] = 'no words around the URL in its sentence; a person must write the description'
-            out.append(entry)
+        before, after = name.block.cut(name.span[0])[0], name.block.cut(name.span[1])[1]
+        now = _without_line_ends(before, joined), _without_line_ends(after, joined)
+        if now == (_joined(before), _joined(after)):
             continue
-        if only_a_date(t):
-            entry['why'] = 'the sentence around the URL only gives a date; a person must write the description'
-            out.append(entry)
-            continue
-        a.Contents = pikepdf.String(t)
-        entry['description'] = t
-        out.append(entry)
-        ok(run, 'links: URL-only description replaced by the sentence around it')
+        said, why = _sentence_around(run, name, *now)
+        if said is None:
+            name.row.update(description=None, why=why)
+            for link in name.links:
+                link.says(link.said)
+        elif letters(said) == letters(early):  # nothing but hyphens and spaces is different
+            name.row['description'] = said
+            for link in name.links:
+                link.says(said)
+
+
+def _unlist(run: ApplyRun, renamed: list[UrlName]) -> None:
+    """What a link no longer says isn't listed: the rows of the addresses whose links name_links() gave another name, unless another line's link
+    still says the sentence."""
+    gone = {id(name.row) for name in renamed if name.row['description'] is None or not name.still_said()}
+    run.log['link_descriptions'] = [row for row in run.log['link_descriptions'] if id(row) not in gone]
+    _count_url_names(run)

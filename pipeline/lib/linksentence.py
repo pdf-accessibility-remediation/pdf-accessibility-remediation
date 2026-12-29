@@ -1,7 +1,9 @@
 """lib/linksentence.py: the sentence of the book that a web address stands in, which becomes the name of its link (lib/apply_links.py). Text only.
 
     OWN                               stands for the link's own address in a text
+    around(before, after, addresses)  a text with OWN in it, without the addresses that other links lead to
     without_others(text, addresses)   the text without the addresses that other links lead to
+    plain(text)                       the text without the characters that stand for something here
     sentence(text, whole)             the sentence around OWN, or with whole=True (a caption) all of the text
 
 An address that is taken out must not make a sentence end where the book has none: in "Harbor Studies 3 (1999): 5–9. https://… (part 1)" the
@@ -31,6 +33,17 @@ QUOTED = re.compile(
 )
 SEE = re.compile(r'(?<=[.!?]\u201d)\s+(?=See (?:also )?[A-Z\u00C0-\u00DE\u201c])')
 CUT = '\ufffe'  # a place that these two find
+OWN_USE = re.compile(f'[{OWN}{CUT}{OTHER}]')
+
+
+def plain(text: str) -> str:
+    """`text` without the characters that this file uses as signs. A damaged file can hold them, and a sign is never part of a link's name."""
+    return OWN_USE.sub('', text)
+
+
+def around(before: str, after: str, addresses: Iterable[str]) -> str:
+    """The text with OWN between `before` and `after`, and without the addresses that other links lead to."""
+    return without_others(plain(before) + OWN + plain(after), addresses)
 
 
 def without_others(text: str, addresses: Iterable[str]) -> str:
@@ -49,10 +62,21 @@ def _after_an_initial(text: str) -> bool:
     return bool(found) and found[1].isupper()
 
 
+def _inside_a_title(text: str, begin: int, end: int) -> bool:
+    """Whether the question or exclamation mark before `end` stands inside quotation marks that the sentence from `begin` opened and that close
+    later: "Ito, Ann. “Where Is the Tide? A Talk with Ben Reed.”" is one title."""
+    if text[end - 1] not in '?!' or text.rfind('\u201c', begin, end) <= text.rfind('\u201d', begin, end):
+        return False
+    closes, opens = text.find('\u201d', end), text.find('\u201c', end)
+    return closes >= 0 and not 0 <= opens < closes
+
+
 def _sentences(text: str) -> list[str]:
     out, begin = [], 0
     for end in ENDS.finditer(text):
         if end['note'] is None and _after_an_initial(text[begin : end.start()]):
+            continue
+        if _inside_a_title(text, begin, end.start()):
             continue
         out.append(text[begin : end.start()])
         begin = end.end()

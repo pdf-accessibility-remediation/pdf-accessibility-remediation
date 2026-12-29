@@ -1,7 +1,11 @@
 """linknames.py (#227): what a link says: the words under its area, and on a contents page the entry that it stands in. No AI.
 
     linknames.readable(chars, web)          # the words of a link's characters: "Japanese" where the file draws "J apanese"
+    linknames.pieces(chars, web)            # the same, piece by piece, each with the character that it comes from
     linknames.without_silent_spaces(chars)  # the characters without the spaces that take no room on the page
+    linknames.without_silent_soft_hyphens(chars)   # each soft hyphen inside a line as what the page shows there
+    linknames.without_soft_hyphens(text, keeps)    # the words whole that a soft hyphen cuts at the end of a line
+    linknames.closed(text)                  # a printed piece of a web address as the address has it
     linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
     linknames.address_in(address)           # a pattern that finds a web address in a text, however its lines break
     linknames.spaced_as(now, spoken)        # the accepted spoken text of a link's heading, where only its spaces differ from the name
@@ -18,6 +22,7 @@ other page number stands between them, and the link leads to the page that print
 stays, unless it says nothing or another page.
 """
 
+import bisect
 import re
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
@@ -32,6 +37,11 @@ ADDRESS = re.compile(r'https?://|www\.', re.I)
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words).
 NO_ROOM_EM = 0.06
+SOFT = '\u00ad'
+# A soft hyphen inside a line that has less room than this stands for a space (0.17 to 0.20 of the type size in the file that does so); a
+# printed hyphen takes 0.28 or more.
+HYPHEN_EM = 0.25
+CUT_WORD = re.compile(rf'([^\W_]*){SOFT}+(?:\s?([^\W_]+))?')
 NUMBER = re.compile(
     r'(?P<words>.*?)(?P<gap>\s*(?:[.·•…_]\s*){2,}|\s*…\s*|\s*)(?P<number>\d+|[ivxlcdm]+|[IVXLCDM]+)', re.S
 )
@@ -111,16 +121,42 @@ def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any
     return out + spaces
 
 
-def readable(chars: Iterable[dict[str, Any]], web: bool = False) -> str:
-    """What a link's characters say: without_silent_spaces(), and a space where a new line begins without one, except after a hyphen,
-    between two letters of Chinese or Japanese, and inside a printed web address, which can run on to the next line. web: the link leads to a
-    web address, and its area may hold only a piece of it: nothing is added."""
-    out: list[str] = []
+def without_silent_soft_hyphens(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same characters, with each soft hyphen inside a printed line read as what the page shows there: nothing where the letters beside it
+    touch ("Acknowl|edgments"), a space where they stand a space apart (some files draw their spaces with this character), and a hyphen where
+    the room is wider than a space. One at the end of a line stays: it can be part of a web address (without_soft_hyphens)."""
+    chars = [char for char in chars if char.get('text')]
+    if not any(SOFT in char['text'] for char in chars):
+        return chars
+    solid = [at for at, char in enumerate(chars) if char['text'].strip().strip(SOFT)]
+    out = []
+    for at, char in enumerate(chars):
+        after = bisect.bisect_right(solid, at)
+        if char['text'].strip() != SOFT or after in (0, len(solid)):
+            out.append(char)
+            continue
+        left, right = solid[after - 1], solid[after]
+        if not _upright(chars[left], chars[right]) or _new_line(chars[left], chars[right]):
+            out.append(char)
+        elif not _no_room(chars, left, right) and not any(not c['text'].strip() for c in chars[left + 1 : right]):
+            room = chars[right]['x0'] - _right_edge(chars, left)
+            out.append({**char, 'text': ' ' if room < HYPHEN_EM * _size(chars[left], chars[right]) else '-'})
+    return out
+
+
+def pieces(chars: Iterable[dict[str, Any]], web: bool = False) -> list[tuple[str, dict[str, Any] | None]]:
+    """readable() piece by piece: (what is read, the character that it comes from), with None for a space that no character draws."""
+    out: list[tuple[str, dict[str, Any] | None]] = []
     word = 0  # where the last word begins in out
     last = None
-    for char in without_silent_spaces(chars):
-        if not char['text'].strip():
-            out.append(char['text'])
+    for char in without_silent_soft_hyphens(without_silent_spaces(chars)):
+        text = char['text'].replace(
+            '\x00', ''
+        )  # some files put this character into their text: a reader has nothing to say for it
+        if not text:
+            continue
+        if not text.strip():
+            out.append((text, char))
             word, last = len(out), None
             continue
         if (
@@ -128,21 +164,49 @@ def readable(chars: Iterable[dict[str, Any]], web: bool = False) -> str:
             and last is not None
             and last['text'][-1] not in gaptext.HYPHENS
             and _new_line(last, char)
-            and not (CJK.match(last['text'][-1]) and CJK.match(char['text']))
-            and not ADDRESS.search(''.join(out[word:]))
+            and not (CJK.match(last['text'][-1]) and CJK.match(text))
+            and not ADDRESS.search(''.join(said for said, _char in out[word:]))
         ):
-            out.append(' ')
+            out.append((' ', None))
             word = len(out)
-        out.append(char['text'])
+        out.append((text, char))
         last = char
-    return ''.join(out)
+    return out
+
+
+def readable(chars: Iterable[dict[str, Any]], web: bool = False) -> str:
+    """What a link's characters say: without_silent_spaces(), and a space where a new line begins without one, except after a hyphen,
+    between two letters of Chinese or Japanese, and inside a printed web address, which can run on to the next line. web: the link leads to a
+    web address, and its area may hold only a piece of it: nothing is added."""
+    return ''.join(text for text, _char in pieces(chars, web))
+
+
+def same_line(last: dict[str, Any], char: dict[str, Any]) -> bool:
+    """Whether char stands on the same printed line as last."""
+    return not _new_line(last, char)
+
+
+def without_soft_hyphens(text: str, keeps: Callable[[str, str], bool]) -> str:
+    """`text` with the words whole that a soft hyphen cuts at the end of a line ("Consecu|tive"). keeps(first, second): whether the book writes
+    the word with a hyphen ("self-care"), which then stands there."""
+
+    def whole(found: re.Match) -> str:
+        first, second = found[1], found[2] or ''
+        return f'{first}-{second}' if first and second and keeps(first, second) else f'{first}{second}'
+
+    return CUT_WORD.sub(whole, text)
+
+
+def closed(text: str) -> str:
+    """A printed piece of a web address as the address has it: without spaces, and with a plain hyphen for every hyphen and dash."""
+    return re.sub('[\u00ad\u2010-\u2013]', '-', re.sub('[\\s\u200b]+', '', text))
 
 
 def address_in(address: str) -> str:
     """A pattern that finds a web address in a text, with http or https, with the spaces and hyphens of a line change in it, and with an en
-    dash printed for a hyphen. An address that begins with www. may stand without http."""
+    dash or a soft hyphen printed for a hyphen. An address that begins with www. may stand without http."""
     between = '[\\s\u00ad\u200b\u2010-]*'
-    printed = {"'": "['’]", '’': "['’]", '-': '[-\u2010-\u2013]'}
+    printed = {"'": "['’]", '’': "['’]", '-': '[-\u00ad\u2010-\u2013]'}
     rest = re.sub(r'^https?://', '', address, flags=re.I)
     bare = rest.lower().startswith('www.')
     start = between.join(('(?:https?:', '/', '/', ')?' if bare else ')')) if bare or rest != address else ''
@@ -152,12 +216,12 @@ def address_in(address: str) -> str:
 def own_address(text: str, address: str) -> str:
     """`text` with no space inside the link's own web address, which it holds whole or is a printed piece of: such a space is never part of it."""
 
-    def closed(piece: str) -> str:
-        return re.sub('[\\s\u200b]+', '', piece)
+    def unspaced(piece: str) -> str:
+        return re.sub('[\\s\u200b]+', '', piece).replace(SOFT, '-')  # a hyphen at the end of a line
 
     if address and (found := re.search(address_in(address), text)):
-        return text[: found.start()] + closed(found[0]) + text[found.end() :]
-    whole = closed(text)
+        return text[: found.start()] + unspaced(found[0].rstrip(f'{SOFT}\u200b')) + text[found.end() :]
+    whole = unspaced(text)
     printed = re.sub(r'^https?://', '', whole, flags=re.I).strip('.,;:()')
     is_address = '/' in whole or len(re.findall('[._=-]', whole)) > 1 or ADDRESS.match(whole)
     return whole if is_address and printed and printed.lower() in address.lower() else text
