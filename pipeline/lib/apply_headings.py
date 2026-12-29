@@ -643,7 +643,7 @@ def op_heading_groups(run: ApplyRun, spec):
     paragraph as its text (`cut`) gets a tag of its own first (separate())."""
     res = run.log['heading_groups'] = {'done': [], 'left': []}
     for it in spec:
-        did, was = [], {}
+        did = []
         for r in it['lines']:
             said = {k: r[k] for k in ('obj', 'page', 'text', 'by', 'on', 'cut') if r.get(k) is not None}
             o = obj(run, r['obj'])

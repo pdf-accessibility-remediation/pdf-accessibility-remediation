@@ -82,6 +82,7 @@ def lang_refuse(run: ApplyRun, pno, m, why, part=None, source=None):
             'page': pno,
             'mcid': m,
             'why': why,
+            # review 27 E
             **(
                 {
                     'text': part.get('text') if part.get('text') is not None else part.get('form'),
@@ -89,7 +90,7 @@ def lang_refuse(run: ApplyRun, pno, m, why, part=None, source=None):
                 }
                 if part
                 else {}
-            ),  # review 27 E
+            ),
             **(
                 {'key': part['key'], 'pid': part.get('pid')}
                 if part.get('key')
@@ -627,6 +628,19 @@ def run_fallbacks(run: ApplyRun):
     return touched
 
 
+def can_tag_run(run: ApplyRun, pno: int, m: int, n_chars: int, text: str, lang: str, source: str) -> bool:
+    """Whether a run of the page can be tagged whole; a refusal is recorded. Never a run drawn in a form under a page run's number:
+    a form's own run only through its /MCR … /Stm (#165)."""
+    o_, _f, why = run_at(run, pno, m, n_chars)
+    if o_ is None and why == 'this text is not in the tag tree':
+        reject(run, f'lang {PG(run, pno)} m{m}', 'run not in tree')
+        return False  # as before #165
+    if why:
+        reject(run, f'lang {PG(run, pno)} m{m}', why)
+        lang_refuse(run, pno, m, why, {'text': text, 'lang': lang}, source=source)
+    return why is None
+
+
 def op_language(run: ApplyRun, spec):
     """CJK runs (lib/scripts.py): a run in the document's own language needs no tag (Han-only text in a Chinese, Japanese
     or Korean document; hangul in a Korean one; kana in a Japanese one). Otherwise hangul runs get ko, kana runs the AI's
@@ -745,28 +759,11 @@ def op_language(run: ApplyRun, spec):
                 by[c['mcid']] += c['text']
                 n_chars[c['mcid']] += 1
 
-        def ok_here(m, lang):  # never a run drawn in a form under a page run's number; a form's
-            o_, _f, why = run_at(run, pno, m, n_chars[m])  # own run only through its /MCR … /Stm (#165)
-            if o_ is None and why == 'this text is not in the tag tree':
-                reject(run, f'lang {PG(run, pno)} m{m}', 'run not in tree')
-                return False  # as before #165
-            if why:
-                reject(run, f'lang {PG(run, pno)} m{m}', why)
-                lang_refuse(
-                    run,
-                    pno,
-                    m,
-                    why,
-                    {'text': by[m], 'lang': lang},
-                    source='explicit' if (pno, m) in explicit else 'rule',
-                )
-            return why is None
-
         for m, t in by.items():
             if (pno, m) in covered:
                 continue  # the language step decided this run
             if (pno, m) in explicit:
-                if ok_here(m, explicit[(pno, m)]):
+                if can_tag_run(run, pno, m, n_chars[m], t, explicit[(pno, m)], 'explicit'):
                     tag_run(run, pno, m, explicit[(pno, m)], source='explicit')
                 rule_held_done(run, pno, m)  # review 29 L1
                 continue
@@ -775,7 +772,7 @@ def op_language(run: ApplyRun, spec):
                 continue
             what, val = scripts.action(k, t, doc_lang, spec.get('kana_runs'))
             counts[f'{k}: {what}'] += 1
-            if what == 'tag' and ok_here(m, val):
+            if what == 'tag' and can_tag_run(run, pno, m, n_chars[m], t, val, 'rule'):
                 tag_run(run, pno, m, val, source='rule', part={'script': k})
             if what == 'tag':
                 rule_held_done(run, pno, m)  # review 29 L1: #172's pieces held for this run

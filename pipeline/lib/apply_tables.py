@@ -63,6 +63,12 @@ def SRC_SHA(run: ApplyRun):
     return run._src_sha[0]
 
 
+def refuse_offer(run: ApplyRun, res: dict[str, list], what: str, pno: int | None, why: str) -> None:
+    """An approved offer that can't be carried out: a refusal of the work order, and one in the step's own result."""
+    reject(run, what, why)
+    res['refused'].append({'page': pno, 'why': why})
+
+
 def op_tables_from_scans(run: ApplyRun, spec):
     """Tables a person approved, one by one, beside the scan (lib/tablereview.py). Runs after every step that hides text or gives a word its spoken text
     and before the steps that read paragraphs, lists and headings. build() refuses before its first change, so a table is built whole or left as it was."""
@@ -72,13 +78,9 @@ def op_tables_from_scans(run: ApplyRun, spec):
         pno = o.get('page') if isinstance(o, dict) else None
         what = f'table approved on {PG(run, pno)}'
 
-        def no(why):
-            reject(run, what, why)
-            res['refused'].append({'page': pno, 'why': why})
-
         why = approval_why(run, it, tablereview.sha)
         if why:
-            no(why)
+            refuse_offer(run, res, what, pno, why)
             continue
         reindex(run)
         had = {g for g, p in run.eff_pg.items() if p == pno}
@@ -89,13 +91,14 @@ def op_tables_from_scans(run: ApplyRun, spec):
             for og, P in run._SP_PENDING.items()
             for p, sk, m in desc_runs(run, P['el'], run.eff_pg.get(og))
         ):
-            no('a line of this table was given its own spoken text, which would be lost in the table')
+            why = 'a line of this table was given its own spoken text, which would be lost in the table'
+            refuse_offer(run, res, what, pno, why)
             continue
         run.TREE_V += 1  # build() writes the tag tree itself: the kept index is stale from here,
         try:
             r = tablereview.build(run.pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
         except tablereview.Refused as e:
-            no(str(e).rstrip('.'))
+            refuse_offer(run, res, what, pno, str(e).rstrip('.'))
             continue
         except Exception as e:  # not a refusal: part of the tags may be written, so no PDF is
             sys.exit(
@@ -364,6 +367,64 @@ def table_row_out(run: ApplyRun, t, row):
 BLOCKS = {'P', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'Div', 'L', 'BlockQuote', 'Note', 'Code', 'Figure', 'Formula'}
 
 
+def _is_block(run: ApplyRun, k) -> bool:
+    return is_elem(run, k) and mapped(run, S(k)) in BLOCKS
+
+
+def _adopt(run: ApplyRun, el, items: list, pg):
+    """Makes these the children of el, and returns el."""
+    set_kids(run, el, items)
+    for k in items:
+        if is_elem(run, k):
+            tree_set(run, k, '/P', el)
+    point_at(run, el, items, pg)
+    return el
+
+
+def _cell_items(run: ApplyRun, t, cells: list, pg) -> list:
+    """The cells' content, ready to move, each piece on its own page. A cell's ActualText, Alt or Lang stays with
+    its own content, on a tag around it: a Div when it holds paragraphs (a Span can't), else a Span."""
+    out = []
+    for c in cells:
+        ks = moved_kids(run, c, pg)
+        keep = {k[1:]: c[k] for k in ('/ActualText', '/Alt', '/Lang') if k in c}
+        if keep and ks:
+            kind = 'Div' if any(_is_block(run, k) for k in ks) else 'Span'
+            out.append(_adopt(run, new_elem(run, kind, t, [], pg=pg, **keep), ks, pg))
+        else:
+            out += ks
+    return out
+
+
+def _first_page(run: ApplyRun, cells: list) -> int | None:
+    return next((run.eff_pg[c.objgen] for c in cells if run.eff_pg.get(c.objgen)), None)
+
+
+def _loose_as_paragraph(run: ApplyRun, host, loose: list, notes: list, pg) -> None:
+    """The loose text gathered so far, if any, becomes a paragraph among the notes, and `loose` is empty again."""
+    if loose:
+        notes.append(_adopt(run, new_elem(run, 'P', host, [], pg=pg), list(loose), pg))
+        loose.clear()
+
+
+def _note_row_out(run: ApplyRun, t, host, cells: list, notes: list) -> None:
+    """Adds what a note row holds to `notes`, the tags that will follow the table. A paragraph (or other block) in it moves out as
+    it is; loose text around it becomes a paragraph of its own, so no P ever holds a P."""
+    pg = _first_page(run, cells)
+    loose = []
+    for k in _cell_items(run, t, cells, pg):
+        if not _is_block(run, k):
+            loose.append(k)
+            continue
+        _loose_as_paragraph(run, host, loose, notes, pg)
+        kpg = run.eff_pg.get(k.objgen) or pg
+        if '/Pg' not in k and kpg:
+            tree_set(run, k, '/Pg', run.pages[kpg - 1].obj)  # it would take the page of its new parent
+        tree_set(run, k, '/P', host)
+        notes.append(k)
+    _loose_as_paragraph(run, host, loose, notes, pg)
+
+
 def op_tables(run: ApplyRun, spec):
     """Real tables: the work order reads their rows ({obj, title_rows, note_rows, header_rows, header_cols, group_rows,
     repeat_rows}; lib/tablegrid.py works out who heads what). Header cells become TH with a Scope, and data cells list
@@ -403,18 +464,17 @@ def op_tables(run: ApplyRun, spec):
             for cells in grid
         ]
 
-        def planned(repeat):
-            return tablegrid.plan(cells_, group_rows=it.get('group_rows') or (), repeat_rows=repeat, **reading)
-
+        groups_, repeats = it.get('group_rows') or (), it.get('repeat_rows') or ()
         try:
-            plan = planned(it.get('repeat_rows') or ())
+            plan = tablegrid.plan(cells_, group_rows=groups_, repeat_rows=repeats, **reading)
         except tablegrid.Refused as e:
             reject(run, what, str(e))
             continue
         if again:
             try:
-                plan = planned(sorted({*(it.get('repeat_rows') or ()), *again}))
-                it = {**it, 'repeat_rows': sorted({*(it.get('repeat_rows') or ()), *again})}
+                repeats = sorted({*repeats, *again})
+                plan = tablegrid.plan(cells_, group_rows=groups_, repeat_rows=repeats, **reading)
+                it = {**it, 'repeat_rows': repeats}
             except tablegrid.Refused:
                 # the reading stands as it was given; a person looks at the rows
                 ask, again = (sorted({*ask, *again}), [])
@@ -481,67 +541,14 @@ def op_tables(run: ApplyRun, spec):
         relinked = relinked or bool(linked or unlinked)
         host = run.parent_of[t.objgen]
 
-        def is_block(k):
-            return is_elem(run, k) and mapped(run, S(k)) in BLOCKS
-
-        def adopt(el, items, pg):
-            set_kids(run, el, items)
-            for k in items:
-                if is_elem(run, k):
-                    tree_set(run, k, '/P', el)
-            point_at(run, el, items, pg)
-            return el
-
-        def cell_items(cells, pg):
-            """The cells' content, ready to move, each piece on its own page. A cell's ActualText, Alt or Lang stays with
-            its own content, on a tag around it: a Div when it holds paragraphs (a Span can't), else a Span."""
-            out = []
-            for c in cells:
-                ks = moved_kids(run, c, pg)
-                keep = {k[1:]: c[k] for k in ('/ActualText', '/Alt', '/Lang') if k in c}
-                if keep and ks:
-                    out.append(
-                        adopt(
-                            new_elem(run, 'Div' if any(is_block(k) for k in ks) else 'Span', t, [], pg=pg, **keep),
-                            ks,
-                            pg,
-                        )
-                    )
-                else:
-                    out += ks
-            return out
-
-        def first_page(cells):
-            return next((run.eff_pg[c.objgen] for c in cells if run.eff_pg.get(c.objgen)), None)
-
         caption = None
         if plan['title']:
             cells = [c for r in plan['title'] for c in grid[r]]
-            pg = first_page(cells)
-            caption = adopt(new_elem(run, 'Caption', t, [], pg=pg), cell_items(cells, pg), pg)
+            pg = _first_page(run, cells)
+            caption = _adopt(run, new_elem(run, 'Caption', t, [], pg=pg), _cell_items(run, t, cells, pg), pg)
         notes = []
         for r in plan['note']:
-            # a paragraph (or other block) in a note row moves out as it is; loose text around it becomes a paragraph of
-            # its own, so no P ever holds a P
-            pg = first_page(grid[r])
-            loose = []
-
-            def flush():
-                if loose:
-                    notes.append(adopt(new_elem(run, 'P', host, [], pg=pg), list(loose), pg))
-                    loose.clear()
-
-            for k in cell_items(grid[r], pg):
-                if not is_block(k):
-                    loose.append(k)
-                    continue
-                flush()
-                kpg = run.eff_pg.get(k.objgen) or pg
-                if '/Pg' not in k and kpg:
-                    tree_set(run, k, '/Pg', run.pages[kpg - 1].obj)  # it would take the page of its new parent
-                tree_set(run, k, '/P', host)
-                notes.append(k)
-            flush()
+            _note_row_out(run, t, host, grid[r], notes)
         for r in leaving:
             table_row_out(run, t, rows[r])
         if caption is not None:

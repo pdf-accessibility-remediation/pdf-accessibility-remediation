@@ -68,6 +68,87 @@ def _offpage_lines(chars):
 _offpage_text = bands.line_text  # the characters as one readable string (lib/bands.py)
 
 
+def _outside(c: dict, area) -> bool:
+    """Whether a character lies entirely outside the visible page area (its left, top, right and bottom edge)."""
+    left, top, right, bottom = area
+    return c['x1'] <= left or c['x0'] >= right or c['bottom'] <= top or c['top'] >= bottom
+
+
+def _live(c: dict) -> bool:
+    """Whether a character is read aloud: not a blank, and not decoration."""
+    return bool(c['text'].strip()) and c.get('tag') != 'Artifact'
+
+
+def _not_blank(chars: list[dict], ix: list[int]) -> list[int]:
+    return [i for i in ix if chars[i]['text'].strip()]
+
+
+class _Drawn:
+    """What a page's text operators draw, matched with the characters the reader found there: one for each page, shared by the page and
+    the forms it draws, so the count of glyphs runs on through a form and out of it."""
+
+    def __init__(self, chars: list[dict]) -> None:
+        self.chars = chars
+        self.pos = 0  # the glyphs drawn so far
+        self.op_chars = {}  # {the place of a text operator of the page itself: its characters}
+        self.ctx = {}  # {the same place: (its MCID or None, whether it is decoration)}
+        self.form_chars = set()  # the characters drawn in a form
+        self.form_art = set()  # those of them that are decoration already
+
+
+def _match_glyphs(drawn: _Drawn, seq: list, resources, top: bool, depth: int) -> None:
+    """Reads one content stream into `drawn`: the page's own (top), or a form's. ValueError when the operators and the characters don't
+    match."""
+    fonts = resources.get('/Font') or {}
+    xo = resources.get('/XObject') or {}
+    font, fstack, mc = None, [], []
+    for idx, ins in enumerate(seq):
+        o = str(ins.operator)
+        a = ins.operands
+        if o == 'q':
+            fstack.append(font)
+        elif o == 'Q':
+            font = fstack.pop() if fstack else font
+        elif o == 'Tf':
+            font = fonts.get(str(a[0]))
+        elif o in ('BDC', 'BMC'):
+            # a named property list too (review 04 H1)
+            m = tagfix.bdc_mcid(a, resources) if o == 'BDC' else None
+            mc.append((str(a[0]), m))
+        elif o == 'EMC':
+            if mc:
+                mc.pop()
+        elif o == 'Do':
+            x = xo.get(a[0])
+            if x is not None and str(x.get('/Subtype')) == '/Form':
+                if depth >= 4:
+                    raise ValueError('forms nested too deeply')
+                start = drawn.pos
+                inner = list(pikepdf.parse_content_stream(x))
+                _match_glyphs(drawn, inner, x.get('/Resources') or resources, False, depth + 1)
+                if any(t == '/Artifact' for t, _ in mc):
+                    drawn.form_art.update(range(start, drawn.pos))  # the whole form drawn as decoration
+                drawn.form_chars.update(range(start, drawn.pos))
+        elif o in TEXT_OPS:
+            gb = _glyph_bytes(font)
+            if gb is None:
+                raise ValueError('a font whose strings are not 1 or 2 bytes per glyph')
+            n = sum(len(s) for s in _shown(o, a)) // gb
+            take = list(range(drawn.pos, drawn.pos + n))
+            drawn.pos += n
+            if drawn.pos > len(drawn.chars):
+                raise ValueError('more glyphs than characters')
+            cur = next((m for _, m in reversed(mc) if m is not None), None)
+            if not top and any(t == '/Artifact' for t, _ in mc):
+                drawn.form_art.update(take)  # already decoration inside a form
+            if top:
+                for i in take:
+                    if drawn.chars[i].get('mcid') != cur:
+                        raise ValueError('characters and marked content do not line up')
+                drawn.op_chars[idx] = take
+                drawn.ctx[idx] = (cur, any(t == '/Artifact' for t, _ in mc))
+
+
 def fix_offpage_text(run: ApplyRun, _spec=None):
     """Text lying entirely outside the visible page area (CropBox): a printer's slug in the margin, or the back cover
     and spine of a cover spread cropped to its front. Nobody sees it on screen or in print, but a screen reader reads
@@ -81,31 +162,25 @@ def fix_offpage_text(run: ApplyRun, _spec=None):
         chars = run.PL.pages[pno - 1].chars
         if not chars:
             continue
-        vx0, vt, vx1, vb = run.PL.pages[pno - 1].vis
-
-        def outside(c):
-            return c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb
-
-        def live(i):
-            return chars[i]['text'].strip() and chars[i].get('tag') != 'Artifact'
-
-        hidden = [c for c in chars if c['text'].strip() and c.get('tag') == 'Artifact' and outside(c)]
-        if len(hidden) > OFFPAGE_LIST:  # already decoration (e.g. by the auto-tagger), but worth listing:
+        vis_area = run.PL.pages[pno - 1].vis
+        hidden = [c for c in chars if c['text'].strip() and c.get('tag') == 'Artifact' and _outside(c, vis_area)]
+        # already decoration (e.g. by the auto-tagger), but worth listing: a cropped cover's hidden back and spine
+        if len(hidden) > OFFPAGE_LIST:
             res['already'].append(
                 {
                     'page': pno,
-                    'chars': len(hidden),  # a cropped cover's hidden back and spine
+                    'chars': len(hidden),
                     'lines': [
                         l for l in (_offpage_text(hidden, seg) for seg in sorted(_offpage_lines(hidden), key=min)) if l
                     ],
                 }
             )
-        if not any(outside(chars[i]) for i in range(len(chars)) if live(i)):
+        if not any(_outside(c, vis_area) for c in chars if _live(c)):
             continue
         off = set()
         for seg in _offpage_lines(chars):
-            vis = [i for i in seg if live(i)]
-            o = [i for i in vis if outside(chars[i])]
+            vis = [i for i in seg if _live(chars[i])]
+            o = [i for i in vis if _outside(chars[i], vis_area)]
             if not o:
                 continue
             if len(o) == len(vis):
@@ -124,62 +199,11 @@ def fix_offpage_text(run: ApplyRun, _spec=None):
         # match operators to characters
         ops = list(pikepdf.parse_content_stream(page))
         res_ = page.obj.get('/Resources') or pikepdf.Dictionary()
-        pos = [0]
-        op_chars, ctx, form_chars, form_art = {}, {}, set(), set()
-
-        def walk(seq, resources, top, depth):
-            fonts = resources.get('/Font') or {}
-            xo = resources.get('/XObject') or {}
-            font, fstack, mc = None, [], []
-            for idx, ins in enumerate(seq):
-                o = str(ins.operator)
-                a = ins.operands
-                if o == 'q':
-                    fstack.append(font)
-                elif o == 'Q':
-                    font = fstack.pop() if fstack else font
-                elif o == 'Tf':
-                    font = fonts.get(str(a[0]))
-                elif o in ('BDC', 'BMC'):
-                    # a named property list too (review 04 H1)
-                    m = tagfix.bdc_mcid(a, resources) if o == 'BDC' else None
-                    mc.append((str(a[0]), m))
-                elif o == 'EMC':
-                    if mc:
-                        mc.pop()
-                elif o == 'Do':
-                    x = xo.get(a[0])
-                    if x is not None and str(x.get('/Subtype')) == '/Form':
-                        if depth >= 4:
-                            raise ValueError('forms nested too deeply')
-                        start = pos[0]
-                        walk(list(pikepdf.parse_content_stream(x)), x.get('/Resources') or resources, False, depth + 1)
-                        if any(t == '/Artifact' for t, _ in mc):
-                            form_art.update(range(start, pos[0]))  # the whole form drawn as decoration
-                        form_chars.update(range(start, pos[0]))
-                elif o in TEXT_OPS:
-                    gb = _glyph_bytes(font)
-                    if gb is None:
-                        raise ValueError('a font whose strings are not 1 or 2 bytes per glyph')
-                    n = sum(len(s) for s in _shown(o, a)) // gb
-                    take = list(range(pos[0], pos[0] + n))
-                    pos[0] += n
-                    if pos[0] > len(chars):
-                        raise ValueError('more glyphs than characters')
-                    cur = next((m for _, m in reversed(mc) if m is not None), None)
-                    if not top and any(t == '/Artifact' for t, _ in mc):
-                        form_art.update(take)  # already decoration inside a form
-                    if top:
-                        for i in take:
-                            if chars[i].get('mcid') != cur:
-                                raise ValueError('characters and marked content do not line up')
-                        op_chars[idx] = take
-                        ctx[idx] = (cur, any(t == '/Artifact' for t, _ in mc))
-
+        drawn = _Drawn(chars)
         try:
-            walk(ops, res_, True, 0)
-            if pos[0] != len(chars):
-                raise ValueError(f'{pos[0]} glyphs drawn, {len(chars)} characters read')
+            _match_glyphs(drawn, ops, res_, True, 0)
+            if drawn.pos != len(chars):
+                raise ValueError(f'{drawn.pos} glyphs drawn, {len(chars)} characters read')
         except Exception as e:
             res['rejected'].append({'page': pno, 'why': f'not changed: {e}'})
             reject(run, f'off-page text {PG(run, pno)}', str(e))
@@ -190,19 +214,16 @@ def fix_offpage_text(run: ApplyRun, _spec=None):
             if m_ is not None:
                 bdc_at[m_] = idx
         runs = collections.defaultdict(list)
-        for idx, (m, art) in ctx.items():
+        for idx, (m, art) in drawn.ctx.items():
             if m is not None and not art:
-                runs[m] += op_chars[idx]
-
-        def real(ix):
-            return [i for i in ix if chars[i]['text'].strip()]
-
+                runs[m] += drawn.op_chars[idx]
         art_runs, wrap_ops, done = [], [], set()
         for m, ix in runs.items():
-            hit = [i for i in real(ix) if i in off]
+            real = _not_blank(chars, ix)
+            hit = [i for i in real if i in off]
             if not hit:
                 continue
-            if len(hit) == len(real(ix)) and m in bdc_at:
+            if len(hit) == len(real) and m in bdc_at:
                 art_runs.append(m)
                 done.update(ix)
             else:
@@ -213,16 +234,16 @@ def fix_offpage_text(run: ApplyRun, _spec=None):
                         'text': _offpage_text(chars, hit),
                     }
                 )
-        for idx, (m, art) in ctx.items():
+        for idx, (m, art) in drawn.ctx.items():
             if m is not None or art:
                 continue
-            ix = real(op_chars[idx])
-            hit = [i for i in ix if i in off]
+            real = _not_blank(chars, drawn.op_chars[idx])
+            hit = [i for i in real if i in off]
             if not hit:
                 continue
-            if len(hit) == len(ix):
+            if len(hit) == len(real):
                 wrap_ops.append(idx)
-                done.update(op_chars[idx])
+                done.update(drawn.op_chars[idx])
             else:
                 res['left'].append(
                     {
@@ -231,7 +252,7 @@ def fix_offpage_text(run: ApplyRun, _spec=None):
                         'text': _offpage_text(chars, hit),
                     }
                 )
-        inform = [i for i in off if i in form_chars and i not in form_art]
+        inform = [i for i in off if i in drawn.form_chars and i not in drawn.form_art]
         if any(chars[i]['text'].strip() for i in inform):
             res['left'].append(
                 {
@@ -775,6 +796,32 @@ def _span_split(g):
     return None
 
 
+class _NewMarks:
+    """The marked runs one leftover page gets, numbered from 0 in the order its lines are asked for."""
+
+    def __init__(self, pno: int, op_span: dict) -> None:
+        self.pno = pno
+        self.op_span = op_span  # {a text operator's place: the publisher's span it lies in}
+        self.p_ops = {}  # {a text operator's place: its MCID}
+        self.span_m = {}  # {a span: the MCID of the run around it}
+        self.next = 0  # the next free MCID
+
+    def of_line(self, L: dict) -> list[tuple[int, int]]:
+        """The line's new runs [(page, MCID)]: one for each text operation; a span's operations share one run (around the span)."""
+        ms = []
+        for idx in L['ops']:
+            sid = self.op_span.get(idx)
+            if sid is not None and sid in self.span_m:
+                self.p_ops[idx] = self.span_m[sid]
+                continue
+            self.p_ops[idx] = self.next
+            ms.append((self.pno, self.next))
+            if sid is not None:
+                self.span_m[sid] = self.next
+            self.next += 1
+        return ms
+
+
 def _leftover_write(run: ApplyRun, grp, host, after, prev_run, res, N):
     """Marks and tags one group of consecutive leftover pages, placed after block `after` in host (None: first in host).
     N: the first tagged page after the group, or None. Returns the group's runs in tree order [(page, MCID, element)], as
@@ -812,22 +859,7 @@ def _leftover_write(run: ApplyRun, grp, host, after, prev_run, res, N):
             'continues_on': None,
             'larger_type': any(L['size'] > body_size * 1.15 for L in body),
         }
-        art_ops, p_ops, m_next, span_m = {}, {}, [0], {}
-
-        def run_of_line(L):  # one marked run per text operation; a span's operations share one run (around the span)
-            ms = []
-            for idx in L['ops']:
-                sid = g['op_span'].get(idx)
-                if sid is not None and sid in span_m:
-                    p_ops[idx] = span_m[sid]
-                    continue
-                p_ops[idx] = m_next[0]
-                ms.append((pno, m_next[0]))
-                if sid is not None:
-                    span_m[sid] = m_next[0]
-                m_next[0] += 1
-            return ms
-
+        art_ops, marks = {}, _NewMarks(pno, g['op_span'])
         page_units = []
         for L in [L for L in lines if L['band'] == 'top'] + [L for L in lines if L['band'] == 'bottom']:
             if L['deco']:  # a decoration line two pages away, or the folio alone (lib/bands.py)
@@ -835,13 +867,13 @@ def _leftover_write(run: ApplyRun, grp, host, after, prev_run, res, N):
                 rec['decoration'].append(norm_ws(L['text']))
             else:
                 rec['band_paragraphs'].append(norm_ws(L['text']))
-                page_units.append(('band-' + L['band'], run_of_line(L)))
+                page_units.append(('band-' + L['band'], marks.of_line(L)))
         paras, cur, prev = [], [], None
         for L in body:
             if prev is not None and prev['right'] is not None and prev['x1'] < prev['right'] - LT_SHORT:
                 paras.append(cur)
                 cur = []
-            cur += run_of_line(L)
+            cur += marks.of_line(L)
             prev = L
         if cur:
             paras.append(cur)
@@ -867,7 +899,7 @@ def _leftover_write(run: ApplyRun, grp, host, after, prev_run, res, N):
             last_body = len(units) - 1 if paras else last_body
         units += bot_units
         rec['paragraphs'] = len(paras) + len(top_units) + len(bot_units)
-        g['p_ops'], g['art_ops'], g['n_mcid'] = p_ops, art_ops, m_next[0]
+        g['p_ops'], g['art_ops'], g['n_mcid'] = marks.p_ops, art_ops, marks.next
         recs.append(rec)
     if recs and recs[-1].pop('_ends_full', False) and N is not None:
         recs[-1]['continues_on'] = N
