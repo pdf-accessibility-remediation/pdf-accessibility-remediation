@@ -27,6 +27,7 @@ letters can't be followed; the page image never changes. The language finder pai
 """
 
 import bisect, collections, difflib, functools, hashlib, itertools, re, unicodedata
+from collections.abc import Collection
 from typing import Any, NamedTuple
 
 from lib import scripts
@@ -706,13 +707,14 @@ def readings_now(
     lines: list[list[int]],
     places: list[list[tuple]],
     single: dict[int, tuple[str, str]] | None = None,
+    quoted: Collection[int] = (),
 ) -> Readings:
     """268r (a): what the AI's readings of now make of a page's OCR words, by the rules of the steps that write them (op_page_readings,
     cjk_page_reading, op_ocr_words). Read only.
 
     ocr: the words; pieces: where each stands, [(operator, start, end), …]; page_readings: the page's readings; forms: forms_now(); texts: the
     page's text operators; lines, places: its OCR lines as numbers of operators, and as cjkocr.stretches takes them (for a CJK reading). single:
-    {word: (its form, the reading of that one place)}, used there in place of the form's."""
+    {word: (its form, the reading of that one place)}, used there in place of the form's. quoted: ocrwords.quoted_words()."""
     single = single or {}
     out = Readings({}, [], forms)
     for reading in page_readings:
@@ -723,7 +725,7 @@ def readings_now(
     for n, word in enumerate(ocr):
         found = None if n in out.now else _form_of(word, dict([single[n]]) if n in single else forms)
         if found:
-            out.now[n] = _put(word, *found)
+            out.now[n] = _put_form(word, *found, () if n in single else quoted, n)
     return out
 
 
@@ -739,8 +741,18 @@ def _form_of(word: str, forms: dict[str, str]) -> tuple[int, int, str] | None:
     return found.start(2), found.end(2), forms[found[2]]
 
 
+def _put_form(word: str, begin: int, end: int, reading: str, quoted: Collection[int], n: int) -> str:
+    """The word at n with the reading of its form, as op_ocr_words writes it: an ʻokina at the start only over a mark that stands there."""
+    from lib import ocrwords
+
+    quotation = ocrwords.opens_quotation(word[begin:end], n, quoted)
+    begin, reading = ocrwords.at_its_mark(word, begin, end, reading, quotation)
+    return word[:begin] + reading + word[end:]
+
+
 def _put(word: str, begin: int, end: int, reading: str) -> str:
-    """The word with its letters from begin to end as the reading has them. A quotation mark before them that was the reading's ʻokina goes."""
+    """The word with its letters from begin to end as the reading of the whole page has them, also with an ʻokina that the OCR text has no mark for
+    (op_page_readings). A quotation mark before them that was the reading's ʻokina goes."""
     from lib import ocrwords
 
     if reading.startswith(ocrwords.OKINA) and word[max(0, begin - 1) : begin] in tuple(ocrwords.OKINA_LIKE):

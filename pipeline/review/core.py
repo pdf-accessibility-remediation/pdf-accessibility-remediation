@@ -855,7 +855,7 @@ def prepare(R: str, pdf: str) -> dict[str, Any]:
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))
     # the chapter labels joined to their titles automatically, each of which a person can keep separate
     data['addable'][labeljoin.KIND] = labeljoin.addable(
-        labeljoin.offers(trial.get(labeljoin.LOG), ai), _index(digest)[0]
+        labeljoin.offers(trial.get(labeljoin.LOG), ai), _index(digest)[0], ai
     )
     he = hand_edit(R, raw)
     if he:  # a PDF edited by hand: one-click alt text for what the edit touched

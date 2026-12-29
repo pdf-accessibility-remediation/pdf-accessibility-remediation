@@ -839,6 +839,7 @@ record = {
                 'hidden_odd',
                 'lines_kept',
                 'rules_kept',
+                'rules_already_hidden',
                 'drawing_lines',
                 'page_numbers',
                 'heading_groups',
@@ -2128,18 +2129,12 @@ checks = [
                 ok(
                     not ow_missing
                     and not ow_short
+                    and not ow.get('no_mark')
                     and not ow_run.get('not_sent')
                     and not digest.get('ocr_words_not_sent')
                 ),
                 f'{len(ow_forms)} misread forms given their printed spelling in {sum(x.get("found") or 0 for x in ow_forms)} places{ow_single_words}'
-                + (
-                    lambda n_, ps: f' · not corrected in {n_} more place{"" if n_ == 1 else "s"}: {pgs(ps)}'
-                    if n_
-                    else ''
-                )(
-                    sum(x['not_placed'] for x in ow_short),
-                    [p for x in ow_short for p in x.get('not_placed_pages') or []],
-                )  # #224
+                + ocrwords_.left_words(ow, pgs)  # #224
                 + (f' · {len(ow_missing)} not found in the page text' if ow_missing else '')
                 + (
                     f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI'
@@ -4364,7 +4359,11 @@ def ow_where(x: dict) -> str:
     )
     apart = [
         f'{x[key]} {says}'
-        for key, says in (('single_places', 'read one by one'), ('unread_places', 'left as the OCR read it'))
+        for key, says in (
+            ('single_places', 'read one by one'),
+            ('unread_places', 'left as the OCR read it'),
+            ('no_mark', 'without the ʻokina, since the OCR text has no mark for it'),
+        )
         if x.get(key)
     ]
     return ', '.join([*([first] if first else []), *apart]) or '**not found**'

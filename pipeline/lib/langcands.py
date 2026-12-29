@@ -610,14 +610,7 @@ def page_places(
     #     paired word by word as apply.py pairs them). The reading decides the class and the form; the place stays the OCR
     #     characters (the indexes), so the tag lands where apply.py put the reading.
     if spoken:
-        forms_ = spoken.get('forms') or {}
-        for w in words:
-            if w['text'] in forms_:
-                w['spoken'] = unicodedata.normalize('NFC', forms_[w['text']])
-        for k, place in ocrwords.single_readings(
-            [w['chars'] for w in words], spoken.get('places') or [], PUNCTUATION
-        ).items():
-            words[k]['spoken'] = unicodedata.normalize('NFC', place['reads'])
+        ocrwords.speak_words(words, spoken, PUNCTUATION)
         if spoken.get('reading'):
             from lib import pagereads
 

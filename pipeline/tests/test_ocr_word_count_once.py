@@ -82,6 +82,13 @@ def test_both_causes_count_as_the_two_items():
     assert totals(record(GIVEN + NOT_PUT + NOT_FOUND, (SHORT, []), (MISSING, []))) == (2, 2, 2)
 
 
+def test_places_without_a_mark_for_the_okina_count_once():
+    bare, item = ' · no ʻokina added in 2 places: PDF 4, PDF 6 (printed vi)', f'{SHORT}, where the OCR text has no mark'
+    assert totals(record(GIVEN + bare, (item, [4, 6]))) == (1, 1, 1)
+    assert totals(record(GIVEN + bare)) == (1, 1, 1), 'without the item, the row counts'
+    assert totals(record(GIVEN + bare + UNREAD, (item, [4, 6]))) == (2, 2, 2)
+
+
 def test_forms_the_ai_never_read_keep_the_row_counted():
     """No item of the pipeline lists them, so the row counts beside the item."""
     assert totals(record(GIVEN + NOT_FOUND + UNREAD, (MISSING, []))) == (2, 2, 2)

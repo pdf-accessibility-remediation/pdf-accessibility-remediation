@@ -1428,7 +1428,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     data['addable'][latetext.KIND] = latetext.addable(latetext.rows(trial))
     # the chapter labels joined to their titles: those of the AI's own order, those that the current result got from hidden lines, and those kept separate
     data['addable'][labeljoin.KIND] = labeljoin.addable(
-        labeljoin.offers(trial.get(labeljoin.LOG), order or ai, labeljoin.late(rec)), core._index(digest)[0]
+        labeljoin.offers(trial.get(labeljoin.LOG), order or ai, labeljoin.late(rec)), core._index(digest)[0], ai
     )
     lp, lv = (
         os.path.join(p['dir'], headlist.FILE),

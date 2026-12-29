@@ -401,7 +401,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-.rh-list li[data-rl-id] .imgs img { max-height: 440px; }
+.rh-list li[data-rl-id] .imgs img, #joined-labels .imgs img { max-height: 440px; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .imgs img { max-height: 220px; max-width: 100%; border: 1px solid var(--rule); background: #fff; display: block; }
 /* #227: half a page, with a line of it outlined, beside what is said of the line */
@@ -719,7 +719,7 @@ function twSettle() {
   return did;
 }
 twSettle();
-const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group', 'move_text']);      // #227: decided in sections of their own, or on another card
+const OWN_PLACE = new Set(['language_form', 'scan_table', 'text_page', 'rule_heading', 'keep_line', 'page_numbers', 'heading_group', 'move_text', 'label_join']);      // #227: decided in sections of their own, or on another card
 const cardAdds = () => state.additions.filter(a => !OWN_PLACE.has(a.kind));   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a draft PDF (below)
@@ -3045,7 +3045,7 @@ function goCard(id) {                                  // a card from the panel:
   for (let d = t && t.parentElement && t.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;   // #227: a card in a closed fold
   goTo(t);
 }
-const turnTo = id => { tpTurnTo(id); ftTurnTo(id); };  // a card that stands on another page of a list
+const turnTo = id => { tpTurnTo(id); ftTurnTo(id); ljTurnTo(id); };  // a card that stands on another page of a list
 document.getElementById('readingOrder').addEventListener('change', e => { if (e.target.id === 'roAll') { roAll = e.target.checked; renderOrder(); document.getElementById('roAll').focus(); } });      // the tick was drawn again
 document.getElementById('readingOrder').addEventListener('click', e => {             // a row shows its first page under it
   const b = e.target.closest('.ro-row'); if (!b) return;
@@ -3229,7 +3229,7 @@ function render() {
     (secs.some(s => s.items.length) || roShown() || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
     (n && view !== 'priority' ? '<p class="ctx at-end"><a href="#' + last[0].id + '" data-view="' + esc(view) + '">' + plural(n, top.length ? 'additional card' : 'card', top.length ? 'additional cards' : 'cards') + '</a> of this view ' + (n === 1 ? 'stands' : 'stand') + ' at the end of the page.</p>' : ''));
   redraw(CARD_BOXES[1], last.map(draw).join(''));
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderLabelJoins(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
 }
 // the cards that "Check First" doesn't hold, so that nobody meets them only at "Finish review"
 function onlyAll() {
@@ -3432,6 +3432,8 @@ function approvalsLine() {                              // for the Finish dialog
     b ? plural(b, 'table', 'tables') + ' on scanned pages will be built.' : '', p ? plural(p, 'scanned page', 'scanned pages') + ' will be treated as text.' : '',
     g.length ? plural(g.reduce((s, t) => s + hgCount(t), 0), 'line', 'lines') + ' under "Lines That Look Like Headings" will be made headings.' : '',
     LATE.some(added) ? plural(LATE.filter(added).length, 'text', 'texts') + ' read late will be read at the place that was chosen.' : '',
+    ljChosen('separate') ? plural(ljChosen('separate'), 'chapter label will be kept separate from its title', 'chapter labels will be kept separate from their titles') + '.' : '',
+    ljChosen('join') ? plural(ljChosen('join'), 'chapter label will be joined to its title', 'chapter labels will be joined to their titles') + ' again.' : '',
     left.length ? 'By choice: ' + left.join(', ') + '.' : ''];
 }
 // #227: the strip of the page around a line, as wide as the page, with the line marked: cut out here, so no picture is made for it.
@@ -3744,6 +3746,41 @@ document.getElementById('late-text').addEventListener('click', e => {
   delete ltPick[t.id]; persist(); renderLate(); nav(); progress(); document.getElementById('card-' + t.id).focus({ preventScroll: true });
 });
 // end of the text read late
+// Chapter labels and the titles they were joined to (DATA.addable.label_join, lib/labeljoin.py). The pipeline joined them, so nothing here has to be decided and
+// nothing counts as open: the list is a closed fold. A person can keep a pair separate. A later session opens with that choice, and "Clear choice" takes it
+// back. A choice that came with a PDF edited by hand (t.stands) is part of the order itself: "Join again" is sent for it.
+const LABELJ = OCR_ONLY ? [] : ADDABLE.label_join || [], LJ_LIST = 'label-joins';
+const ljChoice = t => { const a = added(t); return a ? (a.value || {}).choice : ''; }, ljApart = t => added(t) ? ljChoice(t) === 'separate' : !!t.stands;
+const ljLabel = t => '“' + esc(t.offer.text) + '”', ljTitle = t => t.offer.into ? '“' + esc(t.offer.into) + '”' : 'its title', ljChosen = v => LABELJ.filter(t => ljChoice(t) === v).length;
+function ljStatus(t) {
+  const v = ljChoice(t), one = ljLabel(t) + ' and ' + ljTitle(t) + ' are read as one heading';
+  if (v) return 'Choice: ' + (v === 'separate' ? ljLabel(t) + ' is kept separate and read as its own paragraph above ' + (t.offer.into ? 'the heading ' : '') + ljTitle(t) : one) + '.';
+  if (!t.stands && t.context.status === 'separate') return 'From "Finish review" on, ' + one + '.';      // the choice of an earlier session was cleared
+  return esc(t.context.note) + (t.stands ? ' This was chosen in the review this edited PDF came from.' : '');
+}
+function ljCard(t) {
+  const id = esc(t.id), v = ljChoice(t), name = ljLabel(t) + ', PDF ' + esc(t.page), b = (what, words) => '<button type="button" data-lj="' + what + '" aria-label="' + words + ': ' + name + '">' + words + '</button>';
+  return '<li id="card-' + id + '" data-aid="' + id + '"' + (v ? ' class="yes"' : '') + ' tabindex="-1">' + picBeside(pagePic(t.page, 440), '<h3>' + pdfPage(t.page, t.page_label) + ' · ' + ljLabel(t) + '</h3>' +
+    '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + ljStatus(t) + '</p>' +
+    (finished ? '' : '<div class="st-acts">' + (v ? clearBtn('data-lj="undo"', name) : ljApart(t) ? b('join', 'Join again') : b('separate', 'Keep separate')) + '</div>')) + '</li>';
+}
+function renderLabelJoins() {
+  const part = document.getElementById('joined-labels'), n = LABELJ.length, apart = LABELJ.filter(ljApart).length; part.hidden = !n; if (part.hidden) return;
+  redraw(part, '<h2 id="ljTitle" tabindex="-1">Chapter Labels and Their Titles (' + fmtN(n) + ')</h2><p>A chapter label that stands on its own line above its title is joined to it automatically, so screen readers read both as one heading. No choice is needed. ' +
+    'If a label doesn\'t belong to the title below it, select "Keep separate" beside it. The page looks the same either way.' + (apart ? ' Kept separate now: ' + fmtN(apart) + ' of ' + fmtN(n) + '.' : '') + '</p>' + longList(LJ_LIST, 'All Labels and Titles (' + fmtN(n) + ')', '', LABELJ, ljCard, 'rh-list', false));
+  LABELJ.forEach(t => { const el = marks[t.id] && document.getElementById('card-' + t.id); if (el) markCard(el); });
+}
+function ljTurnTo(card) {                               // a jump to a card in the closed fold, or on another page of its list
+  const i = LABELJ.findIndex(t => 'card-' + t.id === card); if (i < 0) return;
+  Object.assign(LONG[LJ_LIST], { page: Math.floor(i / LONG_ROWS) + 1, open: true }); renderLabelJoins();
+}
+document.getElementById('joined-labels').addEventListener('click', e => {
+  const b = e.target.closest('button[data-lj]'); if (!b || finished) return; const t = addById[b.closest('[data-aid]').dataset.aid], what = b.dataset.lj;
+  if (what !== 'undo' && !state.reviewer.trim()) return needName();      // the record says who chose
+  drop(t.id); if (what !== 'undo') state.additions.push({ kind: 'label_join', target: t.target, value: { choice: what, by: state.reviewer.trim(), on: localDay() } });
+  persist(); renderLabelJoins(); nav(); progress(); document.getElementById('card-' + t.id).focus({ preventScroll: true });
+});
+// end of the chapter labels
 // #227: a long list on a card (LONG: its rows and how one is drawn): a fold, ten rows at a time, drawn only while it is open
 const LONG = {}, LONG_ROWS = 10;
 function longList(id, title, intro, rows, draw, cls, open) {      // open (true or false): how it is first shown. It then stays as the person left it
@@ -4847,8 +4884,9 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Find Similar Headings"
-  if ((RULEH.length || hgs) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
-    (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '');   // #227: decided of offered
+  if ((RULEH.length || hgs || LABELJ.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
+    (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '') +   // #227: decided of offered
+    (LABELJ.length ? '<a href="#joined-labels"><span>Chapter Labels and Their Titles</span><span>' + fmtN(LABELJ.length) + '</span></a>' : '');      // nothing to decide: how many there are
   const pns = OCR_ONLY ? 0 : pnShown().length; if (rlAll() && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
   if (rlAll() && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + navOf(rlDone(), rlAll()) + '</span></a>';   // #227: decided of offered
   if (pns) h += '<a href="#page-numbers"><span>Page Numbers Still Read Aloud</span><span>' + navOf(pns - pnLeft(), pns) + '</span></a>';
@@ -7274,6 +7312,7 @@ const TW_OWN = {                                       // a choice under a secti
   keep_line: v => v.choice === 'keep' ? 'Screen readers read this line' : 'Screen readers skip this line',
   page_numbers: (v, _w, id) => v.choice !== 'hide' ? 'Still read' : 'Hidden' + ((v.except || []).length && addById[id] ? ', except on ' + pnList(addById[id].offer.numbers.filter((_n, i) => v.except.includes(i))) : ''),
   text_page: () => 'Approved',
+  label_join: v => v.choice === 'separate' ? 'Kept separate from its title' : 'Joined to its title again',
   move_text: (v, _w, id) => { const t = addById[id], p = t && t.offer.places.find(x => x.id === v.place); return p ? 'Read ' + ltPlace(p).replace(/^./, c => c.toLowerCase()) : 'Read at another place'; },
   scan_table: v => 'Approved, header rows: ' + esc(twPlain(v.header_rows) || '0') + ', header columns: ' + esc(twPlain(v.header_cols) || '0'),
   heading_group: (v, w, id) => {
@@ -7405,6 +7444,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="flat-groups" aria-labelledby="ftTitle" hidden><p id="ftLive" class="sr-only" aria-live="polite"></p><div id="ftBody"></div></section>
     <section id="rule-heads" aria-labelledby="rhTitle" hidden></section>
     <section id="head-groups" aria-labelledby="hgTitle" hidden><p id="hgLive" class="sr-only" aria-live="polite"></p><div id="hgBody"></div></section>
+    <section id="joined-labels" aria-labelledby="ljTitle" hidden></section>
     <section id="hidden-lines" aria-labelledby="hlTitle" hidden></section>
     <section id="page-numbers" aria-labelledby="pnTitle" hidden></section>
     <section id="late-text" aria-labelledby="ltTitle" hidden></section>

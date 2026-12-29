@@ -21,7 +21,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 from lib import gaptext
@@ -168,6 +168,52 @@ def at_its_mark(text: str, start: int, end: int, reading: str, quotation: bool =
     if start and text[start - 1] in OKINA_LIKE and not quotation:
         return start - 1, reading
     return start, reading.lstrip(OKINA_LIKE + OKINA) or text[start:end]
+
+
+def quoted_words(texts: list[str], chars: list[list[dict[str, Any]]]) -> set[int]:
+    """The numbers of a page's words that begin with a quotation mark: a closing one ends the word, or one of the next QUOTE_NEAR on its line.
+    texts: the words with their punctuation. chars: the characters of each, by which their lines are told; a word may come without any."""
+    out = set()
+    for n, text in enumerate(texts):
+        if not mark_before(text):
+            continue
+        last, following = chars[n], []
+        for after, its_chars in zip(texts[n + 1 : n + 1 + QUOTE_NEAR], chars[n + 1 : n + 1 + QUOTE_NEAR]):
+            if last and its_chars and not gaptext._same_line(last[-1], its_chars[0]):
+                break
+            following.append(after)
+            last = its_chars or last
+        if has_closing_quote_ahead(text, following):
+            out.add(n)
+    return out
+
+
+def opens_quotation(form: str, n: int, quoted: Collection[int]) -> bool:
+    """Whether the mark in front of the word at n keeps its place although the form's reading begins with an ʻokina. That holds only for a form
+    known by that mark alone: one that looks misread by its letters is written as op_ocr_words always wrote it. quoted: quoted_words()."""
+    return n in quoted and not suspect(form)
+
+
+def speak_words(words: list[dict[str, Any]], spoken: dict[str, Any], punctuation: float) -> None:
+    """Gives each word of a page ('text', 'all': with its punctuation, 'chars') the reading that op_ocr_words writes there, as word['spoken'].
+    spoken: {'forms': {form: reading}, 'places': the places of this page with a reading of their own}. An ʻokina that is not written, because
+    the OCR text has no mark for it, is no part of what is spoken."""
+    forms, chars = spoken.get('forms') or {}, [word['chars'] for word in words]
+    quoted = quoted_words([word['all'] for word in words], chars) if forms else set()
+    readings = {
+        n: (forms[word['text']], opens_quotation(word['text'], n, quoted))
+        for n, word in enumerate(words)
+        if word['text'] in forms
+    }
+    for n, place in single_readings(chars, spoken.get('places') or [], punctuation).items():
+        readings[n] = (place['reads'], False)
+    for n, (reading, quotation) in readings.items():
+        form = words[n]['text']
+        shown = unicodedata.normalize('NFC', words[n]['all'])
+        start = shown.find(form) if form else -1
+        if start >= 0:
+            reading = at_its_mark(shown, start, start + len(form), reading, quotation)[1]
+        words[n]['spoken'] = unicodedata.normalize('NFC', reading)
 
 
 def one_okina(reading: str, marked: bool = False) -> str:
@@ -483,6 +529,20 @@ def placed(x):
     #224: review.md, its checks and the word's card all count from here. A record from before not_placed was kept says nothing is left."""
     done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
     return done, done + (x.get('not_placed') or 0)
+
+
+def left_words(log_words: dict[str, Any], pages_text: Callable[[list[int]], str]) -> str:
+    """The end of the report's row about OCR words: the places without the reading, and those where its first ʻokina was left out. Each part is listed as
+    an item of its own too, which lib/glance.py knows by these words. log_words: the apply log's ocr_words. pages_text(pages) -> "PDF 3, PDF 5"."""
+    rows = [row for row in log_words.get('by_form') or [] if row.get('not_placed')]
+    count = sum(row['not_placed'] for row in rows)
+    pages = [page for row in rows for page in row.get('not_placed_pages') or []]
+    bare = log_words.get('no_mark') or {}
+    said = f' · not corrected in {count} more place{"" if count == 1 else "s"}: {pages_text(pages)}' if count else ''
+    if bare:
+        one = bare['places'] == 1
+        said += f' · no ʻokina added in {bare["places"]} place{"" if one else "s"}: {pages_text(bare["pages"])}'
+    return said
 
 
 MET = (

@@ -454,6 +454,13 @@ def _form_row(job: _Words, t, r):
     }
 
 
+def _bare_places(job: _Words) -> dict[str, Any]:
+    return {
+        'places': sum(n for pages in job.bare.values() for n in pages.values()),
+        'pages': sorted({page for pages in job.bare.values() for page in pages}),
+    }
+
+
 def _defer_words(run: ApplyRun, job: _Words):
     """What a person has to look at: words that no place, or only some, got a reading for."""
     lost = [x for x in job.by_place if x['outcome'] in ('not_found', 'not_placed')]
@@ -508,7 +515,7 @@ def _defer_words(run: ApplyRun, job: _Words):
                 'why': 'the AI or a person read an ʻokina at the start of these words, but in these places the OCR text has no mark in front of the word, '
                 'or one that opens a quotation. No ʻokina was added there. A person checks each place against the scan: '
                 + ', '.join(f'"{t}" ({", ".join(f"PDF {p}" for p in sorted(pages))})' for t, pages in job.bare.items()),
-                'pages': sorted({p for pages in job.bare.values() for p in pages}),
+                'pages': _bare_places(job)['pages'],
             }
         )
     if missing:
@@ -589,6 +596,8 @@ def op_ocr_words(run: ApplyRun, spec):
         **({'words_in_pieces': job.n_split} if job.n_split else {}),
         **({'run_together': job.glued} if job.glued else {}),
         **({'run_together_left': job.whole} if job.whole else {}),
+        # every place without its first ʻokina, those with a reading of their own included, whose form may have no row in by_form
+        **({'no_mark': _bare_places(job)} if job.bare else {}),
     }
     if job.per_page:
         ok(

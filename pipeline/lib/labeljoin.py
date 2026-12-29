@@ -432,9 +432,13 @@ def offers(found: Any, wo: Any = None, late: Any = None) -> list[dict[str, Any]]
     return sorted(out.values(), key=lambda row: (row['page'], row['text']))
 
 
-def addable(offered: Iterable[dict[str, Any]], labels: dict[Any, str] | None = None) -> list[dict[str, Any]]:
-    """The offers as items of the review page. labels: {page: its printed number}."""
+def addable(
+    offered: Iterable[dict[str, Any]], labels: dict[Any, str] | None = None, ai: Any = None
+) -> list[dict[str, Any]]:
+    """The offers as items of the review page. labels: {page: its printed number}. ai: the order that a review's choices are added to. A pair that it keeps
+    apart (the choice came with a PDF edited by hand) stays apart without a choice on the page: 'stands'."""
     labels = labels or {}
+    stands = {name_of(it) for it in _entries(ai)}
     return [
         {
             'id': f'add:{KIND}:{row["id"]}',
@@ -452,6 +456,7 @@ def addable(offered: Iterable[dict[str, Any]], labels: dict[Any, str] | None = N
             'images': [],
             'offer': {k: v for k, v in row.items() if k != 'earlier'},
             **({'earlier': row['earlier']} if row.get('earlier') else {}),
+            **({'stands': True} if row['id'] in stands else {}),
         }
         for row in offered
     ]
@@ -461,7 +466,8 @@ def said(row: dict[str, Any]) -> str:
     """What the review page says of a pair."""
     title = f'“{row["into"]}”' if row.get('into') else 'its title'
     if row['status'] == SEPARATE:
-        return f'Kept separate: “{row["text"]}” is read as its own paragraph above the heading {title}.'
+        heading = f'the heading {title}' if row.get('into') else title
+        return f'Kept separate: “{row["text"]}” is read as its own paragraph above {heading}.'
     return f'Joined automatically: screen readers read “{row["text"]}” and {title} as one heading.'
 
 

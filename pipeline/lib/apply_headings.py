@@ -365,7 +365,7 @@ def _heading_line(
 def op_unhidden_heads(run: ApplyRun, _spec: Any) -> None:
     """A running head that a hiding rule names and could not hide becomes ordinary text (lib/unhiddenheads.py says which). Runs after `merges`, which can
     take the book's other H1 away."""
-    missed = rulemisses.missed(run.log['deferred'])
+    missed = rulemisses.inactive(run.log)
     if not missed or not unhiddenheads.is_scan(run.PL.pages, str(run.pdf.docinfo.get('/Producer', ''))):
         return
     reindex(run)
