@@ -1,14 +1,8 @@
-"""review.md's line on words split inside a line (report.py split_line, #177): the hyphenated compounds among the joined
-words, the words left grouped by reason, the publisher's other marked spaces (the checklist's count of each pattern), and
-the line for a run with the step turned off. report.py runs as a script, so the function and its tables are read out of
-its source and run alone (as test_report_hyphen_line.py does)."""
+"""review.md's line on words split inside a line (lib/hyphenlines.py split_line, #177): the hyphenated compounds among the
+joined words, the words left grouped by reason, the publisher's other marked spaces (the checklist's count of each
+pattern), and the line for a run with the step turned off."""
 
-import pipesrc
-
-
-def _split_line():
-    names = ['SW_GROUPS', 'SW_JOINED_MARKS', 'split_line']
-    return pipesrc.load(names, 'report.py', apart=['lib/cjkocr.py'])['split_line']  # cjkocr's cuts a printed line
+from lib.hyphenlines import split_line
 
 
 def no_gaps(line):
@@ -16,7 +10,7 @@ def no_gaps(line):
 
 
 def test_compounds_reasons_and_marks():
-    line = _split_line()(
+    line = split_line(
         {},
         {
             'words': 1700,
@@ -54,7 +48,7 @@ def test_compounds_reasons_and_marks():
 
 
 def test_counts_of_one_take_the_singular():
-    line = _split_line()(
+    line = split_line(
         {},
         {
             'words': 3,
@@ -77,7 +71,7 @@ def test_counts_of_one_take_the_singular():
 
 
 def test_all_joined_and_no_other_marks():
-    line = _split_line()({}, {'words': 5, 'joined': 5, 'marks': {'inside_word': 7}})[1]
+    line = split_line({}, {'words': 5, 'joined': 5, 'marks': {'inside_word': 7}})[1]
     assert line == (
         'Words split inside a line: 5 of 5 words the publisher drew with a marked space inside them are '
         'given their whole spelling as spoken text, so a screen reader reads them whole.'
@@ -86,7 +80,7 @@ def test_all_joined_and_no_other_marks():
 
 def test_step_off_and_no_words():
     assert (
-        _split_line()({'off': True}, {'off': True, 'words': 0})[1]
+        split_line({'off': True}, {'off': True, 'words': 0})[1]
         == 'Words split inside a line: not joined (the step was turned off for this run).'
     )
-    assert _split_line()({}, {}) == []
+    assert split_line({}, {}) == []

@@ -1,15 +1,10 @@
-"""review.md's line-end hyphen line (report.py hyphen_line): a count of 1 takes the singular (#176 round 08, review 07 L2).
-report.py runs as a script, so the function and its table are read out of its source and run alone."""
+"""review.md's line-end hyphen line (lib/hyphenlines.py hyphen_line): a count of 1 takes the singular (#176 round 08, review 07 L2)."""
 
-import pipesrc
-
-
-def _hyphen_line():
-    return pipesrc.load(['HY_GROUPS', 'hyphen_line'], 'report.py')['hyphen_line']
+from lib.hyphenlines import hyphen_line
 
 
 def test_counts_of_one_take_the_singular():
-    line = _hyphen_line()(
+    line = hyphen_line(
         {},
         {
             'line_end_words': 9,
@@ -33,13 +28,13 @@ def test_counts_of_one_take_the_singular():
 
 
 def test_larger_counts_keep_the_plural():
-    line = _hyphen_line()({}, {'line_end_words': 9, 'joined': 8, 'left_by_reason': {'keep': 0, 'odd': 2, 'x': 1}})[1]
+    line = hyphen_line({}, {'line_end_words': 9, 'joined': 8, 'left_by_reason': {'keep': 0, 'odd': 2, 'x': 1}})[1]
     assert '1 is left as printed (3 were refused by a check)' in line
-    line = _hyphen_line()({}, {'line_end_words': 20, 'joined': 4, 'left_by_reason': {'keep': 10, 'unsure': 6}})[1]
+    line = hyphen_line({}, {'line_end_words': 20, 'joined': 4, 'left_by_reason': {'keep': 10, 'unsure': 6}})[1]
     assert "16 are left as printed (10 keep their hyphen; 6 can't be told by the word list or the book)" in line
 
 
 def test_words_over_a_page_picture_are_named():
     for n, words in ((1, '1 is printed over a page picture'), (3, '3 are printed over a page picture')):
-        line = _hyphen_line()({}, {'line_end_words': 5, 'joined': 5 - n, 'left_by_reason': {'over_picture': n}})[1]
+        line = hyphen_line({}, {'line_end_words': 5, 'joined': 5 - n, 'left_by_reason': {'over_picture': n}})[1]
         assert words in line

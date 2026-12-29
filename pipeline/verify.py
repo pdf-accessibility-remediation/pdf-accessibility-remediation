@@ -26,6 +26,7 @@ from lib import pagenums  # noqa: E402  70c B-report: number lines still read as
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import restorecheck, restoreline  # noqa: E402  #227: lines that intake left hidden and apply.py gave back
 from lib import autoclear  # noqa: E402  #227: the page numbers that were hidden automatically
+from lib import verifyhyphens  # noqa: E402  the words broken at a line end or split inside a line, and their marks
 from lib import contents  # noqa: E402  #227 (193b): the contents pages built from their printed lines, read again
 from lib import pagework, verifypages as VP  # noqa: E402  #227: every page's look and characters, read in several processes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -1138,72 +1139,10 @@ def _span_mism(recs):
     return mism
 
 
-def _hyphen_section():
-    """#176 (line-end hyphens, checklist 3.3): every Span apply.py wrote over a word broken at a line end is in the tree,
-    carries the joined word as its spoken text, holds exactly the pair's runs (its own, and the publisher's hyphen Span as
-    its one child), sits under the halves' element (or a language Span there, case B), and its spoken text passes sponsor
-    rule 1 against its characters. Plus the checklist's count: the line-end words before and after, left by reason."""
-    hl = _alog.get('hyphens') or {}
-    if not hl:
-        return None
-    mism = _span_mism(_HYW)
-    left = dict(hl.get('left') or {})
-    not_words = {
-        k: left.pop(k) for k in ('mid_line', 'same_line_next', 'not_line_end') if k in left
-    }  # not a word broken at a line end
-    refused = dict(hl.get('refused') or {})
-    words_ = (hl.get('line_end') or 0) - sum(not_words.values())
-    joined = len(_HYW) - len(mism)
-    return {
-        'written': len(_HYW),
-        'all_match': not mism,
-        'mismatches': len(mism),
-        'mismatch_examples': mism[:20],
-        'line_end_words': words_,
-        'joined': joined,
-        'left': words_ - joined,
-        'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}},
-        'not_line_end_words': not_words,
-        'off': bool(hl.get('off')),
-    }
-
-
-_hy = _hyphen_section()
+_hy = verifyhyphens.hyphen_section(_alog.get('hyphens') or {}, _span_mism)
 if _hy is not None:
     out['hyphens'] = _hy
-
-
-def _split_section():
-    """#177 (words split inside a line): every Span apply.py wrote over a word the publisher split with a
-    marked space is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1; plus the
-    count before and after: the words found, joined, and left by reason, the compounds among them ("thirty- one"), and
-    every marked space by pattern (apply.py's SW_MARKS)."""
-    if not _SWL:
-        return None
-    mism = _span_mism(_SWW)
-    left = dict(_SWL.get('left') or {})
-    refused = dict(_SWL.get('refused') or {})
-    joined = len(_SWW) - len(mism)
-
-    def compound(r):
-        return any(h in (r.get('spoken') or '') for h in hyphens.HYPH_ANY)
-
-    return {
-        'written': len(_SWW),
-        'all_match': not mism,
-        'mismatches': len(mism),
-        'mismatch_examples': mism[:20],
-        'words': _SWL.get('found') or 0,
-        'joined': joined,
-        'left': (_SWL.get('found') or 0) - joined,
-        'compounds': sum(map(compound, _SWW)) - sum(map(compound, mism)),
-        'marks': dict(_SWL.get('marks') or {}),
-        'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}},
-        'off': bool(_SWL.get('off')),
-    }
-
-
-_swv = _split_section()
+_swv = verifyhyphens.split_section(_SWL, _span_mism)
 if _swv is not None:
     out['split_words'] = _swv
 out['untagged_objects'] = {
@@ -2387,8 +2326,24 @@ def _spoken_section():
 
 
 _spk = _spoken_section()
+# a book with no spoken text from the work order has such Spans too: the count is taken all the same, and given when it isn't 0
+if _spk is None and (_under := _sp_under_count()):
+    _spk = {'under_spoken_text': len(_under), 'under_spoken_text_examples': _under[:20], 'all_match': False}
 if _spk is not None:
     out['spoken_text'] = _spk
+
+
+def _tag_over(pno, form, m):
+    """The tag over marked content m of the page's own content, or of the form with this number."""
+    og = owner.get((pno, m)) if form is None else owner_stm.get((form, m))
+    return pdf.get_object(og) if og else None
+
+
+_shy = verifyhyphens.scan_section(
+    AT, B, _alog.get('scan_hyphens') or {}, len(pages), _tag_over, (_spk or {}).get('under_spoken_text', 0)
+)
+if _shy is not None:
+    out['scan_hyphens'] = _shy
 
 
 def _mcids(n, pg=None, acc=None, d=0):
