@@ -661,7 +661,8 @@ a section are those of the step above, with these differences.
   and so are the pages of the range. Notes that run on into that range are left as they were and listed.
 - **Where it ends:** at the next heading, a title such as "Bibliography", or the end of the book. The heading that ends it must be a
   chapter's: level 1 or 2, a back-matter title, one with "Chapter 2", "Part Two" or "Appendix C" printed above it, or one that itself
-  opens with "Chapter" or "Appendix" and a number or letter. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
+  opens with "Chapter" or "Appendix" and a number or letter. A label that was [joined to the heading automatically](#chapter-labels-joined-automatically)
+  counts as one printed above it, so "Part Two" does too, but a subheading of its own such as "Part 1: Methods" doesn't. Such a line doesn't count when it also stands, in the same or other capitals, on another page that was read
   (from the "Notes" heading to at least two pages past the end): it is then a running head. A chapter title that got no heading tag also
   counts when the chapter's number stands alone at the top of the page over a title in capitals, unless the text under it opens with a
   small letter: the last note then goes on there, under a running head. Any other smaller heading means the notes may stand in the middle
@@ -1251,6 +1252,7 @@ A chapter label that stands alone in a paragraph directly above its title is joi
 
 - **The label is only a label:** a word such as Chapter, Part or Appendix with its number or letter, and nothing else in the paragraph.
 - **The title is a heading with words of its own,** and doesn't begin with a label already.
+- **The title doesn't name a section that later steps look for,** such as "Bibliography", "Index", "Notes" or "About the Author". They know it by these words alone, so "Appendix B" above "Bibliography" stays a paragraph, and the entries below still get their tags.
 - **The label is printed as the line above the title,** in the same column, close to it, and with no text between them.
 - **It is no running head:** no other page has the same label among its first lines.
 - **Nothing else was decided about the two:** the work order names neither of them, except for the title's level, and none of its hiding rules takes the label.

@@ -185,6 +185,70 @@ def test_a_smaller_heading_that_names_no_chapter_does_not(t):
     assert not N.ends_chapter(rs, 2, 2)
 
 
+def joined(tmp_path):
+    """[(the line, the heading it became the start of, whether that was automatic)] of the last run."""
+    log = json.loads((tmp_path / 'out.pdf.log.json').read_text())
+    return [(row['text'], row['into'], bool(row.get('auto'))) for row in log.get('joined') or []]
+
+
+@pytest.mark.parametrize('label', ['PART II', 'Part Two', 'PART 2', 'Chapter 2', 'Appendix B'])
+def test_a_label_joined_to_a_smaller_heading_still_ends_them(tmp_path, label):
+    """The label is part of the heading by the time the notes are read, and counts as it did above it."""
+    got, ss, pdf, _ = sections(tmp_path, ONE + A4 + [P(label, 3), h('The Garden', 3, 'H3'), body(3), *then(4)], G4)
+    assert joined(tmp_path) == [(label, 'The Garden', True)]
+    assert got == [([2, 2], 4, None)] and len(tags(pdf)) == 4 and ss[0]['end']['level'] == 'H3'
+
+
+@pytest.mark.parametrize('label', ['Section 2', 'Unit 2', 'Book II', 'Volume 2'])
+def test_a_joined_label_of_another_kind_ends_them_no_more_than_above_the_heading(tmp_path, label):
+    (tmp_path / 'b').mkdir()
+    after = [P(label, 3), h('The Garden', 3, 'H3'), body(3), *then(4)]
+    apart = {**WO, 'keep_apart': [{'page': 3, 'text': label, 'into': 'The Garden'}]}
+    assert sections(tmp_path, ONE + A4 + after, G4)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == [(label, 'The Garden', True)]
+    ((_pages, built, why),) = sections(tmp_path / 'b', ONE + A4 + after, G4, wo=apart)[0]
+    assert (built, why) == (0, 'not_chapter_end') and joined(tmp_path / 'b') == []
+
+
+def test_a_label_above_the_notes_heading_itself_stays_apart_and_the_notes_are_built(tmp_path):
+    opening = [h('Chapter One', 2, 'H1'), body(2), P('APPENDIX A', 2), h('Notes', 2, 'H2')]
+    assert sections(tmp_path, opening + A4 + then(3), G4)[0] == [([2, 2], 4, None)]
+    assert joined(tmp_path) == []
+
+
+def test_a_subheading_that_begins_with_a_part_of_its_own_does_not_end_them(tmp_path):
+    after = [h('Part 1: Methods', 3, 'H3'), body(3), *then(4)]
+    assert sections(tmp_path, ONE + A4 + after, G4)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == []
+
+
+def test_a_joined_label_that_another_page_repeats_is_no_chapters(tmp_path):
+    """The other page has the line further down, where it is no running head to the step that joins labels."""
+    after = [P('PART II', 3), h('Drills', 3, 'H3'), body(3), body(4), body(5), P('PART II', 5), body(5), *then(6)]
+    assert sections(tmp_path, ONE + A4 + after, G4, n=7)[0] == [([2, 2], 0, 'not_chapter_end')]
+    assert joined(tmp_path) == [('PART II', 'Drills', True)]
+
+
+@pytest.mark.parametrize(
+    'label,lines,page,again,ends',
+    [
+        ('PART II', ['PART II', 'Drills'], 9, '', True),
+        ('PART II', ['PART', 'II', 'Drills'], 9, '', True),  # a label on two lines
+        ('PART II', ['PART', 'II', 'Drills'], 9, 'Part II 11', False),  # a running head
+        ('PART II', ['PART II', 'Drills'], 8, '', False),  # a chapter begins on a page of its own
+        ('Part 1', ['Part 1', 'Methods'], 9, '', True),
+        ('', ['Part 1', 'Methods'], 9, '', False),  # the same words, but no label was joined
+        ('SECTION 4', ['SECTION 4', 'Drills'], 9, '', False),
+    ],
+)
+def test_a_joined_label_is_judged_as_if_it_stood_above_its_title(label, lines, page, again, ends):
+    heading = [{'pg': page, 'text': t, 'level': 'H3', 'whole': False, 'label': label} for t in lines]
+    notes = rows((8, [('NOTES', 'H3'), ('1. See the river.', '')]))
+    rs = notes + heading + rows((page, [(PROSE, '')]), (11, [(again or PROSE, '')]))
+    z, e, _, _ = N.chapter_end(rs, 0)
+    assert (z, e) == (2, 2) and N.ends_chapter(rs, z, e) is ends
+
+
 def test_a_running_head_under_a_misread_page_number_does_not_cut_the_last_note(tmp_path):
     """222r fix 3: the page holds only the end of note 9, which opens with a small letter. The head is not part of the note."""
     A, ga = lst(1, 8, 45, [3, 9], 'a')

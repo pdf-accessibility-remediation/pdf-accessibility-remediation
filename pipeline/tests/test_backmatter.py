@@ -11,7 +11,7 @@ import pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import backmatter as BM  # noqa: E402
+from lib import backmatter as BM, labeljoin as LJ  # noqa: E402
 import hyphenpdf  # noqa: E402
 from test_hyphens import run, spans, WHOLE  # noqa: E402
 
@@ -639,6 +639,17 @@ def test_an_index_across_page_containers_is_one_index(tmp_path):
         and ver['backmatter']['problems'] == 0
         and ver['backmatter']['index_sections'] == 1
     )
+
+
+@pytest.mark.parametrize(
+    'title, texts, found', [('Bibliography', CITES, (6, 0)), ('Index', IDX, (0, 1))], ids=['bibliography', 'index']
+)
+def test_a_label_above_the_title_does_not_hide_the_section(tmp_path, title, texts, found):
+    """The label stays a paragraph: "APPENDIX B Bibliography" would name no section (lib/labeljoin.py)."""
+    bl = BODY + [{'S': 'P', 'text': 'APPENDIX B', 'page': 5}, {'S': 'H1', 'text': title, 'page': 5}]
+    out, log, _ = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl + [{'S': 'P', 'text': t, 'page': 5} for t in texts]))
+    assert (log['backmatter']['bib_entries'], log['backmatter']['index_sections']) == found
+    assert 'joined' not in log and [row['why'] for row in log['label_joins']['refused']] == [LJ.SECTION]
 
 
 def test_an_index_inside_one_section_is_wrapped_there(tmp_path):

@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from lib import joinheads, oddlines, runheads, scantables
+from lib import joinheads, notelines, oddlines, runheads, scantables
 
 RESTORE_LOG = 'restored_hidden_lines'  # lib/restoreline.py's LOG, by its words: that file needs PDF libraries
 
@@ -61,6 +61,7 @@ TOP_LINES, TOP_SHARE = 3, 0.25  # a running head is one of the first lines of a 
 
 NO_LABEL = 'the line is more than a chapter label'
 NO_TITLE = 'the heading has no title of its own words'
+SECTION = 'the heading names a section, such as “Bibliography” or “Notes”, that is found by these words alone'
 KEPT = 'a person chose to keep the two apart'
 NAMED = 'a decision of the work order names one of the two'
 SPOKEN = 'the heading has a spoken text of its own'
@@ -283,6 +284,12 @@ def _printed_apart(pair: Pair) -> str | None:
     return TEXT_BETWEEN if pair.text_between else None
 
 
+def names_a_section(title: str) -> bool:
+    """Whether later steps know a section by this heading alone: a bibliography, an index, a chapter's notes, or what follows them. "Appendix B Bibliography"
+    would be none to them, and the entries below it would get no tags."""
+    return notelines.section_head(title) or notelines.chapter_level('', title)
+
+
 def why_not(pair: Pair, book: Book) -> str | None:
     """The first reason that speaks against joining a pair by rule, or None."""
     key = (pair.page, bare(pair.label.text))
@@ -292,6 +299,8 @@ def why_not(pair: Pair, book: Book) -> str | None:
         return NO_LABEL
     if not joinheads.HEADING.fullmatch(pair.title.kind) or not is_title(pair.title.text):
         return NO_TITLE
+    if names_a_section(pair.title.text):
+        return SECTION
     if key in book.apart and same_title(book.apart[key], pair.title.text):
         return KEPT
     checks = (
