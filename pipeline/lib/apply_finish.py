@@ -24,6 +24,7 @@ from lib.apply_parts import (
     _rm,
     containers,
     form_slot_set,
+    goes_in_a_circle,
     live_types,
     stm_refusal,
 )
@@ -669,7 +670,7 @@ def join_restored_labels(run: ApplyRun, lines: list[restoreline.Restored]) -> No
     levels = [(el.objgen, level) for el, level in headings_now(run)]
 
     def kind(el: pikepdf.Dictionary) -> str:
-        return type_of(S(el))
+        return '' if goes_in_a_circle(run, S(el)) else type_of(S(el))
 
     with tempfile.TemporaryDirectory() as folder:
         reading = LabelReading(levels, dict(levels), {}, kind, kind, _SavedWords(run, folder).of)

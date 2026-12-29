@@ -1764,6 +1764,9 @@ function cvTell() {                                     // the answer, on the ca
 // with the mark that the run has now, and each side is said to be done only when the run has it. A side that failed is as it was before the press.
 const CV_UNSURE = 'The app did not answer, so the choices for PDF 1 and its description may or may not be saved. Reload the page to check the saved choices.';
 const cvPage = () => ntAll().find(p => p.page === 1), cvOpen = it => twDiffs(state).some(o => o.key === 'decision:' + it.id);
+// cvSent: what this window sent and has no answer to yet. mark: the page's mark once its save has arrived, made up here for each press ('' for a clear); words:
+// the description was sent too. Only that is taken for this window's own: the very same choice from another window is shown first, and needs a press here
+let cvSent = null; const cvNewMark = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 const cvNow = it => { const { note, ...d } = state.decisions[it.id] || {}; return JSON.stringify(d); };
 async function cvRead() {                               // both records, as the run has them now. False when the run can't be asked
   try {
@@ -1773,14 +1776,15 @@ async function cvRead() {                               // both records, as the 
     cvLost = false; return true;
   } catch (e) { return false; }
 }
-async function cvFresh(it, was, page, words) {          // before a press: whether both are still as they were shown (was: the page's mark), or already what this press makes them (page, words)
+async function cvFresh(it, was, page, words) {          // before a press: whether both are still as they were shown (was: the page's mark), or already what this press makes them (page, words) by a save of this window whose answer was lost
   const alt = cvNow(it); if (!await cvRead()) return cvSay('Nothing changed, because the app did not answer. Try again.', true), false;
-  const p = cvPage(), d = state.decisions[it.id] || {}, other = (p || {}).mark !== was && !page((p || {}).decision) ? 'The choice for PDF 1' : cvNow(it) !== alt && !words(d) || cvOpen(it) ? 'The description of PDF 1' : '';
+  const p = cvPage() || {}, d = state.decisions[it.id] || {}, sent = cvSent || {}; cvSent = null;
+  const other = p.mark !== was && !(p.mark === sent.mark && page(p.decision)) ? 'The choice for PDF 1' : cvNow(it) !== alt && !(sent.words && words(d)) || cvOpen(it) ? 'The description of PDF 1' : '';
   if (other) cvSay(other + ' changed in another window, so nothing changed here. Check the saved choices, then try again.', true);
   return !other;
 }
 async function cvAlt(it, put) {                         // the description's side. One that could not be saved goes back to what it was
-  const d = state.decisions[it.id], was = d && twCopy(d), ok = await altSave(put);
+  const d = state.decisions[it.id], was = d && twCopy(d); cvSent = { words: true }; const ok = await altSave(put); if (ok) cvSent = null;
   if (!ok) { if (was) state.decisions[it.id] = was; else delete state.decisions[it.id]; persist(); }
   return ok;
 }
@@ -1790,9 +1794,10 @@ async function cvKeep(it, p) {
   if (!text) return cvSay('Enter a description first.', true);
   altTyped[it.id] = text;
   if (!await cvFresh(it, p.mark, d => !!d && d.choice === 'picture_only' && d.reviewer === who, d => !!d.cover && cvText(it) === text)) return;
-  if (!await ntPost([1], { choice: 'picture_only', one_by_one: [1] }, 1, '', cvSay)) return;      // the same choice again records nothing (review/ocr.py)
-  const page = cvPage() || {}, mark = page.mark;
-  if ((page.decision || {}).choice !== 'picture_only') return cvSay('The choice for PDF 1 changed in another window, so its description is not approved. Check it.', true);
+  const had = (cvPage() || {}).mark, own = cvNewMark(); cvSent = { mark: own };
+  if (!await ntPost([1], { choice: 'picture_only', one_by_one: [1], new_mark: own }, 1, '', cvSay)) return;      // the same choice again records nothing and keeps its mark (review/ocr.py)
+  const page = cvPage() || {}, mark = page.mark; cvSent = null;
+  if ((page.decision || {}).choice !== 'picture_only' || mark !== own && mark !== had) return cvSay('The choice for PDF 1 changed in another window, so its description is not approved. Check it.', true);
   const ok = await cvAlt(it, () => {
     const d = dec(it.id); sgOwn(d); delete d.kept; delete d.value;
     d.status = text === it.ai ? 'approved' : 'changed'; if (d.status === 'changed') d.value = text;
@@ -1810,7 +1815,7 @@ async function cvKeep(it, p) {
 async function cvClear(it) {                            // both choices while they are a pair, the page's first; else the description's alone. The words stay in the field
   if (!state.reviewer.trim()) return needName();
   const text = cvText(it); if (!await cvFresh(it, (cvPage() || {}).mark, d => !d, d => !d.status)) return;
-  const pair = cvBoth(it, cvPage()); if (pair && !await ntPost([1], { remove: true }, 1, '', cvSay)) return;
+  const pair = cvBoth(it, cvPage()); if (pair) cvSent = { mark: '' }; if (pair && !await ntPost([1], { remove: true }, 1, '', cvSay)) return;
   const mark = (cvPage() || {}).mark, stays = !!(cvPage() || {}).decision;      // stays: the page was decided on its own since
   if (text !== it.ai && altTyped[it.id] == null) altTyped[it.id] = text;      // words typed since are newer
   const ok = await cvAlt(it, () => { const d = state.decisions[it.id]; if (d) { wipeChoice(d); delete d.value; } });

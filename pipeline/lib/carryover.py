@@ -36,7 +36,7 @@ import os, json, re, copy, collections, contextlib, functools, unicodedata
 from collections.abc import Callable
 from typing import Any
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, headgroups, labeljoin, tagdiff, pagemap, keeplines, latetext, morenumbers
+from lib import handedit, headgroups, labeljoin, labelplaces, tagdiff, pagemap, keeplines, latetext, morenumbers
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')  # lists of {'obj': …}
 STYLE_KEYS = (
@@ -129,8 +129,8 @@ def _descend(els, i, depth=0):
 
 
 def read(path):
-    """{'els': tagdiff.walk, 'figs': handedit.figures, 'pages': count, 'fps': pagemap.fingerprints} of a PDF, or None when it has no
-    tag tree."""
+    """{'els': tagdiff.walk, 'figs': handedit.figures, 'pages': count, 'fps': pagemap.fingerprints, 'labels': labelplaces.find} of a PDF, or None when
+    it has no tag tree."""
     imgs, chars = handedit.read(path)
     els = tagdiff.walk(path, chars)
     if els is None:
@@ -140,6 +140,7 @@ def read(path):
         'figs': handedit.figures(path, imgs),
         'pages': len(imgs),
         'fps': pagemap.fingerprints(imgs, chars),
+        'labels': labelplaces.find(els, chars),
     }
 
 
@@ -280,17 +281,27 @@ def _hidden_line_choices(parent_wo: dict, pm: dict, skip: Callable[..., None]) -
     return out
 
 
-def _labels_kept_apart(parent_wo: dict, shift: Callable[[int], tuple], skip: Callable[..., None]) -> list[dict]:
-    """The chapter labels that a person keeps apart from their titles go with their pages: without the choice they would be joined again."""
-    out, lost = labeljoin.carry(parent_wo.get(labeljoin.KEY), shift)
+def _labels_kept_apart(
+    parent_wo: dict,
+    shift: Callable[[int], tuple],
+    skip: Callable[..., None],
+    child: dict | None,
+    base: dict | None = None,
+) -> list[dict]:
+    """The chapter labels that a person keeps apart from their titles go with their pages, as long as each still stands above its title: without the choice
+    they would be joined again. The others are listed, with the title that the choice was made for. child, base: read() of the files."""
+    out, lost = labeljoin.carry(
+        parent_wo.get(labeljoin.KEY), shift, (child or {}).get('labels'), base.get('labels') if base else None
+    )
     for why, it in lost:
         known = isinstance(it, dict)
+        title = f' from "{it["into"]}"' if known and it.get('into') else ''
         skip(
             labeljoin.KEY,
             None,
             why,
             page=it.get('page') if known else None,
-            label=f'a chapter label that a person chose to keep separate: "{it.get("text")}"' if known else None,
+            label=f'a chapter label that a person chose to keep separate: "{it.get("text")}"{title}' if known else None,
             by=it.get('by') if known else None,
         )
     return out
@@ -591,7 +602,7 @@ def carry(parent_wo, base, child, pm=None):
         )
     for key, out in (
         (keeplines.KEY, _hidden_line_choices(parent_wo, pm, skip)),
-        (labeljoin.KEY, _labels_kept_apart(parent_wo, lambda p: pagemap.shift(pm, p), skip)),
+        (labeljoin.KEY, _labels_kept_apart(parent_wo, lambda p: pagemap.shift(pm, p), skip, child, base)),
     ):
         if out:
             wo[key] = out
@@ -643,8 +654,8 @@ def title_part(he, parent_rec, digest, run):
     approval it was: {'title', 'reviewer', 'date', 'session', 'source': {'run', 'output_sha256'}}. ({}, None), so the page asks as for any title, when
     one of these can't be shown: the digest is of the edited file in `run`; that file was edited from the result the earlier run still has;
     the earlier review is applied, and its last choice for the title is a person's; the title went into that result, and is the only one in
-    both files. The chapter labels that a person keeps apart from their titles come along too, whether the title does or not: they still stand apart in the
-    edited PDF, and would be joined without the choice."""
+    both files. The chapter labels that a person keeps apart from their titles come along too, whether the title of the book does or not: those that still
+    stand above the same title in the edited PDF, and would be joined without the choice. The others are listed."""
     try:
         got = _title_carried(he, parent_rec, digest, run)
     except Exception:
@@ -656,7 +667,9 @@ def title_part(he, parent_rec, digest, run):
         not_carried.append(row | ({'by': by} if by else {}))
 
     order = parent_rec.get('workorder') if isinstance(parent_rec, dict) else None
-    apart = _labels_kept_apart(order if isinstance(order, dict) else {}, functools.partial(_page_after, he), skip)
+    order = order if isinstance(order, dict) else {}
+    child = _edited_as_read(he, digest, run) if order.get(labeljoin.KEY) else None
+    apart = _labels_kept_apart(order, functools.partial(_page_after, he), skip, child)
     part = {labeljoin.KEY: apart} if apart else {}
     if not got and not not_carried:
         return part, None
@@ -687,6 +700,36 @@ def _page_after(he: Any, page: int) -> tuple[int | None, str | None, str | None]
     return after[before.index(page)], 'same', None
 
 
+def _edited_as_read(he: Any, digest: dict[str, Any], run: str) -> dict[str, Any] | None:
+    """read() of the edited copy that the run works on, None when it isn't there as it was or can't be read."""
+    try:
+        path = _edited_copy(he if isinstance(he, dict) else {}, digest, run)
+        return read(path) if path else None
+    except Exception:
+        return None  # a file that can't be read proves nothing
+
+
+def _edited_copy(he: dict[str, Any], digest: dict[str, Any], run: str) -> str | None:
+    """The file that the digest was made of: the edited copy (as brought back, or with its old alt text removed), or what the intake made of one of these. None
+    when one of the copies is not there as it was."""
+    H, ed, inp = os.path.join(run, '_handedit'), he.get('edited') or {}, he.get('input') or {}
+    own = [
+        (os.path.join(H, os.path.basename(str(x.get('file') or ''))), x.get('sha256'))
+        for x in (ed, inp)
+        if x.get('sha256')
+    ]
+    if not own or any(not os.path.isfile(p) or _sha(p) != h for p, h in own):
+        return None
+    now = (digest.get('source') or {}).get('sha256')
+    path = next((p for p, h in own if h == now), None)
+    if path:
+        return path
+    it = _load(os.path.join(run, '_intake', 'intake.json')) or {}
+    made = os.path.join(run, '_intake', 'intake.pdf')
+    ours = (it.get('original') or {}).get('sha256') in {h for _, h in own}
+    return made if ours and now and os.path.isfile(made) and _sha(made) == now else None
+
+
 def _title_carried(he, rec, digest, run):
     clean = lambda t: unicodedata.normalize('NFC', str(t or '')).strip()
     if (
@@ -697,27 +740,8 @@ def _title_carried(he, rec, digest, run):
         or not he.get('pages_matched')
     ):
         return None
-    # the files: the digest's is the edited copy (as brought back, or with its old alt text removed, or as the intake made it of one of these)
-    H, ed, inp = os.path.join(run, '_handedit'), he.get('edited') or {}, he.get('input') or {}
-    own = [
-        (os.path.join(H, os.path.basename(str(x.get('file') or ''))), x.get('sha256'))
-        for x in (ed, inp)
-        if x.get('sha256')
-    ]
-    if not own or any(not os.path.isfile(p) or _sha(p) != h for p, h in own):
+    if not _edited_copy(he, digest, run):
         return None
-    now = (digest.get('source') or {}).get('sha256')
-    shas = {h for _, h in own}
-    if now not in shas:
-        it = _load(os.path.join(run, '_intake', 'intake.json')) or {}
-        made = os.path.join(run, '_intake', 'intake.pdf')
-        if (
-            (it.get('original') or {}).get('sha256') not in shas
-            or not os.path.isfile(made)
-            or not now
-            or _sha(made) != now
-        ):
-            return None
     # the earlier result: one file, the same in the link, in the record and on the disk
     par, doc = he.get('parent') or {}, rec.get('document') or {}
     sha = he.get('base_sha256')

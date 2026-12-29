@@ -1,6 +1,7 @@
 """apply_parts.py: what a step asks before it moves, retypes or removes a tag, and the small writes that go with it.
 
 live_types(run)                  what the role map makes of a type now
+style_in_the_end(run, style)     and what it makes of it once this order's changes are carried out
 stm_refusal(run, kids)           why these kids can't move to another tag, or None
 point_at(run, el, kids, page)    the index follows kids that moved to el
 provably_empty(run, el)          the tag holds nothing that a reader could miss
@@ -25,6 +26,7 @@ from lib.apply_tree import (
     is_objr,
     is_pmcr,
     kids,
+    mapped,
     mcr,
     pt_set,
     pt_set_key,
@@ -60,6 +62,37 @@ def live_types(run: ApplyRun):
         return kept[t]
 
     return to
+
+
+def order_of_style(run: ApplyRun, style: str) -> tuple[str | None, str | None]:
+    """(the style, the type this order gives it): the first style on the way from `style` through the role map that the order changes there; (None, None)
+    when it changes none. "H1 → H3" for the standard tag H1 is no change of the role map (PENDING_STD): it is for the tags with that name alone."""
+    seen: set[str] = set()
+    while style not in seen:
+        seen.add(style)
+        if style in run.log['rolemap'] and style not in run.PENDING_STD:
+            return style, run.log['rolemap'][style]['to']
+        if style not in run.RMAP:
+            break
+        style = run.RMAP[style]
+    return None, None
+
+
+def style_in_the_end(run: ApplyRun, style: str) -> str:
+    """The type that a style leads to, over every step of the role map, once the changes of this order are in it: what live_types() says after
+    fix_standard_remaps(). mapped() keeps to the role map of the input."""
+    return order_of_style(run, style)[1] or mapped(run, style)
+
+
+def goes_in_a_circle(run: ApplyRun, style: str) -> bool:
+    """Whether the role map leads from a style back to a style it came from: then nobody can say what it is."""
+    if order_of_style(run, style)[0]:
+        return False
+    seen: set[str] = set()
+    while style in run.RMAP and style not in seen:
+        seen.add(style)
+        style = run.RMAP[style]
+    return style in seen
 
 
 def alt_goes(run: ApplyRun, n: pikepdf.Dictionary) -> bool:

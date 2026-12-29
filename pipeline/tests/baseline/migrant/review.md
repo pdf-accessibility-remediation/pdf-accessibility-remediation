@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 29, 2026, at 4:04 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 29, 2026, at 5:16 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 53.9s · reuse saved reply 0.5s · apply 127.1s · verify 39.0s · total 221.4s
+Time: intake 1.9s · audit 83.8s · reuse saved reply 1.8s · apply 181.4s · verify 68.8s · total 337.7s
 
 ## Overview
 
@@ -262,40 +262,40 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 5 (printed iv) | https://lccn.loc.gov/2022026302 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at An electronic version of this book is freely available, thanks to the support of libraries working with Knowledge Unlatched. |
 | PDF 5 (printed iv) | https://lccn.loc.gov/2022026303 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at An electronic version of this book is freely available, thanks to the support of libraries working with Knowledge Unlatched. |
 | PDF 43 (printed 26) | http://www.gtopp.org | Tagging of Pelagic Predators website, (accessed January 7, 2016). |
-| PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Lee, “A Grey Whale Breaks the Record for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015) |
+| PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Jane J. Lee, “A Grey Whale Breaks the Record for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015) |
 | PDF 46 (printed 29) | http://www.phoenixislands.org | Paul Christopher, “Islands Champion Tuna Ban: Pacific Nations to Restrict Fishing across a Vast Swathe of International Waters,” Nature 468 (2010): 7325; Phoenix Islands Protected Area, (accessed January 10, 2016). |
 | PDF 83 (printed 66) | http://www.TeAra.govt.nz/en/biographies/2c17/chew-chong | James Ng, “Chew Chong,” from the Dictionary of New Zealand Biography in Te Ara: The Encyclopedia of New Zealand, updated October 30, 2012 |
-| PDF 102 (printed 85) | https://www.oxfordbibliographies.com/view/document/obo-9780199730414/obo-9780199730414-0079.xml | Jones, “Disease in the Atlantic World,” Oxford Bibliographies |
+| PDF 102 (printed 85) | https://www.oxfordbibliographies.com/view/document/obo-9780199730414/obo-9780199730414-0079.xml | For some major works on the history of disease in the Atlantic World, see David S. Jones, “Disease in the Atlantic World,” Oxford Bibliographies |
 | PDF 197 (printed 180) | http://www.coffeereview.com/ | Kona coffees regularly earn scores in the nineties (of a possible 100) from Coffee Review: The World’s Leading Coffee-Buying Guide, (ac-cessed May 5, 2021). |
 | PDF 197 (printed 180) | https://www.huladaddy.com/catalog-coffee | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 200 (printed 183) | https://www.greenwellfarms.com/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 201 (printed 184) | http://konacoffeefest.com/ | The festival’s website is (accessed May 5, 2021). |
 | PDF 211 (printed 194) | https://www.papakilodatabase.com/ | Source: Papakilo Database, (accessed March 31, 2021). |
-| PDF 223 (printed 206) | https://totakeresponsibility.blogspot.com/2012/09/kuapa-pond-keahupuaomaunalua-pond.html | Young, “Kuapā Pond (Keahupuaomaunalua Pond),” Blog Post, September 4, 2012 |
+| PDF 223 (printed 206) | https://totakeresponsibility.blogspot.com/2012/09/kuapa-pond-keahupuaomaunalua-pond.html | Peter T. Young, “Kuapā Pond (Keahupuaomaunalua Pond),” Blog Post, September 4, 2012 |
 | PDF 224 (printed 207) | http://www.koolaupoko-hcc.org/ahupuaa-boundary-marker-project/ | For more information on how this project started and spread to other islands, see “Ahupua‘a Boundary Marker Project—Ko‘olaupoko Hawaiian Civic Club,” Ko‘olaupoko Hawaiian Civic Club, September 14, 2018 |
 | PDF 224 (printed 207) | https://www.papakilodatabase.com/pdnupepa/?a=d&d=KNA19060628-01.2.15&e=-------en-200--1001-byDA.rev-txt-txIN%7ctxNU%7ctxTR-hiiaka------- | Hooulumahiehie, “Moolelo Hiiakaikapoli-o-Pele,” Ka Nai Aupuni, June 28, 1906, 2nd ed. sec. 23, p. 4 |
 | PDF 224 (printed 207) | http://www.avakonohiki.org/ | Lilikalā Kame‘eleihiwa, “Ancestral Visions of ‘Āina (Land That Feeds),” AVAKonohiki.org (2016) |
 | PDF 224 (printed 207) | http://www.maunalua.net/ | Unknown, “Exploring the History of Maunalua,” maunalua.net (2014) |
 | PDF 224 (printed 207) | https://www.papakilodatabase.com/pdnupepa/?a=d&d=KHP18620213-01.2.25&srpos=&dliv=none&e=-------en-20--1--txt-txIN%7ctxNU%7ctxTR-%22lele+laniloa%22------- | Unknown, “He Moolelo No Hiiakaikapoliopele,” Ka Hoku o Ka Pakipika, Febru-ary 13, 1862, 1st ed. sec. 21, p. 4 |
-| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
+| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | William C. Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
 | PDF 225 (printed 208) | https://www.iwr.usace.army.mil/portals/70/docs/iwrreports/03ps04.pdf | Richard McDonald et al. “Improving the Economic Analysis of Small Boat Har-bors” (Washington, DC, 2003), 1 |
-| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
+| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | William C. Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
 | PDF 225 (printed 208) | http://hawaiihumpbackwhale.noaa.gov | “Maunalua Bay: A Special Sanctuary Management Area,” (accessed September 2017). |
 | PDF 225 (printed 208) | https://www.areavibes.com/honolulu-hi/hawaii+kai/demographics/ | “Hawaii Kai, Honolulu, HI Demographics,” (accessed April 8, 2022). |
 | PDF 225 (printed 208) | https://www.hawaiiconservation.org/our-work/community-watershed-snapshot/ | “Community Watershed Snapshot,” Hawaii Conservation Alliance, July 9, 2018 |
 | PDF 225 (printed 208) | https://www.malamamaunalua.org/ | “Restore & Conserve Malama Maunalua,” Malama Maunalua (2016) |
-| PDF 240 (printed 223) | https://doi.org/10.1641/b570707 | Spalding et al. “Marine Ecoregions of the World: A Bioregionalization of Coastal and Shelf Areas,” BioScience 57, no. 7 (2007): Box 1 |
+| PDF 240 (printed 223) | https://doi.org/10.1641/b570707 | See Mark D. Spalding et al. “Marine Ecoregions of the World: A Bioregionalization of Coastal and Shelf Areas,” BioScience 57, no. 7 (2007): Box 1 |
 | PDF 240 (printed 223) | http://www.fishbase.org/trophiceco/EcosysRef.php?ve_code=130&sp= | FishBase.org defines the Peru-Galapagos waters as the area between latitudes 2°N–17°S and longitudes of 95°W–70°W overlapping with the Humboldt Current marine ecosystem (4° S–54°S and 90°W–71°W). |
 | PDF 240 (printed 223) | http://www.fishbase.us/TrophicEco/EcosysRef.php?ve_code=237&sp= | FishBase.org defines the Peru-Galapagos waters as the area between latitudes 2°N–17°S and longitudes of 95°W–70°W overlapping with the Humboldt Current marine ecosystem (4° S–54°S and 90°W–71°W). |
 | PDF 240 (printed 223) | http://www.seaaroundus.org/eez/152_87.aspx | Sea Around Us Project, “EEZ Waters of Chile,”; “EEZ Waters of Peru,”; and “EEZ Waters of Ecuador,”. |
 | PDF 240 (printed 223) | http://www.seaaroundus.org/eez/604.aspx | Sea Around Us Project, “EEZ Waters of Chile,”; “EEZ Waters of Peru,”; and “EEZ Waters of Ecuador,”. |
 | PDF 240 (printed 223) | http://www.seaaroundus.org/eez/218.aspx | Sea Around Us Project, “EEZ Waters of Chile,”; “EEZ Waters of Peru,”; and “EEZ Waters of Ecuador,”. |
-| PDF 241 (printed 224) | https://www.loc.gov/law/help/us-treaties/bevans/m-ust000003-0026.pdf | No. 880, 49 Stat. 3079, September 24, 1931 |
-| PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. |
-| PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. |
+| PDF 241 (printed 224) | https://www.loc.gov/law/help/us-treaties/bevans/m-ust000003-0026.pdf | See “Convention for the Regulation of Whaling,” League of Nations T.S. No. 880, 49 Stat. 3079, September 24, 1931 |
+| PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | See “Proclamation 2667: Policy of the United States with Respect to the Natural Resources of the Subsoil and Sea Bed of the Continental Shelf,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project |
+| PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | See “Proclamation 2667: Policy of the United States with Respect to the Natural Resources of the Subsoil and Sea Bed of the Continental Shelf,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project |
 | PDF 242 (printed 225) | https://treaties.un.org/doc/Publication/UNTS/Volume%201006/v1006.pdf | Gobiernos de Chile, Ecuador, y Perú, Declaración conjunta relativa a los problemas de la pesquería en el Pacífico Sur, 8/18/1952, U.N. treaty no. 14757; Declaración sobre la Zona Marítima, 8/18/1952, U.N. treaty no. 14758 (1976) |
 | PDF 242 (printed 225) | https://treaties.un.org/doc/Publication/UNTS/Volume%201006/v1006.pdf | Gobiernos de Chile, Ecuador, y Perú, Declaración conjunta relativa a los problemas de la pesquería en el Pacífico Sur, 8/18/1952, U.N. treaty no. 14757; Declaración sobre la Zona Marítima, 8/18/1952, U.N. treaty no. 14758 (1976) |
-| PDF 242 (printed 225) | http://gondolin.ucsd.edu/sio/ceo-sdhsoh/OH_felando.html | Wright, San Diego Historical Society Oral History Program, September 9, 1995 |
+| PDF 242 (printed 225) | http://gondolin.ucsd.edu/sio/ceo-sdhsoh/OH_felando.html | August John Felando, interview by Robert G. Wright, San Diego Historical Society Oral History Program, September 9, 1995 |
 | PDF 242 (printed 225) | http://www.time.com/time/magazine/article/0,9171,874707,00.html | “Corporations: Tuna Turnaround,” Time, January 18, 1963 |
 | PDF 243 (printed 226) | http://www.cpc.noaa.gov/products/analysis_monitoring/ensostuff/ensoyears.shtml | The 1957–58 El Niño event is rated “Strong” according to its Oceanic Niño Index (ONI) value of 1.7 at its peak; see NOAA National Weather Service Climate Prediction Center, Cold and Warm Episodes by Season (1950–2016), (updated November 4, 2015). |
 | PDF 243 (printed 226) | https://www.govinfo.gov/content/pkg/STATUTE-80/pdf/STATUTE-80-Pg908.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
@@ -316,14 +316,14 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 293 (printed 276) | https://www.abc.net.au/news/2014-10-13/coal-is-good-for-humanity-pm-tony-abbott-says/5810244 | “Coal ‘Good for Humanity,’ Prime Minister Tony Abbott Says at $3.9b Queensland Mine Opening,” ABC News, October 13, 2014, (accessed February 26, 2021). |
 | PDF 293 (printed 276) | http://www.theguardian.com/environment/2013/apr/16/australia-climate-change-refugee-status | Bernard Lagan, “Australia Urged to Prepare for Influx of People Displaced by Climate Change,” Guardian, April 16, 2013, (accessed February 26, 2021). |
 | PDF 293 (printed 276) | http://www.bbc.com/news/world-asia-34674374 | Tim McDonald, “The Man Who Would Be the World’s First Climate Change Refugee,” BBC News, November 5, 2015, (accessed February 26, 2021). |
-| PDF 294 (printed 277) | https://technosphere-magazine.hkw.de/p/1-The-Phosphorus-Apparatus-czfdPRXcpUj4nxj8aQQ1GZ | Cushman, “The Phosphorus Apparatus,” Technosphere Magazine (2016) |
+| PDF 294 (printed 277) | https://technosphere-magazine.hkw.de/p/1-The-Phosphorus-Apparatus-czfdPRXcpUj4nxj8aQQ1GZ | See also Zachary Caple and Gregory T. Cushman, “The Phosphorus Apparatus,” Technosphere Magazine (2016) |
 | PDF 294 (printed 277) | http://www.psmag.com/books-and-culture/battlefield-earth-can-anyone-stop-man-will-try-just-anything-fix-climate-78957 | Bruce Falconer, “Can Anyone Stop the Man Who Will Try Just about Anything to Put an End to Climate Change?” Pacific Standard (January 16, 2018), (accessed February 26, 2021). |
 | PDF 294 (printed 277) | http://www.scientificamerican.com/article/questions-and-answers-with-rogue-geoengineer-carbon-entrepreneur-russ-george/ | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, Octo-ber 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
 | PDF 294 (printed 277) | http://www.theguardian.com/environment/2012/oct/15/pacific-iron-fertilisation-geoengineering | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, Octo-ber 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
 | PDF 294 (printed 277) | http://russgeorge.net | Russ George, “Living Outside the Box,” Russ George, 2021, (accessed February 26, 2021). |
 | PDF 294 (printed 277) | https://cop23.com.fj/incoming-cop23-president-launches-partnership-days-fiji/ | “Incoming COP23 President Launches Partnership Days in Fiji,” UN Climate Change Conference: COP23, October 16, 2017, (accessed February 26, 2021). |
 | PDF 295 (printed 278) | https://www.climatecouncil.org.au/resources/air-quality/ | Climate Council, “Air Quality: What You Need to Know,” Climate Council, January 14, 2020, (accessed February 26, 2021). |
-| PDF 295 (printed 278) | https://theconversation.com/1-in-10-children-affected-by-bushfires-is-indigenous-weve-been-ignoring-them-for-too-long-135212 | Weir, “1 in 10 Children Affected by the Bushfires Is Indigenous: We’ve Been Ignoring Them for Too Long,” The Conversation (Australia), April 2, 2020, (accessed March 1, 2021). |
+| PDF 295 (printed 278) | https://theconversation.com/1-in-10-children-affected-by-bushfires-is-indigenous-weve-been-ignoring-them-for-too-long-135212 | Bhiamie Williamson, Francis Markham, and Jessica K. Weir, “1 in 10 Children Affected by the Bushfires Is Indigenous: We’ve Been Ignoring Them for Too Long,” The Conversation (Australia), April 2, 2020, (accessed March 1, 2021). |
 
 ### 11. Links That Say Their Printed Text Again (6,088)
 

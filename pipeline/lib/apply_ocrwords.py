@@ -9,7 +9,7 @@ import collections, re
 from collections.abc import Callable
 from typing import Any
 
-from lib import ocrwords, opwords, pagereads, tagfix
+from lib import ocrwords, okinaplaces, opwords, pagereads, tagfix
 from lib.apply_ocr import _drawn, _page_text_ops, _persons, places_read
 from lib.apply_ocrlayer import _fit, _page_words, _respelled
 from lib.apply_ocrwrite import _write_fixes
@@ -58,7 +58,10 @@ class _Words:
     missed: dict[str, collections.Counter]  # form -> page -> places that can't be followed
     bare: dict[
         str, collections.Counter
-    ]  # form -> page -> places without the reading's first ʻokina: the OCR text has no mark there
+    ]  # form -> page -> places without the reading's first ʻokina: the OCR text has no mark there, or one that opens a quotation
+    without: (
+        collections.Counter
+    )  # (form, page, how, why) -> the same places as lib/okinaplaces.py tells them apart, but for single places
     glued: list[dict]  # forms split from the word they were run together with
     whole: list[dict]  # those left as they are
     per_page: dict[int, int]  # page -> operators changed
@@ -124,29 +127,25 @@ def _form_in(job: _Words, t, quotation=False):
     return c, a, b, reads
 
 
+def _without_okina(job: _Words, page: int, form: str, text: str, start: int, partial: bool, quotation: bool) -> None:
+    """Counts a place of a form that gets its reading without the first ʻokina. text: the word, whose letters stand at start. partial: the rest of the reading
+    is written there. quotation: as _form_in() was asked."""
+    kept = quotation and form not in job.ends and start > 0 and text[start - 1] in ocrwords.OKINA_LIKE
+    job.bare[form][page] += 1
+    how = okinaplaces.PARTIAL if partial else okinaplaces.UNCHANGED
+    job.without[form, page, how, okinaplaces.QUOTATION if kept else okinaplaces.NO_MARK] += 1
+
+
 def _opens_a_quotation(t: str, following: list[str]) -> bool:
     """Whether the mark in front of the word t is a quotation mark, by the words after it on its line."""
     return ocrwords.mark_before(t) and ocrwords.has_closing_quote_ahead(t, following)
 
 
 def _parts_apart(job: _Words, t, p):
-    """A word that isn't a form, as the parts between the raised tone or note numbers drawn on their own beside them ("3", "k'e", "4"; the
-    compound "hsi", "1", "-k'e", "4"), each compared by itself. A number inside the word parts it only before a hyphen, and digits in a
-    letter's own piece never do: the OCR makes them of letters."""
+    """A word that isn't a form, as the parts between its raised numbers (ocrwords.between_numbers), each compared by itself."""
     if p is None or _form_in(job, t):
         return [(t, p)]
-    at, out, cur = 0, [], None
-    for _k, x, y in opwords.runs(p):
-        a, at = at, at + y - x
-        s = t[a:at]
-        if any(ch.isalpha() for ch in s):
-            cur = (cur[0] if cur else a, at)
-        elif cur and any(ch.isdigit() for ch in s) and t[at : at + 1] in ('-', '‐'):
-            out.append(cur)
-            cur = None
-    if cur:
-        out.append(cur)
-    return [(t[a:b], p[a:b]) for a, b in out] or [(t, p)]
+    return [(t[a:b], p[a:b]) for a, b in ocrwords.between_numbers(t, [y - x for _k, x, y in opwords.runs(p)])]
 
 
 def _run_together(run: ApplyRun, job: _Words, t):
@@ -272,9 +271,11 @@ def _own_reading(job: _Words, sheet: _WordsOnPage, n_, own):
         how, rs, parts = _beside_page_reading(sheet, own, c, rs, parts)
     # what stands there now, for verify.py: the reading without an ʻokina that the OCR text has no mark for
     said = ''.join(parts) if how == 'placed' else c if how == 'kept' else own['reads']
+    left = {}
     if said != own['reads']:
         job.bare[c][sheet.pno] += 1
-    job.by_place.append({**own, 'reads': said, 'outcome': how})
+        left = {okinaplaces.KEY: okinaplaces.PARTIAL if how == 'placed' else okinaplaces.UNCHANGED}
+    job.by_place.append({**own, 'reads': said, 'outcome': how, **left})
     if how == 'placed':
         sheet.written.append((job.by_place[-1], [sheet.cand[k][:2] for k, *_ in rs]))
     (job.left_ if how == 'no_reading' else job.apart_)[c] += 1
@@ -342,7 +343,7 @@ def _form_at_word(run: ApplyRun, job: _Words, sheet: _WordsOnPage, t, p, theirs,
         sheet.un[c] += 1
         return
     if reads == t[a:b] and not glue:  # only the ʻokina in front differs, and the OCR text has no mark for it
-        job.bare[c][sheet.pno] += 1
+        _without_okina(job, sheet.pno, c, t, a, partial=False, quotation=quotation)
         return
     parts = opwords.share_out([sheet.cand[k][2][x:y] for k, x, y in rs], reads) if rs else None
     if glue:
@@ -359,7 +360,7 @@ def _form_at_word(run: ApplyRun, job: _Words, sheet: _WordsOnPage, t, p, theirs,
         sheet.subs[k].append((x, y, s_))
     job.found[c] += 1
     if reads != job.reads[c]:
-        job.bare[c][sheet.pno] += 1
+        _without_okina(job, sheet.pno, c, t, a, partial=True, quotation=quotation)
     job.n_split += len(rs) > 1
 
 
@@ -372,10 +373,12 @@ def _loose_operators(job: _Words, sheet: _WordsOnPage):
         apart = list(re.finditer(r'\S+', t))
         for at, m in enumerate(apart):
             after = [x.group(0) for x in apart[at + 1 : at + 1 + ocrwords.QUOTE_NEAR]]
-            f = _form_in(job, m.group(0), _opens_a_quotation(m.group(0), after))
+            quotation = _opens_a_quotation(m.group(0), after)
+            f = _form_in(job, m.group(0), quotation)
             # the closing mark may stand in another operator, and which of the form's places this is can't be told
             if f and f[0] in sheet.quoted:
-                f = _form_in(job, m.group(0), True)
+                quotation = True
+                f = _form_in(job, m.group(0), quotation)
             if not f:
                 continue
             c, a, b, reads = f
@@ -399,7 +402,7 @@ def _loose_operators(job: _Words, sheet: _WordsOnPage):
                 job.covered[c] += 1
                 continue
             if reads != job.reads[c]:
-                job.bare[c][sheet.pno] += 1
+                _without_okina(job, sheet.pno, c, m.group(0), a, partial=not same, quotation=quotation)
             if same:
                 continue
             sheet.subs[k].append((m.start() + a, m.start() + b, reads))
@@ -504,18 +507,19 @@ def _defer_words(run: ApplyRun, job: _Words):
             {
                 'what': f'OCR word forms not corrected in every place: {len(short)}',
                 'why': "the pipeline can't follow the text there; a person checks each page against the scan: "
-                + ', '.join('{} ({} of {} places)'.format(x['text'], *ocrwords.placed(x)) for x in short),
+                + ', '.join(
+                    '{} ({} of {} places)'.format(x['text'], *ocrwords.placed(x, run.log['ocr_words'])) for x in short
+                ),
                 'pages': sorted({p for x in short for p in x['not_placed_pages']}),
             }
         )
-    if job.bare:
+    if left := okinaplaces.left_out(run.log['ocr_words']):
         run.log['deferred'].append(
             {
-                'what': f'OCR word forms not corrected in every place, where the OCR text has no mark for an ʻokina: {len(job.bare)}',
-                'why': 'the AI or a person read an ʻokina at the start of these words, but in these places the OCR text has no mark in front of the word, '
-                'or one that opens a quotation. No ʻokina was added there. A person checks each place against the scan: '
-                + ', '.join(f'"{t}" ({", ".join(f"PDF {p}" for p in sorted(pages))})' for t, pages in job.bare.items()),
-                'pages': _bare_places(job)['pages'],
+                'what': f'OCR word forms not corrected in every place, where the ʻokina at the start was left out: {len({x["text"] for x in left})}',
+                'why': 'the AI or a person read an ʻokina at the start of these words, and it was not written in these places. A person checks each place '
+                f'against the scan. {okinaplaces.reasons(left)}',
+                'pages': sorted({x['page'] for x in left}),
             }
         )
     if missing:
@@ -566,7 +570,7 @@ def op_ocr_words(run: ApplyRun, spec):
     job.reads = {t: pagereads.with_note(t, r) for t, r in job.fixes.items()}
     # covered: met in text a page reading or a person already gave its spelling
     job.found, job.covered, job.hidden, job.exact = (collections.Counter() for _ in range(4))
-    job.bare = collections.defaultdict(collections.Counter)
+    job.bare, job.without = collections.defaultdict(collections.Counter), collections.Counter()
     job.missed, job.glued, job.whole, job.per_page, job.no_decoder = (
         collections.defaultdict(collections.Counter),
         [],
@@ -598,13 +602,15 @@ def op_ocr_words(run: ApplyRun, spec):
         **({'run_together_left': job.whole} if job.whole else {}),
         # every place without its first ʻokina, those with a reading of their own included, whose form may have no row in by_form
         **({'no_mark': _bare_places(job)} if job.bare else {}),
+        **({okinaplaces.KEY: okinaplaces.log_rows(job.without)} if job.without else {}),
     }
     if job.per_page:
-        ok(
-            run,
-            'OCR words: printed spelling written into the OCR text'
-            if job.n_rewritten
-            else 'OCR words: printed spelling given as ActualText',
-            sum(job.found.values()) + job.n_places,
-        )
+        written, whole = run.log['ocr_words'], 'written into the OCR text' if job.n_rewritten else 'given as ActualText'
+        done = okinaplaces.full(written) + okinaplaces.full_single(written)
+        for what, places in (
+            (f'OCR words: printed spelling {whole}', done),
+            (f'OCR words: spelling without its first ʻokina {whole}', sum(job.found.values()) + job.n_places - done),
+        ):
+            if places:
+                ok(run, what, places)
     _defer_words(run, job)

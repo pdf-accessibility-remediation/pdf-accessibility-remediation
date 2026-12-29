@@ -977,7 +977,7 @@ OCRW_CAUSES = (
         re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'),
     ),
     (
-        re.compile(r'^(?:not corrected in \d[\d,]* more|no ʻokina added in \d[\d,]*) places?: '),
+        re.compile(r'^(?:not corrected|no ʻokina added|corrected except [^:]*?) in \d[\d,]*(?: more)? places?: '),
         re.compile(r'^OCR word forms not corrected in every place'),
     ),
 )

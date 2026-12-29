@@ -24,7 +24,7 @@ from test_ocr_corrections import run, word  # noqa: E402
 from test_ocr_places import digest, places_of  # noqa: E402
 from test_ocr_word_pieces import heard, layer, unharmed, words_run  # noqa: E402
 
-BARE = 'OCR word forms not corrected in every place, where the OCR text has no mark for an ʻokina: '
+BARE = 'OCR word forms not corrected in every place, where the ʻokina at the start was left out: '
 
 
 # ------------------------------------------------------------------ which words
@@ -243,6 +243,7 @@ def test_a_quotation_keeps_its_mark_where_the_text_cannot_be_followed(monkeypatc
     job.ends, job.seen = (), None
     job.found, job.covered, job.hidden, job.exact = (collections.Counter() for _ in range(4))
     job.bare, job.missed = (collections.defaultdict(collections.Counter) for _ in range(2))
+    job.without = collections.Counter()
     subs = collections.defaultdict(list)
 
     def read_words(_run, _job, sheet):

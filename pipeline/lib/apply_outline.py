@@ -11,6 +11,9 @@ from lib.apply_tree import S, all_elems, elem_text, norm_ws, reindex
 
 def setup(run: ApplyRun) -> None:
     run.OUTLINE_OF = {}  # heading -> (title, page, place) of its bookmark
+    run.LABEL_OF: dict[
+        tuple[int, int], str
+    ] = {}  # heading -> the chapter label that became its start, as it is printed
     # [(tag, its level, its entry in OUTLINE_OF)] of the headings that the bookmarks were last built from
     run.OUTLINE_MADE_OF: list[tuple[tuple[int, int], int, tuple | None]] = []
 
@@ -40,6 +43,20 @@ def starts_with(run: ApplyRun, tag: tuple[int, int], words: str, top: float) -> 
     if tag in run.OUTLINE_OF:
         title, page, _place = run.OUTLINE_OF[tag]
         run.OUTLINE_OF[tag] = (norm_ws(f'{words} {title}')[:200], page, _place_of(run, page, top))
+
+
+def _label_as_printed(run: ApplyRun, tag: tuple[int, int], title: str) -> str:
+    """The title of a heading that a chapter label was joined to, with the label's own spaces: "CHAPTER" and "3" on two lines have none between them in the
+    text. A label whose letters a correction changed stays as the title has it."""
+    label = norm_ws(run.LABEL_OF.get(tag, ''))
+    end = 0
+    for char in label.replace(' ', ''):
+        while title[end : end + 1].isspace():
+            end += 1
+        if title[end : end + 1] != char:
+            return title
+        end += 1
+    return norm_ws(f'{label} {title[end:]}') if label else title
 
 
 def _place_of(run: ApplyRun, page: int, top: float) -> dict[str, float]:
@@ -76,6 +93,7 @@ def fix_outline(run: ApplyRun):
             if '/ActualText' in el
             else norm_ws(elem_text(run, el, now=True))
         )
+        title = _label_as_printed(run, el.objgen, title)
         ms = desc_mcids(run, el, run.eff_pg.get(el.objgen))
         pg = run.eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
         if not title or pg is None:

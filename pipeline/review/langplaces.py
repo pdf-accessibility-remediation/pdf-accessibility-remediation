@@ -10,7 +10,7 @@ import collections, os
 from collections.abc import Iterable
 from typing import Any
 
-from lib import langreq, langresult, langtag, ocrfix, ocrwords, spokenwords
+from lib import langreq, langresult, langtag, ocrfix, ocrwords, okinaplaces, spokenwords
 from review.basics import LANG_KIND, load
 from review.dictrule import language_filter_info
 from review.items import _index
@@ -361,10 +361,10 @@ def mark_spoken(items: list[dict], R: str, run_dir: str | None) -> None:
     }
     ow = ((rec or {}).get('apply') or {}).get('ocr_words') or {} if isinstance(rec, dict) else {}
     forms = {x.get('text'): x for x in ow.get('by_form') or [] if isinstance(x, dict)}
-    single = {x['id']: x['outcome'] for x in ow.get('by_place') or []}
+    single = {x['id']: okinaplaces.place_says(x, ocrwords.PLACE_SAYS) for x in ow.get('by_place') or []}
     for it in items or []:
         if it.get('key') == 'ocr_places':
-            says = ocrwords.PLACE_SAYS.get(single.get(it['context'].get('word_id')))
+            says = single.get(it['context'].get('word_id'))
             if says:
                 it['context']['placed'] = says
             else:
@@ -376,7 +376,7 @@ def mark_spoken(items: list[dict], R: str, run_dir: str | None) -> None:
         word = it['key'] == 'ocr_words'
         x = forms.get(it.get('before')) if word else by.get(c.get('obj'))
         if rec is not None and x is not None:
-            c['placed'] = (ocrwords if word else spokenwords).placed_words(x)
+            c['placed'] = ocrwords.placed_words(x, ow) if word else spokenwords.placed_words(x)
         else:
             c.pop('placed', None)
 

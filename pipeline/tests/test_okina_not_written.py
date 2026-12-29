@@ -5,6 +5,7 @@ Whoever asks later what stands there says the same: the comparison with a person
     python -m pytest tests/test_okina_not_written.py -q
 """
 
+import collections
 import json
 import os
 import sys
@@ -14,7 +15,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-from lib import glance, langcands, ocrfix, ocrwords  # noqa: E402
+from lib import glance, langcands, ocrfix, ocrwords, okinaplaces  # noqa: E402
 from test_ocr_corrections import run, word  # noqa: E402
 from test_ocr_places import chars_of, places_of  # noqa: E402
 from test_ocr_word_pieces import heard, layer, words_run  # noqa: E402
@@ -93,7 +94,7 @@ def words_read(tmp_path, line, spoken):
 
 def test_the_language_step_reads_what_was_written(tmp_path):
     words, forms = words_read(tmp_path, ['the', "'aina", 'and', 'aina', 'lei'], {'forms': {'aina': 'ʻāina'}})
-    assert [w for w in words if 'ina' in w] == ["'ʻāina", 'āina'] and {'ʻāina', 'āina'} <= forms
+    assert [w for w in words if 'ina' in w] == ['ʻāina', 'āina'] and {'ʻāina', 'āina'} <= forms
 
 
 def test_the_language_step_leaves_a_quotation_alone(tmp_path):
@@ -101,12 +102,41 @@ def test_the_language_step_leaves_a_quotation_alone(tmp_path):
     assert words[0] == "'Alana"
 
 
+def test_the_language_step_keeps_the_marks_around_the_okina(tmp_path):
+    line = ['the', '("\'aina),', "'ʻaina", 'lei']
+    words, _forms = words_read(tmp_path, line, {'forms': {'aina': 'ʻāina', 'ʻaina': 'ʻāina'}})
+    assert words[1:4] == ['("ʻāina', '),', "'ʻāina"], 'a mark in front of a real ʻokina stays'
+
+
+def test_the_language_step_reads_the_reading_of_a_page_the_same_way(tmp_path):
+    """op_page_readings writes the ʻokina over the mark that stands there."""
+    line = ['the', "'aina", 'and', 'aina', 'lei']
+    words, _forms = words_read(tmp_path, line, {'reading': {'text': 'the ʻāina and ʻāina lei'}})
+    assert words == ['the', 'ʻāina', 'and', 'ʻāina', 'lei']
+
+
+@pytest.mark.parametrize('typed, says', [('ʻāina', 'ʻāina'), ("'ʻāina'", "'ʻāina"), ('hou', "'hou")])
+def test_the_language_step_reads_a_correction_as_it_was_typed(tmp_path, typed, says):
+    line = ['the', "'aina", 'and', 'lei']
+    correction = {'text': f'the {typed} and lei', 'base': "the 'aina and lei"}
+    words, _forms = words_read(tmp_path, line, {'forms': {'aina': 'ʻāina'}, 'correction': correction})
+    assert words[1] == says
+
+
+def test_the_places_of_the_words_stay_where_they_were(tmp_path):
+    line = ['the', "'aina", 'and', 'aina', 'lei']
+    chars = chars_of(layer(str(tmp_path / 'src.pdf'), [line]))
+    places, _words = langcands.page_places(1, chars, lambda _page: chars, spoken={'forms': {'aina': 'ʻāina'}})
+    found = [(p['form'], p['text'], p['mcid'], p['first'], p['last']) for p in places]
+    assert found == [('ʻāina', 'aina', 1, 1, 4), ('āina', 'aina', 3, 0, 3)], 'the letters as the OCR text has them'
+
+
 def test_the_language_step_reads_a_single_place_the_same_way(tmp_path):
     src = layer(str(tmp_path / 'src.pdf'), [["'Awaii", 'and', 'Awaii']])
     places = [{**place, 'reads': 'ʻAwaiʻi'} for place in places_of(src, form='Awaii')]
     chars = chars_of(src)
     _places, words = langcands.page_places(1, chars, lambda _page: chars, spoken={'forms': {}, 'places': places})
-    assert [w.strip() for w in words if 'wai' in w] == ["'ʻAwaiʻi", 'Awaiʻi']
+    assert [w.strip() for w in words if 'wai' in w] == ['ʻAwaiʻi', 'Awaiʻi']
 
 
 # ------------------------------------------------------------------ the report
@@ -165,7 +195,106 @@ def test_a_single_place_without_a_mark_is_no_ok_either(tmp_path):
     row, _text, record = reported(tmp_path, src, {'ocr_words': [], 'ocr_places': places})
     words = record['apply']['ocr_words']
     assert words['by_form'] == [] and words['no_mark'] == {'places': 1, 'pages': [1]}
-    assert '**CHECK**' in row and 'no ʻokina added in 1 place: PDF 1' in row
+    assert '**CHECK**' in row and 'in 0 places and 1 place read one by one' in row
+    assert 'corrected except for the ʻokina in 1 place: PDF 1' in row and 'no ʻokina added' not in row
+    said = [okinaplaces.place_says(place, {'placed': 'Corrected.'}) for place in words['by_place']]
+    assert said == ['Corrected.', okinaplaces.PLACE[okinaplaces.PARTIAL]]
+
+
+@pytest.mark.parametrize(
+    'line, reading, heard_, raw, row_says, table, card',
+    [
+        (
+            ["'aina", 'aina'],
+            ('aina', 'ʻāina'),
+            ['ʻāina', 'āina'],
+            (2, 1),
+            'in 1 places · corrected except for the ʻokina in 1 place: PDF 1 ·',
+            '1, 1 corrected except for the ʻokina, since the OCR text has no mark for it',
+            'Corrected in 1 place. Corrected except for the ʻokina in 1 place: the OCR text has no mark for one there.',
+        ),
+        (
+            ["'Olena", 'Olena'],
+            ('Olena', 'ʻOlena'),
+            ['ʻOlena', 'Olena'],
+            (1, 1),
+            'in 1 places · no ʻokina added in 1 place: PDF 1 ·',
+            '1, 1 without the ʻokina, since the OCR text has no mark for it',
+            'Corrected in 1 place. No ʻokina was added in front of the word in 1 place: the OCR text has no mark for one there.',
+        ),
+        (
+            ["'Alana", "Kealoha'", 'Alana'],
+            ('Alana', 'ʻAlana'),
+            ["'Alana", "Kealoha'", 'Alana'],
+            (0, 2),
+            'in 0 places · no ʻokina added in 2 places: PDF 1 ·',
+            '1 without the ʻokina, since the OCR text has no mark for it, 1 without the ʻokina, since the mark there opens a quotation',
+            'No ʻokina was added in front of the word in 1 place: the OCR text has no mark for one there. '
+            'No ʻokina was added in front of the word in 1 place: the mark there opens a quotation and was kept.',
+        ),
+        (
+            ["'Alania", "Kealoha'", 'sang', 'Alania'],
+            ('Alania', 'ʻAlānia'),
+            ["'Alānia", "Kealoha'", 'sang', 'Alānia'],
+            (2, 2),
+            'in 0 places · corrected except for the ʻokina in 2 places: PDF 1 ·',
+            '1 corrected except for the ʻokina, since the OCR text has no mark for it, 1 corrected except for the ʻokina, since the mark there opens a quotation',
+            'Corrected except for the ʻokina in 1 place: the OCR text has no mark for one there. '
+            'Corrected except for the ʻokina in 1 place: the mark there opens a quotation and was kept.',
+        ),
+    ],
+    ids=['partly corrected', 'unchanged', 'a quotation', 'a quotation, partly corrected'],
+)
+def test_each_place_is_said_once_with_what_became_of_it(tmp_path, line, reading, heard_, raw, row_says, table, card):
+    text, reads = reading
+    src = layer(str(tmp_path / 'src.pdf'), [line])
+    order = {'ocr_words': [{'id': 1, 'text': text, 'reads': reads, 'count': 2}]}
+    row, review, record = reported(tmp_path, src, order)
+    assert heard(str(tmp_path / 'run' / 'book.pdf')).split() == heard_
+    words = record['apply']['ocr_words']
+    (form,) = words['by_form']
+    assert (form['found'], form['no_mark']) == raw, 'what was written, which verify.py holds against the PDF'
+    assert '**CHECK**' in row and row_says in row, row
+    assert f'| {text} | {reads} | AI | {table} |' in review
+    assert ocrwords.placed_words(form, words) == card
+    done, all_ = okinaplaces.counts(form, words)
+    assert (done, all_) == (sum(x.startswith('ʻ') for x in heard_), 2)
+    items = [x for x in record['glance']['issues'] if 'corrected in every place' in x['text']]
+    rows = [x for x in record['glance']['issues'] if x['text'].startswith(glance.FAIL_LABEL[glance.OCRW_ROW])]
+    assert len(items) == 1 and not rows
+
+
+def test_the_list_of_the_pipeline_names_each_word_with_its_pages_once():
+    counted = collections.Counter(
+        {
+            ('aina', 7, okinaplaces.PARTIAL, okinaplaces.NO_MARK): 3,
+            ('aina', 4, okinaplaces.PARTIAL, okinaplaces.NO_MARK): 1,
+            ('aina', 7, okinaplaces.PARTIAL, okinaplaces.QUOTATION): 1,
+            ('Olena', 7, okinaplaces.UNCHANGED, okinaplaces.NO_MARK): 2,
+        }
+    )
+    log = {okinaplaces.KEY: okinaplaces.log_rows(counted), 'by_form': [{'text': 'aina', 'found': 9}]}
+    why = okinaplaces.reasons(okinaplaces.left_out(log))
+    for part in (
+        'Corrected except for the ʻokina, since the OCR text has no mark for it: "aina" (PDF 4, PDF 7).',
+        'Corrected except for the ʻokina, since the mark there opens a quotation: "aina" (PDF 7).',
+        'Not changed, since the OCR text has no mark for it: "Olena" (PDF 7).',
+    ):
+        assert why.count(part) == 1
+    pages = lambda ns: ', '.join(f'PDF {n}' for n in ns)  # noqa: E731
+    assert okinaplaces.row_end(log, pages) == (
+        ' · corrected except for the ʻokina in 5 places: PDF 4, PDF 7 · no ʻokina added in 2 places: PDF 7'
+    )
+    assert okinaplaces.full(log) == 4 and okinaplaces.left_out({}) == []
+
+
+def test_a_log_from_before_says_what_it_knows():
+    form = {'text': 'Olena', 'reads': 'ʻOlena', 'found': 3, 'no_mark': 2}
+    log = {'by_form': [form], 'no_mark': {'places': 2, 'pages': [1]}}
+    assert ocrwords.placed_words(form, log) == ocrwords.placed_words(form)
+    assert ocrwords.placed_words(form).startswith('Corrected in 3 places. No ʻokina was added')
+    assert okinaplaces.table_cell(form, log) == '3, 2 without the ʻokina, since the OCR text has no mark for it'
+    assert okinaplaces.row_end(log, lambda ns: f'PDF {ns[0]}') == ' · no ʻokina added in 2 places: PDF 1'
 
 
 def test_the_log_counts_every_place_once(tmp_path):

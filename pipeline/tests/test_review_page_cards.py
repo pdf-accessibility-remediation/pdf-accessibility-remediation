@@ -146,6 +146,27 @@ def test_the_pages_route(tmp_path):
     assert (
         s == 200 and now()['decision']['reviewer'] == 'Lee' and now()['mark'] != at['mark']
     )  # another person's own choice
+
+    def marked(who, asked):  # the mark that the window made up for its press, so that it knows its own save again
+        before = mark(2)
+        answer = post(
+            '/no-text',
+            {
+                'pages': [2],
+                'choice': 'picture_only',
+                'one_by_one': [2],
+                'reviewer': who,
+                'marks': {'2': before},
+                'new_mark': asked,
+            },
+        )
+        return answer[0], before, mark(2)
+
+    assert marked('Kim', '0123456789abcdef')[::2] == (200, '0123456789abcdef')
+    assert marked('Kim', 'fedcba9876543210')[2] == '0123456789abcdef'  # the same choice keeps the mark it has
+    for asked in ('', 'x' * 16, '0123456789ABCDEF', 7, None, '0123456789abcdef'):
+        s, before, after = marked('Lee' if now()['decision']['reviewer'] == 'Kim' else 'Kim', asked)
+        assert s == 200 and re.fullmatch('[0-9a-f]{16}', after) and after not in (before, asked), asked
     s, r = post('/no-text', {'pages': [2], 'remove': True, 'reviewer': 'Lee', 'marks': {'2': mark(2)}})
     assert s == 200
     s, r = post('/no-text', {'pages': [2, 3], 'choice': 'picture_only', 'sheet': True, 'reviewer': 'Kim', 'marks': {}})
@@ -323,10 +344,10 @@ def test_the_page_sends_what_the_route_reads():
         and 'marks: Object.fromEntries' in part
     )
     src = inspect.getsource(server)
-    assert "self.path == '/no-text'" in src and all(
-        f"'{k}'" in src[src.index("self.path == '/no-text'") :][:900]
-        for k in ('pages', 'choice', 'picture', 'heading', 'marks', 'one_by_one')
-    )
+    route = src[src.index("self.path == '/no-text'") :][:900]
+    assert 'for k in O.NO_TEXT_FIELDS' in route and "'heading'" in route
+    assert {'pages', 'choice', 'picture', 'marks', 'one_by_one', 'new_mark'} <= set(O.NO_TEXT_FIELDS)
+    assert 'new_mark: own' in p
 
 
 # ------------------------------------------------------------------ F3: text read late

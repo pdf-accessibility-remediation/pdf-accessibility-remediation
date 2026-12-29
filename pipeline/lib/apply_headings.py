@@ -23,6 +23,7 @@ from lib import (
     joinheads,
     labeljoin,
     listrule,
+    markspeech,
     ruleheads,
     rulemisses,
     scripts,
@@ -38,11 +39,14 @@ from lib.apply_parts import (
     HEADING_TYPES,
     form_slot_set,
     give_type,
+    goes_in_a_circle,
     moved_kids,
+    order_of_style,
     point_at,
     run_owner,
     set_attr,
     stm_refusal,
+    style_in_the_end,
 )
 from lib.apply_run import ApplyRun, guarded_step, obj, ok, reject
 from lib.apply_tables import kept_caption, later_retypes, settle_tables
@@ -250,10 +254,17 @@ def _types_to_come(run: ApplyRun) -> dict[tuple[int, int], str]:
 
 
 def _type_in_the_end(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> str:
-    if el.objgen in run.MADE_TEXT and el.objgen not in new:
+    """The type of a tag after every step that changes types: what the order says of the tag itself, then of its name, then what the role map leads to."""
+    if el.objgen in new:
+        return new[el.objgen]
+    if el.objgen in run.MADE_TEXT:
         return 'P'
+    pending = run.PENDING_STD.get(S(el))  # op_rolemap_standard() says for which tags it isn't meant
+    if pending and el.objgen not in run.KEPT_AS_TEXT | run.RESTORED_OG:
+        if pending in HEADING_LEVEL or el.objgen not in run.NOT_JOINED:
+            return pending
     # what the order says is final (fix_standard_remaps)
-    return new.get(el.objgen) or run.PENDING_STD.get(S(el)) or _style_becomes(run, S(el)) or mapped(run, S(el))
+    return S(el) if run.TYPE_GIVEN.get(el.objgen) == S(el) else style_in_the_end(run, S(el))
 
 
 def _leaves_outline(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, int], str]) -> bool:
@@ -270,18 +281,12 @@ def _leaves_outline(run: ApplyRun, el: pikepdf.Dictionary, new: dict[tuple[int, 
     return is_toc_entry(run, el, style, spec)
 
 
-def _style_becomes(run: ApplyRun, style: str) -> str | None:
-    """The type that this order gives a style of the publisher's own (op_rolemap has written it into the RoleMap; mapped() still says what it was)."""
-    target = (run.wo.get('rolemap') or {}).get(style)
-    return target if style not in STANDARD_TYPES and target in STD_HEADINGS else None
-
-
 def _keep_its_level(run: ApplyRun, line: joinheads.Piece, was: dict[tuple[int, int], int]) -> None:
     """A line whose join was refused, and that the same order makes text, stays the heading it was: the heading below it would skip a level."""
     run.NOT_JOINED.add(line.tag)
     el = run.pdf.get_object(line.tag)
-    target = _style_becomes(run, S(el))
-    if target and target not in HEADING_LEVEL:  # the style as a whole is text now: this one tag gets its level by name
+    target = style_in_the_end(run, S(el))
+    if target not in HEADING_LEVEL:  # the style as a whole is text now: this one tag gets its level by name
         reject(run, f'rolemap {S(el)} → {target}, {line.tag[0]} {line.tag[1]}', joinheads.SKIPS)
         give_type(run, el, f'H{was[line.tag]}')
 
@@ -421,7 +426,7 @@ def _join_piece(run: ApplyRun, name: str, new: dict[tuple[int, int], str], usual
 
 def _level_is_given(run: ApplyRun, el: pikepdf.Dictionary, name: str, new: dict[tuple[int, int], str]) -> bool:
     """Whether the work order says the level of this heading: a new one by its tag or its style, or that the one it has is right."""
-    level = new.get(el.objgen) or (run.wo.get('rolemap') or {}).get(S(el))
+    level = new.get(el.objgen) or (run.wo.get('rolemap') or {}).get(S(el)) or order_of_style(run, S(el))[1]
     return level in HEADING_LEVEL or name in (run.wo.get('headings_kept') or [])
 
 
@@ -571,7 +576,7 @@ class LabelReading:
     was: dict[Tag, int]
     new: dict[Tag, str]  # the types that a later step gives
     now: Callable[[pikepdf.Dictionary], str]  # a tag's type as it is
-    kind: Callable[[pikepdf.Dictionary], str]  # and in the end
+    kind: Callable[[pikepdf.Dictionary], str]  # and in the end, '' when that can't be told
     chars: Callable[[pikepdf.Dictionary], list[dict[str, Any]]]  # the characters of a tag, in the order they are read
 
 
@@ -596,6 +601,7 @@ def _label_pair(
     runs = {(p, stream, mcid) for p, stream, mcid in desc_runs(run, label, run.eff_pg.get(label.objgen))}
     given = run.KEPT_AS_TEXT | run.RESTORED_OG | run.MADE_TEXT | run.NOT_JOINED
     above = list(_tags_above(run, title))
+    parts = [k for el in (label, title) for k in kids(run, el) if is_elem(run, k)]
     return labeljoin.Pair(
         page,
         *pieces,
@@ -603,7 +609,8 @@ def _label_pair(
         (S(label), S(title)),
         run.PL.pages[page - 1].vis[3] - run.PL.pages[page - 1].vis[1] if page else 0,
         type_now=reading.now(label),
-        contained=any(mapped(run, S(n)) in NOT_FOR_LABELS for n in above)
+        contained=any({mapped(run, S(n)), reading.kind(n)} & NOT_FOR_LABELS for n in above)
+        or any(reading.kind(k) not in HEAD_KIDS for k in parts)
         or any(_leaves_outline(run, el, reading.new) for el in (label, title)),
         decided=not given.isdisjoint({label.objgen, title.objgen}) or not run.KEPT_RUNS.isdisjoint(runs),
         link=_holds_link(run, label) or _holds_type(run, label, 'Link'),
@@ -640,6 +647,17 @@ def _likely_running(
     return title.objgen in unhiddenheads.likely([line], run.PL.pages)
 
 
+def _marks_say(run: ApplyRun, pair: labeljoin.Pair) -> str | None:
+    """Why the marks in the page's content speak against a pair: they give the label other words than it prints. lib/restorecheck.py holds the finished PDF
+    against the same rule."""
+    label = run.pdf.get_object(pair.label.tag)
+    runs = [(stream, mcid) for _page, stream, mcid in desc_runs(run, label, run.eff_pg.get(pair.label.tag))]
+    said = markspeech.replaced(
+        run.pages[pair.page - 1], runs, lambda one: ''.join(c['text'] for c in run.RI.chars_at(pair.page, *one))
+    )
+    return labeljoin.SPOKEN_LABEL if said else None
+
+
 def label_joins(
     run: ApplyRun, reading: LabelReading, source: str, only: Collection[Tag] | None = None
 ) -> list[tuple[joinheads.Join, labeljoin.Pair]]:
@@ -668,7 +686,10 @@ def label_joins(
     )
     joins = []
     for pair in pairs:
-        why = labeljoin.why_not(pair, book)
+        if named := labeljoin.other_title(run.wo, pair.page, pair.label.text, pair.title.text):
+            why = f'{labeljoin.OTHER_TITLE}: “{pair.label.text}” on PDF {pair.page} is above “{pair.title.text}” now, not “{named}”'
+            reject(run, labeljoin.KEY, why, one_tag=True)
+        why = labeljoin.why_not(pair, book) or _marks_say(run, pair)
         if not why:
             row = {'obj': pair.names[0], 'into': pair.names[1]}
             made, refused = joinheads.plan(
@@ -700,7 +721,7 @@ def join_labels(run: ApplyRun) -> None:
         was,
         new,
         lambda el: mapped(run, S(el)),
-        lambda el: _type_in_the_end(run, el, new),
+        lambda el: '' if goes_in_a_circle(run, S(el)) else _type_in_the_end(run, el, new),
         run.bind(elem_chars),
     )
     for join, pair in label_joins(run, reading, labeljoin.TAG):
@@ -709,6 +730,7 @@ def join_labels(run: ApplyRun) -> None:
 
 def fold_label(run: ApplyRun, join: joinheads.Join, pair: labeljoin.Pair, source: str) -> None:
     """Carries out one of label_joins() and logs it."""
+    run.LABEL_OF[join.into] = pair.label.text
     for tag, _first in _fold_join(run, join):
         run.log.setdefault('joined', []).append(labeljoin.joined_row(pair, source))
         ok(run, 'heading: a chapter label joined to its title automatically')

@@ -207,15 +207,18 @@ RUN = """
       const twCopy = v => JSON.parse(JSON.stringify(v)), twDiffs = st => (st.two_windows || {}).open || [], persist = () => {}, needName = () => { last = 'name'; focused = 'name'; }, ntDraw = () => {}, ntSays = t => { last = t; };
       const settled = async () => {}, pressed = () => {}, dec = id => state.decisions[id] || (state.decisions[id] = {}), twInto = b => { state.decisions = twCopy(b.saved.decisions); state.two_windows = b.saved.two_windows; };
       // what the run has: the page's decision and the draft's. page, words: 'saved', 'failed', or 'lost' (saved, but the answer never came). after: another window's change once the words are saved
-      const run = { page: null, mark: '', words: null, open: null }; let state, OCR, page = 'saved', words = 'saved', up = true, after = null, n = 0;
+      const run = { page: null, mark: '', words: null, open: null }; let state, OCR, page = 'saved', words = 'saved', up = true, after = null, between = null, n = 0;      // between: another window's change after this one has read the run, before its own save arrives
+      const crypto = { getRandomValues: a => a.map(() => ++seed) }; let seed = 0;
       const ntAll = () => OCR.no_text.pages, shown = () => ({ pages: [{ page: 1, mark: run.mark, flags: [], decision: run.page && twCopy(run.page) }] }), draft = () => ({ decisions: run.words ? { [it.id]: twCopy(run.words) } : {}, two_windows: run.open });
-      const put = d => { if (JSON.stringify(d) !== JSON.stringify(run.page)) { run.page = d; run.mark = d ? 'm' + ++n : ''; } }, repair = { choice: 'repair', reviewer: 'Kim' }, theirs = { choice: 'text', reviewer: 'Lee' };
+      const put = (d, mark) => { if (JSON.stringify(d) !== JSON.stringify(run.page)) { run.page = d; n++; run.mark = d ? mark || 'm' + n : ''; } }, repair = { choice: 'repair', reviewer: 'Kim' }, theirs = { choice: 'text', reviewer: 'Lee' };
       const fetch = async path => { await null; if (!up) throw new Error('closed'); return { ok: true, json: async () => path === '/no-text' ? { no_text: shown() } : { base: 'r.2', saved: draft() } }; };
       const ntPost = async (_pages, x, _at, _say, tell) => {
-        did.push('page ' + (ntAll()[0].mark === run.mark ? 'with the mark' : 'with an old mark')); await null; if (page !== 'failed') put(x.remove ? null : { choice: x.choice, reviewer: state.reviewer });
+        did.push('page ' + (ntAll()[0].mark === run.mark ? 'with the mark' : 'with an old mark')); if (between) between(); await null;
+        if (ntAll()[0].mark !== run.mark) return void tell(page === 'lost' ? 'page not saved' : 'page refused', true);      // as review/ocr.py does
+        if (page !== 'failed') put(x.remove ? null : { choice: x.choice, reviewer: state.reviewer }, x.new_mark);
         if (page !== 'saved') return void tell('page not saved', true); OCR.no_text = shown(); drawn(pageButton); cvFollow(); return true;
       };
-      const start = d => { state = { reviewer: 'Kim', decisions: {} }; Object.assign(run, { page: null, mark: '', words: null, open: null }, d); twInto({ saved: draft() }); OCR = { no_text: shown() }; page = words = 'saved'; up = true; after = null; did.length = 0; delete altTyped[it.id]; focused = null; last = ''; };
+      const start = d => { state = { reviewer: 'Kim', decisions: {} }; Object.assign(run, { page: null, mark: '', words: null, open: null }, d); twInto({ saved: draft() }); OCR = { no_text: shown() }; page = words = 'saved'; up = true; after = between = null; did.length = 0; delete altTyped[it.id]; focused = null; last = ''; };
       const now = () => out.push([did.splice(0).join(', '), run.page && run.page.choice, run.words && (run.words.value || run.words.status), (state.decisions[it.id] || {}).status || null, altTyped[it.id] || null, last]);
       const kept = () => cvRun(AT, it, () => cvKeep(it, ntAll()[0])), cleared = () => cvRun(AT, it, () => cvClear(it)), where = () => out.push(focused, AT === 'page' ? ntSaid[1] || '' : cvFigSaid, AT === 'page' ? cvFigSaid : ntSaid[1] || '');
       const keep = async text => { if (text != null) altTyped[it.id] = text; await kept(); now(); }, clear = async () => { await cleared(); now(); };
@@ -363,6 +366,83 @@ def test_another_windows_choice_stops_the_press(tmp_path, at):
     assert all(x[5].startswith('The description of PDF 1 changed in another window') for x in out[3:5])
     assert out[5][5] == 'PDF 1 is kept as a picture, but its description changed in another window. Check it.'
     assert out[6][5] == 'The choice for PDF 1 and its description both changed in another window. Check them.'
+
+
+PAGE_CHANGED = (
+    'The choice for PDF 1 changed in another window, so nothing changed here. Check the saved choices, then try again.'
+)
+WORDS_CHANGED = 'The description of PDF 1 changed in another window, so nothing changed here. Check the saved choices, then try again.'
+SAME = "const same = { choice: 'picture_only', reviewer: 'Kim' }; const pair = () => out.push(!!run.words && run.words.cover_mark === run.mark, run.mark);"
+
+
+@SURFACES
+@pytest.mark.parametrize('who', ['Kim', 'Lee'])
+def test_the_very_same_choice_from_another_window_is_never_taken_as_this_ones(tmp_path, at, who):
+    """The same person can have the review open twice. A choice this window never showed needs a press of its own, whoever made it."""
+    out = cover(
+        tmp_path,
+        at,
+        SAME
+        + f"""
+      start(); put({{ ...same, reviewer: '{who}' }}); await keep('A red box'); out.push(ntAll()[0].mark === run.mark, run.words);
+      await keep(); pair();""",
+    )
+    assert out[0] == ['', 'picture_only', None, None, 'A red box', PAGE_CHANGED]
+    assert out[1:3] == [True, None]  # the saved choice is shown now, and nothing was written
+    assert out[3] == ['page with the mark, words', 'picture_only', 'A red box', 'changed', None, BOTH]
+    assert out[4] is True and (out[5] == 'm1') is (who == 'Kim')  # Lee's choice is replaced by Kim's own
+
+
+@SURFACES
+def test_a_lost_answer_is_finished_only_when_the_run_has_this_windows_own_save(tmp_path, at):
+    """lost: the save arrived and its answer did not. failed: it never arrived, and another window then made the same choice."""
+    out = cover(
+        tmp_path,
+        at,
+        SAME
+        + """
+      start(); page = 'lost'; await keep('A red box'); page = 'saved'; const own = run.mark; await keep(); pair(); out.push(own === run.mark);
+      start(); page = 'failed'; await keep('A red box'); page = 'saved'; put(same); await keep(); await keep(); pair();
+      start(); page = 'lost'; await keep('A red box'); page = 'saved'; put(repair); put(same); await keep();
+      start(); page = 'lost'; await keep('A red box'); up = false; await keep(); up = true; page = 'saved'; await keep(); pair();""",
+    )
+    assert out[1][5] == BOTH and out[2] is True and out[4] is True
+    assert out[6] == ['', 'picture_only', None, None, 'A red box', PAGE_CHANGED]
+    assert out[7][5] == BOTH and out[8] is True
+    assert out[11][0] == '' and out[11][5] == PAGE_CHANGED  # chosen again since, in another window
+    assert out[13][5] == 'Nothing changed, because the app did not answer. Try again.'
+    assert out[14][5] == BOTH and out[15] is True  # a look that failed forgets nothing
+
+
+@SURFACES
+@pytest.mark.parametrize('answer', ['saved', 'lost'])
+def test_a_same_choice_that_arrives_first_is_not_taken_over(tmp_path, at, answer):
+    """The other window's save lands between this window's look at the run and its own save, which the run then refuses."""
+    out = cover(
+        tmp_path,
+        at,
+        SAME
+        + f"""
+      start(); page = '{answer}'; between = () => put(same); await keep('A red box'); between = null; page = 'saved'; await keep(); await keep(); pair();""",
+    )
+    assert out[0][:4] == ['page with the mark', 'picture_only', None, None]
+    assert out[1] == ['', 'picture_only', None, None, 'A red box', PAGE_CHANGED]
+    assert out[2][5] == BOTH and out[3:] == [True, 'm1']
+
+
+@SURFACES
+def test_the_same_words_from_another_window_need_a_press_too(tmp_path, at):
+    out = cover(
+        tmp_path,
+        at,
+        """
+      start({ page: { choice: 'picture_only', reviewer: 'Kim' }, mark: 'm0' }); run.words = both().words; await keep('A red box'); await keep();
+      start(both()); run.words = null; await clear(); start(both()); put(null); await clear(); await clear();""",
+    )
+    assert out[0][0] == '' and out[0][5] == WORDS_CHANGED
+    assert out[1][5] == BOTH
+    assert out[2][:2] == ['', 'picture_only'] and out[2][5] == WORDS_CHANGED
+    assert out[3][0] == '' and out[3][5] == PAGE_CHANGED and out[4][5] == CLEARED
 
 
 @SURFACES

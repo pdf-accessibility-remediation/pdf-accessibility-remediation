@@ -90,7 +90,8 @@ def test_a_table_is_found_by_its_cells_and_by_its_place_when_a_cell_changed(tmp_
 
 
 def book_pdf(path, texts, renumber=False):
-    """One page per text, each holding one tagged paragraph (a repeated text is a repeated paragraph on its page)."""
+    """One page per text, each holding one tagged paragraph (a repeated text is a repeated paragraph on its page). A page can also be a list of
+    (tag, text), drawn from the top down; a text with the tag Artifact is hidden from screen readers."""
     import pikepdf
 
     N = pikepdf.Name
@@ -98,8 +99,13 @@ def book_pdf(path, texts, renumber=False):
     if renumber:
         pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(7)])
     font = pikepdf.Dictionary(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding)
-    for n, t in enumerate(texts):
-        content = f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 500 Td ({t}) Tj ET EMC\n'
+    pages = [[('P', t)] if isinstance(t, str) else t for t in texts]
+    for n, blocks in enumerate(pages):
+        content, tagged = '', 0
+        for i, (tag, t) in enumerate(blocks):
+            mark = '/Artifact BMC' if tag == 'Artifact' else f'/{tag} <</MCID {tagged}>> BDC'
+            tagged += tag != 'Artifact'
+            content += f'{mark} BT /F1 11 Tf 72 {500 - 20 * i} Td ({t}) Tj ET EMC\n'
         pdf.pages.append(
             pikepdf.Page(
                 pikepdf.Dictionary(
@@ -114,11 +120,14 @@ def book_pdf(path, texts, renumber=False):
     root = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructTreeRoot))
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Document, P=root))
     nums, kids = pikepdf.Array(), []
-    for n in range(len(texts)):
-        p = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.P, P=doc, Pg=pdf.pages[n].obj, K=0))
-        kids.append(p)
+    for n, blocks in enumerate(pages):
+        tags = [
+            pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N('/' + tag), P=doc, Pg=pdf.pages[n].obj, K=k))
+            for k, tag in enumerate(tag for tag, _t in blocks if tag != 'Artifact')
+        ]
+        kids += tags
         nums.append(n)
-        nums.append(pikepdf.Array([p]))
+        nums.append(pikepdf.Array(tags))
     doc.K = pikepdf.Array(kids)
     root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums))
@@ -140,9 +149,9 @@ BOOK = [
 ]
 
 
-def book_sides(tmp_path, edited):
+def book_sides(tmp_path, edited, book=BOOK):
     return (
-        carryover.read(book_pdf(tmp_path / 'b.pdf', BOOK)),
+        carryover.read(book_pdf(tmp_path / 'b.pdf', book)),
         carryover.read(book_pdf(tmp_path / 'e.pdf', edited, renumber=True)),
     )
 

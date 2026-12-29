@@ -294,7 +294,7 @@ Decoration rules are described in words (**Hides**, **Where on the page**, **Mar
 - **"Approve", "Change" and "Reject" decide the description only,** never the page. The page's card then shows that description above "Keep as a picture", to read only, and a choice for the page does not change it.
 - **Words typed in one of the two fields** appear in the other at once. "Change" takes them over as the new value.
 - **"Clear choice"** on either card takes both choices back while they belong together. They no longer do once one of them was decided again, here or in another window, or when the review is opened again in a new session. "Clear choice" then takes back the choice of its own card, and the message says what the page still has. [Clearing several choices](#clearing-several-choices) and the "Undo" of a group never change the choice for the page.
-- **While the two are saved,** both cards and "Finish review" are off for a moment. The answer stands on the card where the button was pressed. When another window changed one of the two, nothing is written over it, and the message names the one to check. When the app does not answer at the end, the message says that the choices may or may not be saved, and asks for a reload.
+- **While the two are saved,** both cards and "Finish review" are off for a moment. The answer stands on the card where the button was pressed. When another window changed one of the two, nothing is written over it, and the message names the one to check. That holds for the very same choice by the same person too: it is shown first, and the button has to be selected again. When the answer to a press was lost, the next press finishes it, because the page knows its own save by a mark that it made up for that press (`new_mark`). When the app does not answer at the end, the message says that the choices may or may not be saved, and asks for a reload.
 - **Without the button,** the part only says what was chosen for the page: when the description was decided on its own, when the page's text is restored, corrected or listed to add by hand, while the description differs between two windows, and after "Finish review".
 - **The part is not shown** when the page has more than one picture, or one that the AI marked as decoration.
 
@@ -1105,6 +1105,7 @@ the number of pairs, and "Finish review" doesn't ask about it.
 - **"Keep separate"** leaves the label as a paragraph of its own above the heading, from "Finish review" on. It needs your name.
 - **"Clear choice"** takes the choice back, also in a later session.
 - **"Join again"** stands beside a pair that was kept separate in the review an edited PDF came from.
+- **When the title has changed** since a label was kept separate, that choice no longer applies. The row shows the title as it is now, and names the earlier one.
 - The "Finish review" dialog says how many labels will be kept separate or joined again.
 
 A label that was hidden by mistake and is read again is joined later than the others, when the result is built. It is listed when the review is opened again.

@@ -24,7 +24,7 @@ import unicodedata
 from collections.abc import Callable, Collection
 from typing import Any
 
-from lib import gaptext
+from lib import gaptext, okinaplaces
 
 SUSPECT = re.compile(r'(?<=[A-Za-z])ii|ii(?=[a-z])|[A-Za-z][;:¢£·|][A-Za-z¢£]|[¢£]')
 OKINA = 'ʻ'  # U+02BB, the correct character
@@ -170,6 +170,24 @@ def at_its_mark(text: str, start: int, end: int, reading: str, quotation: bool =
     return start, reading.lstrip(OKINA_LIKE + OKINA) or text[start:end]
 
 
+def between_numbers(word: str, lengths: list[int]) -> list[tuple[int, int]]:
+    """(start, end) of the parts of a word between the raised tone or note numbers drawn on their own beside them ("3", "k'e", "4"; the compound "hsi", "1",
+    "-k'e", "4"): each is compared with the forms by itself. A number inside the word parts it only before a hyphen, and digits in a letter's own piece never
+    do: the OCR makes them of letters. lengths: how many letters each piece of the word has, in order."""
+    if len(lengths) < 2 or sum(lengths) != len(word):
+        return [(0, len(word))]
+    out, at, part = [], 0, None
+    for length in lengths:
+        begin, at = at, at + length
+        piece = word[begin:at]
+        if any(ch.isalpha() for ch in piece):
+            part = (part[0] if part else begin, at)
+        elif part and any(ch.isdigit() for ch in piece) and word[at : at + 1] in ('-', '‐'):
+            out.append(part)
+            part = None
+    return out + [part] if part else out or [(0, len(word))]
+
+
 def quoted_words(texts: list[str], chars: list[list[dict[str, Any]]]) -> set[int]:
     """The numbers of a page's words that begin with a quotation mark: a closing one ends the word, or one of the next QUOTE_NEAR on its line.
     texts: the words with their punctuation. chars: the characters of each, by which their lines are told; a word may come without any."""
@@ -208,12 +226,31 @@ def speak_words(words: list[dict[str, Any]], spoken: dict[str, Any], punctuation
     for n, place in single_readings(chars, spoken.get('places') or [], punctuation).items():
         readings[n] = (place['reads'], False)
     for n, (reading, quotation) in readings.items():
-        form = words[n]['text']
+        form, over = words[n]['text'], False
         shown = unicodedata.normalize('NFC', words[n]['all'])
         start = shown.find(form) if form else -1
         if start >= 0:
-            reading = at_its_mark(shown, start, start + len(form), reading, quotation)[1]
-        words[n]['spoken'] = unicodedata.normalize('NFC', reading)
+            begin, reading = at_its_mark(shown, start, start + len(form), reading, quotation)
+            over = begin < start
+        speak(words[n], reading, over)
+
+
+def speak(word: dict[str, Any], reading: str, over: bool | None = None) -> None:
+    """Gives a word its word['spoken']. over: whether the reading's ʻokina stands in the place of the mark in front of the word, as at_its_mark() says
+    ('over_mark'). None: a reading that is written with its ʻokina in any case (op_page_readings), which takes the mark when there is one."""
+    if over is None:
+        at = word['all'].find(word['text'])
+        over = reading.startswith(OKINA) and at > 0 and word['all'][at - 1] in OKINA_LIKE
+    word['spoken'], word['over_mark'] = unicodedata.normalize('NFC', reading), over
+
+
+def as_spoken(word: dict[str, Any]) -> str:
+    """The word with its punctuation as a screen reader gets it: what speak() gave it, in the place of its letters and of the mark that it stands over."""
+    at = word['all'].find(word['text']) if word['text'] else -1
+    if at < 0:
+        return word['all']
+    begin = at - 1 if at and word.get('over_mark') else at
+    return word['all'][:begin] + word['spoken'] + word['all'][at + len(word['text']) :]
 
 
 def one_okina(reading: str, marked: bool = False) -> str:
@@ -524,11 +561,9 @@ def replay_verdict(
     )
 
 
-def placed(x):
-    """An apply log's ocr_words row (by_form) -> (places given the printed spelling, places the form has in text a reader meets).
-    #224: review.md, its checks and the word's card all count from here. A record from before not_placed was kept says nothing is left."""
-    done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
-    return done, done + (x.get('not_placed') or 0)
+placed = (
+    okinaplaces.counts
+)  # (places with the whole reading, places the form has in text a reader meets) of a row of by_form
 
 
 def left_words(log_words: dict[str, Any], pages_text: Callable[[list[int]], str]) -> str:
@@ -537,12 +572,8 @@ def left_words(log_words: dict[str, Any], pages_text: Callable[[list[int]], str]
     rows = [row for row in log_words.get('by_form') or [] if row.get('not_placed')]
     count = sum(row['not_placed'] for row in rows)
     pages = [page for row in rows for page in row.get('not_placed_pages') or []]
-    bare = log_words.get('no_mark') or {}
     said = f' · not corrected in {count} more place{"" if count == 1 else "s"}: {pages_text(pages)}' if count else ''
-    if bare:
-        one = bare['places'] == 1
-        said += f' · no ʻokina added in {bare["places"]} place{"" if one else "s"}: {pages_text(bare["pages"])}'
-    return said
+    return said + okinaplaces.row_end(log_words, pages_text)
 
 
 MET = (
@@ -567,14 +598,14 @@ PLACE_SAYS = {
 }
 
 
-def placed_words(x):
-    """The same row in words, for the word's card on the review page."""
-    done, n = placed(x)
+def placed_words(x: dict[str, Any], log_words: dict[str, Any] | None = None) -> str:
+    """The same row in words, for the word's card on the review page. log_words: the log's ocr_words that it is from."""
+    done, n = placed(x, log_words)
     left = x.get('not_placed_pages') or []
     hid = x.get('hidden') or 0
     s = (
         f'Corrected in {done} of {n} places. Not corrected on: {", ".join(f"PDF {p}" for p in left)}.'
-        if n > done
+        if x.get('not_placed')
         else f'Corrected in {done} place{"" if done == 1 else "s"}.'
         if done
         else ''
@@ -587,16 +618,13 @@ def placed_words(x):
     ):
         if x.get(key):
             s = f'{s} {x[key]} place{" was" if x[key] == 1 else "s were"} {says if x[key] == 1 else says.replace("its own", "their own")}.'.strip()
-    bare = x.get('no_mark') or 0
     return ' '.join(
         filter(
             None,
             [
                 s,
                 f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '',
-                f'No ʻokina was added in front of the word in {bare} place{"" if bare == 1 else "s"}: the OCR text has no mark for one there.'
-                if bare
-                else '',
+                *okinaplaces.card(x, log_words),
             ],
         )
     )

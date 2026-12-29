@@ -239,6 +239,33 @@ def test_a_pair_kept_separate_stays_listed_when_nothing_else_shows_it():
     assert [(x['page'], x['context']['status']) for x in offered(wo)] == [(5, 'automatic'), (8, 'separate')]
 
 
+OLD = {'page': 5, 'text': 'CHAPTER 3', 'into': 'The Old Pier', 'by': 'Kim', 'on': DAY}
+
+
+def test_a_choice_for_another_title_keeps_nothing_apart():
+    wo = {'keep_apart': [OLD]}
+    assert why(wo) is None and labeljoin.other_title(wo, 5, 'Chapter 3', 'The Harbor') == 'The Old Pier'
+    assert why({'keep_apart': [{**OLD, 'into': 'THE  HARBOR'}]}) == labeljoin.KEPT
+    assert why({'keep_apart': [{**OLD, 'into': ''}]}) == labeljoin.KEPT, 'an entry that names no title'
+
+
+def test_a_choice_for_another_title_is_shown_as_history_only():
+    wo = {'keep_apart': [dict(OLD)]}
+    (item,) = labeljoin.addable(labeljoin.offers(labeljoin.shown(LOG), wo), ai=wo)
+    assert (item['context']['status'], item['before'], item['offer']['into']) == ('automatic', 'join', 'The Harbor')
+    assert 'earlier' not in item and 'stands' not in item
+    assert item['context']['note'].endswith(
+        ' An earlier choice kept this label separate from another title, “The Old Pier”. It no longer applies.'
+    )
+    said = []
+    labeljoin.check_orders(wo, [item], lambda key, entry, reason: said.append(reason))
+    assert said == [labeljoin.UNKNOWN] and 'keep_apart' not in wo
+    # a new choice is the choice of who makes it now
+    wo = {'keep_apart': [dict(OLD)]}
+    assert labeljoin.add(wo, item, 'separate', 'Lee') is None
+    assert [(x['into'], x['by']) for x in wo['keep_apart']] == [('The Harbor', 'Lee')]
+
+
 def test_the_labels_of_hidden_lines_come_from_the_finished_run():
     given_back = {
         'page': 9,

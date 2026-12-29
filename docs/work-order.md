@@ -54,7 +54,7 @@ These steps are mechanical, so they never wait for the AI.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
-**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley") (`lib/linksentence.py`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
@@ -1216,7 +1216,7 @@ The automatic tagging sometimes hides a line of the text like a running head. `i
 
 The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `role` and, for one that stays hidden, `why`. `review.md` lists them under "Hidden Lines Read Aloud Again", with the person who chose a line and the day.
 
-**The finished PDF is checked too.** `verify.py` finds each of these lines again by its page, its words and its place (`lib/restorecheck.py`), and checks that it is read once, by the kind of tag that the log names. The result is a row of `review.md`, and a line that isn't read so has "Check this line" beside it.
+**The finished PDF is checked too.** `verify.py` finds each of these lines again by its page, its words and its place (`lib/restorecheck.py`), and checks that it is read once, by the kind of tag that the log names, and in its printed words: other words can come from the tag or from a mark in the page's content (`/ActualText`, `/Alt`, `/E`). The result is a row of `review.md`, and a line that isn't read so has "Check this line" beside it.
 
 ## How it carries out the AI's decisions
 
@@ -1254,11 +1254,16 @@ A chapter label that stands alone in a paragraph directly above its title is joi
 - **The label is printed as the line above the title,** in the same column, close to it, and with no text between them.
 - **It is no running head:** no other page has the same label among its first lines.
 - **Nothing else was decided about the two:** the work order names neither of them, except for the title's level, and none of its hiding rules takes the label.
-- **Both are ordinary text of a chapter:** neither stands in a table, a list, a note, a contents entry or a picture, or on a page of the contents, the notes or the index. The label is no link, and the title has no spoken text of its own.
+- **Both are ordinary text of a chapter:** neither stands in a table, a list, a note, a contents entry or a picture, or on a page of the contents, the notes or the index. The label is no link, neither has a spoken text of its own, and no mark in the page's content (`/ActualText`, `/Alt`, `/E`) gives the label other words.
+
+What a tag is follows from the whole way through the role map, with this order's changes in it: a style can lead to another style and only then to a heading or a paragraph. When that way goes in a circle, the pair is left alone. A bookmark made from the joined heading keeps the space between "CHAPTER" and "3" when the label is printed on two lines.
 
 The log's `joined` marks these pairs with `auto`. `label_joins` lists the pairs that were left alone, with the reason. A label that was hidden by mistake and is read again ([Hidden lines that are read aloud again](#hidden-lines-that-are-read-aloud-again)) is joined in the same way.
 
-**`keep_apart`** holds the pairs that a person kept separate on the review page ([Chapter labels and their titles](review-page.md#chapter-labels-and-their-titles)): `page`, `text` (the label), `into` (the title), `by` and `on`. The label then stays a paragraph above its heading. The AI can't give this key: it is dropped from its answer. A PDF edited by hand keeps the choices of the review it came from.
+**`keep_apart`** holds the pairs that a person kept separate on the review page ([Chapter labels and their titles](review-page.md#chapter-labels-and-their-titles)): `page`, `text` (the label), `into` (the title), `by` and `on`. The label then stays a paragraph above its heading. The AI can't give this key: it is dropped from its answer.
+
+- **A choice holds for one pair only:** this label above this title. When the entry names another title, it is rejected (`rejected` in the log, `keep_apart`), the pair is joined, and the review page says that an earlier choice named another title.
+- **A PDF edited by hand** keeps a choice only when exactly one such pair stands on the page it moved to. When the title was changed, the label is gone, or the pair stands there more than once, the choice is listed as not carried, with that reason.
 
 ### Running heads that a rule could not hide
 

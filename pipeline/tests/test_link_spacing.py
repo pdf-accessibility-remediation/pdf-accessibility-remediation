@@ -8,7 +8,7 @@ import types
 import pikepdf
 import pytest
 
-from lib import apply_links, linknames
+from lib import apply_links, linknames, linksentence
 from test_hyphens import apply_verify
 from test_link_names import OBJ, Q, add_links, book, contents, is_el, kids, page, web
 import hyphenpdf
@@ -487,3 +487,66 @@ def test_every_other_link_keeps_its_name(monkeypatch, outcome, change):
     was = str(m.area.Contents), str(m.link.get('/Alt', ''))
     apply_links.space_heading_links(m.run)
     assert (str(m.area.Contents), str(m.link.get('/Alt', ''))) == was and 'links_by_heading' not in m.run.log
+
+
+# ------------------------------------------------------------------ where the sentence around an address begins and ends
+def cut(text, whole=False):
+    """The sentence of the text that holds <own>; <other> is the address of another link."""
+    text = text.replace('<own>', linksentence.OWN).replace('<other>', 'https://one.org/a')
+    said = linksentence.sentence(linksentence.without_others(text, ['https://one.org/a']), whole)
+    return ' '.join(said.replace(linksentence.OWN, '<own>').split())
+
+
+@pytest.mark.parametrize(
+    'text, says',
+    [
+        # an address that is taken out is no end of a sentence
+        (
+            'First. Letters 25 (2010): 14–44. <other> (part 1); and <own> (part 2). Next one.',
+            'Letters 25 (2010): 14–44. (part 1); and <own> (part 2).',
+        ),
+        ('First. Letters 25. <own> (part 1); and <other> (part 2). Next.', 'Letters 25. <own> (part 1); and (part 2).'),
+        ('Maps of Chile, <other>. 9. Maps of Peru, <own>. 10. Next.', 'Maps of Peru, <own>.'),
+        # an initial is none either, in front of the address and after it
+        ('First. See also John T. Woolley, <own>. Next.', 'See also John T. Woolley, <own>.'),
+        (
+            'Films, see J. C. Lamster, <own>, and H. J. A. Sanders, Tides. Next.',
+            'Films, see J. C. Lamster, <own>, and H. J. A. Sanders, Tides.',
+        ),
+        ('First. Nelson, H. N. “Harbors.” In Tides, <own>.', 'Nelson, H. N. “Harbors.” In Tides, <own>.'),
+        # but the number of the next note is
+        ('Seen from Plate A. 12. Water of Peru, <own>.', 'Water of Peru, <own>.'),
+        ('Water of Peru, <own>, by Ito A. 13. Next.', 'Water of Peru, <own>, by Ito A.'),
+        # words quoted from the middle of a sentence end it, a title does not
+        ('He found “no such areas.” U.S. Office, Tides, <own>.', 'U.S. Office, Tides, <own>.'),
+        ('Ito, “The Tides.” In Boats, <own>.', 'Ito, “The Tides.” In Boats, <own>.'),
+        ('It is the “Warm Pacific.” See Ann B. Ito, Tides, <own>.', 'See Ann B. Ito, Tides, <own>.'),
+        ('Ito, “The Tides.” See <own>.', 'Ito, “The Tides.” See <own>.'),
+    ],
+)
+def test_the_sentence_around_an_address(text, says):
+    assert cut(text) == says
+
+
+def test_a_caption_is_taken_whole():
+    assert cut('A map. Tides, <other> (left). Boats, <own>.', whole=True) == 'A map. Tides, (left). Boats, <own>.'
+
+
+def test_two_links_of_one_reference_have_the_same_name(tmp_path):
+    """The first address stands right before a bracket: once it is taken out, a period stands there."""
+    pieces = [
+        {'text': 'Ito, J. K. "Letters from the Harbor." Tides 25 (2010): 14-44, and 27 (2011): 53-96. '},
+        {'text': 'https://one.org/a'},
+        {'text': ' (part 1); and '},
+        {'text': 'https://two.org/b'},
+        {'text': ' (part 2).'},
+    ]
+    links = [
+        {'over': [1], 'at': 1, 'alt': None, 'words': True, 'to': web('https://one.org/a')},
+        {'over': [3], 'at': 3, 'alt': None, 'words': True, 'to': web('https://two.org/b')},
+    ]
+    _, _, _log, out = book(tmp_path, pieces, links)
+    whole = (
+        'Ito, J. K. "Letters from the Harbor." Tides 25 (2010): 14-44, and 27 (2011): 53-96. (part 1); and (part 2).'
+    )
+    assert contents(out) == [whole, whole]

@@ -13,20 +13,22 @@ chapter it is in. When nothing speaks against it, the label becomes the start of
 apply.py asks twice: for the labels that have a tag from the start, after the AI's own `join` rows (lib/apply_headings.py), and for those that it gave back
 from the hidden lines (lib/apply_finish.py). Each pair joined is a row of the log's `joined` with 'auto': True and its 'source', TAG or RESTORED.
 
-A person can keep a pair apart: the work order's `keep_apart`, [{'page', 'text', 'into', 'by', 'on'}], names the label by its page and its words. The AI
-never writes one (lib/workorder_check.py).
+A person can keep a pair apart: the work order's `keep_apart`, [{'page', 'text', 'into', 'by', 'on'}], names the label by its page and its words, and the title
+it was chosen for. A label that stands above another title is a new pair. The AI never writes an entry (lib/workorder_check.py).
 
     faulty(it)                          why an entry can't be used, or ''
-    kept_apart(order)                   {(page, the label's letters)} of the entries that can
+    kept_apart(order)                   {(page, the label's letters): the title} of the entries that can
+    other_title(order, page, …)         the title that a choice was made for, when the label stands above another one now
     shown(log), late(record)            the pairs of an apply.py log, and those of a finished run that the review's own check can't show
     offers(found, wo, late)             the pairs as the review page shows them: joined ('automatic') or kept apart ('separate')
     addable(offered, labels)            offers() in the shape of review/core.py's addable()
     add(wo, t, v, reviewer)             one choice into the work order. Returns why it is refused, or None
     keep_good(wo, last, drop)           drops every entry that names no label of the PDF
     check_orders(wo, adds, drop)        drops every entry that isn't a current offer with a name
-    carry(entries, shift)               the entries for a PDF edited by hand
+    carry(entries, shift, now, before)  the entries for a PDF edited by hand, by the labels that lib/labelplaces.py finds in it
 """
 
+import collections
 import datetime
 import hashlib
 import re
@@ -67,6 +69,7 @@ HEAD_RUNNING = 'the heading may be a running head'
 PART_OF_THE_BOOK = 'the page belongs to the contents, the notes or the index'
 CONTAINER = 'one of the two is part of a table, a list, a note, a contents entry or a picture'
 LINKED = 'the label is a link'
+SPOKEN_LABEL = 'the text of the label is read by other words than it prints'
 TWICE = 'the page has the same label twice'
 NO_PLACE = 'the printed place of one of the two is not known'
 NOT_ABOVE = 'the label is not printed directly above the heading'
@@ -75,6 +78,10 @@ TEXT_BETWEEN = 'other text is printed between the two'
 UNREAD = 'the words of one of the two were not found on the page itself'
 UNKNOWN = 'not a chapter label that this review offered'
 NOBODY = 'no name is given for who chose this'
+OTHER_TITLE = 'the label is directly above other words than the title it was kept separate from'
+NOT_THERE = 'the label was not found on its page of the edited PDF'
+SEVERAL = 'the edit changed how many times the PDF has this label and title'
+UNREADABLE = 'the edited PDF could not be read again to look for the label'
 
 FREE = {('retype', 'obj'), ('headings_kept',)}  # what a decision may say of the heading: its level
 SILENT = {'deferrals', 'notes_for_reviewer', 'join'}  # read apart: why_not() asks for the AI's joins by themselves
@@ -180,7 +187,7 @@ class Book:
     )  # whether a page belongs to the contents, the notes or the index
     twice: frozenset[tuple[int, str]] = frozenset()  # the labels that stand on their page more than once
     named: dict[str, set[tuple[str, ...]]] = field(init=False)  # named_in(order)
-    apart: frozenset[tuple[int, str]] = field(init=False)  # kept_apart(order)
+    apart: dict[tuple[int, str], str] = field(init=False)  # kept_apart(order)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, 'named', named_in(self.order))
@@ -280,7 +287,7 @@ def why_not(pair: Pair, book: Book) -> str | None:
         return NO_LABEL
     if not joinheads.HEADING.fullmatch(pair.title.kind) or not is_title(pair.title.text):
         return NO_TITLE
-    if key in book.apart:
+    if key in book.apart and same_title(book.apart[key], pair.title.text):
         return KEPT
     checks = (
         (key in book.twice, TWICE),
@@ -367,8 +374,20 @@ def _entries(order: Any) -> list[dict[str, Any]]:
     return [it for it in value if not faulty(it)] if isinstance(value, list) else []
 
 
-def kept_apart(order: Any) -> frozenset[tuple[int, str]]:
-    return frozenset((it['page'], bare(it['text'])) for it in _entries(order))
+def kept_apart(order: Any) -> dict[tuple[int, str], str]:
+    """{(page, the label's letters): the title it is kept separate from}, '' for an entry that names none."""
+    return {(it['page'], bare(it['text'])): ' '.join((it.get('into') or '').split()) for it in _entries(order)}
+
+
+def same_title(named: Any, now: Any) -> bool:
+    """Whether a choice that names one title is for the title that is there now. An entry that names none is for whatever title its label has."""
+    return not bare(named) or bare(named) == bare(now)
+
+
+def other_title(order: Any, page: int, label: str, title: str) -> str:
+    """The title that a choice for this label was made for when it is another than this one, else ''. Such a choice keeps nothing separate here."""
+    named = kept_apart(order).get((page, bare(label)), '')
+    return '' if same_title(named, title) else named
 
 
 def name_of(row: dict[str, Any]) -> str:
@@ -415,7 +434,8 @@ def late(record: Any) -> dict[str, list[dict[str, Any]]]:
 
 def offers(found: Any, wo: Any = None, late: Any = None) -> list[dict[str, Any]]:
     """The pairs a person can decide about, in page order. found: shown() of the review's own check. late: late() of the result that the review looks at.
-    wo: the order the review starts from, whose entries stay listed so that they can be taken back."""
+    wo: the order the review starts from, whose entries stay listed so that they can be taken back. An entry for another title than the label has now
+    changes nothing about the pair: 'was_for' names that title."""
     out: dict[str, dict[str, Any]] = {}
     for part in (found, late):
         for what, status in (('joined', 'automatic'), ('kept_apart', SEPARATE)):
@@ -426,8 +446,11 @@ def offers(found: Any, wo: Any = None, late: Any = None) -> list[dict[str, Any]]
         row = out.setdefault(
             name_of(it), {k: it[k] for k in ('page', 'text', 'into') if it.get(k)} | {'id': name_of(it)}
         )
+        row['into'] = row.get('into') or it.get('into') or ''
+        if not same_title(it.get('into'), row['into']):
+            row['was_for'] = it['into']
+            continue
         row['status'] = SEPARATE
-        row['into'] = it.get('into') or row.get('into') or ''  # as the entry says it, which check_orders() compares
         row['earlier'] = {'choice': SEPARATE, **{k: it.get(k) for k in ('by', 'on')}}
     return sorted(out.values(), key=lambda row: (row['page'], row['text']))
 
@@ -438,7 +461,9 @@ def addable(
     """The offers as items of the review page. labels: {page: its printed number}. ai: the order that a review's choices are added to. A pair that it keeps
     apart (the choice came with a PDF edited by hand) stays apart without a choice on the page: 'stands'."""
     labels = labels or {}
-    stands = {name_of(it) for it in _entries(ai)}
+    offered = list(offered)
+    now = {row['id']: row.get('into') for row in offered}
+    stands = {name_of(it) for it in _entries(ai) if same_title(it.get('into'), now.get(name_of(it)))}
     return [
         {
             'id': f'add:{KIND}:{row["id"]}',
@@ -468,7 +493,12 @@ def said(row: dict[str, Any]) -> str:
     if row['status'] == SEPARATE:
         heading = f'the heading {title}' if row.get('into') else title
         return f'Kept separate: “{row["text"]}” is read as its own paragraph above {heading}.'
-    return f'Joined automatically: screen readers read “{row["text"]}” and {title} as one heading.'
+    history = (
+        f' An earlier choice kept this label separate from another title, “{row["was_for"]}”. It no longer applies.'
+        if row.get('was_for')
+        else ''
+    )
+    return f'Joined automatically: screen readers read “{row["text"]}” and {title} as one heading.{history}'
 
 
 def _day(value: Any) -> str:
@@ -498,7 +528,10 @@ def add(
     offer, choice = t['offer'], v.get('choice')
     if choice not in (JOIN, SEPARATE):
         return 'not a choice for a chapter label'
-    before = next((it for it in _entries(wo) if name_of(it) == t['target']), None)
+    before = next(
+        (it for it in _entries(wo) if name_of(it) == t['target'] and same_title(it.get('into'), offer.get('into'))),
+        None,
+    )
     without(wo, offer['page'], offer['text'])
     if choice == JOIN:
         return None
@@ -526,7 +559,7 @@ def check_orders(
         why = faulty(it)
         if not why:
             offer = offered.get(name_of(it))
-            if offer is None or bare(offer.get('into')) != bare(it.get('into')):
+            if offer is None or not same_title(it.get('into'), offer.get('into')):
                 why = UNKNOWN
             elif name_of(it) in seen:
                 why = 'the same one twice'
@@ -555,19 +588,57 @@ def keep_good(wo: dict[str, Any], last: int, drop: Callable[[str, Any, str], Non
     return good
 
 
+Place = tuple[int, str, str]  # (page, a label, the words directly below it) in lib/labelplaces.py's reading of a PDF
+
+
 def carry(
-    entries: Any, shift: Callable[[int], tuple[int | None, Any, str]]
+    entries: Any,
+    shift: Callable[[int], tuple[int | None, Any, str]],
+    now: Sequence[Place] | None,
+    before: Sequence[Place] | None = None,
 ) -> tuple[list[dict], list[tuple[str, Any]]]:
-    """The entries for a PDF edited by hand. shift(page): (the page there, how it was found, why it is not). Returns (the entries, [(why not, an entry)])."""
+    """The entries for a PDF edited by hand: those whose label still stands above the same title there. shift(page): (the page there, how it was found, why
+    it is not). now: the labels of the edited PDF, None when it can't be read. before: those of the PDF that the entries were made for, as far as they stood
+    apart in it; the entries themselves when it is not given. Returns (the entries, [(why not, an entry)])."""
+
+    def pair(label: Any, title: Any) -> tuple[str, str]:
+        return bare(label), bare(title)
+
+    good = [it for it in entries if not faulty(it)] if isinstance(entries, list) else []
+    was = (
+        collections.Counter(pair(it['text'], it.get('into')) for it in good)
+        if before is None
+        else collections.Counter(pair(label, title) for _page, label, title in before)
+    )
+    there = collections.Counter(pair(label, title) for _page, label, title in now or [])
     out, lost = [], []
     for it in entries if isinstance(entries, list) else []:
         why = faulty(it)
         page, _how, gone = (None, None, why) if why else shift(it['page'])
-        if page is None:
+        if page is not None:
+            gone = _not_the_same(it, page, now, was[pair(it['text'], it.get('into'))], there)
+        if gone:
             lost.append((gone, it))
         else:
             out.append({**it, 'page': page})
     return out, lost
+
+
+def _not_the_same(
+    it: dict[str, Any], page: int, now: Sequence[Place] | None, was: int, there: collections.Counter
+) -> str:
+    """Why an entry can't be kept for a page of an edited PDF, or ''. was, there: how often the PDFs have its label above its title. That a page is the one it
+    was proves nothing about the words on it."""
+    if now is None:
+        return UNREADABLE
+    label, title = bare(it['text']), bare(it.get('into'))
+    titles = [words for at, text, words in now if at == page and bare(text) == label]
+    if not titles:
+        return NOT_THERE
+    same = [words for words in titles if title and bare(words) == title]
+    if not same:
+        return f'{OTHER_TITLE}: “{titles[0]}”'
+    return '' if len(same) == 1 and there[label, title] == max(was, 1) else SEVERAL
 
 
 def short(it: Any) -> Any:

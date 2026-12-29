@@ -15,7 +15,7 @@ import pikepdf
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
 import pdfplumber
 
-from lib import colorder, hiddenlines, pikeloops  # noqa: F401
+from lib import colorder, hiddenlines, markspeech, pikeloops  # noqa: F401
 from lib.restoreline import LOG, same_place, spot
 
 
@@ -54,7 +54,7 @@ def _other_words(el: Any) -> str:
     for _ in range(hiddenlines.DEEP):
         if not isinstance(el, pikepdf.Dictionary) or '/S' not in el:
             break
-        if '/ActualText' in el or '/Alt' in el:
+        if '/ActualText' in el or '/Alt' in el or '/E' in el:
             return 'other words are read in its place'
         el = el.get('/P')
     return ''
@@ -86,10 +86,19 @@ class _Finished:
         runs = {self.key(row['page'], c) for c in chars}
         if not runs <= self.place.keys():
             return 'no tag reads it', set()
+        if why := self._marks_say(row['page'], chars):
+            return why, runs
         if 'heading_join' in row:
             return self._starts_heading(row, runs), runs
         said = [_speech(self.order[self.place[run]][1], row, self.roles) for run in runs]
         return next((why for why in said if why), ''), runs
+
+    def _marks_say(self, page: int, chars: list[dict]) -> str:
+        """What is wrong when the marks in the content, not the tags, give a line other words than it prints, or ''."""
+        own = {(c.get('mcs'), c['mcid']) for c in chars}
+        return markspeech.replaced(
+            self.pdf.pages[page - 1], own, lambda run: self._printed(hiddenlines._key(self.pdf, (page, *run)))
+        )
 
     def _heading_over(self, el: Any) -> Any:
         """The heading that a tag is, or is a part of, or None."""

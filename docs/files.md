@@ -375,6 +375,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/captionplaces.py` | The page, words and style of a table's or list's caption, for its card and for `review.md` (#227). The digest gives only the first page of a list |
 | `lib/joinheads.py` | Which chapter labels and subtitles can be read as part of their chapter's title, and why another can't (#227). It only plans: `apply.py` moves the text. See [Labels and subtitles read with their title](work-order.md#labels-and-subtitles-read-with-their-title) |
 | `lib/labeljoin.py` | Chapter labels that are joined to the title below them without a decision: which wording counts as a label, what speaks against a pair, the choice `keep_apart` in the work order, and its rows on the review page. See [Chapter labels joined automatically](work-order.md#chapter-labels-joined-automatically) |
+| `lib/labelplaces.py` | The chapter labels of a PDF and the words directly below each, so that a choice to keep a pair separate goes with an edited PDF only while that pair stands in it |
+| `lib/markspeech.py` | Which words a screen reader is given instead of the printed ones by the marks in a page's content (`/ActualText`, `/Alt`, `/E`). Asked of a chapter label before it is joined, and of a restored line by `verify.py` |
 | `lib/rulemisses.py` | The hiding rules that hid nothing: one entry for a person for all rules with one label, with their pages and numbers (#227). A rule whose lines were hidden in the PDF already gets no entry: record.json's `apply.rules_already_hidden` names it |
 | `lib/unhiddenheads.py` | Which running heads, tagged as headings, become ordinary text because the rule for them hid nothing (#227). See [Running heads that a rule could not hide](work-order.md#running-heads-that-a-rule-could-not-hide) |
 | `lib/blankpics.py` | Which pictures are proven to be all white, so that the AI gets no image of them (#227). See [Blank pictures](digest.md#blank-pictures) |
@@ -480,6 +482,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/notextflags.py` | Why a scanned page without OCR text has to be looked at by itself (#227): first or last page, named in the contents, a sign of text |
 | `lib/prepinput.py` | Keeps the OCR text that intake takes off a page, and puts it back in a temporary copy of the input when a person asked for it (#227); for `intake.py`, `apply.py`, `verify.py` and the review page |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
+| `lib/okinaplaces.py` | The places where the ʻokina that a reading begins with was not written, and how `review.md`, the word's card and the pipeline's own list say so |
+| `lib/linksentence.py` | The sentence that a web address stands in, which becomes the name of its link; for `lib/apply_links.py` |
 | `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
 | `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127), and what a form XObject holds and where it is drawn, for the audit and the executor |
@@ -507,7 +511,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/apply_langpass.py`, `lib/apply_langsplit.py` | The late work of the language step: runs that hold a language place or a spoken text are split, each page is drawn again and compared, and only what passed is written |
 | `lib/apply_speech.py`, `lib/apply_spoken.py` | The work order's spoken text, narrowed to the words that differ from the print (#180), and words read as one although they are printed in pieces (#176, #177) |
 | `lib/apply_ocr.py` | Hidden text of scanned pages: page readings and a person's corrections |
-| `lib/apply_ocrwords.py` | Each misread word form that the work order names, given its printed spelling wherever it stands. `no_mark` in the log counts the places where the printed ʻokina was not added, because the OCR text has no mark for it |
+| `lib/apply_ocrwords.py` | Each misread word form that the work order names, given its printed spelling wherever it stands. `no_mark` in the log counts the places where the printed ʻokina was not added, and `okina_left_out` says why and what became of each |
 | `lib/apply_ocrlayer.py` | An OCR layer as it stands: its fonts' codes, its words, and the operators that draw each word |
 | `lib/apply_ocrwrite.py` | The one writer of corrected text into a scanned page's hidden text |
 | `lib/apply_hiding.py` | The hiding step: what the work order's rules name (running heads, page numbers, decoration) is marked as an artifact |

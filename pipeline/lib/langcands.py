@@ -461,13 +461,12 @@ def corrected_words(words, runs, text):
             w.pop('spoken', None)  # the person's word, not the AI's reading of it
         if share == [w['text']]:
             continue
-        if len(share) == 1:
-            w['spoken'] = unicodedata.normalize('NFC', share[0])
-        elif not share:
-            w['spoken'] = ''
+        # a person who typed the mark and the ʻokina wants both; one who typed the ʻokina alone put it in the place of the mark
+        both = bool(share) and any(mark + share[0] in text for mark in ocrwords.OKINA_LIKE)
+        ocrwords.speak(w, ' '.join(share), False if both else None)
+        if not share:
             w['chars'] = []
-        else:
-            w['spoken'] = unicodedata.normalize('NFC', ' '.join(share))
+        elif len(share) > 1:
             w['parts'] = [unicodedata.normalize('NFC', x) for x in share]
 
 
@@ -619,13 +618,13 @@ def page_places(
                 [words[k]['text'] for k in idx_], spoken['reading']
             )  # as apply.py pairs them
             for i_, r in changes.items():
-                words[idx_[i_]]['spoken'] = r
+                ocrwords.speak(words[idx_[i_]], r)
         if spoken.get('correction'):
             corrected_words(words, runs, spoken['correction'])
         for w in words:
             if 'spoken' in w:
                 w['printed'] = w['text']
-                w['all'] = w['all'].replace(w['text'], w['spoken'], 1) if w['text'] else w['all']
+                w['all'] = ocrwords.as_spoken(w)
                 w['text'] = w['spoken']
     # 2. rejoin a word broken by a hyphen at a line end, for the list check only: only at a real line end (line_end), or
     #    when the rejoined word is English (a real break the line-end test misjudges: "prac-" / "tices" beside a drop cap or

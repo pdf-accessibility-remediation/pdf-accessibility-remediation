@@ -14,7 +14,7 @@ from typing import Any
 
 import pikepdf
 
-from lib import inputrole, langreq, licencelinks, linkalts, linknames, listrule
+from lib import inputrole, langreq, licencelinks, linkalts, linknames, linksentence, listrule
 from lib.apply_back import _bm_type
 from lib.apply_figures import readable
 from lib.apply_forms import _form_check, drawn_here, elem_of, form_of, form_slot_why, index_set, kid_for, run_spoken
@@ -1184,15 +1184,12 @@ SENTENCE = 2000  # characters before and after an address: more than its sentenc
 
 
 def _around_address(run: ApplyRun, pno: int, own: str, before: str, after: str) -> str:
-    """The text before and after a link's address, which stands as NUL, without the whole addresses that the other links on this page and the
-    pages beside it lead to, also those that a line change cuts."""
-    near = before[-SENTENCE:] + '\x00' + after[:SENTENCE]
+    """The text before and after a link's address (linksentence.OWN), without the whole addresses that the other links on this page and the
+    pages beside it lead to."""
+    near = before[-SENTENCE:] + linksentence.OWN + after[:SENTENCE]
     pages = list(run.pages)[max(0, pno - 2) : pno + 1]
     others = {str(a.A.get('/URI', '')) for page in pages for a in page.obj.get('/Annots') or [] if _leads_to_web(a)}
-    for address in sorted(others - {own}, key=len, reverse=True):
-        if linknames.ADDRESS.match(address):
-            # not the beginning of a longer address; with the number of the next note
-            near = re.sub(linknames.address_in(address) + r'/?(?![/?=&%#_~-]*\w)(?:\.\d{1,3}(?=\.\s))?', '', near)
+    near = linksentence.without_others(near, others - {own})
     return before[:-SENTENCE] + near + after[SENTENCE:]
 
 
@@ -1267,14 +1264,8 @@ def describe_url_links(run: ApplyRun, live):
             out.append(entry)
             continue
         t = _around_address(run, pno, uri, text[: hit.start()], text[hit.end() :])
-        # a note or an entry that ends in an address runs into the next one's number or name: no space is read at a line change inside an address
-        t = re.sub(r'(?<=\x00)([.!?][\u201d"\u2019)]*)(?=\d{1,3}\.\s|[A-Z][^\W\d_]*[\s,.])', r'\1 ', t)
-        t = re.sub(r'\s+', ' ', t).strip()
-        if mapped(run, S(blk)) != 'Caption':
-            # also before a note number
-            parts = re.split(r'(?<=[.!?])\s+(?=[A-Z\u00C0-\u024F\u201c"(\[]|\d{1,3}\.\s)', t)
-            t = next(p for p in parts if '\x00' in p)
-        pre, post = t.split('\x00', 1)  # review 06 R2: the URL ended its sentence, and the words left only
+        t = linksentence.sentence(t, whole=mapped(run, S(blk)) == 'Caption')
+        pre, post = t.split(linksentence.OWN, 1)  # review 06 R2: the URL ended its sentence, and the words left only
         pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()  # point to it ("For details, see <url>."): no words
         # 07: every word only points;
         if (
@@ -1286,7 +1277,7 @@ def describe_url_links(run: ApplyRun, live):
             entry['why'] = 'the sentence around the URL only points to it; a person must write the description'
             out.append(entry)
             continue
-        t = t.replace('\x00', '')
+        t = t.replace(linksentence.OWN, '')
         t = re.sub(r'(?:https?://|www\.)\S+', '', t)  # other URLs in the same sentence: removed too, never rewritten
         t = re.sub(r'\(\s*\)|\[\s*\]|<\s*>', '', t)
         t = re.sub(r'\s+([.,;:!?)])', r'\1', re.sub(r'\s+', ' ', t)).strip()
