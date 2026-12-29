@@ -5,7 +5,7 @@ not the page. No book, no model.
     python -m pytest tests/test_failures.py -q
 """
 
-import os, sys, json, re
+import ast, os, sys, json, re
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -19,15 +19,26 @@ def src(rel):
     return open(os.path.join(HERE, rel), encoding='utf-8').read()
 
 
+def code_only(source: str) -> str:
+    """A script's code as ast.unparse writes it: no docstrings, no comments."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if ast.get_docstring(node, clean=False) is not None:
+                del node.body[0]
+    return ast.unparse(tree)
+
+
 @pytest.mark.parametrize('row', [r for r in F.ROWS if r[3]], ids=lambda r: r[0])
 def test_every_matched_string_is_in_its_source(row):
-    """As written in the source (some rows name a line of code), or, for a script, in what one of its strings says: \\' in a
-    row is the apostrophe, in whichever quotes the string is written. A docstring that says the same doesn't count."""
+    """In a script: in what one of its strings says (\\' in a row is the apostrophe, in any quotes), or, for a row that names
+    a line of code, in its code. A docstring or a comment that says the same doesn't count."""
     f, text = row[3]
-    found = text in src(f)
-    if not found and f.endswith('.py'):
-        found = any(text.replace("\\'", "'") in s for s in python_strings(src(f)))
-    assert found, (row[0], f, text)
+    if f.endswith('.py'):
+        said = any(text.replace("\\'", "'") in s for s in python_strings(src(f)))
+        assert said or text in code_only(src(f)), (row[0], f, text)
+    else:
+        assert text in src(f), (row[0], f, text)
 
 
 @pytest.mark.parametrize('row', F.ROWS, ids=lambda r: r[0])
