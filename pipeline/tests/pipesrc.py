@@ -6,12 +6,13 @@
     home('fix_contents', 'apply.py') the one module that defines a name at its top level: this script, or a module of lib/ or review/
     between(first, last, script)     its text from the definition of one name to the end of another's
     load(names, script, given)       these functions and tables, run on their own beside what is given (a script runs on import)
+    steps(run)                       a finished run of apply.py by name: what it keeps, and lib/apply_tree.py's functions, bound to it
 
 home(), between() and load() fail when a name is defined nowhere or twice. `apart` names the modules with a function of their own
 under the same name.
 """
 
-import ast, functools, os
+import ast, functools, inspect, os
 from collections.abc import Iterable
 from typing import Any
 
@@ -83,3 +84,13 @@ def load(names: Iterable[str], script: str, given: dict[str, Any] | None = None,
         nodes = [node for node in parsed(MODULES[module]).body if _names(node) & set(names)]
         exec(compile(ast.Module(body=nodes, type_ignores=[]), module, 'exec'), space)
     return space
+
+
+def steps(run: Any) -> dict[str, Any]:
+    from lib import apply_tree
+
+    out = {**vars(run), 'run': run}
+    for name, f in vars(apply_tree).items():
+        if inspect.isfunction(f) and f.__module__ == apply_tree.__name__:
+            out[name] = run.bind(f) if next(iter(inspect.signature(f).parameters), '') == 'run' else f
+    return out

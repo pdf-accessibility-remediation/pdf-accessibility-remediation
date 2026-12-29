@@ -263,7 +263,7 @@ def tree_pdf(path):
 
 @pytest.fixture
 def applied(tmp_path, monkeypatch):
-    """apply.py run in this process on tree_pdf with an empty work order; its globals afterwards."""
+    """apply.py run in this process on tree_pdf with an empty work order; the finished run by name (pipesrc.steps)."""
     src = tree_pdf(str(tmp_path / 'b.pdf'))
     wo = tmp_path / 'wo.json'
     wo.write_text(json.dumps({'schema': 'workorder/0.2'}))
@@ -273,8 +273,8 @@ def applied(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
     monkeypatch.syspath_prepend(PIPE)
     with contextlib.redirect_stdout(io.StringIO()):
-        g = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
-    return g, tmp_path  # what changes during a run is on g['run'] (lib/apply_run.py), which its functions are bound to
+        run = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')['run']
+    return pipesrc.steps(run), tmp_path  # what changes during a run is on g['run'] (lib/apply_run.py)
 
 
 def mcr_of(g):

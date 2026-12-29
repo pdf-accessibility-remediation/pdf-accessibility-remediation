@@ -12,6 +12,7 @@ import collections
 import pikepdf
 
 from lib import tagfix
+from lib.apply_forms import _form_uses_all
 from lib.apply_run import ApplyRun, ok, rule_fix
 from lib.apply_tree import S, is_elem, kids, pt_arr, pt_form_arr, reindex
 
@@ -93,7 +94,7 @@ def fix_parenttree(run: ApplyRun):
             forms_[f.objgen] = f
             held[f.objgen].setdefault(m, set()).add(o.objgen)
     for og, f in forms_.items():
-        if run._form_uses_all().get(og, 0) != 1 or '/StructParents' not in f:
+        if _form_uses_all(run).get(og, 0) != 1 or '/StructParents' not in f:
             continue
         arr = pt_form_arr(run, f)
         if arr is None:

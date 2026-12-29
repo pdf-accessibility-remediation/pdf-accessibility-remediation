@@ -16,7 +16,12 @@ import pikepdf
 
 from lib import affixes, hyphens, langjoin, langreq, mcsplit, ocrwords, settings, spokenwords, tagfix
 from lib.apply_fonts import _inherited
+from lib.apply_forms import _form_ins, _page_forms, elem_of, index_set, rewritten_pages, run_at, stream_key
+from lib.apply_language import lang_refuse, unspoken_owner, whole_tag_line
+from lib.apply_parts import alt_goes
 from lib.apply_run import ApplyRun, ok
+from lib.apply_speech import SP_WHY, _sp_why, sp_role, spoken_link_whole
+from lib.apply_text import GT, desc_runs, elem_chars, run_chars
 from lib.apply_tree import (
     S,
     _parsed,
@@ -110,7 +115,7 @@ def hy_left(run: ApplyRun, pno, why, r=None, detail=None):
 
 def _hy_invisible(run: ApplyRun, pno, f):
     """The MCIDs drawn as invisible text (an OCR layer) in the page's content or in form f."""
-    key = (pno, run.stream_key(f))
+    key = (pno, stream_key(f))
     if key not in run._HY_INVIS:
         if f is None:
             if pno not in run._CONTENT:
@@ -120,13 +125,13 @@ def _hy_invisible(run: ApplyRun, pno, f):
                     run._CONTENT[pno] = None
             ins, res = run._CONTENT[pno], _inherited(run.pages[pno - 1], '/Resources') or {}
         else:
-            ins, res = run._form_ins(f), f.get('/Resources') or _inherited(run.pages[pno - 1], '/Resources') or {}
+            ins, res = _form_ins(run, f), f.get('/Resources') or _inherited(run.pages[pno - 1], '/Resources') or {}
         run._HY_INVIS[key] = hyphens.invisible_mcids(ins or [], res)
     return run._HY_INVIS[key]
 
 
 def _hy_letters(run: ApplyRun, pno, m, a, b):
-    rc = run.run_chars(pno, m)
+    rc = run_chars(run, pno, m)
     return {j for j in range(a, b + 1) if j < len(rc) and re.search(r'[^\W_]', rc[j]['text'])}
 
 
@@ -149,14 +154,14 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         return left('untagged')
     if any(c.get('upright') is False for c in cs):
         return left('rotated')
-    if pno in run.rewritten_pages():
+    if pno in rewritten_pages(run):
         return left('ocr_rewritten')
     if ocrwords.URL.search(r.get('words') or r['text']):
         return left('url')
     if not hyphens.spoken_matches_print(r['spoken'], cs):
         return left('rule1')
     for m in {c['mcid'] for c in cs}:
-        o_, f_, why = run.run_at(pno, m, len(run.run_chars(pno, m)))
+        o_, f_, why = run_at(run, pno, m, len(run_chars(run, pno, m)))
         if o_ is not None and not why and m in _hy_invisible(run, pno, f_):
             return left('ocr_invisible')
     if r['over_picture']:
@@ -170,7 +175,7 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
     if len(set(keys)) != len(keys) or len(keys) > 3:
         return left('halves_runs')
     if len(keys) == 3:
-        if keys[1] != hk or ''.join(c['text'] for c in run.run_chars(pno, hk[0])).strip() != hy['text']:
+        if keys[1] != hk or ''.join(c['text'] for c in run_chars(run, pno, hk[0])).strip() != hy['text']:
             return left('halves_runs')
         segkeys, child_m = [keys[0], keys[2]], hk[0]
     else:
@@ -182,14 +187,14 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         return left('halves_runs')
     own_, fs_ = {}, {}
     for m in ms:
-        o_, f_, why = run.run_at(pno, m, len(run.run_chars(pno, m)))
+        o_, f_, why = run_at(run, pno, m, len(run_chars(run, pno, m)))
         if o_ is None or why:
             return left('not_placeable', why)
         own_[m], fs_[m] = o_, f_
-    if len({run.stream_key(f_) for f_ in fs_.values()}) != 1:
+    if len({stream_key(f_) for f_ in fs_.values()}) != 1:
         return left('streams')
     fx = fs_[ms[0]]
-    sk = run.stream_key(fx)
+    sk = stream_key(fx)
     if child_m is not None and (pno, child_m) in run._LANG_UNDO:
         return left('language_whole_run')
     # a half tag_run tagged as a whole run (teika's italic romanized words): its language Span moves into the pair Span
@@ -202,18 +207,18 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
             continue
         kind_, o_, x_, _f = run._LANG_UNDO[(pno, m)]
         sp_ = x_[1] if kind_ == 'wrap' else o_
-        rc = run.run_chars(pno, m)
+        rc = run_chars(run, pno, m)
         if not same(sp_, own_[m]) or '/Lang' not in sp_:
             return left('language_whole_run', 'the tag is not over the half alone')
         outside = ''.join(c['text'] for c in rc if id(c) not in in_pair).strip()
         if re.search(r'[^\W_]', outside):
             return left('language_whole_run', f'its run holds more: "{outside[:20]}"')
         wrapped[m] = sp_
-    if wrapped and any(id(c) not in in_pair and c['text'].strip() for m in wrapped for c in run.run_chars(pno, m)):
+    if wrapped and any(id(c) not in in_pair and c['text'].strip() for m in wrapped for c in run_chars(run, pno, m)):
         # punctuation beside a half tagged whole ("suki."): the pair covers the whole runs, and its spoken text keeps the punctuation
         allc = []
         for k in keys:
-            allc += run.run_chars(pno, k[0])
+            allc += run_chars(run, pno, k[0])
         r = dict(r, spoken=hyphens.spoken_of(allc, r['hy']), text=''.join(c['text'] for c in allc))
         cs = [c for c in allc if c['text'].strip()]
         if not hyphens.spoken_matches_print(r['spoken'], cs):
@@ -242,7 +247,7 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         ):
             why = "the hyphen's tag is on another page or stream"
         if why is None:
-            info = run._page_forms(pno)
+            info = _page_forms(run, pno)
             if info['sources'][child_m] != 1 or (fx is not None and child_m in info['page_mcids']):
                 why = "the text's number is used twice on the page"
         if why:
@@ -272,7 +277,7 @@ def in_its_link(run: ApplyRun, link: pikepdf.Dictionary, o: pikepdf.Dictionary, 
     split word or a word broken at a line's end where the link's alt text, which hid all its words, goes at the end (304r)."""
     if same(link, o) and (kind == 'heading' or link.objgen in run.NAMED_LINKS):
         return True
-    return kind != 'heading' and run.alt_goes(link)
+    return kind != 'heading' and alt_goes(run, link)
 
 
 def plan_spoken_span(
@@ -302,7 +307,7 @@ def plan_spoken_span(
     #176 review 09; 10 §2). wrapped: {MCID: the language Span tag_run wrote over that whole run}; children: {objgen:
     [MCID]} child tags the Span takes in whole; e: the publisher's hyphen Span (pairs only). tally: the counters to add to
     (HYR for pairs). fields: form, text and spoken text. None when left (counted by `left`), else the plan."""
-    if run.unspoken_owner(o):
+    if unspoken_owner(run, o):
         return left('spoken_owner')
     n_ = o
     for _ in range(200):
@@ -327,7 +332,7 @@ def plan_spoken_span(
     if None in idx or any(b_ <= a_ for a_, b_ in zip(idx, idx[1:])):
         return left('not_next')
     blank = []
-    info = run._page_forms(pno) if fx is not None else None
+    info = _page_forms(run, pno) if fx is not None else None
     for i0, i1 in zip(idx, idx[1:]):
         for k in ks[i0 + 1 : i1]:
             kk = kid_key(run, o, k, pno)
@@ -339,7 +344,7 @@ def plan_spoken_span(
             run._STREAM[(pno, kk[1])] = fx
     plan, letters, cover = [], {}, {id(c) for c in cs}
     for i, (m, _s) in enumerate(segkeys):
-        rc = run.run_chars(pno, m)
+        rc = run_chars(run, pno, m)
         at = [j for j, c in enumerate(rc) if id(c) in cover]
         if not at or at != list(range(at[0], at[-1] + 1)):
             return left('halves_runs')
@@ -369,7 +374,7 @@ def plan_spoken_span(
             continue
         got = {}
         for m, a_, b_, w_ in ph['segs']:
-            rc = run.run_chars(pno, m)
+            rc = run_chars(run, pno, m)
             got[m] = _hy_letters(run, pno, m, 0, len(rc) - 1) if w_ else _hy_letters(run, pno, m, a_, b_)
         if any(got.get(m, set()) & letters[m] for m in letters):
             over.append(('phrase', ph, got))
@@ -463,7 +468,7 @@ def plan_spoken_span(
                             last=a_ - 1,
                             cut_for=None,
                             cut_by=hid,
-                            text=''.join(c['text'] for c in run.run_chars(pno, m)[p_['first'] : a_]),
+                            text=''.join(c['text'] for c in run_chars(run, pno, m)[p_['first'] : a_]),
                         )
                     )
                 if p_['last'] > b_:
@@ -473,7 +478,7 @@ def plan_spoken_span(
                             first=b_ + 1,
                             cut_for=None,
                             cut_by=hid,
-                            text=''.join(c['text'] for c in run.run_chars(pno, m)[b_ + 1 : p_['last'] + 1]),
+                            text=''.join(c['text'] for c in run_chars(run, pno, m)[b_ + 1 : p_['last'] + 1]),
                         )
                     )
         run._LANG_SPLITS[(pno, m)].append(
@@ -485,7 +490,7 @@ def plan_spoken_span(
                 'lang': lang,
                 'phrase': gid,
                 'hyphen': hid,
-                'text': ''.join(c['text'] for c in run.run_chars(pno, m)[a_ : b_ + 1]),
+                'text': ''.join(c['text'] for c in run_chars(run, pno, m)[a_ : b_ + 1]),
                 **(part_extra or {}),
             }
         )
@@ -578,14 +583,14 @@ def undo_whole_tag(run: ApplyRun, pno, m, why):
             ks[i] = old
             set_kids(run, par, ks)
             pt_set(run, pno, m, par, f)
-            run.index_set(pno, m, par, f)
+            index_set(run, pno, m, par, f)
             run.parent_of.pop(sp.objgen, None)
             run.eff_pg.pop(sp.objgen, None)
     for sp_ in [r for r in run.LANG['spans'] if r.get('whole') and r['page'] == pno and r['mcid'] == m]:
         run.LANG['spans'].remove(sp_)
         run.LANG['whole'] -= 1
-        unok(run, run.whole_tag_line(kind, sp_['lang']))
-        run.lang_refuse(pno, m, why, sp_)
+        unok(run, whole_tag_line(kind, sp_['lang']))
+        lang_refuse(run, pno, m, why, sp_)
         for x in (
             [x for x in run.LANG.get('local_rule_places') or [] if x['page'] == pno and x['mcid'] == m]
             if sp_.get('source') == 'rule'
@@ -593,7 +598,8 @@ def undo_whole_tag(run: ApplyRun, pno, m, why):
         ):
             # review 04 M3: the fixed rule's run taken back: its word forms' places too (as take_back)
             run.LANG['local_rule_places'].remove(x)
-            run.lang_refuse(
+            lang_refuse(
+                run,
                 pno,
                 m,
                 why,
@@ -619,9 +625,9 @@ def lang_refuse_rec(run: ApplyRun, r, why):
     pair, heading group or split word carries 'pids'; review 04 M1), else as it is."""
     if r.get('key') and r.get('pids'):
         for pid in r['pids']:
-            run.lang_refuse(r['page'], r['mcid'], why, {k: v for k, v in r.items() if k != 'pids'} | {'pid': pid})
+            lang_refuse(run, r['page'], r['mcid'], why, {k: v for k, v in r.items() if k != 'pids'} | {'pid': pid})
     else:
-        run.lang_refuse(r['page'], r['mcid'], why, r)
+        lang_refuse(run, r['page'], r['mcid'], why, r)
 
 
 def unwrap_span(run: ApplyRun, og, why):
@@ -643,12 +649,12 @@ def unwrap_span(run: ApplyRun, og, why):
     for k in sk_:
         if isinstance(k, int):
             pt_set(run, pno, k, par, None)
-            run.index_set(pno, k, par, None)
+            index_set(run, pno, k, par, None)
         elif is_mcr(run, k):
             p_ = run.pidx[k.Pg.objgen] if '/Pg' in k and k.Pg.objgen in run.pidx else pno
             ff = k.Stm if isinstance(k.get('/Stm'), pikepdf.Stream) else None
             pt_set(run, p_, int(k.MCID), par, ff)
-            run.index_set(p_, int(k.MCID), par, ff)
+            index_set(run, p_, int(k.MCID), par, ff)
         elif is_elem(run, k):
             tree_set(run, k, '/P', par)
             run.parent_of[k.objgen] = par
@@ -693,9 +699,9 @@ def spoken_whole(run: ApplyRun, og, why, late=False):
     el = P['el']
     el['/ActualText'] = pikepdf.String(P['spoken'])
     ok(run, 'heading: ActualText')
-    P['item'].update(outcome='whole', why=run._sp_why(why))
+    P['item'].update(outcome='whole', why=_sp_why(why))
     P['item'].pop('groups', None)
-    run.SPOKEN['whole'][run._sp_why(why)] += 1
+    run.SPOKEN['whole'][_sp_why(why)] += 1
     for h in P['hids']:
         hy_off(run, h, why)
     sw = langreq.SPOKEN_WHY
@@ -704,20 +710,21 @@ def spoken_whole(run: ApplyRun, og, why, late=False):
         if ph.get('kind') != 'heading' and run.HY_ON.get(ph['hyphen']) and _sp_under(run, ph['owner'], el):
             hy_off(run, ph['hyphen'], sw)  # one withdrew are swept too
     for (pno, m), parts in [] if late else run._LANG_SPLITS.items():
-        if not _sp_under(run, run.elem_of(pno, m), el):
+        if not _sp_under(run, elem_of(run, pno, m), el):
             continue
         for p in parts:
             if 'hyphen' in p or not _on(run, p) or p.get('spoken_refused'):
                 continue
             p['spoken_refused'] = True
             if 'phrase' not in p:
-                run.lang_refuse(pno, m, sw, p)
+                lang_refuse(run, pno, m, sw, p)
     for ph in [] if late else run._LANG_PHRASES:
         if ph.get('spoken_refused') or not _on(run, ph) or not _sp_under(run, ph['owner'], el):
             continue
         ph['spoken_refused'] = True
         pl_ = ph.get('place') or {}
-        run.lang_refuse(
+        lang_refuse(
+            run,
             ph['page'],
             ph['segs'][0][0],
             sw,
@@ -731,8 +738,9 @@ def spoken_whole(run: ApplyRun, og, why, late=False):
         )
     keep = []
     for p, w in run.FB['late']:
-        if _sp_under(run, run.elem_of(p['page'], p['segments'][0][0]), el):
-            run.lang_refuse(
+        if _sp_under(run, elem_of(run, p['page'], p['segments'][0][0]), el):
+            lang_refuse(
+                run,
                 p['page'],
                 p['segments'][0][0],
                 sw,
@@ -743,7 +751,7 @@ def spoken_whole(run: ApplyRun, og, why, late=False):
     run.FB['late'][:] = keep
     for og_ in [g for g in run.WROTE if _sp_under(run, run.pdf.get_object(g), el) and g != el.objgen]:
         unwrap_span(run, og_, sw)
-    for pno, m in [k for k in run._LANG_UNDO if _sp_under(run, run.elem_of(*k), el)]:
+    for pno, m in [k for k in run._LANG_UNDO if _sp_under(run, elem_of(run, *k), el)]:
         undo_whole_tag(run, pno, m, sw)
 
 
@@ -753,7 +761,7 @@ def _sp_lang_letters(run: ApplyRun, pno, ms):
     out = set()
     for m in ms:
         if (pno, m) in run._LANG_UNDO:
-            out |= {(m, j) for j in _hy_letters(run, pno, m, 0, len(run.run_chars(pno, m)) - 1)}
+            out |= {(m, j) for j in _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)}
         for p in run._LANG_SPLITS.get((pno, m), []):
             if 'hyphen' in p or not _on(run, p) or p.get('spoken_refused'):
                 continue
@@ -763,7 +771,7 @@ def _sp_lang_letters(run: ApplyRun, pno, ms):
             continue
         for m, a_, b_, w_ in ph['segs']:
             if m in ms and w_:
-                out |= {(m, j) for j in _hy_letters(run, pno, m, 0, len(run.run_chars(pno, m)) - 1)}
+                out |= {(m, j) for j in _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)}
     return out
 
 
@@ -778,7 +786,7 @@ def op_spoken_words(run: ApplyRun, _spec):
             try:
                 why = plan_heading_spoken(run, og)
             except Exception as e:
-                why = run.SP_WHY['other']
+                why = SP_WHY['other']
                 run.log['failed'].append({'op': f'spoken_words {og}', 'error': f'{type(e).__name__}: {e}'[:300]})
             if why:
                 spoken_whole(run, og, why)
@@ -793,16 +801,16 @@ def plan_heading_spoken(run: ApplyRun, og):
     """One narrowed item's groups: None when every group is planned, else the reason (the caller falls back)."""
     P = run._SP_PENDING[og]
     el, spoken = P['el'], P['spoken']
-    if run.spoken_link_whole(el):
-        return run.SP_WHY['link']  # step 6: links op_links built (planning runs after it)
-    runs = run.desc_runs(el, run.eff_pg.get(el.objgen))
+    if spoken_link_whole(run, el):
+        return SP_WHY['link']  # step 6: links op_links built (planning runs after it)
+    runs = desc_runs(run, el, run.eff_pg.get(el.objgen))
     if not runs or len({p_ for p_, _s, _m in runs}) != 1:
-        return run.SP_WHY['pages']
+        return SP_WHY['pages']
     pno = runs[0][0]
-    cs = run.elem_chars(el)
+    cs = elem_chars(run, el)
     an = spokenwords.analyse(cs, spoken, lambda pg: run.PL.pages[pg - 1].chars)
     if an is None:
-        return run.SP_WHY['match']
+        return SP_WHY['match']
     ac = an['chars']
     pos = {}
     run_ms = []
@@ -810,10 +818,10 @@ def plan_heading_spoken(run: ApplyRun, og):
         if m in run_ms:
             continue
         run_ms.append(m)
-        for j, c in enumerate(run.run_chars(pno, m)):
+        for j, c in enumerate(run_chars(run, pno, m)):
             pos[id(c)] = (m, j)
     if any(id(c) not in pos for c in ac):
-        return run.SP_WHY['separate']
+        return SP_WHY['separate']
     tagged = _sp_lang_letters(run, pno, run_ms)
 
     def letters(a, b):
@@ -850,8 +858,8 @@ def plan_heading_spoken(run: ApplyRun, og):
     def owner_of_run(m):  # a run's element, a whole-run language Span counting as its parent's
         u = run._LANG_UNDO.get((pno, m))
         if u is not None and u[0] == 'wrap':
-            return run.parent_of.get(u[2][1].objgen) or run.elem_of(pno, m)
-        return run.elem_of(pno, m)
+            return run.parent_of.get(u[2][1].objgen) or elem_of(run, pno, m)
+        return elem_of(run, pno, m)
 
     # step 6 (review 04 §5.2 B): a group across an owner boundary (a Link that holds part of it) is cut there, on a word boundary
     # only, one Span per owner
@@ -868,9 +876,9 @@ def plan_heading_spoken(run: ApplyRun, og):
                 pq = prev[0]
                 if an['word'][pq] == an['word'][q] and not any(not ac[x]['text'].strip() for x in range(pq + 1, q)):
                     return (
-                        run.SP_WHY['link']
+                        SP_WHY['link']
                         if any(mapped(run, S(x)) == 'Link' for x in (o_, prev[1]))
-                        else run.SP_WHY['separate']
+                        else SP_WHY['separate']
                     )
                 cuts_.append(q)
             prev = (q, o_)
@@ -895,7 +903,7 @@ def plan_heading_spoken(run: ApplyRun, og):
         sp_trail = trail  # Policy S's direction, before whole-run edge whitespace is preserved
         cover_ = {id(ac[q]) for q in range(a, b + 1)}
         m0 = pos[id(ac[a])][0]
-        rc0 = run.run_chars(pno, m0)
+        rc0 = run_chars(run, pno, m0)
         at0 = [j for j, c in enumerate(rc0) if id(c) in cover_]
         if (
             at0
@@ -904,7 +912,7 @@ def plan_heading_spoken(run: ApplyRun, og):
         ):
             lead = lead or at0[0] > 0  # plan_spoken_span wraps the whole run: keep its leading space in the spoken text
         m1 = pos[id(ac[b])][0]
-        rc1 = run.run_chars(pno, m1)
+        rc1 = run_chars(run, pno, m1)
         at1 = [j for j, c in enumerate(rc1) if id(c) in cover_]
         if (
             at1
@@ -921,7 +929,7 @@ def plan_heading_spoken(run: ApplyRun, og):
         gsp = spokenwords.slice_of(an, spoken, idx, lead, trail)
         gcs = [ac[q] for q in idx]
         if not gcs or not hyphens.spoken_matches_print(gsp, gcs):
-            return run.SP_WHY['match']
+            return SP_WHY['match']
         # review 04 L4
         only_space = not any(an['word'][q] in an['differ'] for q in range(a, b + 1) if an['word'][q] is not None)
         groups.append((a, b, gsp, ('after' if sp_trail else 'before') if only_space else None))
@@ -935,19 +943,19 @@ def plan_heading_spoken(run: ApplyRun, og):
             if not keys or keys[-1] != k:
                 keys.append(k)
         if len(set(keys)) != len(keys):
-            return run.SP_WHY['separate']
+            return SP_WHY['separate']
         own_, fs_ = {}, {}
         for m, _s in keys:
-            o_, f_, why = run.run_at(pno, m, len(run.run_chars(pno, m)))
+            o_, f_, why = run_at(run, pno, m, len(run_chars(run, pno, m)))
             if o_ is None or why:
-                return run.SP_WHY['separate']
+                return SP_WHY['separate']
             own_[m], fs_[m] = o_, f_
-        if len({run.stream_key(f_) for f_ in fs_.values()}) != 1:
-            return run.SP_WHY['separate']
+        if len({stream_key(f_) for f_ in fs_.values()}) != 1:
+            return SP_WHY['separate']
         fx = fs_[keys[0][0]]
-        sk = run.stream_key(fx)
+        sk = stream_key(fx)
         if any(m in _hy_invisible(run, pno, fx) for m, _s in keys):
-            return run.SP_WHY['separate']
+            return SP_WHY['separate']
         gl = letters(a, b)
         # Q4 (Patrick): a whole-run tag that the group covers only in part is taken back; whole runs it covers ride along
         wrapped = {}
@@ -956,7 +964,7 @@ def plan_heading_spoken(run: ApplyRun, og):
                 continue
             kind_, o_, x_, _f = run._LANG_UNDO[(pno, m)]
             sp_ = x_[1] if kind_ == 'wrap' else o_
-            rl = {(m, j) for j in _hy_letters(run, pno, m, 0, len(run.run_chars(pno, m)) - 1)}
+            rl = {(m, j) for j in _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)}
             if rl <= gl and same(sp_, own_[m]) and '/Lang' in sp_:
                 wrapped[m] = sp_
             else:
@@ -971,7 +979,7 @@ def plan_heading_spoken(run: ApplyRun, og):
         if o is None or any(
             not same(run.parent_of.get(wrapped[m].objgen) if m in wrapped else own_[m], o) for m, _s in keys
         ):
-            return run.SP_WHY['separate']
+            return SP_WHY['separate']
         # Q4: language places over the group that are neither exactly its letters (case A) nor one phrase around it (case B)
         over = []
         for m, _s in keys:
@@ -989,7 +997,7 @@ def plan_heading_spoken(run: ApplyRun, og):
                 got |= {
                     (m, j)
                     for j in (
-                        _hy_letters(run, pno, m, 0, len(run.run_chars(pno, m)) - 1)
+                        _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)
                         if w_
                         else _hy_letters(run, pno, m, a_, b_)
                     )
@@ -1016,10 +1024,11 @@ def plan_heading_spoken(run: ApplyRun, og):
                     x['spoken_refused'] = True
                     run.SPOKEN['language_refused'] += 1
                     if k == 'part':
-                        run.lang_refuse(pno, m, SP_LANG_WHY, x)
+                        lang_refuse(run, pno, m, SP_LANG_WHY, x)
                     else:
                         pl_ = x.get('place') or {}
-                        run.lang_refuse(
+                        lang_refuse(
+                            run,
                             pno,
                             x['segs'][0][0],
                             SP_LANG_WHY,
@@ -1036,7 +1045,7 @@ def plan_heading_spoken(run: ApplyRun, og):
         run.HY_CAND[hid] = ('heading', pno)
         fail = []
         printed = ''.join(c['text'] for c in gall)
-        shown = run.GT([c for c in gall]).strip() or printed.strip()  # review 04 L5: quoted as the gap text reads it
+        shown = GT(run, [c for c in gall]).strip() or printed.strip()  # review 04 L5: quoted as the gap text reads it
         r_ = plan_spoken_span(
             run,
             pno,
@@ -1059,8 +1068,8 @@ def plan_heading_spoken(run: ApplyRun, og):
         if r_ is None:
             P['hids'] = hids
             P['item']['detail'] = fail[0] if fail else None
-            return {'link': run.SP_WHY['link'], 'spoken_owner': run.SP_WHY['picture']}.get(
-                fail[0] if fail else '', run.SP_WHY['separate']
+            return {'link': SP_WHY['link'], 'spoken_owner': SP_WHY['picture']}.get(
+                fail[0] if fail else '', SP_WHY['separate']
             )
         r_['element'] = og
         hids.append(hid)
@@ -1256,10 +1265,10 @@ def _sw_page(run: ApplyRun, pno):
         return
     res = _inherited(run.pages[pno - 1], '/Resources') or {}
     streams = [(None, run._CONTENT[pno], res, None)]
-    info = run._page_forms(pno)
+    info = _page_forms(run, pno)
     for og, d in (info.get('direct') or {}).items():
         f = d['form']
-        fi = run._form_ins(f)
+        fi = _form_ins(run, f)
         if fi is None:
             continue
         streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses']))
@@ -1316,7 +1325,7 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
         return left('untagged')
     if any(c.get('upright') is False for c in wcs):
         return left('rotated')
-    if pno in run.rewritten_pages():
+    if pno in rewritten_pages(run):
         return left('ocr_rewritten')
     if not hyphens.spoken_matches_print(spoken, [c for c in wcs if c['text'].strip()]):
         return left('rule1')
@@ -1329,7 +1338,7 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
         return left('runs')
     pos = {}
     for m, _s in keys:
-        for j, c in enumerate(run.run_chars(pno, m)):
+        for j, c in enumerate(run_chars(run, pno, m)):
             pos[id(c)] = (m, j)
     if any(id(c) not in pos for c in wcs):
         return left('runs')
@@ -1346,14 +1355,14 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
         return left('heading')
     own_, fs_ = {}, {}
     for m, _s in keys:
-        o_, f_, why = run.run_at(pno, m, len(run.run_chars(pno, m)))
+        o_, f_, why = run_at(run, pno, m, len(run_chars(run, pno, m)))
         if o_ is None or why:
             return left('not_placeable')
         own_[m], fs_[m] = o_, f_
-    if len({run.stream_key(f_) for f_ in fs_.values()}) != 1:
+    if len({stream_key(f_) for f_ in fs_.values()}) != 1:
         return left('streams')
     fx = fs_[keys[0][0]]
-    sk = run.stream_key(fx)
+    sk = stream_key(fx)
     if any(m in _hy_invisible(run, pno, fx) for m, _s in keys):
         return left('rule1')
     wrapped = {}
@@ -1363,7 +1372,7 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
             continue
         kind_, o_, x_, _f = run._LANG_UNDO[(pno, m)]
         sp_ = x_[1] if kind_ == 'wrap' else o_
-        outside = ''.join(c['text'] for c in run.run_chars(pno, m) if id(c) not in in_word).strip()
+        outside = ''.join(c['text'] for c in run_chars(run, pno, m) if id(c) not in in_word).strip()
         if not same(sp_, own_[m]) or '/Lang' not in sp_ or re.search(r'[^\W_]', outside):
             return left('language_whole_run')
         wrapped[m] = sp_
@@ -1379,7 +1388,7 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
     # text, or the word runs into its neighbour (teika PDF 11's running head, "x" + " Acknowl edgments" read "xAcknowledgments").
     # The same rule as a heading's spoken text (plan_heading_spoken's lead and trail).
     def edges(m):
-        rc = run.run_chars(pno, m)
+        rc = run_chars(run, pno, m)
         at = [j for j, c in enumerate(rc) if id(c) in in_word]
         bef, aft = ''.join(c['text'] for c in rc[: at[0]]), ''.join(c['text'] for c in rc[at[-1] + 1 :])
         return (bef != '' and not bef.strip() and not aft.strip(), aft != '' and not aft.strip() and not bef.strip())
@@ -1423,7 +1432,7 @@ def spoken_finish(run: ApplyRun):
             run.SPOKEN['narrowed'] += 1
             run._SP_PENDING.pop(og)
             continue
-        why = next((run.HY_OFF[h] for h in P['hids'] if h in run.HY_OFF), None) or run.SP_WHY['other']
+        why = next((run.HY_OFF[h] for h in P['hids'] if h in run.HY_OFF), None) or SP_WHY['other']
         spoken_whole(run, og, why, late=True)
     run.SPOKEN['whole'] = dict(run.SPOKEN['whole'])
     # where verify finds the element: its runs now, and its type (objects are numbered anew on save)
@@ -1432,10 +1441,10 @@ def spoken_finish(run: ApplyRun):
         if el is None:
             continue
         it['S'] = S(el)
-        it['role'] = run.sp_role(el)  # its role after retypes and role maps (a styled P becomes a heading)
+        it['role'] = sp_role(run, el)  # its role after retypes and role maps (a styled P becomes a heading)
         it['keys'] = [
             [p_, (sk[0] if isinstance(sk, tuple) else sk), m]
-            for p_, sk, m in run.desc_runs(el, run.eff_pg.get(el.objgen))
+            for p_, sk, m in desc_runs(run, el, run.eff_pg.get(el.objgen))
         ]
     by_obj = {x['obj']: x for x in run.SPOKEN['items']}
     for x in (run.log.get('actual_text_checked') or {}).get('accepted_different') or []:

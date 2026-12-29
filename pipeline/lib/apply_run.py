@@ -1,16 +1,18 @@
 """apply_run.py: what one run of apply.py works on and keeps, and how its steps record what they did.
 
     run = apply_run.start(sys.argv[1:])     the arguments and the work order, checked, and the PDF, open
-    ok = run.bind(apply_run.ok)             the same function with this run as its first argument, for apply.py's own steps
+    ok(run, 'headings: levels set', 3)      a function of lib/apply_*.py takes the run first
+    run.bind(kids)                          the same function for code that knows no run: what lib/tablecells.py and others are given
 
 - Whatever changes while a book is worked on is an attribute of the run: the PDF, the log, the tag-tree index, every list a step
   fills. The modules lib/apply_*.py hold functions and constants only, so nothing of one book can reach the next one that is
   applied in the same process (tests/test_apply_isolation.py).
-- setup(run) of a module puts there what its steps start from. apply.py calls each at a fixed place, since some of it is worked
-  out from the PDF as the steps before it left it, and the log lists its entries in that order.
+- setup(run) of a module puts there what its steps start from. apply.py calls each in a fixed order, since the log lists its
+  entries in that order.
 - TREE_V, DOC, CHILD_RULE, _FORM_USES and BM_HDR are set again during a run: read them as run.DOC each time, never through a
-  copy in a name of a module. The rest is filled or emptied, never replaced, so apply.py may give it a name of its own.
-- A step that still stands in apply.py and is needed here is put on the run by apply.py (run.provide).
+  copy in another name. The rest is filled or emptied, never replaced.
+- A module imports only from modules below it, never in a circle. The two functions that the lowest modules need from above are
+  put on the run by apply.py (run.provide).
 """
 
 import collections, functools, gc, hashlib, json, os, re, sys
@@ -29,7 +31,7 @@ class ApplyRun:
         return functools.update_wrapper(functools.partial(function, self), function, updated=())
 
     def provide(self, **steps: Any) -> None:
-        """Puts on the run what stands in apply.py and is needed in lib/apply_*.py."""
+        """Puts on the run what a module needs from one above it, which it can't import."""
         for name, step in steps.items():
             assert not hasattr(self, name), f'{name} is on the run already'
             setattr(self, name, step)
@@ -264,6 +266,19 @@ def guarded(run: ApplyRun, label: str) -> Callable[..., Any]:
                 return fn(*a, **kw)
             except Exception as e:
                 run.log['failed'].append({'op': label, 'args': str(a)[:120], 'error': f'{type(e).__name__}: {e}'[:300]})
+
+        return guard
+
+    return deco
+
+
+def guarded_step(label: str) -> Callable[..., Any]:
+    """guarded() for a function of a module, which gets the run as its first argument (the log leaves the run out of `args`)."""
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def guard(run, *a, **kw):
+            return guarded(run, label)(functools.partial(fn, run))(*a, **kw)
 
         return guard
 

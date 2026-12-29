@@ -19,8 +19,14 @@ from typing import Any
 import pikepdf
 
 from lib import backmatter, contents, contentsheads, headlist, ruleheads, settings, structrows
+from lib.apply_outline import fix_outline
+from lib.apply_parts import _ids_named, _reference_map, point_at, stm_refusal
 from lib.apply_run import ApplyRun, _stale, obj, ok, reject
+from lib.apply_tables import table_attr
+from lib.apply_text import GT, ai_order, box_of, desc_runs, elem_chars, elem_gaptext, group_lines, pp
 from lib.apply_tree import (
+    CT_INLINE,
+    CT_SPOKEN,
     GROUPING,
     S,
     all_elems,
@@ -195,7 +201,7 @@ def _bm_work(run: ApplyRun, n):
     got = run.BM_WORK.get(n.objgen)
     if got is None:
         return {}
-    if run.TREE_CHECK and got[1] != _bm_letters(run.elem_chars(n)):
+    if run.TREE_CHECK and got[1] != _bm_letters(elem_chars(run, n)):
         _stale(run, f'the kept length of a longest work differs from its paragraph ({n.objgen})')
     return {'work': got[0]}
 
@@ -277,7 +283,7 @@ def _bm_collect(run: ApplyRun):
 
     def etext(e):
         if e.objgen not in TX:
-            TX[e.objgen] = run.elem_gaptext(e)  # spaces from gaps: words drawn as runs of their own read apart
+            TX[e.objgen] = elem_gaptext(run, e)  # spaces from gaps: words drawn as runs of their own read apart
         return TX[e.objgen]
 
     keep, rheads = [], []  # rheads: the running heads left out, (page, text), for plan()
@@ -286,11 +292,11 @@ def _bm_collect(run: ApplyRun):
     # either: read only if a section needs it
     for i, b in enumerate(blocks):
         if b['kind'] == 'head' or (b['kind'] == 'entry' and mapped(run, S(belem[i])) == 'P' and not b['custom']):
-            cs_ = run.elem_chars(belem[i])
+            cs_ = elem_chars(run, belem[i])
             if len(cs_) > 80:
                 keep.append(i)
                 continue
-            tx_ = TX[belem[i].objgen] = run.GT(cs_)
+            tx_ = TX[belem[i].objgen] = GT(run, cs_)
             if backmatter.running_head(tx_):
                 rheads.append((b.get('page'), tx_))
                 continue
@@ -337,7 +343,7 @@ def _bm_lists(run: ApplyRun, E, belem, apart=()):
     if run.BM_HDR is None:  # IDs a table cell's /Headers names: an element holding one is never removed
         run.BM_HDR = set()
         for n_, _ in all_elems(run):
-            h_ = run.table_attr(n_, '/Headers')
+            h_ = table_attr(n_, '/Headers')
             if isinstance(h_, pikepdf.Array):
                 run.BM_HDR |= {bytes(x) for x in h_ if isinstance(x, pikepdf.String)}
 
@@ -431,7 +437,7 @@ def _bm_units(run: ApplyRun, belem, E, lists=None):
                 {
                     'block': m,
                     'kid': k,
-                    'chars': run.elem_chars(k),
+                    'chars': elem_chars(run, k),
                     'atomic': True,
                     'pg': pg,
                     'in': el,
@@ -564,7 +570,7 @@ def _bm_whole_notes(run: ApplyRun, r, units, notes, belem):
         mine = set(us)
         on = [e for e in ents if not mine.isdisjoint(e['order'])]
         starts = [
-            backmatter.norm(run.GT([units[u]['chars'][k] for u, f, l in e['parts'] for k in range(f, l + 1)]))
+            backmatter.norm(GT(run, [units[u]['chars'][k] for u, f, l in e['parts'] for k in range(f, l + 1)]))
             for e in on
             if e['order'][0] in mine
         ]
@@ -698,7 +704,7 @@ def _bm_rebuild(run: ApplyRun, cands, blocks, belem, text, rheads):
                 **_bm_left_out({m: w for m, w in apart.items() if m not in back}, blocks, text),
             }
         )
-        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], run.GT, author_heads=ah)
+        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], run.bind(GT), author_heads=ah)
         if apart:
             r = _bm_whole_notes(run, r, units, extra & set(apart), belem)
         ents = r['entries']
@@ -786,7 +792,7 @@ def _bm_rebuild(run: ApplyRun, cands, blocks, belem, text, rheads):
             if not was:
                 continue
             cs = _bm_entry_chars(units, ents[ei])
-            t_ = run.GT(cs)
+            t_ = GT(run, cs)
             why = (
                 'prose'
                 if backmatter.prose_paragraph(t_)
@@ -860,7 +866,7 @@ def _bm_rebuild(run: ApplyRun, cands, blocks, belem, text, rheads):
             if vc[i] is None:
                 return text(orig_of[id(vb[i])])
             if i not in vt:
-                vt[i] = run.GT(vc[i])
+                vt[i] = GT(run, vc[i])
             return vt[i]
 
         def vchars(i, vb=vb, vc=vc, orig_of=orig_of):
@@ -930,14 +936,15 @@ def _bm_rebuild(run: ApplyRun, cands, blocks, belem, text, rheads):
         if stay_e:
             held = [_bm_entry_chars(units, ents[ei]) for ei in stay_e]
             rec['cannot_move_entries'] = [
-                {'page': next((c['pg'] for c in cs if c.get('pg')), None), 'starts': run.GT(cs)[:40]} for cs in held
+                {'page': next((c['pg'] for c in cs if c.get('pg')), None), 'starts': GT(run, cs)[:40]} for cs in held
             ]
-        why_f = run.stm_refusal(
+        why_f = stm_refusal(
+            run,
             [
                 units[u]['kid']
                 for u in range(len(units))
                 if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)
-            ]
+            ],
         )
         # review 10 F2: a moved form run whose index entry can't be set (a shared form, no /StructParents), checked before any write
         if why_f:
@@ -984,7 +991,7 @@ def _bm_rebuild(run: ApplyRun, cands, blocks, belem, text, rheads):
             for k in ks:
                 if is_elem(run, k):
                     tree_set(run, k, '/P', np_)
-            run.point_at(np_, [k for k in ks if not is_elem(run, k)], pg0)
+            point_at(run, np_, [k for k in ks if not is_elem(run, k)], pg0)
             newp[g_] = np_
             out['created'].add(np_.objgen)
             if ents[g_[1]]['kind'] == 'head':
@@ -1052,10 +1059,10 @@ def _bm_chars(run: ApplyRun, belem):
             if is_elem(run, k) and k.objgen == body.objgen:
                 break
             if is_elem(run, k) and _bm_type(run, k) == 'Lbl':
-                out_ += run.elem_chars(k)
+                out_ += elem_chars(run, k)
         return out_
 
-    return lambda i: lbl(belem[i]) + run.elem_chars(belem[i])
+    return lambda i: lbl(belem[i]) + elem_chars(run, belem[i])
 
 
 # ================================================================== #227: contents pages built from their printed lines (lib/contents)
@@ -1065,8 +1072,6 @@ def _bm_chars(run: ApplyRun, belem):
 # write; a page that fails one keeps its tags and is listed for a person. APPLY_CONTENTS=off turns the step off.
 # tags taken apart; what stands in them moves whole
 CT_CHAIN = {'TOC', 'TOCI', 'Reference', 'L', 'LI', 'Lbl', 'LBody', 'P'}
-CT_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code'}
-CT_SPOKEN = ('/ActualText', '/Alt', '/E')
 CT_SAID = 120  # an item named in the report: its text is cut after this many characters
 
 
@@ -1123,7 +1128,7 @@ def _ct_units(run: ApplyRun, top):
                 if _bm_listtype(run, k) not in CT_INLINE:
                     why.append('holds_other_tags')
                     return
-                cs = run.elem_chars(k)
+                cs = elem_chars(run, k)
                 page = next((c['pg'] for c in cs if c.get('pg')), run.eff_pg.get(k.objgen) or pg)
             else:
                 r = run_of(run, k, pg)
@@ -1139,7 +1144,7 @@ def _ct_top_line(run: ApplyRun, p):
     """The page's first printed line with words, whether it is tagged or hidden as a running head: "INDEX" names the page either way."""
     cs = [{**c, 'pg': p} for c in run.PL.pages[p - 1].chars]
     for l in contents.rows([cs]):
-        t = ' '.join(run.GT(backmatter.line_chars(l, [cs])).split())
+        t = ' '.join(GT(run, backmatter.line_chars(l, [cs])).split())
         if sum(c.isalpha() for c in t) >= 3:
             return t
     return ''
@@ -1200,7 +1205,7 @@ def fix_contents(run: ApplyRun):
     )
     for b in _ct_blocks(run, run.DOC, [], lang0, any(k in run.DOC for k in CT_SPOKEN)):
         e = b['e']
-        ps = run.pp(e) & (want | between)
+        ps = pp(run, e) & (want | between)
         if not ps:
             continue
         # a contents list made of a list is read again like the list it was
@@ -1244,7 +1249,7 @@ def fix_contents(run: ApplyRun):
                     segs.append(cur)
                 cur = []
                 if _bm_type(run, blocks[i]['e']) in BM_HEADS:
-                    heads.append((' '.join(run.elem_gaptext(blocks[i]['e']).split()), len(segs)))
+                    heads.append((' '.join(elem_gaptext(run, blocks[i]['e']).split()), len(segs)))
             else:
                 cur += [(i, u) for u in has(i, p)]
         if cur:
@@ -1252,7 +1257,7 @@ def fix_contents(run: ApplyRun):
         r = contents.read_page(
             [[[c for c in u['chars'] if c.get('pg') == p] for _, u in s] for s in segs],
             len(run.pages),
-            run.GT,
+            run.bind(GT),
             after == p - 1,
             heads,
             p,
@@ -1303,7 +1308,7 @@ def fix_contents(run: ApplyRun):
             if leads is None or any(len({_ct_languages(us, blocks, u) for u in it['order']}) > 1 for it in s):
                 why = 'mixed_languages'
                 break
-            if run.stm_refusal([u['kid'] for _, u in us if isinstance(u['kid'], pikepdf.Dictionary)]):
+            if stm_refusal(run, [u['kid'] for _, u in us if isinstance(u['kid'], pikepdf.Dictionary)]):
                 why = 'form_content'
                 break
             got += [{'item': it, 'us': [us[u] for u in it['order']], 'at': bi, 'seg': si} for it, bi in zip(s, leads)]
@@ -1316,8 +1321,8 @@ def fix_contents(run: ApplyRun):
     def leave(p, why):
         refused[p] = {'why': why, 'entries': plan.pop(p)['r']['entries']}
 
-    refs, _, dests, _ = run._reference_map() if plan else ({}, None, set(), None)
-    named = run._ids_named() if plan else {}
+    refs, _, dests, _ = _reference_map(run) if plan else ({}, None, set(), None)
+    named = _ids_named(run) if plan else {}
 
     def going():  # the tags that are taken apart whole: a list that says it goes on from another names nothing once both go
         return {
@@ -1388,7 +1393,7 @@ def fix_contents(run: ApplyRun):
             for k in ks:
                 if is_elem(run, k):
                     tree_set(run, k, '/P', hold)
-            run.point_at(hold, [k for k in ks if not is_elem(run, k)], pg0)
+            point_at(run, hold, [k for k in ks if not is_elem(run, k)], pg0)
             new.add(el.objgen)
             at[g['at']].append(el)
     pars = {}
@@ -1498,12 +1503,12 @@ def fix_contents_heads(run: ApplyRun):
     ("flatten") was judged to be no list, which leaves open what its line is."""
     if run.ROLE != 'intake' or not run.CT_HEADS or not run.CT_ITEMS:
         return
-    ai = run.ai_order()
+    ai = ai_order(run)
     if not ai:
         return  # reviewed, and what the person turned down isn't known
     said = (
         {obj(run, it['obj']).objgen for o in (run.wo, ai) for it in o.get('retype') or []}
-        | run.group_lines()
+        | group_lines(run)
         | run.IN_TABLE
         | run.RESTORED_OG
     )
@@ -1519,7 +1524,7 @@ def fix_contents_heads(run: ApplyRun):
             plain.add(og)
         if t not in BM_HEADS and t != 'P':
             continue
-        cs = [c for c in run.elem_chars(e) if c['text'].strip()]
+        cs = [c for c in elem_chars(run, e) if c['text'].strip()]
         if not cs:
             continue
         pg = run.eff_pg.get(og) or cs[0].get('pg')
@@ -1527,7 +1532,7 @@ def fix_contents_heads(run: ApplyRun):
         lines.append(
             {
                 'page': pg,
-                'text': run.elem_gaptext(e) if short else '',
+                'text': elem_gaptext(run, e) if short else '',
                 'level': (BM_HEADS[t] or 0) if t in BM_HEADS else None,
                 'at': min(c['top'] for c in cs) - run.PL.pages[pg - 1].vis[1] if pg else 0,
                 'free': bool(pg)
@@ -1562,7 +1567,7 @@ def fix_contents_heads(run: ApplyRun):
         [*run.log['contents_heads']['made'], *run.log['contents_heads']['level']],
     ):
         run.RULE_ROWS.append({'step': 'contents_heads', 'row': row, 'el': els[i], 'was': S(els[i])})
-        if 'obj' not in row and (b_ := run.box_of(els[i], row['page'])):
+        if 'obj' not in row and (b_ := box_of(run, els[i], row['page'])):
             row['y'] = round(b_[1] - run.PL.pages[row['page'] - 1].vis[1], 1)  # how it is found again
     for i, n in r['made']:
         els[i].S = pikepdf.Name(f'/H{n}')
@@ -1571,7 +1576,7 @@ def fix_contents_heads(run: ApplyRun):
         return
     reindex(run)
     _bm_refresh_parents(run, {els[i].objgen for i, _ in r['made']})
-    run.fix_outline()
+    fix_outline(run)
 
 
 def heading_list(run: ApplyRun):
@@ -1587,17 +1592,17 @@ def heading_list(run: ApplyRun):
         now, r = mapped(run, S(e)), mine.get(e.objgen)
         if r is None and not re.fullmatch('H[1-6]', now):
             continue
-        pg = next((p for p, _s, _m in run.desc_runs(e, run.eff_pg.get(e.objgen))), run.eff_pg.get(e.objgen))
+        pg = next((p for p, _s, _m in desc_runs(run, e, run.eff_pg.get(e.objgen))), run.eff_pg.get(e.objgen))
         og = of.get(e.objgen, e.objgen)
         x = headlist.entry(
             pg,
-            run.elem_gaptext(e),
+            elem_gaptext(run, e),
             S(e),
             now,
             f'{og[0]} {og[1]}' if og in run.INPUT_TAGS else None,
             *((r['id'], r['now']) if r else ()),
         )
-        if r and pg and (b := run.box_of(e, pg)):
+        if r and pg and (b := box_of(run, e, pg)):
             # where the page's picture shows it
             x.update(box=[round(v, 1) for v in b], vis=[round(v, 1) for v in run.PL.pages[pg - 1].vis])
         out.append(x)
@@ -1605,7 +1610,7 @@ def heading_list(run: ApplyRun):
 
 
 def fix_rule_headings(run: ApplyRun):
-    """#227 (259): what a person chose for a heading that the two steps above added or changed ("Not a Heading", "Change Level"; lib/ruleheads.py).
+    """#227 (259): what a person chose for a heading that the two steps above added or changed ("Not a heading", "Use this level"; lib/ruleheads.py).
     It comes after both, so that every other heading of theirs stays as it was. A decided one leaves their lists, which hold what is still to
     check. A choice about a heading the rules didn't touch this time changes nothing, and the log says so."""
     spec = run.wo.get('rule_headings') or []
@@ -1650,7 +1655,7 @@ def fix_rule_headings(run: ApplyRun):
     if touched:
         reindex(run)
         _bm_refresh_parents(run, touched)
-        run.fix_outline()
+        fix_outline(run)
 
 
 def fix_backmatter(run: ApplyRun):
@@ -1739,7 +1744,7 @@ def fix_backmatter(run: ApplyRun):
             ]
             if not ents:
                 continue
-            why = next((w for w in (run.stm_refusal(kids(run, e)) for e in ents) if w), None)
+            why = next((w for w in (stm_refusal(run, kids(run, e)) for e in ents) if w), None)
             if why:
                 refuse(sec, 'stm_refusal')
                 continue
@@ -1770,7 +1775,9 @@ def fix_backmatter(run: ApplyRun):
             ]
             if not grp:
                 continue  # the publisher's own Index tags already hold it
-            if any(run.stm_refusal([k for k in kids(run, h)[lo : hi + 1] if not is_elem(run, k)]) for h, lo, hi in grp):
+            if any(
+                stm_refusal(run, [k for k in kids(run, h)[lo : hi + 1] if not is_elem(run, k)]) for h, lo, hi in grp
+            ):
                 refuse(sec, 'stm_refusal')
                 continue
             idx_todo.append((sec, grp))
@@ -1794,7 +1801,7 @@ def fix_backmatter(run: ApplyRun):
             for k in ks:
                 if is_elem(run, k):
                     tree_set(run, k, '/P', be)
-            run.point_at(be, [k for k in ks if not is_elem(run, k)], epg)
+            point_at(run, be, [k for k in ks if not is_elem(run, k)], epg)
             set_kids(run, e, [be])
         res['bib_entries'] += len(ents)
         ok(run, 'back matter: bibliography entry tagged BibEntry', len(ents))
@@ -1833,7 +1840,7 @@ def fix_backmatter(run: ApplyRun):
         for k in sl:
             if is_elem(run, k):
                 tree_set(run, k, '/P', ix)
-        run.point_at(ix, [k for k in sl if not is_elem(run, k)], run.eff_pg.get(h.objgen))
+        point_at(run, ix, [k for k in sl if not is_elem(run, k)], run.eff_pg.get(h.objgen))
         set_kids(run, h, lk[:lo] + [ix] + lk[hi + 1 :])
     res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
     if not res.get('untagged_entries'):

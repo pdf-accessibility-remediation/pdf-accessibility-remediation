@@ -26,6 +26,9 @@ from lib.apply_run import ApplyRun, _stale, ok
 # the walk): conservative on purpose, don't remove it to save a walk
 TREE_KEYS = ('/K', '/P', '/Pg', '/Type', '/MCID', '/Stm')
 GROUPING = readorder.GROUPING
+# tags inside a line of text, and what a tag is read as instead of its characters
+CT_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code'}
+CT_SPOKEN = ('/ActualText', '/Alt', '/E')
 BLOCK_PARENTS = {'Document', 'Div', 'Sect', 'Art', 'Part', 'NonStruct', 'BlockQuote', 'Note'}
 TEXT_OPS = {'Tj', 'TJ', "'", '"'}  # the operators that draw text
 

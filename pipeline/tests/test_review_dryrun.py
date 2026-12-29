@@ -159,9 +159,9 @@ def _imports_of(tree: ast.Module) -> tuple[set[str], dict[str, str]]:
             modules |= {a.asname or a.name for a in n.names if a.name == 'lib.settings'}
         elif isinstance(n, ast.ImportFrom):
             place = '.' * n.level + (n.module or '')
-            if place in ('lib', '.'):
-                modules |= {a.asname or a.name for a in n.names if a.name == 'settings'}
-            elif place in ('lib.settings', '.settings', 'os'):
+            # from lib, or from a module that imported it itself (from lib.apply_run import settings)
+            modules |= {a.asname or a.name for a in n.names if a.name == 'settings'}
+            if place in ('lib.settings', '.settings', 'os', 'importlib'):
                 direct |= {a.asname or a.name: a.name for a in n.names}
     return modules, direct
 
@@ -174,11 +174,16 @@ def _reader(node: ast.expr, modules: set[str], direct: dict[str, str]) -> str | 
         name = direct.get(node.id, node.id if node.id in ('environ', 'getenv') else None)
         return name if name in SETTINGS_READERS | {'environ', 'getenv'} else None
     if isinstance(node, ast.Attribute):
-        if node.attr == 'settings' and ast.unparse(node) in modules:
+        if node.attr == 'settings':  # lib.settings, or as another module's own name (apply_run.settings)
             return 'settings'
         if _reader(node.value, modules, direct) == 'settings':
             return node.attr if node.attr in SETTINGS_READERS else None
         return node.attr if node.attr in ('environ', 'getenv') else None
+    if isinstance(node, ast.Call):  # a module imported by its name, which may be one the code doesn't show
+        called = ast.unparse(node.func).split('.')[-1]
+        if direct.get(called, called) in ('import_module', '__import__'):
+            name = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else 'settings'
+            return 'settings' if str(name).split('.')[-1] == 'settings' else None
     return None
 
 
@@ -217,7 +222,7 @@ def variables_read(source: str) -> tuple[set[str], list[str]]:
     unseen += [
         ast.unparse(n)
         for n in ast.walk(tree)
-        if isinstance(n, (ast.Name, ast.Attribute)) and id(n) not in followed and _reader(n, modules, direct)
+        if isinstance(n, (ast.Name, ast.Attribute, ast.Call)) and id(n) not in followed and _reader(n, modules, direct)
     ]
     return names, unseen
 
@@ -236,6 +241,13 @@ def variables_read(source: str) -> tuple[set[str], list[str]]:
         "from . import settings\nx = settings.get('X_NEW', None, {})",
         "import lib.settings\nx = lib.settings.not_off('X_NEW')",
         "from lib.settings import not_zero as on\nx = on('X_NEW')",
+        "import lib\nx = lib.settings.is_one('X_NEW')",
+        "from lib import apply_run\nx = apply_run.settings.is_one('X_NEW')",
+        "from lib.apply_run import settings as st\nx = st.text('X_NEW')",
+        "import importlib\nx = importlib.import_module('lib.settings').is_one('X_NEW')",
+        "import importlib\nx = importlib.import_module('os').environ.get('X_NEW')",
+        "from importlib import import_module as get\nx = get('lib.settings').not_off('X_NEW')",
+        "x = __import__('os').getenv('X_NEW')",
     ],
 )
 def test_the_scan_sees_each_way_to_read_a_variable(code):
@@ -255,6 +267,9 @@ def test_the_scan_sees_each_way_to_read_a_variable(code):
         "from lib import settings\nx = getattr(settings, 'is_one')('X_NEW')",
         'from lib.settings import is_one\nx = map(is_one, names)',
         "from lib.settings import *\nx = is_one('X_NEW')",
+        'from lib import apply_run\nx = apply_run.settings.is_one(name)',
+        "import importlib\ns = importlib.import_module('lib.settings')\nx = s.is_one('X_NEW')",
+        "import importlib\ns = importlib.import_module(name)\nx = s.is_one('X_NEW')",
     ],
 )
 def test_the_scan_reports_a_read_it_cannot_name(code):

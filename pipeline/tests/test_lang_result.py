@@ -133,10 +133,16 @@ def test_every_reason_the_executor_records_has_plain_words():
     # apply.py, and each module of lib/ that refuses a place or works out why: other modules return three values too
     marks = ('lang_refuse(', 'refuse_unit(', 'def plan_phrase(', 'def run_at(')
     steps = [text for text in pipesrc.under('apply.py', 'lib').values() if any(mark in text for mark in marks)]
+    nodes = [node for text in steps for node in ast.walk(pipesrc.parsed(text))]
+    takes = {}  # what refuses a place -> which of its arguments is the reason
+    for node in nodes:
+        if isinstance(node, ast.FunctionDef) and node.name.lstrip('_') in ('lang_refuse', 'refuse_unit'):
+            takes[node.name] = [a.arg for a in node.args.args].index('why')
+    assert len(takes) == 2
     given = []
-    for node in (node for text in steps for node in ast.walk(pipesrc.parsed(text))):
-        if isinstance(node, ast.Call) and ast.unparse(node.func).split('.')[-1] in ('lang_refuse', 'refuse_unit'):
-            given += node.args[2:3]  # (page, run, why)
+    for node in nodes:
+        if isinstance(node, ast.Call) and (name := ast.unparse(node.func).split('.')[-1]) in takes:
+            given += node.args[takes[name] : takes[name] + 1]
         elif isinstance(node, ast.Return) and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'no':
             given += node.value.args[:1]
         elif isinstance(node, ast.Return) and isinstance(node.value, ast.Tuple) and len(node.value.elts) == 3:

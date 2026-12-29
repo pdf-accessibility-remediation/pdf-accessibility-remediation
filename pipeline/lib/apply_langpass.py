@@ -12,8 +12,11 @@ import pikepdf
 
 from lib import langreq, mcsplit, settings
 from lib.apply_fonts import _inherited, _render_pages, _same_image, write_new
+from lib.apply_forms import _form_ins, _page_forms, elem_of, index_set, kid_for, stream_key
+from lib.apply_language import fallback_groups, lang_refuse, queue_fallback, run_fallbacks, whole_tag_line
 from lib.apply_ocr import now_chars, now_cut
 from lib.apply_run import ApplyRun, ok
+from lib.apply_speech import spoken_owner_moved
 from lib.apply_spoken import (
     PHR,
     _on,
@@ -27,6 +30,7 @@ from lib.apply_spoken import (
     unit_order,
     unok,
 )
+from lib.apply_text import run_chars
 from lib.apply_tree import (
     S,
     _parsed,
@@ -69,7 +73,7 @@ def fix_language_parts(run: ApplyRun):
         # #180: a narrowed item whose groups' runs moved since planning keeps its whole spoken text (step 6:
         # links are planned for, op_spoken_words runs after op_links)
         for og, P in list(run._SP_PENDING.items()):
-            why = run.spoken_owner_moved(P)
+            why = spoken_owner_moved(run, P)
             if why:
                 spoken_whole(run, og, why)
         _fix_language_parts(run)
@@ -104,14 +108,15 @@ def _fix_language_parts(run: ApplyRun):
         run._LANG_PHRASES.clear()
         run._HY_PHRASES.clear()
         for p, why in late:
-            if not run.queue_fallback(p, why, 'late check'):
-                run.lang_refuse(
+            if not queue_fallback(run, p, why, 'late check'):
+                lang_refuse(
+                    run,
                     p['page'],
                     p['segments'][0][0],
                     why,
                     {'text': p.get('form'), 'lang': p.get('lang'), 'key': p.get('key'), 'pid': p.get('pid')},
                 )
-        run.run_fallbacks()
+        run_fallbacks(run)
         run.HYR['waited'] += len(waiting)
         for h in waiting:  # planned again against the second pass's own places (review 03 H1.3)
             pno_, r_ = run.HY_CAND[h]
@@ -135,11 +140,11 @@ def _slot_of(
     for og_, ms_ in chil.items():
         if m in ms_:
             i_ = next((j for j, k in enumerate(ks) if is_elem(run, k) and k.objgen == og_), None)
-            e_ = run.elem_of(pno, m)
+            e_ = elem_of(run, pno, m)
             if i_ is None or e_ is None or e_.objgen != og_:
                 return None
             return (i_, mc_entry_index(run, e_, pno, m, sk))
-    e_ = run.elem_of(pno, m)
+    e_ = elem_of(run, pno, m)
     if e_ is None or not same(e_, o):
         return None
     i_ = mc_entry_index(run, o, pno, m, sk)
@@ -280,7 +285,7 @@ def _write_span(
         run,
         'Span',
         o,
-        [els[t] if isinstance(t, tuple) else run.kid_for(pno, t, fx, tmpl) for t in inside],
+        [els[t] if isinstance(t, tuple) else kid_for(run, pno, t, fx, tmpl) for t in inside],
         pg=pno,
         **extra,
     )
@@ -291,7 +296,7 @@ def _write_span(
             run.parent_of[els[t].objgen] = sp
         else:
             pt_set(run, pno, t, sp, fx)
-            run.index_set(pno, t, sp, fx)
+            index_set(run, pno, t, sp, fx)
     run.eff_pg[sp.objgen] = pno
     run.parent_of[sp.objgen] = o
     mc_list = [t for t in inside if not isinstance(t, tuple)]
@@ -409,11 +414,12 @@ def _fix_language_pass(run: ApplyRun):
 
     def refuse_phrase(pno, ph, why):
         """One language place across runs not placed; True when #172 tries it again as its groups, after this pass."""
-        if not run.FB['second'] and run.fallback_groups(ph['place']) is not None:
+        if not run.FB['second'] and fallback_groups(ph['place']) is not None:
             run.FB['late'].append((ph['place'], why))
             return True
         pl_ = ph['place'] or {}
-        run.lang_refuse(
+        lang_refuse(
+            run,
             pno,
             ph['segs'][0][0],
             why,
@@ -448,11 +454,11 @@ def _fix_language_pass(run: ApplyRun):
             for m in grp['runs']:  # a single-run place split in the same run goes with the group
                 for p in job['split'].get(m, []):
                     if 'phrase' not in p and _on(run, p):
-                        run.lang_refuse(pno, m, why, p)
+                        lang_refuse(run, pno, m, why, p)
         else:
             for p in job['split'].get(u[1], []):
                 if 'phrase' not in p and _on(run, p):
-                    run.lang_refuse(pno, u[1], why, p)
+                    lang_refuse(run, pno, u[1], why, p)
 
     def edit(pno, active=None):
         """(new contents or None, plans, marks edits, {unit: why refused}, {unit: [(mcid, orig_part, why), ...]}) for page pno:
@@ -475,7 +481,7 @@ def _fix_language_pass(run: ApplyRun):
             if f is None:
                 return None
             if f.objgen not in streams:
-                fi = run._form_ins(f)
+                fi = _form_ins(run, f)
                 if fi is None:
                     return 'unknown'
                 streams[f.objgen] = list(fi)
@@ -516,7 +522,7 @@ def _fix_language_pass(run: ApplyRun):
             # new MCIDs avoid every number on the page (its content, every form it reaches, both indexes), since pdfplumber
             # and verify key characters by (page, MCID), and land past the target stream's index array (review 09, R4)
             used = (
-                set(run._page_forms(pno)['sources']) | mcsplit.drawn_mcids(pins, res) | owned_on[pno] | fowned_on[pno]
+                set(_page_forms(run, pno)['sources']) | mcsplit.drawn_mcids(pins, res) | owned_on[pno] | fowned_on[pno]
             )
             nxt = [max(used | {-1}) + 1]
             bidx = {}  # review 05 M2: each stream's BDCs indexed once, positions kept up to date
@@ -553,7 +559,7 @@ def _fix_language_pass(run: ApplyRun):
                     return m_
 
                 fonts = res.get('/Font') if k is None else (fobj[k].get('/Resources') or res).get('/Font')
-                rc_texts = [c['text'] for c in run.run_chars(pno, m)]
+                rc_texts = [c['text'] for c in run_chars(run, pno, m)]
                 # #224: the run holds words in the hidden font: its places by the characters it has now
                 if run._RUN_MAP.get((pno, m)):
                     rc_texts = now_chars(run, pno, m)
@@ -733,12 +739,12 @@ def _fix_language_pass(run: ApplyRun):
                     ks[i] = old
                     set_kids(run, o, ks)
                     pt_set(run, pno, m, o, f)
-                    run.index_set(pno, m, o, f)
+                    index_set(run, pno, m, o, f)
             for sp_ in [r for r in run.LANG['spans'] if r.get('whole') and r['page'] == pno and r['mcid'] == m]:
                 run.LANG['spans'].remove(sp_)
                 run.LANG['whole'] -= 1
-                unok(run, run.whole_tag_line(kind, sp_['lang']))
-                run.lang_refuse(pno, m, why, sp_)
+                unok(run, whole_tag_line(kind, sp_['lang']))
+                lang_refuse(run, pno, m, why, sp_)
                 for x in (
                     [x for x in run.LANG.get('local_rule_places') or [] if x['page'] == pno and x['mcid'] == m]
                     if sp_.get('source') == 'rule'
@@ -747,7 +753,8 @@ def _fix_language_pass(run: ApplyRun):
                     # review 27 L1: the rule's run taken back: its word forms' places too
                     run.LANG['local_rule_places'].remove(x)
                     # review 31 L1
-                    run.lang_refuse(
+                    lang_refuse(
+                        run,
                         pno,
                         m,
                         why,
@@ -767,7 +774,7 @@ def _fix_language_pass(run: ApplyRun):
                 unok(run, 'language: a tag in the PDF removed')
             key = 'existing_removed' if how == 'remove' else 'existing_kept'
             run.LANG[key] = run.LANG.get(key, 1) - 1
-            run.lang_refuse(pno, m, why, {'text': mc_text(run, pno, m), 'lang': val}, source='removal')
+            lang_refuse(run, pno, m, why, {'text': mc_text(run, pno, m), 'lang': val}, source='removal')
             run._LANG_UNSET.remove(t)
 
     edited = {}
@@ -944,7 +951,7 @@ def _fix_language_pass(run: ApplyRun):
         again_ = [
             c[1]
             for _, c in out
-            if 'segs' in c[1] and not run.FB['second'] and run.fallback_groups(c[1]['place']) is not None
+            if 'segs' in c[1] and not run.FB['second'] and fallback_groups(c[1]['place']) is not None
         ]
         if (
             not kept
@@ -1033,7 +1040,7 @@ def _fix_language_pass(run: ApplyRun):
             if 'segs' in x:
                 refuse_phrase(pno, x, why)
             else:
-                run.lang_refuse(pno, where[0], why, x)
+                lang_refuse(run, pno, where[0], why, x)
     # tests only (review 06, M6)
     lose = set(settings.numbers('APPLY_TEST_LOSE_ENTRY'))
     # tests only: a pair's tree plan fails
@@ -1111,8 +1118,8 @@ def _fix_language_pass(run: ApplyRun):
                 m
                 for m, _, _ in plans
                 if pno in lose
-                or run.elem_of(pno, m) is None
-                or mc_entry_index(run, run.elem_of(pno, m), pno, m, run.stream_key(run._STREAM.get((pno, m)))) is None
+                or elem_of(run, pno, m) is None
+                or mc_entry_index(run, elem_of(run, pno, m), pno, m, stream_key(run._STREAM.get((pno, m)))) is None
             ]
             LINK_LOST.clear()
             lost_g = [g for g in groups_on if pno in lose or not group_order_ok(job, g, pno)]
@@ -1143,8 +1150,8 @@ def _fix_language_pass(run: ApplyRun):
                 if settings.text('APPLY_FAIL_LANG_PAGE') == str(pno):
                     raise RuntimeError('test: a failure while the page is planned')  # tests only
                 for m, pieces, parts in plans:
-                    o, f = run.elem_of(pno, m), run._STREAM[(pno, m)]
-                    i = mc_entry_index(run, o, pno, m, run.stream_key(f)) if o is not None else None
+                    o, f = elem_of(run, pno, m), run._STREAM[(pno, m)]
+                    i = mc_entry_index(run, o, pno, m, stream_key(f)) if o is not None else None
                     if i is None:
                         raise ValueError(f'run {m}: its tag entry is gone')
                     tmpl = kids(run, o)[i]  # the kid the pieces replace: int, page MCR, or /MCR … /Stm (#165)
@@ -1153,7 +1160,7 @@ def _fix_language_pass(run: ApplyRun):
                     for mc, kind, ci in pieces:
                         # a phrase's piece, or a pair's (#176 M2: 'phrase' names either)
                         if kind == 'run' or 'phrase' in parts[ci]:
-                            new_k.append(run.kid_for(pno, mc, f, tmpl))
+                            new_k.append(kid_for(run, pno, mc, f, tmpl))
                             maps.append((mc, o))
                             if kind != 'run':
                                 phrase_mc[parts[ci]['phrase']].setdefault(m, []).append(mc)
@@ -1161,7 +1168,7 @@ def _fix_language_pass(run: ApplyRun):
                             part = parts[ci]
                             if ci in part_span:
                                 sp, r_ = part_span[ci]
-                                set_kids(run, sp, kids(run, sp) + [mc if f is None else run.kid_for(pno, mc, f, tmpl)])
+                                set_kids(run, sp, kids(run, sp) + [mc if f is None else kid_for(run, pno, mc, f, tmpl)])
                                 maps.append((mc, sp))
                                 r_.setdefault('mcids', [r_['mcid']]).append(mc)
                                 continue
@@ -1170,7 +1177,7 @@ def _fix_language_pass(run: ApplyRun):
                                 run,
                                 'Span',
                                 o,
-                                [mc if f is None else run.kid_for(pno, mc, f, tmpl)],
+                                [mc if f is None else kid_for(run, pno, mc, f, tmpl)],
                                 pg=pno,
                                 Lang=pikepdf.String(part['lang']),
                             )
@@ -1236,16 +1243,16 @@ def _fix_language_pass(run: ApplyRun):
             run.LANG['marks_lang_removed'] += dropped
             for u_ in sorted(act, key=unit_order):
                 for m_, p_, why_ in skipped.get(u_, ()):
-                    run.lang_refuse(pno, m_, why_, p_)
+                    lang_refuse(run, pno, m_, why_, p_)
             kc = {}  # review 05 M2: each owner's /K edited as a list, written once at the page's end
             for o, _i, new_k, maps, recs, m, pieces, f in built:
                 # on the /K as it is now: an earlier split of this owner moved its entries (review 10, H1)
-                i = _kid_at(run, kc, pno, o, m, run.stream_key(f))
+                i = _kid_at(run, kc, pno, o, m, stream_key(f))
                 ks = _kids_once(run, kc, o)
                 ks[i : i + 1] = new_k
                 for mc, el in maps:
                     pt_set(run, pno, mc, el, f)
-                    run.index_set(pno, mc, el, f)
+                    index_set(run, pno, mc, el, f)
                     if el is not o:
                         run.eff_pg[el.objgen] = pno
                 for r in recs:

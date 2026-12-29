@@ -29,7 +29,11 @@ from lib.apply_back import (
     _bm_units,
     _ct_top_line,
 )
+from lib.apply_links import contents_for
+from lib.apply_lists import fix_notes
+from lib.apply_parts import _ids_named, _reference_map, point_at, stm_refusal
 from lib.apply_run import ApplyRun, ok
+from lib.apply_text import GT, elem_chars
 from lib.apply_tree import (
     S,
     all_elems,
@@ -56,7 +60,7 @@ def setup(run: ApplyRun) -> None:
 def _nl_text(run: ApplyRun, cs):
     k = tuple(map(id, cs))  # the characters themselves are kept beside the text, so no other object can take their id
     if k not in run.NL_TEXT:
-        run.NL_TEXT[k] = (cs, run.GT(cs))
+        run.NL_TEXT[k] = (cs, GT(run, cs))
     return run.NL_TEXT[k][1]
 
 
@@ -130,11 +134,11 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
             or _bm_type(run, belem[i]) not in ('P', *BM_HEADS)
         ):
             continue
-        if len(run.elem_chars(belem[i])) <= 60 and notelines.section_head(text(i)):
+        if len(elem_chars(run, belem[i])) <= 60 and notelines.section_head(text(i)):
             heads.append(i)
     if not heads:
         return
-    chars, on_page = [run.elem_chars(e) for e in belem], collections.defaultdict(list)
+    chars, on_page = [elem_chars(run, e) for e in belem], collections.defaultdict(list)
     for i, cs in enumerate(chars):
         for p in {c['pg'] for c in cs}:
             on_page[p].append(i)
@@ -153,7 +157,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
                 {
                     'pg': p,
                     'top': l['top'],
-                    'text': backmatter.norm(run.GT(backmatter.line_chars(l, cs))),
+                    'text': backmatter.norm(GT(run, backmatter.line_chars(l, cs))),
                     'blocks': set(n),
                     'level': t if k * 2 > len(l['chars']) and t in BM_HEADS else '',
                     'whole': len(n) == 1 and k == sum(1 for c in chars[b] if str(c.get('text') or '').strip()),
@@ -168,7 +172,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
         (cs[0]['pg'], cs[0]['top'])
         for e, _ in els
         if mapped(run, S(e)) in ('Table', 'TOC')
-        for cs in [run.elem_chars(e)]
+        for cs in [elem_chars(run, e)]
         if cs
     ]
     shared = {
@@ -250,7 +254,7 @@ def _nl_chapters(run: ApplyRun, taken=frozenset()):
         res['seconds'] = round(time.time() - t1, 2)
         secs.append(res)
     if shared['created']:
-        run.fix_notes()  # a unique /ID on each, and the IDTree
+        fix_notes(run)  # a unique /ID on each, and the IDTree
         reindex(run)
         _bm_refresh_parents(run, shared['created'])
     return (
@@ -294,7 +298,7 @@ def _nl_chapter(run: ApplyRun, res, h, on, repeats, n, blocks, belem, text, shar
         r = notelines.read_notes(
             [un['chars'] for un in units],
             heads,
-            run.GT,
+            run.bind(GT),
             chapter=True,
             repeats={u for u, un in enumerate(units) if un['block'] in repeats}
             | _nl_kept(run, [un['chars'] for un in units]),
@@ -422,7 +426,7 @@ def _nl_links(run: ApplyRun, res):
             and float(run.PL.pages[pno - 1].height) - max(float(a.Rect[1]), float(a.Rect[3])) >= end[2] - 2
         ):
             continue  # below the last note
-        was, now = run.contents_for(pno, a, text, fix), run.contents_for(pno, a, text, fix, notes)
+        was, now = contents_for(run, pno, a, text, fix), contents_for(run, pno, a, text, fix, notes)
         if now != was and str(a.get('/Contents', '')) == was:
             a.Contents = pikepdf.String(now)
             n += 1
@@ -577,7 +581,7 @@ def _nl_try(run: ApplyRun, rng, built_ct, col, cut=None, rest=()):
         and not (
             cut
             and b['page'] == last
-            and follows([c for c in run.elem_chars(belem[i]) if str(c.get('text') or '').strip()])
+            and follows([c for c in elem_chars(run, belem[i]) if str(c.get('text') or '').strip()])
         )
     ]
     E = [i for i in on if _bm_type(run, belem[i]) not in BM_HEADS]
@@ -763,8 +767,8 @@ def _nl_plan(run: ApplyRun, units, n_on, r, belem, lists, joins, left, shared=No
         under(tops[m])
     shared = {'gone': set()} if shared is None else shared
     if 'refs' not in shared:  # an earlier section's lists are `gone`: what they name counts no more
-        shared['refs'], _, shared['dests'], _ = run._reference_map()
-        shared['named'], shared['el'] = run._ids_named(), {e.objgen: e for e, _ in all_elems(run)}
+        shared['refs'], _, shared['dests'], _ = _reference_map(run)
+        shared['named'], shared['el'] = _ids_named(run), {e.objgen: e for e, _ in all_elems(run)}
     refs, dests, named, el = (shared[k] for k in ('refs', 'dests', 'named', 'el'))
     ids = {bytes(el[o].ID) for o in going if o in el and '/ID' in el[o]}
     if any(not x.startswith('ParentTree') for o in going for x in refs.get(o, ())) or ids & dests:
@@ -806,8 +810,9 @@ def _nl_plan(run: ApplyRun, units, n_on, r, belem, lists, joins, left, shared=No
             return {'why': 'mixed_container'}
         up = run.parent_of[next(iter(pars.values())).objgen]
         pars = {k.objgen: k for k in kids(run, up) if is_elem(run, k) and k.objgen in pars}  # in the tag tree's order
-    why_f = run.stm_refusal(
-        [units[u]['kid'] for u, k in keys.items() if k[0] != 'old' and isinstance(units[u]['kid'], pikepdf.Dictionary)]
+    why_f = stm_refusal(
+        run,
+        [units[u]['kid'] for u, k in keys.items() if k[0] != 'old' and isinstance(units[u]['kid'], pikepdf.Dictionary)],
     )
     if why_f:
         return {'why': 'stm_refusal', 'form': why_f}
@@ -878,7 +883,7 @@ def _nl_write(run: ApplyRun, res, units, r, p, shared=None):
         for k in ks:
             if is_elem(run, k):
                 tree_set(run, k, '/P', e)
-        run.point_at(e, [k for k in ks if not is_elem(run, k)], pg0)
+        point_at(run, e, [k for k in ks if not is_elem(run, k)], pg0)
         created.add(e.objgen)
         return e
 
@@ -893,13 +898,14 @@ def _nl_write(run: ApplyRun, res, units, r, p, shared=None):
         u0 = r['read'][G_[g]['paras'][0][0]]['chars'][0][0]
         k0, one_ = key_of.get(u0), flat(line[G_[g]['paras'][0][0]][:40])
         t_ = ' '.join(
-            run.GT(
+            GT(
+                run,
                 [
                     c
                     for u in p['us_of'].get(k0, ())
                     if k0[0] == 'p' or same(units[u]['in'], units[u0]['in'])
                     for c in units[u]['chars']
-                ]
+                ],
             ).split()
         )
         if one_ and flat(t_).startswith(one_) and len(flat(t_)) > len(one_):
@@ -975,6 +981,6 @@ def _nl_write(run: ApplyRun, res, units, r, p, shared=None):
         shared['created'] |= created
         shared['gone'] |= p['going']
         return  # the rest once, after the last chapter
-    run.fix_notes()  # a unique /ID on each, and the IDTree
+    fix_notes(run)  # a unique /ID on each, and the IDTree
     reindex(run)
     _bm_refresh_parents(run, created)

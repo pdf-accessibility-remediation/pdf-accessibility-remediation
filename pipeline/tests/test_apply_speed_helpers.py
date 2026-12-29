@@ -11,11 +11,10 @@ the same way; test_backmatter.py's test_misaligned_paragraphs_get_no_bibentry_in
 
 import os, sys, json, runpy, contextlib, io
 import pikepdf
+import pipesrc
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, PIPE)
-from lib import apply_tree  # noqa: E402
 
 
 def tree_pdf(path, typed):
@@ -85,8 +84,7 @@ def tree_pdf(path, typed):
 
 @pytest.fixture(params=[True, False], ids=['typed', 'untyped'])
 def applied(request, tmp_path, monkeypatch):
-    """apply.py run in this process on tree_pdf with an empty work order; its globals afterwards. What the run keeps is on
-    g['run'], and the functions are bound to it."""
+    """apply.py run in this process on tree_pdf with an empty work order; the finished run by name (pipesrc.steps)."""
     src = tree_pdf(str(tmp_path / 'b.pdf'), request.param)
     wo = tmp_path / 'wo.json'
     wo.write_text(json.dumps({'schema': 'workorder/0.2'}))
@@ -96,9 +94,8 @@ def applied(request, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
     monkeypatch.syspath_prepend(PIPE)
     with contextlib.redirect_stdout(io.StringIO()):
-        g = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
-    g['_kids'], g['_kog'] = apply_tree._kids, apply_tree._kog  # apply.py itself has no use for these two
-    return g, request.param
+        run = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')['run']
+    return pipesrc.steps(run), request.param
 
 
 def everything(g):

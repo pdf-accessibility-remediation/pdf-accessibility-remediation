@@ -131,7 +131,7 @@ def test_what_is_replaced_during_a_run_is_always_read_from_the_run():
     replaced = set()
     for tree in (APPLY, *LIBS.values()):
         for f in functions(tree):
-            if f.name not in ('start', 'setup'):
+            if f.name not in SETS_UP:
                 replaced |= on_run(f, ast.Store)
     assert replaced == {'TREE_V', 'DOC', 'CHILD_RULE', '_FORM_USES', 'BM_HDR'}
     for name, tree in {'apply.py': APPLY, **LIBS}.items():  # a name of its own would keep the first value
@@ -149,35 +149,81 @@ def test_every_name_taken_from_the_run_is_put_there():
             given |= {k.arg for k in n.keywords}
     for name, tree in LIBS.items():
         assert not on_run(tree, ast.Load) - there - given, name
-    assert replaced_later(APPLY) == set()
+    kept = set().union(*(on_run(f, ast.Store) for t in LIBS.values() for f in functions(t) if f.name in SETS_UP))
+    assert replaced_later(APPLY, kept) == set()
 
 
-def replaced_later(tree):
-    """The names of apply.py that it shares with the run (X = run.X, run.provide(X=X)) and that get another object afterwards,
-    from a function or from the lines below: the modules would go on with the first one."""
-    shared, last, stored = set(), 0, []
+SETS_UP = ('start', 'setup')
+
+
+def replaced_later(tree, kept=frozenset()):
+    """The names that apply.py shares with the run (X = run.X, run.provide(X=X)) and that get another object afterwards, on
+    either side: from a function, or from any line below the one that shares them (a `for` too). The modules would go on with
+    one object and apply.py with the other. kept: what start() and each setup() put on the run; apply.py sets none of it again."""
+    shared, stored, on_the_run = {}, [], []
     for s in tree.body:
         if isinstance(s, (ast.FunctionDef, ast.ClassDef)):
             continue
-        for n in ast.walk(s):
-            if isinstance(n, ast.Call) and ast.unparse(n.func) == 'run.provide':
-                shared |= {k.arg for k in n.keywords}
-                last = max(last, n.lineno)
-            elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
-                stored.append((n.id, n.lineno))
+        at_once = set()  # X = run.X stores X itself, once
         if isinstance(s, ast.Assign):
             values = s.value.elts if isinstance(s.value, ast.Tuple) else [s.value]
             if all(isinstance(v, ast.Attribute) and ast.unparse(v.value) == 'run' for v in values):
-                shared |= {n.id for t in s.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
-    from_functions = {x for n in ast.walk(tree) if isinstance(n, ast.Global) for x in n.names}
-    return shared & (from_functions | {name for name, line in stored if line > last})
+                at_once = {n for t in s.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+        for n in ast.walk(s):
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == 'run.provide':
+                for k in n.keywords:
+                    shared.setdefault(k.arg, n.lineno)
+            elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                if n in at_once and n.id not in shared:
+                    shared[n.id] = n.lineno
+                else:
+                    stored.append((n.id, n.lineno))
+            elif isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and ast.unparse(n.value) == 'run':
+                on_the_run.append((n.attr, n.lineno))
+    out = {x for n in ast.walk(tree) if isinstance(n, ast.Global) for x in n.names if x in shared}
+    out |= {name for name, line in stored if name in shared and line >= shared[name]}
+    first = {}
+    for name, line in on_the_run:
+        if name in kept or line > min(first.setdefault(name, line), shared.get(name, line)):
+            out.add(name)
+    return out
 
 
 def test_a_shared_name_that_is_replaced_is_seen():
     start = 'A = run.A\nB = {}\nrun.provide(B=B)\n'
-    assert replaced_later(ast.parse(start + 'C = 1\n')) == set()
+    assert replaced_later(ast.parse(start + 'C = 1\nrun.NEW = 2\n')) == set()
     assert replaced_later(ast.parse(start + 'if C:\n    B = {}\n')) == {'B'}
     assert replaced_later(ast.parse(start + 'def f():\n    global A\n    A = 1\n')) == {'A'}
+    # before the last run.provide, by a loop, and on the run itself
+    assert replaced_later(ast.parse(start + 'B = {}\nrun.provide(D=1)\n')) == {'B'}
+    assert replaced_later(ast.parse(start + 'A = run.A\n')) == {'A'}
+    assert replaced_later(ast.parse(start + 'for B in C:\n    pass\nrun.provide(D=1)\n')) == {'B'}
+    assert replaced_later(ast.parse(start + 'run.B = {}\n')) == {'B'}
+    assert replaced_later(ast.parse(start + 'run.NEW = 1\nrun.NEW = 2\n')) == {'NEW'}
+    assert replaced_later(ast.parse(start + 'run.OWN = 1\n'), {'OWN'}) == {'OWN'}
+
+
+def test_apply_sets_up_each_module_that_keeps_something_on_the_run():
+    """A module whose setup() apply.py leaves out would stop only the steps that read what it puts there."""
+    has = {
+        name.removeprefix('lib/')[:-3] for name, tree in LIBS.items() if 'setup' in {f.name for f in functions(tree)}
+    }
+    loop = next(n for n in APPLY.body if isinstance(n, ast.For) and ast.unparse(n.body[0]) == 'module.setup(run)')
+    called = [ast.unparse(x) for x in loop.iter.elts]
+    assert len(called) == len(set(called)) and set(called) | {'apply_tree'} == has
+
+
+def test_the_modules_import_only_from_those_below_them():
+    """No ring, however long: each step stands above what it uses, and nothing has to be handed down but by run.provide."""
+    needs = {}
+    for name, tree in LIBS.items():
+        froms = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
+        names = {n.module for n in froms} | {f'lib.{a.name}' for n in froms if n.module == 'lib' for a in n.names}
+        needs[name] = {f'{x.replace(".", "/")}.py' for x in names} & set(LIBS)
+    while needs:
+        free = {name for name, below in needs.items() if not below}
+        assert free, f'these import each other: {sorted(needs)}'
+        needs = {name: below - free for name, below in needs.items() if name not in free}
 
 
 CHANGES = 'add append clear discard extend insert pop popitem remove setdefault sort update'.split()
@@ -195,7 +241,7 @@ def changed(function):
 
 
 def test_the_modules_keep_nothing_of_a_run():
-    assert len(LIBS) == 9
+    assert len(LIBS) == 27
     for name, tree in LIBS.items():
         assert not [n.names for n in ast.walk(tree) if isinstance(n, ast.Global)], name
         assert not [d for f in functions(tree) for d in f.decorator_list if 'cache' in ast.unparse(d)], name
