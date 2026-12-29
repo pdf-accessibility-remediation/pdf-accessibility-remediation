@@ -2393,6 +2393,29 @@ def test_finish_review_applies_at_once(setup, monkeypatch):
     assert w['state'] == 'refused' and "wasn't found" in w['why']
 
 
+@pytest.mark.parametrize(
+    'then_job, said',
+    [
+        ('20261101-162001-2-apply', 'review finished (Kim, 4:20 PM); its apply started'),
+        ('refused', "review finished (Kim, 4:20 PM); its apply couldn't start"),  # "Try again" applied it afterwards
+        ('not-finished', 'closed without "Finish review" (4:20 PM)'),
+        (None, 'closed without "Finish review" (4:20 PM)'),
+    ],
+)
+def test_an_applied_first_review_is_not_called_closed_without_finishing(setup, then_job, said):
+    """The report takes review.json into Session 1. A review that never finished stays so, also when a later one was applied."""
+    s = settings(setup)
+    W, _src = waiting_run(setup)
+    j = runs.start_first_review(s, 'book/rv', str(W), 8123)
+    jobs.update(s['jobs'], j['id'], status='done', ended='2026-11-01T16:20:00', then_job=then_job)
+    kept = W / 'reviews' / 'sessions'
+    kept.mkdir(parents=True)
+    (kept / '001.json').write_text(json.dumps({'id': '001', 'status': 'applied', 'reviewer': 'Kim'}))
+    (W / 'record.json').write_text('{}')
+    assert not (W / 'review.json').exists()
+    assert runs.job_view(s, jobs.load(s['jobs'], j['id']))['result'] == said
+
+
 def test_a_batch_books_first_apply_names_its_batch(setup):
     s = settings(setup)
     W, src_ = waiting_run(setup)

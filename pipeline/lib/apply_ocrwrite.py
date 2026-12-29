@@ -632,13 +632,14 @@ def _rewrite_in_place(run: ApplyRun, fixes: _Fixes, box: _Container, i, m, old, 
     """The printed spelling as the operator's own text, in the OCR layer's font (map m) and at the same width."""
     was = ''.join(m['cmap'].get(int.from_bytes(old[k : k + 2], 'big'), '') for k in range(0, len(old), 2))
     run._REWRITTEN[fixes.page.obj.objgen].append(was)
+    own = [box.w[i]]  # the operator's own words: a later step changes these, and words written after it stay
     if i in box.noted:
         pair, all_, in_, j = box.noted[i]
-        in_[j] = box.w[i]
+        in_[j] = own
         pair[1] = _flat(all_)
     else:
         pair = [was, box.w[i]]
-        all_ = [box.w[i]]
+        all_ = [own]
         box.noted[i] = (pair, all_, all_, 0)
         run._REWRITES[fixes.page.obj.objgen].append(pair)
         # verify finds the pair at its own run
@@ -659,6 +660,7 @@ def _rewrite_in_place(run: ApplyRun, fixes: _Fixes, box: _Container, i, m, old, 
         pikepdf.ContentStreamInstruction([tz], pikepdf.Operator('Tz')),
     ]
     box.src[len(box.out) - 2] = box.prev.get(i, was)
+    box.keeps[len(box.out) - 2] = (pair, all_, own, 0)
     fixes.n_rw += 1
     run._RW_KEYS.add((box.ckey, i))
     _put_added(run, fixes, box, box.out, box.ckey, i, st_, mc, True)
@@ -751,6 +753,10 @@ def _wrap_spoken(run: ApplyRun, fixes: _Fixes, box: _Container, i, ins, st_, mc,
     ]
     if i in box.prev:
         box.src[len(box.out) - 2] = box.prev[i]
+    if i in box.noted:
+        pair, all_, in_, j = box.noted[i]
+        in_[j] = own = [in_[j]]
+        box.keeps[len(box.out) - 2] = (pair, all_, own, 0)
     fixes.n_sp += 1
     run._SPAN_WHY['draft' if fixes.spans else 'visible' if tr != 3 else 'font'] += 1
     _put_added(run, fixes, box, box.out, box.ckey, i, st_, mc, False)

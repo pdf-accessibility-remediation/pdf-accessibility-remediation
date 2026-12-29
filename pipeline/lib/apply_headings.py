@@ -502,6 +502,8 @@ def op_join(run: ApplyRun, spec: list[dict]) -> None:
     for join in joins:
         head = run.pdf.get_object(join.into)
         words = {tag: elem_gaptext(run, run.pdf.get_object(tag)) for tag in (*join.before, join.into, *join.after)}
+        if join.before and labeljoin.is_label(words[join.before[0]]) and not _said_in_other_words(run, head):
+            run.LABEL_OF[join.into] = words[join.before[0]]
         for tag, first in _fold_join(run, join):
             run.log.setdefault('joined', []).append(
                 {
@@ -515,6 +517,15 @@ def op_join(run: ApplyRun, spec: list[dict]) -> None:
     if joins:
         bookmarks_follow(run, {tag: join.into for join in joins for tag in (*join.before, *join.after)})
     join_labels(run)
+
+
+def _said_in_other_words(run: ApplyRun, head: pikepdf.Dictionary) -> bool:
+    """Whether a heading has a spoken text of its own, or gets one from the work order: its bookmark takes these words as they are ("CHAPTER 3: The Harbor"),
+    and no label is looked for in them. join_labels() leaves such a heading alone for the same reason (labeljoin.SPOKEN)."""
+    given = {row.get('obj') for row in run.wo.get('actual_text') or [] if isinstance(row, dict)}
+    return f'{head.objgen[0]} {head.objgen[1]}' in given or any(
+        key in tag for tag in (head, *_tags_above(run, head)) for key in ('/ActualText', '/Alt', '/E')
+    )
 
 
 def _fold_join(run: ApplyRun, join: joinheads.Join) -> Iterator[tuple[tuple[int, int], bool]]:

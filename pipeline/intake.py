@@ -3774,11 +3774,7 @@ def make_plan(job: IntakeRun) -> int | None:
             f'OCR and the text layer partly disagree ({differ_words(tt["median_cer"])} on a typical page): '
             'a person should compare a few pages'
             + (', starting with the doubtful ones listed' if dpages else '')
-            + (
-                f' ({why_ocr}: OCR may not read this text well)'
-                if written
-                else '; FORCE_OCR=1 would replace the text with OCR text'
-            ),
+            + (f' ({why_ocr}: OCR may not read this text well)' if written else ''),
             dpages,
         )
     elif dpages and tt['verdict'] != 'unusable':
