@@ -145,6 +145,11 @@ def add(wo, t, value, reviewer='', tag=None, by=''):
     return None
 
 
+def _others(rows: list, obj: str) -> list:
+    """The decisions that aren't about this tag."""
+    return [x for x in rows if not (isinstance(x, dict) and x.get('obj') == obj)]
+
+
 def settle(wo, additions, refused):
     """A page a person treats as text has no picture left to describe: the AI's alt text or decoration for it is taken out. One the person added themself
     is never dropped in silence: the page is refused instead (one accepted on its card: clashes())."""
@@ -157,14 +162,13 @@ def settle(wo, additions, refused):
             refused.append({'id': f'add:text_page:{it["obj"]}', 'why': ALT_TOO})
             continue
         keep.append(it)
-        other = lambda x: not (isinstance(x, dict) and x.get('obj') == it['obj'])
         if wo.get('alt'):
-            wo['alt'] = [x for x in wo['alt'] if other(x)]
+            wo['alt'] = _others(wo['alt'], it['obj'])
             if not wo['alt']:
                 del wo['alt']
         a = wo.get('artifacts')
         if isinstance(a, dict) and a.get('elements'):
-            a['elements'] = [x for x in a['elements'] if other(x)]
+            a['elements'] = _others(a['elements'], it['obj'])
     if keep:
         wo['text_pages'] = keep
     else:

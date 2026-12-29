@@ -773,7 +773,7 @@ ROWS = [
         'H1',
         'apply',
         has('work order was written for a different file'),
-        ('apply.py', 'work order was written for a different file'),
+        ('lib/apply_run.py', 'work order was written for a different file'),
         "The AI's decisions were made for a different file.",
         'Nothing was applied.',
         'Start a new run of the book from the home page.',

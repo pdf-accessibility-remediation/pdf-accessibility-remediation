@@ -1,7 +1,7 @@
 """lib/hidfont.py: a corrected word written into another program's OCR text layer, in a hidden font of the pipeline's own (#224).
 
-An OCR layer's own font can take new letters only in the shape OCRmyPDF writes (apply.py _ocr_font_map). Every other layer's
-font holds the letters its program put there and no more, so a corrected word goes into a blank font instead: no ink, one
+An OCR layer's own font can take new letters only in the shape OCRmyPDF writes (lib/apply_ocrlayer.py _ocr_font_map). Every
+other layer's font holds the letters its program put there and no more, so a corrected word goes into a blank font instead: no ink, one
 code per character, its meaning in the font's ToUnicode. Search, selection, copying and reading aloud then all have the
 word, which spoken text (/ActualText) gives only some readers.
 
@@ -11,7 +11,7 @@ word, which spoken text (/ActualText) gives only some readers.
     room(gl)              a stretch's width, and how much of it is spacing after its last letter
     blank_font(pdf, vertical)  the font
 
-apply.py writes (_hidden_ops); nothing here changes a page.
+lib/apply_ocrwrite.py writes (_hidden_ops); nothing here changes a page.
 """
 
 import difflib, io, re, unicodedata
@@ -319,8 +319,8 @@ def fits(gl, part):
 
 
 def blank_font(pdf, vertical):
-    """A Type0 font of one empty glyph that still has a box. Its codes and their ToUnicode are added as words are written (apply.py _encode,
-    _finish_font_maps). Fixed dates: the same input gives the same bytes."""
+    """A Type0 font of one empty glyph that still has a box. Its codes and their ToUnicode are added as words are written
+    (lib/apply_ocrwrite.py _encode, _finish_font_maps). Fixed dates: the same input gives the same bytes."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 

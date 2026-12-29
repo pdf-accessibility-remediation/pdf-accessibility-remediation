@@ -1789,7 +1789,7 @@ def layer_words(ol):
             + '.'
         )
     elif v == 'not enough pages scored':
-        s = f'The book came with existing OCR text, which could not be checked during intake: ' + (
+        s = 'The book came with existing OCR text, which could not be checked during intake: ' + (
             f'only {scored} of {sample} sample pages could be compared with a new OCR scan.'
             if scored is not None and sample
             else 'too few sample pages could be compared with a new OCR scan.'
