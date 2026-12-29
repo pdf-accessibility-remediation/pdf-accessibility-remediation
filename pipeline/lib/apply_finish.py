@@ -338,6 +338,98 @@ PARAGRAPH_ENDS = (
 NOTABLE_EMPTY = {'Caption', 'Figure', 'Link', 'LI', 'Lbl', 'LBody', 'TOCI', 'Note', 'Reference'}
 
 
+def _ends_paragraph(run: ApplyRun, full: set, n) -> bool:
+    """full: the tags that hold content. An empty one can go too, so it ends nothing."""
+    return mapped(run, S(n)) in PARAGRAPH_ENDS and n.objgen in full
+
+
+def _edge_char(run: ApplyRun, full: set, k, pg: int | None, last: bool) -> str | None:
+    """The last (or first) character of kid k: '' when it has no text, None when a paragraph ends there, '?' when that can't be told."""
+    if is_objr(run, k):
+        return ''
+    if not is_elem(run, k):
+        r = run_of(run, k, pg)
+        if not r or not r[0] or run_spoken(run, r[0], r[2], k.Stm if r[1] is not None else None):
+            return '?'
+        cs = run.RI.chars_at(*r)  # drawn right to left, the order drawn need not be the order read
+        if not cs or any(unicodedata.bidirectional(x) in ('R', 'AL') for c in cs for x in c['text']):
+            return '?'
+        return cs[-1 if last else 0]['text'][-1 if last else 0 :][:1] or '?'
+    said = [t for t in (str(k[x]) for x in ('/ActualText', '/Alt', '/E') if x in k) if t]
+    if not said and '/ActualText' in k:
+        return ''  # spoken text of nothing: what it holds is not heard, a space neither
+    c = said[0][-1 if last else 0] if said else ''
+    for x in [] if said else kids(run, k)[:: -1 if last else 1]:
+        c = _edge_char(run, full, x, run.eff_pg.get(k.objgen), last)
+        if c != '':
+            break
+    return None if c and _ends_paragraph(run, full, k) else c
+
+
+def _char_beside(run: ApplyRun, full: set, n, last: bool) -> str:
+    """What stands before (last) or after the tag n in its paragraph, in the order of the tags: as _edge_char(), '' for nothing."""
+    while is_elem(run, up := run.parent_of.get(n.objgen)):
+        ks = kids(run, up)
+        at = next((i for i, k in enumerate(ks) if same(k, n)), None)
+        if at is None:
+            return '?'
+        for k in ks[:at][::-1] if last else ks[at + 1 :]:
+            c = _edge_char(run, full, k, run.eff_pg.get(up.objgen), last)
+            if c is None:
+                return ''
+            if c:
+                return c
+        if _ends_paragraph(run, full, up):
+            return ''
+        n = up
+    return ''
+
+
+def _speaks_nothing(run: ApplyRun, full: set, n) -> bool:
+    """n's spoken text is nothing at all, or white space only and its paragraph's words stay apart without it."""
+    t = str(n.ActualText)
+    return (
+        not t
+        or not t.strip()
+        and any(not c or c.isspace() for c in (_char_beside(run, full, n, True), _char_beside(run, full, n, False)))
+    )
+
+
+def _clear_entries(run: ApplyRun, res: dict, removed_ids: dict, stale: dict) -> int:
+    """Clears the ParentTree's entries of removed tags. Those found stale before are recorded in res; returns how many were not."""
+    cleared, idle = 0, []
+
+    def gone(v, key, m):  # one entry: whether it names a removed tag, and its record
+        nonlocal cleared
+        if not (isinstance(v, pikepdf.Dictionary) and v.objgen in removed_ids):
+            return False
+        if any(
+            w.startswith(f'ParentTree key {key} ' if m is None else f'ParentTree key {key}, MCID {m} ')
+            for w in stale.get(v.objgen, ())
+        ):
+            res['index_entries'].append({'key': key, 'mcid': m, 'page': removed_ids[v.objgen], 'tag': S(v)})
+        else:
+            cleared += 1
+        return True
+
+    def find(node):
+        if '/Nums' in node:
+            a = node.Nums
+            for j in range(1, len(a), 2):
+                v, key = a[j], int(a[j - 1])
+                if isinstance(v, pikepdf.Array):
+                    idle.extend((v, i) for i in range(len(v)) if gone(v[i], key, i))
+                elif gone(v, key, None):
+                    idle.append((a, j))
+        for k in node.get('/Kids') or []:
+            find(k)
+
+    find(run.st.ParentTree)
+    for a, j in idle:
+        a[j] = None  # only now: two keys may share one list, and each key's entry is counted
+    return cleared
+
+
 def fix_empty_tags(run: ApplyRun):
     """A tag is removed when it is proven empty: nothing under it holds content (marked content, an annotation), it
     carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID (an
@@ -369,60 +461,12 @@ def fix_empty_tags(run: ApplyRun):
     removed_ids = {}  # each removed tag's page, by its objgen
     named = []  # _ids_named() of this pass, once, when an ID needs it
 
-    def ends(n):
-        return mapped(run, S(n)) in PARAGRAPH_ENDS and n.objgen in full  # an empty one can go too, so it ends nothing
-
-    def edge(k, pg, last):
-        """The last (or first) character of kid k: '' when it has no text, None when a paragraph ends there, '?' when that can't be told."""
-        if is_objr(run, k):
-            return ''
-        if not is_elem(run, k):
-            r = run_of(run, k, pg)
-            if not r or not r[0] or run_spoken(run, r[0], r[2], k.Stm if r[1] is not None else None):
-                return '?'
-            cs = run.RI.chars_at(*r)  # drawn right to left, the order drawn need not be the order read
-            if not cs or any(unicodedata.bidirectional(x) in ('R', 'AL') for c in cs for x in c['text']):
-                return '?'
-            return cs[-1 if last else 0]['text'][-1 if last else 0 :][:1] or '?'
-        said = [t for t in (str(k[x]) for x in ('/ActualText', '/Alt', '/E') if x in k) if t]
-        if not said and '/ActualText' in k:
-            return ''  # spoken text of nothing: what it holds is not heard, a space neither
-        c = said[0][-1 if last else 0] if said else ''
-        for x in [] if said else kids(run, k)[:: -1 if last else 1]:
-            c = edge(x, run.eff_pg.get(k.objgen), last)
-            if c != '':
-                break
-        return None if c and ends(k) else c
-
-    def beside(n, last):
-        """What stands before (last) or after the tag n in its paragraph, in the order of the tags: as edge(), '' for nothing."""
-        while is_elem(run, up := run.parent_of.get(n.objgen)):
-            ks = kids(run, up)
-            at = next((i for i, k in enumerate(ks) if same(k, n)), None)
-            if at is None:
-                return '?'
-            for k in ks[:at][::-1] if last else ks[at + 1 :]:
-                c = edge(k, run.eff_pg.get(up.objgen), last)
-                if c is None:
-                    return ''
-                if c:
-                    return c
-            if ends(up):
-                return ''
-            n = up
-        return ''
-
-    def says_nothing(n):
-        """n's spoken text is nothing at all, or white space only and its paragraph's words stay apart without it."""
-        t = str(n.ActualText)
-        return not t or not t.strip() and any(not c or c.isspace() for c in (beside(n, True), beside(n, False)))
-
     def blockers(n):
         cell = mapped(run, S(n)) in TABLE_PARTS
         why = [
             f'carries {k} "{str(n[k])}"'
             for k in ('/Alt', '/ActualText', '/E')
-            if k in n and (k != '/ActualText' or cell or not says_nothing(n))
+            if k in n and (k != '/ActualText' or cell or not _speaks_nothing(run, full, n))
         ]
         by_id = ([f'carries /ID "{str(n.ID)}"'] if '/ID' in n else []) + [
             f'IDTree "{x.decode("latin-1")}"' for x in ids.get(n.objgen, [])
@@ -536,37 +580,7 @@ def fix_empty_tags(run: ApplyRun):
     res['kept'] = [v for og, v in kept_seen.items() if og not in removed_ids]
     # in the same pass: no ParentTree entry may point at a removed tag. The ones found stale are expected and recorded; any other
     # is an error. An ID-index entry is expected too: fix_index drops and records it
-    cleared, idle = 0, []
-
-    def gone(v, key, m):  # one entry: whether it names a removed tag, and its record
-        nonlocal cleared
-        if not (isinstance(v, pikepdf.Dictionary) and v.objgen in removed_ids):
-            return False
-        if any(
-            w.startswith(f'ParentTree key {key} ' if m is None else f'ParentTree key {key}, MCID {m} ')
-            for w in stale.get(v.objgen, ())
-        ):
-            res['index_entries'].append({'key': key, 'mcid': m, 'page': removed_ids[v.objgen], 'tag': S(v)})
-        else:
-            cleared += 1
-        return True
-
-    def find(node):
-        if '/Nums' in node:
-            a = node.Nums
-            for j in range(1, len(a), 2):
-                v, key = a[j], int(a[j - 1])
-                if isinstance(v, pikepdf.Array):
-                    idle.extend((v, i) for i in range(len(v)) if gone(v[i], key, i))
-                elif gone(v, key, None):
-                    idle.append((a, j))
-        for k in node.get('/Kids') or []:
-            find(k)
-
-    if removed_ids and '/ParentTree' in run.st:
-        find(run.st.ParentTree)
-    for a, j in idle:
-        a[j] = None  # only now: two keys may share one list, and each key's entry is counted
+    cleared = _clear_entries(run, res, removed_ids, stale) if removed_ids and '/ParentTree' in run.st else 0
     if res['index_entries']:
         ok(run, 'structure: unused index entries of removed empty tags cleared', len(res['index_entries']))
     if cleared:

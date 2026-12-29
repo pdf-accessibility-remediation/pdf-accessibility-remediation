@@ -1,6 +1,7 @@
 """apply_paths.py: untagged lines and boxes that carry no content become decoration (Artifact), and nothing else does."""
 
 import collections
+from typing import Any
 
 import pikepdf
 
@@ -40,6 +41,54 @@ def _touch(b, boxes, pad=1.0):
     return any(b[0] - pad < x1 and x0 < b[2] + pad and b[1] - pad < y1 and y0 < b[3] + pad for x0, y0, x1, y1 in boxes)
 
 
+def _page_boxes(run: ApplyRun, pno: int) -> dict[str, Any]:
+    """Where a page's untagged text and images, its tagged text and its annotations stand, for the paths drawn on it."""
+    page = run.pages[pno - 1]
+    mb = [float(v) for v in page.mediabox]
+    pc = run.PL.pages[pno - 1]
+
+    def place(c):  # from the sheet's lower left corner, as the paths and annotations below
+        b = plpages.in_pdf(pc, c['x0'], c['top'], c['x1'], c['bottom'])
+        return b[0] - mb[0], b[1] - mb[1], b[2] - mb[0], b[3] - mb[1]
+
+    free = [c for c in pc.chars if c.get('mcid') is None and c.get('tag') != 'Artifact']
+    free += [i for i in pc.images if i.get('mcid') is None and i.get('tag') != 'Artifact']
+    boxes = [place(c) for c in free]
+    tagged = [place(c) for c in pc.chars if c.get('mcid') is not None]
+    annots = []
+    for a in page.obj.get('/Annots') or []:
+        if isinstance(a, pikepdf.Dictionary) and '/Rect' in a:
+            r = [float(v) for v in a.Rect]
+            annots.append(
+                (min(r[0], r[2]) - mb[0], min(r[1], r[3]) - mb[1], max(r[0], r[2]) - mb[0], max(r[1], r[3]) - mb[1])
+            )
+    return {
+        'boxes': boxes,
+        'tagged': tagged,
+        'annots': annots,
+        'rotated': pc.rotation != 0,
+        'ctm': [1, 0, 0, 1, -mb[0], -mb[1]],
+        'thin': [],
+    }
+
+
+def _underline(b: tuple, tagged: list[tuple]) -> bool:
+    """A thin horizontal stroke sitting under one run of tagged text, no wider than the text: listed for a person,
+    because an underline can carry meaning (emphasis, a sound in a romanization)."""
+    if b[3] - b[1] > 1.5 or b[2] - b[0] < 2:
+        return False
+    above = sorted(
+        (t for t in tagged if t[0] < b[2] and b[0] < t[2] and t[1] - 3 <= b[3] <= t[1] + 0.4 * (t[3] - t[1])),
+        key=lambda t: t[0],
+    )
+    if not above:
+        return False
+    if any(y[0] - x[2] > 6 for x, y in zip(above, above[1:])):
+        return False
+    covered = sum(max(0, min(b[2], t[2]) - max(b[0], t[0])) for t in above)
+    return above[0][0] - 3 <= b[0] and b[2] <= above[-1][2] + 3 and covered >= 0.6 * (b[2] - b[0])
+
+
 def fix_paths(run: ApplyRun):
     """A vector path (a rule, border, box or line) drawn outside any tag and outside any artifact is marked as decoration
     when nothing ties it to content: it is not inside marked content that carries properties, it is not painted with a
@@ -53,51 +102,6 @@ def fix_paths(run: ApplyRun):
             parsed[key] = _parsed(run, stream)
             streams[key] = stream
         return parsed[key]
-
-    def page_ctx(pno):
-        page = run.pages[pno - 1]
-        mb = [float(v) for v in page.mediabox]
-        pc = run.PL.pages[pno - 1]
-
-        def place(c):  # from the sheet's lower left corner, as the paths and annotations below
-            b = plpages.in_pdf(pc, c['x0'], c['top'], c['x1'], c['bottom'])
-            return b[0] - mb[0], b[1] - mb[1], b[2] - mb[0], b[3] - mb[1]
-
-        free = [c for c in pc.chars if c.get('mcid') is None and c.get('tag') != 'Artifact']
-        free += [i for i in pc.images if i.get('mcid') is None and i.get('tag') != 'Artifact']
-        boxes = [place(c) for c in free]
-        tagged = [place(c) for c in pc.chars if c.get('mcid') is not None]
-        annots = []
-        for a in page.obj.get('/Annots') or []:
-            if isinstance(a, pikepdf.Dictionary) and '/Rect' in a:
-                r = [float(v) for v in a.Rect]
-                annots.append(
-                    (min(r[0], r[2]) - mb[0], min(r[1], r[3]) - mb[1], max(r[0], r[2]) - mb[0], max(r[1], r[3]) - mb[1])
-                )
-        return {
-            'boxes': boxes,
-            'tagged': tagged,
-            'annots': annots,
-            'rotated': pc.rotation != 0,
-            'ctm': [1, 0, 0, 1, -mb[0], -mb[1]],
-            'thin': [],
-        }
-
-    def underline(b, tagged):
-        """A thin horizontal stroke sitting under one run of tagged text, no wider than the text: listed for a person,
-        because an underline can carry meaning (emphasis, a sound in a romanization)."""
-        if b[3] - b[1] > 1.5 or b[2] - b[0] < 2:
-            return False
-        above = sorted(
-            (t for t in tagged if t[0] < b[2] and b[0] < t[2] and t[1] - 3 <= b[3] <= t[1] + 0.4 * (t[3] - t[1])),
-            key=lambda t: t[0],
-        )
-        if not above:
-            return False
-        if any(y[0] - x[2] > 6 for x, y in zip(above, above[1:])):
-            return False
-        covered = sum(max(0, min(b[2], t[2]) - max(b[0], t[0])) for t in above)
-        return above[0][0] - 3 <= b[0] and b[2] <= above[-1][2] + 3 and covered >= 0.6 * (b[2] - b[0])
 
     def scan(key, stream, ctm, pno, res, outer, ctx, depth=0):
         if depth > 12:
@@ -187,7 +191,7 @@ def fix_paths(run: ApplyRun):
                         spans[(key, i)] = start
                         if v == 'ok' and b[3] - b[1] <= 1.5:
                             ctx['thin'].append(b)
-                        if v == 'ok' and underline(b, ctx['tagged']):
+                        if v == 'ok' and _underline(b, ctx['tagged']):
                             under[(key, i, pno)] = b
                 start, pts = None, []
                 continue
@@ -200,7 +204,7 @@ def fix_paths(run: ApplyRun):
 
     for pno in range(1, len(run.pages) + 1):
         page = run.pages[pno - 1]
-        ctx = page_ctx(pno)
+        ctx = _page_boxes(run, pno)
         scan(('page', pno), page, ctx['ctm'], pno, page.obj.get('/Resources'), None, ctx)
         # a segment of a longer ruled line (a table rule) is not an underline
         for k in [k for k in under if k[2] == pno]:

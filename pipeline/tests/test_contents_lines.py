@@ -1121,14 +1121,13 @@ def test_every_reason_has_words():
     import pipesrc
 
     src = pipesrc.MODULES['lib/contents.py'].split('def read_page')[1]
-    app = pipesrc.MODULES['lib/apply_back.py']
-    app = app[app.index('\nCT_CHAIN = ') : app.index('\ndef fix_backmatter(')]
+    app = pipesrc.MODULES[pipesrc.home('fix_contents', 'apply.py')]
     codes = (
         set(re.findall(r"'why': '(\w+)'", src + app))
         | set(re.findall(r"why(?:, x)? = '(\w+)'", app))
         | set(re.findall(r"why\.append\('(\w+)'\)", app))
         | set(re.findall(r"return (?:\[p\]|sorted\(mine\)), '(\w+)'", app))
-        | set(re.findall(r"leave\(p, '(\w+)'\)", app))
+        | set(re.findall(r"_leave_page\(work, p, '(\w+)'\)", app))
         | set(re.findall(r"'(reads_as_\w+)'", src))
         | {'own_heading', 'index_start', 'notes_pages'}
     )

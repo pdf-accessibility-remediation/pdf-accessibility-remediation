@@ -34,6 +34,8 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 from lib import (
     apply_artifacts,
     apply_back,
+    apply_backmatter,
+    apply_contents,
     apply_figures,
     apply_finish,
     apply_fonts,
@@ -48,6 +50,7 @@ from lib import (
     apply_moves,
     apply_notes,
     apply_ocr,
+    apply_ocrwords,
     apply_outline,
     apply_parts,
     apply_paths,
@@ -175,7 +178,7 @@ STEPS = [
     ('ocr_corrections', apply_ocr.op_ocr_corrections),
     ('actual_text', apply_speech.op_actual_text),
     ('page_readings', apply_ocr.op_page_readings),
-    ('ocr_words', apply_ocr.op_ocr_words),
+    ('ocr_words', apply_ocrwords.op_ocr_words),
     ('tables_from_scans', apply_tables.op_tables_from_scans),
     ('text_pages', apply_artifacts.op_text_pages),
     ('rolemap', apply_headings.op_rolemap_standard),
@@ -290,15 +293,15 @@ if nothing_about_languages():
     log.pop('language_parts')
 trial_stop('lang')
 # #227: before the back matter, so that its step finds the contents pages' tags as they stay
-attempt('fix_contents', apply_back.fix_contents)
+attempt('fix_contents', apply_contents.fix_contents)
 # #227: right after the entries it reads, and before the steps that look for headings
-attempt('fix_contents_heads', apply_back.fix_contents_heads)
+attempt('fix_contents_heads', apply_contents.fix_contents_heads)
 # #227: a person's choices for the headings that the rules made
 attempt('rule_headings', apply_back.fix_rule_headings)
 # #227: after the contents pages, which it leaves out, and before the bibliography and the index
 attempt('fix_note_lines', apply_notes.fix_note_lines)
 # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
-attempt('fix_backmatter', apply_back.fix_backmatter)
+attempt('fix_backmatter', apply_backmatter.fix_backmatter)
 # #227: after the last step that changes a tag's type, and the last that reads or changes lists
 attempt('fix_table_kids', apply_finish.fix_table_kids)
 attempt('fix_list_kids', apply_finish.fix_list_kids)

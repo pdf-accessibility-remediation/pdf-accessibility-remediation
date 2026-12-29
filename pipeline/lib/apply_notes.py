@@ -27,8 +27,8 @@ from lib.apply_back import (
     _bm_refresh_parents,
     _bm_type,
     _bm_units,
-    _ct_top_line,
 )
+from lib.apply_contents import _ct_top_line
 from lib.apply_links import contents_for
 from lib.apply_lists import fix_notes
 from lib.apply_parts import _ids_named, _reference_map, point_at, stm_refusal

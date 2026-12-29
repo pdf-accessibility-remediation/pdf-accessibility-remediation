@@ -797,6 +797,103 @@ def _note_why(whys: list[str], why: str, detail: str | None = None) -> None:
     whys.append(why)
 
 
+def _blank_edges(chars: list[dict], cover: set[int]) -> tuple[bool, bool]:
+    """Whether a run has white space before, and after, the characters that `cover` names (by id), and nothing else outside them."""
+    at = [j for j, c in enumerate(chars) if id(c) in cover]
+    if (
+        at
+        and not ''.join(c['text'] for c in chars[: at[0]]).strip()
+        and not ''.join(c['text'] for c in chars[at[-1] + 1 :]).strip()
+    ):
+        return at[0] > 0, at[-1] + 1 < len(chars)
+    return False, False
+
+
+def _whole_tags_over(run: ApplyRun, pno: int, keys: list[tuple], gl: set, own_: dict) -> dict:
+    """{run: its whole-run language tag} for a group of a heading's letters gl over the runs keys (own_: {run: its tag}). Q4 (Patrick): a
+    whole-run tag that the group covers only in part is taken back; whole runs it covers ride along."""
+    wrapped = {}
+    for m, _s in keys:
+        if (pno, m) not in run._LANG_UNDO:
+            continue
+        kind_, o_, x_, _f = run._LANG_UNDO[(pno, m)]
+        sp_ = x_[1] if kind_ == 'wrap' else o_
+        rl = {(m, j) for j in _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)}
+        if rl <= gl and same(sp_, own_[m]) and '/Lang' in sp_:
+            wrapped[m] = sp_
+        else:
+            undo_whole_tag(run, pno, m, SP_LANG_WHY)
+            run.SPOKEN['language_refused'] += 1
+    if wrapped and (len(wrapped) != len(keys) or len({str(x.Lang) for x in wrapped.values()}) != 1):
+        for m in list(wrapped):
+            undo_whole_tag(run, pno, m, SP_LANG_WHY)
+            run.SPOKEN['language_refused'] += 1
+        wrapped = {}
+    return wrapped
+
+
+def _places_over(run: ApplyRun, pno: int, keys: list[tuple], gl: set) -> list[tuple]:
+    """The planned language places with letters among gl: ('part' or 'phrase', the place, its letters, its run or None)."""
+    over = []
+    for m, _s in keys:
+        for p in run._LANG_SPLITS.get((pno, m), []):
+            if 'phrase' in p or 'hyphen' in p or not _on(run, p) or p.get('spoken_refused'):
+                continue
+            got = {(m, j) for j in _hy_letters(run, pno, m, p['first'], p['last'])}
+            if got & gl:
+                over.append(('part', p, got, m))
+    for ph in run._LANG_PHRASES:
+        if ph['page'] != pno or not _on(run, ph) or ph.get('spoken_refused'):
+            continue
+        got = set()
+        for m, a_, b_, w_ in ph['segs']:
+            got |= {
+                (m, j)
+                for j in (
+                    _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)
+                    if w_
+                    else _hy_letters(run, pno, m, a_, b_)
+                )
+            }
+        if got & gl:
+            over.append(('phrase', ph, got, None))
+    return over
+
+
+def _settle_places(run: ApplyRun, pno: int, over: list[tuple], gl: set, o, wrapped: dict) -> None:
+    """Q4: refuses the language places over a group that are neither exactly its letters (case A) nor one phrase around it (case B).
+    o: the group's tag."""
+    langs = {x['lang'] for _k, x, _g, _m in over}
+    union = set().union(*[g_ for _k, _x, g_, _m in over])
+    case_a = (
+        len(langs) == 1
+        and all(g_ <= gl for _k, _x, g_, _m in over)
+        and union >= gl
+        and (all(k == 'part' for k, *_ in over) or [k for k, *_ in over] == ['phrase'])
+    )
+    case_b = (
+        [k for k, *_ in over] == ['phrase']
+        and over[0][2] > gl
+        and same(over[0][1]['owner'], o)
+        and not over[0][1].get('children')
+    )
+    if not (case_a or case_b) or wrapped:
+        for k, x, _g, m in over:
+            x['spoken_refused'] = True
+            run.SPOKEN['language_refused'] += 1
+            if k == 'part':
+                lang_refuse(run, pno, m, SP_LANG_WHY, x)
+            else:
+                pl_ = x.get('place') or {}
+                lang_refuse(
+                    run,
+                    pno,
+                    x['segs'][0][0],
+                    SP_LANG_WHY,
+                    {'text': x['form'], 'lang': x['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid')},
+                )
+
+
 def plan_heading_spoken(run: ApplyRun, og):
     """One narrowed item's groups: None when every group is planned, else the reason (the caller falls back)."""
     P = run._SP_PENDING[og]
@@ -902,25 +999,10 @@ def plan_heading_spoken(run: ApplyRun, og):
     for a, b, lead, trail in pieces:
         sp_trail = trail  # Policy S's direction, before whole-run edge whitespace is preserved
         cover_ = {id(ac[q]) for q in range(a, b + 1)}
-        m0 = pos[id(ac[a])][0]
-        rc0 = run_chars(run, pno, m0)
-        at0 = [j for j, c in enumerate(rc0) if id(c) in cover_]
-        if (
-            at0
-            and not ''.join(c['text'] for c in rc0[: at0[0]]).strip()
-            and not ''.join(c['text'] for c in rc0[at0[-1] + 1 :]).strip()
-        ):
-            lead = lead or at0[0] > 0  # plan_spoken_span wraps the whole run: keep its leading space in the spoken text
-        m1 = pos[id(ac[b])][0]
-        rc1 = run_chars(run, pno, m1)
-        at1 = [j for j, c in enumerate(rc1) if id(c) in cover_]
-        if (
-            at1
-            and not ''.join(c['text'] for c in rc1[: at1[0]]).strip()
-            and not ''.join(c['text'] for c in rc1[at1[-1] + 1 :]).strip()
-        ):
-            # likewise a trailing space outside [a, b] in the same run (performing, teika PDF 8)
-            trail = trail or at1[-1] + 1 < len(rc1)
+        # plan_spoken_span wraps the whole run: keep its leading space in the spoken text
+        lead = lead or _blank_edges(run_chars(run, pno, pos[id(ac[a])][0]), cover_)[0]
+        # likewise a trailing space outside [a, b] in the same run (performing, teika PDF 8)
+        trail = trail or _blank_edges(run_chars(run, pno, pos[id(ac[b])][0]), cover_)[1]
         lead = lead or not ac[a]['text'].strip()  # white space the Span covers at its edge is spoken as one space
         trail = trail or not ac[b]['text'].strip()
         idx = [q for q in range(a, b + 1) if ac[q]['text'].strip()]
@@ -957,83 +1039,15 @@ def plan_heading_spoken(run: ApplyRun, og):
         if any(m in _hy_invisible(run, pno, fx) for m, _s in keys):
             return SP_WHY['separate']
         gl = letters(a, b)
-        # Q4 (Patrick): a whole-run tag that the group covers only in part is taken back; whole runs it covers ride along
-        wrapped = {}
-        for m, _s in keys:
-            if (pno, m) not in run._LANG_UNDO:
-                continue
-            kind_, o_, x_, _f = run._LANG_UNDO[(pno, m)]
-            sp_ = x_[1] if kind_ == 'wrap' else o_
-            rl = {(m, j) for j in _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)}
-            if rl <= gl and same(sp_, own_[m]) and '/Lang' in sp_:
-                wrapped[m] = sp_
-            else:
-                undo_whole_tag(run, pno, m, SP_LANG_WHY)
-                run.SPOKEN['language_refused'] += 1
-        if wrapped and (len(wrapped) != len(keys) or len({str(x.Lang) for x in wrapped.values()}) != 1):
-            for m in list(wrapped):
-                undo_whole_tag(run, pno, m, SP_LANG_WHY)
-                run.SPOKEN['language_refused'] += 1
-            wrapped = {}
+        wrapped = _whole_tags_over(run, pno, keys, gl, own_)
         o = run.parent_of.get(wrapped[keys[0][0]].objgen) if keys[0][0] in wrapped else own_[keys[0][0]]
         if o is None or any(
             not same(run.parent_of.get(wrapped[m].objgen) if m in wrapped else own_[m], o) for m, _s in keys
         ):
             return SP_WHY['separate']
-        # Q4: language places over the group that are neither exactly its letters (case A) nor one phrase around it (case B)
-        over = []
-        for m, _s in keys:
-            for p in run._LANG_SPLITS.get((pno, m), []):
-                if 'phrase' in p or 'hyphen' in p or not _on(run, p) or p.get('spoken_refused'):
-                    continue
-                got = {(m, j) for j in _hy_letters(run, pno, m, p['first'], p['last'])}
-                if got & gl:
-                    over.append(('part', p, got, m))
-        for ph in run._LANG_PHRASES:
-            if ph['page'] != pno or not _on(run, ph) or ph.get('spoken_refused'):
-                continue
-            got = set()
-            for m, a_, b_, w_ in ph['segs']:
-                got |= {
-                    (m, j)
-                    for j in (
-                        _hy_letters(run, pno, m, 0, len(run_chars(run, pno, m)) - 1)
-                        if w_
-                        else _hy_letters(run, pno, m, a_, b_)
-                    )
-                }
-            if got & gl:
-                over.append(('phrase', ph, got, None))
+        over = _places_over(run, pno, keys, gl)
         if over:
-            langs = {x['lang'] for _k, x, _g, _m in over}
-            union = set().union(*[g_ for _k, _x, g_, _m in over])
-            case_a = (
-                len(langs) == 1
-                and all(g_ <= gl for _k, _x, g_, _m in over)
-                and union >= gl
-                and (all(k == 'part' for k, *_ in over) or [k for k, *_ in over] == ['phrase'])
-            )
-            case_b = (
-                [k for k, *_ in over] == ['phrase']
-                and over[0][2] > gl
-                and same(over[0][1]['owner'], o)
-                and not over[0][1].get('children')
-            )
-            if not (case_a or case_b) or wrapped:
-                for k, x, _g, m in over:
-                    x['spoken_refused'] = True
-                    run.SPOKEN['language_refused'] += 1
-                    if k == 'part':
-                        lang_refuse(run, pno, m, SP_LANG_WHY, x)
-                    else:
-                        pl_ = x.get('place') or {}
-                        lang_refuse(
-                            run,
-                            pno,
-                            x['segs'][0][0],
-                            SP_LANG_WHY,
-                            {'text': x['form'], 'lang': x['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid')},
-                        )
+            _settle_places(run, pno, over, gl, o, wrapped)
         # Q5 (Patrick): a line-end pair over these letters gives way: the work order's spelling wins
         for ph in run._HY_PHRASES:  # step 6: split words too, since op_split_words now runs before this planning
             if ph.get('kind') == 'heading' or ph['page'] != pno or not run.HY_ON.get(ph['hyphen']):

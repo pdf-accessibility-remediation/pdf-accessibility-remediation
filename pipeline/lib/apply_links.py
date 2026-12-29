@@ -684,6 +684,88 @@ def op_link_text(run: ApplyRun, _=None):
     reindex(run)
 
 
+def _all_keys(node, acc: list[int]) -> list[int]:
+    """The keys of a number tree, added to acc."""
+    if '/Nums' in node:
+        acc += [int(node.Nums[j]) for j in range(0, len(node.Nums), 2)]
+    for k in node.get('/Kids') or []:
+        _all_keys(k, acc)
+    return acc
+
+
+def _add_struct_parent(run: ApplyRun, a) -> None:
+    """Give an annotation that has none a new ParentTree key (appended at the end of the number tree)."""
+    key = max([int(run.st.get('/ParentTreeNextKey', 0))] + [k + 1 for k in _all_keys(run.st.ParentTree, [])])
+    node = run.st.ParentTree
+    path = [node]
+    while '/Kids' in node and len(node.Kids):
+        node = node.Kids[len(node.Kids) - 1]
+        path.append(node)
+    if '/Nums' not in node:
+        node.Nums = pikepdf.Array()
+    node.Nums.append(key)
+    node.Nums.append(None)
+    for n in path:
+        if '/Limits' in n:
+            n.Limits = pikepdf.Array([n.Limits[0], key])
+    a.StructParent = key
+    run.st.ParentTreeNextKey = key + 1
+
+
+def _link_around(run: ApplyRun, el):
+    """The Link that el is, or stands in; None without one near."""
+    for _ in range(5):
+        if el is None or same(el, run.st) or is_container(run, el) or S(el) in ('Document', 'Div'):
+            return None
+        if mapped(run, S(el)) == 'Link' and not same(run.parent_of.get(el.objgen), run.st):
+            return el
+        el = run.parent_of.get(el.objgen)
+
+
+def _run_at(c: dict) -> tuple:
+    return (c.get('mcs'), c['mcid'])  # #166: a run is its stream and its MCID
+
+
+def _nearest_tagged(run: ApplyRun, pno: int, a) -> tuple[dict, int]:
+    """The tagged character nearest to the annotation, and its page. On a page without one: the last before it, else the first after."""
+    H = float(run.PL.pages[pno - 1].height)
+    x0, y0, x1, y1 = [float(v) for v in a.Rect]
+    cy = H - (y0 + y1) / 2
+    near = min(
+        (
+            c
+            for c in run.PL.pages[pno - 1].chars
+            if c.get('mcid') is not None and run_owner(run, pno, _run_at(c)) is not None
+        ),
+        key=lambda c: abs(c['top'] - cy) + abs(c['x0'] - x0) / 10,
+        default=None,
+    )
+    npg = pno
+    if near is None:  # nothing tagged on this page: last tagged text before it, else first after
+        for d in [x for k in range(1, len(run.pages)) for x in (-k, k)]:
+            q = pno + d
+            if not 1 <= q <= len(run.pages):
+                continue
+            cs = [
+                c
+                for c in run.PL.pages[q - 1].chars
+                if c.get('mcid') is not None and run_owner(run, q, _run_at(c)) is not None
+            ]
+            if cs:
+                near, npg = (cs[-1] if d < 0 else cs[0]), q
+                break
+        if near is None:
+            raise ValueError('no tagged text in the document')
+        run.log['deferred'].append(
+            {
+                'page': pno,
+                'what': 'link on a page with no tagged text',
+                'why': f'tied to tagged text on {PG(run, npg)}',
+            }
+        )
+    return near, npg
+
+
 def op_links(run: ApplyRun, spec):
     reindex(run)
     fix = [(f, r) for f, r in spec.get('toc_text_fixes', [])]
@@ -710,60 +792,24 @@ def op_links(run: ApplyRun, spec):
             if is_objr(run, g):
                 objr_home[g.Obj.objgen] = el
 
-    def pt_all_keys(node, acc):
-        if '/Nums' in node:
-            acc += [int(node.Nums[j]) for j in range(0, len(node.Nums), 2)]
-        for k in node.get('/Kids') or []:
-            pt_all_keys(k, acc)
-        return acc
-
-    def add_struct_parent(a):
-        """Give an annotation that has none a new ParentTree key (appended at the end of the number tree)."""
-        key = max([int(run.st.get('/ParentTreeNextKey', 0))] + [k + 1 for k in pt_all_keys(run.st.ParentTree, [])])
-        node = run.st.ParentTree
-        path = [node]
-        while '/Kids' in node and len(node.Kids):
-            node = node.Kids[len(node.Kids) - 1]
-            path.append(node)
-        if '/Nums' not in node:
-            node.Nums = pikepdf.Array()
-        node.Nums.append(key)
-        node.Nums.append(None)
-        for n in path:
-            if '/Limits' in n:
-                n.Limits = pikepdf.Array([n.Limits[0], key])
-        a.StructParent = key
-        run.st.ParentTreeNextKey = key + 1
-
-    def link_ancestor(el):
-        for _ in range(5):
-            if el is None or same(el, run.st) or is_container(run, el) or S(el) in ('Document', 'Div'):
-                return None
-            if mapped(run, S(el)) == 'Link' and not same(run.parent_of.get(el.objgen), run.st):
-                return el
-            el = run.parent_of.get(el.objgen)
-
     @guarded(run, 'link')
     def place(pno, a):
         chars = rect_chars(run, pno, a)
         pagechars = run.PL.pages[pno - 1].chars
 
-        def rk(c):
-            return (c.get('mcs'), c['mcid'])  # #166: a run is its stream and its MCID
-
         under = []
         for c in chars:
-            if c.get('mcid') is not None and rk(c) not in under:
-                under.append(rk(c))
+            if c.get('mcid') is not None and _run_at(c) not in under:
+                under.append(_run_at(c))
         inside = {id(c) for c in chars}
 
         def whole_run(r):
-            return all(id(c) in inside for c in pagechars if c.get('mcid') is not None and rk(c) == r)
+            return all(id(c) in inside for c in pagechars if c.get('mcid') is not None and _run_at(c) == r)
 
         wholly = [r for r in under if whole_run(r)]
         if wholly:
             under = wholly
-            text = ''.join(c['text'] for c in pagechars if c.get('mcid') is not None and rk(c) in wholly)
+            text = ''.join(c['text'] for c in pagechars if c.get('mcid') is not None and _run_at(c) in wholly)
         else:
             text = ''.join(c['text'] for c in chars)
         to = dest_page(run, a)
@@ -775,8 +821,8 @@ def op_links(run: ApplyRun, spec):
             run.LINK_SAID.append((pno, a, text, fix))
         W = wrapper.get(a.objgen)
         if '/StructParent' not in a:
-            add_struct_parent(a)
-        home = next((h for h in (link_ancestor(run_owner(run, pno, r)) for r in under) if h is not None), None)
+            _add_struct_parent(run, a)
+        home = next((h for h in (_link_around(run, run_owner(run, pno, r)) for r in under) if h is not None), None)
         if home is not None:
             ks = [k for k in kids(run, home) if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
             if not any(is_objr(run, k) and k.Obj.objgen == a.objgen for k in ks):
@@ -848,38 +894,8 @@ def op_links(run: ApplyRun, spec):
             run.parent_of[W.objgen] = o
             ok(run, 'links: placed after shared text')
             return
-        H = float(run.PL.pages[pno - 1].height)
-        x0, y0, x1, y1 = [float(v) for v in a.Rect]
-        cy = H - (y0 + y1) / 2
-        near = min(
-            (c for c in pagechars if c.get('mcid') is not None and run_owner(run, pno, rk(c)) is not None),
-            key=lambda c: abs(c['top'] - cy) + abs(c['x0'] - x0) / 10,
-            default=None,
-        )
-        npg = pno
-        if near is None:  # nothing tagged on this page: last tagged text before it, else first after
-            for d in [x for k in range(1, len(run.pages)) for x in (-k, k)]:
-                q = pno + d
-                if not 1 <= q <= len(run.pages):
-                    continue
-                cs = [
-                    c
-                    for c in run.PL.pages[q - 1].chars
-                    if c.get('mcid') is not None and run_owner(run, q, rk(c)) is not None
-                ]
-                if cs:
-                    near, npg = (cs[-1] if d < 0 else cs[0]), q
-                    break
-            if near is None:
-                raise ValueError('no tagged text in the document')
-            run.log['deferred'].append(
-                {
-                    'page': pno,
-                    'what': 'link on a page with no tagged text',
-                    'why': f'tied to tagged text on {PG(run, npg)}',
-                }
-            )
-        o = run_owner(run, npg, rk(near))
+        near, npg = _nearest_tagged(run, pno, a)
+        o = run_owner(run, npg, _run_at(near))
         nf = form_of(run, npg, near.get('mcs')) if near.get('mcs') is not None else None
         i = mc_entry_index(run, o, npg, near['mcid'], nf.objgen if nf is not None else None)
         tree_set(run, W, '/K', pikepdf.Array([objr]))
