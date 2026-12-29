@@ -101,6 +101,83 @@ def test_an_area_that_reaches_over_other_lines_says_its_own_entry(tmp_path):
     ]
 
 
+MARK = '/Span <</ActualText <FEFF00AD>>> BDC'
+
+
+@pytest.mark.parametrize(
+    'entry, joined, says',
+    [
+        # a space without room and without a mark, inside one run, then between two
+        ([{'raw': ['[(How to Report Griefi) 278 ( ) (ng 2)] TJ']}], ['Griefing'], 'How to Report Griefing, page 2'),
+        (
+            [{'raw': ['(How to Report Griefi) Tj']}, {'raw': ['[( ) 278 (ng Today 2)] TJ']}],
+            ['Griefing'],
+            'How to Report Griefing Today, page 2',
+        ),
+        # the joined word comes before the rest of its run, and at the start of the entry
+        (
+            [{'raw': ['[(Watch a Presenta) 278 ( ) (tion in Second Life 2)] TJ']}],
+            ['Presentation'],
+            'Watch a Presentation in Second Life, page 2',
+        ),
+        (
+            [{'raw': ['(Acknowl) Tj', MARK, '( ) Tj', 'EMC', '[278 (edgments and Notes 2)] TJ']}],
+            ['Acknowledgments'],
+            'Acknowledgments and Notes, page 2',
+        ),
+        # two words of one entry
+        (
+            [{'raw': ['[(Data Analy) 278 ( ) (sis Paper: Mea) 278 ( ) (sures 2)] TJ']}],
+            ['Analysis', 'Measures'],
+            'Data Analysis Paper: Measures, page 2',
+        ),
+        # a word at the end of a line, and a compound that keeps its hyphen there
+        (
+            [{'text': 'On Under-'}, 'NL', {'text': 'standing Letters 2'}],
+            ['Understanding'],
+            'On Understanding Letters, page 2',
+        ),
+        ([{'texts': ['On Under-', 'NL', 'standing Letters 2']}], ['Understanding'], 'On Understanding Letters, page 2'),
+        ([{'text': 'On Self-'}, 'NL', {'text': 'Determination 2'}], [], 'On Self-Determination, page 2'),
+        # spoken text that the PDF had: read as it is, with the space that the page shows beside it
+        (
+            [
+                {'raw': ['[(2.) -278] TJ'], 'child': {'ActualText': '2.'}},
+                {'text': 'Reports', 'child': {'ActualText': 'Reports'}},
+                {'text': ' and Letters 2'},
+            ],
+            [],
+            '2. Reports and Letters, page 2',
+        ),
+        (
+            [
+                {'text': '"'},
+                {'text': 'Reports', 'child': {'ActualText': 'Reports'}},
+                {'text': '" and Letters 2'},
+            ],
+            [],
+            '"Reports" and Letters, page 2',
+        ),
+    ],
+)
+@pytest.mark.parametrize('words', [False, True])
+def test_an_entry_with_a_word_in_two_pieces_says_each_word_once(tmp_path, entry, joined, says, words):
+    """The Span of a joined word stands among the runs that its pieces came from. words: they stand inside the link's tag."""
+    if words and ('NL' in str(entry) or 'child' in str(entry)):
+        pytest.skip('no word is joined over a line end inside a link; add_links() moves no child tags into one')
+    pieces = [piece if piece == 'NL' else {**piece, 'parent': 'Q'} for piece in entry]
+    link = {'over': list(range(sum(piece != 'NL' for piece in entry))), 'to': page(2), 'alt': None, 'words': words}
+    names, log = contents(tmp_path, [link], pieces, {'Q': {'S': 'TOCI'}})
+    with pikepdf.open(tmp_path / 'out.pdf') as pdf:
+        spoken = [
+            str(o.ActualText)
+            for o in pdf.objects
+            if isinstance(o, pikepdf.Dictionary) and '/ActualText' in o and '/S' in o
+        ]
+    assert [word.strip() for word in spoken if word.strip() in joined] == joined
+    assert names == [says]
+
+
 def test_a_link_to_another_page_than_its_entry_prints_keeps_its_words(tmp_path):
     _, log = contents(tmp_path, [{'over': [1, 2], 'into': (1,), 'to': page(3)}])
     assert 'links_by_entry' not in log

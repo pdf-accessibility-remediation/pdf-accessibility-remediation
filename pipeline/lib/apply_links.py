@@ -313,42 +313,66 @@ def name_links(run: ApplyRun):
         _unlist(run, [name for name in unsaid if name])
 
 
-def _entry_pieces(run: ApplyRun, tag: pikepdf.Dictionary, depth: int = 0) -> Iterator[str | list[dict]]:
-    """What a contents entry reads, in tag order, without an entry inside it: the characters of each run, or a part's spoken text."""
+def _entry_pieces(
+    run: ApplyRun, tag: pikepdf.Dictionary, depth: int = 0
+) -> Iterator[tuple[list[dict[str, Any]], str | None]]:
+    """What a contents entry reads, in tag order, without an entry inside it: (the characters of each run, None), or (those of a part, its spoken
+    text). The Span of a word that this run joined is no such part: a run has all the characters that it had before pieces of it went into Spans,
+    so the word is in them already."""
     for kid in kids(run, tag):
+        page = run.eff_pg.get((kid if is_elem(run, kid) else tag).objgen)
         if not is_elem(run, kid):
-            own_run = run_of(run, kid, run.eff_pg.get(tag.objgen))
-            if own_run and own_run[0]:
-                yield [c for c in run.RI.chars_at(*own_run) if readable(c)]
+            places, spoken = [run_of(run, kid, page)], None
         elif _bm_type(run, kid) in ('TOC', 'TOCI') or depth > 30:
             continue
-        elif '/ActualText' in kid:
-            yield str(kid.ActualText)
+        elif '/ActualText' in kid and kid.objgen not in run.PAIR_SPANS:
+            places, spoken = desc_runs(run, kid, page), str(kid.ActualText)
         else:
             yield from _entry_pieces(run, kid, depth + 1)
+            continue
+        found = [c for place in places if place and place[0] for c in run.RI.chars_at(*place) if readable(c)]
+        if found or spoken is not None:
+            yield found, spoken
 
 
-def _entry_words(run: ApplyRun, entry: pikepdf.Dictionary) -> str | None:
+def _whole_at_line_ends(chars: list[dict[str, Any]], joined: dict[int, int]) -> list[dict[str, Any]]:
+    """The characters without the line-end hyphens of _joined_line_ends(), each word's second half joined to its first (`_join`, lib/gaptext.py)."""
+    here = {id(char) for char in chars}
+    out, second = [], None
+    for char in chars:
+        if joined.get(id(char)) in here:
+            second = joined[id(char)]
+        elif second is None:
+            out.append(char)
+        elif id(char) == second:
+            out.append({**char, '_join': True})
+            second = None
+    return out
+
+
+def _entry_words(run: ApplyRun, entry: pikepdf.Dictionary, joined: dict[int, int]) -> str | None:
     """A contents entry's own words in tag order, with spaces from gaps, without those of an entry inside it. A part with spoken text reads as
-    that; None when such a part stands in an entry without space characters, where the gap beside it can't be told."""
+    that; None when such a part stands in an entry without space characters. joined: _joined_line_ends()."""
     if '/ActualText' in entry or '/Alt' in entry:
         return None
-    parts, chars = [], []
-
-    def spaced() -> str:
-        return _whole_words(run, GT(run, linknames.without_silent_soft_hyphens(chars)))
-
-    for piece in _entry_pieces(run, entry):
-        if isinstance(piece, list):
-            chars += piece
-            continue
-        if chars:
-            parts.append(spaced())
-            chars = []
-        parts.append(piece)
-    if chars:
-        parts.append(spaced())
-    return ''.join(parts) if len(parts) < 2 or ' ' in ''.join(parts) else None
+    parts: list[tuple[list[dict[str, Any]], str | None]] = []
+    for chars, spoken in _entry_pieces(run, entry):
+        if spoken is None and parts and parts[-1][1] is None:
+            parts[-1][0].extend(chars)
+        else:
+            parts.append((chars, spoken))
+    text, before = '', []
+    for chars, spoken in parts:
+        printed = [char for char in chars if char['text'].strip()]
+        if spoken is None:
+            whole = linknames.without_silent_soft_hyphens(_whole_at_line_ends(chars, joined))
+            spoken = _whole_words(run, GT(run, whole))
+        if text[-1:].strip() and spoken[:1].strip() and before and printed:
+            _both, apart = gaptext.breaks(before + printed, lambda pno: run.PL.pages[pno - 1].chars)
+            text += ' ' if apart[len(before)] else ''
+        text += spoken
+        before = printed
+    return text if len(parts) < 2 or ' ' in text else None
 
 
 def _is_link_area(run: ApplyRun, kid: Any) -> bool:
@@ -381,13 +405,14 @@ def name_contents_links(run: ApplyRun) -> None:
         for k in kids(run, e)
         if is_objr(run, k)
     }
+    joined = _joined_line_ends(run) if found else {}
     changed, kept, above = [], [], None
     for entry, areas in found:
         leads = {
             (link_target(run, a), dest_place(run, a)) if times[a.objgen] == 1 else (None, None) for _tag, a in areas
         }
         to = leads.pop()[0] if len(leads) == 1 else None
-        words = _entry_words(run, entry) if isinstance(to, int) else None
+        words = _entry_words(run, entry, joined) if isinstance(to, int) else None
         if words is None:
             continue
         for wrong, right in fixes:

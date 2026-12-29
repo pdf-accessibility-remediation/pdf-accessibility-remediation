@@ -69,7 +69,7 @@ These steps are mechanical, so they never wait for the AI.
 
 No word is added ("License" is said only where it is printed), and the address, the visible text and the order stay as they are. Any other such link stays listed for a reviewer.
 
-**A link in a contents entry** says that entry and its page, such as "The North Shore, page 12" (#227, `lib/linknames.py`). The area of a link is often taller than its line, so the words under it can come from the line above, with that line's page number. The entry's own tag (`TOCI`) has the right words in order. They are used only when all of this holds:
+**A link in a contents entry** says that entry and its page, such as "The North Shore, page 12" (#227, `lib/linknames.py`). The area of a link is often taller than its line, so the words under it can come from the line above, with that line's page number. The entry's own tag (`TOCI`) has the right words in order. A word that the executor joined there is read once, whole. They are used only when all of this holds:
 - the entry's words end in one page number (not "5, 7" or "12–14")
 - no other page number of the book stands between its words, because the tag then seems to hold two entries. A number that belongs to a title ("Chapter 2 The Mission") doesn't count
 - the link leads to the page that prints this number
