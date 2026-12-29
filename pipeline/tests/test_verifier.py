@@ -1166,7 +1166,7 @@ def test_no_ordinary_step_starts_the_check():
     paths.remove(os.path.join(PIPELINE, 'lib', 'verifier.py'))
     for path in paths:
         with open(path, encoding='utf-8') as f:
-            assert not re.search(r'verify_model|lib/verifier|import .*\bverifier\b', f.read()), path
+            assert not re.search(r'verify_model|lib/verifier|import (?:\([^)]*|.*)\bverifier\b', f.read()), path
 
 
 # ---------------------------------------------------------------- the two models

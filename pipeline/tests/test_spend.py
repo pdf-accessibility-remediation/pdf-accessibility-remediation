@@ -972,7 +972,7 @@ def test_start_remediation_is_described_by_its_worst_case_line():
     ):
         src = open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read()
         code = '\n'.join(l.split('//')[0] if f.endswith('.js') else l.split('#')[0] for l in src.splitlines())
-        strings = re.findall(r"'([^'\n]*)'", re.sub(r'"""[\s\S]*?"""', '', code))
+        strings = re.findall(r"""'[^'\n]*'|"[^"\n]*\"""", re.sub(r'"""[\s\S]*?"""', '', code))  # in either quotes
         assert not [s for s in strings if re.search(r'\bSpend\b', s)], f
 
 
