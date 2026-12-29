@@ -11,6 +11,7 @@ import pytest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 from webapp import failures as F, jobs  # noqa: E402
+from test_spend import python_strings  # noqa: E402
 from test_webapp import setup, settings  # noqa: E402,F401
 
 
@@ -20,8 +21,13 @@ def src(rel):
 
 @pytest.mark.parametrize('row', [r for r in F.ROWS if r[3]], ids=lambda r: r[0])
 def test_every_matched_string_is_in_its_source(row):
+    """As written in the source (some rows name a line of code), or, for a script, in what one of its strings says: \\' in a
+    row is the apostrophe, in whichever quotes the string is written. A docstring that says the same doesn't count."""
     f, text = row[3]
-    assert text in src(f), (row[0], f, text)
+    found = text in src(f)
+    if not found and f.endswith('.py'):
+        found = any(text.replace("\\'", "'") in s for s in python_strings(src(f)))
+    assert found, (row[0], f, text)
 
 
 @pytest.mark.parametrize('row', F.ROWS, ids=lambda r: r[0])
