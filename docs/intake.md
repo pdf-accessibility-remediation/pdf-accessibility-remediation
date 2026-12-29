@@ -245,7 +245,7 @@ Vertical CJK reads poorly with the horizontal packs. So on pages where horizonta
 
 When the `_vert` packs read clearly more clean CJK on most trial pages, the stop message suggests adding the `_vert` pack (for example `OCR_LANG=jpn_vert+jpn+eng`). With an `OCR_LANG` that has none, a CHECK says so.
 
-**With `FORCE_OCR=1`** the pre-OCR CJK check still runs on planned pages unless `OCR_LANG` already names a CJK pack. CJK text found in the PDF, with no CJK pack in `OCR_LANG`, flags the pages that get OCR text: a CHECK only when OCR is planned or kept; the scripts found are always recorded. A language with no installed pack is flagged.
+**When `FORCE_OCR=1` replaces an unusable text layer,** the pages are not read with the CJK packs before OCR, and the PDF does not stop for its language. Instead, CJK text found in the text layer or by Tesseract's script detection on image-only pages is a CHECK "OCR language" when the language OCR uses has no CJK pack. It lists the pages to be OCR'd in `--plan-only`, and the pages that got OCR text in a full run. The scripts found are always recorded, and a language with no installed pack is flagged. With a usable text layer, `FORCE_OCR=1` changes nothing: only image-only pages are OCR'd, and they are read with the CJK packs first, as above.
 
 ## 4. OCR
 
