@@ -119,10 +119,10 @@ def link_alt(path):
 
 @pytest.mark.parametrize(
     'alt,joined,left',
-    [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 0, 'link')],
+    [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 1, None)],
 )
-def test_a_link_whose_alt_text_goes_has_its_words_joined(tmp_path, alt, joined, left):
-    """304r: the alt text goes at the end of the run, so the words are read. Any other alt text hides them, and in a link without one they stay as they were."""
+def test_a_link_whose_words_are_read_has_them_joined(tmp_path, alt, joined, left):
+    """304r: the alt text goes at the end of the run, so the words are read, as in a link without one. Any other alt text hides them."""
     out, log, ver = apply_verify(tmp_path, in_a_link(tmp_path, alt))
     check(log, ver, joined, words=1)
     assert (

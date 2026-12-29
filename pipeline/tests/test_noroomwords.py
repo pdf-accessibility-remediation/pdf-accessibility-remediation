@@ -1,0 +1,371 @@
+"""Words drawn with a space inside that takes no room on the page and has no publisher's mark ("specifi c"): told from two words set close
+together by the places of the characters alone (lib/noroomwords.py), and joined for screen readers like the marked ones
+(lib/apply_spoken.py op_split_words; verify.py's split_words section). Also the split words inside links that say nothing of their own.
+Made-up characters and tiny made-up pages (tests/hyphenpdf.py), veraPDF off. The gaps are those measured in real books.
+
+    python -m pytest tests/test_noroomwords.py -q
+"""
+
+import json
+import os
+
+import pikepdf
+import pytest
+
+import hyphenpdf
+from lib import noroomwords
+from test_hyphens import PIPE, apply_verify, run, spans
+from test_licence_links import NAME, ND
+from test_link_names import add_links, contents, web
+from test_split_words import JAPA, SOFT_BACK, TAIL, check, in_a_link
+
+LINE, LETTER = noroomwords.LINE_SPACING, noroomwords.LETTER_SPACING
+REAL = 0.25  # the room that a usual space takes, as a part of the type size
+
+
+# ------------------------------------------------------------------ the rule by itself
+def drawn(*parts, letter=0.0, size=10.0, top=100.0, x=50.0):
+    """The characters of one line. parts: pieces of text, and between them the room that the space there takes. letter: the room between two
+    letters. Every letter is half the type size wide."""
+    chars = []
+
+    def add(text, x0, x1):
+        chars.append(
+            {'text': text, 'x0': x0, 'x1': x1, 'top': top, 'bottom': top + size, 'size': size, 'upright': True}
+        )
+
+    for part in parts:
+        if isinstance(part, str):
+            for at, text in enumerate(part):
+                x += letter * size if at else 0
+                add(text, x, x + size / 2)
+                x += size / 2
+        else:
+            add(' ', x, x + size / 4)
+            x += part * size
+    return chars
+
+
+def said(chars):
+    """(The words joined, and those left with the reason), as printed."""
+    words = [
+        (''.join(c['text'] for c in chars[w.first : w.last + 1]), w.refused) for w in noroomwords.split_words(chars)
+    ]
+    return [text for text, why in words if why is None], [(text, why) for text, why in words if why]
+
+
+@pytest.mark.parametrize(
+    'parts',
+    [
+        ('specifi', 0.0, 'c'),
+        ('fi', 0.011, 'rst'),
+        ('J', 0.031, 'apanese'),
+        ('Resist', 0.0, 'ance'),
+        ('Per', 0.012, 'for', 0.02, 'mance'),
+        ('Japa', 0.043, 'nese'),
+        ('Th', 0.01, 'e'),
+        ('T', -0.112, 'opping'),
+        ('a', 0.01, 'b'),
+        ('“Th', 0.01, 'e”,'),
+    ],
+    ids=lambda parts: ''.join(str(part) if isinstance(part, str) else ' ' for part in parts),
+)
+def test_a_space_without_room_is_inside_a_word(parts):
+    word = ''.join(part if isinstance(part, str) else ' ' for part in parts)
+    assert said(drawn('The', REAL, *parts, REAL, 'here')) == ([word], [])
+
+
+@pytest.mark.parametrize(
+    'chars, left',
+    [
+        # an index line set tight: all its spaces are like these
+        (drawn('See', 0.049, 'also', 0.054, 'farming', 0.05, 'and', 0.049, 'fishing'), []),
+        (drawn('Gaia', 0.058, 'arrive', REAL, 'there', letter=-0.02), []),
+        (drawn('Lang', 0.046, 'system', REAL, 'there', letter=-0.02), []),
+        (drawn('Alisi', 0.062, 'Telegut', REAL, 'there'), []),
+        # a display font whose letters overlap by a quarter of their size
+        (drawn('Duties', 0.028, 'of', REAL, 'there', letter=-0.24), [('Duties of', LETTER)]),
+        (drawn('a', 0.028, 'Mother', letter=-0.24), [('a Mother', LETTER)]),
+        # one space that may be real makes every narrow one of its line doubtful
+        (drawn('Japa', 0.01, 'nese', 0.08, 'poets', REAL, 'wrote'), [('Japa nese', LINE)]),
+        (drawn('Japa', 0.01, 'nese'), [('Japa nese', LINE)]),  # a line without a real space
+        (drawn('The', REAL, 'a', 0.03, 'b', REAL, 'here'), [('a b', LETTER)]),  # no letters to compare with
+        (drawn('The', REAL, 'Per', 0.0, 'for', 0.04, 'mance', REAL, 'x', letter=-0.03), [('Per for mance', LETTER)]),
+        (drawn('The', REAL, 'Japa', -2.138, 'nese', REAL, 'here'), []),  # a letter put far back: no word
+        (drawn('The', REAL, '19', 0.0, '98', REAL, 'here'), []),
+        (drawn('The', REAL, 'end.', 0.0, 'Then', REAL, 'here'), []),
+    ],
+    ids=[
+        'See also farming',
+        'Gaia arrive',
+        'Lang system',
+        'Alisi Telegut',
+        'Duties of',
+        'a Mother',
+        'a doubtful space on the line',
+        'no other space on the line',
+        'single letters',
+        'one of two spaces is doubtful',
+        'misplaced letters',
+        'digits',
+        'after a full stop',
+    ],
+)
+def test_a_space_that_may_be_real_stays(chars, left):
+    assert said(chars) == ([], left)
+
+
+@pytest.mark.parametrize(
+    'parts, letter', [(('Gaia', 0.058, 'arrive'), -0.02), (('See', 0.054, 'also', 0.049, 'here'), 0.0)]
+)
+def test_the_line_and_the_letters_hold_these_apart_without_the_limit(monkeypatch, parts, letter):
+    monkeypatch.setattr(noroomwords, 'NO_ROOM_EM', 0.06)
+    more = (REAL, 'there') if letter else ()
+    assert said(drawn(*parts, *more, letter=letter))[0] == []
+
+
+def test_a_gap_that_is_a_limit_exactly_is_not_under_it():
+    """A space after a closing quotation mark often takes 0.12 of the type size: a real one, whatever the last digit of the sum."""
+    chars = drawn('The', 0.12, 'Japa', 0.0, 'nese', 0.12, 'here', size=11.3, x=72.1)
+    assert said(chars) == (['Japa nese'], [])
+
+
+def test_a_word_stops_at_a_line_change_and_at_turned_text():
+    chars = drawn('The', REAL, 'Japa') + drawn(0.0, 'nese', REAL, 'poets', top=114.0)
+    assert said(chars) == ([], [])
+    turned = drawn('The', REAL, 'Japa', 0.0, 'nese', REAL, 'poets')
+    for char in turned:
+        char['upright'] = False
+    assert said(turned) == ([], [])
+
+
+def test_a_space_that_is_decided_elsewhere_is_left_out():
+    chars = drawn('The', REAL, 'Ja', 0.0, 'pa', 0.0, 'nese', REAL, 'poets')
+    ((first, last, spaces, _refused),) = noroomwords.split_words(chars)
+    assert (first, last, spaces) == (4, 13, (6, 9))
+    assert [word.spaces for word in noroomwords.split_words(chars, skip={6})] == [(9,)]
+
+
+# ------------------------------------------------------------------ in the PDF
+def space(room):
+    """A space drawn like a publisher's, without a mark: the next letter begins `room` after the last one (Helvetica's space is 0.278 wide)."""
+    return f'[( ) {round(278 - room * 1000)}] TJ'
+
+
+def page(tmp_path, *pieces, **how):
+    return hyphenpdf.build(str(tmp_path / 'in.pdf'), [*pieces, *TAIL], **how)
+
+
+def words(*parts, before=(), after=()):
+    """One run that draws these pieces, with space(...) lines between them."""
+    return {'raw': [*before, *(part if part.startswith('[') else f'({part}) Tj' for part in parts), *after]}
+
+
+def test_unmarked_words_are_joined_and_named_in_the_log(tmp_path):
+    out, log, ver = apply_verify(
+        tmp_path,
+        page(
+            tmp_path,
+            words(
+                'The specifi', space(0), 'c J', space(0.03), 'apanese Per', space(0.01), 'for', space(0.02), 'mance.'
+            ),
+        ),
+    )
+    assert [s[0] for s in spans(out)] == ['specific', 'Japanese', 'Performance.']
+    check(log, ver, 3, words=3)
+    split = log['split_words']
+    assert split['found'] == split['found_unmarked'] == split['joined_unmarked'] == 3
+    assert all(rec['unmarked'] is True for rec in split['written']) and split['marks'] == {} == split['left']
+
+
+def test_inside_a_form(tmp_path):
+    out, log, ver = apply_verify(tmp_path, page(tmp_path, words('The Resist', space(0), 'ance here.'), form=True))
+    assert [s[0] for s in spans(out)] == ['Resistance']
+    check(log, ver, 1, words=1)
+
+
+def test_across_two_runs(tmp_path):
+    out, log, ver = apply_verify(tmp_path, page(tmp_path, words('The Resist', space(0)), {'text': 'ance here.'}))
+    assert [s[0] for s in spans(out)] == ['Resistance']
+    check(log, ver, 1, words=1)
+
+
+@pytest.mark.parametrize(
+    'piece, left',
+    [
+        (words('See', space(0.049), 'also', space(0.054), 'farming', space(0.05), 'here'), None),
+        (words('The Gaia', space(0.058), 'arrive here.'), None),
+        (words('The Lang', space(0.046), 'system here.'), None),
+        # each letter 0.24 of the size over the one before, and "of" 0.028 after "Duties"
+        ({'raw': ['-2.64 Tc', '[(Duties ) -230 (of)] TJ', '0 Tc']}, {LETTER: 1}),
+        (words('The poets and', space(0.019), 'Japan here.', before=['3 Tr'], after=['0 Tr']), {'rule1': 1}),
+        (words('The', space(0.08), 'Japa', space(0), 'nese poets wrote.'), {LINE: 1}),
+        (words('Resist', space(0), 'ance'), {LINE: 1}),
+    ],
+    ids=['See also farming', 'Gaia arrive', 'Lang system', 'Duties of', 'hidden text', 'doubtful line', 'one word'],
+)
+def test_two_words_are_never_joined(tmp_path, piece, left):
+    out, log, ver = apply_verify(tmp_path, page(tmp_path, piece))
+    assert spans(out) == [] and (log.get('split_words') or {}).get('left') == left
+    split = log.get('split_words') or {}
+    assert split.get('joined', 0) == split.get('joined_unmarked', 0) == 0
+    assert split.get('found', 0) == (left == {'rule1': 1})  # a space that may be real makes no word found
+
+
+def test_text_in_no_tag_is_not_counted(tmp_path):
+    piece = {**words('The Resist', space(0), 'ance here.'), 'untagged': True}
+    _out, log, _ver = apply_verify(tmp_path, page(tmp_path, piece))
+    assert 'split_words' not in log
+
+
+def test_a_word_whose_space_is_in_no_tag_is_counted_as_left(tmp_path):
+    """Its letters are read, but there is no run of its own for the space, so the word stays as it is and the log says why."""
+    src = page(
+        tmp_path, {'text': 'The Resist'}, {**words(space(0)), 'untagged': True}, {'text': 'ance of the poets here.'}
+    )
+    out, log, ver = apply_verify(tmp_path, src)
+    assert spans(out) == [] and log['split_words']['left'] == {'untagged': 1}
+    check(log, ver, 0, words=1)
+
+
+def test_marked_and_unmarked_words_on_one_page(tmp_path):
+    """The same word both ways: the count of the publisher's marks holds the marked one only, and so does each record."""
+    src = page(
+        tmp_path,
+        words('The Chris', space(0), 'tian poets.'),
+        'NL',
+        {'raw': ['(The Chris) Tj', *SOFT_BACK, '(tian poets.) Tj']},
+        'NL',
+        {'raw': ['(The Ja) Tj', *SOFT_BACK, '(pa) Tj', space(0), '(nese poets.) Tj']},
+    )
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Christian', 'Christian', 'Japanese']
+    check(log, ver, 3, words=3)
+    assert [rec.get('unmarked') for rec in log['split_words']['written']] == [True, None, True]
+    assert log['split_words']['marks'] == {'inside_word': 2} and log['split_words']['found_unmarked'] == 2
+
+
+def test_a_marked_word_is_joined_even_if_the_piece_after_it_can_not_be(tmp_path):
+    """Its last piece stands in another tag, so the whole word can't be one Span: the marked part is joined as if the other space were a real one."""
+    src = page(
+        tmp_path,
+        {'raw': ['(The Ja) Tj', *SOFT_BACK, '(pa) Tj', space(0)]},
+        {'text': 'nese poets.', 'parent': 'Q'},
+        parents={'Q': {'S': 'P', 'in': None}},
+    )
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Japa']
+    check(log, ver, 1, words=1)
+    assert 'found_unmarked' not in log['split_words'] and not log['split_words']['left']
+
+
+def test_a_book_with_marked_words_only_has_the_same_log_as_before(tmp_path):
+    _out, log, _ver = apply_verify(tmp_path, page(tmp_path, JAPA))
+    assert set(log['split_words']) == {
+        'found', 'found_compounds', 'marks', 'planned', 'joined', 'case_a', 'case_b', 'left', 'refused', 'written',
+        'left_examples', 'plan_seconds',
+    }  # fmt: skip
+    assert 'unmarked' not in log['split_words']['written'][0]
+
+
+def test_the_switch_turns_off_both_kinds(tmp_path):
+    src = page(tmp_path, JAPA, 'NL', words('The Resist', space(0), 'ance here.'))
+    out, log, ver = apply_verify(tmp_path, src, env={'APPLY_SPLITWORDS': 'off'})
+    assert spans(out) == [] and log['split_words'] == {'off': True} and ver['split_words']['off']
+
+
+# ------------------------------------------------------------------ inside links
+def said_over(path):
+    """The joined words that no reader gets, since a tag around them has an alt text or a spoken text of its own. Read from the finished PDF:
+    verify.py counts them only for a book with corrected headings."""
+    found = []
+    with pikepdf.open(path) as pdf:
+        for tag in pdf.objects:
+            if not (isinstance(tag, pikepdf.Dictionary) and tag.get('/S') == '/Span' and '/ActualText' in tag):
+                continue
+            above = tag.get('/P')
+            while above is not None and '/S' in above:
+                if '/Alt' in above or '/ActualText' in above:
+                    found.append(str(tag.ActualText))
+                    break
+                above = above.get('/P')
+    return found
+
+
+def test_a_link_with_its_own_spoken_text_keeps_its_words_as_printed(tmp_path):
+    src = in_a_link(tmp_path, None)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        link = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/Link')
+        link.ActualText = pikepdf.String('The Japanese poets wrote.')
+        pdf.save(src)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert 'Japanese' not in [s[0] for s in spans(out)]
+    check(log, ver, 0, words=1)
+    assert log['split_words']['left'] == {'spoken_owner': 1}
+
+
+@pytest.mark.parametrize('alt, joined', [(None, 1), ('The poets, page 7', 0)])
+def test_an_unmarked_word_in_a_link(tmp_path, alt, joined):
+    src = page(tmp_path, {'text': 'Before the link.'}, 'NL', words('The Resist', space(0), 'ance here.'))
+    add_links(src, [{'over': [1], 'to': web('https://example.org/hall'), 'alt': alt, 'words': True}])
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Resistance'] * joined and said_over(out) == []
+    check(log, ver, joined, words=1)
+
+
+def licence_page(tmp_path):
+    """The link's printed address has a space without room in it, and op_links gives the link the licence's name. Beside it stand an unmarked word,
+    a marked one and a word broken at a line's end."""
+    src = hyphenpdf.build(
+        str(tmp_path / 'in.pdf'),
+        [
+            {'text': 'Licensed under Creative Commons Attribution-'},
+            'NL',
+            {'text': 'NonCommercial-NoDerivatives 4.0 International (CC'},
+            'NL',
+            {'text': 'BY-NC-ND 4.0). For details, see '},
+            words(*ND.partition('licen')[:2], space(0), ND.partition('licen')[2]),
+            'NL',
+            {**words('The Resist', space(0), 'ance here.'), 'parent': 'Q'},
+            'NL',
+            {**JAPA, 'parent': 'Q'},
+            'NL',
+            {'text': 'See the inaugu-', 'parent': 'Q'},
+            'NL',
+            {'text': 'rated hall.', 'parent': 'Q'},
+        ],
+        parents={'Q': {'S': 'P', 'in': None}},
+    )
+    add_links(src, [{'over': [3], 'to': web(ND), 'alt': None, 'says': ND, 'words': True}])
+    return src
+
+
+def test_a_link_that_gets_a_name_costs_no_other_word_of_its_page(tmp_path):
+    out, log, ver = apply_verify(tmp_path, licence_page(tmp_path))
+    assert contents(out) == [NAME] and said_over(out) == []
+    assert sorted(s[0] for s in spans(out)) == ['Japanese', 'Resistance', 'inaugurated']
+    check(log, ver, 2, words=3)
+    assert log['split_words']['planned'] == 3 and log['split_words']['refused'] == {'inside a link': 1}
+    assert log['hyphens']['joined'] == 1 and not log['hyphens']['refused']
+
+
+NOT_ASKED = """
+import runpy, sys
+from lib import apply_spoken
+apply_spoken._sw_after_links = lambda run: None
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+def test_the_late_pass_asks_about_the_link_too(tmp_path):
+    """Without the question after op_links, as if the link got its name later: still nothing is written under it."""
+    src, order, out = licence_page(tmp_path), tmp_path / 'wo.json', str(tmp_path / 'out.pdf')
+    order.write_text('{}')
+    (tmp_path / 'not_asked.py').write_text(NOT_ASKED)
+    run(tmp_path / 'not_asked.py', os.path.join(PIPE, 'apply.py'), src, order, out, env={'PYTHONPATH': PIPE})
+    run('verify.py', src, out)
+    log, ver = (json.loads((tmp_path / f'out.pdf.{name}.json').read_text()) for name in ('log', 'verify'))
+    assert contents(out) == [NAME] and not log['failed'] and not any(ND[:20] in s[0] for s in spans(out))
+    assert 'inside a link' in log['split_words']['refused']
+    assert said_over(out) == [] and ver['split_words']['mismatches'] == 0
