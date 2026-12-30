@@ -4,7 +4,7 @@ lib/tablereview.py reads a table and refuses what speaks against the reading. On
 here stands for one kind of those mistakes. A table that one of them stops stays on the list for a person, with the reason.
 
     refusal(page, closed)        '' or why the table isn't offered: no closing line, a header that may hold a row, words over its columns
-                                 that are in no cell, a brace, a row name over two lines
+                                 that are in no cell, a brace, a row name over two lines, a value between two rows
     ink_notes(page)              one sentence for each cell without text in which something is printed: the table stays offered
     cell_box(…), ink(…)          where an empty cell is, and how much is printed there (also for lib/textclumps.py)
     approved(out_dir)            the offers of this run that a person approved: they stay as they were (kept())
@@ -27,9 +27,11 @@ HEADER_ROW = 'its header may hold a row of the table'
 LEFT_OVER = 'words above its columns are in no cell'
 BRACE = 'a brace joins two of its rows'
 LONG_NAME = 'a row name runs over two lines'
+BETWEEN = 'a value stands between two of its rows'
 HIDDEN_NAMES = 'its column names are hidden from a screen reader'
 
 AS_ROWS = 0.8  # two header lines this far apart, in row heights, may be two rows
+OFF_ROW = 0.3  # a value this far from the middle of its row, in row heights, may belong to the row beside it too
 FIRST_ROW = 1.25  # and the first row this close below them
 INK = 0.10  # the longest stretch of inked columns in an empty cell, by the square of the letter height: less is a speck
 BLACK = 128
@@ -185,6 +187,30 @@ def name_runs_on(offer: dict[str, Any]) -> bool:
     return len(under) >= 2 and all(n == 1 for n in under)
 
 
+def value_between_rows(offer: dict[str, Any]) -> bool:
+    """A value is printed between two rows, and the other one has none in that column: it may stand for both."""
+    head, bands = offer['header_rows'], offer['lines']
+    rows = offer['rows'][head:]
+    pitch = statistics.median([b[0] - a[0] for a, b in zip(bands[head:], bands[head + 1 :])] or [0])
+    given = [{c['col']: (c['bbox'][1] + c['bbox'][3]) / 2 for c in row if c['text']} for row in rows]
+    high = [max((c['bbox'][3] - c['bbox'][1] for c in row if c['text']), default=0) for row in rows]
+    for i, row in enumerate(given):
+        if len(row) < 3 or high[i] > 0.9 * pitch:
+            continue  # too few to say where the row stands, or a row of several lines
+        for column, y in row.items():
+            off = y - statistics.median(v for k, v in row.items() if k != column)
+            beside = i + 1 if off > 0 else i - 1
+            if (
+                column
+                and abs(off) >= OFF_ROW * pitch
+                and 0 <= beside < len(given)
+                and len(given[beside]) > 1
+                and column not in given[beside]
+            ):
+                return True
+    return False
+
+
 def refusal(page: Page, closed: bool) -> str:
     """Why this table isn't offered, or ''. closed: a printed line stands under its last row (lib/tablelines.py had its second look)."""
     if not closed:
@@ -197,6 +223,8 @@ def refusal(page: Page, closed: bool) -> str:
         return BRACE
     if name_runs_on(page.offer):
         return LONG_NAME
+    if value_between_rows(page.offer):
+        return BETWEEN
     return ''
 
 
@@ -219,14 +247,16 @@ def ink(dark: np.ndarray, scale: float, box: tuple[float, float, float, float], 
 def cell_box(
     region: dict[str, Any], column: int, band: list[float], vis: tuple[float, float, float, float]
 ) -> tuple[float, float, float, float] | None:
-    """The part of an empty cell that can only hold its own value: between its neighbours, one line high. In points from the visible area's corner."""
+    """The part of an empty cell that can only hold its own value: between its neighbours, one line high in a row of one line, else over all of its lines.
+    In points from the visible area's corner."""
     height, columns = region['H'], region['cols']
     left = columns[column - 1][1] if column else region['bbox'][0] - 1
     right = columns[column + 1][0] if column + 1 < len(columns) else region['bbox'][2] + 0.6 * height
     x0 = max(left + 1, columns[column][0] - 0.6 * height)
     x1 = min(right - 1, columns[column][1] + 0.6 * height)
     middle = sum(band) / 2
-    y0, y1 = max(band[0], middle - 0.7 * height), min(band[1], middle + 0.7 * height)
+    reach = 0.7 * height if band[1] - band[0] < 2 * height else (band[1] - band[0]) / 2 - 0.2 * height
+    y0, y1 = max(band[0], middle - reach), min(band[1], middle + reach)
     if y1 - y0 < 3 or x1 - x0 < 3:
         return None
     return x0 - vis[0], y0 - vis[1], x1 - vis[0], y1 - vis[1]
@@ -236,13 +266,16 @@ def ink_notes(page: Page) -> list[str]:
     """Rows and columns are counted from 1, header rows included, as the review page counts them."""
     offer, region = page.offer, page.region
     dark = np.asarray(page.image) < BLACK
+    x0, y0, x1, y1 = region['bbox']
+    high = [w[3] - w[1] for w in page.words if x0 <= _middle(w)[0] <= x1 and y0 <= _middle(w)[1] <= y1]
+    letters = min(statistics.median(high or [region['H']]), region['H'])  # its own print may be smaller than the page's
     out = []
     for j in range(offer['header_rows'], len(offer['rows'])):
         for cell in offer['rows'][j]:
             if cell['text'] or cell['colspan'] > 1:
                 continue
             box = cell_box(region, cell['col'], offer['lines'][j], page.vis)
-            if box and ink(dark, page.scale, box, region['H']) >= INK:
+            if box and ink(dark, page.scale, box, letters) >= INK:
                 out.append(
                     f'Something is printed in row {j + 1}, column {cell["col"] + 1}, but no text was read there.'
                 )

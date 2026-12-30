@@ -220,6 +220,36 @@ def test_words_between_the_upper_lines_that_no_cell_holds_are_seen(worn_line):
     assert left_over(['Table', '3.'], worn_line) == ''  # the table's own title
 
 
+def test_a_value_between_two_rows_is_seen():
+    def offer(y, above=''):
+        rows = [('Hana', above, '0.4'), ('Kula', '70', '0.5'), ('Paia', '22', '0.6')]
+        placed = cells(('Town', 'Houses', 'Share'), *rows)
+        for i, row in enumerate(placed):
+            for c in row:
+                top = y if c['text'] == '70' else 12 * i
+                c['bbox'] = [40 * c['col'], top, 40 * c['col'] + 20, top + 7]
+        return {
+            'cols': [0] * 3,
+            'header_rows': 1,
+            'rows': placed,
+            'lines': [[12 * i - 2, 12 * i + 9] for i in range(4)],
+        }
+
+    assert tablechecks.value_between_rows(offer(18.5))
+    assert not tablechecks.value_between_rows(offer(18.5, above='48'))  # the row above has its own
+    assert not tablechecks.value_between_rows(offer(22))
+
+
+def test_a_value_that_was_not_read_beside_a_name_on_two_lines_is_named(tmp_path):
+    rows = [*sp.ROWS[:2], ('Makawao and', '', '', ''), ('upper valley', '55', '', '1.1'), *sp.ROWS[2:]]
+    for y in (176, 188):  # beside the first or the second line of the name
+        rules = [whole(130), whole(147), whole(LAST + 24), *((y + 2 + i, [(236, 243)]) for i in range(5))]
+        (o,) = offer_of(drawn(str(tmp_path / 'a.pdf'), [TITLE, LINES[0], *sp.grid(152, rows)], rules))['offers']
+        assert len(o['rows']) == 8 and o['notes'] == [
+            'Something is printed in row 4, column 3, but no text was read there.'
+        ]
+
+
 def test_ink_in_an_empty_cell_is_named_and_the_table_stays_offered(tmp_path):
     rows = [list(r) for r in sp.ROWS]
     rows[2][2] = ''
