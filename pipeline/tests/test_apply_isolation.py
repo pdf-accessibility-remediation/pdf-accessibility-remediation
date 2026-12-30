@@ -241,7 +241,7 @@ def changed(function):
 
 
 def test_the_modules_keep_nothing_of_a_run():
-    assert len(LIBS) == 35
+    assert len(LIBS) == 36
     for name, tree in LIBS.items():
         assert not [n.names for n in ast.walk(tree) if isinstance(n, ast.Global)], name
         assert not [d for f in functions(tree) for d in f.decorator_list if 'cache' in ast.unparse(d)], name

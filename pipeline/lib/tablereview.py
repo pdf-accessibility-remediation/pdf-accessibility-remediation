@@ -15,7 +15,7 @@ Doesn't import the report, the review page or the executor. Rows and columns are
 """
 
 import collections, hashlib, json, os, re, statistics
-import numpy, pikepdf
+import pikepdf
 from lib import listrule, pikeloops, scantables, sideways, tablechecks, tablegrid, tablelines  # noqa: F401
 
 VERSION, FILE = 1, 'table_offers.json'
@@ -840,11 +840,13 @@ def _offer(source, page, n, region, got, caption, crop, crop_box):
 def _once_more(offer, end, region, words, im, pg, before, told=''):
     """The later look at a table that passed its reading (lib/tablechecks.py). -> (the offer, '') or (None, why it isn't offered).
     before: the offers a person approved in this run: such a one stays as it was. told: a reason that is known already."""
+    import numpy as np
+
     of = {id(w[5]): w for w in words}
     lines = [[of[id(s)] for ids in row for s in ids if id(s) in of] for row in region['ids']]
     worn = ()
     if end is None:
-        page = tablelines.Page(numpy.asarray(im), DPI / 72, pg.vis)
+        page = tablelines.Page(np.asarray(im), DPI / 72, pg.vis)
         end, worn, _ = tablelines.closing(page, region, offer['lines'], offer['header_rows'], lines, words)
     look = tablechecks.Page(offer, region, words, _rules_around(im, pg, region, 8), im, DPI / 72, pg.vis, tuple(worn))
     why = told or tablechecks.refusal(look, end is not None)

@@ -11,11 +11,14 @@ Only the answer "closed" comes from here. Rows, cells and headers are never read
 found the first time never gets here. In any doubt there is no line, and the table stays on the list for a person.
 """
 
+from __future__ import annotations
+
 import math
 import statistics
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-import numpy as np
+if TYPE_CHECKING:  # numpy is loaded where it is used: the app and the report load this file, and need no picture
+    import numpy as np
 
 STEEPEST = 2.0  # degrees: a page tilted more than this gets no second look
 AGREE = 0.3  # degrees: how far the slopes of the closing line and of the table's upper line may differ
@@ -60,6 +63,8 @@ def _degrees(slope: float) -> float:
 
 def _strip(page: Page, x0: float, x1: float, y0: float, y1: float, slope: float) -> Strip | None:
     """The part of the page between the heights y0 and y1, given at the middle of x0 and x1, along lines of this slope."""
+    import numpy as np
+
     high, wide = page.gray.shape
     left = max(0, round((x0 - page.vis[0]) * page.scale))
     right = min(wide, round((x1 - page.vis[0]) * page.scale))
@@ -89,6 +94,8 @@ def _strip(page: Page, x0: float, x1: float, y0: float, y1: float, slope: float)
 
 def _longest_gap(covered: np.ndarray) -> int:
     """The longest run of columns without ink, the two ends included."""
+    import numpy as np
+
     at = np.flatnonzero(covered)
     if not len(at):
         return len(covered)
@@ -97,6 +104,8 @@ def _longest_gap(covered: np.ndarray) -> int:
 
 def _thickness(dark: np.ndarray, row: int) -> int:
     """How many rows of pixels are dark without a break above and below this one, in most of the columns that are dark there."""
+    import numpy as np
+
     columns = dark[:, dark[row]]
     if not columns.size:
         return 0

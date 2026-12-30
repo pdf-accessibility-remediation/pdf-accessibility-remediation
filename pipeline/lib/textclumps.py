@@ -12,14 +12,18 @@ in clumps.
 Nothing here goes into the digest or changes a PDF. A person sees the page beside its text and decides.
 """
 
+from __future__ import annotations
+
 import os
 import re
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-import numpy as np
 from PIL import Image
 
 from lib import scanpics, scantables, tablechecks
+
+if TYPE_CHECKING:  # numpy is loaded where it is used: the app and the report load this file, and need no picture
+    import numpy as np
 
 SQUARE = 24  # pixels at 60 dpi: 0.4 inch
 FULL = 12  # more pixels than this in a square are a clump
@@ -43,6 +47,8 @@ class Look(NamedTuple):
 
 def _runs(row: np.ndarray) -> list[list[int]]:
     """The inked stretches of one row of pixels, breaks of up to three pixels closed."""
+    import numpy as np
+
     edges = np.flatnonzero(np.diff(np.concatenate(([0], row, [0]))))
     out: list[list[int]] = []
     for start, end in zip(edges[::2], edges[1::2]):
@@ -55,6 +61,8 @@ def _runs(row: np.ndarray) -> list[list[int]]:
 
 def _level_lines(ink: np.ndarray, least: int) -> np.ndarray:
     """The pixels that stand on long thin level lines; a line may climb by a pixel from one place to the next."""
+    import numpy as np
+
     out = np.zeros_like(ink)
     near = ink.copy()
     near[1:] |= ink[:-1]
@@ -105,6 +113,8 @@ def look(
 ) -> Look | None:
     """image: the page's picture; size and corner: its size and its top left corner in points of the page. words: of the page, from that corner.
     tables: as lib/scantables.py found them, in points of the page."""
+    import numpy as np
+
     parted = scanpics.ink(image, words, *size)
     if parted is None or scanpics.photos(image, words, *size)['boxes']:
         return None

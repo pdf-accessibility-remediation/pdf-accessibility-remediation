@@ -517,7 +517,7 @@ def test_only_marks_with_a_spoken_text_are_taken_off_the_spoken_texts():
 
 @pytest.mark.parametrize(
     'count, said',
-    [(1, 'has its hidden hyphen replaced by a soft hyphen'), (4, 'have their hidden hyphen replaced by soft hyphens')],
+    [(1, 'has its hidden hyphen replaced by a soft hyphen'), (4, 'have their hidden hyphens replaced by soft hyphens')],
 )
 def test_the_line_says_what_became_of_a_hidden_hyphen(count, said):
     (_, line) = hyphenlines.hyphen_line({}, {}, found(count, in_font={'original': 0, 'result': count}))

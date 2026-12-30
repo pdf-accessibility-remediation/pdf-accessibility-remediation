@@ -2537,7 +2537,7 @@ function explain(it) {
       ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
       : KEY_WORDS.language;
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
-    case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. Nothing is applied; mark it Seen once you have read it.';
+    case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. The AI wrote it before its decisions were checked, so it may describe a change that was not made. Nothing is applied; mark it Seen once you have read it.';
   }
   return KEY_WORDS[it.key] || 'Another instruction to the pipeline. Approve or reject it as a whole.';
 }

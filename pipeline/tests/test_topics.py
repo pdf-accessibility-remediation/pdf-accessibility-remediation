@@ -43,6 +43,10 @@ def _fill_fstring(node):
                 parts.append('A → B → A')
             elif 'STANDARD_TYPES' in src:
                 parts.append('P')
+            elif src == 'plural':
+                parts.append('s')
+            elif src == 'were':
+                parts.append('were')
             elif src == 't':
                 parts.append('CustomTag')
             elif 'LOW_PPI' in src:
@@ -361,7 +365,7 @@ def test_fold_all_p3_templates():
             'kind': 'executor',
             'topic': 'Page Furniture',
             'pages': [4],
-            'text': '1 orphan runs in the bottom band were not matched by rule "pn"',
+            'text': '1 orphan run in the bottom band was not matched by rule "pn"',
         },
         # unclear TH (3 -> 1)
         {

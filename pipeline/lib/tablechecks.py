@@ -12,15 +12,18 @@ here stands for one kind of those mistakes. A table that one of them stops stays
 Nothing here changes a cell, a row or a header.
 """
 
+from __future__ import annotations
+
 import glob
 import json
 import os
 import re
 import statistics
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
+if TYPE_CHECKING:  # numpy is loaded where it is used: the app and the report load this file, and need no picture
+    import numpy as np
 
 NOT_CLOSED = 'no printed line closes it'
 HEADER_ROW = 'its header may hold a row of the table'
@@ -264,6 +267,8 @@ def cell_box(
 
 def ink_notes(page: Page) -> list[str]:
     """Rows and columns are counted from 1, header rows included, as the review page counts them."""
+    import numpy as np
+
     offer, region = page.offer, page.region
     dark = np.asarray(page.image) < BLACK
     x0, y0, x1, y1 = region['bbox']

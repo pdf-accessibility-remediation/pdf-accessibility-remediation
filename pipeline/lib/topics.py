@@ -387,7 +387,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^".+" could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^[Rr]unning heads were not hidden on '), 'Page Furniture'),
     (re.compile(r'^running heads could not be hidden on '), 'Page Furniture'),
-    (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
+    (re.compile(r'^\d+ orphan runs? in the .+ band (?:was|were) not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
     (re.compile(r'^\d+ runs? of text only in Han characters '), 'Languages'),
     (re.compile(r'^/Lang ".*" on .+ names .+, but '), 'Languages'),
@@ -532,7 +532,7 @@ _TEXT_RULE_HID = re.compile(
     r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:hid nothing|could not be hidden|left visible) on (.+)$'
 )
 _TEXT_RULE_HID_EMPTY = re.compile(r'^[Rr]unning heads (?:could not be hidden|left visible) on (.+)$')
-_ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
+_ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs? in the (.+) band (?:was|were) not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
@@ -548,7 +548,7 @@ FOLD_TEMPLATES = (
             r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:hid nothing|could not be hidden|left visible)|[Rr]unning heads (?:could not be hidden|left visible)) on '
         ),
     ),
-    ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
+    ('orphan_unmatched', re.compile(r'^\d+ orphan runs? in the .+ band (?:was|were) not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
     ('table_kids', re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption')),
     ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? names .+, but ')),
@@ -603,7 +603,7 @@ def short_item(tid, text):
     elif tid == 'orphan_unmatched':
         m = _ORPHAN_UNMATCHED.match(s)
         if m:
-            return f'"{m.group(3)}" ({m.group(1)} unmarked runs in the {m.group(2)} margin)'
+            return f'"{m.group(3)}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
     elif tid in ('lang_misfit', 'lang_bad'):
         s = re.sub(r'^/Lang ("[^"]*") on \S+ on ', r'Language tag \1 on ', s)
         s = re.sub(r'^/Lang ("[^"]*") on ', r'Language tag \1 on ', s)
