@@ -1309,6 +1309,32 @@ def page_ranges(ns):
 reportoutcomes.pages_to_look_first(log, ver, wo, page_ranges)
 
 
+def pages_in_log() -> dict[str, int]:
+    """{tag: its page} from apply.py's log, which finds the page of a tag that names none from the tags around it and inside it."""
+    checked = log.get('actual_text_checked') or {}
+    rows = [
+        *((log.get('spoken_text') or {}).get('items') or []),
+        *(checked.get('accepted_different') or []),
+        *(checked.get('rejected') or []),
+    ]
+    found = {str(row.get('obj')): row.get('page') for row in rows}
+    for row in log.get('rejected') or []:
+        if named := re.fullmatch(r'\w+ (\d+ \d+)', str(row.get('op'))):
+            found.setdefault(named.group(1), row.get('page'))
+    return {obj: page for obj, page in found.items() if page}
+
+
+LOG_PAGES = pages_in_log()
+
+
+def tag_page(obj: str) -> int | None:
+    return elems.get(obj, {}).get('page') or LOG_PAGES.get(obj) or figs.get(obj, {}).get('page')
+
+
+def orphan_runs(count: int | None) -> str:
+    return f'{nc(count)} orphan run{"" if count == 1 else "s"}'
+
+
 def on_pg(n):
     return f'on {pg(n)}' if n is not None else f'({NO_PAGE})'
 
@@ -2380,7 +2406,7 @@ checks = [
     (
         'All marked text reachable from the tag tree',
         ok(t.get('content_mcids_not_in_tree') == 0),
-        f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs',
+        orphan_runs(t.get('content_mcids_not_in_tree')),
     ),
     (
         'One Document root',
@@ -2714,7 +2740,7 @@ checks = [
         'veraPDF: no rule newly failing or failing more often',
         ok(v_both and not v_new and not v_worse),
         (
-            f'{len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing'
+            f'WCAG and PDF/UA rules: {len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing'
             + (f' · {len(v_worse)} failing more often' if v_worse else '')
             + (' (' + ', '.join(v_new + v_worse) + ')' if v_new or v_worse else '')
         )
@@ -3834,21 +3860,24 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
         corr_ = {
             x['obj'] for x in sp_ if x.get('outcome') == 'removed'
         }  # #215: its words were corrected by a person; not under "Decisions Not Applied"
+        unneeded_ = {x['obj'] for x in sp_ if x.get('outcome') == 'not_needed'}
         ats_ = [
             (
-                elems.get(a['obj'], {}).get('page'),
+                tag_page(a['obj']),
                 a,
                 'corrected'
                 if a['obj'] in corr_
+                else 'not needed'
+                if a['obj'] in unneeded_
                 else 'refused'
                 if f'actual_text {a["obj"]}' in no_ or 'actual_text' in no_ and a['obj'] not in tried_
                 else 'set',
             )
             for a in ats
         ]
-        set_, not_, left_ = (
+        set_, not_, left_, same_ = (
             [(p_, a) for p_, a, how_ in by_page(ats_, key=lambda x: x[0]) if how_ == h_]
-            for h_ in ('set', 'refused', 'corrected')
+            for h_ in ('set', 'refused', 'corrected', 'not needed')
         )
         if set_:
             L += (
@@ -3868,28 +3897,43 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
                 + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in left_),
                 '',
             ]
+        if same_:
+            L += [
+                'Spoken text left out because the words already read this way: '
+                + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in same_),
+                '',
+            ]
 rt = wo.get('retype', [])
+types_ = captionlevels.final_types(rt, log)
+at_ = {**captionplaces.found(digest, fulltext, log), **elems}  # the digest doesn't list every caption by itself
+had_type = [r for r in rt if at_.get(r['obj'], {}).get('style') == types_[str(r['obj'])]]  # nothing changed
+rt_changed = [r for r in rt if r not in had_type]
 if rt:
     n += 1
+    L += [f'### {n}. Elements retyped {BY_AI} ({len(rt_changed)})', '']
+if rt_changed:
     L += [
-        f'### {n}. Elements retyped {BY_AI} ({len(rt)})',
-        '',
         'Check each one is (or is not) a heading as decided.',
         '',
         '| Page | Text | Before | After |',
         '|---|---|---|---|',
     ]
-    types_ = captionlevels.final_types(rt, log)
-    at_ = {**captionplaces.found(digest, fulltext, log), **elems}  # the digest doesn't list every caption by itself
-    for r in by_page(rt, key=lambda r: at_.get(r['obj'], {}).get('page')):
+    for r in by_page(rt_changed, key=lambda r: at_.get(r['obj'], {}).get('page') or tag_page(r['obj'])):
         e = at_.get(r['obj'], {})
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(
             xl(
-                lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {types_[str(r["obj"])]} |'
+                lambda X: f'| {pg(e.get("page") or tag_page(r["obj"]))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or ("Figure" if r["obj"] in figs else "(no style)")} | {types_[str(r["obj"])]} |'
             )
         )
     L.append('')
+if rt:
+    if had_type:
+        L += [
+            f'{len(had_type)} more {"was" if len(had_type) == 1 else "were"} named with the type {"it" if len(had_type) == 1 else "they"} already had, '
+            'so nothing changed there.',
+            '',
+        ]
     if same_ := captionlevels.still_set(
         mpr.get('caption_levels') or [], rt, log
     ):  # without a caption that a person gave another level since
@@ -4651,10 +4695,11 @@ if uc:
     L += [
         f'### {n}. Text a screen reader could not reach (before this run)',
         '',
-        f'{len(uc)} pages had text outside the tag tree: {tot.get("orphan", 0)} orphan runs (marked, but no tag owns them) and '
-        f'{tot.get("untagged", 0)} untagged runs. Running heads and page numbers among them can be hidden as decoration; real content '
+        f'{len(uc)} page{"" if len(uc) == 1 else "s"} had text outside the tag tree: {orphan_runs(tot.get("orphan", 0))} '
+        f'(marked, but no tag owns {"it" if tot.get("orphan") == 1 else "them"}) and '
+        f'{tot.get("untagged", 0)} untagged run{"" if tot.get("untagged") == 1 else "s"}. Running heads and page numbers among them can be hidden as decoration; real content '
         f'must be added to the tag tree by a person. After this run: {nc(ver.get("untagged_chars"))} untagged characters, '
-        f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs remain'
+        f'{orphan_runs(t.get("content_mcids_not_in_tree"))} remain{"s" if t.get("content_mcids_not_in_tree") == 1 else ""}'
         + {
             'input': f': not met by {UWHO}; nothing was damaged.',
             'failed': f': failed ({UWHY}).',
@@ -5287,9 +5332,17 @@ if atc.get('accepted_different') or atc.get('rejected'):
         'Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.',
         '',
     ]
+
+    def only_spacing(x: dict) -> bool:
+        """The two texts look the same here, where a line break of the print shows as a space: only a space in the PDF's own text differs."""
+        shown, spoken = (str(x.get(k) or '').split() for k in ('printed', 'spoken'))
+        return shown == spoken and ''.join(str(x.get('raw') or x['printed']).split()) == ''.join(spoken)
+
     L += [
         xl(
-            lambda X: f'- Accepted, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.'
+            lambda X: f'- Accepted, {pg(x["page"])}: only the spacing changes in "{X(x["spoken"])}". {spokenwords_.placed_words(x)}.'
+            if only_spacing(x)
+            else f'- Accepted, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.'
         )
         for x in by_page(atc.get('accepted_different') or [])
     ]  # #180: where it went
@@ -6383,6 +6436,8 @@ if contrast_.has_section(con):
     n += 1
     L += [f'### {n}. {contrast_.SECTION}', ''] + contrast_.section(con, page_ranges, line)
 d_ai = wo.get('deferrals', [])
+d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
+bad = log.get('rejected', []) + log.get('failed', []) + val.get('dropped', [])
 if d_ai or wo.get('notes_for_reviewer'):
     n += 1
     L += [f'### {n}. Deferred by the AI', '']
@@ -6427,8 +6482,14 @@ if d_ai or wo.get('notes_for_reviewer'):
         )
     if wo.get('notes_for_reviewer'):
         L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
+        undone = [f'"{name}"' for name, rows in ((G0.LEFT_NAME, d_ex), ('Decisions Not Applied', bad)) if rows]
+        if undone:
+            L += [
+                '',
+                'The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. '
+                f'What was not done is listed under {" and ".join(undone)}.',
+            ]
     L.append('')
-d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
 if han_shown or d_ex:
     n += 1
     L += [f'### {n}. {G0.LEFT_TITLE}', '']
@@ -6453,7 +6514,6 @@ if han_shown or d_ex:
         for d in d_ex
     ]
     L.append('')
-bad = log.get('rejected', []) + log.get('failed', []) + val.get('dropped', [])
 if bad:
     n += 1
     L += [

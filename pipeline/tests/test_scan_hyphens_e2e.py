@@ -71,7 +71,7 @@ def test_the_marks_are_written_found_again_and_counted_once(tmp_path: Path, monk
     words = checks['hyphens']['line_end_words']
     assert (
         f'0 of {words} words broken' in said
-        and '; 2 on scanned pages have their hidden hyphen replaced by soft hyphens at the same place' in said
+        and '; 2 on scanned pages have their hidden hyphens replaced by soft hyphens at the same place' in said
     )
     assert 'left as printed' not in said and words == 2
     (row,) = [x for x in md.splitlines() if x.startswith(f'| {ROW} |')]

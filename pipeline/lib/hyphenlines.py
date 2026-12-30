@@ -171,9 +171,10 @@ def split_line(h, vh):
 def _marked(in_font: bool, count: int) -> str:
     """What was done to the hyphens of scanned pages, and what was not."""
     if in_font:
+        one = count == 1
         return (
-            f'hidden hyphen replaced by {"a soft hyphen" if count == 1 else "soft hyphens"} at the same place, which means that it is there only '
-            'because the line ends (the picture of the page and every other character stay as they were)'
+            f'hidden {"hyphen replaced by a soft hyphen" if one else "hyphens replaced by soft hyphens"} at the same place, which means that '
+            f'{"it is" if one else "they are"} there only because the line ends (the picture of the page and every other character stay as they were)'
         )
     return 'hyphen marked as a soft hyphen, which means that it is there only because the line ends (the OCR text itself is not changed)'
 

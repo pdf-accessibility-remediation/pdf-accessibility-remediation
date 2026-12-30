@@ -16,7 +16,8 @@ before, and the record says that what its AI was shown can't be compared.
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import re
 import shutil
 import sys
 from typing import Any
@@ -38,6 +39,9 @@ OPTIONS = (
 )
 USE_COMPARE = 'to compare changed code on purpose, use REPLAY_MODE=compare'
 UNUSED = ('skipped', 'unmatched')
+ROOT = Path(__file__).resolve().parents[2]
+FILE_FIELDS = ('response_from', 'from', 'prompt_file', 'figure_prompt_file')  # where a saved reply names a file
+LOCAL_PATH = re.compile(r'/tmp/|/Users/|(?<![\w.%-])/(?:private|home|var/folders)/|\b[A-Za-z]:\\+Users\\')
 
 
 def check(ok, why):
@@ -734,7 +738,37 @@ def validate_language(data):
     check(all(isinstance(x, dict) for x in data.get('requests', [])), 'invalid language requests')
 
 
+def portable(data: Any) -> Any:
+    """A copy for the repository, in which no field names a file by its place on this computer: a file of the repository by its path in it,
+    any other by its name alone. The field is never emptied, because it also says that the answers were reused. Nothing else changes."""
+    if isinstance(data, list):
+        return [portable(x) for x in data]
+    if not isinstance(data, dict):
+        return data
+    return {k: portable_path(v) if k in FILE_FIELDS and isinstance(v, str) else portable(v) for k, v in data.items()}
+
+
+def portable_path(path: str) -> str:
+    if Path(path).is_absolute() and Path(os.path.realpath(path)).is_relative_to(ROOT):
+        return Path(os.path.realpath(path)).relative_to(ROOT).as_posix()
+    absolute = Path(path).is_absolute() or PureWindowsPath(path).is_absolute()
+    return PureWindowsPath(path).name if absolute else path
+
+
+def local_paths(folder: str | Path) -> list[str]:
+    """'file:line: path' of each place on somebody's computer that the text files of this folder name."""
+    found = []
+    for path in sorted(Path(folder).rglob('*')):
+        if path.suffix in ('.json', '.md', '.txt'):
+            for number, text in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                found += [
+                    f'{path.relative_to(folder)}:{number}: {text[m.start() :][:80]}' for m in LOCAL_PATH.finditer(text)
+                ]
+    return found
+
+
 def export(rec, reply, baseline=False):
+    """baseline: for tests/baseline/, which is committed, so no place on this computer goes in (portable). The record itself stays as it is."""
     reply = Path(reply)
     run = rec['run']
     check(bool(rec.get('raw_reply')), 'missing work order')
@@ -775,7 +809,7 @@ def export(rec, reply, baseline=False):
     reply.write_text(rec['raw_reply'], encoding='utf-8')
     for key, body in [('pages', pages), ('language', lang), ('figures', side)]:
         if body is not None:
-            write(files[key], body)
+            write(files[key], portable(body) if baseline else body)
         else:
             files[key].unlink(missing_ok=True)
     meta = {
@@ -786,6 +820,8 @@ def export(rec, reply, baseline=False):
         **origin.carried(rec),
         **replies.meta_keys(rec),
     }
+    if baseline:
+        meta = portable(meta)
     bundle = {
         **info,
         'baseline': baseline,

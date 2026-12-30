@@ -4,10 +4,10 @@
  "prompt_file": "language_v4.md",
  "prompt_sha256": "62046b46f9dc8291",
  "started": "2026-12-14T01:36:55",
- "response_from": "/tmp/baseline-saved/ko-essay/lang_reply.json",
+ "response_from": "lang_reply.json",
  "own_reply": false,
  "replay": {
-  "from": "/tmp/baseline-saved/ko-essay/lang_reply.json",
+  "from": "lang_reply.json",
   "used": 2,
   "vanished": [],
   "vanished_count": 0,

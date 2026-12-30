@@ -191,21 +191,24 @@ while stack:
     if not is_elem(n):
         continue
     pg = page_at(n) if '/Pg' in n else pg
-    ms = []
+    order = []  # its runs and, as None, the place of each tag inside it, as they stand in /K
     for k in kids(n):
         if isinstance(k, int):
-            ms.append((pg, None, k))  # each run (page, stream, MCID): the stream None for the page's
+            order.append((pg, None, k))  # each run (page, stream, MCID): the stream None for the page's
         elif (
             isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR'
         ):  #   content, the form's object number (#166)
-            ms.append(
+            order.append(
                 (
                     page_at(k) if '/Pg' in k else pg,
                     k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None,
                     int(k.MCID),
                 )
             )
-    e = {'el': n, 'par': par, 'style': S(n), 'page': pg, 'mcids': ms, 'depth': depth, 'kids': []}
+        elif is_elem(k):
+            order.append(None)
+    ms = [run for run in order if run is not None]
+    e = {'el': n, 'par': par, 'style': S(n), 'page': pg, 'mcids': ms, 'order': order, 'depth': depth, 'kids': []}
     elems.append(e)
     info[n.objgen] = e
     if par is not None:
@@ -214,21 +217,34 @@ while stack:
         stack.append((k, n, pg, depth + 1))
 
 
-def _chars(e, depth=0):
-    out = [c for r in e['mcids'] for c in mc_chars.get(r, [])]
-    if depth < 40:
-        for k in e['kids']:
-            out += _chars(k, depth + 1)
+def pieces(e):
+    """What a tag holds, in the order of its /K: its own runs, each (page, stream, MCID), and the tags inside it."""
+    inside = iter(e['kids'])
+    for run in e['order']:
+        piece = next(inside, None) if run is None else run
+        if piece is not None:
+            yield piece
+    yield from inside
+
+
+def runs_of(e, depth=0):
+    """The runs of a tag and of the tags inside it, in reading order: a Span in the middle of a title is read in the middle."""
+    out = []
+    for piece in pieces(e):
+        if isinstance(piece, tuple):
+            out.append(piece)
+        elif depth < 40:
+            out += runs_of(piece, depth + 1)
     return out
 
 
-def raw_text(e, depth=0):
+def chars_of(e):
+    return [c for run in runs_of(e) for c in mc_chars.get(run, [])]
+
+
+def raw_text(e):
     """The characters as stored (no spaces where the file has none): used where the audit decides by length."""
-    if depth > 40:
-        return ''
-    return ''.join(c['text'] for r in e['mcids'] for c in mc_chars.get(r, [])) + ''.join(
-        raw_text(k, depth + 1) for k in e['kids']
-    )
+    return ''.join(c['text'] for c in chars_of(e))
 
 
 _TEXT = {}  # #220 (Decision 7b): one text per element; the tree, its runs and their
@@ -237,7 +253,7 @@ _TEXT = {}  # #220 (Decision 7b): one text per element; the tree, its runs and t
 def text_of(e):  # characters are fixed once read, and the element is kept with its text,
     h = _TEXT.get(id(e))  # so its id stays its own
     if h is None:
-        h = _TEXT[id(e)] = (e, GT(_chars(e)))
+        h = _TEXT[id(e)] = (e, GT(chars_of(e)))
     return h[1]  # what the digest shows: spaces from gaps (gaptext.py)
 
 
@@ -343,14 +359,6 @@ for e in elems:
 
 # the same order for the review page (fulltext.json, never sent): every container (lib/readorder.py), with its
 # parent container, the first page of each child (where move_section can put a section) and whether it is placed elsewhere
-def own_runs(e, acc, d=0):
-    acc.extend(e['mcids'])
-    if d < 40:
-        for k in e['kids']:
-            own_runs(k, acc, d + 1)
-    return acc
-
-
 def container_above(e):
     p = e['par']
     while p is not None and not readorder.is_container(S(p), mapped(S(p))):
@@ -426,9 +434,7 @@ for e in elems:
                 {k['style'] for k in e['kids']}
             ),  # the review page: a container of captions only is tied to its figure
             # a small one-page container's runs, so the review page can tell which of the AI's text rules would hide it
-            **(
-                {'runs': [mc_text(*r) for r in rs]} if ps and len(ps) == 1 and len(rs := own_runs(e, [])) <= 100 else {}
-            ),
+            **({'runs': [mc_text(*r) for r in rs]} if ps and len(ps) == 1 and len(rs := runs_of(e)) <= 100 else {}),
         }
     )
 
@@ -741,14 +747,6 @@ def is_bold(c):
 
 size_count = collections.Counter(round(c['size'] * 2) / 2 for cs in mc_chars.values() for c in cs)
 BODY = size_count.most_common(1)[0][0] if size_count else 10.0
-
-
-def chars_of(e, depth=0):
-    out = [c for r in e['mcids'] for c in mc_chars.get(r, [])]
-    if depth < 40:
-        for k in e['kids']:
-            out += chars_of(k, depth + 1)
-    return out
 
 
 def font_of(e):
