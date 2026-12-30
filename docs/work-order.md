@@ -277,10 +277,12 @@ so no reviewer's approval is needed.
     - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
       word: `/licence-old` bears out "licence" only before "-old", and "licence-" only before "old", never before "-older" or "new". A
       full stop, comma or bracket behind the address is not part of it. A slash that stands apart behind the address goes on with it on the
-      same line too, whether the next word touches the slash or not: `/licence/old` doesn't bear out "licence" before "/new" or "/ new". A
-      slash printed at the end of the address itself ("licence/ new") ends a part there, and a word behind it on the same line counts as
-      the sentence going on. A next line that begins with "-", "/" or another sign of an address before a word ("+older") where the link's
-      address has ended is refused too. One that begins with a plain word there counts as the sentence going on.
+      same line too, and is compared together with its word, whether they touch or not: neither `/licence/old` nor `/licence/` bears out
+      "licence" before "/new" or "/ new". A slash printed at the end of the address itself ("licence/ new") ends a part there, and a word
+      behind it on the same line counts as the sentence going on, unless the link's address goes on with a longer word that begins with that
+      one: `/licence/` and `/licence/old` bear out "licence/" before " old", and `/licence/older` doesn't. A next line that begins with "-",
+      "/" or another sign of an address before a word ("+older") where the link's address has ended is refused too. One that begins with a
+      plain word there counts as the sentence going on.
     - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in "https://another-") is compared
       together with the address that the page prints before it. Where none is printed there, only a piece that begins with a sign of an
       address ("/", "-", "?", "#", "&", "=", "%", "_") can be joined: it has to stand somewhere behind the link's site, up to the end of a
