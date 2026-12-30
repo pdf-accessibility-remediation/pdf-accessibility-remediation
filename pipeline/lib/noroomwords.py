@@ -28,7 +28,10 @@ A word also ends without a space character, where the next one stands ROOMY_EM o
 (word_ends()). One publisher's program puts the room of each justified space after the first letter of the next word instead ("E nglish", 0.12 to
 0.39): that is no end of a word. It looks like a word of one letter whose space character is missing ("a cat"), so it needs all of this proof:
 - the letter begins a word: a space that takes room stands before it, or nothing on its line. The "c" of "specifi c" doesn't;
-- the room is that letter's alone: FIRST_ALONE times the room after the second letter or more. On a letter-spaced line every letter has it;
+- the room is that letter's alone: FIRST_ALONE times the room after the second letter or more, and as many times the middle room between two
+  letters of the whole run of text (first letters left out). On a letter-spaced line every letter has it. A letter or a comma that is kerned
+  back ("wave", "by,") makes one gap narrow and not the middle one. The room before a comma is no proof by itself. The other words' room is
+  compared with the middle one of this word too: a line can be letter-spaced in one part only;
 - no capital follows the letter: "a Bear" is two words;
 - FIRST_LEAST other words that begin with different letters show the same, in the same run of text (not past a column) and with FIRST_SHARE of
   the room or more. The same letter again and again may be the same short word ("a cat, a dog");
@@ -57,7 +60,7 @@ CASE_TOL_EM = 0.005
 FIRST_EM = 0.4  # the room after a word's first letter in a file that justifies its lines there: 0.385 at most
 FIRST_SHARE = 0.4  # how much of it other words of the line show: it goes with each letter's own spacing, and is about 0 on any other line
 FIRST_LEAST = 2  # other words of the line that have to show it, each with another first letter
-FIRST_ALONE = 2.0  # how many times the room after the second letter it is: 3.1 at least in that file, about 1 on a letter-spaced line
+FIRST_ALONE = 2.0  # how many times the room between other letters it is, of the word and of the run: about 1 on a letter-spaced line
 CONSONANTS = 'bcdfghjklmnpqrstvwxz'  # any other first letter may be a word: "a", "I", Hawaiian "o" and "e", Spanish "y", other scripts
 COLUMN_EM = 1.0  # a space character with this much room, or a step back as far, leads to another column
 
@@ -194,29 +197,52 @@ def _second_room(chars: Sequence[dict[str, Any]], at: int) -> float | None:
     return gap if after == at + 2 or gap < NO_ROOM_EM else None
 
 
-def _first_room(chars: Sequence[dict[str, Any]], at: int, second: float | None = None) -> float | None:
+def _both_letters(chars: Sequence[dict[str, Any]], a: int, z: int | None) -> bool:
+    return z is not None and chars[a]['text'][-1:].isalpha() and chars[z]['text'][:1].isalpha()
+
+
+def _letter_spacing(chars: Sequence[dict[str, Any]], first: int, last: int) -> float | None:
+    """The middle room between two letters of the run chars[first] to chars[last], without that after the first letter of a word. None: the run
+    has no such letters."""
+    gaps = sorted(
+        gap_em(chars, k, k + 1)
+        for k in range(first + 1, last)
+        if _both_letters(chars, k, k + 1) and not _begins(chars, k)
+    )
+    return gaps[len(gaps) // 2] if gaps else None
+
+
+def _first_room(
+    chars: Sequence[dict[str, Any]], at: int, spacing: float | None, second: float | None = None
+) -> float | None:
     """The room after the first character of the word that begins at chars[at], where it is that character's alone. None: it isn't, or no word
-    begins there. second: the room to compare it with in a word of two letters."""
+    begins there. spacing: that of the letters around it (_letter_spacing()). second: the room to compare it with as well in a word of two letters.
+    A comma after those is often kerned back, so the room before it proves nothing."""
     if not chars[at]['text'].strip() or _next_printed(chars, at, 1) != at + 1 or not _begins_apart(chars, at):
         return None
     if chars[at]['text'].isalpha() and chars[at + 1]['text'][:1].isupper():
         return None
     room, own = gap_em(chars, at, at + 1), _second_room(chars, at)
-    second = second if own is None else own
-    return room if second is not None and room >= FIRST_ALONE * second else None
+    letters = own is not None and _both_letters(chars, at + 1, _next_printed(chars, at + 1, 1))
+    if (own is None and second is None) or (spacing is None and not letters):
+        return None  # nothing to compare it with
+    others = (own, spacing) if letters else (own, spacing, second)
+    return room if all(room >= FIRST_ALONE * other for other in others if other is not None) else None
 
 
 def _first_letter(char: dict[str, Any]) -> str:
     return unicodedata.normalize('NFD', char['text'])[0].lower()
 
 
-def _room_after_first_letters(chars: Sequence[dict[str, Any]], at: int) -> dict[str, float]:
-    """For the first letters of the other words around the one that begins at chars[at]: the widest room that is the letter's alone."""
-    first, last = _run_around(chars, at)
+def _room_after_first_letters(
+    chars: Sequence[dict[str, Any]], at: int, run: tuple[int, int], spacing: float | None
+) -> dict[str, float]:
+    """For the first letters of the other words of the run around the one that begins at chars[at]: the widest room that is the letter's alone."""
+    first, last = run
     second = _second_room(chars, at)
     rooms: dict[str, float] = {}
     for k in range(first, last):
-        room = None if k == at else _first_room(chars, k, second)
+        room = None if k == at else _first_room(chars, k, spacing, second)
         if room is not None and room < FIRST_EM:
             letter = _first_letter(chars[k])
             rooms[letter] = max(room, rooms.get(letter, room))
@@ -225,10 +251,20 @@ def _room_after_first_letters(chars: Sequence[dict[str, Any]], at: int) -> dict[
 
 def _justified_first_letter(chars: Sequence[dict[str, Any]], at: int) -> bool:
     """Whether the room after chars[at] is that of a justified space, so that its word goes on: what the text at the top of this file asks for."""
-    room = _first_room(chars, at)
+    run = _run_around(chars, at)
+    spacing = _letter_spacing(chars, *run)
+    room = _first_room(chars, at, spacing)
     if room is None:
         return False
-    rooms = {k: other for k, other in _room_after_first_letters(chars, at).items() if other >= FIRST_SHARE * room}
+    end = at
+    while end < run[1] and chars[end + 1]['text'].strip():
+        end += 1
+    own = _letter_spacing(chars, at, end)
+    if spacing is not None and own is not None:
+        # where only a part of the line is letter-spaced, the middle room of the whole line doesn't show it
+        spacing = max(spacing, own)
+    others = _room_after_first_letters(chars, at, run, spacing)
+    rooms = {k: other for k, other in others.items() if other >= FIRST_SHARE * room}
     letter = _first_letter(chars[at])
     if letter not in CONSONANTS:
         # "y" may be a word too, but it counts once, so one of CONSONANTS always stands beside it

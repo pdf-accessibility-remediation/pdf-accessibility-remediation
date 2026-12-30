@@ -416,6 +416,13 @@ TRACKED = ['0.66 Tc'], ['0 Tc']
         (['[(We saw a) -4000 (cat, a) -4000 (dog and a) -278 (specifi ) 278 (c bird.)] TJ'], [], 'specifi c'),
         ([*TRACKED[0], '[(The poets wrote specifi ) 398 (c) -80 (Other words here.)] TJ', *TRACKED[1]], ['specifi c'], None),
         ([*TRACKED[0], '[(The poets wrote a) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]], [], 'specifi c'),
+        # "by," and "my." with the comma and the full stop kerned back by 0.07
+        (
+            [*TRACKED[0], '[(The by) 70 (, my) 70 (. vitamin C) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]],
+            [],
+            'specifi c',
+        ),
+        ([*TRACKED[0], '[(The by) 40 (, my) 40 (. t) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]], [], 'specifi c'),
         # the rooms of translation PDF 19
         (
             ['[(The A) -173 (ndes c) -155 (ame s) -157 (o near w) -179 (ith E) -159 (n ) 278 (glish, here.)] TJ'],
@@ -423,7 +430,10 @@ TRACKED = ['0.66 Tc'], ['0 Tc']
             None,
         ),
     ],
-    ids=['a cat, a dog', 'four times the type size', 'letter-spaced', 'letter-spaced, a before it', 'a justified line'],
+    ids=[
+        'a cat, a dog', 'four times the type size', 'letter-spaced', 'letter-spaced, a before it', 'letter-spaced and kerned, C before it',
+        'letter-spaced and kerned, t before it', 'a justified line',
+    ],
 )  # fmt: skip
 def test_a_word_of_one_letter_is_not_joined_to_the_next_word(tmp_path, raw, joined, left):
     """No space character stands after the letter. Only a line that proves that its justified spaces are drawn there makes it a first letter."""

@@ -254,6 +254,46 @@ def test_a_first_letter_set_apart_as_on_the_rest_of_its_line_is_part_of_its_word
     assert said(spelled(line)) == ([joined], [])
 
 
+@pytest.mark.parametrize(
+    'line',
+    [
+        # a number is the room itself, a kern counted in: 0.06 less 0.07 is -0.01
+        'The_by<-0.01>,_my<-0.01>._vitamin_C<0.14>specifi~c_words_here.',
+        'The_by<-0.01>,_my<-0.01>._t<0.14>specifi~c_words_here.',
+        'The_by<0.02>,_my<0.02>._vitamin_C<0.14>specifi~c_words_here.',
+        'The_by<-0.01>,_my<-0.01>._a<0.14>specifi~c_words_here.',
+        'The_wa<0.02>ve_ry<0.02>e_t<0.14>specifi~c_words_here.',
+        'The_try<-0.01>,_way<-0.01>._t<0.14>specifi~c_words_here.',
+        'The_A<-0.01>V_T<-0.01>o_wa<-0.01>y_ry<-0.01>e_P<-0.01>a_t<0.14>specifi~c_words_here.',
+        'by<-0.01>,_my<-0.01>._t<0.14>specifi~c',
+    ],
+    ids=[
+        'by, my. and vitamin C', 'a small letter', 'kerned less', 'a vowel', 'kerned letters', 'words of three letters', 'AV and To',
+        'no other words',
+    ],
+)  # fmt: skip
+def test_a_kern_on_a_letter_spaced_line_proves_no_justified_space(line):
+    """Every letter has room after it there. One narrow gap after a word's second letter doesn't make the room before it the first letter's alone."""
+    assert said(spelled(line, 0.06)) == ([], [('specifi c', LETTER)])
+
+
+@pytest.mark.parametrize(
+    'kerned',
+    ['b<0.06>y<-0.01>,_m<0.06>y<-0.01>.', 'w<0.06>a<-0.01>v<0.06>e_r<0.06>y<-0.01>e'],
+    ids=['before a comma', 'letters'],
+)
+def test_a_kern_proves_nothing_where_only_a_part_of_the_line_is_letter_spaced(kerned):
+    """The middle room of the line is that of its other letters, 0."""
+    line = f'The_poets_wrote_many_more_{kerned}_t<0.14>s<0.06>p<0.06>e<0.06>c<0.06>i<0.06>f<0.06>i~c_words_here.'
+    assert said(spelled(line)) == ([], [('specifi c', LETTER)])
+
+
+def test_a_justified_line_with_a_little_room_between_all_letters_still_proves_it():
+    """translation has up to 0.023 between the letters of such a line."""
+    line = 'with_A<0.173>nin,_c<0.155>on_s<0.157>ome_w<0.179>ith_E<0.159>n~glish,_here'
+    assert said(spelled(line, 0.023)) == (['En glish,'], [])
+
+
 def test_after_one_letter_that_stands_apart_nothing_proves_where_the_word_begins():
     apart = drawn('The', REAL, 'poets', REAL, 'E')
     line = put(apart, drawn('specifi', 0.0, 'c', REAL, 'here', x=apart[-1]['x1'] + 2.0))
