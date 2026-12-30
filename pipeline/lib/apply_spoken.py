@@ -1220,6 +1220,7 @@ def sw_close(c1, c2):
 # It is joined like a split word, its hyphen kept ("thirty-one"): only the spacing differs from print (sponsor rule 1).
 # A hyphen with a space before it ("study - finds") is a separator, and one at a line end is the line-end step's (#176).
 SW_HYPHENS = '-‐‑'
+ADDRESS_AROUND = 600  # characters before and after a piece of a printed web address: the rest of the address is in them
 SW_LETTER = re.compile(r'[^\W\d_]')  # a letter
 SW_ALNUM = re.compile(r'[^\W_]')  # a letter or a digit
 # The publisher's marked spaces, by what sits either side (the checklist's count of each pattern, 3.3–3.5). The first two
@@ -1562,15 +1563,31 @@ def _another_address(run: ApplyRun, pno: int, o: pikepdf.Dictionary, wcs: list[d
         return False
     areas += [kid.Obj for link in links for kid in kids(run, link) if is_objr(run, kid) and '/Obj' in kid]
     leads = [str(area.A.get('/URI', '')) for area in areas if isinstance(area.get('/A'), pikepdf.Dictionary)]
-    then = _printed_after(run, pno, wcs[-1])
-    return bool(areas) and not any(linknames.leads_there(spoken, address, then) for address in leads)
+    before, then = _printed_around(run, pno, wcs)
+    return bool(areas) and not any(linknames.leads_there(spoken, address, then, before) for address in leads)
 
 
-def _printed_after(run: ApplyRun, pno: int, last: dict[str, Any]) -> str:
-    """The text that the page draws right after this character, in the same content: 60 characters at most."""
-    chars = [c for c in run.PL.pages[pno - 1].chars if c.get('mcs') == last.get('mcs')]
-    at = next((k for k, c in enumerate(chars) if c is last), len(chars))
-    return ''.join(c['text'] for c in chars[at + 1 : at + 61])
+def _printed_around(run: ApplyRun, pno: int, wcs: list[dict[str, Any]]) -> tuple[str, str]:
+    """What the page draws right before these characters and right after them in the same content, with a line break where a new line begins: whole
+    words, out of ADDRESS_AROUND characters at most."""
+    chars = [c for c in run.PL.pages[pno - 1].chars if c.get('mcs') == wcs[0].get('mcs')]
+    at = {id(c): k for k, c in enumerate(chars)}
+    first, last = at.get(id(wcs[0])), at.get(id(wcs[-1]))
+    if first is None or last is None:
+        return '', ''
+    start, end = max(0, first - ADDRESS_AROUND), min(len(chars), last + 1 + ADDRESS_AROUND)
+    # each character with the line change in front of it: the one between the text before and the word belongs to the text before
+    said = {
+        k: ('' if k == 0 or linknames.same_line(chars[k - 1], chars[k]) else '\n', chars[k]['text'])
+        for k in (*range(start, first + 1), *range(last + 1, end))
+    }
+    before = ''.join(line + text for line, text in (said[k] for k in range(start, first))) + said[first][0]
+    after = ''.join(line + text for line, text in (said[k] for k in range(last + 1, end)))
+    if start:
+        before = re.sub(r'^\S+', '', before)
+    if end < len(chars):
+        after = re.sub(r'\S+$', '', after)
+    return before, after
 
 
 def _link_areas_over(run: ApplyRun, pno: int, wcs: list[dict[str, Any]]) -> list[pikepdf.Dictionary]:

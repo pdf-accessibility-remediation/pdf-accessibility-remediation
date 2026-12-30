@@ -8,7 +8,7 @@ import pytest
 import hyphenpdf, scanpages
 from lib import headlist, linknames
 from test_heading_spoken import lang_rows
-from test_hyphens import apply_verify, run
+from test_hyphens import apply_verify, run, spans
 from test_tablereview import offer_of
 
 N = pikepdf.Name
@@ -642,20 +642,75 @@ def test_a_printed_address_is_the_one_that_its_link_leads_to(printed, to, leads)
 
 
 @pytest.mark.parametrize(
-    'piece, to, leads',
+    'printed, to, leads',
     [
-        ('https://example.org/start/1?q_field', 'https://example.org/start/1?q_field=Ito', True),
-        ('www.example.org/a.cfm?pid=6185D122-38CD', 'http://www.example.org/a.cfm?pid=6185D122-38CDEFD7429165A7', True),
-        ('-A8DE-482B&pgid=61AF0DB6\u20130A5F', 'http://example.org/a?pid=6-A8DE-482B&pgid=61AF0DB6-0A5F-9010', True),
-        ('.example.org/a/', 'http://www.example.org/a/b', True),
-        ('.example.org/a/', 'http://www.anotherexample.org/a/b', False),
-        ('index.php/ta/article', 'https://example.org/index.php/ta/article/view', True),
-        ('/ta/article', 'https://example.org/index.php/ta/article/view', True),
-        ('/ta/other', 'https://example.org/index.php/ta/article/view', False),
+        ('example.design/licence', 'https://example.design/licence', True),
+        ('example.design/licence', 'https://www.example.design/licence', True),
+        ('example.design/licence', 'https://anotherexample.design/licence', False),
+        ('example.design/licence', 'https://my.example.design/licence', False),
+        ('example.design/licence', 'https://two.org/example.design/licence', False),
+        ('example.design/licence', 'https://two.org/?to=example.design/licence', False),
+        ('example.museum', 'https://anotherexample.museum', False),
+        ('example.museum', 'https://example.museum/a', True),
+        ('example.co.uk/a', 'https://example.co.uk/a', True),
+        ('example.co.uk/a', 'https://anotherexample.co.uk/a', False),
+        ('co.uk/a', 'https://example.co.uk/a', False),
+        ('example.io?id=7', 'https://anotherexample.io?id=7', False),
+        ('example.xn--p1ai/a', 'https://anotherexample.xn--p1ai/a', False),
+        ('(example.design/licence).', 'https://example.design/licence', True),
+        ('licence.html', 'https://example.org/licence.html', False),
+        ('licence', 'https://example.org/licence', False),
     ],
 )
-def test_a_piece_of_an_address_that_a_line_change_cuts(piece, to, leads):
-    assert linknames.leads_there(piece, to) is leads
+def test_an_address_without_http_names_the_site_of_its_link_whatever_its_ending(printed, to, leads):
+    assert linknames.leads_there(printed, to) is leads
+
+
+@pytest.mark.parametrize(
+    'before, piece, then, to, leads',
+    [
+        ('', 'https://example.org/start/1?q_field', '', 'https://example.org/start/1?q_field=Ito', True),
+        ('', 'www.example.org/a?pid=6185D122-38CD', '', 'http://www.example.org/a?pid=6185D122-38CDEFD7429165A7', True),
+        (
+            '',
+            'www.example.org/a?pid=61-38CD',
+            ' EFD7 429165A7& pg=1.',
+            'http://www.example.org/a?pid=61-38CDEFD7429165A7&pg=1',
+            True,
+        ),
+        ('', 'www.example.org/a?pid=61-38CD', '\nEFE7.', 'http://www.example.org/a?pid=61-38CDEFD7429165A7', False),
+        ('', '-A8DE&pg=61AF\u20130A5F', '-90 10.', 'http://example.org/a?pid=6-A8DE&pg=61AF-0A5F-9010', False),
+        ('', '-A8DE&pg=61AF\u20130A5F', '\n-9010.', 'http://example.org/a?pid=6-A8DE&pg=61AF-0A5F-9010', True),
+        ('', '.example.org/a/', '', 'http://www.example.org/a/b', True),
+        ('', '.example.org/a/', '', 'http://www.anotherexample.org/a/b', False),
+        ('See www\n', '.example.org/a/', '', 'http://www.example.org/a/b', True),
+        ('at https://example.org/\n', 'index.php/ta', '', 'https://example.org/index.php/ta/article', True),
+        ('at https://anotherexample.org/\n', 'index.php/ta', '', 'https://example.org/index.php/ta', False),
+        ('', 'index.php/ta', '', 'https://example.org/index.php/ta/article', False),
+        ('', '/ta/article', '', 'https://example.org/index.php/ta/article/view', True),
+        ('', '/ta/art', '', 'https://example.org/index.php/ta/article/view', False),
+        ('', '/ta/other', '', 'https://example.org/index.php/ta/article/view', False),
+        ('at https://example.org\n', '/licence', '', 'https://example.org/licence', True),
+        ('at https://anotherexample.org\n', '/licence', '', 'https://example.org/licence', False),
+        ('at https://example.org/old\n', '/licence', '', 'https://example.org/licence', False),
+        ('at https://example.org/the- \n', 'licence', '', 'https://example.org/the-licence', True),
+        ('at https://example.org/the- \n', 'licence', '', 'https://example.org/licence', False),
+        ('at https://example.org/a/\n', 'licence-', '\nold for the poets', 'https://example.org/a/licence-old', True),
+        ('at https://example.org/a/\n', 'licence-', '\nnew for the poets', 'https://example.org/a/licence-old', False),
+        ('at https://example.org/a/\n', 'licence', '', 'https://example.org/a/licences', False),
+        ('at https://two.org/a (2018).\n', '/licence', '', 'https://example.org/licence', True),
+        ('at https://two.org/\n', 'example.design/licence', '', 'https://example.design/licence', False),
+        ('at https://two.org/\n', 'https://example.design/licence', '', 'https://example.design/licence', True),
+        ('the poets.\n', 'example.design/licence', '', 'https://example.design/licence', True),
+        ('Find another ', 'example.design/licence', '', 'https://anotherexample.design/licence', False),
+        ('Find another\n', 'example.design/licence', '', 'https://anotherexample.design/licence', False),
+        ('at https://another-\n', 'example.design/licence', '', 'https://another-example.design/licence', True),
+        ('at https://another-\n', 'example.design/licence', '', 'https://example.design/licence', False),
+        ('at another-\n', 'example.design/licence', '', 'https://example.design/licence', False),
+    ],
+)
+def test_a_piece_of_an_address_that_a_line_change_cuts(before, piece, then, to, leads):
+    assert linknames.leads_there(piece, to, then, before) is leads
 
 
 @pytest.mark.parametrize(
@@ -672,11 +727,92 @@ def test_a_piece_of_an_address_that_a_line_change_cuts(piece, to, leads):
         ('https://example.org/licence', ' for the poets', 'https://example.org/licence-old', False),
         ('https://example.org/licence', '-new', 'https://example.org/licence-old', False),
         ('https://example.org/licence', ' - old', 'https://example.org/licences', False),
+        ('https://example.org/licence', '\n-old for', 'https://example.org/licence-old', True),
+        ('https://example.org/licence', '\n-old), for', 'https://example.org/licence-old', True),
+        ('https://example.org/licence', '\n-old.\nPoets', 'https://example.org/licence-old', True),
+        ('https://example.org/licence', '\n-old for', 'https://example.org/licence-old/the-tide', True),
+        ('https://example.org/licence', '\n-older for', 'https://example.org/licence-old', False),
+        ('https://example.org/licence', '\n-old for', 'https://example.org/licence-older', False),
+        ('https://example.org/licence', '\n-old for', 'https://example.org/licence-old-edition', False),
+        ('https://example.org/licence', '\n-old.html for', 'https://example.org/licence-old', False),
+        ('https://example.org/licence', '\n-old/the-tide for', 'https://example.org/licence-old', False),
+        ('https://example.org/licence', '\n-new for', 'https://example.org/licence', False),
+        ('https://example.org/licence', '\n/new for', 'https://example.org/licence', False),
+        ('https://example.org/licence', '\nfor the poets', 'https://example.org/licence', True),
+        ('https://example.org/licence', ' \u2013 for the poets', 'https://example.org/licence', True),
+        ('https://example.org/licence-', '\nold for', 'https://example.org/licence-old', True),
+        ('https://example.org/licence-', ' old for', 'https://example.org/licence-old', True),
+        ('https://example.org/licence-', '\nold.', 'https://example.org/licence-old', True),
+        ('https://example.org/licence-', '\nnew for', 'https://example.org/licence-old', False),
+        ('https://example.org/licence-', '\nolder for', 'https://example.org/licence-old', False),
+        ('https://example.org/licence-', '\nold for', 'https://example.org/licence-older', False),
+        ('https://example.org/licence-', '\nold-\nnew for', 'https://example.org/licence-old-er', False),
+        ('https://example.org/licence-', '\nnew for', 'https://example.org/licence-', False),
+        ('https://example.org/licence-', '\nnew for', 'https://example.org/licence', False),
+        ('https://example.org/licence-', '', 'https://example.org/licence-old', False),
+        ('https://example.org/licence/', '\nnew for', 'https://example.org/licence/old', False),
+        ('https://example.org/licence/', '\nfor the poets', 'https://example.org/licence/', True),
+        ('https://example.org/a?id=', '\n13 for', 'https://example.org/a?id=12', False),
+        ('https://example.org/a?id=', '\n12 for', 'https://example.org/a?id=12', True),
+        ('https://example.org/licence', '\n/ old for', 'https://example.org/licence/old', True),
+        ('https://example.org/licence', '\n/ new for', 'https://example.org/licence/old', False),
+        ('https://example.org/licence', '\n/ new for', 'https://example.org/licence', False),
+        ('https://example.org/a?q=licence', '\n+old for', 'https://example.org/a?q=licence+old', True),
+        ('https://example.org/a?q=licence', '\n+older for', 'https://example.org/a?q=licence+old', False),
+        ('https://example.org/a?q=licence', ' for the poets', 'https://example.org/a?q=licence+old', False),
     ],
 )
 def test_an_address_goes_on_after_a_hyphen_only_where_the_page_prints_it(piece, then, to, leads):
-    """/licence is a whole address, and /licence-old another one."""
+    """/licence is a whole address, and /licence-old another one. What the page prints next is compared to the end of its word."""
     assert linknames.leads_there(piece, to, then) is leads
+
+
+LICENCE, OLD = 'https://example.org/licence', 'https://example.org/licence-old'
+
+
+@pytest.mark.parametrize('own_run', [False, True], ids=['in one run', 'the hyphen in a run of its own'])
+@pytest.mark.parametrize(
+    'first, end, next_line, to, joined',
+    [
+        ('example.design/licen', '', ' today', 'https://anotherexample.design/licence', None),
+        ('example.design/licen', '', ' today', 'https://example.design/licence', 'example.design/licence'),
+        ('https://example.org/licen', '-', 'new for the poets.', OLD, None),
+        ('https://example.org/licen', '', '-older', OLD, None),
+        ('https://example.org/licen', '-', 'old for the poets.', OLD, f'{LICENCE}-'),
+        ('https://example.org/licen', '', '-old', OLD, LICENCE),
+        ('another example.design/licen', '', ' today', 'https://anotherexample.design/licence', None),
+        ('https://example.org/licen', '', '/ new for the poets.', f'{LICENCE}/old', None),
+        ('https://example.org/licen', '', '/ old for the poets.', f'{LICENCE}/old', LICENCE),
+        ('https://example.org/a?q=licen', '', '+older', 'https://example.org/a?q=licence+old', None),
+    ],
+    ids=[
+        'another site',
+        'the same site',
+        'hyphen, another word',
+        'a longer word',
+        'hyphen, the same word',
+        'the same',
+        'a word before the site',
+        'slash, another word',
+        'slash, the same word',
+        'plus, a longer word',
+    ],
+)
+def test_a_split_address_is_joined_only_when_the_whole_of_it_is_its_link(
+    tmp_path, first, end, next_line, to, joined, own_run
+):
+    """In the finished PDF: the first line has a space without room inside the address, and the next line may go on with it."""
+    from test_noroomwords import page, space, words  # it imports this file
+
+    line = [words(f'Find {first}', space(0), 'ce' + ('' if own_run else end))]
+    if own_run and end:
+        line.append({'text': end})
+    src = page(tmp_path, *line, 'NL', {'text': next_line})
+    add_links(src, [{'over': [*range(len(line) + 1)], 'to': web(to), 'alt': None, 'words': True}])
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [text.strip() for text, *_ in spans(out)] == ([joined] if joined else [])
+    assert (log['split_words'].get('left') or {}) == ({} if joined else {'url': 1})
+    assert ver['split_words']['all_match']
 
 
 @pytest.mark.parametrize(

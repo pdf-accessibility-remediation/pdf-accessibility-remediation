@@ -254,17 +254,28 @@ so no reviewer's approval is needed.
   - A word also ends where the next one stands 0.12 em or more further on, or is drawn further back, without a space character (another
     column, a page number). One publisher's program puts the room of each justified space after the first letter of the next word
     ("E nglish"). That ends no word when the room is the first letter's alone and at least two other words beside it, with different
-    first letters, show the same. A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant among them.
-    After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a line that
+    first letters, show the same. The room is the first letter's alone when it is at least twice the room after the second letter, and at
+    least twice the middle room between the other letters of the whole run of text: on a letter-spaced line every letter has it, also where
+    a kern makes one gap narrow. The other words' room has to be at least twice the middle room of this word's own letters too, because a
+    line can be letter-spaced in one part only.
+    A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a line that
     has this pattern, a word of one letter whose space character is missing can still look like a first letter.
   - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
     that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
   - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
-    - A piece that begins with the site has to name the link's site, whole, and then the same way on it, up to the end of a part.
+    - The printed address has to name the link's site, whole, and then the same way on it, up to the end of a part. An address without
+      http counts the same, whatever its site ends in (`example.design`); only a "www." may be missing in print.
       `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
-      `/licences` or by another site. `/licence-old` bears it out only where the page goes on with "-old". After a question mark a line
-      can also end inside a long code of letters and digits.
-    - A piece without a site, from a later line of the address, only has to stand somewhere in the link's address.
+      `/licences` or by another site. After a question mark a line can also end inside a long code of letters and digits.
+    - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
+      word: `/licence-old` bears out "licence" only before "-old", and "licence-" only before "old", never before "-older" or "new". A
+      full stop, comma or bracket behind the address is not part of it. A next line that begins with "-", "/" or another sign of an address
+      before a word ("+older") where the link's address has ended is refused too. One that begins with a plain word there counts as the
+      sentence going on.
+    - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in "https://another-") is compared
+      together with the address that the page prints before it. Where none is printed there, only a piece that begins with a sign of an
+      address ("/", "-", "?", "#", "&", "=", "%", "_") can be joined: it has to stand somewhere behind the link's site, up to the end of a
+      part.
     - Where no link covers the address, there is nothing to compare it with, and it is joined like any other word.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after

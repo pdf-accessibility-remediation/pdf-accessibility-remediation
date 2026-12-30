@@ -7,7 +7,7 @@
     linknames.without_soft_hyphens(text, keeps)    # the words whole that a soft hyphen cuts at the end of a line
     linknames.closed(text)                  # a printed piece of a web address as the address has it
     linknames.like_an_address(text)         # whether a text without spaces is a web address or a piece of one
-    linknames.leads_there(piece, address, then)   # whether a link's address is this printed one, or has this printed piece of one
+    linknames.leads_there(piece, address, then, before)   # whether a link's address is the printed one that this piece is part of
     linknames.words_in(text)                # its words, in small letters
     linknames.address_alone(text)           # the web address in a text that says nothing else but the day it was read
     linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
@@ -56,11 +56,17 @@ DATE_FILL = {'last', 'in', 'as', 'of', 'by', 'st', 'nd', 'rd', 'th', 'archived'}
 # an address in a text, also with the day right behind it: "https://two.org/a(accessed May 5, 2021)"
 WITH_A_DAY = re.compile(rf'(?:https?://|www\.)\S*?(?=[(\[](?:last\s)?(?:{"|".join(sorted(LOOKED_AT))})\b|\s|$)', re.I)
 FIRST_PIECE = re.compile(r'(?<!\S)\S+')
-# The site that a printed address without http begins with: "example.org/a", and not "index.php/a" or "363_1022.html".
+# The site that a printed address without http begins with: "example.org/a", "example.design". A file's name ("index.php/a") looks the same: only
+# what the page prints before it tells them apart.
 SITE = re.compile(
-    r'(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?!(?:php|cfm|asp|jsp|htm|pdf|xml|txt|css|cgi)\b)(?:com|org|net|edu|gov|int|mil|info|[a-z]{2})(?::\d+)?(?=[/?#]|$)',
+    r'(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?:[^\W\d_]{2,}|xn--[a-z0-9-]+)(?::\d+)?(?=[/?#]|$)',
     re.I,
 )
+JOINS = (
+    '-/?#&=%_'  # a web address goes on after one of these, and a piece that begins with one goes on from the line above
+)
+# At the start of a line, or without a space before it: the address above goes on here
+GOES_ON = re.compile(r'[-\u00ad\u2010\u2011/]|[\u2012\u2013.?#&=%_+~]\w')
 LONG_CODE = 12  # characters: "38CDEFD7429165A7"
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
@@ -196,42 +202,105 @@ def _site_and_rest(address: str) -> tuple[str, str]:
     return re.sub(r':(?:80|443)$', '', site).rstrip('.'), rest[end:]
 
 
-def _ends_there(printed: str, target: str, then: str) -> bool:
-    """Whether `target`, which begins with `printed`, has the end of a part there, so that no other word is meant: /licence and /licence?from=book, and
-    not /licences. A line of the page can end inside an address, inside its question ("?id" of "?id=7", or a part of a long code) or at a hyphen: then
-    `then`, what is printed next, has to go on with it. /licence-old is another place than /licence."""
-    more = target[len(printed) :]
-    if not more or not printed or not printed[-1].isalnum() or more[0] in '/?#':
+def _apart(left: str, gap: str, right: str) -> bool:
+    """Whether the white space `gap` keeps two printed texts apart: a space on one line, unless a sign of an address stands beside it. An address runs
+    on over a line change, and some files print a space after its hyphens ("the- pearl- diver")."""
+    return bool(gap) and '\n' not in gap and closed(left)[-1:] not in JOINS and closed(right)[:1] not in JOINS
+
+
+def _in_a_code(before: str, after: str) -> bool:
+    """Whether a place in an address is inside a long code of letters and digits in its question: "?pid=38CD|EFD7429165A7"."""
+    code = re.search(r'[^\W_]*$', before)[0] + re.match(r'[^\W_]*', after)[0]
+    return '?' in before and len(code) >= LONG_CODE and bool(re.search(r'\d', code) and re.search(r'[^\W\d_]', code))
+
+
+def _ends_there(target: str, end: int, then: str) -> bool:
+    """Whether the address `target`, of which the page prints the part before `end`, is the one that the page prints there. then: what is printed next.
+    As far as the address goes on in it, over spaces and line changes, it has to be the same, each word of it whole: "-old" is not "-older". Where
+    the printed address stops, a part of the target has to end: /licence is borne out by /licence/old and /licence?from=book, and not by /licences or
+    /licence-old. A line can also end inside the target's question ("?id" of "?id=7", or a part of a long code)."""
+    start, stopped, next_line = end, False, False
+    for found in re.finditer(r'(\s*)(\S+)', then):
+        gap, raw = found.groups()
+        word, more = closed(raw).lower(), target[end:]
+        if not word:
+            continue
+        on_this_line = bool(gap) and '\n' not in gap
+        if not _apart(target[:end], gap, word) or _in_a_code(target[:end], more):
+            if more.startswith(word):
+                end += len(word)
+                continue
+            last = word.rstrip(AROUND_ADDRESS)  # the sentence ends behind the address
+            if last and more.startswith(last):
+                end += len(last)
+                stopped = True
+                break
+        if not on_this_line and GOES_ON.match(raw):
+            return False
+        # another word on the next line, or behind a sign of the address that is printed by itself ("/ new")
+        stopped, next_line = True, raw[0] not in AROUND_ADDRESS and (not on_this_line or end > start)
+        break
+    printed, more = target[:end], target[end:]
+    if printed[-1] == '/':  # the end of a part, unless the next line goes on with another word than the target
+        return not (more and next_line)
+    if printed[-1] in JOINS:  # the address goes on after it
+        return not more and not next_line
+    if not more or more[0] in '/?#':
         return True
-    if more[0] == '-':
-        return closed(then).lower().startswith(re.match(r'-[^\W_]*', more)[0].lower())
-    if '?' not in printed:
+    if more[0] == '-' or '?' not in printed:
         return False
-    code = re.search(r'[^\W_]*$', printed)[0] + re.match(r'[^\W_]*', more)[0]
-    a_code = len(code) >= LONG_CODE and re.search(r'\d', code) and re.search(r'[^\W\d_]', code)
-    return not more[0].isalnum() or bool(a_code)
+    return more[0] in '&;=' or not stopped and (not more[0].isalnum() or _in_a_code(printed, more))
 
 
-def leads_there(piece: str, address: str, then: str = '') -> bool:
-    """Whether a link's web address is this printed one, or has this printed piece of one, however its hyphens and letters are printed. A piece that
-    begins with http, with www. or with a site has to name the link's own site, whole, and then the same way on it: https://example.org/licence is not
-    https://anotherexample.org/licence and not https://example.org/licences. Only a piece without a site, from a later line, can stand anywhere.
-    then: what the page prints right after the piece."""
-    whole = closed(piece)
-    printed = re.sub(r'^https?://', '', whole.strip(AROUND_ADDRESS), flags=re.I).lower()
+def _addresses_with(piece: str, before: str) -> tuple[list[str], bool]:
+    """The printed web addresses that end with this piece, each from its site on: the piece alone, or with what the page prints before it. Then whether
+    the piece goes on from an address right before it, with only a line change or a sign of the address between them."""
+    found: list[str] = []
+    text, cut = piece, False
+    for word in reversed(list(re.finditer(r'(\S+)(\s*)', before))):
+        if _apart(word[1], word[2], text):
+            break
+        first = closed(word[1]).lower()
+        cut = cut or text == piece and len(first) > 1 and first[-1] in JOINS  # "https://another-" ends the line above
+        text = first + text
+        address = text.lstrip(AROUND_ADDRESS)
+        # without http the earlier line has to begin with a site itself: "another" before "example.design" makes no site of the two
+        if ADDRESS.match(address) or SITE.match(first.strip(AROUND_ADDRESS)):
+            found.append(address)
+    goes_on = bool(found)
+    whole = f'www{piece}' if piece[0] == '.' else piece  # "www" ends the line above
+    if ADDRESS.match(piece) or not (goes_on or cut) and (ADDRESS.match(whole) or SITE.match(whole)):
+        found.append(whole)
+    return found, goes_on
+
+
+def _same_address(printed: str, target: str, then: str) -> bool:
+    """Whether a printed address that begins with its site names the target's own site, whole, and then the same way on it."""
+    (own, way), (site, rest) = _site_and_rest(printed), _site_and_rest(target)
+    same = own == site or not ADDRESS.match(printed) and site == f'www.{own}'
+    return bool(own) and same and rest.startswith(way) and _ends_there(site + rest, len(site + way), then)
+
+
+def leads_there(piece: str, address: str, then: str = '', before: str = '') -> bool:
+    """Whether a link's web address is the printed one that this piece is part of, however its hyphens and letters are printed. then, before: what the
+    page prints right after the piece and right before it, with a line break where a line ends. The printed address has to name the link's own site,
+    whole, and then the same way on it: https://example.org/licence is not https://anotherexample.org/licence and not https://example.org/licences.
+    A piece without a site ("licence", "index.php/a") counts only with the address that the page prints before it. Where the page prints none
+    there, a piece that can't begin an address ("/a", "-old") only has to stand somewhere behind the link's site."""
+    whole = closed(piece).lower().lstrip(AROUND_ADDRESS.replace('.', ''))
+    printed = whole.rstrip(AROUND_ADDRESS)
     if not printed:
         return False
-    goes_on = whole.startswith('.')  # "www" ends the line above: ".example.org/a"
-    begins = bool(ADDRESS.match(whole.lstrip(AROUND_ADDRESS)))
-    for target in (closed(address), closed(urllib.parse.unquote(address))):
-        site, rest = _site_and_rest(target)
-        if not begins and not SITE.match(printed):
-            if printed in (site + rest).lower():
-                return True
+    then = whole[len(printed) :] + then
+    addresses, goes_on = _addresses_with(printed, before)
+    for target in (closed(address).lower(), closed(urllib.parse.unquote(address)).lower()):
+        if any(_same_address(text, target, then) for text in addresses):
+            return True
+        if goes_on or printed[0] not in JOINS:
             continue
-        own, way = _site_and_rest(printed)
-        same = own == site or not begins and (site.endswith(f'.{own}') if goes_on else site == f'www.{own}')
-        if same and rest.lower().startswith(way) and _ends_there(way, rest, then):
+        site, rest = _site_and_rest(target)
+        places = re.finditer(f'(?={re.escape(printed)})', rest)
+        if any(_ends_there(site + rest, len(site) + at.start() + len(printed), then) for at in places):
             return True
     return False
 
