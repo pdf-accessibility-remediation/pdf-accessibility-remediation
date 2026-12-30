@@ -217,13 +217,13 @@ print(part)' "$R" 2>&1) || { echo "${RETRY_PART:-refusing}"; exit 1; }
   # review 29 M1: the run's own settings, from its review stop, for each one this call didn't set (a terminal retry gives
   # none). The step and per-PDF limits are not taken from it: those figures are the first call's bounds, not limits
   # (review 29 M2); the current limits apply, and the app's Spend binds its job to the amount it showed.
-  python3 -m lib.aistatus keep-models "$R"       # 237c F6: also after a retry that was interrupted before its stop
+  python3 -m lib.aistatus keep-models "$R" || exit 1     # 237c F6: also after a retry that was interrupted before its stop. Damaged settings end it here, before anything is sent
   while IFS='=' read -r k v; do
     if [[ $k == OUT ]]; then                     # OUT has its default already (line 48): USER_OUT says whether the caller gave one
       [[ -z $USER_OUT ]] && USER_OUT=$v && OUT=$v && { [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf; } && echo "  OUT=$v (from this run's review stop)"
     elif [[ -n $k && -z ${!k:-} ]]; then export "$k=$v"; echo "  $k=$v (from this run's review stop)"; fi
   done < <(python3 -c 'import json,sys
-e = (json.load(open(sys.argv[1])).get("env") or {}) if __import__("os").path.exists(sys.argv[1]) else {}
+e = json.load(open(sys.argv[1])).get("env", {}) if __import__("os").path.exists(sys.argv[1]) else {}
 for k in ("OCR_LANG", "INTAKE_REUSE", "INTAKE", "OUT", "MODEL", "LANGUAGE_MODEL", "DICT_SCOPE", "DICT_LANG", "DICT_BRACKETS_AI"):
     if e.get(k): print(f"{k}={e[k]}")' "$R/review_stop.json")
   echo "▶ asking the AI again for the unfinished $( [[ $RETRY_PART == pages ]] && echo 'page readings' || echo 'language suggestions' ) (the work order is not decided again)"

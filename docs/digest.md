@@ -257,8 +257,9 @@ A page picture that holds only text, tables and forms can be offered as text on 
 
 A printed table that goes on over the next pages is offered as one table (`lib/tablespan.py`, #227). It is joined only when the pages themselves say so:
 
-- The columns stand in the same places and have the same names, compared cell by cell.
-- The later page repeats the table's number or says "continued", or the column names are ones that no other table would have.
+- The columns stand in the same places and have the same names, compared cell by cell. Case, units, signs and punctuation count: "Yield (kg)" and "Yield (lb)" are two tables. Only spaces and line breaks don't.
+- The first page has a title with a number, such as "Table 3".
+- Every later page repeats that number or the whole title, or says "continued". A title with other words names another table. Column names alone are never enough.
 - Between the parts stand only notes, page numbers, running heads and the title said again.
 - A printed line closes the last part, and every part passes every check of a table on one page.
 - It covers at most five pages.
@@ -266,7 +267,7 @@ A printed table that goes on over the next pages is offered as one table (`lib/t
 The offer holds the rows of all parts, and the column names once. These fields say how it was put together:
 
 - `pages`: the PDF pages it covers.
-- `parts`: one entry for each page. `rows` gives its first row and the row after its last one, counted from 0. `header` and `again` name what the page prints again. Each part has its own picture and that picture's sha256.
+- `parts`: one entry for each page. `rows` gives its first row and the row after its last one, counted from 0. `header` and `again` name what the page prints again. Each part has its own picture and that picture's sha256. `between` lists the notes, page numbers and running heads that stand between this part and the next. They keep their tags and are read after the whole table.
 - `not_joined`, beside the offers: the tables that looked as if they go on, each with the reason why it isn't offered as one.
 
 An approval covers the pictures of all parts. The table is then built as one Table over all its pages, or not at all. Column names and titles that a later page prints again are marked as decoration, so that they are read once. A table that can't be joined with certainty stays in `not_offered`, because half a table is never built.

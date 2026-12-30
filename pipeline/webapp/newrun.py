@@ -42,10 +42,11 @@ def folder_shas(d, s=None):
     except OSError:
         return out, True
     for L in labels:
+        stop = _load(os.path.join(L, 'review_stop.json'))
         sha = (
             ((_load(os.path.join(L, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256')
             or ((_load(os.path.join(L, 'record.json')) or {}).get('document') or {}).get('sha256')
-            or ((_load(os.path.join(L, 'review_stop.json')) or {}).get('sha256'))
+            or (stop.get('sha256') if isinstance(stop, dict) else None)
         )
         if not sha and s is not None:
             from . import runs as RN

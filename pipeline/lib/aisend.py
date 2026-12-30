@@ -22,12 +22,17 @@ error, no reply in time, or a reply that can't be read) is sent once more, after
 limit and the per-PDF limit): checked and reserved in one locked step. What a cut-off reply gets is the step's own rule
 (figure requests and page readings: once more with twice the room; the language step: its undecided forms, once).
 
+What a failed request may have cost (one rule, also for the work order's requests, lib/firstrequest.py): nothing when it never went out
+(NOT_SENT) or when OpenRouter refused it (free()); what the error itself says; else its charge is not known, and it counts at its worst case.
+
 An interruption (Ctrl+C in a terminal run, or any exception while waiting) starts no queued request and waits for no call
 already sent (the workers are daemon threads): run() hands the requests in flight to on_stop, which records them at their
 worst case (their charge is not known), and raises the exception again (review 02, H3).
 """
 
-import os, json, time, queue, socket, threading, urllib.request, urllib.error
+import os, json, math, re, ssl, time, queue, socket, threading, urllib.request, urllib.error
+from typing import Any
+
 from lib import costs
 
 DEFAULT_CAP = (
@@ -260,9 +265,59 @@ def stopped(entries, why='in flight when the run was interrupted; any charge is 
     return [{**e, 'stopped': True, 'note': why} for e in entries]
 
 
+# ------------------------------------------------------------------ what a request cost
+# the errors that come before the request itself goes out: no address, no connection, no certificate to trust
+NOT_SENT = (socket.gaierror, ConnectionRefusedError, ssl.SSLCertVerificationError)
+WAIT_OVER = ('408', '499')  # these 4xx say that the wait was over, not that the request was refused
+
+
+def reported_cost(usage: Any) -> float | None:
+    """The cost that a usage names, or None when it names none that can be used."""
+    cost = costs.reply_cost(usage)
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
+        return None
+    return cost
+
+
+def usage_in(body: dict[str, Any]) -> dict[str, Any]:
+    """The usage that an error reports: beside it, in it or in its metadata."""
+    error = body.get('error') if isinstance(body.get('error'), dict) else {}
+    for place in (body, error, error.get('metadata')):
+        if isinstance(place, dict) and isinstance(place.get('usage'), dict) and place['usage']:
+            return place['usage']
+    return {}
+
+
+def free(code: Any, usage: dict[str, Any]) -> bool:
+    """Whether an error that names no cost is a refusal, which costs nothing: a 4xx, and no token counted."""
+    refused = re.fullmatch(r'4\d\d', str(code)) and str(code) not in WAIT_OVER
+    return bool(refused) and not usage.get('prompt_tokens') and not usage.get('completion_tokens')
+
+
 # ------------------------------------------------------------------ one request with the retry rule
+def _http_error(error: urllib.error.HTTPError) -> dict[str, Any]:
+    """send()'s answer for an error in place of a reply. `usage`: what it says it cost. `broke`: its text broke off, so it says nothing."""
+    from http.client import HTTPException
+
+    try:
+        text = error.read().decode('utf-8', 'replace')
+    except (OSError, HTTPException) as broken:
+        return {'resp': None, 'code': error.code, 'message': '', 'broke': type(broken).__name__}
+    try:
+        body = json.loads(text)
+    except (ValueError, RecursionError):
+        body = None
+    if not isinstance(body, dict):
+        return {'resp': None, 'code': error.code, 'message': text[:300]}
+    inner = body.get('error')
+    message = inner.get('message') if isinstance(inner, dict) else inner
+    usage = usage_in(body)
+    return {'resp': None, 'code': error.code, 'message': message, **({'usage': usage} if usage else {})}
+
+
 def openrouter(api_key, timeout):
-    """send(body) -> {'resp', 'code', 'message', 'timeout', 'seconds'}: one POST to OpenRouter's chat completions."""
+    """send(body) -> {'resp', 'code', 'message', 'usage', 'timeout', 'broke', 'seconds'}: one POST to OpenRouter's chat completions. code
+    'network': it never went out. timeout: it was sent, or may have been, and no reply came back."""
     from http.client import HTTPException
 
     def send(body):
@@ -280,26 +335,17 @@ def openrouter(api_key, timeout):
             with urllib.request.urlopen(rq, timeout=timeout) as r_:
                 return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
         except urllib.error.HTTPError as e:
-            err = ''
-            try:
-                err = e.read().decode('utf-8', 'replace')
-                msg = (json.loads(err).get('error') or {}).get('message')
-            except Exception:
-                msg = err[:300]
-            return {'resp': None, 'code': e.code, 'message': msg, 'seconds': round(time.time() - t0, 1)}
-        except (TimeoutError, socket.timeout):
-            return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
-        except urllib.error.URLError as e:
-            if isinstance(e.reason, (TimeoutError, socket.timeout)):
-                return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
-            return {'resp': None, 'code': 'network', 'message': str(e.reason), 'seconds': round(time.time() - t0, 1)}
-        except (
-            OSError,
-            HTTPException,
-            ValueError,
-            RecursionError,
-        ) as e:  # sent, but the reply broke off or isn't JSON: it may have been charged, so it counts like no reply in time
-            return {'resp': None, 'timeout': True, 'broke': type(e).__name__, 'seconds': round(time.time() - t0, 1)}
+            return {**_http_error(e), 'seconds': round(time.time() - t0, 1)}
+        except (OSError, HTTPException, ValueError, RecursionError) as e:
+            seconds = round(time.time() - t0, 1)
+            reason = getattr(e, 'reason', e)  # urllib wraps what happened before the reply in a URLError
+            if isinstance(reason, TimeoutError):
+                return {'resp': None, 'timeout': True, 'seconds': seconds}
+            if isinstance(reason, NOT_SENT):
+                return {'resp': None, 'code': 'network', 'message': str(reason), 'seconds': seconds}
+            # the connection broke while the request went out or the reply came in, or the reply isn't JSON: it may have been charged
+            broke = type(reason if isinstance(reason, BaseException) else e).__name__
+            return {'resp': None, 'timeout': True, 'broke': broke, 'seconds': seconds}
 
     return send
 
@@ -323,10 +369,10 @@ def failed_reply(resp):
 def _read_call(out, worst):
     """One call's outcome: {usage, cost, finish, text, error?, worst_usd?} from a send() result."""
     resp = out.get('resp')
-    u = (resp or {}).get('usage') or {}
+    u = (resp or {}).get('usage') or out.get('usage') or usage_in(resp or {})
     c = {
         'seconds': out.get('seconds'),
-        'cost': costs.reply_cost(u),
+        'cost': reported_cost(u),
         'input_tokens': u.get('prompt_tokens'),
         'output_tokens': u.get('completion_tokens'),
     }
@@ -340,12 +386,17 @@ def _read_call(out, worst):
             'code': str(out.get('code') or er.get('code') or '?'),
             'message': str(out.get('message') or er.get('message') or '')[:300],
         }
+        code = c['error']['code']
+        if c['cost'] is None and code != 'network' and (out.get('broke') or not free(code, u)):
+            c['worst_usd'] = round(worst, 4)  # its charge is not known
         return c
     ch = resp['choices'][0]
     text = (ch.get('message') or {}).get('content') or ''
     if isinstance(text, list):
         text = ''.join(p.get('text', '') for p in text)
     c.update(finish=ch.get('finish_reason'), text=text)
+    if c['cost'] is None:
+        c['worst_usd'] = round(worst, 4)  # an answer that doesn't say what it cost
     return c
 
 
@@ -367,7 +418,7 @@ def call(
     """Send body (key: its reservation in budget, reserved before the call by the step's up-front check); once more after a
     failure or an unreadable reply (readable(text) False), after pause(), when budget.try_reserve has room for `worst`
     under every named limit. Each call settles its reservation once: its reported cost, or its worst case when its charge
-    is not known (no reply in time, or one that broke off or could not be read). Each call records sent_at and finished_at (epoch seconds). Returns {'calls': [...], 'final': the last call, 'cost_usd': known cost,
+    is not known (no reply in time, one that broke off or could not be read, a server error or an answer that names no cost). Each call records sent_at and finished_at (epoch seconds). Returns {'calls': [...], 'final': the last call, 'cost_usd': known cost,
     'worst_usd': unknown charges at their worst case}. retry=False: one call, never sent again (a doubled retry)."""
     sleep = sleep or time.sleep
     calls = []

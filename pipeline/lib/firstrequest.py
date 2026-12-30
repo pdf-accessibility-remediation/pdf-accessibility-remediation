@@ -19,11 +19,8 @@ The costs, so that each charge counts once also when the run stops in between:
 import datetime
 import http.client
 import json
-import math
 import os
 import re
-import socket
-import ssl
 import time
 import urllib.error
 import urllib.request
@@ -39,9 +36,6 @@ NEVER_AGAIN = (
     'content_filter',
     'error',
 )  # how an answer ended when the same request would end so again, or gave its own reason
-# the errors that come before the request itself goes out: no address, no connection, no certificate to trust
-BEFORE_SENDING = (socket.gaierror, ConnectionRefusedError, ssl.SSLCertVerificationError)
-WAIT_OVER = ('408', '499')  # these 4xx say that the wait was over, not that the request was refused
 # said with every estimate, by decide.py and batch_api.sh: "Max Estimated Cost" counts one try
 TWICE_NOTE = 'If the first AI request of a PDF fails, it can be sent once more. A second try can cost more than this estimate, but never more than the limit per PDF (BOOK_MAX_USD).'
 
@@ -97,18 +91,10 @@ class Sent:
 
 
 # ------------------------------------------------------------------ the answer
-def _cost(usage: dict[str, Any]) -> float | None:
-    """The cost that a usage names, or None when it names none that can be used."""
-    cost = costs.reply_cost(usage)
-    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
-        return None
-    return cost
-
-
 def usage_of(usage: dict[str, Any]) -> dict[str, Any]:
     """run.usage from OpenRouter's usage. The output tokens are split into reasoning and visible ones when it tells."""
     prompt, completion = usage.get('prompt_tokens'), usage.get('completion_tokens')
-    out = {'prompt_tokens': prompt, 'completion_tokens': completion, 'cost_usd': _cost(usage)}
+    out = {'prompt_tokens': prompt, 'completion_tokens': completion, 'cost_usd': aisend.reported_cost(usage)}
     reasoning = (usage.get('completion_tokens_details') or {}).get('reasoning_tokens')
     if reasoning is not None and completion is not None:
         out.update(reasoning_tokens=reasoning, visible_tokens=completion - reasoning)
@@ -175,21 +161,6 @@ def _for_now(code: Any) -> str | None:
     return f'OpenRouter {code}, a server error' if re.fullmatch(r'5\d\d', str(code)) else None
 
 
-def _usage_in(body: dict[str, Any]) -> dict[str, Any]:
-    """The usage that an error reports: beside it, in it or in its metadata."""
-    error = body.get('error') if isinstance(body.get('error'), dict) else {}
-    for place in (body, error, error.get('metadata')):
-        if isinstance(place, dict) and isinstance(place.get('usage'), dict) and place['usage']:
-            return place['usage']
-    return {}
-
-
-def _free(code: Any, usage: dict[str, Any]) -> bool:
-    """Whether an error that names no cost is a refusal, which costs nothing: a 4xx, and no token counted."""
-    refused = re.fullmatch(r'4\d\d', str(code)) and str(code) not in WAIT_OVER
-    return bool(refused) and not usage.get('prompt_tokens') and not usage.get('completion_tokens')
-
-
 def _lost(code: Any, text: str = '') -> Try:
     """An error after which the charge is not known."""
     why = _for_now(code) or (f'OpenRouter {code}' if code else 'a reply without an answer that can be read')
@@ -199,10 +170,10 @@ def _lost(code: Any, text: str = '') -> Try:
 
 def _error_reply(resp: dict[str, Any], error: dict[str, Any]) -> Try:
     """An error that OpenRouter sent inside a normal response."""
-    code, usage = error.get('code'), _usage_in(resp)
+    code, usage = error.get('code'), aisend.usage_in(resp)
     if usage:
         resp['usage'] = usage
-    if not resp.get('choices') and _cost(usage) is None and not _free(code, usage):
+    if not resp.get('choices') and aisend.reported_cost(usage) is None and not aisend.free(code, usage):
         return _lost(code, str(error.get('message') or ''))
     why = _for_now(code)
     return Try(REPLY, why, resp, code=int(code) if why else None)
@@ -215,8 +186,8 @@ def _http_error(error: urllib.error.HTTPError) -> Try:
     except (OSError, http.client.HTTPException):
         return _lost(error.code)
     body = _read(text)[0] or {}
-    usage = _usage_in(body)
-    if _cost(usage) is None and not _free(error.code, usage):
+    usage = aisend.usage_in(body)
+    if aisend.reported_cost(usage) is None and not aisend.free(error.code, usage):
         return _lost(error.code, text)
     resp = {'error': body.get('error'), 'usage': usage} if usage else None
     return Try(REFUSED, _for_now(error.code), resp, code=error.code, error_text=text)
@@ -254,7 +225,7 @@ def _exchange(request: urllib.request.Request, timeout: float) -> dict[str, Any]
         reason = getattr(error, 'reason', error)
         if isinstance(reason, TimeoutError):
             return Try(LOST, 'no reply in time')
-        if isinstance(reason, BEFORE_SENDING):
+        if isinstance(reason, aisend.NOT_SENT):
             return Try(UNSENT, str(reason))
         # also what urllib wraps in a URLError: a connection that broke while the request went out, which may have arrived
         cause = type(reason if isinstance(reason, BaseException) else error).__name__

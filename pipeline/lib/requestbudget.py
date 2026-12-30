@@ -199,15 +199,25 @@ def not_known(folder: str) -> float:
 
 
 def batch_not_known(folder: str) -> float:
-    """not_known() of every PDF of a batch, whatever its state."""
-    with os.scandir(folder) as entries:
-        return round(sum(not_known(e.path) for e in entries if e.is_dir() and not e.name.startswith('.')), 6)
+    """not_known() of every PDF of a batch, whatever its state, and of those moved to the Trash (trashed.json keeps it). What
+    costs.batch_spent() leaves out."""
+    try:
+        with os.scandir(folder) as entries:
+            here = sum(not_known(e.path) for e in entries if e.is_dir() and not e.name.startswith('.'))
+    except OSError:  # no folder yet: nothing was sent
+        return 0.0
+    return round(here + sum(row.get('not_known_usd') or 0 for row in costs.still_trashed(folder)), 6)
+
+
+def run_not_known(folder: str) -> float:
+    """The part of not_known() that costs.book_spent() leaves out: that of the work order's requests in run.json."""
+    return round(_run_not_known(_dict(_json(folder, 'run.json'))), 6)
 
 
 def after_work_order(folder: str, limit: float) -> float:
     """The limit per PDF for the page readings and the language step. They count what the folder has spent themselves (costs.book_spent), without the
     charges of the work order's requests that are not known: those come off the limit here."""
-    return round(max(0.0, limit - _run_not_known(_dict(_json(folder, 'run.json')))), 6)
+    return round(max(0.0, limit - run_not_known(folder)), 6)
 
 
 # ------------------------------------------------------------------ a batch

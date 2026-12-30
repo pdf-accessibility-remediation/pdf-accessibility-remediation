@@ -42,7 +42,7 @@ first in the order); then the names lock, the uploads lock, a batch record's loc
 """
 
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
-from lib import runlock, costs, release as REL
+from lib import runlock, costs, requestbudget, release as REL
 from . import config, jobs, books as BK, names as NM, home as HM
 
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
@@ -605,10 +605,12 @@ def _move_batch(s, label, names, mid, refresh):
             lines = BT.book_lines(s, label, picked)
             for n in have:
                 R = os.path.join(B, n)
-                cost = costs.actual(R)['usd'] or 0
+                cost, unknown = costs.actual(R)['usd'] or 0, requestbudget.not_known(R)
                 name = _rename(s, R, f'batch - {label} - {n}')
                 dst = os.path.join(trash_dir(s), name)
-                moved.append({'name': n, 'to': dst, 'cost_usd': round(cost, 6), 'ino': _ino(dst)})
+                moved.append(
+                    {'name': n, 'to': dst, 'cost_usd': round(cost, 6), 'not_known_usd': unknown, 'ino': _ino(dst)}
+                )
                 side = os.path.join(dst, '_batch-files')
                 os.makedirs(side, exist_ok=True)
                 for f in sorted(os.listdir(B)):  # its files in the batch folder go with it

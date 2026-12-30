@@ -891,10 +891,7 @@ def _call(p, send, worst, limits, sleep, say):
         readable=lambda t: figpasses.parse(t) is not None,
     )
     calls, fin = res['calls'], res['final']
-    unknown = res['worst_usd'] + sum(
-        worst for c in calls if 'error' not in c and c.get('cost') is None
-    )  # no cost in a reply: its worst case
-    known = res['cost_usd']
+    known, unknown = res['cost_usd'], res['worst_usd']  # unknown: also an answer that names no cost, at its worst case
     if 'error' in fin and not known and not unknown:
         raise Stop(
             f'the AI request failed ({fin["error"]["code"]}: {fin["error"]["message"] or "no message"}). Nothing was charged and nothing was saved'

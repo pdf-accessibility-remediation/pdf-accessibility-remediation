@@ -18,7 +18,7 @@ import langpdf  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import aistatus, costs  # noqa: E402
+from lib import aistatus, applysource, costs, requestbudget  # noqa: E402
 
 
 def words(n):
@@ -33,6 +33,9 @@ def book(tmp_path, n=170):
     ws = words(n)
     lines = [' and '.join(ws[i : i + 5]) for i in range(0, n, 5)]  # each word its own form, never a passage
     return langpdf.build(str(tmp_path / 'book.pdf'), [{'font': 'F3', 'text': t} for t in lines], step=20)
+
+
+NO_CHARGE = {'fail_code': 402}  # a failed request that costs nothing for sure: a server error may have been charged
 
 
 def fake_env(tmp_path, **fake):
@@ -105,6 +108,52 @@ def test_a_failed_request_holds_and_the_retry_sends_only_it(tmp_path):
     assert json.load(open(R / 'review_stop.json'))['src'] == src
 
 
+def test_a_server_error_counts_at_its_worst_case(tmp_path):
+    """Two of HTTP 500 for one request: each may have been charged, so both count toward the limits. The money spent names neither."""
+    r, R, _ = run(tmp_path, book(tmp_path), fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off')
+    failed, whole = lang_rec(R)['requests']
+    each = failed['calls'][0]['worst_usd']
+    assert r.returncode == 0 and failed['error']['code'] == '500' and each > 0
+    assert failed['worst_usd'] == pytest.approx(2 * each) and not failed['cost_usd']
+    assert lang_rec(R)['cost_usd'] == whole['cost_usd'] == 0.004
+    assert costs.language_paid(str(R)) == pytest.approx(0.004 + 2 * each)
+    assert requestbudget.not_known(str(R)) == pytest.approx(2 * each)
+
+
+DAMAGED = ([], False, None, '', {'MODEL': 5})
+
+
+@pytest.mark.parametrize('env', DAMAGED, ids=str)
+def test_damaged_settings_are_never_written_again(tmp_path, env):
+    """Another model finished the pages, so keep_models() has one to add: it wrote {"env": {"MODEL": …}} over the damaged settings."""
+    (tmp_path / 'run.json').write_text(json.dumps({'model': OLD}))
+    (tmp_path / 'page_reads_run.json').write_text(
+        json.dumps({'pages': [{'page': 1, 'model': NOW, 'finish': 'stop', 'text': 'x'}]})
+    )
+    p = tmp_path / 'review_stop.json'
+    p.write_text(json.dumps({'src': '/x/book.pdf', 'name': 'book', 'env': {}}))
+    aistatus.keep_models(str(tmp_path))
+    assert json.loads(p.read_text())['env'] == {'MODEL': NOW}  # a record that is whole
+    p.write_text(json.dumps({'src': '/x/book.pdf', 'name': 'book', 'env': env}))
+    before = p.read_bytes()
+    with pytest.raises(ValueError, match="so the AI can't be asked again"):
+        aistatus.keep_models(str(tmp_path))
+    assert p.read_bytes() == before
+
+
+def test_a_retry_with_damaged_settings_sends_nothing(tmp_path):
+    """run_api.sh read them as no settings and asked the AI with today's own."""
+    src = book(tmp_path)
+    r, R, _ = run(tmp_path, src, fail=(1, 2), REVIEW='1', AUTO='1', PAGE_READS='off')
+    assert r.returncode == 0, r.stdout[-3000:]
+    p = R / 'review_stop.json'
+    p.write_text(json.dumps({**json.loads(p.read_text()), 'env': []}))
+    before = p.read_bytes()
+    r, _, calls = run(tmp_path, src, AI_RETRY='1', AUTO='1', PAGE_READS='off')
+    assert r.returncode == 1 and calls == [] and p.read_bytes() == before
+    assert applysource.RETRY_DAMAGED in r.stdout and 'Traceback' not in r.stdout + r.stderr
+
+
 def test_an_answer_that_breaks_off_is_asked_for_once_more_and_the_other_requests_go_on(tmp_path):
     """#227: an answer that ended halfway (http.client.IncompleteRead) ended the whole language step. The first request's answer breaks
     off twice, the second's never: the first one's word forms are left to a person, and what may have been charged counts at its worst case."""
@@ -131,7 +180,9 @@ OLD, NOW = (
 def begun_with(tmp_path, src, first, fail=(1, 2), **change):
     """A run with one language request finished and one not, begun when `first` was the default: nothing in the folder names a model of a
     person's choice. fail=(1, 2, 3, 4): neither finished."""
-    r, R, _ = run(tmp_path, src, fail=fail, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first)
+    r, R, _ = run(
+        tmp_path, src, fail=fail, fake=NO_CHARGE, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=first
+    )
     assert r.returncode == 0 and json.load(open(R / 'language_run.json'))['model'] == first, r.stdout[-3000:]
     stop = json.load(open(R / 'review_stop.json'))
     stop['env'].pop('LANGUAGE_MODEL', None)
@@ -441,7 +492,9 @@ def test_a_page_reading_is_kept_whichever_model_made_it(tmp_path):
     )
 
     def again(model, *fail, **fake):
-        r, _, calls = run(tmp_path, src, fake={'fail_page': list(fail), **fake}, AI_RETRY='1', AUTO='1', MODEL=model)
+        r, _, calls = run(
+            tmp_path, src, fake={'fail_page': list(fail), **NO_CHARGE, **fake}, AI_RETRY='1', AUTO='1', MODEL=model
+        )
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
         return r.stdout, [c['model'] for c in calls if c['kind'] == 'page']
 
@@ -562,7 +615,7 @@ def test_a_language_answer_is_kept_whichever_model_made_it(tmp_path):
             tmp_path,
             src,
             fail=fail,
-            fake=fake,
+            fake={**NO_CHARGE, **fake},
             AI_RETRY='1',
             AUTO='1',
             PAGE_READS='off',
@@ -662,7 +715,7 @@ CHANGES = {
 def half_done(tmp_path, change, fail=(2, 3)):
     """A run whose first request (150 word forms) finished and whose second (20) didn't, after `change` made the first one count as not asked."""
     src = book(tmp_path)
-    r, R, _ = run(tmp_path, src, fail=fail, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
+    r, R, _ = run(tmp_path, src, fail=fail, fake=NO_CHARGE, REVIEW='1', AUTO='1', PAGE_READS='off', LANGUAGE_MODEL=OLD)
     assert r.returncode == 0 and len(suggested(R)) == 150, r.stdout[-3000:]
     d = lang_rec(R)
     CHANGES[change](d)
@@ -683,7 +736,7 @@ def test_an_older_answer_stays_until_a_new_one_arrives(tmp_path, change):
     src, R = half_done(tmp_path, change)
     first = suggested(R)
     for _ in range(2):  # the third try still finds the first one's
-        out, n = ask_again(tmp_path, src, 1, 2, 3, 4)
+        out, n = ask_again(tmp_path, src, 1, 2, 3, 4, **NO_CHARGE)
         d = lang_rec(R)
         s = aistatus.status(str(R))
         assert (

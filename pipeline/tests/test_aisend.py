@@ -9,7 +9,7 @@ A fake sender, no network. Timing is held by events and barriers, never by clock
 - the Record takes changes from many threads at once and ignores those after an interruption.
 """
 
-import http.client, io, json, threading, urllib.error, urllib.request, _thread, pytest
+import http.client, io, json, socket, ssl, threading, urllib.error, urllib.request, _thread, pytest
 from lib import aisend
 
 
@@ -369,21 +369,33 @@ def test_a_request_that_was_sent_counts_its_worst_case_when_its_answer_is_lost(m
     assert 'broke off or could not be read' in r['final']['error']['message']
 
 
-def refused():
-    raise urllib.error.URLError(ConnectionRefusedError(61, 'refused'))
+def raising(error):
+    """urlopen() that ends in it. A number: that HTTP status, with an error text as OpenRouter writes it."""
+
+    def urlopen():
+        if isinstance(error, int):
+            raise http_error(error)
+        raise error
+
+    return urlopen
 
 
-def error_502():
-    raise urllib.error.HTTPError('https://x', 502, 'bad gateway', {}, Answer(http.client.IncompleteRead(b'')))
+def http_error(code, body=b'{"error": {"message": "no"}}'):
+    return urllib.error.HTTPError('https://x', code, 'x', {}, Answer(body))
 
 
 @pytest.mark.parametrize(
-    'urlopen, code',
-    [(refused, 'network'), (error_502, '502')],
-    ids=['no connection', 'an HTTP error whose text broke off'],
+    'error, code',
+    [
+        (urllib.error.URLError(ConnectionRefusedError(61, 'refused')), 'network'),
+        (urllib.error.URLError(socket.gaierror(8, 'no such host')), 'network'),
+        (urllib.error.URLError(ssl.SSLCertVerificationError('self-signed')), 'network'),
+        *((status, str(status)) for status in (400, 401, 402, 403, 404, 429)),
+    ],
+    ids=str,
 )
-def test_a_request_that_never_got_through_or_was_refused_stays_free(monkeypatch, urlopen, code):
-    r, b = over_http(monkeypatch, urlopen)
+def test_a_request_that_never_got_through_or_was_refused_stays_free(monkeypatch, error, code):
+    r, b = over_http(monkeypatch, raising(error))
     assert (
         len(r['calls']) == 2
         and not r['worst_usd']
@@ -391,6 +403,85 @@ def test_a_request_that_never_got_through_or_was_refused_stays_free(monkeypatch,
         and b.spent == 0
         and str(r['final']['error']['code']) == code
     )
+
+
+@pytest.mark.parametrize('error', [408, 499, 500, 502, 503, 504, 529])
+def test_a_server_error_may_have_been_charged(monkeypatch, error):
+    """It counted as free, so the limit for the page readings and the language tags could be passed. Its own code stays in the record."""
+    r, b = over_http(monkeypatch, raising(error))
+    assert (
+        [c['worst_usd'] for c in r['calls']] == [0.5, 0.5] and r['worst_usd'] == b.spent == 1.0 and r['cost_usd'] == 0
+    )
+    assert r['final']['error'] == {'code': str(error), 'message': 'no'}
+
+
+@pytest.mark.parametrize(
+    'cause',
+    [
+        BrokenPipeError(32, 'pipe'),
+        ConnectionResetError(54, 'reset'),
+        ssl.SSLEOFError(8, 'eof'),
+        OSError(65, 'no route'),
+    ],
+    ids=lambda cause: type(cause).__name__,
+)
+def test_a_connection_that_broke_while_the_request_went_out_may_have_been_charged(monkeypatch, cause):
+    """urllib wraps it in a URLError, as it does with a refused connection."""
+    r, b = over_http(monkeypatch, raising(urllib.error.URLError(cause)))
+    assert r['worst_usd'] == b.spent == 1.0 and type(cause).__name__ in r['final']['error']['message']
+    r, b = over_http(monkeypatch, raising(urllib.error.URLError(TimeoutError('timed out'))))
+    assert r['worst_usd'] == b.spent == 1.0 and 'no reply in time' in r['final']['error']['message']
+
+
+@pytest.mark.parametrize(
+    'code, body, cost, worst',
+    [
+        (429, b'{"error": {"message": "busy"}, "usage": {"cost": 0.02}}', 0.04, 0),
+        (502, b'{"error": {"message": "x", "metadata": {"usage": {"cost": 0.02}}}}', 0.04, 0),
+        (503, b'{"error": {"message": "x"}, "usage": {"cost": 0}}', 0, 0),
+        (429, b'{"error": {"message": "x"}, "usage": {"prompt_tokens": 900}}', 0, 1.0),
+        (400, http.client.IncompleteRead(b'{"err'), 0, 1.0),
+        (500, b'<html>busy</html>', 0, 1.0),
+        (429, b'["busy"]', 0, 0),
+    ],
+    ids=[
+        '429 with a cost',
+        '502 with a cost',
+        '503 that cost nothing',
+        '429 with tokens',
+        'broke off',
+        'no JSON',
+        'a list',
+    ],
+)
+def test_an_error_says_what_it_cost(monkeypatch, code, body, cost, worst):
+    r, b = over_http(monkeypatch, lambda: raising(http_error(code, body))())
+    assert (r['cost_usd'], r['worst_usd'], b.spent) == (pytest.approx(cost), worst, pytest.approx(cost + worst))
+    assert r['final']['error']['code'] == str(code)
+
+
+@pytest.mark.parametrize('code, worst', [(429, 0), (402, 0), (502, 1.0), ('server_error', 1.0), (None, 1.0)])
+def test_an_error_inside_a_reply_goes_by_the_same_rule(code, worst):
+    r, b, _, _ = call([{'resp': {'error': {'code': code, 'message': 'x'}}}] * 2)
+    assert r['worst_usd'] == b.spent == worst and r['cost_usd'] == 0
+
+
+def test_an_answer_that_names_no_cost_counts_at_its_worst_case():
+    out = reply()
+    out['resp']['usage'].pop('cost')
+    r, b, _, sent = call([out])
+    assert (
+        len(sent) == 1 and r['final']['text'] == '{"a": 1}' and r['worst_usd'] == b.spent == 0.5 and not r['cost_usd']
+    )
+
+
+def test_a_server_error_without_room_for_both_tries_is_not_sent_again():
+    r, b, waits, sent = call([{'resp': None, 'code': 503}], budget=aisend.Budget({'step': (0.9, 0.0)}, {'r': 0.5}))
+    assert len(sent) == 1 and not waits and 'no room' in r['final']['why'] and b.spent == 0.5
+    r, b, waits, sent = call(
+        [{'resp': None, 'code': 429}, reply()], budget=aisend.Budget({'step': (0.9, 0.0)}, {'r': 0.5})
+    )
+    assert len(sent) == 2 and b.spent == pytest.approx(0.01)  # refused: the room is still there
 
 
 def test_a_retry_with_no_room_is_not_sent_and_says_which_limit():

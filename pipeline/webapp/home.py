@@ -16,7 +16,7 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 """
 
 import os, json, html, hashlib, threading, datetime, urllib.parse
-from lib import dates as D, costs, release as REL
+from lib import applysource, dates as D, costs, release as REL
 from . import books as BK, jobs, lang as LG
 
 E = html.escape
@@ -294,9 +294,9 @@ def row_of(s, run, R, rd=None, nm=None):
         when = (rec.get('run') or {}).get('started') or rec.get('generated') or ''
     else:
         o = intake.get('original') or {}
-        stop = rd(os.path.join(R, 'review_stop.json')) or {}
+        stopped = applysource.source_of(rd(os.path.join(R, 'review_stop.json')))
         file, sha = (
-            o.get('file') or os.path.basename(stop.get('src') or '') or (runj.get('source') or {}).get('file') or '',
+            o.get('file') or os.path.basename(stopped) or (runj.get('source') or {}).get('file') or '',
             o.get('sha256') or (runj.get('source') or {}).get('sha256'),
         )
         if not sha and has_source(R):  # R17: its own PDF says which book it is

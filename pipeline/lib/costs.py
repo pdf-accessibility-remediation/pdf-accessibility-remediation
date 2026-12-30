@@ -572,16 +572,18 @@ OVER_LIMIT = {
 }
 
 
-def over_limit_words(kind, worst, limit, spent=0):
-    """One sentence for a refusal for a limit (#155): which limit, the most it could cost (worst plus what was spent), and
+def over_limit_words(kind, worst, limit, spent=0, unknown=0):
+    """One sentence for a refusal for a limit (#155): which limit, the most it could cost (worst plus what was spent, and plus
+    `unknown`, earlier requests whose charge is not known, at their worst case), and
     the amount to set, the worst case rounded up to the next whole dollar ($31.20 → $32, $25.00 → $25). It ends by saying
     where the limit is raised: the app's Settings page (#87; before it, only whoever looked after the app could, review 26,
     L2). The terminal keeps its own lines ("refusing …")."""
     what, name, to = OVER_LIMIT[kind]
-    could = up(worst + (spent or 0))
+    could = up(worst + (spent or 0) + (unknown or 0))
     return (
         f'{what} could cost up to ${could:.2f}'
         + (f', including ${spent:.2f} already spent' if spent else '')
+        + (f', including up to ${up(unknown):.2f} for earlier AI requests whose charge is not known' if unknown else '')
         + f', more than the limit of ${limit:.2f} {name}. {to}, the limit {name} must be at least ${math.ceil(could)}. '
         'It can be raised on the Settings page.'
     )
@@ -1316,15 +1318,21 @@ def batch_advice(fit_n):
 
 
 def batch_over_words(total):
-    """Why a batch over its limit is refused: the most it could cost (with what it already spent), the limit named, and the
-    amount to set (over_limit_words)."""
-    return over_limit_words('per_batch', total['ceiling_usd'], total['limit_usd'], total['spent_usd'])
+    """Why a batch over its limit is refused: the most it could cost (with what it already spent, and what earlier requests may
+    have cost), the limit named, and the amount to set (over_limit_words)."""
+    return over_limit_words(
+        'per_batch', total['ceiling_usd'], total['limit_usd'], total['spent_usd'], total['not_known_usd']
+    )
 
 
 def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
     """The books of a batch added up: the worst case of every book still to send (one with a complete saved reply adds
     nothing), what was spent so far, and whether spent + worst case fits the batch limit, and the worst case the credit.
+    not_known_usd: what earlier requests may have cost beside that. It counts toward the batch limit, as in batch_api.sh's own
+    check, and never as money spent.
     folder: the batch's folder, so "spent" is the whole batch's (batch_spent), not only these books'. rd: as batch_spent()."""
+    from lib import requestbudget  # here, because it reads the costs from this file
+
     L = limits or limits_of()
     lim = L['per_batch_usd'] if limit is None else limit
     books, ceiling, credit, per_call, blocked = [], 0.0, None, 0.0, []
@@ -1383,8 +1391,9 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         }
     )
     spent = sp['usd']
-    could = spent + ceiling
-    room, fit_n = lim - spent, 0
+    unknown = requestbudget.batch_not_known(folder) if folder else round(sum(requestbudget.not_known(R) for R in Rs), 6)
+    could = spent + unknown + ceiling
+    room, fit_n = lim - spent - unknown, 0
     for c in sorted(adds):
         if c > room:
             break
@@ -1409,6 +1418,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         else None,
         'requests': requests,
         'spent_usd': round(spent, 6),
+        'not_known_usd': unknown,
         'retry_usd': sp['retry_usd'],
         'could_cost_usd': round(could, 6),
         'fit_n': fit_n,

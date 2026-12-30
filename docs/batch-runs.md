@@ -89,7 +89,9 @@ The limit and the credit check hold for every model (see [Costs with other model
 If the first AI request of a PDF fails, it can be sent once more. A second try can cost more than this estimate, but never more than the limit per PDF (BOOK_MAX_USD).
 ```
 
-The last line is about a failed request: see [When the first request fails](options.md#when-the-first-request-fails).
+The last line is about a failed request: see [When the first request fails](options.md#when-the-first-request-fails). In a batch, each PDF's second tries are also held to its part of the batch limit and the credit, so a batch with little room to spare sends fewer of them.
+
+A charge that isn't known counts toward the batch limit at the most it could be, never as money spent. That happens when a reply never came, broke off or didn't name its cost, and after a server error (5xx).
 
 A PDF with no figure yet reads "Expected Cost: Not Available Yet" on its row. The total then says how many PDFs it covers: "$0.31 for 1 of 2 PDFs (Not Available Yet for 1 PDF)".
 

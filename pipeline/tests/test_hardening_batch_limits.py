@@ -115,6 +115,22 @@ def test_a_lost_request_is_not_sent_again_past_the_batch_limit(batch):
     assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst), said
 
 
+def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch):
+    """The app sets BATCH_MAX_USD to what it showed (costs.batch()), and batch_api.sh checks it with the lost request counted."""
+    b = batch(2)
+    worst = b.worst()
+    b.start(2 * worst)
+    assert b.sent() == 2 and b.risked() == pytest.approx(2 * worst)
+    said, sent = b.start(0.01, RETRY=1)  # its new estimate
+    assert sent == 0, said
+    shown = costs.batch([str(b.folder / n) for n in ('b0', 'b1')], limit=50, folder=str(b.folder))
+    assert shown['not_known_usd'] == pytest.approx(2 * worst) and shown['spent_usd'] == 0
+    bounds = {k: f'{v:.2f}' for k, v in shown['bounds'].items() if v is not None and k != 'BATCH_MAX_USD'}
+    said, sent = b.start(shown['bounds']['BATCH_MAX_USD'], RETRY=1, **bounds)
+    assert sent == 2 and b.risked() == pytest.approx(4 * worst), said
+    assert b.risked() <= shown['bounds']['BATCH_MAX_USD']
+
+
 def test_a_lost_request_is_sent_again_when_the_batch_has_room(batch):
     b = batch(1)
     worst = b.worst()

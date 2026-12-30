@@ -14,6 +14,8 @@ sha256, never from a path alone.
 
 import os, json, hashlib
 
+from lib import applysource
+
 ROLES = ('original', 'intake', 'handedit')
 
 
@@ -70,7 +72,7 @@ def original_shas(R):
     rec = _load(os.path.join(R, 'record.json')) or {}
     out.add(((rec.get('document') or {}).get('sha256')))
     out.add((((_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original')) or {}).get('sha256'))
-    src = (_load(os.path.join(R, 'review_stop.json')) or {}).get('src')
+    src = applysource.source_of(_load(os.path.join(R, 'review_stop.json')))
     if src and os.path.isfile(src):
         try:
             out.add(sha256_file(src))

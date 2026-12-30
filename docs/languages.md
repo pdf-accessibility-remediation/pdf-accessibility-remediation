@@ -865,9 +865,10 @@ listed here. On the test books this moved one test book's list from 573 words to
   error (`finish_reason` "error", or an error object beside its answer), or a reply with no decisions that can be read) is sent once more, 60 s after "too many requests" (429) and 20 s after anything else. It is
   sent only when its worst case still fits both the step's limit (`LANGUAGE_MAX_USD`) and the PDF's (`BOOK_MAX_USD`, with
   what the PDF has spent); otherwise the record says which limit had no room. A request that still fails leaves its word
-  forms to the reviewer ("No AI answer", `failed`). A request that was sent but got no reply in time, or one that broke
-  off or isn't JSON, may have been charged: it counts at its worst case toward the limits, never as money spent. One that
-  never got through (no connection) or that OpenRouter refused with an error code counts as free.
+  forms to the reviewer ("No AI answer", `failed`). A request that was sent but got no reply in time, one that broke
+  off or isn't JSON, or a server error (5xx) may have been charged: it counts at its worst case toward the limits, never as
+  money spent. One that never got through (no connection) or that OpenRouter refused (an error code such as 402 or 429)
+  counts as free.
 - **A reply cut off, or read only in pieces** (not valid JSON as a whole, its decisions read one by one), keeps every
   decision it finished. The word forms it never reached (no decision, and no refused answer of their own) are sent once
   more, as one smaller request

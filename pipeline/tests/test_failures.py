@@ -335,6 +335,18 @@ CASES = [
         ),
     ),
     (
+        'F7s',
+        dict(
+            kind='spend',
+            log=CALL
+            + 'the AI request got no usable reply: OpenRouter 502, a server error. It is not known whether it was charged',
+            run={
+                'error': {'code': 'timeout', 'message': 'OpenRouter 502, a server error; any charge is not known'},
+                'charge_not_known': {'worst_usd': 0.9},
+            },
+        ),
+    ),
+    (
         'F7n',
         dict(
             kind='spend',

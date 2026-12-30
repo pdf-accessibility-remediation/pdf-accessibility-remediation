@@ -1597,7 +1597,7 @@ def first_original(s, R):
         sha, name = src.get('sha256'), src.get('file')
     if not sha:
         return None, "This run doesn't say which PDF it was made from, so its original PDF can't be found."
-    p = (load(os.path.join(R, 'review_stop.json')) or {}).get('src')
+    p = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
     if p and os.path.isfile(p) and S.sha_file(p) == sha:
         return p, None
     if own_sha(s, R) == sha:
@@ -1616,7 +1616,7 @@ def waiting_title(run, R):
     from . import books as BK
 
     return BK.shown_file(
-        o.get('file') or os.path.basename((load(os.path.join(R, 'review_stop.json')) or {}).get('src') or '') or run
+        o.get('file') or os.path.basename(applysource.source_of(load(os.path.join(R, 'review_stop.json')))) or run
     )
 
 
@@ -2208,8 +2208,7 @@ def start_ai_retry_estimate(s, run, R):
     if not st['held'] or not part:
         raise ValueError(SP.NOTHING_TO_RETRY)
     AS.keep_models(R)  # 237c F8: a terminal retry interrupted before its stop, as run_api.sh reads it
-    stop = load(os.path.join(R, 'review_stop.json')) or {}
-    se = stop.get('env') if isinstance(stop.get('env'), dict) else {}
+    se = applysource.stopped_for_retry(R).get('env', {})
     A, out = os.path.join(R, '_audit'), os.path.join(R, SP.RETRY_FILES[part])
     if part == 'pages':
         argv = [sys.executable, 'read_pages.py', A, R, '--dry-run', '--estimate-to', out]
