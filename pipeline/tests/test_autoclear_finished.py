@@ -69,6 +69,7 @@ def ruled(tmp_path, monkeypatch):
 def test_every_number_the_rule_hides_is_found_hidden(ruled):
     lines = [[x['page'], x['edge'], x['text']] for x in ruled.log['hidden_lines']]
     assert seen(ruled.out, ruled.log) == {
+        'version': autoclear.CHECK_VERSION,
         'checked': 0,
         'problems': [],
         'covered': [],
@@ -155,6 +156,105 @@ def test_a_line_that_was_not_looked_at_proves_nothing(ruled):
     assert why == '1 of its lines is missing from the check of the finished PDF'
 
 
+def without_part(found, *keys):
+    return {k: v for k, v in found.items() if k not in keys}
+
+
+def with_lines(found, **changed):
+    return {**found, 'lines': {**found['lines'], **changed}}
+
+
+INCOMPLETE = {
+    'no lines': lambda f: without_part(f, 'lines'),
+    'no lines, no version': lambda f: without_part(f, 'lines', 'version'),
+    'no lines, no names': lambda f: without_part(f, 'lines', 'covered'),
+    'lines are null': lambda f: {**f, 'lines': None},
+    'no names at the top': lambda f: without_part(f, 'covered'),
+    'the top counts more than it names': lambda f: {**f, 'checked': 1},
+    'one counted too few': lambda f: with_lines(f, checked=4),
+    'one counted too many': lambda f: with_lines(f, checked=6),
+    'no count': lambda f: {**f, 'lines': without_part(f['lines'], 'checked')},
+    'no names': lambda f: {**f, 'lines': without_part(f['lines'], 'covered')},
+    'no names, no version': lambda f: without_part({**f, 'lines': without_part(f['lines'], 'covered')}, 'version'),
+    'names are no lines': lambda f: with_lines(f, covered=[1, 2, 3, 4, 5]),
+    'no list of the kept': lambda f: {**f, 'lines': without_part(f['lines'], 'kept')},
+    'no list of problems': lambda f: {**f, 'lines': without_part(f['lines'], 'problems')},
+    'a problem of no line it names': lambda f: with_lines(
+        f, problems=[{'page': 99, 'text': '139', 'edge': 'bottom', 'state': 'read'}]
+    ),
+    'a state that says nothing': lambda f: with_lines(
+        f, problems=[{'page': 5, 'text': '45', 'edge': 'bottom', 'state': '?'}]
+    ),
+}
+
+
+@pytest.mark.parametrize('change', INCOMPLETE.values(), ids=INCOMPLETE)
+def test_a_result_with_a_part_missing_or_at_odds_with_itself_proves_nothing(ruled, change):
+    """It is no result from before the check: one key of the newer kind is enough to tell."""
+    assert said(card(ruled.log), ruled.log, change(seen(ruled.out, ruled.log))) == [autoclear.INCOMPLETE]
+
+
+def test_what_an_incomplete_result_did_see_is_still_said(ruled):
+    found = with_lines(seen(ruled.src, ruled.log), checked=4)
+    assert said(card(ruled.log), ruled.log, found) == ['5 of its lines are still read']
+
+
+@pytest.mark.parametrize('mark', [{'read': True}, {'part': '4'}])
+@pytest.mark.parametrize('count', [1, 5])
+@pytest.mark.parametrize('checked', [True, False])
+def test_a_line_the_log_does_not_say_is_hidden_whole_is_no_hidden_line(ruled, mark, count, checked):
+    rows = [{**x, **mark} if i < count else x for i, x in enumerate(ruled.log['hidden_lines'])]
+    log = {**ruled.log, 'hidden_lines': rows}
+    found = seen(ruled.src if count == 5 else ruled.out, log) if checked else None
+    assert said(card(ruled.log), log, found) == [f'{count} of its lines {"is" if count == 1 else "are"} still read']
+
+
+def test_a_line_that_the_log_lists_twice_has_to_be_hidden_both_times(ruled):
+    log = {**ruled.log, 'hidden_lines': [*ruled.log['hidden_lines'], {**ruled.log['hidden_lines'][0], 'read': True}]}
+    assert said(card(ruled.log), log, seen(ruled.out, log)) == ['1 of its lines is still read']
+
+
+def test_a_record_that_names_no_lines_is_not_passed_over(ruled):
+    row = {**card(ruled.log), 'lines': []}
+    assert said(row, {**ruled.log, 'hidden_lines': []}, seen(ruled.out, ruled.log)) == [autoclear.NO_LINES]
+
+
+def test_results_from_before_the_lines_were_named_count_for_the_problems_they_list(ruled):
+    first = {**card(ruled.log)['lines'][0], 'state': 'read'}
+    older = lambda *problems: {'checked': 0, 'problems': [], 'lines': {'checked': 5, 'problems': list(problems)}}
+    assert said(card(ruled.log), ruled.log, older()) == []
+    assert said(card(ruled.log), ruled.log, older(first)) == ['1 of its lines is still read']
+
+
+@pytest.mark.parametrize('kind', ['ruled', 'blank'])
+def test_a_complete_result_from_before_it_said_its_version_still_counts(request, kind):
+    """It names all that it looked at, so it is held to the same."""
+    made_by = request.getfixturevalue(kind)
+    row = made_by.row if kind == 'blank' else card(made_by.log)
+    assert said(row, made_by.log, without_part(seen(made_by.out, made_by.log), 'version')) == []
+
+
+# ------------------------------------------------------------------ the page numbers without a rule
+def test_the_numbers_without_a_rule_need_a_complete_result_too(ruled):
+    rows = [{**x, 'auto': True} for x in card(ruled.log)['lines']]
+    log = {'page_numbers': {'added': rows}}
+    row = {'id': 'add:page_numbers:proven', 'rule': autoclear.OPTIONAL, 'lines': card(ruled.log)['lines']}
+    found = seen(ruled.out, log)
+    assert found['checked'] == 5 == len(found['covered']) and said(row, log, found) == []
+    assert said(row, log, {**found, 'checked': 4}) == [autoclear.INCOMPLETE]
+    assert said(row, log, without_part(found, 'covered')) == [autoclear.INCOMPLETE]
+    less = {**found, 'checked': 4, 'covered': found['covered'][1:]}
+    assert said(row, log, less) == ['1 of its lines is missing from the check of the finished PDF']
+    assert said(row, log, without_part(found, 'covered', 'version')) == []  # a result from before it named them
+
+    unsure = {'page_numbers': {'added': card(ruled.log)['lines']}}  # nothing in the log says that they are proven
+    found = seen(ruled.src, unsure)
+    assert found['checked'] == 0
+    assert said(row, unsure, found) == ['5 of its lines are missing from the check of the finished PDF']
+    read = {'page_numbers': {'added': [{**x, 'read': True} for x in rows]}}
+    assert said(row, read, seen(ruled.src, read)) == ['5 of its lines are still read']
+
+
 def test_ordinary_running_heads_are_never_flagged(tmp_path, monkeypatch):
     """Words are found by no page number, so a hidden running head would look lost."""
     log, out = apply(tmp_path, made(tmp_path, HEADS, 750), [HEAD_RULE], monkeypatch)
@@ -193,14 +293,13 @@ def blank(tmp_path, monkeypatch):
 
 
 def pictures(state=None, obj=None, blank=None, not_blank=()):
-    problems = [{'page': 1, 'obj': obj, 'state': state}] if state else []
     looked = {
-        'checked': 1,
-        'problems': problems,
+        'problems': [{'page': 1, 'obj': obj, 'state': state}] if state else [],
         'blank': [[1, blank]] if blank else [],
         'not_blank': [{'page': 1, 'obj': obj, 'why': why} for why in not_blank],
     }
-    return {'checked': 0, 'problems': [], 'covered': [], 'pictures': looked}
+    looked['checked'] = sum(map(len, looked.values()))
+    return {'version': autoclear.CHECK_VERSION, 'checked': 0, 'problems': [], 'covered': [], 'pictures': looked}
 
 
 def redrawn(blank, change):
@@ -294,6 +393,46 @@ def test_a_result_from_before_these_pictures_were_listed_claims_nothing(blank):
     log = {k: v for k, v in blank.log.items() if k != 'hidden_pictures'}
     failed = {'checked': 0, 'problems': [], 'error': 'x'}
     assert [said(blank.row, log, found) for found in (None, failed, {'checked': 0, 'problems': []})] == [[], [], []]
+
+
+def older(checked=1, state=None, obj=None):
+    """A result from before it said whether a hidden picture is blank."""
+    problems = [{'page': 1, 'obj': obj, 'state': state}] if state else []
+    return {'checked': 0, 'problems': [], 'pictures': {'checked': checked, 'problems': problems}}
+
+
+def test_a_result_from_before_pictures_were_asked_to_be_blank_counts_for_what_it_looked_at(blank):
+    assert blank.log['hidden_pictures']
+    assert said(blank.row, blank.log, older()) == []
+    assert said(blank.row, blank.log, older(state='read', obj=blank.obj)) == [autoclear.ANNOUNCED]
+    ((why),) = said(blank.row, blank.log, older(state='lost', obj=blank.obj))
+    assert why.startswith('unknown')
+    # it has to have looked at every picture that the log lists, and the log has to list this one
+    uncounted = {**older(), 'pictures': {'problems': []}}
+    unlisted = {**older(), 'pictures': {'checked': 1}}
+    for found in (older(0), older(2), uncounted, unlisted, {'checked': 0, 'problems': []}, {**older(), 'error': 'x'}):
+        assert said(blank.row, blank.log, found) == [autoclear.NOT_LOOKED_AT]
+    other = {**blank.log, 'hidden_pictures': [{**blank.log['hidden_pictures'][0], 'obj': '999 0'}]}
+    assert said(blank.row, other, older()) == [autoclear.NOT_LOOKED_AT]
+
+
+def test_a_current_result_about_pictures_never_passes_as_an_older_one(blank):
+    """What the older kind may leave out, the current kind may not."""
+    full = seen(blank.out, blank.log)
+    changed = lambda **k: {**full, 'pictures': {**full['pictures'], **k}}
+    for found in (
+        {**full, 'pictures': older()['pictures']},
+        without_part({**full, 'pictures': older()['pictures']}, 'covered'),
+        without_part({**full, 'pictures': older()['pictures']}, 'version'),
+        without_part({**full, 'pictures': without_part(full['pictures'], 'blank')}, 'version', 'covered'),
+        without_part(full, 'covered'),
+        changed(checked=2),
+        changed(checked=0),
+        changed(blank=[]),
+    ):
+        assert said(blank.row, blank.log, found) == [autoclear.INCOMPLETE]
+    for found in (without_part(full, 'pictures'), changed(blank=[], checked=0), changed(blank=[[2, blank.obj]])):
+        assert said(blank.row, blank.log, found) == [autoclear.NOT_LOOKED_AT]
 
 
 def test_a_picture_that_a_person_hides_need_not_be_blank(blank):
