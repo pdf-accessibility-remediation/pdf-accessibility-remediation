@@ -288,6 +288,18 @@ def test_a_kern_proves_nothing_where_only_a_part_of_the_line_is_letter_spaced(ke
     assert said(spelled(line)) == ([], [('specifi c', LETTER)])
 
 
+@pytest.mark.parametrize('one_letter', ['t', 'vitamin_C'])
+@pytest.mark.parametrize(
+    'kerned',
+    ['w<0.06>a<-0.01>v<0.06>e_r<0.06>y<-0.01>e', 'w<0.1>a<0.03>v<0.1>e_r<0.1>y<0.03>e'],
+    ids=['0.06', '0.10'],
+)
+def test_a_letter_spaced_word_proves_nothing_for_a_word_that_is_not(kerned, one_letter):
+    """The middle room of the line and that of "specifi c" are 0. "wave" shows by its own letters that it is letter-spaced."""
+    line = f'The_poets_wrote_many_more_{kerned}_{one_letter}<0.14>specifi~c_words_here.'
+    assert said(spelled(line)) == ([], [('specifi c', LETTER)])
+
+
 def test_a_justified_line_with_a_little_room_between_all_letters_still_proves_it():
     """translation has up to 0.023 between the letters of such a line."""
     line = 'with_A<0.173>nin,_c<0.155>on_s<0.157>ome_w<0.179>ith_E<0.159>n~glish,_here'
@@ -355,6 +367,30 @@ def test_unmarked_words_are_joined_and_named_in_the_log(tmp_path):
     split = log['split_words']
     assert split['found'] == split['found_unmarked'] == split['joined_unmarked'] == 3
     assert all(rec['unmarked'] is True for rec in split['written']) and split['marks'] == {} == split['left']
+
+
+PLAIN = ['0 Tc', '[( t) -140 (specifi ) 278 (c words here.)] TJ']
+
+
+@pytest.mark.parametrize(
+    'raw, joined',
+    [
+        (['[(wa) 70 (ve ry) 70 (e)] TJ', *PLAIN], []),
+        (['[(wa) 70 (ve ry) 70 (e)] TJ', '0 Tc', '[( vitamin C) -140 (specifi ) 278 (c words here.)] TJ'], []),
+        (['[(wave rye)] TJ', *PLAIN], []),
+        (['[(wa) 70 (ve ry) 70 (e t) -80 (specifi ) 398 (c)] TJ', '0 Tc', '[( words here.)] TJ'], []),
+        # the limit that docs/work-order.md names: these words have no other letters that show their spacing
+        (['[(by) 70 (, my) 70 (.)] TJ', *PLAIN], ['tspecific']),
+    ],
+    ids=['t', 'vitamin C', 'without a kern', 'the split word letter-spaced too', 'words too short to tell'],
+)
+def test_one_letter_beside_letter_spaced_words_in_the_finished_pdf(tmp_path, raw, joined):
+    """A part of the line has 0.06 em after each letter, and in two of its words the third one is kerned back by 0.07 em."""
+    piece = {'raw': ['[(The poets wrote many more )] TJ', '0.66 Tc', *raw]}
+    out, log, ver = apply_verify(tmp_path, page(tmp_path, piece))
+    assert [s[0] for s in spans(out)] == joined
+    assert log['split_words']['left'] == ({} if joined else {LETTER: 1})
+    check(log, ver, len(joined), words=len(joined))
 
 
 def test_inside_a_form(tmp_path):

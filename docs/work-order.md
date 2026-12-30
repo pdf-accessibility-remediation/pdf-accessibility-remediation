@@ -256,10 +256,12 @@ so no reviewer's approval is needed.
     ("E nglish"). That ends no word when the room is the first letter's alone and at least two other words beside it, with different
     first letters, show the same. The room is the first letter's alone when it is at least twice the room after the second letter, and at
     least twice the middle room between the other letters of the whole run of text: on a letter-spaced line every letter has it, also where
-    a kern makes one gap narrow. The other words' room has to be at least twice the middle room of this word's own letters too, because a
-    line can be letter-spaced in one part only. A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant
-    among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a
-    line that has this pattern, a word of one letter whose space character is missing can still look like a first letter.
+    a kern makes one gap narrow. The other words' room has to be at least twice the middle room of this word's own letters and of their own
+    letters too, because a line can be letter-spaced in one part only. A letter that may be a word itself ("a", "I", "C") needs words that
+    begin with a consonant among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is
+    left as printed. On a line that has this pattern, a word of one letter whose space character is missing can still look like a first
+    letter. Very short letter-spaced words ("by,", "my.") have too few inner letters to measure their own spacing, so on a line that is
+    otherwise not letter-spaced they can still pass as this pattern: a theoretical limit, not seen in a book.
   - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
     that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
   - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
@@ -268,14 +270,17 @@ so no reviewer's approval is needed.
       `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
       `/licences` or by another site. After a question mark a line can also end inside a long code of letters and digits.
     - The address is put together from what the page prints before and after the piece, and compared then: a line can end inside the site
-      ("https://exam", "ple.org/a"). A space inside the site is read over only beside a dot ("www . example . org"). "another example.design" is
-      a word and an address, and the full stop that ends a sentence joins nothing. After a question mark a space is read over where the
-      link's address goes on with the next word and that word looks like a piece of an address ("%7ctx NU%7ctxTR").
+      ("https://exam", "ple.org/a"). A space inside the site is read over only beside a dot ("www . example . org") or a hyphen
+      ("https://another- example.design" is `another-example.design`). "another example.design" is a word and an address, and the full stop
+      that ends a sentence joins nothing. After a question mark a space is read over where the link's address goes on with the next word and
+      that word looks like a piece of an address ("%7ctx NU%7ctxTR").
     - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
       word: `/licence-old` bears out "licence" only before "-old", and "licence-" only before "old", never before "-older" or "new". A
-      full stop, comma or bracket behind the address is not part of it. A next line that begins with "-", "/" or another sign of an address
-      before a word ("+older") where the link's address has ended is refused too. One that begins with a plain word there counts as the
-      sentence going on.
+      full stop, comma or bracket behind the address is not part of it. A slash that stands apart behind the address goes on with it on the
+      same line too, whether the next word touches the slash or not: `/licence/old` doesn't bear out "licence" before "/new" or "/ new". A
+      slash printed at the end of the address itself ("licence/ new") ends a part there, and a word behind it on the same line counts as
+      the sentence going on. A next line that begins with "-", "/" or another sign of an address before a word ("+older") where the link's
+      address has ended is refused too. One that begins with a plain word there counts as the sentence going on.
     - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in "https://another-") is compared
       together with the address that the page prints before it. Where none is printed there, only a piece that begins with a sign of an
       address ("/", "-", "?", "#", "&", "=", "%", "_") can be joined: it has to stand somewhere behind the link's site, up to the end of a

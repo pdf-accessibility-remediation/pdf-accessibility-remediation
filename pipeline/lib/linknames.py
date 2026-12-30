@@ -68,6 +68,8 @@ JOINS = (
 )
 # At the start of a line, or without a space before it: the address above goes on here
 GOES_ON = re.compile(r'[-\u00ad\u2010\u2011/]|[\u2012\u2013.?#&=%_+~]\w')
+# "/new" or "/ new" on one line, not the slash that an address ends with ("/.")
+SLASH_AND_WORD = re.compile(r'/[^\S\n]*\w')
 LONG_CODE = 12  # characters: "38CDEFD7429165A7"
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
@@ -228,6 +230,8 @@ def _ends_there(target: str, end: int, then: str) -> bool:
     As far as the address goes on in it, over spaces and line changes, it has to be the same, each word of it whole: "-old" is not "-older". Where
     the printed address stops, a part of the target has to end: /licence is borne out by /licence/old and /licence?from=book, and not by /licences or
     /licence-old. A line can also end inside the target's question ("?id" of "?id=7", or a part of a long code).
+    A slash that stands apart behind it goes on with it on the same line too, whether the next word touches the slash or not: "/licence /new" and
+    "/licence / new" are not /licence/old. In "/licence/ new" the slash ends a part, and the sentence goes on.
     Two spaces on one line are read over where the target goes on with the next word: one beside a dot inside the site ("example . org"), and one
     inside the question before a word that looks like a piece of an address ("%7ctx NU%7ctxTR"). The site has to be printed to its end."""
     start, stopped, next_line = end, False, False
@@ -249,8 +253,8 @@ def _ends_there(target: str, end: int, then: str) -> bool:
                 end += len(last)
                 stopped = True
                 break
-        if not on_this_line and GOES_ON.match(raw):
-            return False
+        if SLASH_AND_WORD.match(then, found.start(2)) or not on_this_line and GOES_ON.match(raw):
+            return False  # the page goes on with another part than the target
         # another word on the next line, or behind a sign of the address that is printed by itself ("/ new")
         stopped, next_line = True, raw[0] not in AROUND_ADDRESS and (not on_this_line or end > start)
         break

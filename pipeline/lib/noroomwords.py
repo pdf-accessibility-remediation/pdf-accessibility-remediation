@@ -31,14 +31,15 @@ A word also ends without a space character, where the next one stands ROOMY_EM o
 - the room is that letter's alone: FIRST_ALONE times the room after the second letter or more, and as many times the middle room between two
   letters of the whole run of text (first letters left out). On a letter-spaced line every letter has it. A letter or a comma that is kerned
   back ("wave", "by,") makes one gap narrow and not the middle one. The room before a comma is no proof by itself. The other words' room is
-  compared with the middle one of this word too: a line can be letter-spaced in one part only;
+  compared with the middle one of this word and with that of their own letters too: a line can be letter-spaced in one part only;
 - no capital follows the letter: "a Bear" is two words;
 - FIRST_LEAST other words that begin with different letters show the same, in the same run of text (not past a column) and with FIRST_SHARE of
   the room or more. The same letter again and again may be the same short word ("a cat, a dog");
 - where the letter may be a word itself ("a", "o", "y": all but CONSONANTS), those words begin with a consonant, and its room is at most
   LETTER_TOL_EM wider than theirs. Where it is a capital consonant ("vitamin C"), one of those words does.
 What stays unproven there: a word of one letter whose missing space is as wide as the room after the first letters of a line that has this
-pattern, and one on a line where other words of one letter miss their spaces too and a consonant is among them (Czech "k", "s").
+pattern, and one on a line where other words of one letter miss their spaces too and a consonant is among them (Czech "k", "s"). Letter-spaced
+words too short to show their own spacing beside a kern ("by,", "my.") look like this pattern on a line that isn't letter-spaced otherwise.
 
 Give split_words() all the characters of a page's content or of a form, in the order they are drawn, not only those of a link or a tag: it
 judges a space by the rest of its line.
@@ -212,6 +213,14 @@ def _letter_spacing(chars: Sequence[dict[str, Any]], first: int, last: int) -> f
     return gaps[len(gaps) // 2] if gaps else None
 
 
+def _own_spacing(chars: Sequence[dict[str, Any]], at: int, last: int) -> float | None:
+    """The middle room between the letters of the word that begins at chars[at], up to a space or to chars[last]. None: it is too short."""
+    end = at
+    while end < last and chars[end + 1]['text'].strip():
+        end += 1
+    return _letter_spacing(chars, at, end)
+
+
 def _first_room(
     chars: Sequence[dict[str, Any]], at: int, spacing: float | None, second: float | None = None
 ) -> float | None:
@@ -243,9 +252,13 @@ def _room_after_first_letters(
     rooms: dict[str, float] = {}
     for k in range(first, last):
         room = None if k == at else _first_room(chars, k, spacing, second)
-        if room is not None and room < FIRST_EM:
-            letter = _first_letter(chars[k])
-            rooms[letter] = max(room, rooms.get(letter, room))
+        if room is None or room >= FIRST_EM:
+            continue
+        own = _own_spacing(chars, k, last)
+        if own is not None and room < FIRST_ALONE * own:
+            continue  # this word is letter-spaced, and a kern after its second letter hides it
+        letter = _first_letter(chars[k])
+        rooms[letter] = max(room, rooms.get(letter, room))
     return rooms
 
 
@@ -256,10 +269,7 @@ def _justified_first_letter(chars: Sequence[dict[str, Any]], at: int) -> bool:
     room = _first_room(chars, at, spacing)
     if room is None:
         return False
-    end = at
-    while end < run[1] and chars[end + 1]['text'].strip():
-        end += 1
-    own = _letter_spacing(chars, at, end)
+    own = _own_spacing(chars, at, run[1])
     if spacing is not None and own is not None:
         # where only a part of the line is letter-spaced, the middle room of the whole line doesn't show it
         spacing = max(spacing, own)

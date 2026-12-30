@@ -767,6 +767,40 @@ def test_an_address_goes_on_after_a_hyphen_only_where_the_page_prints_it(piece, 
     assert linknames.leads_there(piece, to, then) is leads
 
 
+@pytest.mark.parametrize('gap', [' ', '\n'], ids=['same line', 'next line'])
+@pytest.mark.parametrize(
+    'then, to, leads',
+    [
+        ('/old for', '/licence/old', True),
+        ('/ old for', '/licence/old', True),
+        ('/new for', '/licence/old', False),
+        ('/ new for', '/licence/old', False),
+        ('/older for', '/licence/old', False),
+        ('/ older for', '/licence/old', False),
+        ('/old for', '/licence/old/two', True),
+        ('/old /new for', '/licence/old/two', False),
+        ('/old / new for', '/licence/old/two', False),
+        ('/new for', '/licence?from=book', False),
+        ('/ new for', '/licence?from=book', False),
+        ('/new for', '/licence', False),
+        ('/ new for', '/licence', False),
+    ],
+)
+def test_a_slash_goes_on_with_the_address_on_the_same_line_and_on_the_next(gap, then, to, leads):
+    """The word behind the slash has to be the target's, whether it touches the slash or stands apart from it."""
+    assert linknames.leads_there('https://example.org/licence', f'https://example.org{to}', gap + then) is leads
+
+
+def test_a_slash_at_the_end_of_the_address_itself_ends_a_part():
+    """ "https://example.org/licence/ for the poets": the sentence goes on behind the address."""
+    assert linknames.leads_there('https://example.org/licence/', 'https://example.org/licence/old', ' for the poets')
+
+
+@pytest.mark.parametrize('then', [' /', ' /.', ' /\nfor the poets', ' - for the poets'])
+def test_a_slash_or_a_dash_without_a_word_behind_it_ends_the_address(then):
+    assert linknames.leads_there('https://example.org/licence', 'https://example.org/licence', then)
+
+
 LATIN = 'https://radicalsoundslatinamerica.com/2020/11/24/decolonial-listening-sonorous-bodies-and-the-urban-unconscious-in-mexico-city/'
 LATIN_PIECE = 'radicalsounds latina'
 LATIN_THEN = (
@@ -828,12 +862,17 @@ KHP_THEN = ' \n- %22lele+laniloa%22- - - - - - - .'
         ('Find another . ', 'example.design/licence', '', 'https://example.design/licence', True),
         ('See www.two.org. ', 'example.design/licence', '', 'https://example.design/licence', True),
         ('See https://two.org/a . ', 'example.design/licence', '', 'https://example.design/licence', True),
+        # a hyphen inside the site
+        ('at https://another- ', 'example.design/licence', '', 'https://another-example.design/licence', True),
+        ('at https://another- ', 'example.design/licence', '', 'https://example.design/licence', False),
+        ('at https://another ', 'example.design/licence', '', 'https://another-example.design/licence', False),
         ('', 'https://example.org/licence', ' . html', 'https://example.org/licence.html', False),
         ('', 'https://example.org/a?q=licence', ' old', 'https://example.org/a?q=licenceold', False),
     ],
 )
 def test_a_site_that_a_line_change_cuts_or_that_has_spaces_around_its_dots(before, piece, then, to, leads):
-    """The whole printed address is put together on both sides of the piece before its site is compared. Only a dot allows a space inside a site."""
+    """The whole printed address is put together on both sides of the piece before its site is compared. Only a dot or a hyphen allows a space inside
+    a site."""
     assert linknames.leads_there(piece, to, then, before) is leads
 
 
@@ -881,6 +920,25 @@ def test_a_split_address_is_joined_only_when_the_whole_of_it_is_its_link(
     add_links(src, [{'over': [*range(len(line) + 1)], 'to': web(to), 'alt': None, 'words': True}])
     out, log, ver = apply_verify(tmp_path, src)
     assert [text.strip() for text, *_ in spans(out)] == ([joined] if joined else [])
+    assert (log['split_words'].get('left') or {}) == ({} if joined else {'url': 1})
+    assert ver['split_words']['all_match']
+
+
+@pytest.mark.parametrize('next_line', [False, True], ids=['same line', 'next line'])
+@pytest.mark.parametrize('then, joined', [('/new', False), ('/ new', False), ('/old', True), ('/ old', True)])
+def test_a_split_address_before_a_slash_is_joined_only_when_its_link_goes_on_the_same_way(
+    tmp_path, then, joined, next_line
+):
+    """In the finished PDF: one link over the whole address, which leads to /licence/old."""
+    from test_noroomwords import page, space, words  # it imports this file
+
+    first, rest = ['Find https://example.org/licen', space(0), 'ce'], f'{then} for the poets.'
+    pieces = [words(*first), 'NL', {'text': rest}] if next_line else [words(*first, f' {rest}')]
+    src = page(tmp_path, *pieces)
+    over = [0, 1] if next_line else [0]
+    add_links(src, [{'over': over, 'to': web(f'{LICENCE}/old'), 'alt': None, 'words': True}])
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [text.strip() for text, *_ in spans(out)] == [LICENCE] * joined
     assert (log['split_words'].get('left') or {}) == ({} if joined else {'url': 1})
     assert ver['split_words']['all_match']
 
