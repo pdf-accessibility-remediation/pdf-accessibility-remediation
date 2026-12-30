@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 29, 2026, at 5:16 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 29, 2026, at 4:29 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.9s · audit 83.8s · reuse saved reply 1.8s · apply 181.4s · verify 68.8s · total 337.7s
+Time: intake 0.9s · audit 56.8s · reuse saved reply 2.1s · apply 116.3s · verify 36.7s · total 212.8s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 1.9s · audit 83.8s · reuse saved reply 1.8s · apply 181.4s · ve
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 15 (6 deferred by the AI · 2 deferred by the pipeline · 7 CHECK rows)  
 **AI decisions:** 101 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 61 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
+**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 65 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 30 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 30 pages, PDF 11 (printed x) to PDF 248 (printed 231) | [Automated Checks](#automated-checks) |
-| 5 links whose only text is a web address (PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227)) | PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-66) |
+| 4 links whose only text is a web address (PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227)) | PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-68) |
 | Work-order decisions not applied: 1 section move (the place to move this section to was not found) | see §19 | [§19](#19-decisions-not-applied-1) |
 | Reading order jumps back up a column (2 jumps) | PDF 211 (printed 194) | [§15](#15-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§15](#15-wcag-checks-verapdf-does-not-make) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 5: PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227) |
+| No link whose only text is a URL | **CHECK** | 4: PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -252,34 +252,36 @@ The contents tags on these pages were built from the printed lines, one entry fo
 - PDF 8 (printed vii): left as it was, because no printed line could be read on it
 - PDF 9 (printed viii): left as it was, because no printed line could be read on it
 
-### 10. Links Whose Description Was Only a URL (66)
+### 10. Links Whose Description Was Only a URL (68)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address, gives a date or has no other words, the description is the rest of the same entry in the list or note.
 
 | Page | URL | Description now |
 |---|---|---|
 | PDF 5 (printed iv) | http://www.knowledgeunlatched.org | More information about the initiative and links to the open-access version can be found at. |
-| PDF 5 (printed iv) | https://lccn.loc.gov/2022026302 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at An electronic version of this book is freely available, thanks to the support of libraries working with Knowledge Unlatched. |
-| PDF 5 (printed iv) | https://lccn.loc.gov/2022026303 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at An electronic version of this book is freely available, thanks to the support of libraries working with Knowledge Unlatched. |
+| PDF 5 (printed iv) | https://lccn.loc.gov/2022026302 | Classifcation: LCC GF798.M53 2022 (print) \| LCC GF798 (ebook) \| DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
+| PDF 5 (printed iv) | https://lccn.loc.gov/2022026303 | Classifcation: LCC GF798.M53 2022 (print) \| LCC GF798 (ebook) \| DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
+| PDF 43 (printed 26) | http://oregonstate.edu/ua/ncs/archives/2014/apr/study-finds-only-trace-levels-radiation-fukushima-albacore | See “Study Finds Only Trace Levels of Radiation from Fukushima in Albacore,” (accessed January 14, 2016); see also Daniel J. Madigan, Zofia Baumann, and Nicholas S. Fisher, “Pacific Bluefin Tuna Transport Fukushima-Derived Radionuclides from Japan to California,” Proceedings of the National Academy of Sciences of the United States of America 109, no. 24 (June 12, 2012): 9483–9486. |
 | PDF 43 (printed 26) | http://www.gtopp.org | Tagging of Pelagic Predators website, (accessed January 7, 2016). |
 | PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Jane J. Lee, “A Grey Whale Breaks the Record for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015) |
 | PDF 46 (printed 29) | http://www.phoenixislands.org | Paul Christopher, “Islands Champion Tuna Ban: Pacific Nations to Restrict Fishing across a Vast Swathe of International Waters,” Nature 468 (2010): 7325; Phoenix Islands Protected Area, (accessed January 10, 2016). |
 | PDF 83 (printed 66) | http://www.TeAra.govt.nz/en/biographies/2c17/chew-chong | James Ng, “Chew Chong,” from the Dictionary of New Zealand Biography in Te Ara: The Encyclopedia of New Zealand, updated October 30, 2012 |
 | PDF 102 (printed 85) | https://www.oxfordbibliographies.com/view/document/obo-9780199730414/obo-9780199730414-0079.xml | For some major works on the history of disease in the Atlantic World, see David S. Jones, “Disease in the Atlantic World,” Oxford Bibliographies |
-| PDF 197 (printed 180) | http://www.coffeereview.com/ | Kona coffees regularly earn scores in the nineties (of a possible 100) from Coffee Review: The World’s Leading Coffee-Buying Guide, (ac-cessed May 5, 2021). |
+| PDF 197 (printed 180) | http://www.coffeereview.com/ | Kona coffees regularly earn scores in the nineties (of a possible 100) from Coffee Review: The World’s Leading Coffee-Buying Guide, (accessed May 5, 2021). |
 | PDF 197 (printed 180) | https://www.huladaddy.com/catalog-coffee | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 200 (printed 183) | https://www.greenwellfarms.com/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
 | PDF 201 (printed 184) | http://konacoffeefest.com/ | The festival’s website is (accessed May 5, 2021). |
 | PDF 211 (printed 194) | https://www.papakilodatabase.com/ | Source: Papakilo Database, (accessed March 31, 2021). |
+| PDF 223 (printed 206) | http://friendsofmaunaluabay.org/#How-Will-SSMA-Affect-You | Friends of Maunalua Bay, “Special Sanctuary Management Area,” (accessed March 31, 2021). |
 | PDF 223 (printed 206) | https://totakeresponsibility.blogspot.com/2012/09/kuapa-pond-keahupuaomaunalua-pond.html | Peter T. Young, “Kuapā Pond (Keahupuaomaunalua Pond),” Blog Post, September 4, 2012 |
 | PDF 224 (printed 207) | http://www.koolaupoko-hcc.org/ahupuaa-boundary-marker-project/ | For more information on how this project started and spread to other islands, see “Ahupua‘a Boundary Marker Project—Ko‘olaupoko Hawaiian Civic Club,” Ko‘olaupoko Hawaiian Civic Club, September 14, 2018 |
 | PDF 224 (printed 207) | https://www.papakilodatabase.com/pdnupepa/?a=d&d=KNA19060628-01.2.15&e=-------en-200--1001-byDA.rev-txt-txIN%7ctxNU%7ctxTR-hiiaka------- | Hooulumahiehie, “Moolelo Hiiakaikapoli-o-Pele,” Ka Nai Aupuni, June 28, 1906, 2nd ed. sec. 23, p. 4 |
 | PDF 224 (printed 207) | http://www.avakonohiki.org/ | Lilikalā Kame‘eleihiwa, “Ancestral Visions of ‘Āina (Land That Feeds),” AVAKonohiki.org (2016) |
 | PDF 224 (printed 207) | http://www.maunalua.net/ | Unknown, “Exploring the History of Maunalua,” maunalua.net (2014) |
-| PDF 224 (printed 207) | https://www.papakilodatabase.com/pdnupepa/?a=d&d=KHP18620213-01.2.25&srpos=&dliv=none&e=-------en-20--1--txt-txIN%7ctxNU%7ctxTR-%22lele+laniloa%22------- | Unknown, “He Moolelo No Hiiakaikapoliopele,” Ka Hoku o Ka Pakipika, Febru-ary 13, 1862, 1st ed. sec. 21, p. 4 |
+| PDF 224 (printed 207) | https://www.papakilodatabase.com/pdnupepa/?a=d&d=KHP18620213-01.2.25&srpos=&dliv=none&e=-------en-20--1--txt-txIN%7ctxNU%7ctxTR-%22lele+laniloa%22------- | Unknown, “He Moolelo No Hiiakaikapoliopele,” Ka Hoku o Ka Pakipika, February 13, 1862, 1st ed. sec. 21, p. 4 |
 | PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | William C. Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
-| PDF 225 (printed 208) | https://www.iwr.usace.army.mil/portals/70/docs/iwrreports/03ps04.pdf | Richard McDonald et al. “Improving the Economic Analysis of Small Boat Har-bors” (Washington, DC, 2003), 1 |
-| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | William C. Westmoreland, “Chief’s Annual Report,” 2 Chief’s Annual Report § 17 (1971), pp. 36-5-36-12 |
+| PDF 225 (printed 208) | https://www.iwr.usace.army.mil/portals/70/docs/iwrreports/03ps04.pdf | Richard McDonald et al. “Improving the Economic Analysis of Small Boat Harbors” (Washington, DC, 2003), 1 |
+| PDF 225 (printed 208) | https://usace.contentdm.oclc.org/digital/collection/p16021coll6/id/486 | Creighton W. Abrams, “Chief’s Annual Report,” 2 Chief’s Annual Report § (1973) |
 | PDF 225 (printed 208) | http://hawaiihumpbackwhale.noaa.gov | “Maunalua Bay: A Special Sanctuary Management Area,” (accessed September 2017). |
 | PDF 225 (printed 208) | https://www.areavibes.com/honolulu-hi/hawaii+kai/demographics/ | “Hawaii Kai, Honolulu, HI Demographics,” (accessed April 8, 2022). |
 | PDF 225 (printed 208) | https://www.hawaiiconservation.org/our-work/community-watershed-snapshot/ | “Community Watershed Snapshot,” Hawaii Conservation Alliance, July 9, 2018 |
@@ -294,18 +296,18 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | See “Proclamation 2667: Policy of the United States with Respect to the Natural Resources of the Subsoil and Sea Bed of the Continental Shelf,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project |
 | PDF 241 (printed 224) | http://www.presidency.ucsb.edu/ws/?pid=12332 | See “Proclamation 2667: Policy of the United States with Respect to the Natural Resources of the Subsoil and Sea Bed of the Continental Shelf,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project, “Proclamation 2668: Policy of the United States with Respect to Coastal Fisheries in Certain Areas of the High Seas,” full text at John T. Woolley and Gerhard Peters, The American Presidency Project |
 | PDF 242 (printed 225) | https://treaties.un.org/doc/Publication/UNTS/Volume%201006/v1006.pdf | Gobiernos de Chile, Ecuador, y Perú, Declaración conjunta relativa a los problemas de la pesquería en el Pacífico Sur, 8/18/1952, U.N. treaty no. 14757; Declaración sobre la Zona Marítima, 8/18/1952, U.N. treaty no. 14758 (1976) |
-| PDF 242 (printed 225) | https://treaties.un.org/doc/Publication/UNTS/Volume%201006/v1006.pdf | Gobiernos de Chile, Ecuador, y Perú, Declaración conjunta relativa a los problemas de la pesquería en el Pacífico Sur, 8/18/1952, U.N. treaty no. 14757; Declaración sobre la Zona Marítima, 8/18/1952, U.N. treaty no. 14758 (1976) |
+| PDF 242 (printed 225) | https://treaties.un.org/doc/Publication/UNTS/Volume%201006/v1006.pdf | Gobiernos de Chile, Ecuador, y Perú, Organación de la Comisión Permanente de la Conferencia sobre Explotación y Conservación de las Riquezas Marítimas del Pacífico Sur, U.N. treaty no. 14759 (1976) |
 | PDF 242 (printed 225) | http://gondolin.ucsd.edu/sio/ceo-sdhsoh/OH_felando.html | August John Felando, interview by Robert G. Wright, San Diego Historical Society Oral History Program, September 9, 1995 |
 | PDF 242 (printed 225) | http://www.time.com/time/magazine/article/0,9171,874707,00.html | “Corporations: Tuna Turnaround,” Time, January 18, 1963 |
 | PDF 243 (printed 226) | http://www.cpc.noaa.gov/products/analysis_monitoring/ensostuff/ensoyears.shtml | The 1957–58 El Niño event is rated “Strong” according to its Oceanic Niño Index (ONI) value of 1.7 at its peak; see NOAA National Weather Service Climate Prediction Center, Cold and Warm Episodes by Season (1950–2016), (updated November 4, 2015). |
-| PDF 243 (printed 226) | https://www.govinfo.gov/content/pkg/STATUTE-80/pdf/STATUTE-80-Pg908.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
-| PDF 244 (printed 227) | http://legcounsel.house.gov/Comps/Fishermen's%20Protective%20Act%20Of%201967.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
+| PDF 243 (printed 226) | https://www.govinfo.gov/content/pkg/STATUTE-80/pdf/STATUTE-80-Pg908.pdf | Act to establish a contiguous fishery zone beyond the territorial sea of the United States, S. 2218, 89th Cong. 2nd Sess. (1966) |
+| PDF 244 (printed 227) | http://legcounsel.house.gov/Comps/Fishermen's%20Protective%20Act%20Of%201967.pdf | Fishermen’s Protective Act of 1967, H.R. Rep. No. 625, 90th Cong., 1st Sess. (1967) |
 | PDF 244 (printed 227) | https://www.congress.gov/94/statute/STATUTE-90/STATUTE-90-Pg331.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
 | PDF 244 (printed 227) | http://www.un.org/Depts/los/convention_agreements/texts/unclos/UNCLOS-TOC.htm | United Nations Convention on the Law of the Sea, December 10, 1982 |
-| PDF 245 (printed 228) | https://www.un.org/ga/search/view_doc.asp?symbol=A/CONF.164/37&Lang=E | United Nations, Agree-ment relating to the Conservation and Management of Straddling Fish Stocks and Highly Migratory Fish Stocks, September 8, 1995 |
+| PDF 245 (printed 228) | https://www.un.org/ga/search/view_doc.asp?symbol=A/CONF.164/37&Lang=E | United Nations, Agreement relating to the Conservation and Management of Straddling Fish Stocks and Highly Migratory Fish Stocks, September 8, 1995 |
 | PDF 245 (printed 228) | https://www.un.org/Depts/los/reference_files/chronological_lists_of_ratifications.htm#The%20United%20Nations%20Convention%20on%20the%20Law%20of%20the%20Sea | United Nations, “Chronological Lists of Ratifications of, Accessions and Successions to the Convention and the Related Agreements,” updated September 3, 2020 |
-| PDF 256 (printed 239) | http://www.environment.gov.au/cgi-bin/sprat/public/publicspecies.pl?taxon_id=863 | “Gallinago hardwickii—Latham’s Snipe, Japanese Snipe,” Department of Envi-ronment, Australian Government, (accessed January 13, 2016). |
-| PDF 289 (printed 272) | http://www.youtube.com/watch?v=ps8J6a7g_BA | Anna Lowenhaupt Tsing, “A Feminist Approach to the Anthropocene: Earth Stalked by Man,” Helen Pond McIntyre ’48 Lecture, New York, Barnard College, Decem-ber 18, 2015, (accessed February 26, 2021). |
+| PDF 256 (printed 239) | http://www.environment.gov.au/cgi-bin/sprat/public/publicspecies.pl?taxon_id=863 | “Gallinago hardwickii—Latham’s Snipe, Japanese Snipe,” Department of Environment, Australian Government, (accessed January 13, 2016). |
+| PDF 289 (printed 272) | http://www.youtube.com/watch?v=ps8J6a7g_BA | Anna Lowenhaupt Tsing, “A Feminist Approach to the Anthropocene: Earth Stalked by Man,” Helen Pond McIntyre ’48 Lecture, New York, Barnard College, December 18, 2015, (accessed February 26, 2021). |
 | PDF 289 (printed 272) | https://wp.me/p16RPC-1gw | For example, Mark Whitehead, Environmental Transformations: A Geography of the Anthropocene (New York: Routledge, 2014); Bruce Braun, Mat Coleman, Mary Thomas, and Kathryn Yusoff, “Grounding the Anthropocene: Sites, Subjects, Struggles in the Bakken Oil Fields: A Report from an Antipode Foundation International Workshop,” Antipode (November 3, 2015), (accessed February 26, 2021). |
 | PDF 290 (printed 273) | https://doi.org/10.4226/94/58b65c70bc372 | Melita Keywood, Kathryn Emmerson, and Mark Hibberd, “Climate: Australia’s Emissions in Context,” Australia: State of the Environment 2016, Australian Government Department of the Environment and Energy, Canberra |
 | PDF 290 (printed 273) | http://www.sprep.org/attachments/VirLib/New_Caledonia/Lifou_Declaration_2015.pdf | Lifou Declaration: Paris 2015: Save Oceania!, 3rd Oceania 21 Summit, New Caledonia, April 30, 2015, (accessed February 26, 2021). |
@@ -318,8 +320,8 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 293 (printed 276) | http://www.bbc.com/news/world-asia-34674374 | Tim McDonald, “The Man Who Would Be the World’s First Climate Change Refugee,” BBC News, November 5, 2015, (accessed February 26, 2021). |
 | PDF 294 (printed 277) | https://technosphere-magazine.hkw.de/p/1-The-Phosphorus-Apparatus-czfdPRXcpUj4nxj8aQQ1GZ | See also Zachary Caple and Gregory T. Cushman, “The Phosphorus Apparatus,” Technosphere Magazine (2016) |
 | PDF 294 (printed 277) | http://www.psmag.com/books-and-culture/battlefield-earth-can-anyone-stop-man-will-try-just-anything-fix-climate-78957 | Bruce Falconer, “Can Anyone Stop the Man Who Will Try Just about Anything to Put an End to Climate Change?” Pacific Standard (January 16, 2018), (accessed February 26, 2021). |
-| PDF 294 (printed 277) | http://www.scientificamerican.com/article/questions-and-answers-with-rogue-geoengineer-carbon-entrepreneur-russ-george/ | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, Octo-ber 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
-| PDF 294 (printed 277) | http://www.theguardian.com/environment/2012/oct/15/pacific-iron-fertilisation-geoengineering | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, Octo-ber 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
+| PDF 294 (printed 277) | http://www.scientificamerican.com/article/questions-and-answers-with-rogue-geoengineer-carbon-entrepreneur-russ-george/ | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, October 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
+| PDF 294 (printed 277) | http://www.theguardian.com/environment/2012/oct/15/pacific-iron-fertilisation-geoengineering | David Biello, “Pacific Ocean Hacker Speaks Out,” Scientific American, October 24, 2012, (accessed February 26, 2021); Martin Lukacs, “World’s Biggest Geoengineering Experiment ‘Violates’ UN Rules,” Guardian, October 15, 2012, (accessed 26 February 2021). |
 | PDF 294 (printed 277) | http://russgeorge.net | Russ George, “Living Outside the Box,” Russ George, 2021, (accessed February 26, 2021). |
 | PDF 294 (printed 277) | https://cop23.com.fj/incoming-cop23-president-launches-partnership-days-fiji/ | “Incoming COP23 President Launches Partnership Days in Fiji,” UN Climate Change Conference: COP23, October 16, 2017, (accessed February 26, 2021). |
 | PDF 295 (printed 278) | https://www.climatecouncil.org.au/resources/air-quality/ | Climate Council, “Air Quality: What You Need to Know,” Climate Council, January 14, 2020, (accessed February 26, 2021). |
@@ -384,10 +386,9 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 
 ### 14. Structure Left for a Person
 
+- PDF 149 (printed 132): a link's description is only its URL (https://)
 - PDF 197 (printed 180): a link's description is only its URL (https://www.huladaddy.com/catalog)
 - PDF 200 (printed 183): a link's description is only its URL (www.greenwellfarms.com/)
-- PDF 243 (printed 226): a link's description is only its URL (https://www.govinfo.gov/content/pkg)
-- PDF 244 (printed 227): a link's description is only its URL (http://legcounsel.house.gov/Comps/Fishermen’s%20Protective%20Act%20Of%20)
 - PDF 244 (printed 227): a link's description is only its URL (https://www)
 
 ### 15. WCAG Checks veraPDF Does Not Make
@@ -468,9 +469,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | notes: Note with /ID | 1013 |
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
-| links: URL-only description replaced by the sentence around it | 61 |
+| links: URL-only description replaced by the sentence around it | 63 |
+| links: URL-only description replaced by the rest of its entry | 2 |
+| links: the same description for the rest of an address on another line | 48 |
 | order: figure moved to its page | 1 |
-| split words: word joined inside a line (spoken text) | 2654 |
+| split words: word joined inside a line (spoken text) | 2657 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
 | back matter: index wrapped in Index | 1 |
@@ -481,7 +484,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
 
-Words split inside a line: 2,654 of 2,710 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (1,016 are hyphenated compounds such as "thirty- one", read with the hyphen); 56 are left as printed (6 are covered by a line-end pair or a heading's spoken text; 37 have their pieces under different tags or apart in the content; 8 are untagged or rotated text; 5 were refused by a check). 3,801 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 2,657 of 2,711 words drawn with a space inside them (2,710 with a space that the publisher marked, 42 of them also with one that takes no room on the page, 1 with only such a space) are given their whole spelling as spoken text, so a screen reader reads them whole (1,017 are hyphenated compounds such as "thirty- one", read with the hyphen); 54 are left as printed (6 are covered by a line-end pair or a heading's spoken text; 35 have their pieces under different tags or apart in the content; 8 are untagged or rotated text; 5 were refused by a check). 3,801 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

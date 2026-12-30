@@ -16,6 +16,18 @@ import re
 VERSION = 1
 
 
+def in_cell(text: object) -> str:
+    """A book's or a person's own text for a cell of a table: a "|" in it is written "\\|", which Markdown reads as the character, so that it
+    doesn't end the cell. cells() reads it back. A line break, which would end the row, is a space."""
+    return re.sub(r'\s*[\n\r\v\f\x85\u2028\u2029]\s*', ' ', str(text)).replace('|', '\\|')
+
+
+def cells(row: str) -> list[str]:
+    """The cells of one table row of review.md, each with the "|" that its own text has."""
+    row = re.sub(r'^\s*\|+|(?<!\\)\|+\s*$', '', row)
+    return [cell.strip().replace('\\|', '|') for cell in row.split(' | ')]
+
+
 class Line(str):
     """A review.md line (a str, so all existing code keeps working) with optional key, pages, scope, parts, the full texts of
     its excerpts (`full`: [[excerpt, full text]], for review.html's "show full text") and `entry` (False: a note such as

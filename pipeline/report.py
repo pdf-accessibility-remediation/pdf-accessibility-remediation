@@ -29,7 +29,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
 """
 
 import sys, os, re, json, shutil, datetime, collections, itertools
-from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
+from lib.sections import line, pdfua, nolink, excerpt, in_cell, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
 from lib.workorder_check import pages_named
 from lib import glance as G0
@@ -64,6 +64,7 @@ from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import topics  # 124b: a band rule's label as staff read it
+from lib import hyphenlines  # words broken at a line end or split inside a line, in words
 from lib import headgroups  # #227: who made lines that look alike headings, in words
 from lib import ruleheads  # #227: what a person decided for a rule's heading, in words
 from lib import hiddenlines  # #227: printed lines the auto-tagger hid like running heads
@@ -522,128 +523,6 @@ if rv and rv_session is None and not KEEP:
 
     rv_session = RS.first_session(R, A, PDF)
 
-HY_GROUPS = (
-    ('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
-    (
-        'unsure',
-        ("can't be told by the word list or the book", "can't be told by the word list or the book"),
-        ('unsure',),
-    ),
-    (
-        'place',
-        (
-            'sit at a page or column break, or have something between the halves',
-            'sits at a page or column break, or has something between the halves',
-        ),
-        ('page_break', 'up', 'far', 'not_below', 'between'),
-    ),
-    (
-        'cut',
-        ('have a half cut short by a space inside the word', 'has a half cut short by a space inside the word'),
-        ('cut_short', 'halves', 'no_second_half'),
-    ),
-    ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
-    ('picture', ('are printed over a page picture', 'is printed over a page picture'), ('over_picture',)),
-    (
-        'lang',
-        ('have a language tag over part of the word', 'has a language tag over part of the word'),
-        ('language_part_of_word', 'language_whole_run'),
-    ),
-)
-SW_GROUPS = (
-    (
-        'other_step',
-        (
-            "are covered by a line-end pair or a heading's spoken text",
-            "is covered by a line-end pair or a heading's spoken text",
-        ),
-        ('pair', 'heading'),
-    ),
-    (
-        'owner',
-        (
-            'sit inside a link or a tag with its own spoken or alt text',
-            'sits inside a link or a tag with its own spoken or alt text',
-        ),
-        ('link', 'url', 'spoken_owner'),
-    ),
-    (
-        'lang',
-        ('have a language tag over part of the word', 'has a language tag over part of the word'),
-        ('language_part_of_word', 'language_whole_run'),
-    ),
-    (
-        'place',
-        (
-            'have their pieces under different tags or apart in the content',
-            'has its pieces under different tags or apart in the content',
-        ),
-        ('different_elements', 'runs', 'halves_runs', 'streams', 'not_next', 'text_between', 'not_placeable'),
-    ),
-    (
-        'form',
-        ('are in a form the page draws more than once', 'is in a form the page draws more than once'),
-        ('form_twice',),
-    ),
-    ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
-    ('shape', ('are untagged or rotated text', 'is untagged or rotated text'), ('untagged', 'rotated')),
-)
-SW_JOINED_MARKS = ('inside_word', 'after_hyphen')
-
-
-def split_line(h, vh):
-    """#177: review.md's one line on words the publisher split with a marked space inside a line (by verify.py's count): the
-    words joined, the hyphenated compounds among them, the words left by reason (grouped as hyphen_line does), and the
-    publisher's other marked spaces, which sit between words and need no change (the checklist's count of each pattern)."""
-    if h.get('off'):
-        return ['', 'Words split inside a line: not joined (the step was turned off for this run).']
-    words, joined = vh.get('words'), vh.get('joined')
-    if not words:
-        return []
-    by = {
-        k: v for k, v in (vh.get('left_by_reason') or {}).items() if k != 'glyphs'
-    }  # glyphs: a stream, not a word (counted below)
-    parts = []
-    for _k, (many, one), keys in SW_GROUPS:
-        n_ = sum(by.pop(k, 0) for k in keys)
-        if n_:
-            parts.append(f'{n_:,} {one if n_ == 1 else many}')
-    rest = sum(by.values())
-    if rest:
-        parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
-    left = words - (joined or 0)
-    comp = vh.get('compounds') or 0
-    line = (
-        f'Words split inside a line: {joined or 0:,} of {words:,} words the publisher drew with a marked space '
-        f'inside them are given their whole spelling as spoken text, so a screen reader reads them whole'
-        + (
-            f' ({comp:,} {"is a hyphenated compound" if comp == 1 else "are hyphenated compounds"} such as "thirty- one", read with the hyphen)'
-            if comp
-            else ''
-        )
-        + (
-            f'; {left:,} {"is" if left == 1 else "are"} left as printed' + (f' ({"; ".join(parts)})' if parts else '')
-            if left
-            else ''
-        )
-        + '.'
-    )
-    marks = vh.get('marks') or {}
-    between = sum(v for k, v in marks.items() if k not in SW_JOINED_MARKS and k != 'unread')
-    if between:
-        line += (
-            f' {between:,} other marked {"space" if between == 1 else "spaces"} the publisher drew {"sits" if between == 1 else "sit"} '
-            f'between words (a second space, after a dash or a line-end hyphen) and need{"s" if between == 1 else ""} no change.'
-        )
-    if marks.get('unread'):
-        line += (
-            f' {marks["unread"]:,} more {"sits" if marks["unread"] == 1 else "sit"} in content whose characters '
-            f'could not be lined up with the page, so {"it was" if marks["unread"] == 1 else "they were"} not read.'
-        )
-    if vh.get('mismatches'):
-        line += f' **The check after the run found {vh["mismatches"]} that do not match their word.**'
-    return ['', line]
-
 
 def page_figure_line(w, alt, pg):
     """review.md's line for one page wrapped as one Figure (apply.py fix_page_figures' log entry w, the work order's alt):
@@ -729,35 +608,6 @@ def leftover_lines(lft, pg):
     if len(left) > LEFTOVER_LISTED:
         L.append(f'- {len(left) - LEFTOVER_LISTED:,} more pages left untagged (the record lists them).')
     return L
-
-
-def hyphen_line(h, vh):
-    """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
-    A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
-    if h.get('off'):
-        return ['', 'Line-end hyphens: not joined (the step was turned off for this run).']
-    words, joined = vh.get('line_end_words'), vh.get('joined')
-    if not words:
-        return []
-    by = dict(vh.get('left_by_reason') or {})
-    parts = []
-    for _k, (many, one), keys in HY_GROUPS:
-        n_ = sum(by.pop(k, 0) for k in keys)
-        if n_:
-            parts.append(f'{n_:,} {one if n_ == 1 else many}')
-    rest = sum(by.values())
-    if rest:
-        parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
-    left = words - (joined or 0)
-    line = (
-        f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
-        f'spoken text, so a screen reader reads them whole'
-        + (f'; {left:,} {"is" if left == 1 else "are"} left as printed ({"; ".join(parts)})' if left else '')
-        + '.'
-    )
-    if vh.get('mismatches'):
-        line += f' **The check after the run found {vh["mismatches"]} that do not match their pair.**'
-    return ['', line]
 
 
 # ------------------------------------------------------------------ record.json
@@ -1000,6 +850,9 @@ record = {
             if (log.get('hyphens') or {}).get('line_end') or (log.get('hyphens') or {}).get('off')
             else {}
         ),
+        **(
+            {'scan_hyphens': log['scan_hyphens']} if any((log.get('scan_hyphens') or {}).values()) else {}
+        ),  # every soft hyphen marked on a scanned page, with its place: verify.scan_hyphens names those that are wrong
     },
     'verify': {k: v for k, v in ver.items() if k != 'verapdf'},
     'verapdf': {'before': vera_before, 'after': ver.get('verapdf')},
@@ -1315,7 +1168,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | {x.get("moved") or 0} | "{excerpt(x.get("text"), n=80) or "no text"}" |'
+            f'| {pg(x.get("page"))} | {x.get("moved") or 0} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" |'
             for x in op
         ]
     tb = he.get('tables') or []
@@ -1358,7 +1211,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | '
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | '
             + (
                 {
                     'level': f'{x.get("before")} → {x.get("after")}',
@@ -1385,7 +1238,7 @@ def hand_edit_tags(he):
             '|---|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{excerpt(x.get("text"), n=80)}" | '
+            f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{in_cell(excerpt(x.get("text"), n=80))}" | '
             + ('marked as decoration' if x.get('now') == 'artifact' else 'in no tag')
             + ' |'
             for x in tr
@@ -1405,7 +1258,7 @@ def hand_edit_tags(he):
             '|---|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |'
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |'
             for x in rl
         ]
     ls = he.get('lists') or []
@@ -1423,7 +1276,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |'
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |'
             for x in ls
         ]
     return out
@@ -1431,9 +1284,10 @@ def hand_edit_tags(he):
 
 def xl(build, **kw):
     """A line built by build(X), where X(text) is an excerpt of book text (about 100 characters, at a word boundary);
-    each excerpt's whole text goes with the line, for review.html's \"show full text\"."""
+    each excerpt's whole text goes with the line, for review.html's \"show full text\". In a table row it stays in its cell."""
     f = []
-    return line(build(lambda t: excerpt(t, f)), full=f, **kw)
+    in_row = build(str).startswith('|')
+    return line(build(lambda t: in_cell(excerpt(t, f)) if in_row else excerpt(t, f)), full=f, **kw)
 
 
 def page_ranges(ns):
@@ -2680,6 +2534,17 @@ checks = [
     *(
         [
             (
+                'Soft hyphens on scanned pages: each one at its line end',
+                ok(ver['scan_hyphens'].get('all_match')),
+                hyphenlines.scan_detail(ver['scan_hyphens'], pgs),
+            )
+        ]
+        if hyphenlines.scan_checked(ver)
+        else []
+    ),
+    *(
+        [
+            (
                 "Language codes agree with the AI's explanations",
                 ok(False),  # #227: decided as a group on the review page
                 ' · '.join(
@@ -3206,7 +3071,7 @@ if intake and intake.get('status') == 'done':
             f'| {pg(r["page"])} | '
             + (f'{r["cer"]:.1%}' if 'cer' in r else '—')
             + f' | {r["verdict"]}'
-            + (f': {r["reason"]}' if r.get('reason') else '')
+            + (f': {in_cell(r["reason"])}' if r.get('reason') else '')
             + (f' (replaced by {pg(r["replaced_by"])})' if r.get('replaced_by') is not None else '')
             + ' |'
             for r in tt['pages']
@@ -3380,10 +3245,12 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         ]
         L += [
             f'| {pg(f.get("page"))} | '
-            + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none')
+            + (f'"{in_cell(excerpt(f["alt"], n=120))}"' if f.get('alt') else 'none')
             + ' | '
             + (
-                '; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in new_alt.get(f.get('page'), []))
+                '; '.join(
+                    f'"{in_cell(excerpt(a.get("alt"), n=120))}"{drafted(a)}' for a in new_alt.get(f.get('page'), [])
+                )
                 or not_written(f, 'none written: write it')
             )
             + ' |'
@@ -3437,11 +3304,11 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         ]
         L += [
             f'| {pg(f.get("page"))} | '
-            + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none')
+            + (f'"{in_cell(excerpt(f["alt"], n=120))}"' if f.get('alt') else 'none')
             + ' | '
             + (
                 '; '.join(
-                    f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}'
+                    f'"{in_cell(excerpt(a.get("alt"), n=120))}"{drafted(a)}'
                     for a in on_page.get(f.get('page'), [])
                     if a.get('alt')
                 )
@@ -3496,7 +3363,7 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         if tv:
             L += ['', '| Page | What the AI said about the changed text | Why |', '|---|---|---|']
             L += [
-                f'| {pg(t["page"])} | {({"correction": "a correction", "damage": "damage", "unsure": "not sure"}).get(t["verdict"], t["verdict"])} | {excerpt(t["why"], n=160)} |'
+                f'| {pg(t["page"])} | {({"correction": "a correction", "damage": "damage", "unsure": "not sure"}).get(t["verdict"], t["verdict"])} | {in_cell(excerpt(t["why"], n=160))} |'
                 for t in tv
             ]
             L += ['', 'These readings are suggestions: compare each page with the print.']
@@ -3554,7 +3421,7 @@ if rv:
         )
 
     def _v(x):
-        return (
+        return in_cell(
             json.dumps(x, ensure_ascii=False)
             if isinstance(x, (dict, list))
             else f'"{x}"'
@@ -3782,7 +3649,7 @@ if alt_set:
     ]
     for a in by_page(alt_set, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
     L.append('')
     own = (
         []
@@ -3814,7 +3681,7 @@ if alt_not:
     ]
     for a in by_page(alt_not, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
     L.append('')
 fig_hidden = {e['obj']: e.get('label', 'element') for e in wo.get('artifacts', {}).get('elements', [])}
 fig_unhid = {
@@ -3905,7 +3772,7 @@ if kept:
         '| Page | Alt text |',
         '|---|---|',
     ]
-    L += [f'| {pg(f.get("page"))} | {f.get("alt") or "—"} |' for f in by_page(kept)]
+    L += [f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
 if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
@@ -3925,7 +3792,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
             }
         L += ['Heading levels by style (as applied):', '', '| Style | Level | How | Elements |', '|---|---|---|---:|']
         L += [
-            f'| {k} | {d["to"]} | {d["how"]} | {d["elements"] if d.get("elements") is not None else "not counted"} |'
+            f'| {in_cell(k)} | {d["to"]} | {d["how"]} | {d["elements"] if d.get("elements") is not None else "not counted"} |'
             for k, d in done.items()
         ]
         not_done = [k for k in wo['rolemap'] if k not in done]
@@ -3989,7 +3856,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
         if set_:
             L += (
                 ['Spoken text set by the AI (should match what is printed):', '', '| Page | Text |', '|---|---|']
-                + [f'| {pg(p_)} | {a["text"]} |' for p_, a in set_]
+                + [f'| {pg(p_)} | {in_cell(a["text"])} |' for p_, a in set_]
                 + ['']
             )
         if not_:
@@ -4317,7 +4184,7 @@ dw = {w['text']: w for w in digest.get('ocr_words') or []}
 ow_rewritten = bool(
     (log.get('ocr_text_rewritten') if isinstance(log, dict) else None)
 )  # #49: the OCR text itself was rewritten
-ow_spans = bool((ver.get('actual_text_spans') or {}).get('result')) if isinstance(ver, dict) else False
+ow_spans = bool(hyphenlines.other_spoken_texts(ver)) if isinstance(ver, dict) else False
 ow_ai = (
     {
         w_.get('text'): x.get('reads')
@@ -4377,7 +4244,7 @@ if ow_forms or digest.get('ocr_words'):
     if ow_forms:
         L += ['| OCR text | Printed | Read by | Places | First pages |', '|---|---|---|---:|---|']
         L += [
-            f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | {okinaplaces.table_cell(x, ow)}'
+            f'| {in_cell(x["text"])} | {in_cell(x["reads"])} | {ow_by(x)} | {okinaplaces.table_cell(x, ow)}'
             + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |'
             for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))
         ]
@@ -4661,7 +4528,7 @@ if prd_cjk:  # #119: the lines the AI read on CJK pages, and the drafts left for
         )
         + f' | {x.get("changed", 0)} | '
         + (not_placed(x) + ' | ' if counted else '')
-        + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6])
+        + in_cell(', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]))
         + more_words(x)
         + ' |'
         for x in prd_cjk
@@ -5443,6 +5310,9 @@ if atc.get('accepted_different') or atc.get('rejected'):
             'spoken text. A person checks these in the tags.',
             '',
         ]
+if _marks := hyphenlines.scan_check(n + 1, ver, pg, told=bool(atc.get('accepted_different') or atc.get('rejected'))):
+    n += 1
+    L += _marks
 arc = log.get('alt_refused_copied_text') or []
 if arc:  # review 06 H2: a kept page scan's alt text that copied the page's text
     n += 1
@@ -5984,6 +5854,11 @@ if ld or la:
         "The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. "
         'No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.'
         + (
+            ' Where that sentence only points to the address, gives a date or has no other words, the description is the rest of the same entry in the list or note.'
+            if any(x.get('how') == 'entry' for x in ld)
+            else ''
+        )
+        + (
             " A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag."
             if any(x.get('how') == 'licence' for x in ld)
             else ''
@@ -5993,12 +5868,8 @@ if ld or la:
     if ld:
         L += ['| Page | URL | Description now |', '|---|---|---|']
         L += [
-            f'| {pg(x["page"])} | {x["url"]} | '
-            + (
-                x['description']
-                if x.get('description')
-                else f'**still the URL: {x.get("why") or "(no reason recorded)"}**'
-            )
+            f'| {pg(x["page"])} | {in_cell(x["url"])} | '
+            + in_cell(x.get('description') or f'**still the URL: {x.get("why") or "(no reason recorded)"}**')
             + ' |'
             for x in by_page(ld)
         ] + ['']
@@ -7282,8 +7153,9 @@ if n == 0:
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [
     f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()
 ]
-L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})  # #176 (line-end hyphens, checklist 3.3)
-L += split_line(log.get('split_words') or {}, ver.get('split_words') or {})  # #177 (words split inside a line)
+# #176 (line-end hyphens, checklist 3.3), those marked on scanned pages, and #177 (words split inside a line)
+L += hyphenlines.hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {}, ver.get('scan_hyphens') or {})
+L += hyphenlines.split_line(log.get('split_words') or {}, ver.get('split_words') or {})
 if AQ_DONE and not AQ_OPEN:  # #227: nothing to check any more, so not among the numbered sections
     L += [
         '',

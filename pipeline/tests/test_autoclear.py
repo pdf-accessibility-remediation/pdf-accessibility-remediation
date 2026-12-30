@@ -130,7 +130,9 @@ def test_the_result_lists_the_pictures_it_hid(tmp_path, monkeypatch):
     o = obj_of(p)
     b = [{'id': f'artifacts.elements:{o}', 'rule': A.BLANK}]
     log, _ = apply(tmp_path, p, [], monkeypatch, elements=[{'obj': o, 'label': 'Blank page background'}])
-    assert log['artifact_elements'] == [o] and A.reconcile(b, log, {}) == []
+    assert log['artifact_elements'] == [o] and [x['obj'] for x in log['hidden_pictures']] == [o]
+    before = {k: v for k, v in log.items() if k != 'hidden_pictures'}  # a result from before the pictures were listed
+    assert A.reconcile(b, before, {}) == [] and 'unknown' in A.reconcile(b, log, {})[0][1]
     with pikepdf.open(p) as pdf:
         other = '%d %d' % pdf.Root.StructTreeRoot.K.objgen
     log, _ = apply(tmp_path, p, [], monkeypatch, 'other', elements=[{'obj': other, 'label': 'x'}])

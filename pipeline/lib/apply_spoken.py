@@ -4,17 +4,32 @@ step's late pass (lib/apply_langpass.py).
     apply_spoken.setup(run)              which steps run, and their entries in the log
     op_hyphens(run, spec)                words broken at a line end (#176)
     op_spoken_words(run, spec)           words and headings whose spoken text the work order gives (#180)
-    op_split_words(run, spec)            words the publisher drew with a marked space inside (#177)
+    op_split_words(run, spec)            words drawn with a space inside: a marked one, or one that takes no room (#177)
     plan_spoken_span(run, …)             the shared plan of one Span over the pieces of a word
     hy_on(run, …), hy_off(run, …)        a planned phrase put into a pass or taken out of it
     spoken_finish(run)                   after the late pass: an item it refused goes back to the whole element's spoken text
 """
 
 import collections, functools, re
+from collections.abc import Collection
+from typing import Any
 
 import pikepdf
 
-from lib import affixes, hyphens, langjoin, langreq, mcsplit, ocrwords, settings, spokenwords, tagfix
+from lib import (
+    affixes,
+    hyphens,
+    langjoin,
+    langreq,
+    linknames,
+    mcsplit,
+    noroomwords,
+    ocrwords,
+    settings,
+    spokenwords,
+    tagfix,
+    textmodes,
+)
 from lib.apply_fonts import _inherited
 from lib.apply_forms import _form_ins, _page_forms, elem_of, index_set, rewritten_pages, run_at, stream_key
 from lib.apply_language import lang_refuse, unspoken_owner, whole_tag_line
@@ -25,8 +40,10 @@ from lib.apply_text import GT, desc_runs, elem_chars, run_chars
 from lib.apply_tree import (
     S,
     _parsed,
+    elem_text,
     is_elem,
     is_mcr,
+    is_objr,
     kid_key,
     kids,
     kids_kept,
@@ -41,6 +58,7 @@ from lib.apply_tree import (
     skey,
     tree_set,
 )
+from lib.noroomwords import same_line as sw_same_line
 
 
 def setup(run: ApplyRun) -> None:
@@ -59,6 +77,8 @@ def setup(run: ApplyRun) -> None:
         'retried_pages': [],
         'restored_pages': [],
     }
+    # page -> [(x0, top, why)] of the hyphens of the words left as printed: lib/apply_scanhyphens.py marks some of them later
+    run.HY_LEFT_AT = collections.defaultdict(list)
     # this pass's planned pairs, phrase-shaped (gid ('h', hid)); cleared with _LANG_PHRASES by #172's second pass
     run._HY_PHRASES = []
     run._HY_BY = {}  # hid -> its plan
@@ -85,6 +105,12 @@ def setup(run: ApplyRun) -> None:
         'written': [],
         'left_examples': [],
     }
+    # hids of the planned words with a space in them that takes no room and has no publisher's mark
+    run.SW_UNMARKED = set()
+    # those, the planned words inside a link that says nothing of its own, and pieces of a web address: asked about again after op_links
+    # (_sw_after_links)
+    run.SW_ASK_AGAIN = set()
+    run.SW_WORDS = {}  # {each of them: (its characters, what it says)}
 
 
 # ================================================================== 6b. line-end hyphens (#176)
@@ -101,6 +127,8 @@ def setup(run: ApplyRun) -> None:
 
 def hy_left(run: ApplyRun, pno, why, r=None, detail=None):
     run.HYR['left'][why] += 1
+    if r and r.get('hy'):
+        run.HY_LEFT_AT[pno].append((r['hy']['x0'], r['hy']['top'], why))
     if len(run.HYR['left_examples']) < 200 and why not in ('mid_line', 'keep', 'same_line_next', 'not_line_end'):
         run.HYR['left_examples'].append(
             {
@@ -113,21 +141,22 @@ def hy_left(run: ApplyRun, pno, why, r=None, detail=None):
     return None
 
 
-def _hy_invisible(run: ApplyRun, pno, f):
-    """The MCIDs drawn as invisible text (an OCR layer) in the page's content or in form f."""
-    key = (pno, stream_key(f))
-    if key not in run._HY_INVIS:
-        if f is None:
-            if pno not in run._CONTENT:
-                try:
-                    run._CONTENT[pno] = _parsed(run, run.pages[pno - 1])
-                except Exception:
-                    run._CONTENT[pno] = None
-            ins, res = run._CONTENT[pno], _inherited(run.pages[pno - 1], '/Resources') or {}
-        else:
-            ins, res = _form_ins(run, f), f.get('/Resources') or _inherited(run.pages[pno - 1], '/Resources') or {}
-        run._HY_INVIS[key] = hyphens.invisible_mcids(ins or [], res)
-    return run._HY_INVIS[key]
+def _hy_invisible(run: ApplyRun, pno: int, f: Any) -> set[int]:
+    """The MCIDs drawn as invisible text (an OCR layer) in the page's content or in form f, which begins with the text mode of the place that
+    draws it. All of a form's when nothing on the page was found to draw it: its text isn't known to be seen."""
+    if pno not in run._HY_INVIS:
+        if pno not in run._CONTENT:
+            try:
+                run._CONTENT[pno] = _parsed(run, run.pages[pno - 1])
+            except Exception:
+                run._CONTENT[pno] = None
+        res = _inherited(run.pages[pno - 1], '/Resources') or {}
+        run._HY_INVIS[pno] = textmodes.hidden_runs(run._CONTENT[pno] or [], res, functools.partial(_form_ins, run))
+    known = run._HY_INVIS[pno]
+    key = stream_key(f)
+    if key not in known:
+        known[key] = mcsplit.drawn_mcids(_form_ins(run, f) or [], f.get('/Resources'))
+    return known[key]
 
 
 def _hy_letters(run: ApplyRun, pno, m, a, b):
@@ -274,10 +303,17 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
 
 def in_its_link(run: ApplyRun, link: pikepdf.Dictionary, o: pikepdf.Dictionary, kind: str) -> bool:
     """Words of tag o may get a spoken text inside this link: a heading group in its own Link (step 6), words op_link_text put there (#227), and a
-    split word or a word broken at a line's end where the link's alt text, which hid all its words, goes at the end (304r)."""
+    split word or a word broken at a line's end where the link's alt text, which hid all its words, goes at the end (304r). A split word also gets
+    one in a link that says nothing of its own, so that its words are read."""
     if same(link, o) and (kind == 'heading' or link.objgen in run.NAMED_LINKS):
         return True
-    return kind != 'heading' and alt_goes(run, link)
+    if kind == 'heading':
+        return False
+    return alt_goes(run, link) or kind == 'split' and _says_only_its_words(link)
+
+
+def _says_only_its_words(link: pikepdf.Dictionary) -> bool:
+    return '/Alt' not in link and '/ActualText' not in link
 
 
 def plan_spoken_span(
@@ -777,7 +813,9 @@ def _sp_lang_letters(run: ApplyRun, pno, ms):
 
 def op_spoken_words(run: ApplyRun, _spec):
     """#180 phase 2: every narrowed item's groups planned as Spans with their own spoken text (plan_spoken_span), after the
-    language step and the line-end pairs. Runs on every book (ALWAYS); writes nothing but the fallbacks."""
+    language step and the line-end pairs. Runs on every book (ALWAYS); writes nothing but the fallbacks. First, being the step after
+    op_links, it takes out the split words that op_links left no place for."""
+    _sw_after_links(run)
     if not run._SP_PENDING:
         return
     with kids_kept(run):
@@ -1109,11 +1147,20 @@ def plan_heading_spoken(run: ApplyRun, og):
 # only in spacing (sponsor rule 1), so no person's approval is needed; so does a compound drawn with a marked space after
 # its hyphen ("thirty- one" read as "thirty-one", SW_HYPHENS). It is
 # planned with plan_spoken_span (crossing cuts, one per text object) and written in the late pass like a line-end pair.
+# Other books have the same spaces without a mark ("specifi c", "Resist ance"). Such a space is inside a word when it takes no
+# room on the page (lib/noroomwords.py, which tells it from a narrow space between two words); the word is then joined in the
+# same way. In the log, `found_unmarked` and `joined_unmarked` count them and their records in `written` have `unmarked`; the
+# words whose spaces may be real ones stand under `left` by the guard's name, and aren't among the words found.
 # A word that can't be joined is left as printed and counted by reason. APPLY_SPLITWORDS=off turns the step off (the
 # final NVDA listen's control file). That listen (2026-12-05, NVDA's Speech Viewer, teika PDF 11) heard the publisher's
 # marking whole on some words and in pieces on others in one paragraph ("predecessor" whole, "Lit er a ture." in
 # pieces), so the step is needed; the word in pieces was one the finder had glued to the next line (see _sw_words).
 # A second listen to the fixed output heard it, and the run-edge space case (plan_split_word), read whole.
+
+
+# why a planned word is not written after all
+IN_A_LINK = 'inside a link'
+ENTRY_MOVED = "the text's tag entry moved before the split was written"
 
 
 def sw_left(run: ApplyRun, pno, why, word=''):
@@ -1159,17 +1206,13 @@ def _sw_glyphs(ins, res):
 SW_GAP_EM = 0.15  # review 04 M4: wider than this, the letters either side of a marked space are two words
 
 
-def sw_same_line(c1, c2):
-    """Two characters on one line: their tops less than half the type size apart."""
-    size = max(float(c1.get('size') or 0), float(c2.get('size') or 0), 1.0)
-    return abs(float(c2['top']) - float(c1['top'])) < 0.5 * size
-
-
 def sw_close(c1, c2):
     """The letters either side of a marked space sit on one line (their tops less than half the type size apart) with a gap
-    under SW_GAP_EM of it: one word the publisher split, not two words (a line change, a table cell, a real space)."""
+    under SW_GAP_EM of it, and the second isn't drawn back over the first: one word the publisher split, not two words (a line change, a table
+    cell, a real space, a jump back to another column)."""
     size = max(float(c1.get('size') or 0), float(c2.get('size') or 0), 1.0)
-    return sw_same_line(c1, c2) and float(c2['x0']) - float(c1['x1']) < SW_GAP_EM * size
+    room = float(c2['x0']) - float(c1['x1'])
+    return sw_same_line(c1, c2) and noroomwords.OVERLAP_EM * size <= room < SW_GAP_EM * size
 
 
 # #177, the probe of 2026-12-03 (teika, migrant): about one marked space in seven follows a hyphen inside a line, in a
@@ -1177,6 +1220,7 @@ def sw_close(c1, c2):
 # It is joined like a split word, its hyphen kept ("thirty-one"): only the spacing differs from print (sponsor rule 1).
 # A hyphen with a space before it ("study - finds") is a separator, and one at a line end is the line-end step's (#176).
 SW_HYPHENS = '-‐‑'
+ADDRESS_AROUND = 600  # characters before and after a piece of a printed web address: the rest of the address is in them
 SW_LETTER = re.compile(r'[^\W\d_]')  # a letter
 SW_ALNUM = re.compile(r'[^\W_]')  # a letter or a digit
 # The publisher's marked spaces, by what sits either side (the checklist's count of each pattern, 3.3–3.5). The first two
@@ -1215,10 +1259,23 @@ def sw_mark(cs, ks):
     return 'other' if SW_ALNUM.match(prev) and SW_ALNUM.match(nxt) else 'after_punctuation'  # other: a digit beside it
 
 
-def _sw_words(cs, gm):
+def _sw_words(
+    cs: list[dict[str, Any]], gm: list[tuple[int | None, int | None]], unmarked: Collection[int] = frozenset()
+) -> tuple[list[list[int]], set[int], set[int], collections.Counter]:
     """The words to join in one stream: [[character indexes]] of each stretch between real white space that holds a
     marked space with a letter on each side (the probe's "inside a word" class) or after a compound's hyphen; the indexes
-    of those spaces; the indexes of the ones after a hyphen; and a Counter of every marked space by pattern (SW_MARKS)."""
+    of those spaces; the indexes of the ones after a hyphen; and a Counter of every marked space by pattern (SW_MARKS).
+    unmarked: the spaces without a mark that take no room (_sw_unmarked), inside a word like a marked one. A word ends without white space too,
+    where the next character is placed apart (a page number, another column: noroomwords.word_ends)."""
+
+    def goes_on(j: int) -> bool:
+        """Whether the word of cs[j - 1] goes on in cs[j]."""
+        if not cs[j]['text'].strip():
+            return j in inside
+        return sw_same_line(cs[j - 1], cs[j]) and not (
+            cs[j - 1]['text'].strip() and noroomwords.word_ends(cs, j - 1, j)
+        )
+
     groups = collections.OrderedDict()
     for k, (soft, _m) in enumerate(gm):
         if soft is not None:
@@ -1231,6 +1288,7 @@ def _sw_words(cs, gm):
             inside |= set(ks)
         if mark == 'after_hyphen':
             hyph |= set(ks)
+    inside |= set(unmarked)
     out, k = [], 0
     while k < len(cs):
         if not cs[k]['text'].strip() and k not in inside:
@@ -1240,7 +1298,7 @@ def _sw_words(cs, gm):
         # A word stops at a line change too: a paragraph's last word and the next line's first often have no space
         # character between them ("Lit er a ture.At", teika PDF 11, heard in pieces in the final listen; inside one tag
         # the joined word took in the next line's word). A marked space at a line change is never inside a word (sw_mark).
-        while j < len(cs) and (cs[j]['text'].strip() or j in inside) and (j == k or sw_same_line(cs[j - 1], cs[j])):
+        while j < len(cs) and (j == k or goes_on(j)):
             has |= j in inside
             j += 1
         if has:
@@ -1249,10 +1307,35 @@ def _sw_words(cs, gm):
     return out, inside, hyph, marks
 
 
+def _sw_unmarked(
+    run: ApplyRun, pno: int, cs: list[dict[str, Any]], gm: list[tuple[int | None, int | None]], form: Any
+) -> set[int]:
+    """The indexes of the spaces of one stream that have no publisher's mark and take no room inside a word (lib/noroomwords.py). A word
+    whose spaces may be real ones is counted under `left` by that reason and isn't a word found. Letters in no tag are left out: they aren't read.
+    A word that is read but whose space is in no tag is found, and plan_split_word leaves it as it is.
+    form: the form the stream is, None for the page's own content. OCR text is no word drawn by a publisher: the places of its characters are
+    the OCR program's guess, so nothing in it is looked for."""
+    if pno in rewritten_pages(run):
+        return set()
+    marked = {k for k, (soft, _m) in enumerate(gm) if soft is not None}
+    found: set[int] = set()
+    for word in noroomwords.split_words(cs, marked):
+        chars = cs[word.first : word.last + 1]
+        if any(c['text'].strip() and (c.get('mcid') is None or c.get('tag') == 'Artifact') for c in chars):
+            continue
+        if any(c.get('mcid') in _hy_invisible(run, pno, form) for c in chars if c['text'].strip()):
+            continue
+        if word.refused:
+            sw_left(run, pno, word.refused, ''.join(c['text'] for c in chars))
+        else:
+            found.update(word.spaces)
+    return found
+
+
 def op_split_words(run: ApplyRun, spec):
-    """#177: finds and plans every word split by a marked space inside a line (page content, and forms the page draws
-    once). Runs on every book (ALWAYS) before links and heading spoken text (op_spoken_words runs after op_links);
-    writes nothing."""
+    """#177: finds and plans every word split inside a line by a marked space, or by one that takes no room (page content, and
+    forms the page draws once). Runs on every book (ALWAYS) before links and heading spoken text (op_spoken_words runs after
+    op_links); writes nothing."""
     if not run.SW_STEP or spec is False:
         run.SPLITR['off'] = True
         return
@@ -1278,23 +1361,21 @@ def _sw_page(run: ApplyRun, pno):
     if run._CONTENT[pno] is None:
         return
     res = _inherited(run.pages[pno - 1], '/Resources') or {}
-    streams = [(None, run._CONTENT[pno], res, None)]
+    streams = [(None, run._CONTENT[pno], res, None, None)]
     info = _page_forms(run, pno)
     for og, d in (info.get('direct') or {}).items():
         f = d['form']
         fi = _form_ins(run, f)
         if fi is None:
             continue
-        streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses']))
+        streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses'], f))
     pchars = run.PL.pages[pno - 1].chars
-    taken = {
-        (m, j)
-        for ph in run._HY_PHRASES
-        if ph['page'] == pno and run.HY_ON.get(ph['hyphen']) and ph.get('kind') != 'heading'
-        for m, a_, b_, _w in ph['segs']
-        for j in range(a_, b_ + 1)
-    }
-    for mk, ins, sres, uses in streams:
+    taken, heads = set(), set()
+    for ph in run._HY_PHRASES:
+        if ph['page'] == pno and run.HY_ON.get(ph['hyphen']):
+            places = heads if ph.get('kind') == 'heading' else taken
+            places.update((m, j) for m, a_, b_, _w in ph['segs'] for j in range(a_, b_ + 1))
+    for mk, ins, sres, uses, form in streams:
         nsoft = sum(
             1
             for x in ins
@@ -1304,36 +1385,68 @@ def _sw_page(run: ApplyRun, pno):
             and '/MCID' not in tagfix.bdc_props(x.operands, sres)
             and str(tagfix.bdc_props(x.operands, sres).get('/ActualText', '')) == '\xad'
         )
-        if not nsoft:
-            continue
-        gm = _sw_glyphs(ins, sres)
+        gm = _sw_glyphs(ins, sres) if nsoft else []
         cs = [c for c in pchars if c.get('mcs') == mk]
-        if len(gm) != len(cs):  # nothing to count reliably: the stream is left as it is
+        if nsoft and len(gm) != len(cs):  # nothing to count reliably: the stream is left as it is
             run.SPLITR['marks']['unread'] += nsoft
             sw_left(run, pno, 'glyphs')
             continue
-        words, inside, hyph, marks = _sw_words(cs, gm)
+        unmarked = _sw_unmarked(run, pno, cs, gm, form)
+        if not nsoft and not unmarked:
+            continue
+        words, inside, hyph, marks = _sw_words(cs, gm, unmarked)
         marks['empty'] += nsoft - sum(marks.values())  # a marked span that draws no character
         run.SPLITR['marks'].update(marks)
-        if uses is not None and uses != 1:
-            for w in words:
-                run.SPLITR['found'] += 1
-                sw_left(run, pno, 'form_twice', ''.join(cs[k]['text'] for k in w))
-            continue
         for w in words:
-            run.SPLITR['found'] += 1
-            if any(k in hyph for k in w):
-                run.SPLITR['found_compounds'] += 1
-            plan_split_word(run, pno, [cs[k] for k in w], {id(cs[k]) for k in w if k in inside}, taken)
+            spaces = {id(cs[k]) for k in w if k in inside}
+            bare = {id(cs[k]) for k in w if k in unmarked}
+            why = 'form_twice' if uses is not None and uses != 1 else 'cut_off' if noroomwords.cut_off(cs, w[0]) else ''
+            if why:
+                _sw_count(run, w, hyph, spaces, bare)
+                sw_left(run, pno, why, ''.join(cs[k]['text'] for k in w))
+            elif not bare or bare == spaces:
+                _sw_count(run, w, hyph, spaces, bare)
+                plan_split_word(run, pno, [cs[k] for k in w], spaces, taken, heads, bare)
+            elif plan_split_word(run, pno, [cs[k] for k in w], spaces, taken, heads, bare, quiet=True):
+                _sw_count(run, w, hyph, spaces, bare)
+            else:  # the marked part of the word alone, as if its other spaces were real ones
+                for part in _sw_words(cs, gm)[0]:
+                    if w[0] <= part[0] <= w[-1]:
+                        _sw_count(run, part, hyph, spaces - bare, set())
+                        plan_split_word(run, pno, [cs[k] for k in part], spaces - bare, taken, heads)
 
 
-def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
-    """One word (its characters, marked spaces included) to a planned Span with the joined word as spoken text, or left."""
+def _sw_count(run: ApplyRun, word: list[int], hyph: set[int], spaces: set[int], bare: set[int]) -> None:
+    """One word found (its indexes). spaces: the ids of the spaces inside it; bare: of those without a publisher's mark. A word with spaces of both
+    kinds counts in `found_unmarked` and in `found_both`."""
+    run.SPLITR['found'] += 1
+    if any(k in hyph for k in word):
+        run.SPLITR['found_compounds'] += 1
+    if bare:
+        run.SPLITR['found_unmarked'] = run.SPLITR.get('found_unmarked', 0) + 1
+    if bare and spaces - bare:
+        run.SPLITR['found_both'] = run.SPLITR.get('found_both', 0) + 1
+
+
+def plan_split_word(
+    run: ApplyRun,
+    pno: int,
+    wcs: list[dict[str, Any]],
+    spaces: set[int],
+    taken: set[tuple[int, int]],
+    heads: set[tuple[int, int]],
+    bare: Collection[int] = frozenset(),
+    quiet: bool = False,
+) -> dict[str, Any] | None:
+    """One word (its characters, the spaces inside it included) to a planned Span with the joined word as spoken text, or left.
+    spaces: the ids of the characters that are those spaces; bare: of the ones without a publisher's mark. taken, heads: the
+    (run, place in it) of the characters that a line-end pair or another word, and a heading's spoken text, have already.
+    quiet: a word that is left isn't counted, since the caller has another way."""
     printed = ''.join(c['text'] for c in wcs)
     spoken = ''.join(c['text'] for c in wcs if id(c) not in spaces)
 
     def left(why, detail=None):
-        return sw_left(run, pno, why, printed)
+        return None if quiet else sw_left(run, pno, why, printed)
 
     if any(c.get('mcid') is None for c in wcs):
         return left('untagged')
@@ -1358,14 +1471,7 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
         return left('runs')
     if any(pos[id(c)] in taken for c in wcs):
         return left('pair')
-    hl = {
-        (m, j)
-        for ph in run._HY_PHRASES
-        if ph.get('kind') == 'heading' and ph['page'] == pno and run.HY_ON.get(ph['hyphen'])
-        for m, a_, b_, _w in ph['segs']
-        for j in range(a_, b_ + 1)
-    }
-    if any(pos[id(c)] in hl for c in wcs):
+    if any(pos[id(c)] in heads for c in wcs):
         return left('heading')
     own_, fs_ = {}, {}
     for m, _s in keys:
@@ -1397,6 +1503,8 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
         not same(run.parent_of.get(wrapped[m].objgen) if m in wrapped else own_[m], o) for m, _s in keys
     ):
         return left('different_elements')
+    if _another_address(run, pno, o, wcs, spoken):
+        return left('url')
 
     # plan_spoken_span takes in a whole run when only space lies outside the word in it: that space is kept in the spoken
     # text, or the word runs into its neighbour (teika PDF 11's running head, "x" + " Acknowl edgments" read "xAcknowledgments").
@@ -1433,7 +1541,129 @@ def plan_split_word(run: ApplyRun, pno, wcs, spaces, taken):
     if r_ is not None:
         for c in wcs:
             taken.add(pos[id(c)])
+        if bare:
+            run.SW_UNMARKED.add(hid)
+        address = linknames.like_an_address(spoken)
+        if bare or address or any(_says_only_its_words(link) for link in _links_over(run, o)):
+            run.SW_ASK_AGAIN.add(hid)
+            run.SW_WORDS[hid] = wcs, spoken.strip()
     return r_
+
+
+def _another_address(run: ApplyRun, pno: int, o: pikepdf.Dictionary, wcs: list[dict[str, Any]], spoken: str) -> bool:
+    """Whether a word is a piece of a printed web address whose link leads somewhere else, so that nothing proves the space in it to be none.
+    o: the tag that holds it, wcs: its characters. A piece may look like a word ("licen ce" on the second line of an address): then the link's own
+    words say that it is one. An address that no link covers has nothing to be compared with."""
+    links = _links_over(run, o)
+    if linknames.like_an_address(spoken):
+        areas = _link_areas_over(run, pno, wcs)
+    elif any(linknames.ADDRESS.match(elem_text(run, link).lstrip()) for link in links):
+        areas = []
+    else:
+        return False
+    areas += [kid.Obj for link in links for kid in kids(run, link) if is_objr(run, kid) and '/Obj' in kid]
+    leads = [str(area.A.get('/URI', '')) for area in areas if isinstance(area.get('/A'), pikepdf.Dictionary)]
+    before, then = _printed_around(run, pno, wcs)
+    return bool(areas) and not any(linknames.leads_there(spoken, address, then, before) for address in leads)
+
+
+def _printed_around(run: ApplyRun, pno: int, wcs: list[dict[str, Any]]) -> tuple[str, str]:
+    """What the page draws right before these characters and right after them in the same content, with a line break where a new line begins: whole
+    words, out of ADDRESS_AROUND characters at most."""
+    chars = [c for c in run.PL.pages[pno - 1].chars if c.get('mcs') == wcs[0].get('mcs')]
+    at = {id(c): k for k, c in enumerate(chars)}
+    first, last = at.get(id(wcs[0])), at.get(id(wcs[-1]))
+    if first is None or last is None:
+        return '', ''
+    start, end = max(0, first - ADDRESS_AROUND), min(len(chars), last + 1 + ADDRESS_AROUND)
+    # each character with the line change in front of it: the one between the text before and the word belongs to the text before
+    said = {
+        k: ('' if k == 0 or linknames.same_line(chars[k - 1], chars[k]) else '\n', chars[k]['text'])
+        for k in (*range(start, first + 1), *range(last + 1, end))
+    }
+    before = ''.join(line + text for line, text in (said[k] for k in range(start, first))) + said[first][0]
+    after = ''.join(line + text for line, text in (said[k] for k in range(last + 1, end)))
+    if start:
+        before = re.sub(r'^\S+', '', before)
+    if end < len(chars):
+        after = re.sub(r'\S+$', '', after)
+    return before, after
+
+
+def _link_areas_over(run: ApplyRun, pno: int, wcs: list[dict[str, Any]]) -> list[pikepdf.Dictionary]:
+    """The link areas of a page that take in the middle of one of these characters."""
+    height = float(run.PL.pages[pno - 1].height)
+    middles = [((c['x0'] + c['x1']) / 2, height - (c['top'] + c['bottom']) / 2) for c in wcs if c['text'].strip()]
+    found = []
+    for area in run.pages[pno - 1].obj.get('/Annots') or []:
+        if not isinstance(area, pikepdf.Dictionary) or str(area.get('/Subtype')) != '/Link' or '/Rect' not in area:
+            continue
+        x0, y0, x1, y1 = (float(side) for side in area.Rect)
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        if any(x0 <= x <= x1 and y0 <= y <= y1 for x, y in middles):
+            found.append(area)
+    return found
+
+
+def _links_over(run: ApplyRun, o: pikepdf.Dictionary) -> list[pikepdf.Dictionary]:
+    """The links that tag o is or stands in."""
+    links, n_ = [], o
+    for _ in range(200):
+        if n_ is None or not is_elem(run, n_):
+            break
+        if mapped(run, S(n_)) == 'Link':
+            links.append(n_)
+        n_ = run.parent_of.get(n_.objgen)
+    return links
+
+
+def _sw_after_links(run: ApplyRun) -> None:
+    """Asked right after op_links, which can give a link an alt text or put text into a link of its own: a planned word that can no longer be
+    written there is taken out now. The late pass would refuse it too, but with every other word and line-end pair of its page. The words
+    that only marked spaces brought in outside plain links are left to that pass, as before."""
+    asked = [run._HY_BY[h] for h in sorted(run.SW_ASK_AGAIN) if run.HY_ON.get(h)]
+    if not asked:
+        return
+    with kids_kept(run):
+        reindex(run)
+        for ph in asked:
+            if unspoken_owner(run, ph['owner']) or any(
+                not in_its_link(run, link, ph['owner'], 'split') for link in _links_over(run, ph['owner'])
+            ):
+                hy_off(run, ph['hyphen'], IN_A_LINK)
+            elif _another_address(run, ph['page'], ph['owner'], *run.SW_WORDS[ph['hyphen']]):
+                hy_off(run, ph['hyphen'], IN_A_LINK)
+            elif not all(_sw_in_place(run, ph, m) for m, _a, _b, _w in ph['segs']):
+                hy_off(run, ph['hyphen'], ENTRY_MOVED)
+
+
+def _sw_in_place(run: ApplyRun, ph: dict[str, Any], m: int) -> bool:
+    """Whether run m still stands in the /K of the phrase's owner, or in the /K of the tag inside it that it was planned in."""
+    owner = elem_of(run, ph['page'], m)
+    if owner is None or mc_entry_index(run, owner, ph['page'], m, ph['stream']) is None:
+        return False
+    if owner.objgen in ph['children']:
+        return same(run.parent_of.get(owner.objgen), ph['owner'])
+    return same(owner, ph['owner'])
+
+
+def _sw_say_unmarked(run: ApplyRun) -> None:
+    """The record of each written word with a space that has no publisher's mark gets `unmarked`: True, and joined_unmarked counts them. The
+    late pass writes the words of a page in the order they were planned in, and its records don't name the plan."""
+    if not run.SPLITR.get('found_unmarked'):
+        return
+    planned = collections.defaultdict(list)
+    for hid in sorted(run.HY_DONE):
+        ph = run._HY_BY[hid]
+        if ph.get('kind') == 'split':
+            planned[(ph['page'], ph['text'], ph['spoken'])].append(hid in run.SW_UNMARKED)
+    joined = 0
+    for rec in run.SPLITR['written']:
+        same_words = planned[(rec['page'], rec['text'], rec['spoken'])]
+        if same_words and same_words.pop(0):
+            rec['unmarked'] = True
+            joined += 1
+    run.SPLITR['joined_unmarked'] = joined
 
 
 def spoken_finish(run: ApplyRun):
@@ -1467,12 +1697,13 @@ def spoken_finish(run: ApplyRun):
             x.update({k: it[k] for k in ('outcome', 'why', 'groups', 'role') if k in it})
     if not run.SPOKEN['items']:
         run.log.pop('spoken_text', None)
+    _sw_say_unmarked(run)
     # #177: every marked space, by pattern
     run.SPLITR['marks'] = {k: run.SPLITR['marks'][k] for k in SW_MARKS if run.SPLITR['marks'].get(k)}
     if run.SPLITR.get('off'):
         run.log['split_words'] = {'off': True}  # the listen's control file: review.md says the step was off
     elif not run.SPLITR['found'] and not run.SPLITR['left']:
-        run.log.pop('split_words', None)  # #177: no marked word in the book
+        run.log.pop('split_words', None)  # #177: no such word in the book
 
 
 def _on(run: ApplyRun, x):

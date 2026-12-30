@@ -20,7 +20,19 @@ from lib.apply_forms import _form_ins, _page_forms, elem_of, index_set, kid_for,
 from lib.apply_language import fallback_groups, lang_refuse, whole_tag_line
 from lib.apply_ocr import now_chars, now_cut
 from lib.apply_run import ApplyRun, ok
-from lib.apply_spoken import PHR, _on, gid_order, hy_off, hy_on, in_its_link, splits_first, unit_order, unok
+from lib.apply_spoken import (
+    ENTRY_MOVED,
+    IN_A_LINK,
+    PHR,
+    _on,
+    gid_order,
+    hy_off,
+    hy_on,
+    in_its_link,
+    splits_first,
+    unit_order,
+    unok,
+)
 from lib.apply_text import run_chars
 from lib.apply_tree import (
     S,
@@ -1023,35 +1035,81 @@ def _group_order_ok(run: ApplyRun, work: _Pass, job, g, pno):
     """Each phrase's runs still in its element's /K, in order, with only blank runs between (links, section moves and
     figure order may have moved entries since op_language)."""
     for ph in job['groups'][g]['phrases']:
-        if not _on(run, ph):
-            continue
-        o, sk = ph['owner'], ph['stream']
-        chil = ph.get('children') or {}  # #170: a child tag's runs sit in the child, which sits in the owner
-        ks = kids(run, o)
-        seq = [m for m, _, _, _ in ph['segs']]
-        if 'hyphen' in ph:  # the publisher's hyphen Span between the halves
-            mid = [m for ms_ in chil.values() for m in ms_ if m not in seq]
-            seq = seq[:1] + mid + seq[1:]
-        idx = [_slot_of(run, pno, m, o, ks, chil, sk) for m in seq]
-        if None in idx or any(x is None for t in idx for x in t) or any(b_ <= a_ for a_, b_ in zip(idx, idx[1:])):
+        why = _phrase_moved(run, ph, pno) if _on(run, ph) else None
+        if why == IN_A_LINK:
+            work.LINK_LOST.add((pno, g))
+        if why is not None:
             return False
-        for (i0, _), (i1, _) in zip(idx, idx[1:]):
-            for k in ks[i0 + 1 : i1]:
-                kk = kid_key(run, o, k, pno)
-                if kk is None or kk[0] != sk or kk[1] not in ph['blank']:
-                    return False
-        # review 09 M1: a half under a Link (links ran after planning); step 6: a heading group planned in its own Link is the
-        # one exception
-        if 'hyphen' in ph:
-            n_ = o
-            for _ in range(200):
-                if n_ is None or not is_elem(run, n_):
-                    break
-                if mapped(run, S(n_)) == 'Link' and not in_its_link(run, n_, o, ph.get('kind')):
-                    work.LINK_LOST.add((pno, g))
-                    return False
-                n_ = run.parent_of.get(n_.objgen)
     return True
+
+
+def _phrase_moved(run: ApplyRun, ph: dict[str, Any], pno: int) -> str | None:
+    """Why a phrase can't be written at its place any more, or None."""
+    o, sk = ph['owner'], ph['stream']
+    chil = ph.get('children') or {}  # #170: a child tag's runs sit in the child, which sits in the owner
+    ks = kids(run, o)
+    seq = [m for m, _, _, _ in ph['segs']]
+    if 'hyphen' in ph:  # the publisher's hyphen Span between the halves
+        mid = [m for ms_ in chil.values() for m in ms_ if m not in seq]
+        seq = seq[:1] + mid + seq[1:]
+    idx = [_slot_of(run, pno, m, o, ks, chil, sk) for m in seq]
+    if None in idx or any(x is None for t in idx for x in t) or any(b_ <= a_ for a_, b_ in zip(idx, idx[1:])):
+        return ENTRY_MOVED
+    for (i0, _), (i1, _) in zip(idx, idx[1:]):
+        for k in ks[i0 + 1 : i1]:
+            kk = kid_key(run, o, k, pno)
+            if kk is None or kk[0] != sk or kk[1] not in ph['blank']:
+                return ENTRY_MOVED
+    # review 09 M1: a half under a Link (links ran after planning); step 6: a heading group planned in its own Link is the
+    # one exception
+    if 'hyphen' in ph:
+        n_ = o
+        for _ in range(200):
+            if n_ is None or not is_elem(run, n_):
+                break
+            if mapped(run, S(n_)) == 'Link' and not in_its_link(run, n_, o, ph.get('kind')):
+                return IN_A_LINK
+            n_ = run.parent_of.get(n_.objgen)
+    return None
+
+
+def _moved(run: ApplyRun, work: _Pass, pno: int, plans: list, groups_on: list) -> tuple[list[int], list]:
+    """(the split runs without a tag entry, the groups with a phrase that isn't at its place any more)."""
+    lost = [
+        m
+        for m, _, _ in plans
+        if pno in work.lose
+        or elem_of(run, pno, m) is None
+        or mc_entry_index(run, elem_of(run, pno, m), pno, m, stream_key(run._STREAM.get((pno, m)))) is None
+    ]
+    work.LINK_LOST.clear()
+    job = work.jobs[pno]
+    return lost, [g for g in groups_on if pno in work.lose or not _group_order_ok(run, work, job, g, pno)]
+
+
+def _without_moved_words(run: ApplyRun, work: _Pass, pno: int, act: set, old: Any, lost: list, groups_on: list):
+    """Only the joined words (split inside a line, or broken at its end) whose own text moved are taken out, and the page is edited and drawn
+    again with the others: _without_pairs' answer. None when nothing can be saved that way: a place with a language moved too, or
+    the page draws differently."""
+    if pno in work.lose:
+        return None
+    moved = []
+    for g in groups_on:
+        for ph in work.jobs[pno]['groups'][g]['phrases']:
+            if not _on(run, ph):
+                continue
+            why = _phrase_moved(run, ph, pno)
+            if why is None and any(m in lost for m, *_ in ph['segs']):
+                why = ENTRY_MOVED
+            if why is not None and 'hyphen' not in ph:
+                return None
+            if why is not None:
+                moved.append((ph, why))
+    if not moved:
+        return None
+    for ph, why in moved:
+        hy_off(run, ph['hyphen'], why)
+    return _drawn_again(run, work, pno, act, old)
 
 
 def _without_pairs(run: ApplyRun, work: _Pass, pno, act, old, why):
@@ -1060,6 +1118,11 @@ def _without_pairs(run: ApplyRun, work: _Pass, pno, act, old, why):
     for u in act:
         for ph in _on_pairs(run, work, pno, u):
             hy_off(run, ph['hyphen'], why)
+    return _drawn_again(run, work, pno, act, old)
+
+
+def _drawn_again(run: ApplyRun, work: _Pass, pno, act, old):
+    """The page edited and drawn again after some of its phrases were taken out."""
     new2, plans2, dropped2, refused2, act2, skipped2 = _settle(run, work, pno, act)
     for u, w in refused2.items():
         if u[0] == 'r':
@@ -1091,20 +1154,17 @@ def _finish_page(run: ApplyRun, work: _Pass, pno):
             break
         # resolve every run's tag entry before the page's content is written (review 06, M6): a run whose entry moved
         # since op_language (links, section moves, figure order) is refused, and the page keeps only its marks edits
-        lost = [
-            m
-            for m, _, _ in plans
-            if pno in work.lose
-            or elem_of(run, pno, m) is None
-            or mc_entry_index(run, elem_of(run, pno, m), pno, m, stream_key(run._STREAM.get((pno, m)))) is None
-        ]
-        work.LINK_LOST.clear()
-        lost_g = [g for g in groups_on if pno in work.lose or not _group_order_ok(run, work, job, g, pno)]
+        lost, lost_g = _moved(run, work, pno, plans, groups_on)
+        # a joined word that moved is taken out by itself first: each turn leaves fewer of them, and the last one has none to take out
+        while (lost or lost_g) and (r_ := _without_moved_words(run, work, pno, act, old, lost, groups_on)) is not None:
+            new, plans, dropped, act, skipped = r_
+            groups_on = sorted((u[1] for u in act if u[0] == 'g'), key=gid_order)
+            lost, lost_g = _moved(run, work, pno, plans, groups_on)
+        if new is None and not groups_on:
+            break
         # review 04 §5.2 D: a link refusal says so
         moved_why = (
-            'inside a link'
-            if lost_g and not lost and all((pno, g) in work.LINK_LOST for g in lost_g)
-            else "the text's tag entry moved before the split was written"
+            IN_A_LINK if lost_g and not lost and all((pno, g) in work.LINK_LOST for g in lost_g) else ENTRY_MOVED
         )
         if (lost or lost_g) and attempt == 0 and _page_has_pairs(run, work, pno, act):
             r_ = _without_pairs(run, work, pno, act, old, moved_why)

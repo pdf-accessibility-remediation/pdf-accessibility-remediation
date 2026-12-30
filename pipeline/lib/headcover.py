@@ -33,6 +33,8 @@ REFUSED = re.compile(
     r'(?P<what>retype|/S|join) (?P<obj>\d+ \d+)\b'
 )  # how apply.py's log names a refused decision about one tag
 NOT_MERGED = re.compile(r'merge .*\((\d+), (\d+)\)')  # and a tag that `merges` could not fold into its neighbor
+TOPIC = 'Headings and Contents'  # the topic of a deferral about a heading's level (lib/topics.py)
+QUOTED = re.compile(r'“([^“”]+)”|"([^"]+)"|(?<!\w)‘(.+?)’(?!\w)|(?<!\w)\'(.+?)\'(?!\w)')  # the words between two marks
 
 
 def _rows(value: Any) -> list[dict[str, Any]]:
@@ -92,6 +94,34 @@ def _objs(wo: dict[str, Any]) -> set[str]:
     return out
 
 
+def _pages(row: dict[str, Any]) -> set[int]:
+    """The pages that a deferral names, one by one or as a range."""
+    pages, span = row.get('pages'), row.get('page_range')
+    out = {page for page in pages if isinstance(page, int)} if isinstance(pages, list) else set()
+    if isinstance(span, list) and len(span) == 2 and all(isinstance(page, int) for page in span):
+        out |= set(range(span[0], span[1] + 1))
+    return out
+
+
+def _quoted(digest: dict[str, Any], wo: dict[str, Any], more: Iterable[dict[str, Any]]) -> set[str]:
+    """The headings that a deferral leaves to a person by page and words, without an obj: 'The level of "Lesson 4" is unclear', PDF 12. Such an entry has
+    the topic of headings, and its `what` quotes all of the heading's words. Two headings with the same words on one page can't be told apart, so
+    neither is meant: both stay open. A quotation in `why`, or on another topic, says nothing about the heading's level."""
+    wanted = set()
+    for row in _rows(wo.get('deferrals')):
+        if _names(row.get('objs')) or row.get('topic') != TOPIC:
+            continue
+        said = {samewords.words(next(filter(None, found))) for found in QUOTED.findall(str(row.get('what') or ''))}
+        wanted |= {(page, words) for page in _pages(row) for words in said if words}
+    if not wanted:
+        return set()
+    shown = [*(digest.get('headings') or []), *(digest.get('headings_not_shown') or []), *more]
+    there: dict[tuple[Any, tuple[str, ...]], set[str]] = {}
+    for obj, page, words in {(h['obj'], h.get('page'), samewords.words(str(h.get('text') or ''))) for h in shown}:
+        there.setdefault((page, words), set()).add(obj)
+    return {obj for place in wanted if len(objs := there.get(place, set())) == 1 for obj in objs}
+
+
 def _hidden(heading: dict[str, Any], rules: Iterable[dict[str, Any]]) -> bool:
     """Whether a rule is written for this heading's words. One that takes every line of a band names no heading: most headings on its pages stand
     outside the band and are still read."""
@@ -109,7 +139,8 @@ def omitted(
     """The digest's headings that no decision names: not by themselves, not under their style, and not in a rule that hides their line. more: the headings
     that additional requests showed. missed: the numbers, from 1, of the rules that hid nothing: they name no heading. Only apply.py's log says which
     (rulemisses.missed), so before that step every rule counts."""
-    objs = _objs(wo) | _merged(digest, wo)
+    more = list(more)
+    objs = _objs(wo) | _merged(digest, wo) | _quoted(digest, wo, more)
     styles, openings = _styles(wo)
     artifacts = wo.get('artifacts')
     written = artifacts.get('text_rules') if isinstance(artifacts, dict) else None

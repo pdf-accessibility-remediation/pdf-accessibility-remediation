@@ -750,6 +750,10 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
         'Compare these words with the scan, and correct them in the review page\'s "OCR Text" section.',
     ),
     (
+        ('Soft hyphens on scanned pages',),
+        'Listen to these words. A word that a line end cuts must be read in its place, with no letter missing.',
+    ),
+    (
         ('OCR words sent for a reading',),
         'Look at these words on the page. "Add a decision" on the review page can give one its reading.',
     ),

@@ -115,7 +115,12 @@ def reached(p):
 
 def test_spoken_text_keeps_an_empty_tag_and_a_cells_id_its_empty_table(tmp_path, monkeypatch):
     for n, (tag, more, why) in enumerate(
-        [('P', {'ActualText': S('Two')}, 'carries /ActualText "Two"'), ('Table', {}, 'TD inside it: carries /ID "x1"')]
+        [
+            ('P', {'ActualText': S('Two')}, 'carries /ActualText "Two"'),
+            # a zero character that a program wrote at the end is left out of the words that people read
+            ('P', {'Alt': S('Two words\x00')}, 'carries /Alt "Two words"'),
+            ('Table', {}, 'TD inside it: carries /ID "x1"'),
+        ]
     ):
         src = book(str(tmp_path / f'{n}.pdf'), [[(0, 'Some text here.', 72, 500, None)]], [('P', 1, [0])])
         with pikepdf.open(src, allow_overwriting_input=True) as p:

@@ -53,8 +53,13 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
     not glued to the next line's first word (under two tags, and under one), and a space at the run's edge kept in the
     spoken text.
 
-  `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
-  step turned off).
+  `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, words
+  with a space of each kind, the step turned off).
+- `test_split_word_edges.py`: what each joined word covers in the finished PDF when the next word stands apart without a space
+  character, a web address whose link leads somewhere else, and what a link says of a line set tight.
+- `test_textmodes.py`: the hidden text of a page (`lib/textmodes.py`), also in a form that takes over the page's text mode.
+- `test_linkentry.py`: the entry that names a link whose sentence only points to the address (`lib/linkentry.py`), and each
+  shape that proves none and stays with a person.
 - `test_compare_tags.py` (#227): the comparison of two results on tiny made-up PDFs: what must differ (a text in the wrong note, a moved text or picture, each value of a tag, spoken text and language in the page's content, the document's language and title, links with and without a tag, bookmarks), what must not, and the `--expect` file
 - `test_adopt_orphans.py` (#227): text that no tag owns, on made-up pages: what is read after the text it follows (a footnote after its number), and what stays last on its page because the place isn't clear (columns, a sidebar, a caption whose picture is drawn before it, first or last on the page or in a form, a picture beside it, a tagged mark that draws nothing, text in a form); a footnote's text stays at its number wherever a picture is
 - `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the

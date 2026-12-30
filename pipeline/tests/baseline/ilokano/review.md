@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 29, 2026, at 3:17 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 29, 2026, at 12:42 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 13.1s · reuse saved reply 0.2s · apply 12.0s · verify 4.6s · total 30.2s
+Time: intake 0.3s · audit 6.6s · reuse saved reply 1.4s · apply 15.1s · verify 4.9s · total 28.3s
 
 ## Overview
 
@@ -279,8 +279,8 @@ Reviewer note from the AI: The chapter titles and front-matter titles were moved
 | figure: alt text | 4 |
 | links: /Contents set | 17 |
 | links: joined existing Link | 17 |
-| links: named by the licence printed beside them | 1 |
 | links: URL-only description replaced by the sentence around it | 1 |
+| links: named by the licence printed beside them | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
 | contents: entries built from the printed lines | 12 |
 | heading: a chapter label joined to its title automatically | 2 |

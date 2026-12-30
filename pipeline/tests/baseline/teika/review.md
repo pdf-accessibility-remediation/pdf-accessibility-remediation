@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 29, 2026, at 3:17 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.235 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 29, 2026, at 12:42 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.235 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 44.2s · reuse saved reply 0.2s · apply 67.6s · verify 22.7s · total 135.4s
+Time: intake 0.9s · audit 39.0s · reuse saved reply 1.4s · apply 48.6s · verify 23.0s · total 112.9s
 
 ## Overview
 
@@ -348,13 +348,13 @@ The description (what a screen reader announces) was set to the book's own sente
 | Page | URL | Description now |
 |---|---|---|
 | PDF 233 (printed 220) | http://21dzk.l.u-tokyo.ac.jp/SAT/ | From SAT Daizōkyō Text Database, 2012 edition, (accessed November 19, 2015). |
-| PDF 246 (printed 233) | http://ctext.org/shang-shu/speech-at-bi | Adapted from the translation by James Legge published online by the Chinese Text Project, (accessed Novem-ber 19, 2015). |
-| PDF 246 (printed 233) | http://www.nijl.ac.jp | A copy of this five-volume woodblock edition of Sandai wakashū is in the collection of the National Insti-tute of Japanese Literature and may be viewed online (, call no. 12–250–1/5, accessed August 5, 2016). |
-| PDF 247 (printed 234) | http://ctext.org/shang-shu/punitive-expedition-of-yin | Adapted from the translation by James Legge published by the Chinese Text Project, (accessed No-vember 19, 2015). |
+| PDF 246 (printed 233) | http://ctext.org/shang-shu/speech-at-bi | Adapted from the translation by James Legge published online by the Chinese Text Project, (accessed November 19, 2015). |
+| PDF 246 (printed 233) | http://www.nijl.ac.jp | A copy of this five-volume woodblock edition of Sandai wakashū is in the collection of the National Institute of Japanese Literature and may be viewed online (, call no. 12–250–1/5, accessed August 5, 2016). |
+| PDF 247 (printed 234) | http://ctext.org/shang-shu/punitive-expedition-of-yin | Adapted from the translation by James Legge published by the Chinese Text Project, (accessed November 19, 2015). |
 | PDF 254 (printed 241) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | Unpaged. (accessed November 19, 2015). |
-| PDF 256 (printed 243) | http://www.meigetsu-hgc.co.jp | From the corporate website (accessed Novem-ber 19, 2015). |
+| PDF 256 (printed 243) | http://www.meigetsu-hgc.co.jp | From the corporate website (accessed November 19, 2015). |
 | PDF 260 (printed 247) | http://ctext.org | Chinese Text Project. |
-| PDF 266 (printed 253) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | “Nō ‘Teika’ sunken.” From an unpaged pamphlet to accom-pany a performance of the play Teika by Hirota Yukitoshi, October 5, 2008, Kongō Noh Theatre, Kyoto. |
+| PDF 266 (printed 253) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | “Nō ‘Teika’ sunken.” From an unpaged pamphlet to accompany a performance of the play Teika by Hirota Yukitoshi, October 5, 2008, Kongō Noh Theatre, Kyoto. |
 | PDF 267 (printed 254) | http://21dzk.l.u-tokyo.ac.jp/SAT/ | SAT Daizōkyō Text Database, 2012 edition. |
 
 ### 15. Empty Tags (1 removed, 0 kept)
@@ -450,6 +450,7 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | links: note reference wrapped | 7 |
 | links: joined existing Link | 1617 |
 | links: URL-only description replaced by the sentence around it | 9 |
+| links: the same description for the rest of an address on another line | 3 |
 | heading: ActualText | 1 |
 | order: figure moved to its page | 4 |
 | contents: entry wrapped in Reference | 10 |
@@ -459,7 +460,7 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
 | spoken text: placed on the corrected words | 14 |
-| split words: word joined inside a line (spoken text) | 1649 |
+| split words: word joined inside a line (spoken text) | 1687 |
 | hyphens: word joined across a line end (spoken text) | 1288 |
 | back matter: bibliography entry tagged BibEntry | 225 |
 | back matter: index wrapped in Index | 2 |
@@ -468,7 +469,7 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 
 Line-end hyphens (checklist 3.3): 1,288 of 1,427 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 139 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 8 sit at a page or column break, or have something between the halves; 6 have a half cut short by a space inside the word; 52 were refused by a check).
 
-Words split inside a line: 1,649 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (619 are hyphenated compounds such as "thirty- one", read with the hyphen); 19 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 1 is untagged or rotated text; 7 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 1,687 of 1,706 words drawn with a space inside them (1,668 with a space that the publisher marked, 38 with one that takes no room on the page) are given their whole spelling as spoken text, so a screen reader reads them whole (619 are hyphenated compounds such as "thirty- one", read with the hyphen); 19 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 1 is untagged or rotated text; 7 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

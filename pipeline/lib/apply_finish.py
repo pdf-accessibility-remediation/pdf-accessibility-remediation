@@ -469,7 +469,7 @@ def fix_empty_tags(run: ApplyRun):
     def blockers(n):
         cell = mapped(run, S(n)) in TABLE_PARTS
         why = [
-            f'carries {k} "{str(n[k])}"'
+            f'carries {k} "{str(n[k]).replace(chr(0), "")}"'  # some programs end a text with a zero character
             for k in ('/Alt', '/ActualText', '/E')
             if k in n and (k != '/ActualText' or cell or not _speaks_nothing(run, full, n))
         ]

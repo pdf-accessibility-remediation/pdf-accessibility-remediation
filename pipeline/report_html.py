@@ -365,7 +365,7 @@ def md_html(lines, prefix=None):
             body = [r for r in rows if not re.match(r'^\|[-:| ]+\|$', r.strip())]
             out.append('<div class="tw"><table>')
             for k, r in enumerate(body):
-                cells = [c.strip() for c in r.strip().strip('|').split(' | ')]
+                cells = S.cells(r)
                 if head and k == 0:
                     out.append('<tr>' + ''.join(f'<th scope="col">{inline(TC(c))}</th>' for c in cells) + '</tr>')
                 else:
@@ -645,9 +645,6 @@ def items_html(items, need=()):
     DOT = '<span class="dot" aria-hidden="true"></span><span class="vh">Needs a person: </span>'
     items = [it for it in items if it.get('scope') != 'pdfua']
 
-    def cells(t):
-        return [c.strip() for c in t.strip().strip('|').split(' | ')]
-
     def idattr(it):
         if not it.get('id'):
             return ''
@@ -671,11 +668,11 @@ def items_html(items, need=()):
                 if x['kind'] == 'head':
                     out.append(
                         '<tr>'
-                        + ''.join(f'<th scope="col">{inline(TC(c))}</th>' for c in cells(S.text_wcag(x)))
+                        + ''.join(f'<th scope="col">{inline(TC(c))}</th>' for c in S.cells(S.text_wcag(x)))
                         + '</tr>'
                     )
                 else:
-                    raw = cells(S.text_wcag(x))
+                    raw = S.cells(S.text_wcag(x))
                     cs = [td(c) for c in raw]
                     if x.get('full'):  # the toggle goes into the cell that holds the first excerpt
                         k_ = next((j for j, c in enumerate(raw) if any(e in c for e, _ in x['full'])), len(cs) - 1)

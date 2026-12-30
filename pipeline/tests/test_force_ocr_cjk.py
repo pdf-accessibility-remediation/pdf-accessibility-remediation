@@ -249,6 +249,16 @@ def test_a_usable_text_layer_is_never_replaced(intake_of, plan):
     assert job.cjk_found is True and not flags(job, 'Force OCR') and not warnings(job)
 
 
+@pytest.mark.parametrize('force', [{}, {'FORCE_OCR': '1'}], ids=['not set', 'set'])
+def test_a_doubtful_text_layer_is_never_replaced_and_nothing_says_that_it_could_be(intake_of, force):
+    """FORCE_OCR=1 acts on an unusable text layer only."""
+    job = intake_of([ENGLISH, ENGLISH], verdict='doubtful', **force)
+    assert job.plan['ocr_mode'] is None and job.plan['ocr_pages'] == []
+    ((why, check),) = [(f['why'], f['check']) for f in flags(job, 'Text layer') if 'partly disagree' in f['why']]
+    assert check and why.endswith(': a person should compare a few pages')
+    assert not any('FORCE_OCR' in f'{f["what"]} {f.get("why")}' for f in job.rec['flags'])
+
+
 def test_ocr_turned_off_has_no_warning(intake_of):
     job = intake_of([HAN, SCAN], verdict='usable', OCR='off')
     assert job.plan['ocr_mode'] is None and flags(job, 'OCR off') and not warnings(job)

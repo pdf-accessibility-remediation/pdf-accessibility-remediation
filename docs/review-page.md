@@ -135,7 +135,7 @@ A few decisions follow from the PDF itself, so they need no individual review (#
 - For page numbers that no rule names, "Decide this yourself" brings back their group under ["Page Numbers Still Read Aloud"](#page-numbers-still-read-aloud). Screen readers read these numbers until the group is decided. In a PDF edited by hand, and in a review whose group was decided before, a person decides about all of them.
 - What can't be proven stays a card. So does a decision that the check questions, that an addition of the reviewer is about, or that differs between two windows.
 - The record never calls these approved or accepted without review. `review.json` lists them under `local_auto` and counts them as `applied_automatically`; `review_decisions.json` keeps the ones a person took over under `auto_out`.
-- After the PDF is made, each one is checked. `verify.py` reads the title setting from the finished PDF, and it finds each page number that no rule names again on its page and checks that screen readers skip it (`hidden_numbers` in `verify.json`). The lines that a rule hides and the picture that is skipped are compared with what `apply.py` recorded as hidden. When one isn't confirmed, "Work Order Approval" is **Not Approved** and the PDF is not Ready. The report says which one and why (`local_auto_unproven` in `record.json`). Review the PDF again and choose "Decide this yourself" on it.
+- After the PDF is made, each one is checked. `verify.py` reads the title setting from the finished PDF, and it finds each page number that no rule names again on its page and checks that screen readers skip it (`hidden_numbers` in `verify.json`). It does the same for the lines of a page-number rule, and it finds a skipped picture again and checks that it is still white and alone on its page. A line that a person left for screen readers, one that the check didn't look at, or a check that stopped confirms nothing. Neither does an incomplete check, where a part is missing or the count differs from what it names. When one isn't confirmed, "Work Order Approval" is **Not Approved** and the PDF is not Ready. The report says which one and why (`local_auto_unproven` in `record.json`). Review the PDF again and choose "Decide this yourself" on it.
 - The card of the title bar offers "Approve" only: the setting can't be turned off, because accessible PDFs require it.
 
 ### Suggested groups
@@ -1110,6 +1110,21 @@ the number of pairs, and "Finish review" doesn't ask about it.
 
 A label that was hidden by mistake and is read again is joined later than the others, when the result is built. It is listed when the review is opened again.
 [Work order](work-order.md#chapter-labels-joined-automatically) says which labels are joined.
+
+### Headings made ordinary text
+
+The pipeline makes two kinds of headings ordinary text without a decision: a part of the book's title that could not be joined to it, and a running head
+that a rule could not hide. "Headings Made Ordinary Text" lists them, so that a real heading among them is noticed. A book without such a line doesn't
+have the section. The list is open, but nothing in it has to be decided, and "Finish review" doesn't ask about it.
+
+- Each row has the page, the line, the reason, and the level it had.
+- **"Make it a heading again"** gives the line the level chosen in "Level", which starts with the one it had. After that, another level in the list changes the
+  choice at once. The choice is recorded like any [added](#adding-a-decision) "Heading or tag change" (`retype`), and the row is its only card.
+- **"Clear choice"** takes it back, also in a later session.
+- When a finished run is reviewed again, a warning about the heading levels, such as a second level 1, stands beside the choice. A first review has only the
+  approximate check of the ["Finish review" dialog](#gaps).
+- When the decision behind it is rejected (the join of the title's parts, or the rule), the row says that the line stays a heading.
+- A line that the AI gave a level of its own is changed on that decision's card. The row says so.
 
 ### Text read late
 

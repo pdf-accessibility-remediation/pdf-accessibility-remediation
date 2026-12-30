@@ -2,13 +2,14 @@
 (lib/linknames.py readable), and a heading's own link says the heading's accepted spoken text where only the spaces differ (lib/apply_links.py
 space_heading_links). Made-up characters and books only."""
 
+import pickle
 import re
 import types
 
 import pikepdf
 import pytest
 
-from lib import apply_links, linknames, linksentence
+from lib import apply_links, linknames, linksentence, plpages
 from test_hyphens import apply_verify
 from test_link_names import OBJ, Q, add_links, book, contents, is_el, kids, page, web
 import hyphenpdf
@@ -34,6 +35,11 @@ def line(text, x=100.0, top=100.0, size=SIZE, room=None, wide=0.5, **more):
 
 
 # ------------------------------------------------------------------ a space without room
+def silent(chars, said='\u00ad'):
+    """The same characters, each space marked by the publisher as one that isn't read."""
+    return [char | {'spoken': (1, said)} if char['text'].isspace() else char for char in chars]
+
+
 @pytest.mark.parametrize(
     'chars, says',
     [
@@ -43,7 +49,12 @@ def line(text, x=100.0, top=100.0, size=SIZE, room=None, wide=0.5, **more):
         (line('https:// history . state . gov', room={8: 0, 16: 0, 18: 0, 24: 0, 26: 0}), 'https://history.state.gov'),
         (line('A part'), 'A part'),
         (line('A part', room={1: 0.062}), 'A part'),  # a real space on a line set tight
-        (line('Chris tian', room={5: 0.05}), 'Christian'),  # the widest that a file left inside a word
+        (silent(line('Chris tian', room={5: 0.05})), 'Christian'),  # the widest that a file left inside a word, marked
+        (silent(line('War,’ ” he', room={5: 0.05}), '\u200a'), 'War,’” he'),
+        (line('See also farming', room={3: 0.049, 8: 0.054}), 'See also farming'),  # two words on a line set tight
+        (line('7–8, 36', room={4: 0.044}), '7–8, 36'),
+        (line('Lang system', room={4: 0.0457}), 'Lang system'),
+        (silent(line('Lang system', room={4: 0.0457}), 'x'), 'Lang system'),  # another spoken text marks nothing
         (line('J  apanese', room={2: 0.0}), 'Japanese'),
         (line(' Preface '), ' Preface '),
         (line('J apanese', room={1: 0.0}, upright=False), 'J apanese'),
@@ -73,7 +84,7 @@ def test_every_other_character_stays(text, room, says):
 def test_a_mark_over_a_letter_ends_where_the_letter_ends():
     """The mark stands in the middle of a wide letter, so the gap is measured from the letter."""
     (wide,), (mark,) = line('w', wide=0.8), line('\u0300', x=104, wide=0)
-    space, after = line(' ', x=108)[0], line('e', x=108.2)
+    space, after = line(' ', x=108)[0], line('e', x=108.1)
     assert linknames.readable([wide, mark, space, *after]) == 'w\u0300e'
     assert linknames.readable([wide, mark, space, *line('e', x=110.5)]) == 'w\u0300 e'
 
@@ -147,6 +158,9 @@ BACK = '/Span <</ActualText <FEFF00AD>>> BDC'
     [
         ({'raw': ['(Acknowl) Tj', BACK, '( ) Tj', 'EMC', '[278 (edgments)] TJ']}, 'Acknowledgments'),
         ({'raw': ['[(in the J) 439 ( ) -93 (apanese Empire)] TJ']}, 'in the Japanese Empire'),
+        # 0.055 of the type size is left: only the publisher's mark tells the word from two words
+        ({'raw': ['(Weather Ser) Tj', BACK, '( ) Tj', 'EMC', '[223 (vice)] TJ']}, 'Weather Service'),
+        ({'raw': ['(Weather Ser) Tj', '( ) Tj', '[223 (vice)] TJ']}, 'Weather Ser vice'),
         ({'text': 'A part of it'}, 'A part of it'),
         ({'texts': ['Chapter Two', 'NL', 'The Making']}, 'Chapter Two The Making'),
         ({'texts': ['The Trans-', 'NL', 'pacific World']}, 'The Trans-pacific World'),
@@ -158,6 +172,19 @@ def test_a_link_in_a_book(tmp_path, piece, says, alt):
     _, alts, log, out = book(tmp_path, [piece, 'NL', {'text': 'Plain words after it', 'parent': 'Q'}], [link], Q)
     assert contents(out) == [says] and alts == [None]
     assert [x['name'] for x in log.get('links_named') or []] == ([] if alt is None else [says])
+
+
+def test_the_kept_characters_know_which_spaces_are_marked(tmp_path):
+    """Only a marked space, also after a helper process sent its page: a printed hyphen marked as a soft hyphen is no space."""
+    piece = {'raw': ['(Ser) Tj', BACK, '( ) Tj', 'EMC', '[223 (vice )] TJ', BACK, '(-) Tj', 'EMC']}
+    _, _, _, out = book(tmp_path, [piece], [{'over': [0], 'alt': None, 'words': True}])
+    page_ = plpages.Pages(out).pages[0]
+    for kept in (page_, pickle.loads(pickle.dumps(page_))):
+        assert [(char['text'], char['unread']) for char in kept.chars if char['text'] in ' -'][:3] == [
+            (' ', True),
+            (' ', None),
+            ('-', None),
+        ]
 
 
 def test_a_web_address_on_two_lines_in_a_book(tmp_path):
@@ -232,6 +259,31 @@ def test_a_link_never_takes_a_date_alone_as_its_name(tmp_path, before, after, sa
     row = log['link_descriptions'][0]
     assert contents(out) == [says or 'https://two.org/a'] and row['description'] == says
     assert ('only gives a date; a person must write' in row.get('why', '')) is (says is None)
+
+
+def test_an_address_cut_after_its_beginning_counts_as_one_link():
+    """verify.py's list of the links that say only an address: once for each address on a page, however its lines cut it."""
+
+    def area(says, to='https://two.org/a'):
+        return pikepdf.Dictionary(Contents=pikepdf.String(says), A=pikepdf.Dictionary(URI=pikepdf.String(to)))
+
+    areas = [
+        (1, area('https://')),  # the rest of it doesn't look like an address
+        (1, area('two.org/a')),
+        (2, area('https://', 'https://www.two.org/')),  # the rest does
+        (2, area('www.two.org/', 'https://www.two.org/')),
+        (3, area('https://two.org/zone/')),
+        (3, area('paper.html')),
+        (4, area('Two Rivers, https://two.org/a')),
+        (5, pikepdf.Dictionary(Contents=pikepdf.String('https://two.org/a'))),  # it leads nowhere
+        (5, pikepdf.Dictionary()),
+    ]
+    assert [(x['page'], x['contents']) for x in linknames.only_addresses(areas)] == [
+        (1, 'https://'),
+        (2, 'www.two.org/'),
+        (3, 'https://two.org/zone/'),
+        (5, 'https://two.org/a'),
+    ]
 
 
 def test_an_address_on_two_lines_is_said_once(tmp_path):

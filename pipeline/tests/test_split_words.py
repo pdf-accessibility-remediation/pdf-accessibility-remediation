@@ -119,10 +119,10 @@ def link_alt(path):
 
 @pytest.mark.parametrize(
     'alt,joined,left',
-    [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 0, 'link')],
+    [('link object', 1, None), ('1\0', 1, None), ('The poets, page 7', 0, 'spoken_owner'), (None, 1, None)],
 )
-def test_a_link_whose_alt_text_goes_has_its_words_joined(tmp_path, alt, joined, left):
-    """304r: the alt text goes at the end of the run, so the words are read. Any other alt text hides them, and in a link without one they stay as they were."""
+def test_a_link_whose_words_are_read_has_them_joined(tmp_path, alt, joined, left):
+    """304r: the alt text goes at the end of the run, so the words are read, as in a link without one. Any other alt text hides them."""
     out, log, ver = apply_verify(tmp_path, in_a_link(tmp_path, alt))
     check(log, ver, joined, words=1)
     assert (
@@ -402,6 +402,49 @@ def test_word_at_a_line_end_inside_one_paragraph_is_not_glued_to_the_next_line(t
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Literature.']
     check(log, ver, 1, words=1)
+
+
+# ------------------------------------------------------------------ room after a first letter: a justified space, or a word of one letter
+# 0.06 of the type size after every letter; a space drawn back by 398 takes no room there
+TRACKED = ['0.66 Tc'], ['0 Tc']
+
+
+@pytest.mark.parametrize(
+    'raw, joined, left',
+    [
+        (['[(We saw a) -278 (cat, a) -278 (dog and a) -278 (specifi ) 278 (c bird.)] TJ'], [], 'specifi c'),
+        (['[(We saw a) -4000 (cat, a) -4000 (dog and a) -278 (specifi ) 278 (c bird.)] TJ'], [], 'specifi c'),
+        ([*TRACKED[0], '[(The poets wrote specifi ) 398 (c) -80 (Other words here.)] TJ', *TRACKED[1]], ['specifi c'], None),
+        ([*TRACKED[0], '[(The poets wrote a) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]], [], 'specifi c'),
+        # "by," and "my." with the comma and the full stop kerned back by 0.07
+        (
+            [*TRACKED[0], '[(The by) 70 (, my) 70 (. vitamin C) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]],
+            [],
+            'specifi c',
+        ),
+        ([*TRACKED[0], '[(The by) 40 (, my) 40 (. t) -80 (specifi ) 398 (c words here.)] TJ', *TRACKED[1]], [], 'specifi c'),
+        # the rooms of translation PDF 19
+        (
+            ['[(The A) -173 (ndes c) -155 (ame s) -157 (o near w) -179 (ith E) -159 (n ) 278 (glish, here.)] TJ'],
+            ['En glish,'],
+            None,
+        ),
+    ],
+    ids=[
+        'a cat, a dog', 'four times the type size', 'letter-spaced', 'letter-spaced, a before it', 'letter-spaced and kerned, C before it',
+        'letter-spaced and kerned, t before it', 'a justified line',
+    ],
+)  # fmt: skip
+def test_a_word_of_one_letter_is_not_joined_to_the_next_word(tmp_path, raw, joined, left):
+    """No space character stands after the letter. Only a line that proves that its justified spaces are drawn there makes it a first letter."""
+    src = hyphenpdf.build(str(tmp_path / 'fl.pdf'), [{'raw': raw}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    split = log['split_words']
+    assert [rec['text'] for rec in split['written']] == joined
+    assert [s[0] for s in spans(out)] == [text.replace(' ', '') for text in joined]
+    assert (split.get('left') or {}) == ({'letter_spacing': 1} if left else {})
+    assert [row['word'] for row in split['left_examples']] == ([left] if left else [])
+    check(log, ver, len(joined), words=len(joined))
 
 
 def test_a_space_at_the_run_edge_stays_in_the_spoken_text(tmp_path):

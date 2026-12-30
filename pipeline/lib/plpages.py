@@ -9,6 +9,7 @@ each character carries the nearest enclosing MCID.
 
 import contextlib, hashlib
 from lib import plumb_fix, pagework  # noqa: F401  plumb_fix first: a helper process has nobody else to import it
+from lib import noroomwords
 import pdfplumber
 
 KEEP_KEYS = (
@@ -23,7 +24,16 @@ KEEP_KEYS = (
     'tag',
     'upright',
     'mcs',
-)  # mcs: the run's stream (#166)
+    'unread',
+)  # mcs: the run's stream (#166); unread: a space that the publisher marked as one that isn't read (_kept)
+
+
+def _kept(char):
+    """What is kept of a pdfplumber character. Its spoken text isn't, only whether it makes a space say nothing."""
+    kept = {k: char.get(k) for k in KEEP_KEYS}
+    if char.get('spoken') and not char['text'].strip() and noroomwords.says_nothing(char):
+        kept['unread'] = True
+    return kept
 
 
 def _print_of(i, small=18.0):
@@ -80,7 +90,7 @@ class Page:
         self.width, self.height = float(p.width), float(p.height)
         self.mediabox, self.rotation = tuple(map(float, p.mediabox)), p.rotation
         self.vis = visible(p)
-        self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
+        self.chars = [_kept(c) for c in p.chars]
         self.images = [
             {
                 **{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')},

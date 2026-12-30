@@ -306,7 +306,9 @@ def test_finish_hides_what_is_proven_and_leaves_the_rest_to_a_person(finished):
 def test_verify_looks_at_the_numbers_in_the_finished_pdf_itself(finished):
     b = finished
     log = b.rec['apply']
-    assert b.rec['verify']['hidden_numbers'] == {'checked': len(PROVEN), 'problems': []}
+    looked = b.rec['verify']['hidden_numbers']
+    assert (looked['checked'], looked['problems']) == (len(PROVEN), [])
+    assert sorted(page for page, _edge, _text in looked['covered']) == sorted(PROVEN)
 
     def states(path, log):
         with pikepdf.open(path) as pdf:

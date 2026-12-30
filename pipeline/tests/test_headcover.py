@@ -160,6 +160,51 @@ def test_a_heading_left_to_a_person_is_named_by_its_obj(named, dropped, still_op
     )  # the entry itself always reaches a person
 
 
+HEADS = 'Headings and Contents'
+LEVEL = 'The level of “Heading 2” is unclear'
+
+
+@pytest.mark.parametrize(
+    'named, still_open',
+    [
+        ({'what': LEVEL, 'pages': [3]}, [500, 501]),
+        ({'what': LEVEL, 'page_range': [2, 4]}, [500, 501]),
+        ({'what': 'Check "HEADING  2" and \'heading 1.\'', 'pages': [2, 3]}, [500]),  # in other capitals
+        ({'what': LEVEL, 'pages': [2]}, [500, 501, 502]),  # stands on another page
+        ({'what': LEVEL}, [500, 501, 502]),  # no page
+        ({'what': LEVEL, 'pages': [3], 'topic': 'OCR and Text'}, [500, 501, 502]),  # not about its level
+        ({'what': 'The level of Heading 2 is unclear', 'pages': [3]}, [500, 501, 502]),  # no quotation
+        ({'what': 'The level of “Heading” is unclear', 'pages': [3]}, [500, 501, 502]),  # a part of its words
+        ({'what': 'The level of “Heading 2 and 3” is unclear', 'pages': [3]}, [500, 501, 502]),  # more than its words
+        ({'what': 'One level is unclear', 'why': 'It follows “Heading 2”', 'pages': [3]}, [500, 501, 502]),
+        ({'what': LEVEL, 'pages': [2, 3], 'objs': ['501 0']}, [500, 502]),  # an obj says which one is meant
+    ],
+)
+def test_a_heading_left_to_a_person_is_named_by_its_page_and_words(named, still_open):
+    book_digest, wo = digest(head(0, 'H1'), head(1, 'H2'), head(2, 'H4')), deferred(**{'topic': HEADS, **named})
+    assert workorder_check.check(wo, book_digest, set(), set()) == []
+    assert left(book_digest, wo) == still_open
+
+
+@pytest.mark.parametrize('hidden_one', [False, True])
+def test_two_headings_with_the_same_words_on_one_page_both_stay_open(hidden_one):
+    """Also when the AI was never shown the second one."""
+    wo = deferred(what=LEVEL, pages=[3], topic=HEADS)
+    again = {**head(5, 'H3'), 'page': 3, 'text': 'Heading  2'}
+    book_digest = digest(head(2, 'H4'), *([] if hidden_one else [again]))
+    if hidden_one:
+        book_digest['headings_not_shown'] = [again]
+    assert left(book_digest, wo) == ([502] if hidden_one else [502, 505])
+    assert numbers(headcover.omitted(book_digest, wo, [again])) == ([502, 505] if hidden_one else [502, 505, 505])
+    again['page'] = 4
+    assert 502 not in left(book_digest, wo)
+
+
+def test_a_heading_left_to_a_person_by_its_words_is_not_listed_a_second_time():
+    book_digest, wo = digest(head(1), head(2, 'H4')), deferred(what=LEVEL, pages=[3], topic=HEADS)
+    assert headcover.still_open(book_digest, wo, ['501 0', '502 0'], {}) == {'501 0'}
+
+
 def test_an_older_answer_with_such_a_field_is_read_as_before():
     wo = deferred(objs=['77 0'])
     assert workorder_check.check(wo, digest(head(0)), set(), set(), every_caption=False) == []
@@ -391,19 +436,31 @@ def test_headings_left_out_of_a_sound_outline_are_listed_and_not_asked_about(boo
     assert load(out / 'run.json')['headings_left'] == ['500 0', '501 0', '502 0']
 
 
-@pytest.mark.parametrize('named', [True, False])
-def test_a_heading_that_the_first_answer_left_to_a_person_is_not_asked_about(book, tmp_path, monkeypatch, named):  # noqa: F811
-    """An H4 right after an H2. With its obj in the deferral it is settled; with its page and words alone nothing tells which heading is meant."""
+@pytest.mark.parametrize(
+    'what, more, twice, named',
+    [
+        ('The level of one heading is unclear', {'objs': ['502 0']}, False, True),
+        ('The level of "Heading 2" is unclear', {}, False, True),
+        ('The level of "Heading 7" is unclear', {}, False, False),
+        ('The level of "Heading 2" is unclear', {}, True, False),  # which of the two is meant?
+    ],
+    ids=['by its obj', 'by its page and words', 'other words', 'the same words twice'],
+)
+def test_a_heading_that_the_first_answer_left_to_a_person_is_not_asked_about(
+    book,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    what,
+    more,
+    twice,
+    named,
+):
+    """An H4 right after an H2. Its obj in the deferral settles it, and so do its page and words when no other heading of the page has them."""
     out = tmp_path / 'r'
-    audit = heads_audit(book, tmp_path, heads=[head(0, 'H1'), head(1, 'H2'), head(2, 'H4')])
-    entry = {
-        'what': 'The level of "Heading 2" is unclear',
-        'why': 'w',
-        'topic': 'Headings and Contents',
-        'pages': [3],
-        **({'objs': ['502 0']} if named else {}),
-    }
-    first = {'headings_kept': ['500 0', '501 0'], 'deferrals': [entry]}
+    again = [{**head(3, 'H2'), 'page': 3, 'text': 'HEADING 2'}] if twice else []
+    audit = heads_audit(book, tmp_path, heads=[head(0, 'H1'), head(1, 'H2'), head(2, 'H4'), *again])
+    entry = {'what': what, 'why': 'w', 'topic': 'Headings and Contents', 'pages': [3], **more}
+    first = {'headings_kept': ['500 0', '501 0', *(h['obj'] for h in again)], 'deferrals': [entry]}
     calls, _ = live(audit, out, monkeypatch, reply=answers(lambda _shown: first, lambda _shown, _call: {}))
     assert len(calls) == (1 if named else 2)
     assert load(out / 'run.json')['headings_left'] == ([] if named else ['502 0'])

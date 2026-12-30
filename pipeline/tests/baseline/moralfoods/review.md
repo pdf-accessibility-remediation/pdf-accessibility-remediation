@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 29, 2026, at 3:15 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.240 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 29, 2026, at 12:40 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.240 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 53.7s · reuse saved reply 0.2s · apply 126.8s · verify 42.8s · total 224.1s
+Time: intake 0.9s · audit 54.5s · reuse saved reply 1.6s · apply 90.1s · verify 38.6s · total 185.7s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.6s · audit 53.7s · reuse saved reply 0.2s · apply 126.8s · ve
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 6 (4 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
 **AI decisions:** 167 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 8 · empty tags removed 8 · figures moved to their page 7 · tag-tree index entries 2 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · pages given tab order 1  
+**Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 9 · empty tags removed 8 · figures moved to their page 7 · tag-tree index entries 2 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · pages given tab order 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 places) → 1 after (2 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -332,7 +332,7 @@ A rule for the top or bottom band hides a run only when everything else on that 
 - PDF 195 (printed 182): rule 8, "page numbers" matched "45" on the line "tropical kitchen, were singled out as a particular “abomination.”45"
 - PDF 196 (printed 183): rule 8, "page numbers" matched "53" on the line "follow a resumption of ‘salt junk’ and rum.”53"
 
-### 13. Links Whose Description Was Only a URL (9, and 1 address that looks broken)
+### 13. Links Whose Description Was Only a URL (10, and 1 address that looks broken)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
@@ -340,12 +340,13 @@ The description (what a screen reader announces) was set to the book's own sente
 |---|---|---|
 | PDF 5 (printed iv) | http://www.knowledgeunlatched.org | More information about the initiative and links to the open-access version can be found at. |
 | PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0) |
-| PDF 101 (printed 88) | http://www.mhlw.go.jp. | Ministry of Health, Labour, and Welfare, accessed April 1, 2017, 4 Eating Well for Survival Chinese Nutrition Experiments during World War II Michael Shiyung Liu War has an enormous impact on human health. |
+| PDF 78 (printed 65) | http://webdoc.sub.gwdg.de | Rachel Laudan, “Power Cuisines, Dietary Determinism, and Nutritional Crisis: The Origins of the Globalization of the Western Diet,” paper presented at the conference “Interactions: Regional Studies, Global Processes, and Historical Analysis,” Washington DC, February 28–March 3, 2001, accessed December 20, 2015 |
+| PDF 101 (printed 88) | http://www.mhlw.go.jp. | Ministry of Health, Labour, and Welfare, accessed April 1, 2017 |
 | PDF 231 (printed 218) | http://www.telegraph.co.uk | For example, see Luisa Dillner, “Is Drinking Tea Bad for You?” Guardian, April 1, 2013, “Tea: Is It Good or Bad for You?” Telegraph, June 18, 2010 |
-| PDF 233 (printed 220) | http://www.cbc.ca | Megan Griffith-Greene, “Pesticide Traces in Some Tea Exceed Allowable Limits,” CBC News, March 8, 2014, 10 To Build or to Transform Vegetarian China Two Republican Projects Angela Ki Che Leung Meat avoidance had an important place in Chinese dietary prac-tices, not only as a Buddhist food taboo but also as a popular food ritual.1 It was ambiguous in the dietetic tradition of the literati elite, often called “life-nurturing” (yangsheng) practices, for the maintenance of the individual’s somatic vitality, intellectual acuity, and spiritual fulfilment. |
+| PDF 233 (printed 220) | http://www.cbc.ca | Megan Griffith-Greene, “Pesticide Traces in Some Tea Exceed Allowable Limits,” CBC News, March 8, 2014 |
 | PDF 274 (printed 261) | http://www.nobelprize.org | “Youyou Tu—Facts,” Nobelprize.org, accessed December 9, 2015 |
 | PDF 293 (printed 280) | http://news.xinhuanet.com | Zhao Cheng and Huang Huo, “Wen Jiabao Chongqing kaocha: Rang meige Zhongguoren mei tian he shang yi jin nai,” Xinhua, April 24, 2006 |
-| PDF 293 (printed 280) | http://www.cnsoc.org | Hexin tuijian ji zhaiyao,” Chinese Nutrition Society, accessed September 26, 2016 |
+| PDF 293 (printed 280) | http://www.cnsoc.org | “ ‘Zhongguo jumin shanshi zhinan’ 2016 shou cang ban! Hexin tuijian ji zhaiyao,” Chinese Nutrition Society, accessed September 26, 2016 |
 | PDF 343 (printed 330) | http://www.cnsoc.org | Chinese Nutrition Society, accessed September 26, 2016. |
 
 Link addresses that look broken (listed, not changed):
@@ -433,8 +434,9 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | links: wraps its text | 856 |
 | links: joined existing Link | 69 |
 | links: placed after shared text | 2038 |
-| links: URL-only description replaced by the sentence around it | 8 |
+| links: URL-only description replaced by the sentence around it | 9 |
 | links: named by the licence printed beside them | 1 |
+| links: the same description for the rest of an address on another line | 5 |
 | order: figure moved to its page | 7 |
 | order: caption moved to its figure | 1 |
 | contents: entry wrapped in Reference | 34 |
@@ -444,7 +446,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | structure: empty tag removed (proven empty) | 8 |
 | artifact: untagged path with no content (rule, border, line) | 12 |
 | spoken text: placed on the corrected words | 1 |
-| hyphens: word joined across a line end (spoken text) | 1556 |
+| hyphens: word joined across a line end (spoken text) | 1562 |
 | split words: word joined inside a line (spoken text) | 1 |
 | back matter: bibliography entry tagged BibEntry | 664 |
 | back matter: index wrapped in Index | 1 |
@@ -453,7 +455,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 
-Line-end hyphens (checklist 3.3): 1,556 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 100 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 19 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,562 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 94 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 13 were refused by a check).
 
 Words split inside a line: 1 of 2 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 1 is left as printed (1 was refused by a check). 6 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 

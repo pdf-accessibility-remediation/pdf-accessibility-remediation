@@ -17,7 +17,7 @@ GROUPS = {
     8: 'Misread OCR words',
 }
 FULL = """
-  DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, not_offered: {} };
+  DATA = { groups: %s, symbols: [{}], languages: { total: 3 }, hand_edit: {}, not_offered: {}, made_text: [{ id: 'x1' }, { id: 'x2' }, { id: 'x3' }] };
   ADDABLE = { scan_table: [{ id: 't1' }], text_page: [{ id: 'p1' }, { id: 'p2' }], move_text: [{ id: 'm1' }], label_join: [{ id: 'j1' }, { id: 'j2' }] };
   OCR = { current: null, no_text: { pages: [{ page: 1 }, { page: 2, decision: { choice: 'none' } }] } }; HAW = {}; hand = true;
   FT = [1]; RULEH = [{ id: 'r1' }]; HG = [{ id: 'g1' }]; HIDDENL = [1, 2]; pns = [1]; SG = { groups: [{}] };
@@ -45,6 +45,7 @@ def nav(book, folder):
         + 'const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [];\n'
         + cut('const LATE = ', ';\n')
         + cut('const LABELJ = ', ';\n')
+        + cut('const MADET = ', '; ')
         + cut('const ntAll = ', ';\n')
         + cut('const navOf = ', ';\n')
         + cut('const navCount = ', ';\n')
@@ -75,12 +76,13 @@ def links(html):
 def test_the_left_list_and_the_page_have_the_same_order(tmp_path):
     html, moved = nav(FULL, tmp_path)
     left = links(html)
-    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 25, left
+    assert left == [x for x in right() if x in left] and moved == [] and len(left) == 26, left
     assert left[:4] == ['ocr-text', 'no-text', 'scan-tables', 'text-pages'], (
         'scanned pages stand right after the OCR text'
     )
     assert left[left.index('suggested') + 1] == 'hand', 'the groups stand above every card'
     assert '<span>Chapter Labels and Their Titles</span><span>2</span>' in html, 'nothing to decide, so no "0 of 2"'
+    assert '<span>Headings Made Ordinary Text</span><span>3</span>' in html, 'nor here'
     assert left[-4:] == ['grp-6', 'grp-7', 'earlier', 'auto-applied']
     heads = re.findall(r'<h2>(.*?)</h2>', html)
     assert heads[-4:] == ['All Decisions', 'Notes from the AI', 'Records', 'Page Index']
@@ -267,8 +269,9 @@ def test_pages_that_look_like_text_stand_twelve_at_a_time_and_a_jump_turns_the_l
       P(JSON.stringify([first, (pager.match(/data-tp="page"/g) || []).length, last, tpPage, drawn]));"""
     )
     assert run_js(code, tmp_path) == [12, 3, [3, 6, 1], 3, 1]
-    assert 'const turnTo = id => { tpTurnTo(id); ftTurnTo(id); ljTurnTo(id); };' in PAGE and 'turnTo(id);' in cut(
-        'function goCard(id) {'
+    assert (
+        'const turnTo = id => { tpTurnTo(id); ftTurnTo(id); ljTurnTo(id); mtTurnTo(id); };' in PAGE
+        and 'turnTo(id);' in cut('function goCard(id) {')
     )
     a = PAGE.index("const id = a.getAttribute('href').slice(1); turnTo(id);")
     assert a < PAGE.index('goTo(t);', a), 'a link of the left list turns the list too'

@@ -54,7 +54,19 @@ These steps are mechanical, so they never wait for the AI.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
-**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley", "Ā. Smith") (`lib/linksentence.py`). Words quoted inside running text end one with their closing mark (`shows “no such areas.” U.S. Office, …`), and so does a quotation in front of "See" and a name. A quoted title in a reference doesn't, also when it begins with a small letter (`Ito, Ann, “e-Government in Asia.” Journal of Tides`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley", "Ā. Smith") (`lib/linksentence.py`). Words quoted inside running text end one with their closing mark (`shows “no such areas.” U.S. Office, …`), and so does a quotation in front of "See" and a name. A quoted title in a reference doesn't, also when it begins with a small letter (`Ito, Ann, “e-Government in Asia.” Journal of Tides`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here", "on" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). So is a request that doesn't say what it is about ("Read more at …", "To learn more, visit …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+
+- A word that a line end cuts is whole in the description once the hyphen step has joined it ("Janu-" | "ary" says "January").
+- An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
+- A sentence never goes on past the next note, heading, caption, list, table or section.
+- A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
+- Where the sentence only points to the address, gives a date or has no other words, the entry before it can name the link, also one without printed words in its own tag: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: `https://…` (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
+  - The entry is one tag of the PDF, at most 300 characters long, and holds one address only. All web links in it lead to one place: `/A` and `/a` are two.
+  - It has one date of publication as a sentence of its own ("2004."), with an author or a title beside it. Or it is a numbered note that ends with the place and the year ("(London: Macmillan, 1869)").
+  - Nothing in it shows a second work: no second author, title in quotation marks, note number or year of another work, and nothing but a place after its publisher. Every quotation mark and bracket that closes in it was opened in it.
+  - The words right before the address say that this is the work itself ("Online:", "Text available at") or give the day it was read. "See", "For details, see" and "Read more at" can lead to something else.
+  - These signs come from the punctuation and the wording alone. Two works in one tag that show none of them ("Ito, Ann. 2004. Tides. More Waves.") look like one, so `review.md` lists every name given this way.
+- A description that holds only the address and the day it was read ("`https://…` (accessed May 16, 2018).") counts as one that is only a URL, here and in the check of the finished PDF. A description that is the end of the entry with the address ("Harbor Press. Online: `https://…`") gets a name in the same way.
 
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
@@ -64,7 +76,7 @@ These steps are mechanical, so they never wait for the AI.
 
 No word is added ("License" is said only where it is printed), and the address, the visible text and the order stay as they are. Any other such link stays listed for a reviewer.
 
-**A link in a contents entry** says that entry and its page, such as "The North Shore, page 12" (#227, `lib/linknames.py`). The area of a link is often taller than its line, so the words under it can come from the line above, with that line's page number. The entry's own tag (`TOCI`) has the right words in order. They are used only when all of this holds:
+**A link in a contents entry** says that entry and its page, such as "The North Shore, page 12" (#227, `lib/linknames.py`). The area of a link is often taller than its line, so the words under it can come from the line above, with that line's page number. The entry's own tag (`TOCI`) has the right words in order. A word that the executor joined there is read once, whole. They are used only when all of this holds:
 - the entry's words end in one page number (not "5, 7" or "12–14")
 - no other page number of the book stands between its words, because the tag then seems to hold two entries. A number that belongs to a title ("Chapter 2 The Mission") doesn't count
 - the link leads to the page that prints this number
@@ -192,11 +204,30 @@ reviewer's approval is needed.
   (except in a link whose alt text is a producer's scrap and goes: its words are read, so they are joined; see
   [Links that say "link object"](#links-that-say-link-object)),
   halves under different tags, invisible OCR text (asked before the text's runs, so that a scan's words are counted under
-  their real reason), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
+  their real reason; [their hyphens are marked later](#broken-words-on-scanned-pages)), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
   "for mance"), a half whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside
   the line, and the words the word list and the PDF can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
+
+### Broken words on scanned pages
+
+A scanned page's hidden OCR text keeps every character: only a mark is put around the hyphen of a word broken at a line end, with a
+soft hyphen as its spoken text (`/Span <</ActualText <FEFF00AD>>>`). Publishers' programs mark such a hyphen the same way. It means
+that the hyphen is there only because the line ends. This is the last step before the PDF is saved (`lib/apply_scanhyphens.py`).
+
+- **Which words:** the ones the rules above would join, in invisible text over a picture of the page. The second line may stand as far
+  below as the lines of a double-spaced page do, in running text only.
+- **Nothing else changes:** not the text, the fonts, the tags or the drawing. An approval of the OCR text still holds. Each page is read
+  again after the change, and one that reads differently gets its old content back.
+- **Left as printed, with the reason:** halves that aren't read one after the other, a heading and a paragraph, a link, a tag with its
+  own spoken text, rotated text, a web address, and text in a form that is drawn more than once.
+- `verify.py` finds every mark again in the finished PDF: one hyphen, hidden, at its line end, between the two halves that the log
+  names, and the very hyphen that the log names. Each record has the hyphen's number in its marked content (`char`) and its place on
+  the page (`at`), so a mark that moved to the same word on another line is a problem too. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
+  in "Automated Checks".
+- The line on line-end hyphens in `review.md` counts these words by themselves: they are neither joined nor left as printed. It says
+  what is in the PDF, not how a screen reader says it: no listening test has been done yet.
 
 ### Words split by a marked space inside a line
 
@@ -213,6 +244,50 @@ so no reviewer's approval is needed.
   - When the Span takes in a whole run that has a space just outside the word, the spoken text keeps that space
     (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run into its
     neighbour.
+- A space without a mark is inside a word too when it takes no room on the page ("specifi c", `lib/noroomwords.py`). All of this has to
+  hold: the letters beside it stand less than 0.045 em apart, and at most 0.045 em further apart than the word's other letters do. The
+  line's other spaces are wide ones, so two words on a line set tight ("See also") stay two. A capital after a small letter ("and Japan")
+  begins a word, unless it stands no further away than the word's other letters do (0.005 em). `review.md` says how many of the words had
+  such a space, and how many had one of each kind.
+  - Two words in small letters with less than 0.045 em between them, on a line whose other spaces are wide, look the same as one word:
+    nothing on the page tells them apart.
+  - A word also ends where the next one stands 0.12 em or more further on, or is drawn further back, without a space character (another
+    column, a page number). One publisher's program puts the room of each justified space after the first letter of the next word
+    ("E nglish"). That ends no word when the room is the first letter's alone and at least two other words beside it, with different
+    first letters, show the same. The room is the first letter's alone when it is at least twice the room after the second letter, and at
+    least twice the middle room between the other letters of the whole run of text: on a letter-spaced line every letter has it, also where
+    a kern makes one gap narrow. The other words' room has to be at least twice the middle room of this word's own letters and of their own
+    letters too, because a line can be letter-spaced in one part only. A letter that may be a word itself ("a", "I", "C") needs words that
+    begin with a consonant among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is
+    left as printed. On a line that has this pattern, a word of one letter whose space character is missing can still look like a first
+    letter. Very short letter-spaced words ("by,", "my.") have too few inner letters to measure their own spacing, so on a line that is
+    otherwise not letter-spaced they can still pass as this pattern: a theoretical limit, not seen in a book.
+  - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
+    that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
+  - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
+    - The printed address has to name the link's site, whole, and then the same way on it, up to the end of a part. An address without
+      http counts the same, whatever its site ends in (`example.design`); only a "www." may be missing in print.
+      `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
+      `/licences` or by another site. After a question mark a line can also end inside a long code of letters and digits.
+    - The address is put together from what the page prints before and after the piece, and compared then: a line can end inside the site
+      (`https://exam`, `ple.org/a`). A space inside the site is read over only beside a dot ("www . example . org") or a hyphen
+      (`https://another- example.design` is `another-example.design`). "another example.design" is a word and an address, and the full stop
+      that ends a sentence joins nothing. After a question mark a space is read over where the link's address goes on with the next word and
+      that word looks like a piece of an address ("%7ctx NU%7ctxTR").
+    - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
+      word: `/licence-old` bears out "licence" only before "-old", and "licence-" only before "old", never before "-older" or "new". A
+      full stop, comma or bracket behind the address is not part of it. A slash that stands apart behind the address goes on with it on the
+      same line too, and is compared together with its word, whether they touch or not: neither `/licence/old` nor `/licence/` bears out
+      "licence" before "/new" or "/ new". A slash printed at the end of the address itself ("licence/ new") ends a part there, and a word
+      behind it on the same line counts as the sentence going on, unless the link's address goes on with a longer word that begins with that
+      one: `/licence/` and `/licence/old` bear out "licence/" before " old", and `/licence/older` doesn't. A next line that begins with "-",
+      "/" or another sign of an address before a word ("+older") where the link's address has ended is refused too. One that begins with a
+      plain word there counts as the sentence going on.
+    - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in `https://another-`) is compared
+      together with the address that the page prints before it. Where none is printed there, only a piece that begins with a sign of an
+      address ("/", "-", "?", "#", "&", "=", "%", "_") can be joined: it has to stand somewhere behind the link's site, up to the end of a
+      part.
+    - Where no link covers the address, there is nothing to compare it with, and it is joined like any other word.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after
@@ -225,7 +300,9 @@ so no reviewer's approval is needed.
   - When a run's split is refused at one place, only the word or pair whose own place it was is taken out.
   - When a page would draw differently, its split words are tried out first, then its pairs with the split words put
     back, and only then both.
-- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
+- A word in a link is joined when the link says nothing of its own, since its printed words are what is read. When a link gets an alt text
+  later, or a word's text moves to another tag, only that word is taken out: the page's other words are still joined.
+- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text, in a link with a name, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
   counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left,
   and the hyphenated compounds among them.
@@ -1223,7 +1300,7 @@ The log lists every line under `restored_hidden_lines`, with `done`, `joined`, `
 ## How it carries out the AI's decisions
 
 - **A RoleMap entry for a standard tag** (for example the publisher style literally named `H1` → `H3`) cannot be written into the RoleMap, so it is carried out as a retype of every element with that tag. The review lists it as "retype (standard tag)" with the element count.
-- **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
+- **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule without a band looks at each run by itself, so a head that OCR drew in several runs is read as one printed line there: it is hidden when it is the page's first line (last, for a footer rule) and the pages around it show that it is a running head. Otherwise it stays and is listed ("it may be a heading"). A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
 - **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
 - **Figures that become text**, **Labels and subtitles read with their title**, **Tags that leave a table**, **Captions of tables and lists taken apart**, **Contents entries that stand in a list** and **Tables** (below).

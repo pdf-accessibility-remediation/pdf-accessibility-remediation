@@ -552,8 +552,8 @@ def result(R, j, v):
         rv = load(os.path.join(R, 'review.json')) if R else None
         tj = j.get('then_job') or ''
         if (
-            rv is None and R and re.fullmatch(r'\d{8}-\d{6}-\d+-apply', tj)
-        ):  # its apply ran, and the report took review.json into Session 1
+            rv is None and R and (tj == 'refused' or re.fullmatch(r'\d{8}-\d{6}-\d+-apply', tj))
+        ):  # its apply ran ("Try again" after 'refused'), and the report took review.json into Session 1
             try:
                 rv = S.session(R, '001')
             except S.Damaged:

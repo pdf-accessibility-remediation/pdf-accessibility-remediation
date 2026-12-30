@@ -186,6 +186,22 @@ def test_split_runs_draw_the_same(tmp_path):
     assert same(tmp_path, a, b) == (True, True, None)
 
 
+def inline(width=1, data=b'\xff', space=b'/G'):
+    return b'q 50 0 0 50 0 0 cm BI /W %d /H 1 /BPC 8 /CS %s ID %s EI Q' % (width, space, data)
+
+
+def test_a_picture_inside_the_content_is_the_same_as_itself(tmp_path):
+    """Compared by its settings and its data, not by where the program holds it."""
+    assert same(tmp_path, inline(), inline()) == (True, True, None)
+    text = b' BT /F1 12 Tf 72 700 Td (abc) Tj ET'
+    assert same(tmp_path, inline() + text, inline() + text.replace(b'abc', b'abd'))[0] is False
+
+
+def test_another_picture_inside_the_content_is_not_the_same(tmp_path):
+    for other in (inline(data=b'\x00'), inline(space=b'/DeviceRGB', data=b'\xff\xff\xff'), inline(2, b'\xff\xff'), b''):
+        assert same(tmp_path, inline(), other)[0] is False
+
+
 def test_a_changed_glyph_a_moved_run_or_text_state_is_not_the_same(tmp_path):
     a = b'BT /F1 12 Tf 72 700 Td (abc) Tj ET'
     assert same(tmp_path, a, b'BT /F1 12 Tf 72 700 Td (abd) Tj ET')[0] is False
