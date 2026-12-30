@@ -11,7 +11,7 @@ that was audited, which would then be another one. So INTAKE=off is given when t
 refused in every other case.
 
 A file that is there is taken as a whole or not at all. A record without "env" is one that keeps no settings. An "env" that is there but isn't names with
-text beside them is damaged: "Apply" is refused, because the settings the reviewed decisions were made with are lost. So is "Ask the AI again",
+text beside them, each on one line, is damaged: "Apply" is refused, because the settings the reviewed decisions were made with are lost. So is "Ask the AI again",
 which would run with other settings and could write the record again as if nothing were missing.
 """
 
@@ -58,6 +58,11 @@ def _text(value: Any) -> bool:
         return False
 
 
+def _setting(key: Any, value: Any) -> bool:
+    """Whether it is a setting's name with one line of text. run_api.sh reads one setting from each line, so a second line would be another one."""
+    return isinstance(key, str) and bool(NAME.fullmatch(key)) and _text(value) and not re.search(r'[\r\n]', value)
+
+
 def checked(stop: Any) -> dict[str, Any]:
     """The record of the stop as it was read from its file, when nothing in it is damaged. Else a ValueError."""
     if not isinstance(stop, dict) or not all(_text(stop[key]) for key in ('src', 'name') if key in stop):
@@ -65,7 +70,7 @@ def checked(stop: Any) -> dict[str, Any]:
     env = stop.get('env', {})
     if not isinstance(env, dict):
         raise ValueError(DAMAGED)
-    if not all(isinstance(key, str) and NAME.fullmatch(key) and _text(value) for key, value in env.items()):
+    if not all(_setting(key, value) for key, value in env.items()):
         raise ValueError(DAMAGED)
     return stop
 

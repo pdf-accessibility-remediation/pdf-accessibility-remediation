@@ -403,14 +403,41 @@ def _proven(state: tuple[Any, ...]) -> bool:
     return bool(speaking) and all(map(_right, speaking))
 
 
+def _count(value: Any) -> bool:
+    """A number of things, as verify.py writes one: 0 or more, and never True or False."""
+    return type(value) is int and value >= 0
+
+
 def _right(section: dict[str, Any]) -> bool:
-    """verify.py found nothing wrong there, and its numbers fit each other."""
+    """verify.py found nothing wrong there, and its numbers are all there and fit each other. A file whose characters all came with the input
+    has 0 marked and 0 verified; a record without these two numbers says nothing."""
+    marked, verified = section.get('marked'), section.get('verified')
     return (
         section.get('all_match') is True
-        and section.get('mismatches') == 0
-        and not section.get('problems')
-        and section.get('verified') == section.get('marked')
+        and all(map(_count, (marked, verified, section.get('mismatches'), section.get('under_spoken_text', 0))))
+        and marked == verified
+        and section['mismatches'] == 0
+        and section.get('under_spoken_text', 0) == 0
+        and section.get('problems', []) == []
+        and section.get('unproven_pages', []) == []
+        and _totals_fit(section, marked)
     )
+
+
+def _totals_fit(section: dict[str, Any], marked: int) -> bool:
+    """The soft hyphens that the input had and those marked now are the ones in the result, as far as the record counts them."""
+    for name, keys in (('soft_hyphens', ('original', 'result', 'expected')), ('in_font', ('original', 'result'))):
+        if name not in section:
+            continue
+        counts = section[name]
+        if not isinstance(counts, dict) or not all(_count(counts.get(k)) for k in keys):
+            return False
+        had, now = counts['original'], counts['result']
+        if not had <= now <= had + marked:  # in the font: those marked in an older way aren't
+            return False
+        if 'expected' in keys and not now == counts['expected'] == had + marked:
+            return False
+    return True
 
 
 PRINTED = 'printed'

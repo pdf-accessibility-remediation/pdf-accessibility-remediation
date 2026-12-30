@@ -35,7 +35,7 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageDraw
-from lib import inputrole, prepinput
+from lib import inputrole, prepinput, support
 
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
@@ -43,6 +43,30 @@ ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
 if len(_args) != 2:
     sys.exit('usage: verify.py INPUT.pdf RESULT.pdf [--role=original|intake|handedit]')
 A, B = _args
+LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
+
+
+def stop_at_loop(path: str) -> None:
+    """Exits when a tag of this PDF leads back to one that it stands in (a damaged file): no walk of the tags below would end. audit.py stops such
+    a file too, but a direct call and a run with a saved audit don't pass it. A tag that merely stands in two places is no loop."""
+    with pikepdf.open(path) as pdf_:
+        stack_ = [(pdf_.Root.get('/StructTreeRoot'), frozenset())]
+        while stack_:
+            n, above = stack_.pop()  # above: the tags that it stands in
+            if not isinstance(n, (pikepdf.Dictionary, pikepdf.Array)):
+                continue
+            if n.is_indirect:  # every loop leads through an object with a number of its own
+                if n.objgen in above:
+                    support.stop('verify', LOOP)
+                above |= {n.objgen}
+            if isinstance(n, pikepdf.Array):
+                stack_ += [(k, above) for i in range(len(n)) if not isinstance(k := n[i], int)]
+            elif '/K' in n and ('/Type' not in n or str(n.Type) not in ('/MCR', '/OBJR')):
+                stack_.append((n.K, above))
+
+
+for _path in (A, B):
+    stop_at_loop(_path)  # before anything is started: the checks that run alongside would go on without this one
 out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)  # veraPDF on the result runs alongside these checks; collected in 7
 CON = contrast.start(B)  # and so does the contrast of its text (1.4.3), measured on the pages as they look

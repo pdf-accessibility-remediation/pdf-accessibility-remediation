@@ -5,6 +5,10 @@ python -m pytest tests/test_applysource.py -q
 
 import hashlib
 import json
+import os
+import re
+import subprocess
+import sys
 
 import pytest
 
@@ -121,6 +125,13 @@ DAMAGED_ENV = [
     {'OUT': 'a\0b.pdf'},
     {'OUT': '\ud800.pdf'},
     {'INTAKE': 'off', 'MODEL': 5},
+    {'OUT': 'a.pdf\nMAX_USD=999'},
+    {'OUT': 'a.pdf\n'},
+    {'OUT': 'a.pdf\rMAX_USD=999'},
+    {'OCR_LANG': 'eng\r\nMODEL=x'},
+    {'NOTE': 'one\ntwo'},
+    {'OUT\n': 'a.pdf'},
+    {'OUT\nMAX_USD': '999'},
 ]
 
 
@@ -152,3 +163,98 @@ def test_a_damaged_record_of_the_stop_is_refused_and_starts_nothing(waiting, dam
     with pytest.raises(ValueError):
         runs.start_first_apply(s, 'book/early', str(run))
     assert not runs.jobs.all_jobs(s['jobs'])
+
+
+# ------------------------------------------------------------------ the same settings in run_api.sh, one to a line
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TWO_LINES = 'a.pdf\nMAX_USD=999'
+
+
+def run_api(folder, **env):
+    """run_api.sh on a run in this folder, with no model, no veraPDF and no way out of the computer."""
+    nowhere = 'http://127.0.0.1:9'
+    given_env = {k: v for k, v in os.environ.items() if k not in (*applysource.KEPT, 'MAX_USD', 'MODEL', 'REPLY')}
+    given_env |= {'VERAPDF': 'off', 'RUN_DIR': str(folder / 'run'), 'OPENROUTER_API_KEY': 'test-not-a-key'}
+    given_env |= dict.fromkeys(('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'), nowhere)
+    given_env['PATH'] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', '')
+    source = folder / 'book.pdf'
+    source.write_bytes(ORIGINAL)
+    command = ['bash', 'run_api.sh', str(source), 'book', 'r1']
+    return subprocess.run(command, cwd=PIPE, env=given_env | env, capture_output=True, text=True, timeout=120)
+
+
+def test_a_retry_with_a_setting_of_two_lines_is_refused(tmp_path):
+    run = tmp_path / 'run'
+    run.mkdir()
+    (run / 'workorder.ai.json').write_text('{}')
+    unfinished = {'model': 'x', 'requests': [{'n': 1, 'ids': ['a'], 'error': {'code': '500'}}]}
+    (run / 'language_run.json').write_text(json.dumps(unfinished))
+    stop = run / 'review_stop.json'
+    stop.write_text(json.dumps({'src': 'book.pdf', 'env': {'OUT': TWO_LINES}}))
+    before = {p.name: p.read_bytes() for p in run.iterdir()}
+    r = run_api(tmp_path, AI_RETRY='1', AUTO='1')
+    assert (r.returncode, r.stdout.strip()) == (1, applysource.RETRY_DAMAGED), r.stderr
+    assert {p.name: p.read_bytes() for p in run.iterdir()} == before
+
+
+@pytest.mark.parametrize('name', ['OUT', 'OCR_LANG', 'INTAKE', 'MODEL', 'DICT_LANG'])
+@pytest.mark.parametrize('end', ['\n', '\r'])
+def test_a_run_never_starts_with_a_setting_it_could_not_go_on_with(tmp_path, name, end):
+    """The review stop would keep it, and then neither "Apply" nor "Ask the AI again" would take it."""
+    r = run_api(tmp_path, **{name: f'x{end}MAX_USD=999'})
+    assert (r.returncode, r.stdout) == (1, f'{name} must be one line of text\n')
+    assert not (tmp_path / 'run').exists()
+
+
+def receive(folder, env=None, reader='python3', **own):
+    """The part of run_api.sh that takes over a run's settings, by itself: (exit code, what it says, the settings after it).
+    reader: another command in the place of python3, for lines that lib/applysource.py would never give."""
+    with open(os.path.join(PIPE, 'run_api.sh'), encoding='utf-8') as f:
+        part = re.search(r'^  kept_settings=.*?^  done <<< "\$kept_settings"$', f.read(), re.S | re.M).group(0)
+    if env is not None:
+        (folder / 'review_stop.json').write_text(json.dumps({'env': env}))
+    names = ('OUT', 'USER_OUT', 'OCR_LANG', 'MODEL', 'MAX_USD', 'BOOK_MAX_USD', 'DICT_LANG')
+    script = f"""set -euo pipefail
+R=$1; USER_OUT=${{OUT:-}}; OUT=${{OUT:-book_remediated.pdf}}
+{part.replace('$(python3 ', f'$({reader} ')}
+for v in {' '.join(names)}; do printf '%s\\0' "after $v=${{!v:-}}"; done"""
+    clean = {k: v for k, v in os.environ.items() if k not in names}
+    clean['PATH'] = os.path.dirname(sys.executable) + os.pathsep + clean.get('PATH', '')
+    r = subprocess.run(
+        ['bash', '-c', script, 'bash', str(folder)], cwd=PIPE, env=clean | own, capture_output=True, timeout=60
+    )
+    said, *_ = r.stdout.split(b'after ', 1)
+    after = dict(x.split('=', 1) for x in re.findall(r'after ([^\0]*)\0', os.fsdecode(r.stdout)))
+    return r.returncode, os.fsdecode(said), {k: v for k, v in after.items() if v}
+
+
+@pytest.mark.parametrize('second', ['MAX_USD=999', 'BOOK_MAX_USD=999', 'MODEL=other/model', 'more'])
+@pytest.mark.parametrize('end', ['\n', '\r', '\r\n'])
+def test_a_second_line_never_becomes_a_setting(tmp_path, second, end):
+    """Also not one that is on the list of the kept ones."""
+    code, said, after = receive(tmp_path, {'OUT': f'a.pdf{end}{second}'})
+    assert (code, said.strip(), after) == (1, applysource.RETRY_DAMAGED, {})
+
+
+@pytest.mark.parametrize('line', ['MAX_USD=999', 'BOOK_MAX_USD=999', 'PATH=/nowhere', 'more'])
+def test_a_line_that_names_no_kept_setting_is_refused(tmp_path, line):
+    reader = tmp_path / 'reader'
+    reader.write_text(f'#!/bin/sh\nprintf "OUT=a.pdf\\n{line}\\n"\n')
+    reader.chmod(0o755)
+    code, said, after = receive(tmp_path, reader=f'"{reader}"')
+    assert code == 1 and 'refusing to ask the AI again' in said and not after
+
+
+def test_whole_settings_arrive_as_they_are(tmp_path):
+    name = 'Kūlana a=b "c" $HOME `d` = \udcff='
+    kept = {'OUT': name, 'OCR_LANG': 'jpn+eng', 'MODEL': 'a/b=c', 'BOOK_MAX_USD': '60', 'OTHER': 'x'}
+    code, said, after = receive(tmp_path, kept)
+    assert code == 0 and f"OUT={name} (from this run's review stop)" in said
+    assert after == {'OUT': name + '.pdf', 'USER_OUT': name, 'OCR_LANG': 'jpn+eng', 'MODEL': 'a/b=c'}
+    code, _said, after = receive(tmp_path, kept, OUT='mine.pdf', MODEL='my/model')  # the caller's own go first
+    assert code == 0 and (after['OUT'], after['MODEL'], after['OCR_LANG']) == ('mine.pdf', 'my/model', 'jpn+eng')
+
+
+@pytest.mark.parametrize('env', [None, {}, {'OUT': ''}])
+def test_a_run_that_kept_no_settings_goes_on(tmp_path, env):
+    assert receive(tmp_path, env) == (0, '', {'OUT': 'book_remediated.pdf'})

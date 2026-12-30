@@ -51,6 +51,10 @@ unset CDPATH                                                 # a cd below never 
 SRC=${1:?path to the original PDF}; NAME=${2:?short name, e.g. teika}; RUN=${3:-api-$(date +%Y%m%d-%H%M)}
 [[ -f $SRC ]] || { echo "no such PDF: $SRC"; exit 1; }
 SRC=$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")      # absolute, so it works from any folder
+for v in OUT OCR_LANG INTAKE_REUSE INTAKE MODEL LANGUAGE_MODEL BOOK_MAX_USD LANGUAGE_MAX_USD PAGE_READS_MAX_USD DICT_SCOPE DICT_LANG DICT_BRACKETS_AI; do
+  # what the review stop keeps (review_stop.json): "Apply" and AI_RETRY=1 refuse a value of two lines, so it is refused here, before anything is paid
+  [[ ${!v:-} != *[$'\n\r']* ]] || { echo "$v must be one line of text"; exit 1; }
+done
 BASE=$(basename "$SRC"); USER_OUT=${OUT:-}; OUT=${OUT:-${BASE%.*}_remediated.pdf}; [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf
 [[ $OUT != */* ]] || { echo "OUT is a file name, not a path: $OUT"; exit 1; }
 PAGE_READS=${PAGE_READS:-1}; [[ $PAGE_READS == 0 || $PAGE_READS == no ]] && PAGE_READS=off
@@ -218,14 +222,28 @@ print(part)' "$R" 2>&1) || { echo "${RETRY_PART:-refusing}"; exit 1; }
   # none). The step and per-PDF limits are not taken from it: those figures are the first call's bounds, not limits
   # (review 29 M2); the current limits apply, and the app's Spend binds its job to the amount it showed.
   python3 -m lib.aistatus keep-models "$R" || exit 1     # 237c F6: also after a retry that was interrupted before its stop. Damaged settings end it here, before anything is sent
-  while IFS='=' read -r k v; do
-    if [[ $k == OUT ]]; then                     # OUT has its default already (line 48): USER_OUT says whether the caller gave one
-      [[ -z $USER_OUT ]] && USER_OUT=$v && OUT=$v && { [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf; } && echo "  OUT=$v (from this run's review stop)"
-    elif [[ -n $k && -z ${!k:-} ]]; then export "$k=$v"; echo "  $k=$v (from this run's review stop)"; fi
-  done < <(python3 -c 'import json,sys
-e = json.load(open(sys.argv[1])).get("env", {}) if __import__("os").path.exists(sys.argv[1]) else {}
+  # One setting to a line: a record with a line break in a name or a value is refused as damaged (lib/applysource.py), and a name that isn't
+  # listed here is never set, whatever was read.
+  kept_settings=$(python3 -c 'import os,sys
+from lib import applysource
+try: env = applysource.stopped_for_retry(sys.argv[1]).get("env", {})
+except ValueError as e: sys.exit(print(e) or 1)
 for k in ("OCR_LANG", "INTAKE_REUSE", "INTAKE", "OUT", "MODEL", "LANGUAGE_MODEL", "DICT_SCOPE", "DICT_LANG", "DICT_BRACKETS_AI"):
-    if e.get(k): print(f"{k}={e[k]}")' "$R/review_stop.json")
+    if env.get(k): sys.stdout.buffer.write(os.fsencode(f"{k}={env[k]}\n"))' "$R") || { echo "${kept_settings:-refusing to ask the AI again: the settings of this run could not be read}"; exit 1; }
+  while IFS= read -r line; do
+    k=${line%%=*}; v=${line#*=}
+    case $k in
+      '') ;;                                     # it stopped with none
+      OUT)                                       # OUT has its default already (above): USER_OUT says whether the caller gave one
+        if [[ -z $USER_OUT ]]; then
+          USER_OUT=$v; OUT=$v; [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf
+          echo "  OUT=$v (from this run's review stop)"
+        fi ;;
+      OCR_LANG|INTAKE_REUSE|INTAKE|MODEL|LANGUAGE_MODEL|DICT_SCOPE|DICT_LANG|DICT_BRACKETS_AI)
+        if [[ -z ${!k:-} ]]; then export "$k=$v"; echo "  $k=$v (from this run's review stop)"; fi ;;
+      *) echo "refusing to ask the AI again: the settings of this run hold a line that is none of them"; exit 1 ;;
+    esac
+  done <<< "$kept_settings"
   echo "▶ asking the AI again for the unfinished $( [[ $RETRY_PART == pages ]] && echo 'page readings' || echo 'language suggestions' ) (the work order is not decided again)"
 fi
 if [[ -n $RETRY ]]; then

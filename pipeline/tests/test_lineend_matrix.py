@@ -320,6 +320,72 @@ def test_two_answers_on_one_file_have_to_agree(tmp_path: Any, monkeypatch: Any) 
         assert not lineendfont.proven(out), change
 
 
+NO_COUNTS = ('marked', 'verified')
+CONTRADICTORY = {
+    'a page without proof and no counts': ({'unproven_pages': [20]}, NO_COUNTS),
+    'no counts': ({}, NO_COUNTS),
+    'nothing marked is said': ({}, ('marked',)),
+    'nothing verified is said': ({}, ('verified',)),
+    'no count of what is wrong': ({}, ('mismatches',)),
+    'a page without proof': ({'unproven_pages': [1]}, ()),
+    'pages without proof that are no list': ({'unproven_pages': None}, ()),
+    'both counts are null': ({'marked': None, 'verified': None}, ()),
+    'both counts are true': ({'marked': True, 'verified': True}, ()),
+    'both counts are false': ({'marked': False, 'verified': False}, ()),
+    'both counts are below 0': ({'marked': -1, 'verified': -1}, ()),
+    'both counts are fractions': ({'marked': 1.0, 'verified': 1.0}, ()),
+    'both counts are text': ({'marked': '1', 'verified': '1'}, ()),
+    'false for how many are wrong': ({'mismatches': False}, ()),
+    'all_match is 1': ({'all_match': 1}, ()),
+    'problems that are no list': ({'problems': None}, ()),
+    'tags under other spoken text': ({'under_spoken_text': 2}, ()),
+    'spoken text that is no number': ({'under_spoken_text': None}, ()),
+    'none marked, one more in the result': ({'marked': 0, 'verified': 0}, ()),
+    'two marked, one more in the result': ({'marked': 2, 'verified': 2}, ()),
+    'more in the result than expected': ({'soft_hyphens': {'original': 0, 'result': 2, 'expected': 1}}, ()),
+    'totals without the result': ({'soft_hyphens': {'original': 0, 'expected': 1}}, ()),
+    'totals that are no counts': ({'soft_hyphens': []}, ()),
+    'fewer in the font than the input had': ({'in_font': {'original': 2, 'result': 1}}, ()),
+    'more in the font than were marked': ({'in_font': {'original': 0, 'result': 2}}, ()),
+    'nothing said of the font': ({'in_font': {}}, ()),
+}
+
+
+@pytest.fixture(scope='module')
+def verified(tmp_path_factory: Any) -> tuple[str, dict[str, Any]]:
+    """A result with one replaced hyphen, and what verify.py found."""
+    folder = tmp_path_factory.mktemp('verified')
+    src = scan(folder / 'src.pdf', page(RIGHT), ONE_P)
+    with pytest.MonkeyPatch.context() as m:
+        log, out = apply(folder, src, m)
+    good = prove(src, out, log)
+    assert (good['marked'], good['verified'], good['in_font']) == (1, 1, {'original': 0, 'result': 1})
+    return out, good
+
+
+@pytest.mark.parametrize('case', CONTRADICTORY)
+def test_a_record_that_contradicts_itself_proves_nothing(verified: Any, case: str) -> None:
+    """Two numbers that are both missing are equal, and that said that the file was proven."""
+    out, good = verified
+    change, gone = CONTRADICTORY[case]
+    say(out, good)
+    assert lineendfont.proven(out)
+    say(out, {k: v for k, v in {**good, **change}.items() if k not in gone})
+    assert not lineendfont.proven(out)
+
+
+def test_the_least_that_a_record_has_to_say(verified: Any) -> None:
+    out, good = verified
+    least = {'all_match': True, 'mismatches': 0, 'pdf_sha256': good['pdf_sha256']}
+    say(out, {**least, 'unproven_pages': [20]})
+    assert not lineendfont.proven(out)
+    say(out, least)
+    assert not lineendfont.proven(out)
+    for count in (0, 1):  # 0: every one of its characters came with the input
+        say(out, {**least, 'marked': count, 'verified': count, 'unproven_pages': []})
+        assert lineendfont.proven(out)
+
+
 def test_the_same_unproven_text_is_the_same(tmp_path: Any, monkeypatch: Any) -> None:
     """Two files with the same characters hold the same text, whoever proved them; one with another hyphen under the soft one does not."""
     src = scan(tmp_path / 'src.pdf', page(RIGHT), ONE_P)
