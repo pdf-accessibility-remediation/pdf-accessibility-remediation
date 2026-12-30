@@ -8,6 +8,7 @@ Made-up characters and tiny made-up pages (tests/hyphenpdf.py), veraPDF off. The
 
 import json
 import os
+import re
 
 import pikepdf
 import pytest
@@ -162,10 +163,12 @@ def test_an_accent_drawn_over_its_letter_does_not_end_a_word():
 
 
 def justified(*parts, share=0.2, size=10.0):
-    """drawn(), with the room of a justified space after the first letter of each word, as one publisher's program writes it."""
+    """drawn(), with the room of a justified space after the first letter of each word, as one publisher's program writes it. The piece of a word
+    after a space without room gets none."""
     chars, moved = drawn(*parts, size=size), 0.0
     for at, char in enumerate(chars):
-        if at > 1 and not chars[at - 2]['text'].strip() and char['text'].strip():
+        second = at > 2 and not chars[at - 2]['text'].strip() and char['text'].strip()
+        if second and chars[at - 1]['x0'] - chars[at - 3]['x1'] >= noroomwords.ROOMY_EM * size:
             moved += share * size
         chars[at] = {**char, 'x0': char['x0'] + moved, 'x1': char['x1'] + moved}
     return chars
@@ -174,6 +177,81 @@ def justified(*parts, share=0.2, size=10.0):
 def test_room_after_every_first_letter_of_a_line_ends_no_word():
     line = justified('The', REAL, 'poets', REAL, 'wrote', REAL, 'specifi', 0.0, 'city', REAL, 'here')
     assert said(line) == (['specifi city'], [])
+
+
+def placed(*parts, letter=0.0):
+    """One line: pieces of text, the room of a space character between them (a number), and room without a space character ((room,))."""
+    chars, x = [], 50.0
+    for at, part in enumerate(parts):
+        if isinstance(part, tuple):
+            x += part[0] * 10
+        elif isinstance(part, str):
+            chars += drawn(part, letter=letter, x=x)
+            x = chars[-1]['x1']
+        else:
+            chars += drawn('', part, x=x)
+            x += part * 10
+    return chars
+
+
+def spelled(text, letter=0.0):
+    """placed(), from a text: "_" is a usual space, "~" one without room, and "<0.2>" room without a space character."""
+    parts = []
+    for piece in re.split(r'(_|~|<[^>]*>)', text):
+        if piece:
+            parts.append(
+                REAL if piece == '_' else 0.0 if piece == '~' else (float(piece[1:-1]),) if piece[0] == '<' else piece
+            )
+    return placed(*parts, letter=letter)
+
+
+@pytest.mark.parametrize(
+    'line, letter, joined, left',
+    [
+        ('We_saw_a<0.278>cat,_a<0.278>dog_and_a<0.278>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('We_saw_a<4>cat,_a<4>dog_and_a<0.278>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('We_saw_a<0.278>cat,_I<0.278>ran_and_a<0.278>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('ka_o<0.2>hana,_e<0.2>noho_i<0.2>laila,_a<0.2>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('We_saw_a<0.278>cat,_I<0.278>ran_and_vitamin_C<0.278>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('A_p<0.2>oets,_p<0.2>oems,_p<0.2>lays,_t<0.2>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('A<0.2>Apple_B<0.2>Bear_C<0.2>Cat_D<0.2>Specifi~c_bird', 0.0, [], ['Specifi c']),
+        ('A_p<4>oets,_w<4>rote_h<4>ere,_t<0.2>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('A_p<0.2>oets_w<0.2>rote_<3>t<0.2>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('A_p<0.2>oets_w<0.2>rote_h<0.2>ere_a<0.3>specifi~c_bird.', 0.0, [], ['specifi c']),
+        ('The_poets_wrote_specifi~c<0.14>Other_words_here.', 0.06, ['specifi c'], []),
+        ('The_poets_wrote_specifi~c<0.14>other_words_here.', 0.06, ['specifi c'], []),
+        ('The_poets_wrote_a<0.14>specifi~c_words_here.', 0.06, [], ['specifi c']),
+        ('The_poets_wrote_t<0.14>specifi~c_words_here.', 0.06, [], ['specifi c']),
+        ('A_p<0.2>oets_w<0.2>rote_s<0.2>pecifi~c<0.2>other_h<0.2>ere.', 0.0, ['specifi c'], []),
+    ],
+    ids=[
+        'a cat, a dog', 'four times the type size', 'a and I', 'Hawaiian words', 'vitamin C', 'one first letter only',
+        'capitals of a list', 'other columns only', 'words of another column', 'more room than the others', 'letter-spaced, a capital after it',
+        'letter-spaced, a small letter after it', 'letter-spaced, a before it', 'letter-spaced, a consonant before it', 'a piece of a word',
+    ],
+)  # fmt: skip
+def test_room_after_one_letter_is_a_word_end_without_proof(line, letter, joined, left):
+    """The room after a first letter is a justified space only on a line that proves it. "a cat" without its space character looks the same."""
+    assert said(spelled(line, letter)) == (joined, [(text, LETTER) for text in left])
+
+
+@pytest.mark.parametrize(
+    'line, joined',
+    [
+        # translation PDF 19: "E" and four other words of its line
+        ('with_A<0.173>nin,_people_were_c<0.155>on_s<0.157>ome_w<0.179>ith_E<0.159>n~glish,_here', 'En glish,'),
+        # its narrowest proof: PDF 78 (two others, "y" one of them), PDF 32 (one of them with a vowel) and PDF 29 (half as wide)
+        ('CMS_hoped_that_y<0.127>oung,_E<0.141>n~glish_w<0.124>ould', 'En glish'),
+        ('The_logic_s<0.14>ettler_o<0.125>perated_s<0.129>i~mul_with', 'si mul'),
+        ('The_s<0.067>trong_o<0.051>ver_l<0.066>and_t<0.091>he_p<0.122>ar~tic_here', 'par tic'),
+        ('A_t<0.177>he_w<0.153>ord_‘<0.14>Eu~ro_here', '‘Eu ro'),
+        # PDF 70: no other word begins with a consonant, but "p" is no word
+        ('the_A<0.182>nin_p<0.147>roj~ect_i<0.179>nclude', 'proj ect'),
+    ],
+    ids=['PDF 19', 'PDF 78', 'PDF 32', 'PDF 29', 'after a quotation mark', 'PDF 70'],
+)
+def test_a_first_letter_set_apart_as_on_the_rest_of_its_line_is_part_of_its_word(line, joined):
+    assert said(spelled(line)) == ([joined], [])
 
 
 def test_after_one_letter_that_stands_apart_nothing_proves_where_the_word_begins():

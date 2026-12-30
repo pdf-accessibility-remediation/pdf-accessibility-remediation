@@ -26,7 +26,16 @@ other spaces are wide, look the same as one word.
 
 A word also ends without a space character, where the next one stands ROOMY_EM or more further on (a column, a page number) or is drawn further back
 (word_ends()). One publisher's program puts the room of each justified space after the first letter of the next word instead ("E nglish", 0.12 to
-0.39): that is no end of a word, and shows by the other words of the line, which have such room there too.
+0.39): that is no end of a word. It looks like a word of one letter whose space character is missing ("a cat"), so it needs all of this proof:
+- the letter begins a word: a space that takes room stands before it, or nothing on its line. The "c" of "specifi c" doesn't;
+- the room is that letter's alone: FIRST_ALONE times the room after the second letter or more. On a letter-spaced line every letter has it;
+- no capital follows the letter: "a Bear" is two words;
+- FIRST_LEAST other words that begin with different letters show the same, in the same run of text (not past a column) and with FIRST_SHARE of
+  the room or more. The same letter again and again may be the same short word ("a cat, a dog");
+- where the letter may be a word itself ("a", "o", "y": all but CONSONANTS), those words begin with a consonant, and its room is at most
+  LETTER_TOL_EM wider than theirs. Where it is a capital consonant ("vitamin C"), one of those words does.
+What stays unproven there: a word of one letter whose missing space is as wide as the room after the first letters of a line that has this
+pattern, and one on a line where other words of one letter miss their spaces too and a consonant is among them (Czech "k", "s").
 
 Give split_words() all the characters of a page's content or of a form, in the order they are drawn, not only those of a link or a tag: it
 judges a space by the rest of its line.
@@ -47,7 +56,10 @@ LONE_EM = 0.02
 CASE_TOL_EM = 0.005
 FIRST_EM = 0.4  # the room after a word's first letter in a file that justifies its lines there: 0.385 at most
 FIRST_SHARE = 0.4  # how much of it other words of the line show: it goes with each letter's own spacing, and is about 0 on any other line
-FIRST_LEAST = 2  # other words of the line that have to show it
+FIRST_LEAST = 2  # other words of the line that have to show it, each with another first letter
+FIRST_ALONE = 2.0  # how many times the room after the second letter it is: 3.1 at least in that file, about 1 on a letter-spaced line
+CONSONANTS = 'bcdfghjklmnpqrstvwxz'  # any other first letter may be a word: "a", "I", Hawaiian "o" and "e", Spanish "y", other scripts
+COLUMN_EM = 1.0  # a space character with this much room, or a step back as far, leads to another column
 
 LINE_SPACING = 'line_spacing'
 LETTER_SPACING = 'letter_spacing'
@@ -145,11 +157,87 @@ def _placed_apart(chars: Sequence[dict[str, Any]], a: int, z: int) -> bool:
     return gap < OVERLAP_EM + _letters_overlap(chars, a)
 
 
-def _room_after_first_letters(chars: Sequence[dict[str, Any]], at: int) -> list[float]:
-    """The room after the first character of each other word of this line that a space begins."""
-    first, last = _line_around(chars, at)
-    begin = [k for k in range(first + 1, last) if chars[k]['text'].strip() and not chars[k - 1]['text'].strip()]
-    return [gap_em(chars, k, k + 1) for k in begin if k != at and chars[k + 1]['text'].strip()]
+def _next_printed(chars: Sequence[dict[str, Any]], at: int, step: int) -> int | None:
+    """The next character that is no space, after chars[at] (step 1) or before it (step -1). None: its line has no more."""
+    k = at + step
+    while 0 <= k < len(chars) and not chars[k]['text'].strip():
+        k += step
+    return k if 0 <= k < len(chars) and same_line(chars[at], chars[k]) else None
+
+
+def _run_around(chars: Sequence[dict[str, Any]], at: int) -> tuple[int, int]:
+    """The first and the last character of the text that chars[at] stands in, on its line and up to the next column."""
+
+    def goes_on(a: int, z: int) -> bool:
+        return -COLUMN_EM < gap_em(chars, a, z) < (FIRST_EM if z == a + 1 else COLUMN_EM)
+
+    first = last = at
+    while (before := _next_printed(chars, first, -1)) is not None and goes_on(before, first):
+        first = before
+    while (after := _next_printed(chars, last, 1)) is not None and goes_on(last, after):
+        last = after
+    return first, last
+
+
+def _begins_apart(chars: Sequence[dict[str, Any]], at: int) -> bool:
+    """Whether a word begins at chars[at] for certain: a space that takes room stands before it, or nothing on its line."""
+    before = _next_printed(chars, at, -1)
+    return before is None or (before < at - 1 and gap_em(chars, before, at) >= ROOMY_EM)
+
+
+def _second_room(chars: Sequence[dict[str, Any]], at: int) -> float | None:
+    """The room after the second character of the word that begins at chars[at]. None: the word ends there."""
+    after = _next_printed(chars, at + 1, 1)
+    if after is None:
+        return None
+    gap = gap_em(chars, at + 1, after)
+    return gap if after == at + 2 or gap < NO_ROOM_EM else None
+
+
+def _first_room(chars: Sequence[dict[str, Any]], at: int, second: float | None = None) -> float | None:
+    """The room after the first character of the word that begins at chars[at], where it is that character's alone. None: it isn't, or no word
+    begins there. second: the room to compare it with in a word of two letters."""
+    if not chars[at]['text'].strip() or _next_printed(chars, at, 1) != at + 1 or not _begins_apart(chars, at):
+        return None
+    if chars[at]['text'].isalpha() and chars[at + 1]['text'][:1].isupper():
+        return None
+    room, own = gap_em(chars, at, at + 1), _second_room(chars, at)
+    second = second if own is None else own
+    return room if second is not None and room >= FIRST_ALONE * second else None
+
+
+def _first_letter(char: dict[str, Any]) -> str:
+    return unicodedata.normalize('NFD', char['text'])[0].lower()
+
+
+def _room_after_first_letters(chars: Sequence[dict[str, Any]], at: int) -> dict[str, float]:
+    """For the first letters of the other words around the one that begins at chars[at]: the widest room that is the letter's alone."""
+    first, last = _run_around(chars, at)
+    second = _second_room(chars, at)
+    rooms: dict[str, float] = {}
+    for k in range(first, last):
+        room = None if k == at else _first_room(chars, k, second)
+        if room is not None and room < FIRST_EM:
+            letter = _first_letter(chars[k])
+            rooms[letter] = max(room, rooms.get(letter, room))
+    return rooms
+
+
+def _justified_first_letter(chars: Sequence[dict[str, Any]], at: int) -> bool:
+    """Whether the room after chars[at] is that of a justified space, so that its word goes on: what the text at the top of this file asks for."""
+    room = _first_room(chars, at)
+    if room is None:
+        return False
+    rooms = {k: other for k, other in _room_after_first_letters(chars, at).items() if other >= FIRST_SHARE * room}
+    letter = _first_letter(chars[at])
+    if letter not in CONSONANTS:
+        # "y" may be a word too, but it counts once, so one of CONSONANTS always stands beside it
+        rooms = {k: other for k, other in rooms.items() if k in CONSONANTS + 'y'}
+        if room > max(rooms.values(), default=0.0) + LETTER_TOL_EM:
+            return False
+    elif chars[at]['text'].isupper() and not any(k in CONSONANTS for k in rooms):
+        return False
+    return len(rooms) >= FIRST_LEAST
 
 
 def _begins(chars: Sequence[dict[str, Any]], at: int) -> bool:
@@ -161,10 +249,7 @@ def word_ends(chars: Sequence[dict[str, Any]], a: int, z: int) -> bool:
     """Whether a word ends between chars[a] and chars[z], which are drawn one after the other on one line without a space character."""
     if not _placed_apart(chars, a, z):
         return False
-    gap = gap_em(chars, a, z)
-    if not ROOMY_EM <= gap < FIRST_EM or not _begins(chars, a):
-        return True
-    return sum(room >= FIRST_SHARE * gap for room in _room_after_first_letters(chars, a)) < FIRST_LEAST
+    return not ROOMY_EM <= gap_em(chars, a, z) < FIRST_EM or not _justified_first_letter(chars, a)
 
 
 def cut_off(chars: Sequence[dict[str, Any]], first: int) -> bool:
