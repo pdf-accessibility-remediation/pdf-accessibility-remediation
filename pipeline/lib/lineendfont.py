@@ -425,7 +425,8 @@ def _right(section: dict[str, Any]) -> bool:
 
 
 def _totals_fit(section: dict[str, Any], marked: int) -> bool:
-    """The soft hyphens that the input had and those marked now are the ones in the result, as far as the record counts them."""
+    """The soft hyphens that the input had and those marked now are the ones in the result, as far as the record counts them. Those in the font
+    are some of them, in both files: there can't be more in the font than there are."""
     for name, keys in (('soft_hyphens', ('original', 'result', 'expected')), ('in_font', ('original', 'result'))):
         if name not in section:
             continue
@@ -437,7 +438,10 @@ def _totals_fit(section: dict[str, Any], marked: int) -> bool:
             return False
         if 'expected' in keys and not now == counts['expected'] == had + marked:
             return False
-    return True
+    if 'soft_hyphens' not in section or 'in_font' not in section:
+        return True
+    total, in_font = section['soft_hyphens'], section['in_font']
+    return all(in_font[k] <= total[k] for k in ('original', 'result'))
 
 
 PRINTED = 'printed'

@@ -374,6 +374,47 @@ def test_a_record_that_contradicts_itself_proves_nothing(verified: Any, case: st
     assert not lineendfont.proven(out)
 
 
+def counted(marked: int, total: tuple[int, int], in_font: tuple[int, int] | None) -> dict[str, Any]:
+    """What a record counts. total: the soft hyphens in the input and in the result; in_font: those of them in the hidden font."""
+    said = {
+        'marked': marked,
+        'verified': marked,
+        'soft_hyphens': {'original': total[0], 'result': total[1], 'expected': total[0] + marked},
+    }
+    if in_font is not None:
+        said['in_font'] = {'original': in_font[0], 'result': in_font[1]}
+    return said
+
+
+# what the record counts, and whether such a file can be
+TOTALS = {
+    'new: more in the font than there are, in both files': (counted(5, (0, 5), (1, 6)), False),
+    'new: more in the font than there are, in the input': (counted(5, (0, 5), (1, 5)), False),
+    'inherited: in the font, but there are none': (counted(0, (0, 0), (5, 5)), False),
+    'inherited: one more in the font than there are': (counted(0, (4, 4), (5, 5)), False),
+    'mixed: more in the font than there are, in the input': (counted(5, (3, 8), (4, 8)), False),
+    'mixed: more in the font than there are, in the result': (counted(5, (3, 8), (3, 9)), False),
+    'new: all in the font': (counted(5, (0, 5), (0, 5)), True),
+    'new: some in the font': (counted(5, (0, 5), (0, 3)), True),
+    'new: none in the font': (counted(5, (0, 5), None), True),
+    'inherited: all in the font': (counted(0, (5, 5), (5, 5)), True),
+    'inherited: some in the font': (counted(0, (5, 5), (2, 2)), True),
+    'mixed: all in the font': (counted(5, (3, 8), (3, 8)), True),
+    'mixed: some in the font': (counted(5, (3, 8), (1, 6)), True),
+    'none at all': (counted(0, (0, 0), (0, 0)), True),
+    'none at all, and nothing said of the font': (counted(0, (0, 0), None), True),
+}
+
+
+@pytest.mark.parametrize('case', TOTALS)
+def test_those_in_the_font_are_some_of_all_soft_hyphens(verified: Any, case: str) -> None:
+    """Each of the two groups of counts can fit on its own while both together can't be true of one file."""
+    out, good = verified
+    counts, can_be = TOTALS[case]
+    say(out, {**{k: v for k, v in good.items() if k != 'in_font'}, **counts})
+    assert lineendfont.proven(out) is can_be
+
+
 def test_the_least_that_a_record_has_to_say(verified: Any) -> None:
     out, good = verified
     least = {'all_match': True, 'mismatches': 0, 'pdf_sha256': good['pdf_sha256']}
