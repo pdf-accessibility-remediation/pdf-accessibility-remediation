@@ -5,7 +5,6 @@
    "document: DisplayDocTitle": 1,
    "document: title": 1,
    "figure: alt text": 3,
-   "figure: moved into Document, first": 1,
    "flatten: false list → paragraphs": 1,
    "hyphens: word joined across a line end (spoken text)": 3,
    "links: /Contents set": 1963,
@@ -19,16 +18,15 @@
    "retype → P": 2,
    "structure: empty tag removed (proven empty)": 13,
    "table: header cells marked (work order)": 30,
+   "tag text: the publisher's NUL character at its end removed": 10,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 1994
   },
   "deferred": 2,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 0
+  "rejected": 1
  },
- "validation_dropped": [
-  "move_section: the audit finds no section read out of place in these pages or where it lands"
- ],
+ "validation_dropped": [],
  "verapdf": {
   "after": {
    "failed": {

@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 29, 2026, at 12:37 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.233 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 1:52 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.221 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.1s · audit 48.3s · reuse saved reply 1.9s · apply 69.5s · verify 34.1s · total 155.9s
+Time: intake 0.8s · audit 61.8s · reuse saved reply 1.7s · apply 75.7s · verify 41.2s · total 181.2s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 2.1s · audit 48.3s · reuse saved reply 1.9s · apply 69.5s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 17 (5 deferred by the AI · 3 deferred by the pipeline · 9 CHECK rows)  
-**AI decisions:** 147 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
-**veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
+**Needs a person:** 18 (5 deferred by the AI · 3 deferred by the pipeline · 10 CHECK rows)  
+**AI decisions:** 139 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 57 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
+**veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 2 after (2 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§12](#12-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Links missing text or description: 1 unresolved | see §12 | [§12](#12-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Nested links (a link inside another link): 11 | see §12 | [§12](#12-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Work-order decisions not applied: 6 alt texts (not a Figure) · 5 spoken texts (it adds or changes words or punctuation) · 1 other decision (the two do not stand in the same part of the tag tree) | 7 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§21](#21-decisions-not-applied-12) |
-| Fonts not embedded or missing character maps: 1 not embedded | PDF 4 (printed iii), PDF 126 (printed 101), PDF 213 (printed 188), PDF 244 (printed 219) | [§9](#9-fonts) |
-| … and 12 more | | §9, §16, §17, §19, §20 |
+| 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Marked text not reachable from the tag tree: 1 orphan runs | see Automated Checks | [Automated Checks](#automated-checks) |
+| Links missing text or description: 1 unresolved | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Nested links (a link inside another link): 11 | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 2 spoken texts (no printed text was found under the tag) · 1 other decision (the two do not stand in the same part of the tag tree) | 8 pages, PDF 1 (printed COVER) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-8) |
+| … and 13 more | | §8, §15, §16, §18, §19 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -60,7 +60,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every caption grouped with its figure | OK | all grouped |
 | No link whose only text is a URL | **CHECK** | 2: PDF 5 (printed iv), PDF 158 (printed 133) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
-| All marked text reachable from the tag tree | OK | 0 orphan runs |
+| All marked text reachable from the tag tree | **CHECK** | 1 orphan runs |
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | **CHECK** | 1 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | **CHECK** | 11 |
@@ -70,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 60 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
-| The pipeline applied every decision | **CHECK** | 12 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | **CHECK** | 8 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Nothing deferred by the pipeline | **CHECK** | 3 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -78,12 +78,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 67 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | **CHECK** | 7 read-aloud characters with private-use codes (U+F068: 7) on 7 pages |
-| Title and language set | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" · en |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 5 WCAG rules failed (114 places) → after: 1 WCAG rule failed (1 place) · 11 of the 107 rules not checked · 1 PDF/UA-only rules not counted (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
-| veraPDF: no rule newly failing or failing more often | OK | 5 fixed · 2 still failing · 0 newly failing |
+| Title and language set | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" · en-US |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 5 WCAG rules failed (114 places) → after: 2 WCAG rules failed (2 places) · 11 of the 107 rules not checked · 1 PDF/UA-only rules not counted (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
+| veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 3 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | **CHECK** | 6 of 21 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 1 of 279 pages flagged |
+| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 279 pages flagged |
 | Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 279 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 13 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" |
@@ -93,42 +93,27 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 ## For a Person to Check
 
-### 1. Alt Text Written or Changed by the AI (15)
+### 1. Alt Text Written or Changed by the AI (13)
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed COVER) | Couverture | Book cover: Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko. The photograph shows a blue fishing boat with people aboard, decorated with balloons, coloured flags, the Vietnamese national flag, a red banner and a framed portrait, with a wooded hill behind. |
+| PDF 1 (printed COVER) | Couverture | Book cover: Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko. A decorated fishing boat carrying several people, a portrait of Hồ Chí Minh, balloons and flags, including the flag of Vietnam, on the water below a green hill. |
 | PDF 5 (printed iv) | Illustrations | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
-| PDF 20 (printed xix) | Map of the field sites of Sa Huỳnh and Lý Sơn. | Map of Vietnam and its neighbours showing the two field sites in central Vietnam: Sa Huỳnh (Phổ Thạnh commune) on the coast and Lý Sơn Island just offshore. The Paracel Islands lie to the northeast in the South China Sea. Hanoi, Phnom Penh, China, Hainan, Laos, Thailand and Cambodia are also marked. |
-| PDF 21 (printed xx) | Map of the religious sites in Sa Huỳnh in Quảng Ngãi Province in Central Vietnam.\x00 | Map of religious sites in Sa Huỳnh (Phổ Thạnh commune). Villages lie along the railway, road and coast and are marked by main income source: salt-making, fishing, agriculture, or forestry and agriculture. Twelve numbered sacred places and temples, listed in the key, cluster mostly near Thạch By, with a few in the western hills. |
-| PDF 22 (printed xxi) | Map of the religious sites in An Hải Commune on Lý Sơn Island.\x00 | Sketch map of religious sites in An Hải Commune, Lý Sơn Island. A volcanic mountain with a crater is surrounded by forest and fields, with East Village and West Village along the southern coast. Seventeen numbered sacred places, listed in the key, lie mainly around the coast and the foot of the mountain. |
-| PDF 23 (printed xxii) | Map of the religious sites in An Vĩnh Commune on Lý Sơn Island.\x00 | Sketch map of religious sites in An Vĩnh Commune, Lý Sơn Island, showing pasture, fields, West Village, East Village and the harbour. Twenty-three numbered sacred places, listed in the key, are concentrated in the built areas along the western and southern coasts. |
-| PDF 25 (printed xxiv) | Photo of a wooden statue recovered by fishermen from the South China Sea.  | Two men crouch before a garden shrine where a seated wooden statue, sheltered by an umbrella, sits behind a wire-mesh enclosure among potted plants. |
-| PDF 53 (printed 28) | View of Sa Huỳnh in Central Vietnam.\x00 | View from a hillside over Sa Huỳnh: fields and a railway on the left, houses along a curving sandy beach, and a headland reaching into the sea. |
-| PDF 79 (printed 54) | Photo of an altar in the yard of a house for the Earth Spirit in Sa Huỳnh.\x00 | An altar to the Earth Spirit in a house yard: the empty casing of a television set on a concrete pillar serves as the shrine, with incense sticks and offerings. |
-| PDF 105 (printed 80) | Photo of a procession in honour of the village’s founders in An Hải Village in Lý Sơn.\x00 | Men in ceremonial robes and headdresses walk in procession in a temple courtyard in An Hải Village; the leader carries a miniature wooden shrine. |
-| PDF 131 (printed 106) | Photo of the head of the fishing community worshipping Quan Âm in Sa Huỳnh.\x00 | Beside the water in Sa Huỳnh, a figure stands in shadow among trees near a white statue of the bodhisattva Quan Âm on a stepped pedestal. |
-| PDF 151 (printed 126) | Photo of the Paracel Memorial erected by Quảng Ngãi Province on Lý Sơn Island.\x00 | The Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a large stone monument with three sculpted men, one pointing forward, on a tall plinth in a paved square in front of a temple-roofed building. |
-| PDF 154 (printed 129) | Imaginary map of Vietnam’s land and the sea with Lý Sơn in the middle.\x00 | Circular imaginary map showing Vietnam's land and sea, with Lý Sơn Island, marked by a star, at the centre, the Paracel Islands to the northeast and the Spratly Islands to the southeast. |
-| PDF 185 (printed 160) | Photo of women on the way to Thiên Y A Na temple in Sa Huỳnh.\x00 | Smiling women carrying flowers and bags walk barefoot or in sandals across a sandbank toward the temple, with a small boat and a harbour of fishing boats behind them. |
-| PDF 221 (printed 196) | Photo of monks, cadres and fishers during the ‘Celebration for the Peace of the Paracels and Spratlys’ in Lý Sơn Island.\x00 | During the commemoration ceremony on Lý Sơn, Buddhist monks hand a document to a man in a white shirt who receives it with raised hands, surrounded by other participants, incense vessels and offerings. |
+| PDF 21 (printed xx) | Map of the religious sites in Sa Huỳnh in Quảng Ngãi Province in Central Vietnam. | Map of the religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province, Central Vietnam. Villages lie along the South China Sea coast, the railway and the road, and are marked by main income source: salt-making, fishing, agriculture, or forestry and agriculture. Twelve numbered temples, shrines and other sacred places are listed in the legend, most of them clustered near Thạch By; higher ground lies to the west. |
+| PDF 22 (printed xxi) | Map of the religious sites in An Hải Commune on Lý Sơn Island. | Sketch map of An Hải Commune on Lý Sơn Island, with East Village and West Village along the southern and eastern coast, a volcanic mountain with a crater in the north, and areas of fields and forest. Seventeen numbered sacred places, including temples, pagodas, shrines, palaces and a cemetery, are named in the legend; most are near the coast. |
+| PDF 23 (printed xxii) | Map of the religious sites in An Vĩnh Commune on Lý Sơn Island. | Sketch map of An Vĩnh Commune on Lý Sơn Island, bordering An Hải Commune to the east, with West Village, the harbour, East Village, pasture and fields. Twenty-three numbered sacred places, including temples, pagodas, shrines and a đình, are named in the legend; they are concentrated along the western and southern coast. |
+| PDF 53 (printed 28) | View of Sa Huỳnh in Central Vietnam. | View from a hillside over Sa Huỳnh: fields on the left, houses and a railway along a curving sandy beach, the sea, and a headland in the distance. |
+| PDF 79 (printed 54) | Photo of an altar in the yard of a house for the Earth Spirit in Sa Huỳnh. | Altar for the Earth Spirit in a house yard in Sa Huỳnh: an old television casing on a concrete pillar, used as a shrine holding offerings and incense. |
+| PDF 105 (printed 80) | Photo of a procession in honour of the village’s founders in An Hải Village in Lý Sơn. | Procession honouring the village’s founders in An Hải Village, Lý Sơn: men in ceremonial robes and headdresses carry a miniature wooden shrine and a small altar table in front of a tiled-roof temple. |
+| PDF 131 (printed 106) | Photo of the head of the fishing community worshipping Quan Âm in Sa Huỳnh. | A white statue of Quan Âm on a stepped pedestal beside the water in Sa Huỳnh, framed by dark trees; a person, the head of the fishing community, stands in shadow to the left of the statue, worshipping. |
+| PDF 151 (printed 126) | Photo of the Paracel Memorial erected by Quảng Ngãi Province on Lý Sơn Island. | Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a tall stone monument with statues of three men, one pointing ahead, on a plinth in a paved square, with a temple-style building behind. |
+| PDF 154 (printed 129) | Imaginary map of Vietnam’s land and the sea with Lý Sơn in the middle. | Circular imaginary map showing Vietnam’s land and sea, with Lý Sơn Island, marked by a star off the central coast, in the middle, and the Paracel Islands and Spratly Islands to the east. |
+| PDF 185 (printed 160) | Photo of women on the way to Thiên Y A Na temple in Sa Huỳnh. | Women walking barefoot or in sandals across a sandbank on the way to Thiên Y A Na temple in Sa Huỳnh, carrying flowers and bags, with fishing boats and houses across the water. |
+| PDF 221 (printed 196) | Photo of monks, cadres and fishers during the ‘Celebration for the Peace of the Paracels and Spratlys’ in Lý Sơn Island. | Celebration for the Peace of the Paracels and Spratlys on Lý Sơn Island: Buddhist monks hand a document to a kneeling man in a white shirt, surrounded by participants, onlookers and photographers. |
 
-4 of these figures also had the old alt text as their spoken text, and a screen reader would still have said it. It was taken away: PDF 1 (printed COVER), PDF 5 (printed iv), PDF 20 (printed xix), PDF 25 (printed xxiv).
+2 of these figures also had the old alt text as their spoken text, and a screen reader would still have said it. It was taken away: PDF 1 (printed COVER), PDF 5 (printed iv).
 
-### 2. Alt Text Not Applied (6)
-
-The PDF does not hold these texts. The reasons are under "Decisions Not Applied".
-
-| Page | Alt text now | Not applied |
-|---|---|---|
-| PDF 8 (printed vii) | Illustrations | The Coastal Society: Historical and Vernacular Geographies … |
-| PDF 8 (printed vii) | Illustrations | 2. |
-| PDF 8 (printed vii) | Illustrations | Doing and Making Religion in Vietnam … |
-| PDF 8 (printed vii) | Illustrations | 4. 5. 6. |
-| PDF 8 (printed vii) | Illustrations | 3. |
-| PDF 8 (printed vii) | Illustrations | Bibliography … |
-
-### 3. Figures That Kept Their Existing Alt Text (6)
+### 2. Figures That Kept Their Existing Alt Text (8)
 
 Not changed by the AI. Check they are adequate.
 
@@ -136,12 +121,14 @@ Not changed by the AI. Check they are adequate.
 |---|---|
 | PDF 8 (printed vii) | Illustrations |
 | PDF 8 (printed vii) | Illustrations |
+| PDF 20 (printed xix) | Map of the field sites of Sa Huỳnh and Lý Sơn. |
+| PDF 25 (printed xxiv) | Photo of a wooden statue recovered by fishermen from the South China Sea.  |
 | PDF 54 (printed 29) | Illustrations |
 | PDF 54 (printed 29) | Illustrations |
 | PDF 86 (printed 61) | Illustrations |
 | PDF 86 (printed 61) | Illustrations |
 
-### 4. Headings
+### 3. Headings
 
 Heading levels by style (as applied):
 
@@ -172,7 +159,6 @@ Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
-| PDF 132 (printed 107) | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers |
 | page: not on this tag | UNIVERSITY OF HAWAI‘I PRESS |
 | page: not on this tag | The Coastal Society: Historical and Vernacular Geographies … |
 | page: not on this tag | 2. |
@@ -181,9 +167,9 @@ Spoken text set by the AI (should match what is printed):
 | page: not on this tag | 3. |
 | page: not on this tag | Bibliography … |
 
-Spoken text not applied (see "Decisions Not Applied"): PDF 56 (printed 31), "Cham and Việt legacies"; PDF 116 (printed 91), "Vạn as ‘guild’ and ‘territorial unit’"; PDF 126 (printed 101), "Growing status of the vạn"; PDF 170 (printed 145), "Ancestors and ghosts of Lý Sơn"; PDF 175 (printed 150), "Local contestations of the Phạm’s female ancestor"
+Spoken text not applied (see "Decisions Not Applied"): PDF 56 (printed 31), "Cham and Việt legacies"; PDF 116 (printed 91), "Vạn as ‘guild’ and ‘territorial unit’"; PDF 126 (printed 101), "Growing status of the vạn"; PDF 170 (printed 145), "Ancestors and ghosts of Lý Sơn"; PDF 175 (printed 150), "Local contestations of the Phạm’s female ancestor"; page: not on this tag, "CC BY NC ND"; page: not on this tag, "Fishers, Monks and Cadres Navigating State, Religion and the South China Sea in Central Vietnam Edyta Roszko"
 
-### 5. Elements Retyped by the AI (87)
+### 4. Elements Retyped by the AI (87)
 
 Check each one is (or is not) a heading as decided.
 
@@ -259,17 +245,17 @@ Check each one is (or is not) a heading as decided.
 | PDF 242 (printed 217) | Published sources cited in Vietnamese | P | H3 |
 | PDF 245 (printed 220) | Published Sources cited in Western languages | P | H3 |
 | PDF 266 (printed 241) | Index | P | H2 |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
 | page: not on this tag | (no text) | (no style) | P |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
-| page: not on this tag | (no text) | (no style) | Span |
 | page: not on this tag | (no text) | (no style) | Span |
 | page: not on this tag | (no text) | (no style) | Span |
 | page: not on this tag | (no text) | (no style) | Span |
@@ -279,33 +265,32 @@ Check each one is (or is not) a heading as decided.
 
 10 tags that are text now were figures with a text of their own, which a screen reader would have said instead of the printed words. It was taken away: "Illustrations" (PDF 4 (printed iii), PDF 8 (printed vii)); "I" (PDF 26 (printed 1)); "S" (PDF 54 (printed 29)); "T" (PDF 222 (printed 197)).
 
-### 6. Lists and Tables
+### 5. Lists and Tables
 
 - Flattened list on PDF 37 (printed 12): "4. See ‘Vietnam to send Buddhist monks to Spratly Islands’, available at , accessed 29 April 2020…" (numbered footnotes, not a list)
 - Flattened list on PDF 144 (printed 119): "6. The increasing interaction between overseas Vietnamese and Vietnamese in Vietnam is not limited…" (numbered footnotes, not a list)
 
-### 7. Text a Screen Reader Could Not Reach (before this run)
+### 6. Text a Screen Reader Could Not Reach (before this run)
 
-10 pages had text outside the tag tree: 55 orphan runs (marked, but no tag owns them) and 0 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain.
+10 pages had text outside the tag tree: 55 orphan runs (marked, but no tag owns them) and 0 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 1 orphan runs remain.
 
 Pages: PDF 8 (printed vii), PDF 18–19 (printed xvii–xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)
 
-### 8. Hidden from Screen Readers (artifacts)
+### 7. Hidden from Screen Readers (artifacts)
 
-- Rule 1, "page number": text matching `xxii` on PDF 23 (printed xxii) (bottom band)
+- Rule 1, "page number xxii": text matching `xxii` on PDF 23 (printed xxii) (bottom band)
   - Left visible (1 line, counted under "Deferred by the Pipeline"): PDF 23 (printed xxii) "xxii": the rule matched it, but it was not hidden.
 
-### 9. Fonts
+### 8. Fonts
 
 The pipeline changes no other font: it never embeds one, replaces a visible one, or rewrites text. These need a person:
 
 - **Not embedded** (1): Times-Roman. PDF/UA requires embedded fonts (7.21.4.1); a person must embed them with a PDF tool (e.g. Acrobat Preflight) and check that no page changes.
 
-### 10. Orphan Content Added to the Tag Tree (34 paragraphs)
+### 9. Orphan Content Added to the Tag Tree (33 paragraphs)
 
 Real content that was marked but in no tag. It is now read after the text it follows on the page. Where that place was not clear, it is read last on its page. Listen to these pages:
 
-- PDF 8 (printed vii) ("contents chapter number"): 1 runs → 1 paragraphs, starting "1."; place not clear
 - PDF 18 (printed xvii) ("glossary entries"): 30 runs → 16 paragraphs, starting "và Du Lịch"
 - PDF 19 (printed xviii) ("glossary entries"): 8 runs → 3 paragraphs, starting "Giáo Hội Phật Giáo Việt"
 - PDF 54 (printed 29) ("footnotes"): 2 runs → 2 paragraphs, starting "In 1909, the French scholar M. Vinet identified jar burials, pottery, and other objects with…"
@@ -316,11 +301,12 @@ Real content that was marked but in no tag. It is now read after the text it fol
 - PDF 198 (printed 173) ("footnotes"): 2 runs → 2 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
 - PDF 209 (printed 184) ("footnotes"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
-### 11. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 5 rejected)
+### 10. Spoken Text (ActualText) Checked Against the Print (0 accepted with differences, 7 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 132 (printed 107): the text in the PDF reads "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers" → spoken "Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers". A space is added after “Discipline, Purification,” and after “and Indiscipline among” and after “State Agents, Religious”.
+- **Rejected**, PDF 1 (printed COVER): the text in the PDF reads "" → spoken "Fishers, Monks and Cadres Navigating State, Religion and the South China Sea in Central Vietnam Edyta Roszko"
+- **Rejected**, PDF 5 (printed iv): the text in the PDF reads "" → spoken "CC BY NC ND"
 - **Rejected**, PDF 56 (printed 31): the text in the PDF reads "Cham and Viê.t legacies" → spoken "Cham and Việt legacies"
 - **Rejected**, PDF 116 (printed 91): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’" → spoken "Vạn as ‘guild’ and ‘territorial unit’"
 - **Rejected**, PDF 126 (printed 101): the text in the PDF reads "Growing status of the va.n" → spoken "Growing status of the vạn"
@@ -329,7 +315,7 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 **Check:** 1 of these read otherwise than their spoken text, 0 placed spoken texts do not match their words, and 0 language or spoken-text tags sit inside text with its own spoken text. A person checks these in the tags.
 
-### 12. Links Whose Description Was Only a URL (13, and 4 addresses that look broken)
+### 11. Links Whose Description Was Only a URL (13, and 4 addresses that look broken)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -356,7 +342,7 @@ Link addresses that look broken (listed, not changed):
 - PDF 214 (printed 189): `http:Trˆˆi).13`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 - PDF 244 (printed 219): `http:Vietnam].Hà`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 13. Empty Tags (166 removed, 0 kept)
+### 12. Empty Tags (166 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
@@ -364,27 +350,27 @@ A tag is removed only when proven empty: nothing under it holds content, it carr
 - 3 unused index entries that named removed tags were cleared (page: not on this tag)
 - Empty Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag) removed (no content under them)
 
-### 14. Tag-tree Index Entries Cleared (7)
+### 13. Tag-tree Index Entries Cleared (8)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
-- ParentTree, PDF 8 (printed vii): MCID 21 (TOCI_Page), MCID 23 (TOCI_Title), MCID 24 (TOCI_Page), MCID 26 (TOCI_Title), MCID 27 (TOCI_Page), MCID 29 (TOCI_Title), MCID 30 (TOCI_Page)
+- ParentTree, PDF 8 (printed vii): MCID 13 (Figure), MCID 21 (TOCI_Page), MCID 23 (TOCI_Title), MCID 24 (TOCI_Page), MCID 26 (TOCI_Title), MCID 27 (TOCI_Page), MCID 29 (TOCI_Title), MCID 30 (TOCI_Page)
 
-### 15. Structure Left for a Person
+### 14. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0)
 - PDF 158 (printed 133): a link's description is only its URL (https://en.vietnam.com/news/article/ly-son-island-of-history-and-economy.)
 
-### 16. veraPDF (WCAG 2.2 machine profile), Before and After
+### 15. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 5 rules failing (the AI can act on 2, the pipeline on 2, only a person on 1). After: 1.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 5 rules failing (the AI can act on 2, the pipeline on 2, only a person on 1). After: 2.
 
 11 of the 107 rules were not checked, because veraPDF could not run them. Low contrast is one of them and has its own check. Rules: 1.3.1-1, 1.3.1-2, 1.4.3-1, 1.4.4-1, 1.4.10-1, 2.4.9-1, 4.1.2-16, 4.1.2-17, 4.1.2-18, 4.1.2-19, 4.1.2-29.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
+| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content e.g. "Content is neither marked as Artifact nor tagged as real content" | the AI (`artifacts`) | 100 | 1 | still failing | PDF 8 (printed vii) |
 | ISO 14289-1 7.2-27 | 1.3.1 | TOC element may contain only TOC, TOCI and Caption elements e.g. "TOC element contains H2,H3,P,P,H3 element(s) instead of TOC, TOCI or Caption" | a person | 3 | 1 | still failing | PDF 8 (printed vii) |
-| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content | the AI (`artifacts`) | 100 | 0 | fixed | PDF 8 (printed vii), PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184) |
 | ISO 14289-1 7.2-19 | 1.3.1 | L element may contain only L, LI and Caption elements | the pipeline (14 changed) | 7 | 0 | fixed | PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184) |
 | ISO 14289-1 7.18.5-1 | 2.4.4, 4.1.2 | Links shall be tagged according to ISO 32000-1:2008, 14.8.4.4.2, Link Element | the pipeline | 3 | 0 | fixed | PDF 21 (printed xx), PDF 284 (printed 259) |
 | ISO 14289-1 7.1-5 | 1.3.1, 4.1.2 | All non-standard structure types shall be mapped to the nearest functionally equivalent standard type, as defined in ISO 32000-1:2008, 14.8.4, in the role map dictionary of the structure tree root. This mapping may be indirect; within the role map a non-standard type can map directly to another non-standard type, but eventually the mapping shall terminate at a standard type | the AI (`rolemap`) | 1 | 0 | fixed | PDF 4 (printed iii) |
@@ -394,7 +380,7 @@ PDF/UA-only, not required for WCAG (not counted):
 - 7.21.4.1-1: font program embedding (text stays readable through its Unicode mapping) (1 before → 1 after, PDF 4 (printed iii)), still failing
 - 7.9-1: Note ID (verify.py checks it separately) (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69), PDF 98 (printed 73), PDF 99 (printed 74), PDF 100 (printed 75), PDF 101 (printed 76), PDF 102 (printed 77), PDF 108 (printed 83), PDF 109 (printed 84), PDF 112 (printed 87), PDF 114 (printed 89), PDF 115 (printed 90), PDF 123 (printed 98), PDF 127 (printed 102), PDF 137 (printed 112), PDF 139 (printed 114), PDF 140 (printed 115), PDF 142 (printed 117), PDF 143 (printed 118), PDF 145 (printed 120), PDF 152 (printed 127), PDF 158 (printed 133), PDF 165 (printed 140), PDF 167 (printed 142), PDF 172 (printed 147), PDF 178 (printed 153), PDF 180 (printed 155), PDF 192 (printed 167), PDF 196 (printed 171), PDF 197 (printed 172), PDF 198 (printed 173), PDF 203 (printed 178), PDF 204 (printed 179), PDF 205 (printed 180), PDF 206 (printed 181), PDF 209 (printed 184), PDF 214 (printed 189)), fixed by the pipeline
 
-### 17. WCAG Checks veraPDF Does Not Make
+### 16. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
@@ -404,9 +390,8 @@ Each item is something to look at, not a proven failure.
 - 1.1.1 PDF 54 (printed 29): alt text "Illustrations": the same alt text on 6 figures
 - 1.1.1 PDF 86 (printed 61): alt text "Illustrations": the same alt text on 6 figures
 - 1.1.1 PDF 86 (printed 61): alt text "Illustrations": the same alt text on 6 figures
-- 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 8 (printed vii) (2 jumps)
 
-### 18. Text Contrast
+### 17. Text Contrast
 
 Low-contrast text is hard to read for people with low vision. Each text style is listed once, with the lowest contrast first. WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors of a published book, so this list is for information and does not affect "Ready to Ship?"
 
@@ -415,52 +400,36 @@ Low-contrast text is hard to read for people with low vision. Each text style is
 - Text inside pictures and in form fields is not measured. PDF 1 (printed COVER) is only a picture. PDF 21 (printed xx) is mostly a picture. PDF 23 (printed xxii) is mostly a picture; only its printed text was measured.
 - 4 letters are covered, cut off or fully transparent and cannot be seen.
 
-### 19. Deferred by the AI
+### 18. Deferred by the AI
 
-- **Check the reading order of the text newly added to the document structure: a chapter number on the contents page, glossary terms and definitions, and footnotes. Confirm that each glossary term is read with its definition and that footnotes are read in number order.**: This text was not part of the document structure and has been added as separate paragraphs. [PDF 8 (printed vii), PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
-- **Some contents-page text and small items inside footnotes are tagged as figures with the replacement text "Illustrations". Check that a screen reader speaks the printed words and correct any that still say "Illustrations".**: The printed content of several of these items could not be determined, so they have not all been corrected. [PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61)]
-- **Check that the new descriptions of the cover, licence logo, map and statue photograph are what a screen reader speaks, and remove any older replacement text such as "Couverture" or "Illustrations".**: These pictures carry replacement text from the original file that can override the description. [PDF 1 (printed COVER), PDF 5 (printed iv), PDF 20 (printed xix), PDF 25 (printed xxiv)]
-- **Some Vietnamese letters with diacritics are missing or extract wrongly in the text (for example names that show a gap where a letter with a dot below is printed). Check the text behind these pages and others with Vietnamese words.**: The font encoding gives a screen reader wrong or missing characters; only some headings could be given corrected spoken text. [PDF 56 (printed 31), PDF 70 (printed 45), PDF 113 (printed 88), PDF 116 (printed 91), PDF 126 (printed 101), PDF 144 (printed 119), PDF 170 (printed 145), PDF 175 (printed 150), PDF 243 (printed 218)]
-- **The chapter, introduction and conclusion labels above the titles remain separate lines of text. Consider combining each with its title heading.**: The labels could not be singled out for combining. [PDF 26 (printed 1), PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161), PDF 222 (printed 197)]
+- **Check the reading order of the glossary entries and footnotes that were added to the tags. In the glossary, check that each term is read with its definition.**: This text was not part of the tag structure and was added in the order it is drawn on the page. [PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
+- **On the contents page, the chapter number "1." is outside the tag structure. Place it before the title of the first chapter.**: Adding it automatically would have put it at the wrong point in the reading order. [PDF 8 (printed vii)]
+- **Some text on the contents page and in footnotes is tagged as a figure and may be read aloud as the word "Illustrations". Retag it so that the printed text is read.**: The exact printed characters behind these items could not be determined. [PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61)]
+- **Check that the cover and the licence logo are read with their new descriptions, not the earlier replacement words "Couverture" and "Illustrations".**: The publisher's file carries replacement text on these images that can override the description. [PDF 1 (printed COVER), PDF 5 (printed iv)]
+- **Some Vietnamese letters with diacritics are missing or garbled in the text layer (for example in names such as Thạnh, Thạch, Hạnh, Đại and Việt). Check these pages and others with similar words.**: The font encoding makes screen readers and search read these words wrongly. [PDF 56 (printed 31), PDF 70 (printed 45), PDF 113 (printed 88), PDF 116 (printed 91), PDF 126 (printed 101), PDF 144 (printed 119), PDF 170 (printed 145), PDF 175 (printed 150), PDF 243 (printed 218)]
 
-Reviewer note from the AI: Contents text and the publisher name that were tagged as figures have been retagged as text, with spoken text set to the printed words. Drop capitals tagged as figures have been retagged as inline text. Please check the headings where corrected Vietnamese spoken text was supplied.
+Reviewer note from the AI: The "CHAPTER 1" to "CHAPTER 6", "INTRODUCTION" and "CONCLUSION" labels were not available as separate targets, so they remain plain text beside their chapter titles. They are chapter labels, not running heads, and were not hidden. The corrected spellings for headings with garbled Vietnamese letters should be compared with the printed pages.
 
-### 20. Deferred by the Pipeline
+### 19. Deferred by the Pipeline
 
-- running foot "page number" (rule 1) left visible on PDF 23 (printed xxii): the rule matched it, but it was not hidden (1 line)
+- running foot "page number xxii" (rule 1) left visible on PDF 23 (printed xxii): the rule matched it, but it was not hidden (1 line)
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
 - Structure to check: contents entries that appear to hold several entries (1 on PDF 8 (printed vii)); index pages not tagged as an index (PDF 270–283 (printed 245–258)); bibliography entries without a tag (13 on PDF 242 (printed 217), PDF 246 (printed 221), PDF 247 (printed 222), PDF 252 (printed 227), PDF 254 (printed 229), PDF 258 (printed 233), PDF 259 (printed 234), PDF 260 (printed 235), PDF 261 (printed 236), PDF 264 (printed 239), the first starting "UBND Tỉnh Quảng Ngãi and Sở văn Hoá Thôn", in 2 pieces); chapter labels read apart from their titles (1: PDF 132 (printed 107)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 21. Decisions Not Applied (12)
+### 20. Decisions Not Applied (8)
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-| What | Why | Count |
-|---|---|---:|
-| alt | not a Figure | 6 |
-| join | the two do not stand in the same part of the tag tree | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies" | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’" | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn" | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn" | 1 |
-| actual_text | the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor" | 1 |
-
-Each one:
-
 - **join 9979 0 into 9977 0**: the two do not stand in the same part of the tag tree
+- **actual_text 12981 0**: no printed text found under this element to compare with (sponsor rule 1)
+- **actual_text 9963 0**: no printed text found under this element to compare with (sponsor rule 1)
 - **actual_text 11514 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies"
 - **actual_text 11712 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’"
 - **actual_text 11748 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn"
 - **actual_text 11880 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn"
 - **actual_text 11896 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor"
-- **alt 12957 0**: not a Figure
-- **alt 12948 0**: not a Figure
-- **alt 12949 0**: not a Figure
-- **alt 12939 0**: not a Figure
-- **alt 12926 0**: not a Figure
-- **alt 12919 0**: not a Figure
 
-### 22. Language Tags
+### 21. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -476,7 +445,6 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
 | document: empty AcroForm removed | 1 |
-| orphans: adopted as paragraphs ("contents chapter number") | 1 |
 | orphans: adopted as paragraphs ("glossary entries") | 19 |
 | orphans: adopted as paragraphs ("footnotes") | 14 |
 | role map: style with no mapping mapped | 1 |
@@ -488,12 +456,12 @@ Words and passages in another language get a language tag, so a screen reader sw
 | retype → H2 | 16 |
 | retype → H3 | 49 |
 | retype → H4 | 5 |
-| retype → P | 1 |
 | retype → Span | 16 |
+| retype → P | 1 |
 | figure made text: its old alt or spoken text taken away | 10 |
 | flatten: false list → paragraphs | 2 |
-| figure: alt text | 15 |
-| figure: old alt text taken out of its spoken text | 4 |
+| figure: alt text | 13 |
+| figure: old alt text taken out of its spoken text | 2 |
 | links: /Contents set | 4277 |
 | links: joined existing Link | 4273 |
 | links: new Link element created | 3 |
@@ -507,16 +475,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 166 |
 | structure: unused index entries of removed empty tags cleared | 3 |
-| hyphens: word joined across a line end (spoken text) | 699 |
-| spoken text: placed on the corrected words | 3 |
+| hyphens: word joined across a line end (spoken text) | 700 |
 | back matter: bibliography entry tagged BibEntry | 304 |
 | back matter: index wrapped in Index | 1 |
 | list: tag that stood directly in it given a list item | 14 |
 | links: named by their own contents entry | 22 |
-| tag tree index: entries repaired | 53 |
-| tag tree index: entries pointing outside the tree cleared (ParentTree) | 7 |
+| tag tree index: entries repaired | 49 |
+| tag tree index: entries pointing outside the tree cleared (ParentTree) | 8 |
 
-Line-end hyphens (checklist 3.3): 699 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 84 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 25 were refused by a check).
+Line-end hyphens (checklist 3.3): 700 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 83 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 24 were refused by a check).
 
 ## Accessibility Evaluation
 

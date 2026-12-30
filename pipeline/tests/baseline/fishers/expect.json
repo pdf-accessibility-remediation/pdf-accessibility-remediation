@@ -9,15 +9,15 @@
    "document: empty AcroForm removed": 1,
    "document: title": 1,
    "figure made text: its old alt or spoken text taken away": 10,
-   "figure: alt text": 15,
-   "figure: old alt text taken out of its spoken text": 4,
+   "figure: alt text": 13,
+   "figure: old alt text taken out of its spoken text": 2,
    "flatten: false list → paragraphs": 2,
    "heading: ActualText": 6,
    "heading: a chapter label joined to its title automatically": 5,
    "heading: a label or subtitle joined to its title": 3,
    "heading: a part of the title that could not be joined to it made ordinary text": 1,
    "heading: spoken text not needed": 1,
-   "hyphens: word joined across a line end (spoken text)": 699,
+   "hyphens: word joined across a line end (spoken text)": 700,
    "links: /Contents set": 4277,
    "links: URL-only description replaced by the sentence around it": 11,
    "links: already tied to a Link inside the document": 1,
@@ -31,7 +31,6 @@
    "links: wraps its text": 1,
    "list: tag that stood directly in it given a list item": 14,
    "notes: unique /ID added": 60,
-   "orphans: adopted as paragraphs (\"contents chapter number\")": 1,
    "orphans: adopted as paragraphs (\"footnotes\")": 14,
    "orphans: adopted as paragraphs (\"glossary entries\")": 19,
    "retype → H2": 16,
@@ -40,21 +39,21 @@
    "retype → P": 1,
    "retype → Span": 16,
    "role map: style with no mapping mapped": 1,
-   "spoken text: placed on the corrected words": 3,
    "structure: empty tag removed (proven empty)": 166,
    "structure: unused index entries of removed empty tags cleared": 3,
-   "tag tree index: entries pointing outside the tree cleared (ParentTree)": 7,
-   "tag tree index: entries repaired": 53
+   "tag tree index: entries pointing outside the tree cleared (ParentTree)": 8,
+   "tag tree index: entries repaired": 49
   },
   "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 12
+  "rejected": 8
  },
  "validation_dropped": [],
  "verapdf": {
   "after": {
    "failed": {
+    "7.1-3": 1,
     "7.2-27": 1,
     "7.21.4.1-1": 1
    },
@@ -62,8 +61,8 @@
     "ua_only_failed_checks": 1,
     "ua_only_failed_rules": 1,
     "unclassified": [],
-    "wcag_failed_checks": 1,
-    "wcag_failed_rules": 1
+    "wcag_failed_checks": 2,
+    "wcag_failed_rules": 2
    }
   },
   "before": {
@@ -129,11 +128,11 @@
    "Lbl": 21,
    "Link": 2693,
    "Note": 60,
-   "P": 1904,
+   "P": 1903,
    "Part": 1,
    "Reference": 40,
    "Sect": 2,
-   "Span": 1667,
+   "Span": 1665,
    "TOC": 1,
    "TOCI": 26
   },

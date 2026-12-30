@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 29, 2026, at 4:31 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 30, 2026, at 1:53 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.274 ($0.0007 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 46.1s · reuse saved reply 1.6s · apply 90.6s · verify 41.9s · total 181.0s
+Time: intake 1.3s · audit 82.1s · reuse saved reply 1.7s · apply 133.8s · verify 73.8s · total 292.7s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.8s · audit 46.1s · reuse saved reply 1.6s · apply 90.6s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (4 deferred by the AI · 1 deferred by the pipeline · 3 CHECK rows)  
-**AI decisions:** 198 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 129 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
+**Needs a person:** 6 (2 deferred by the AI · 1 deferred by the pipeline · 3 CHECK rows)  
+**AI decisions:** 197 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 129 · note IDs 57 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | 3 links whose only text is a web address (PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345)) | PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345) | [§6](#6-links-whose-description-was-only-a-url-132) |
 | Work-order decisions not applied: 7 spoken texts (it adds or changes words or punctuation) | 7 pages, PDF 12 (printed xi) to PDF 297 (printed 282) | [§15](#15-decisions-not-applied-7) |
 | 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§14](#14-deferred-by-the-pipeline) |
-| Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines a… | PDF 27 (printed 12) | [§13](#13-deferred-by-the-ai) |
-| … and 3 more | | §13 |
+| Poems and prose that appear only as pictures of text, in English, Japanese, Korean and Arabic. The image des… | PDF 177 (printed 162), PDF 178 (printed 163) | [§13](#13-deferred-by-the-ai) |
+| … and 1 more | | §13 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -65,10 +65,10 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 17 · H3 27 · H4 59 · H5 44 |
+| Headings: no skipped levels | OK | H1 1 · H2 17 · H3 26 · H4 60 · H5 44 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 22 figures, 0 placeholder |
-| Every Note has a unique ID | OK | 58 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
+| Every Note has a unique ID | OK | 57 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 84 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 7 rejected · 0 failed (listed under "Decisions Not Applied") |
@@ -99,28 +99,28 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines.\x00 | Book cover: Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshall Islands mattang navigation chart, a square lattice of straight and curved sticks with two small shells, sits on a black background above the title, framed by blue and green bands of lines. |
-| PDF 5 (printed iv) | Logo\x00 | Creative Commons BY-NC-ND license logo |
-| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline of the volume's collaboration across time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8, drawn as tangled lines above eight linked circles. Long description: Summer 2021, Make Craft: conceptualize the project, set keywords, recruit senior colleagues, set up applications and support for junior colleagues, sign a preliminary press contract. December 2021, Embarking: assemble teams, set up collaboration infrastructure, talk with funders, hold the first general team meeting and set up spring conversations. January 2022, Waypoint: Sounding: keyword team meetings explore relation and nonalignment and generate research questions. February 2022, Waypoint: Bearing: work through research questions, conceptualize each research forum contribution, continue acts of suspension. March 2022, Waypoint: Deviation: imagine pedagogical materials that animate and are animated by the research forum, and experiment with form. April 2022, Drifting/Drafting: draft forum materials, upload them to a shared archive, discuss relations, elisions and collisions. June 2022, Parallax: a hybrid week-long Summer Institute to share and workshop forum drafts and craft pedagogical materials across fields. Fall 2022, Voyaging: submit final drafts, edit and revise, secure support for continued collaboration, and submit the final draft to the press. |
-| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length | Rirkrit Tiravanija's map of the land of feeling I: three very long horizontal print scrolls stacked one above another, each crossed by a narrow purple band. The top has wandering black route lines and marks; the middle has large maze-like forms in black and red; the bottom is densely layered with black and gray printed textures and collaged fragments. |
-| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water | World map in the Spilhaus projection, showing all the oceans as one connected body of water ringed by the continents. Labels mark the Arctic, Atlantic, Southern and Pacific Oceans, the continents, and places discussed in the research forum: US South, Palestine, Kochi, Việt Nam, Guåhan, South Korea, Tokyo, Hawai‘i, Alaska, British Columbia and Tulare County. |
-| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Team Transits meeting notes, headed Meeting 2: Feb 22 at noon PT (3pm ET), with a Zoom link, in green, blue and white type on dark gray. Long description: The task is to decide which pedagogical resources the team wants to develop. Questions and conversations: use transits as a form to understand syllabi and courses and disrupt conventions; openness and accessibility; transit as the architecture of a syllabus, through juxtaposed readings, exercises, assignments, projects, content and form; collaborative projects and shared maps; the value of deconstructing a syllabus. What are we hoping to disrupt: linearity, singularity, and imposed rigid structure. What does it look like: student choice in readings; visual syllabi and syllabus as map; spatial rather than assumed chronological understanding; mapping exercises; studying the circulation of culture; fixed readings with place-based contingency; a reflective sketchbook or journal; curated paired readings; separate syllabi for department and students; transits at exercise, course and curriculum levels; deconstructed syllabi perhaps suiting upper-division better than introductory courses; a podcast exercise; examples of exercises; guiding principles for syllabus construction; and clusters of courses within and across departments. |
-| PDF 74 (printed 59) | definition of transire in black and white text | Typed page titled Interlude tracing the etymology of transit. Long description: Latin trans (across, beyond) plus ire (to go) gives Latin transire (cross over, go over, pass over, pass away), then Latin transitus (going over, a passage), then the noun transit, mid-15th century (the act of passing across or through). A pronunciation precedes the verb transit, with two senses. 1, to be in motion: a, transplant, transgress, transfer (to move or transfer); b, translate, transpose, transect (to change sequence); c, transfuse, transpire (to change form); d, transmigrate, transmute, transmogrify (to transform or change shape entirely). 2, to be motionless: a, transfix (to be still with shock, horror, or awe). |
-| PDF 86 (printed 71) | Confederate flags juxtaposed with South Vietnamese flags at the January 6 insurrection. | Crowd at the US Capitol on January 6, 2021, climbing scaffolding draped with a huge American flag under a gray sky. Among the many flags below are a Confederate battle flag and a yellow South Vietnamese flag with red stripes. |
-| PDF 88 (printed 73) | white and purple sheets of paper with text hanging on wires in wooden room | Art installation of white sheets hung in rows from wires below a wooden ceiling. Spaced letters, some on purple blocks, spell phrases such as “We are still here” in English and “Chúng tôi vẫn ở đây” in Vietnamese. |
-| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. | Painted manuscript page headed “Naturales. Tagalos” showing a barefoot Tagalog man in a red tunic and trousers, with a red headband, heavy gold chains and a gold-handled dagger, beside a barefoot woman in a long maroon robe with gold trim and jewelry. A border of flowers, birds and animals frames them. |
-| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  | Apology ceremony for Indigenous peoples: a woman in a gray jacket at one podium faces an elderly man in Indigenous dress speaking at another. Behind them, large characters read 真相 2016 和解 (truth and reconciliation, 2016) over a backdrop filled with the names of Indigenous peoples. |
-| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Lee Chonghwa's poem in two parallel columns, English on the left and Japanese on the right (つぶやきの政治思想, 李静和). Long description, English column: Murmurs as Political Thought (or, A Political Theory of Murmurs): In Search of Ways to See the Sorrow and Things Hidden. Lee Chonghwa. Bē/Boat. Things that we don’t know. Things that we cannot know. Things that you have to take in rather than consume. From the outside, we can interpret it however we like. But, from the moment we enter the frame. We cannot refuse an interpretation. Because the frame is where we live. To talk about those things, we need to find words that cannot be consumed, words that are tied to the choices we make in our way of life … So that we don’t forget the question of whether we can live after talking and after listening … But by not making them, how can we preserve the testimonies, histories, and symbolisms born out of memory? These are the many “Tales of Bē/the Boat.” The Korean word “bē” simultaneously means a person’s stomach and the Japanese word “boat” … In fact, my body, which refuses all things that can be named, gives itself up to that “bē,” to that boat. Through these stories, I hope that my life can overlap with yours … Nation-state • Ethnos/Race • Man • Woman. |
-| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Mahmoud Darwish's poem The Passport, in English on the left and Arabic (جواز سفر) on the right, above Don Mee Choi's prose piece Mirror Words. Long description: The Passport. Mahmoud Darwish. They don’t recognize me in the shadows That suck my color in this passport. To them my wound is a showroom For a tourist who passionately collects pictures. They don’t recognize me. Don’t leave The palm of my hand without a sun Because the trees Know me … The spinning mills of rain know me. Don’t leave me mummified like the moon! The birds follow The palm of my hand to the distance airport And all the wheat fields, All the prisons, All the pale sepulchers, All the barbed boundaries, All the waving handkerchiefs, All the dark eyes All the eyes Are with me, but the masters, Drop them from this passport! Mirror Words. Don Mee Choi. Mirror words come out of my thoughts about translation. Translation is a mode=Translation is an anti-neocolonial mode. I obsess about “order words that are given in our society.” In 1945, it took less than thirty minutes for order words to be carried out, to divide the country I was born in, along the 38th parallel north. Order words compel division, war, and obedience around the world. But other words are possible. Translation is an anti-neocolonial mode can create other words. I call mine mirror words. Mirror words are meant to compel disobedience, resistance. Mirror words defy neocolonial borders, blockades. Mirror words flutter along borders and are often in flight across oceans, even galaxies. Mirror words are homesick. Mirror words are halo. Mirror words are orphaned words. Now look at your words in a mirror. Translate, translate! Did you? Do it again, do it! |
-| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Couplets from Agha Shahid Ali's ghazal set in two columns divided by a dotted vertical line, with pairs of vertical marks standing in the places of other couplets. Left: “No language is old—or young—beyond English. So what of a common tongue beyond English?” and “I know some words for war, all of them sharp, but the sharpest one is jung—beyond English!” Right: “Heartbroken, I tottered out ‘into the windless snow,’ Snowflakes on my lips, silence stung beyond English.” Signed “Beyond English,” Agha Shahid Ali (1949–2001). |
-| PDF 297 (printed 282) | A blue orb with yellow flecks and an orange orb rest against a grey background, bordered in yellow. | Painting with collage: on a slate-blue field edged in yellow and dark brushstrokes, a blue disc with yellow flecks on the left and an orange disc with a dark wedge on the right are each crossed by thin upright strips. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled The Kashmir region from a Chinese perspective. China, shaded brown, includes Aksai Chin and the Shaksgam Valley. A dashed Line of Control separates Pakistan-administered from Indian-administered Kashmir, both unshaded, and the Siachen Glacier is marked. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled The Kashmir region from a Pakistani perspective. Pakistan, shaded brown, includes Gilgit-Baltistan and Azad Jammu and Kashmir. The area across the Line of Control is hatched and labeled Indian illegally occupied Jammu and Kashmir, with its eastern side marked Frontier undefined. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled The Kashmir region from an Indian perspective. The Indian Union, shaded brown, includes the union territories of Ladakh, with Aksai Chin and the Siachen Glacier, and Jammu and Kashmir. A Line of Actual Control is marked in the east. |
-| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | World map of Afro-Asian connections, printed sideways. Many red, green and yellow lines show people traveling to conferences: the Asian Women’s Conference, Asian-African Conference, Asian Socialist Conference, Afro-Asian Writers’ Conference, Afro-Asian People’s Solidarity Organisation Conference and its second conference, and the All-Africa People’s Conference. The lines converge across Asia and Africa and extend far beyond them. |
-| PDF 334 (printed 319) | A brick building at night illuminated by neon lights. Beside the entrace a neon sign reads "Pizza Hut." | A traditional Chinese gateway at night, with a gray brick front, tiled roof outlined in lights, red lanterns and a gilded name board, beside a glowing Pizza Hut sign. |
-| PDF 336 (printed 321) | A busy intesection with numerous cars and pedestrians crossing at a crosswalk in the foreground, a city scape in the background. | Crowds crossing a busy intersection at Roosevelt Avenue in Flushing, with cars, buses and storefronts carrying signs in Chinese and English. |
-| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." | A tan brick commercial building in Clarksdale with signs reading “Goon’s 1 Stop,” “Grocery and Sundries,” “Thank You Come Again” and “Goon’s Package Store”; its windows are clouded. |
+| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines. | Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart, a square lattice of straight and curved sticks, appears on a black background above the title, with blue and green bands of curved and straight lines. |
+| PDF 5 (printed iv) | Logo | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
+| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline of the volume's collaborative process, drawn as a voyage. Long description: Tangled lines run beneath two groups of time zones, GMT+8, GMT+1, GMT and GMT-5, GMT-6, GMT-8. Below, a winding path links eight stages. Summer 2021, Make Craft: conceptualize the project, set keywords, recruit colleagues, sign a preliminary press contract. December 2021, Embarking: assemble teams and set up the collaboration process. January 2022, Waypoint: Sounding: keyword team meetings explore relation and nonalignment and generate research questions. February 2022, Waypoint: Bearing: work through research questions and conceptualize each research forum contribution. March 2022, Waypoint: Deviation: imagine pedagogical materials and experiment with form. April 2022, Drifting/Drafting: draft research forum materials, share them in a digital archive, discuss relations and collisions. June 2022, Parallax: hybrid week-long Summer Institute to share and workshop drafts and craft pedagogical materials. Fall 2022, Voyaging: submit final drafts, edit and revise, and submit to press. |
+| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length | Rirkrit Tiravanija's long print, shown in three horizontal strips stacked one above another. Each strip has a thin purple band along its length, overlaid with map-like black line drawings, text and collage, and in the middle strip, black and red maze patterns. |
+| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water | World map on the Spilhaus projection, showing the oceans as one continuous body of water ringed by the continents. The Pacific, Atlantic, Southern and Arctic Oceans are labeled, along with North America, South America, Europe, Africa, Asia, Australia and Antarctica. Places marked include the US South, Palestine, Kochi, Việt Nam, Guåhan, South Korea, Tokyo, Hawai‘i, Alaska, British Columbia and Tulare County. |
+| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Team Transits meeting notes headed “Meeting 2: Feb 22 at noon PT (3pm ET)”, set in green, blue and white text on a dark gray background. Long description: The task is to decide what pedagogical resources the team wants to develop. Under Questions and Conversations: use transits as a form to understand syllabi and courses and to disrupt conventions, with attention to accessibility, transit as the architecture of a syllabus, collaborative projects and the value of deconstructing a syllabus. Under What Are We Hoping to Disrupt: linearity, singularity, and imposed, rigid structure. Under What Does It Look Like: student choice in readings, visual syllabi as maps, mapping exercises, reflective journals, paired readings, multiple syllabi, transits at the levels of exercise, course and curriculum, podcast exercises, course design principles, and clusters of courses within and across departments. |
+| PDF 74 (printed 59) | definition of transire in black and white text | Text graphic titled “Interlude” tracing the etymology of “transit”. Long description: Latin trans (across, beyond) plus ire (to go) gives Latin transire (cross over, go over, pass over, pass away), then Latin transitus (going over, a passage), then the noun transit, mid-15th century (the act of passing across or through). The verb transit, with its pronunciation, has two senses. 1, to be in motion: transplant, transgress, transfer (to move or transfer); translate, transpose, transect (to change sequence); transfuse, transpire (to change form); transmigrate, transmute, transmogrify (to transform or change shape entirely). 2, to be motionless: transfix (to be still with shock, horror, or awe). |
+| PDF 86 (printed 71) | Confederate flags juxtaposed with South Vietnamese flags at the January 6 insurrection. | Rioters climb scaffolding draped with a huge United States flag in front of the US Capitol on January 6, 2021. Among the many flags, a Confederate battle flag appears near the yellow, red-striped flag of South Vietnam. |
+| PDF 88 (printed 73) | white and purple sheets of paper with text hanging on wires in wooden room | Art installation of white sheets hung in rows on wires below a wooden ceiling. Many are printed with widely spaced letters, some in purple blocks, in English and Vietnamese, including “We are still here” and “Chúng tôi vẫn ở đây”. |
+| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. | Hand-painted manuscript page headed “Naturales. Tagalos” showing a barefoot Tagalog man in a red tunic and knee-length trousers, with a red headband, gold chains and a dagger, beside a barefoot woman in a long plum-colored dress and gold ornaments. A border of flowers, birds and animals frames them. |
+| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  | Apology ceremony: a woman in a gray jacket at one lectern and a man in traditional Indigenous dress speaking at another. Behind them, large Chinese characters and numerals, 真相2016和解 (truth, 2016, reconciliation), stand against a backdrop filled with the names of Taiwan's Indigenous peoples. |
+| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page in two columns presenting Lee Chonghwa's “Murmurs as Political Thought (or, A Political Theory of Murmurs): In Search of Ways to See the Sorrow and Things Hidden”, in English on the left and Japanese on the right. The section “Bē/Boat” reflects on things that cannot be known and must be taken in rather than consumed, on finding words to preserve testimonies and memory, and on the Korean word “bē” (stomach) sounding like the Japanese word for boat. It ends with the words Nation-state, Ethnos/Race, Man, Woman. |
+| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page with two texts. Above, Mahmoud Darwish's poem “The Passport” in English on the left and Arabic on the right; its speaker is not recognized in the passport photograph, although the trees, the rain and the birds know him, and he asks that they be dropped from the passport. Below, Don Mee Choi's prose piece “Mirror Words” in English, which describes translation as an anti-neocolonial mode that can create words of disobedience and resistance, recalling the 1945 division of the author's birth country along the 38th parallel. |
+| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Layout of Agha Shahid Ali's poem “Beyond English” (1949–2001), split by a vertical dotted line, with most couplets left out and marked only by small vertical marks. The visible couplets read: “No language is old—or young—beyond English. So what of a common tongue beyond English?” “I know some words for war, all of them sharp, but the sharpest one is jung—beyond English!” “Heartbroken, I tottered out ‘into the windless snow,’ Snowflakes on my lips, silence stung beyond English.” |
+| PDF 297 (printed 282) | A blue orb with yellow flecks and an orange orb rest against a grey background, bordered in yellow. | Abstract painting and collage: on a gray-blue field edged in yellow and dark blue, a blue disc with yellow flecks on the left and an orange disc with a dark wedge on the right, each crossed by thin upright red or white strips. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled “The Kashmir region from a Chinese perspective”. China is shaded, including Aksai Chin and the Shaksgam Valley. The Line of Control divides Pakistan-administered Kashmir from Indian-administered Kashmir, and the Siachen Glacier is marked. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled “The Kashmir region from a Pakistani perspective”. Pakistan is shaded, including Gilgit-Baltistan and Azad Jammu and Kashmir. Beyond the Line of Control, a hatched area is labeled “Indian illegally occupied Jammu and Kashmir”, with its eastern edge marked “Frontier undefined”. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map titled “The Kashmir region from an Indian perspective”. The Indian Union is shaded, including the union territories of Ladakh, with Aksai Chin and the Siachen Glacier, and Jammu and Kashmir. A Line of Actual Control is marked in the east. |
+| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | World map, printed sideways, of Afro-Asian connections. Many green, red and yellow lines of varying width converge on marked conferences: the Asian Women's Conference, Asian Socialist Conference, Asian-African Conference, Afro-Asian Writers' Conference, Afro-Asian People's Solidarity Organisation Conference and its second conference, and the All-Africa People's Conference. The lines trace the travel of people who attended them. |
+| PDF 334 (printed 319) | A brick building at night illuminated by neon lights. Beside the entrace a neon sign reads "Pizza Hut." | A traditional gray-brick gateway at night, with a tiled roof outlined in lights, red lanterns and a gold-lettered Chinese signboard. Beside it glows a neon “Pizza Hut” sign. |
+| PDF 336 (printed 321) | A busy intesection with numerous cars and pedestrians crossing at a crosswalk in the foreground, a city scape in the background. | Crowds cross a busy intersection at Roosevelt Avenue in Flushing, amid cars and buses, with storefronts and signs in Chinese and English behind. |
+| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." | A tan brick storefront building with signs reading “Goon's 1 Stop”, “Grocery and Sundries”, “Thank You Come Again” and “Goon's Package Store”. |
 
 ### 2. Headings
 
@@ -143,26 +143,22 @@ Spoken text set by the AI (should match what is printed):
 | PDF 233 (printed 218) | Module 6: Asia–Latin America as Method Junyoung Verónica Kim |
 | PDF 252 (printed 237) | Malaysian Literature in English, Global Anglophone Literature? Imagining (a) Race out of English Fiona Lee |
 | PDF 298 (printed 283) | CONVERGENCE 5 A/Geography Unsettling the Geographical Imagination of Global Asias |
-| PDF 333 (printed 318) | Autobiographical Reflection on Global Asias—A/Geography Shaolu Yu |
 
 Spoken text not applied (see "Decisions Not Applied"): PDF 12 (printed xi), "Acknowledgments"; PDF 27 (printed 12), "Interleaf—Vortex: Global Asias, Where to Begin"; PDF 28 (printed 13), "Editors’ Introduction Acts of Suspension"; PDF 67 (printed 52), "Interleaf—Oceanic Transits"; PDF 119 (printed 104), "Interleaf–“Naturales tagalos”"; PDF 241 (printed 226), "Interleaf—“Beyond English”"; PDF 297 (printed 282), "Interleaf—New Roots/New Routes"
 
-### 3. Elements Retyped by the AI (10)
+### 3. Elements Retyped by the AI (7)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
-| PDF 37 (printed 22) | Concept 1: Relational Nonalignment | H3 | H4 |
-| PDF 39 (printed 24) | Concept 2: Structural Dissonance | H3 | H4 |
-| PDF 40 (printed 25) | Concept 3: Imaginable Ageography | H3 | H4 |
 | PDF 103 (printed 88) | Conclusion | H5 | H4 |
-| PDF 117 (printed 102) | Notes to Convergence 1 | H5 | H3 |
+| PDF 117 (printed 102) | Notes to Convergence 1 | H5 | H4 |
 | PDF 153 (printed 138) | Conclusion | H5 | H4 |
-| PDF 175 (printed 160) | Notes to Convergence 2 | H5 | H3 |
+| PDF 175 (printed 160) | Notes to Convergence 2 | H5 | H4 |
 | PDF 240 (printed 225) | Conclusion Junyoung Verónica Kim, Naveen Minai, and Youngoh Jung | H5 | H4 |
-| PDF 295 (printed 280) | Notes to Convergence 4 | H5 | H3 |
-| PDF 360 (printed 345) | Notes to Convergence 5 | H5 | H3 |
+| PDF 295 (printed 280) | Notes to Convergence 4 | H5 | H4 |
+| PDF 360 (printed 345) | Notes to Convergence 5 | H5 | H4 |
 
 ### 4. Reading Order Changes
 
@@ -170,7 +166,7 @@ Listen through these spots with a screen reader.
 
 - Figure on PDF 1 (printed Cover) moved to read with its page (it read after PDF 386 (printed 371); now first)
 
-### 5. Spoken Text (ActualText) Checked Against the Print (10 accepted with differences, 7 rejected)
+### 5. Spoken Text (ActualText) Checked Against the Print (9 accepted with differences, 7 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
@@ -183,7 +179,6 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - Accepted, PDF 233 (printed 218): the text in the PDF reads "Module 6: Asia– Latin Amer i ca as Method Junyoung Verónica Kim" → spoken "Module 6: Asia–Latin America as Method Junyoung Verónica Kim". Applied to the whole heading: the words sit inside a link.
 - Accepted, PDF 252 (printed 237): the text in the PDF reads "Malaysian Lit er a ture in English, Global Anglophone Lit er a ture? Imagining (a) Race out of…" → spoken "Malaysian Literature in English, Global Anglophone Literature? Imagining (a) Race out of English Fiona Lee". Applied to the whole heading: the words sit inside a link.
 - Accepted, PDF 298 (printed 283): the text in the PDF reads "CONVERGENCE 5 A/Geography Unsettling the Geo graph i cal Imagination of Global Asias" → spoken "CONVERGENCE 5 A/Geography Unsettling the Geographical Imagination of Global Asias". Applied to the whole heading: the words sit inside a link.
-- Accepted, PDF 333 (printed 318): the text in the PDF reads "Autobiographical Reflection on Global Asias— A/Geography Shaolu Yu" → spoken "Autobiographical Reflection on Global Asias—A/Geography Shaolu Yu". Applied to the whole heading: the words sit inside a link.
 - **Rejected**, PDF 12 (printed xi): the text in the PDF reads "Acknowl­edgments" → spoken "Acknowledgments"
 - **Rejected**, PDF 27 (printed 12): the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin" → spoken "Interleaf—Vortex: Global Asias, Where to Begin"
 - **Rejected**, PDF 28 (printed 13): the text in the PDF reads "Editors’­Introduction Acts of Suspension" → spoken "Editors’ Introduction Acts of Suspension"
@@ -246,7 +241,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 210 (printed 195) | https://doi.org/10.1215/-12-2-1 | “Venus in Two Acts.” Small Axe 12, no. 2:1–14. |
 | PDF 210 (printed 195) | https://www.koreaexpose.com/halmeoni/ | Korea Exposé. |
 | PDF 210 (printed 195) | https://muse.jhu.edu/pub/23/article/807189 | “Asia–Latin America as Method: The Global South Project and the Dislocation of the West.” Verge: Studies in Global Asias 3, no. 2 (Fall): 97–117. |
-| PDF 211 (printed 196) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dic-tée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
+| PDF 211 (printed 196) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dictée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
 | PDF 211 (printed 196) | https://www.muse.jhu.edu/article/613186 | “On Being Area-Studied: A Litany of Complaint.” GLQ 22, no. 2 (April): 183–189. |
 | PDF 211 (printed 196) | https://doi.org/10.1215/01636545-2703742 | Special issue, Radical History Review 120 (Fall): 94–107. |
 | PDF 211 (printed 196) | https://doi.org/10.1017/S0021911821001583 | “Afterword: Transnational Asian Studies—toward More Inclusive Theory and Practice.” Journal of Asian Studies 80, no. 4 (November): 1033–1044. |
@@ -285,7 +280,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 234 (printed 219) | https://www.michaelvincekim.com/aenikkaeng | Photo series. |
 | PDF 235 (printed 220) | https://asapjournal.com/tag/unstable-identities-in-search-of-home/ | “Unstable Identities in Search of Home.” Cluster, ASAP Journal (June 28, 2021). |
 | PDF 235 (printed 220) | https://www.jstor.org/stable/41478251 | “Chinatowns and Borderlands: Inter-Asian Encounters in the Diaspora.” Modern Asian Studies 46, no. 2 (March): 425–451. |
-| PDF 235 (printed 220) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dic-tée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
+| PDF 235 (printed 220) | https://doi.org/10.1353/jaas.2022.0007 | “Cha Hak Kyung or Teresa Cha? The Linguistic Capital of Asian American Studies and the Transpacific Reception of Dictée.” Journal of Asian American Studies 25, no. 1 (February): 31–61. |
 | PDF 236 (printed 221) | https://doi.org/10.1353/jaas.2020.0034 | “Racial Transmittances: Hemispheric Viralities of Anti-Asian Racism and Resistance in Mexico.” Journal of Asian American Studies 23, no. 3 (October): 441–457. |
 | PDF 271 (printed 256) | https://post45.org/2019/02/introduction-forms-of-the-global-anglophone/ | Special issue, Post45 (February 22). |
 | PDF 271 (printed 256) | https://www.westsidestory.com/somewhere | “Somewhere.” West Side Story. |
@@ -413,7 +408,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 318 (printed 303): "https://afroasian.mediaplaygrounds.co.uk/" (its web address)
 - PDF 324 (printed 309): "Speculative A/Geographies of Kashmir Omer Aijazi"
 - PDF 329 (printed 314): "A/Geographies of Decolonization Jini Kim Watson"
-- PDF 333 (printed 318): "Autobiographical Reflection on Global Asias—A/Geography Shaolu Yu" (from its description)
+- PDF 333 (printed 318): "Autobiographical Reflection on Global Asias—A/Geography Shaolu Yu"
 - PDF 339 (printed 324): "Works Cited"
 - PDF 345 (printed 330): "Pedagogy Forum"; "Unit 1: Borderland"; "https://www.thisamericanlife.org/664/the-room-of-requirement/act-one-5" (its web address)
 - PDF 346 (printed 331): "https://doi.org/10.1093/acrefore/9780190854584.013.145" (its web address); "https://doi.org/10.1093/acrefore/9780190854584.013.145" (its web address); "https://www.antiatlas-journal.net/01-border-art-and-the-borders-of-art/" (its web address); "https://vimeo.com/64225987" (its web address); "https://www.jadaliyya.com/Details/29851" (its web address)
@@ -531,12 +526,10 @@ PDF/UA-only, not required for WCAG (not counted):
 
 ### 13. Deferred by the AI
 
-- **Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines are set in several orientations.**: The order in which a screen reader meets the lines may not convey the intended vortex arrangement. [PDF 27 (printed 12)]
-- **The caption of the sideways map on PDF 318 (printed 303) is read from the text layer with its characters in reverse order. It needs correct spoken text.**: A screen reader would speak the caption as nonsense. [PDF 318 (printed 303)]
-- **Verify the English transcriptions written into the descriptions of the poems shown as pictures on PDF 177–178 (printed 162–163) and 241 (printed 226). Also provide the Japanese and Arabic texts in an accessible form.**: These pages are pictures of text. The transcriptions were read from small images, and the Japanese and Arabic versions are not transcribed. [PDF 177 (printed 162), PDF 178 (printed 163), PDF 241 (printed 226)]
-- **Decide the level of the heading “Conclusion” on PDF 338 (printed 323).**: It may close either the last essay or the whole research forum. It currently sits one level below the essay titles. [PDF 338 (printed 323)]
+- **Poems and prose that appear only as pictures of text, in English, Japanese, Korean and Arabic. The image descriptions summarize them but do not give the full wording.**: A full, checked transcription is needed so that screen reader users can read the works themselves. [PDF 177 (printed 162), PDF 178 (printed 163)]
+- **The caption beside the map on PDF 318 (printed 303) comes out of the text layer reversed and scrambled.**: It appears to be set sideways, and a screen reader would read it as nonsense. The wording needs to be checked against the page and corrected. [PDF 318 (printed 303)]
 
-Reviewer note from the AI: The book subtitle is joined to the title. The concept headings in the introduction are placed below the section Fluid Relation. Conclusions that close a whole forum are raised to the level of the essay titles. The Notes to Convergence headings are raised to the level of the forum headings. Bulleted lists were checked and kept as lists.
+Reviewer note from the AI: The book subtitle was folded into the title heading. Forum-wide conclusions and the endnote headings for each Convergence were set to the same level as the essay titles and Works Cited. Please spot-check the new image descriptions, especially the long ones on PDF 25, 72 and 74.
 
 ### 14. Deferred by the Pipeline
 
@@ -548,8 +541,8 @@ Reviewer note from the AI: The book subtitle is joined to the title. The concept
 Rejected by validation or by the pipeline; nothing was half-applied.
 
 - **actual_text 19037 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Acknowl­edgments", the spoken text "Acknowledgments"
-- **actual_text 18548 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension"
 - **actual_text 16328 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin", the spoken text "Interleaf—Vortex: Global Asias, Where to Begin"
+- **actual_text 18548 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension"
 - **actual_text 16322 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—O­ceanic­Transits", the spoken text "Interleaf—Oceanic Transits"
 - **actual_text 18516 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf–­“Naturales­tagalos”", the spoken text "Interleaf–“Naturales tagalos”"
 - **actual_text 16459 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­“Beyond­­English”", the spoken text "Interleaf—“Beyond English”"
@@ -574,34 +567,34 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
 | heading: a label or subtitle joined to its title | 1 |
-| heading: ActualText | 8 |
-| retype → H4 | 6 |
-| retype → H3 | 4 |
+| heading: ActualText | 7 |
+| retype → H4 | 7 |
 | figure: alt text | 22 |
-| notes: Note with /ID | 58 |
+| notes: Note with /ID | 57 |
 | language: ja on existing Span | 10 |
 | language: ko on existing Span | 2 |
 | links: /Contents set | 4247 |
-| links: joined existing Link | 4171 |
-| links: already tied to a Link inside the document | 76 |
+| links: joined existing Link | 4172 |
+| links: already tied to a Link inside the document | 75 |
 | links: URL-only description replaced by the sentence around it | 116 |
 | links: URL-only description replaced by the rest of its entry | 13 |
 | links: the same description for the rest of an address on another line | 116 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | split words: word joined inside a line (spoken text) | 2492 |
-| hyphens: word joined across a line end (spoken text) | 1791 |
+| hyphens: word joined across a line end (spoken text) | 1793 |
 | spoken text: placed on the corrected words | 2 |
 | language: /Lang spelling tidied | 32 |
 | back matter: bibliography entry tagged BibEntry | 671 |
 | back matter: index wrapped in Index | 1 |
+| tag text: the publisher's NUL character at its end removed | 1 |
 | link: placeholder alt text taken away | 3842 |
 | link: given a name | 177 |
 | links: named by their own contents entry | 34 |
 | links: given the spacing of their heading | 1 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
-Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,793 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 224 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 73 were refused by a check).
 
 Words split inside a line: 2,492 of 2,527 words drawn with a space inside them (2,430 with a space that the publisher marked, 141 of them also with one that takes no room on the page, 97 with only such a space) are given their whole spelling as spoken text, so a screen reader reads them whole (878 are hyphenated compounds such as "thirty- one", read with the hyphen); 35 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 7 sit inside a link or a tag with its own spoken or alt text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 4 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 

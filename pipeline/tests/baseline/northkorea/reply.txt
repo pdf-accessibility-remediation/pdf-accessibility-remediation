@@ -1,5 +1,3 @@
-This work order sets one H1 (the title page) and nests chapters and sections below it. It also writes alt text for the three figures, adds headers to the two dialect tables and flattens one false list in the bibliography. The index move is based only on the order of containers in the digest, so please check it.
-
 ```json
 {
   "schema": "workorder/0.2",
@@ -13,8 +11,8 @@ This work order sets one H1 (the title page) and nests chapters and sections bel
     "display_doc_title": true
   },
   "retype": [
-    {"obj": "2855 0", "type": "P", "why": "half-title repeats the book title"},
-    {"obj": "3332 0", "type": "P", "why": "second half-title repeats the book title"},
+    {"obj": "2855 0", "type": "P", "why": "half title; the title page carries the single H1"},
+    {"obj": "3332 0", "type": "P", "why": "second half title"},
 
     {"obj": "3216 0", "type": "H2"},
     {"obj": "3318 0", "type": "H2"},
@@ -73,41 +71,40 @@ This work order sets one H1 (the title page) and nests chapters and sections bel
     {"obj": "3975 0", "type": "H4"},
     {"obj": "3979 0", "type": "H4"},
 
-    {"obj": "3723 0", "type": "Caption", "why": "table title, not a heading"},
-    {"obj": "12107 0", "type": "Caption", "why": "table title, not a heading"}
+    {"obj": "3723 0", "type": "Caption", "why": "table title, not a section heading"},
+    {"obj": "12107 0", "type": "Caption", "why": "table title, not a section heading"}
   ],
   "headings_kept": ["2856 0"],
   "flatten": [
-    {"obj": "4166 0", "why": "bibliography text in which a wrapped volume number was taken for a list number"}
+    {"obj": "4166 0", "why": "bibliography lines that begin with a volume number, not a numbered list"}
   ],
   "tables": [
     {"obj": "12035 0", "header_rows": 1, "header_cols": 1},
     {"obj": "12180 0", "header_rows": 1, "header_cols": 1}
   ],
   "alt": [
-    {"obj": "10770 0", "alt": "Book cover: Language and Truth in North Korea, by Sonia Ryang. An illustration of Kim Il Sung in a long coat, one arm raised in greeting, stands before a map of North Korea filled with the North Korean flag. The background is faintly printed with Korean text."},
+    {"obj": "10770 0", "alt": "Book cover: Language and Truth in North Korea, by Sonia Ryang. An illustration of a man in a long coat, smiling with one arm raised, stands over a map of North Korea filled with the blue, red and red-star design of the national flag. The beige background carries faint Korean writing."},
     {"obj": "3200 0", "alt": "University of Hawai‘i Press logo"},
     {"obj": "18134 0", "alt": "Creative Commons license badge: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives)"}
   ],
-  "move_to_document_start": ["10770 0"],
   "move_section": [
-    {"pages": [228, 236], "before_page": 238, "why": "The index container is met before the page 5 text in the current reading order; it belongs before About the Author."}
+    {"pages": [5, 5], "before_page": 6, "why": "The tag tree appears to read the copyright page after later parts of the book, including the index."}
   ],
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "The first word of some opening paragraphs is split after its first letter (\"W riting\" in the Acknowledgments, \"S onia\" in About the Author). Check these and the other chapter openings, and correct how they are read aloud.",
-      "why": "A screen reader may read the initial letter and the rest of the word separately.",
+      "what": "Check that the large opening initial is read as part of its word. The extracted text splits it off, as in \"W riting\" in the Acknowledgments and \"S onia\" in About the Author.",
+      "why": "A screen reader may announce the first letter separately from the rest of the word.",
       "topic": "OCR and Text",
       "pages": [8, 238]
     },
     {
-      "what": "The existing bookmarks place the chapters and back matter under Contents and leave out the section headings. Rebuild or re-nest the bookmarks to match the headings.",
-      "why": "Existing bookmarks are kept as they are, so navigation by bookmark would not match the book's structure.",
-      "topic": "Headings and Contents",
-      "pages": [6]
+      "what": "Check the bibliography entries on this page. Lines beginning with a volume number had been tagged as a numbered list and are now plain paragraphs, so some entries may be split or run together.",
+      "why": "Entry boundaries may need to be corrected by hand.",
+      "topic": "Tables and Lists",
+      "pages": [216]
     }
   ],
-  "notes_for_reviewer": "The title page on PDF 4 (printed iii) is the single H1. Both half-titles are now plain text. Chapters and front and back matter are H2, sections H3 and subsections H4. The two table titles on PDF 75 (printed 62) are now captions. Please check the reading order around the copyright page (PDF 5) and the index (PDF 228–236), because most content sat outside the main document container and the index appeared to be read early. In the flattened bibliography block on PDF 216 (printed 203), check that the entries still read sensibly."
+  "notes_for_reviewer": "The half titles on PDF 2 and PDF 12 (printed xi) are now paragraphs, leaving the title page as the only H1. The outline is chapters H2, sections H3 and italic subsections H4. The two table titles on PDF 75 (printed 62) are now captions, and the first column of each table is treated as row headers. Please confirm that the copyright page, PDF 5 (printed iv), is read between the title page and the contents."
 }
 ```

@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 29, 2026, at 12:42 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.113 ($0.0023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.119 ($0.0024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 6.6s · reuse saved reply 1.4s · apply 15.1s · verify 4.9s · total 28.3s
+Time: intake 0.5s · audit 5.6s · reuse saved reply 1.8s · apply 13.9s · verify 5.6s · total 27.4s
 
 ## Overview
 
@@ -25,7 +25,7 @@ Time: intake 0.3s · audit 6.6s · reuse saved reply 1.4s · apply 15.1s · veri
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 4 (2 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row)  
-**AI decisions:** 36 in the work order, applied without review by a person  
+**AI decisions:** 37 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -35,8 +35,8 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Scanned pages without OCR text need a decision | PDF 1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Lines hidden by the AI's rules that may be part of the text: 2 lines on 2 pages | PDF 6, PDF 7 | [§13](#13-deferred-by-the-pipeline) |
-| The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as… | PDF 9, PDF 11 | [§12](#12-deferred-by-the-ai) |
-| Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of… | 7 pages, PDF 17 to PDF 49 | [§12](#12-deferred-by-the-ai) |
+| Check the lines at the top of these pages that repeat a chapter title, such as “PARTS OF SPEECH” and “SENTEN… | 7 pages, PDF 17 to PDF 49 | [§12](#12-deferred-by-the-ai) |
+| The consonant chart and the vowel chart are read as loose lines of text. They need to be tagged as tables, o… | PDF 9, PDF 11 | [§12](#12-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -138,10 +138,10 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 | — | Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The title and author name are set on plain tan and black bands below the press logo. |
+| PDF 1 | — | Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The press logo is at the top of a tan upper half, and the title is in large light capitals on a black lower half. |
 | PDF 4 | — | University of Hawaiʻi Press Open Access logo |
-| PDF 4 | — | Humanities Open Book logo, with the logos of the National Endowment for the Humanities and the Andrew W. Mellon Foundation |
-| PDF 4 | — | Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo |
+| PDF 4 | — | Humanities Open Book logo, with the National Endowment for the Humanities and Mellon Foundation logos |
+| PDF 4 | — | Creative Commons BY-NC-SA license logo |
 
 ### 3. Headings
 
@@ -189,8 +189,10 @@ Check each one is (or is not) a heading as decided.
 
 ### 6. Hidden from Screen Readers (artifacts)
 
-- Rule 1, "front matter page numbers": text matching `vi?` on PDF 6–7 (bottom band)
-  - Hid 2 lines on PDF 6–7.
+- Rule 1, "front matter page number v": text matching `v` on PDF 6 (bottom band)
+  - Hid 1 line on PDF 6.
+- Rule 2, "front matter page number vi": text matching `vi` on PDF 7 (bottom band)
+  - Hid 1 line on PDF 7.
 - Hidden lines that look like neither a running head nor a page number (counted under "Deferred by the Pipeline"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed (2):
   - PDF 6 "v"
   - PDF 7 "vi"
@@ -254,10 +256,10 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 ### 12. Deferred by the AI
 
-- **The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as tables. Some labels and sound symbols run together.**: Row and column relationships are lost when the charts are read aloud. They need to be tagged by hand as tables or given an equivalent description. [PDF 9, PDF 11]
-- **Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of Speech”). Determine whether each is a running head, a chart title or a real heading.**: A running head should be hidden from screen readers, while a real title should stay and may need to be a heading. The available text does not show which these are, so they were left unchanged. [PDF 17, PDF 19, PDF 33, PDF 35, PDF 43, PDF 45, PDF 49]
+- **Check the lines at the top of these pages that repeat a chapter title, such as “PARTS OF SPEECH” and “SENTENCE CLASSIFICATION”. If they are running heads, hide them from screen readers. If they are titles of charts or other content, keep them.**: The available information does not show whether these lines are page furniture or part of the text, so they were left as they are. [PDF 17, PDF 19, PDF 33, PDF 35, PDF 43, PDF 45, PDF 49]
+- **The consonant chart and the vowel chart are read as loose lines of text. They need to be tagged as tables, or as figures with a description of their arrangement.**: The rows and columns that relate each sound to its features are not conveyed by the current tags. [PDF 9, PDF 11]
 
-Reviewer note from the AI: The chapter titles and front-matter titles were moved to heading level 2 under the book title, and the copyright line is no longer a heading. Numbered section paragraphs that had been tagged as lists are now plain paragraphs. Where example sentences were nested inside those lists, they also become paragraphs and keep their printed numbers. The numbered example lists elsewhere and the contents list were kept as lists.
+Reviewer note from the AI: Chapter titles and front-matter titles are set to level 2 under the book title. Numbered section paragraphs (2.0, 2.1 and so on) that were tagged as lists are now plain paragraphs, as are any example lists nested inside them. Their run-in section titles are part of the paragraph and are not separate headings. The contents page keeps its existing list structure.
 
 ### 13. Deferred by the Pipeline
 
@@ -269,7 +271,8 @@ Reviewer note from the AI: The chapter titles and front-matter titles were moved
 |---|---:|
 | document: marked as tagged | 1 |
 | document: DisplayDocTitle | 2 |
-| artifact: "front matter page numbers" | 2 |
+| artifact: "front matter page number v" | 1 |
+| artifact: "front matter page number vi" | 1 |
 | document: title | 1 |
 | document: /Lang | 1 |
 | retype → P | 1 |

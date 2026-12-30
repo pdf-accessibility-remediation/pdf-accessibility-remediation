@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 28, 2026, at 6:23 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.076 ($0.038 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 1:54 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.025 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 3.0s · reuse saved reply 0.2s · apply 1.1s · verify 2.8s · total 7.4s
+Time: intake 0.5s · audit 2.4s · reuse saved reply 1.6s · apply 0.8s · verify 2.5s · total 7.8s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.3s · audit 3.0s · reuse saved reply 0.2s · apply 1.1s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (4 deferred by the AI · 2 deferred by the pipeline · 3 CHECK rows) · 1 finding has more than one source and is counted under each · 2 more say the same as one counted here  
-**AI decisions:** 5 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** title shown in the window 2 · marked as tagged 1 · bookmarks built 1  
+**Needs a person:** 7 (4 deferred by the AI · 2 deferred by the pipeline · 3 CHECK rows) · 2 findings have more than one source and are counted under each · 3 more say the same as one counted here  
+**AI decisions:** 4 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** marked as tagged 1 · title shown in the window 1 · bookmarks built 1  
 **veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | OCR text not reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Chinese, Japanese or Korean pages: a person who reads the language has not checked them yet (2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan) | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
-| Document title to confirm: "ko-hanja-scan" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) | see Automated Checks | [Automated Checks](#automated-checks) |
+| Document title to confirm: "ko-hanja-scan" (kept from the source PDF: the AI set no title, so a person confirms this one against the title page) | PDF 1 | [Automated Checks](#automated-checks) |
 | Characters of AI readings not placed (2 pages) | PDF 1, PDF 2 | [§7](#7-deferred-by-the-pipeline) |
-| The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appea… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
-| … and 3 more | | §6 |
+| The text layer on PDF 1–2 is badly garbled. The title line is unreadable, spacing is wrong, numbers and word… | PDF 1–2 | [§6](#6-deferred-by-the-ai) |
+| … and 2 more | | §6 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -146,12 +146,12 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 ### 6. Deferred by the AI
 
-- **The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appear where other characters, possibly Chinese characters (Hanja), are likely printed. Word spacing is often lost and some years or numbers look scrambled. Compare both pages with the scan, then run text recognition again for Korean with Chinese characters or correct the text by hand.**: A screen reader would read wrong or meaningless text, and the correct characters cannot be confirmed from the recognized text alone. [PDF 1, PDF 2]
-- **Near the top of PDF 2, several very short fragments (single syllables, a bracket and a digit) are read as separate paragraphs. Check against the scan whether they are real text, reading aids printed beside characters, or recognition noise.**: They interrupt the text when read aloud, but they may stand for printed content, so they have not been hidden. [PDF 2]
-- **Check the reading order and paragraph breaks against the scan. Individual printed lines are tagged as separate paragraphs, and on PDF 1 the order of some short lines is uncertain.**: Sentences are broken across several paragraphs and may be read out of sequence. [PDF 1, PDF 2]
-- **Enter the document title as printed. The current title is only a file name, and the title line on PDF 1 is too garbled to copy. Check the text of that heading at the same time.**: The correct title cannot be determined from the recognized text. [PDF 1]
+- **The text layer on PDF 1–2 is badly garbled. The title line is unreadable, spacing is wrong, numbers and words are broken, and symbols such as ※, @ and # stand where other characters (possibly Chinese characters) are likely printed. The pages need to be re-recognized or corrected against the scan.**: A screen reader would speak wrong or meaningless text, and the correct characters cannot be established from the recognized text. [PDF 1–2]
+- **The document title is only a file name (ko-hanja-scan). Enter the title as printed on PDF 1.**: The printed title line was not recognized legibly, so no reliable title could be taken from it. [PDF 1]
+- **Check the reading order of the lines in the middle and at the foot of PDF 1 and at the top of PDF 2 against the scan. PDF 2 begins with short, isolated fragments that may be misread characters, marginal matter or decoration.**: The recognized lines appear in pieces, and it cannot be told from the text alone where they belong or whether the fragments are real content. [PDF 1, PDF 2]
+- **On PDF 1–2, body text is tagged line by line as separate paragraphs. Join the lines into the paragraphs as printed.**: A screen reader treats each printed line as its own paragraph, which breaks sentences apart. [PDF 1–2]
 
-Reviewer note from the AI: The document language is kept as Korean. One line of body text on PDF 1 that was tagged as a subheading is changed to a paragraph. The title line remains the only top-level heading. No title was set, to avoid using garbled text.
+Reviewer note from the AI: Two-page Korean scan about paper made from paper mulberry bark. The language is already set to Korean. The first heading is kept as the only H1, although its recognized text is garbled. The second heading was a line of body text and is changed to a paragraph.
 
 ### 7. Deferred by the Pipeline
 
@@ -163,8 +163,7 @@ Reviewer note from the AI: The document language is kept as Korean. One line of 
 | Change | Count |
 |---|---:|
 | document: marked as tagged | 1 |
-| document: DisplayDocTitle | 2 |
-| document: /Lang | 1 |
+| document: DisplayDocTitle | 1 |
 | CJK page readings: printed text written into the OCR text | 51 |
 | retype → P | 1 |
 | bookmarks: built from heading tags | 1 |

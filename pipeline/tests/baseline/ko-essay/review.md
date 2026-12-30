@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 28, 2026, at 6:24 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.046 ($0.023 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 1.4s · reuse saved reply 0.2s · language tags: saved decisions 0.2s · apply 0.5s · verify 1.4s · total 4.0s
+Time: intake 0.4s · audit 2.7s · reuse saved reply 1.6s · language tags: saved decisions 0.3s · apply 0.8s · verify 2.4s · total 8.2s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.3s · audit 1.4s · reuse saved reply 0.2s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (1 deferred by the AI · 1 deferred by the pipeline · 0 CHECK rows)  
-**AI decisions:** 8 in the work order · 2 word forms under "Languages", applied without review by a person  
+**Needs a person:** 3 (0 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row)  
+**AI decisions:** 9 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
@@ -33,8 +33,9 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-deferred-by-the-pipeline) |
-| Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1… | PDF 1, PDF 2 | [§3](#3-deferred-by-the-ai) |
+| Work-order decisions not applied: 3 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) | PDF 1 | [§6](#6-decisions-not-applied-3) |
+| Running head "repeated table header" left visible on PDF 2 | PDF 2 | [§5](#5-deferred-by-the-pipeline) |
+| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§5](#5-deferred-by-the-pipeline) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -66,9 +67,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 4 bookmarks (built from 4 heading tags) |
 | Model reply held one work order | OK | one |
-| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | **CHECK** | 3 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 3 tags checked · 0 not matching their words or language |
-| Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -98,7 +99,12 @@ Tables kept as tables (1): check header cells and reading order.
 
 - PDF 1: 4 rows × 3 columns, 3 header cells. "나라 나라 | 이름 이름 | 주원료 주원료"
 
-### 2. veraPDF (WCAG 2.2 machine profile), Before and After
+### 2. Hidden from Screen Readers (artifacts)
+
+- Rule 1, "repeated table header": text matching `나라|이름|주원료` on PDF 2 (top band)
+  - Left visible (1 line, counted under "Deferred by the Pipeline"): PDF 2 "나라 이름 주원료": the line is split across tags (the element that holds the line also holds text off the line; the line does not stand apart from the text).
+
+### 3. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
@@ -108,17 +114,25 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.1-8: XMP metadata stream (WCAG technique PDF18 uses the Info dictionary Title) (1 before → 0 after), fixed by the pipeline
 
-### 3. Deferred by the AI
+### 4. Deferred by the AI
 
-- **Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1 and again at the top of PDF 2, and each heading appears to be read twice (for example 나라 나라). The repeated printing on PDF 2 should be hidden from screen readers so that each heading is read once.**: Both printings appear to be tagged inside the same header cells. Replacing the spoken text would not match everything printed in those cells. [PDF 1, PDF 2]
 
-Reviewer note from the AI: The existing title, language and heading levels (one H1 and three H2) are suitable and were kept. The numbered list is a real list. The table was given one header row and one header column.
+Reviewer note from the AI: The table runs from PDF 1 onto PDF 2, and its column-name row is printed again at the top of PDF 2. The header cells hold both printings, so each column name would be read twice. The rule for PDF 2 hides only the repeated printing. Please check that each column name is now read once. The existing heading levels, list and table caption are correct and were kept.
 
-### 4. Deferred by the Pipeline
+### 5. Deferred by the Pipeline
 
+- running head "repeated table header" (rule 1) left visible on PDF 2: the line is split across tags (the element that holds the line also holds text off the line; the line does not stand apart from the text) (1 line)
 - CJK mixed with Latin in one run (PDF 1)
 
-### 5. Language Tags
+### 6. Decisions Not Applied (3)
+
+Rejected by validation or by the pipeline; nothing was half-applied.
+
+- **artifact repeated table header (42, 0)**: element is not a single marked-content run
+- **artifact repeated table header (44, 0)**: element is not a single marked-content run
+- **artifact repeated table header (46, 0)**: element is not a single marked-content run
+
+### 7. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

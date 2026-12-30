@@ -1,92 +1,81 @@
-This work order sets the title and heading outline, writes alt text for all 22 figures and marks the endnotes. Four items are deferred for a person to check. No tables, running heads or untagged content needed action.
-
 ```json
 {
-"schema": "workorder/0.2",
-"sections": {"toc_pages": [8, 9, 10, 11], "index_from": 368},
-"document": {"title": "Global Asias: Tactics & Theories", "lang": "en-US", "display_doc_title": true},
-
-"join": [{"obj": "20083 0", "into": "20082 0", "why": "Subtitle folded into the book title."}],
-
-"retype": [
-{"obj": "18577 0", "type": "H4", "why": "Numbered concept under the section Fluid Relation."},
-{"obj": "18582 0", "type": "H4"},
-{"obj": "18586 0", "type": "H4"},
-{"obj": "15858 0", "type": "H4", "why": "Concludes the whole research forum."},
-{"obj": "17766 0", "type": "H4", "why": "Concludes the whole research forum."},
-{"obj": "16918 0", "type": "H4", "why": "Jointly signed conclusion of the pedagogy forum."},
-{"obj": "15959 0", "type": "H3", "why": "Notes for the whole Convergence."},
-{"obj": "17896 0", "type": "H3"},
-{"obj": "15220 0", "type": "H3"},
-{"obj": "2125 0", "type": "H3"}
-],
-
-"headings_kept": [
-"20082 0","19069 0","19037 0","19046 0","16330 0","16335 0","16345 0","16349 0","16355 0","16328 0","18548 0","18552 0","18560 0","18573 0","18594 0","18610 0","18627 0","18631 0","18644 0",
-"16322 0","15720 0","15722 0","15735 0","15746 0","15749 0","15754 0","15759 0","15822 0","15825 0","15831 0","15835 0","15838 0","15842 0","15851 0","15862 0","15718 0","15934 0","15939 0","15946 0","15953 0",
-"18516 0","17694 0","17696 0","17704 0","17714 0","17724 0","17741 0","17754 0","17768 0","17845 0","17849 0","17851 0","17859 0","17869 0","17876 0","17882 0","17692 0",
-"17685 0","16467 0","16469 0","16471 0","16479 0","16490 0","16513 0","16527 0","16550 0","16597 0","16599 0","16608 0",
-"16623 0","16625 0","16627 0","16639 0","16678 0","16680 0","16682 0","16688 0","16723 0","16725 0","16727 0","16737 0","16769 0","16771 0","16773 0","16781 0","16813 0","16815 0","16817 0","16820 0",
-"16848 0","16850 0","16852 0","16863 0","16890 0","16892 0","16894 0","16897 0","16916 0","16465 0",
-"16459 0","15004 0","15006 0","15015 0","15024 0","15045 0","15070 0","15072 0","15134 0","15136 0","15153 0","15164 0","15179 0","15186 0","15193 0","15002 0",
-"14996 0","1800 0","1802 0","1806 0","1888 0","1891 0","1894 0","1900 0","1904 0","1914 0","1941 0",
-"2025 0","2027 0","2069 0","2072 0","2078 0","2086 0","2097 0","2099 0","2109 0","14933 0","2962 0"
-],
-
-"actual_text": [
-{"obj": "19037 0", "text": "Acknowledgments"},
-{"obj": "16345 0", "text": "Ecology"},
-{"obj": "18548 0", "text": "Editors’ Introduction Acts of Suspension"},
-{"obj": "16328 0", "text": "Interleaf—Vortex: Global Asias, Where to Begin"},
-{"obj": "16322 0", "text": "Interleaf—Oceanic Transits"},
-{"obj": "15754 0", "text": "Transiting De-carceral Geographies"},
-{"obj": "15838 0", "text": "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy"},
-{"obj": "18516 0", "text": "Interleaf–“Naturales tagalos”"},
-{"obj": "17754 0", "text": "Indigenous, Everyone? Jenny Chio"},
-{"obj": "16479 0", "text": "Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim"},
-{"obj": "16490 0", "text": "Disorientations: Un/Knowing from an Area Studied Naveen Minai"},
-{"obj": "16848 0", "text": "Module 6: Asia–Latin America as Method Junyoung Verónica Kim"},
-{"obj": "16459 0", "text": "Interleaf—“Beyond English”"},
-{"obj": "15024 0", "text": "Malaysian Literature in English, Global Anglophone Literature? Imagining (a) Race out of English Fiona Lee"},
-{"obj": "14996 0", "text": "Interleaf—New Roots/New Routes"},
-{"obj": "1800 0", "text": "CONVERGENCE 5 A/Geography Unsettling the Geographical Imagination of Global Asias"},
-{"obj": "1914 0", "text": "Autobiographical Reflection on Global Asias—A/Geography Shaolu Yu"}
-],
-
-"notes": {"styles": ["NTX", "NUL"], "id_prefix": "note-"},
-
-"alt": [
-{"obj": "21024 0", "alt": "Book cover: Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshall Islands mattang navigation chart, a square lattice of straight and curved sticks with two small shells, sits on a black background above the title, framed by blue and green bands of lines."},
-{"obj": "1746 0", "alt": "Creative Commons BY-NC-ND license logo"},
-{"obj": "16353 0", "alt": "Timeline of the volume's collaboration across time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8, drawn as tangled lines above eight linked circles. Long description: Summer 2021, Make Craft: conceptualize the project, set keywords, recruit senior colleagues, set up applications and support for junior colleagues, sign a preliminary press contract. December 2021, Embarking: assemble teams, set up collaboration infrastructure, talk with funders, hold the first general team meeting and set up spring conversations. January 2022, Waypoint: Sounding: keyword team meetings explore relation and nonalignment and generate research questions. February 2022, Waypoint: Bearing: work through research questions, conceptualize each research forum contribution, continue acts of suspension. March 2022, Waypoint: Deviation: imagine pedagogical materials that animate and are animated by the research forum, and experiment with form. April 2022, Drifting/Drafting: draft forum materials, upload them to a shared archive, discuss relations, elisions and collisions. June 2022, Parallax: a hybrid week-long Summer Institute to share and workshop forum drafts and craft pedagogical materials across fields. Fall 2022, Voyaging: submit final drafts, edit and revise, secure support for continued collaboration, and submit the final draft to the press."},
-{"obj": "18590 0", "alt": "Rirkrit Tiravanija's map of the land of feeling I: three very long horizontal print scrolls stacked one above another, each crossed by a narrow purple band. The top has wandering black route lines and marks; the middle has large maze-like forms in black and red; the bottom is densely layered with black and gray printed textures and collaged fragments."},
-{"obj": "16324 0", "alt": "World map in the Spilhaus projection, showing all the oceans as one connected body of water ringed by the continents. Labels mark the Arctic, Atlantic, Southern and Pacific Oceans, the continents, and places discussed in the research forum: US South, Palestine, Kochi, Việt Nam, Guåhan, South Korea, Tokyo, Hawai‘i, Alaska, British Columbia and Tulare County."},
-{"obj": "15730 0", "alt": "Team Transits meeting notes, headed Meeting 2: Feb 22 at noon PT (3pm ET), with a Zoom link, in green, blue and white type on dark gray. Long description: The task is to decide which pedagogical resources the team wants to develop. Questions and conversations: use transits as a form to understand syllabi and courses and disrupt conventions; openness and accessibility; transit as the architecture of a syllabus, through juxtaposed readings, exercises, assignments, projects, content and form; collaborative projects and shared maps; the value of deconstructing a syllabus. What are we hoping to disrupt: linearity, singularity, and imposed rigid structure. What does it look like: student choice in readings; visual syllabi and syllabus as map; spatial rather than assumed chronological understanding; mapping exercises; studying the circulation of culture; fixed readings with place-based contingency; a reflective sketchbook or journal; curated paired readings; separate syllabi for department and students; transits at exercise, course and curriculum levels; deconstructed syllabi perhaps suiting upper-division better than introductory courses; a podcast exercise; examples of exercises; guiding principles for syllabus construction; and clusters of courses within and across departments."},
-{"obj": "15741 0", "alt": "Typed page titled Interlude tracing the etymology of transit. Long description: Latin trans (across, beyond) plus ire (to go) gives Latin transire (cross over, go over, pass over, pass away), then Latin transitus (going over, a passage), then the noun transit, mid-15th century (the act of passing across or through). A pronunciation precedes the verb transit, with two senses. 1, to be in motion: a, transplant, transgress, transfer (to move or transfer); b, translate, transpose, transect (to change sequence); c, transfuse, transpire (to change form); d, transmigrate, transmute, transmogrify (to transform or change shape entirely). 2, to be motionless: a, transfix (to be still with shock, horror, or awe)."},
-{"obj": "15771 0", "alt": "Crowd at the US Capitol on January 6, 2021, climbing scaffolding draped with a huge American flag under a gray sky. Among the many flags below are a Confederate battle flag and a yellow South Vietnamese flag with red stripes."},
-{"obj": "15797 0", "alt": "Art installation of white sheets hung in rows from wires below a wooden ceiling. Spaced letters, some on purple blocks, spell phrases such as “We are still here” in English and “Chúng tôi vẫn ở đây” in Vietnamese."},
-{"obj": "18518 0", "alt": "Painted manuscript page headed “Naturales. Tagalos” showing a barefoot Tagalog man in a red tunic and trousers, with a red headband, heavy gold chains and a gold-handled dagger, beside a barefoot woman in a long maroon robe with gold trim and jewelry. A border of flowers, birds and animals frames them."},
-{"obj": "17730 0", "alt": "Apology ceremony for Indigenous peoples: a woman in a gray jacket at one podium faces an elderly man in Indigenous dress speaking at another. Behind them, large characters read 真相 2016 和解 (truth and reconciliation, 2016) over a backdrop filled with the names of Indigenous peoples."},
-{"obj": "17687 0", "alt": "Lee Chonghwa's poem in two parallel columns, English on the left and Japanese on the right (つぶやきの政治思想, 李静和). Long description, English column: Murmurs as Political Thought (or, A Political Theory of Murmurs): In Search of Ways to See the Sorrow and Things Hidden. Lee Chonghwa. Bē/Boat. Things that we don’t know. Things that we cannot know. Things that you have to take in rather than consume. From the outside, we can interpret it however we like. But, from the moment we enter the frame. We cannot refuse an interpretation. Because the frame is where we live. To talk about those things, we need to find words that cannot be consumed, words that are tied to the choices we make in our way of life … So that we don’t forget the question of whether we can live after talking and after listening … But by not making them, how can we preserve the testimonies, histories, and symbolisms born out of memory? These are the many “Tales of Bē/the Boat.” The Korean word “bē” simultaneously means a person’s stomach and the Japanese word “boat” … In fact, my body, which refuses all things that can be named, gives itself up to that “bē,” to that boat. Through these stories, I hope that my life can overlap with yours … Nation-state • Ethnos/Race • Man • Woman."},
-{"obj": "17688 0", "alt": "Mahmoud Darwish's poem The Passport, in English on the left and Arabic (جواز سفر) on the right, above Don Mee Choi's prose piece Mirror Words. Long description: The Passport. Mahmoud Darwish. They don’t recognize me in the shadows That suck my color in this passport. To them my wound is a showroom For a tourist who passionately collects pictures. They don’t recognize me. Don’t leave The palm of my hand without a sun Because the trees Know me … The spinning mills of rain know me. Don’t leave me mummified like the moon! The birds follow The palm of my hand to the distance airport And all the wheat fields, All the prisons, All the pale sepulchers, All the barbed boundaries, All the waving handkerchiefs, All the dark eyes All the eyes Are with me, but the masters, Drop them from this passport! Mirror Words. Don Mee Choi. Mirror words come out of my thoughts about translation. Translation is a mode=Translation is an anti-neocolonial mode. I obsess about “order words that are given in our society.” In 1945, it took less than thirty minutes for order words to be carried out, to divide the country I was born in, along the 38th parallel north. Order words compel division, war, and obedience around the world. But other words are possible. Translation is an anti-neocolonial mode can create other words. I call mine mirror words. Mirror words are meant to compel disobedience, resistance. Mirror words defy neocolonial borders, blockades. Mirror words flutter along borders and are often in flight across oceans, even galaxies. Mirror words are homesick. Mirror words are halo. Mirror words are orphaned words. Now look at your words in a mirror. Translate, translate! Did you? Do it again, do it!"},
-{"obj": "16461 0", "alt": "Couplets from Agha Shahid Ali's ghazal set in two columns divided by a dotted vertical line, with pairs of vertical marks standing in the places of other couplets. Left: “No language is old—or young—beyond English. So what of a common tongue beyond English?” and “I know some words for war, all of them sharp, but the sharpest one is jung—beyond English!” Right: “Heartbroken, I tottered out ‘into the windless snow,’ Snowflakes on my lips, silence stung beyond English.” Signed “Beyond English,” Agha Shahid Ali (1949–2001)."},
-{"obj": "14998 0", "alt": "Painting with collage: on a slate-blue field edged in yellow and dark brushstrokes, a blue disc with yellow flecks on the left and an orange disc with a dark wedge on the right are each crossed by thin upright strips."},
-{"obj": "1847 0", "alt": "Map titled The Kashmir region from a Chinese perspective. China, shaded brown, includes Aksai Chin and the Shaksgam Valley. A dashed Line of Control separates Pakistan-administered from Indian-administered Kashmir, both unshaded, and the Siachen Glacier is marked."},
-{"obj": "1848 0", "alt": "Map titled The Kashmir region from a Pakistani perspective. Pakistan, shaded brown, includes Gilgit-Baltistan and Azad Jammu and Kashmir. The area across the Line of Control is hatched and labeled Indian illegally occupied Jammu and Kashmir, with its eastern side marked Frontier undefined."},
-{"obj": "1849 0", "alt": "Map titled The Kashmir region from an Indian perspective. The Indian Union, shaded brown, includes the union territories of Ladakh, with Aksai Chin and the Siachen Glacier, and Jammu and Kashmir. A Line of Actual Control is marked in the east."},
-{"obj": "1861 0", "alt": "World map of Afro-Asian connections, printed sideways. Many red, green and yellow lines show people traveling to conferences: the Asian Women’s Conference, Asian-African Conference, Asian Socialist Conference, Afro-Asian Writers’ Conference, Afro-Asian People’s Solidarity Organisation Conference and its second conference, and the All-Africa People’s Conference. The lines converge across Asia and Africa and extend far beyond them."},
-{"obj": "1923 0", "alt": "A traditional Chinese gateway at night, with a gray brick front, tiled roof outlined in lights, red lanterns and a gilded name board, beside a glowing Pizza Hut sign."},
-{"obj": "1927 0", "alt": "Crowds crossing a busy intersection at Roosevelt Avenue in Flushing, with cars, buses and storefronts carrying signs in Chinese and English."},
-{"obj": "1929 0", "alt": "A tan brick commercial building in Clarksdale with signs reading “Goon’s 1 Stop,” “Grocery and Sundries,” “Thank You Come Again” and “Goon’s Package Store”; its windows are clouded."}
-],
-
-"deferrals": [
-{"what": "Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines are set in several orientations.", "why": "The order in which a screen reader meets the lines may not convey the intended vortex arrangement.", "topic": "Reading Order", "pages": [27]},
-{"what": "The caption of the sideways map on PDF 318 (printed 303) is read from the text layer with its characters in reverse order. It needs correct spoken text.", "why": "A screen reader would speak the caption as nonsense.", "topic": "OCR and Text", "pages": [318]},
-{"what": "Verify the English transcriptions written into the descriptions of the poems shown as pictures on PDF 177–178 (printed 162–163) and 241 (printed 226). Also provide the Japanese and Arabic texts in an accessible form.", "why": "These pages are pictures of text. The transcriptions were read from small images, and the Japanese and Arabic versions are not transcribed.", "topic": "Figures and Alt Text", "pages": [177, 178, 241]},
-{"what": "Decide the level of the heading “Conclusion” on PDF 338 (printed 323).", "why": "It may close either the last essay or the whole research forum. It currently sits one level below the essay titles.", "topic": "Headings and Contents", "pages": [338], "objs": ["1933 0"]}
-],
-
-"notes_for_reviewer": "The book subtitle is joined to the title. The concept headings in the introduction are placed below the section Fluid Relation. Conclusions that close a whole forum are raised to the level of the essay titles. The Notes to Convergence headings are raised to the level of the forum headings. Bulleted lists were checked and kept as lists."
+ "schema": "workorder/0.2",
+ "sections": {"toc_pages": [8, 9, 10, 11], "index_from": 368},
+ "document": {"title": "Global Asias: Tactics & Theories", "lang": "en-US", "display_doc_title": true},
+ "join": [{"obj": "20083 0", "into": "20082 0", "why": "subtitle folded into the book title"}],
+ "retype": [
+  {"obj": "15858 0", "type": "H4", "why": "conclusion of the whole research forum, printed at essay-title size"},
+  {"obj": "17766 0", "type": "H4", "why": "conclusion of the whole research forum, printed at essay-title size"},
+  {"obj": "16918 0", "type": "H4", "why": "jointly authored conclusion of the pedagogy forum, not part of Module 7"},
+  {"obj": "15959 0", "type": "H4", "why": "same printed rank as Works Cited"},
+  {"obj": "17896 0", "type": "H4", "why": "same printed rank as Works Cited"},
+  {"obj": "15220 0", "type": "H4", "why": "same printed rank as Works Cited"},
+  {"obj": "2125 0", "type": "H4", "why": "same printed rank as Works Cited"}
+ ],
+ "headings_kept": [
+  "20082 0", "19069 0", "19037 0", "19046 0", "16330 0", "16335 0", "16345 0", "16349 0", "16355 0", "16328 0",
+  "18548 0", "18552 0", "18560 0", "18573 0", "18577 0", "18582 0", "18586 0", "18594 0", "18610 0", "18627 0",
+  "18631 0", "18644 0", "16322 0", "15720 0", "15722 0", "15735 0", "15746 0", "15749 0", "15754 0", "15759 0",
+  "15822 0", "15825 0", "15831 0", "15835 0", "15838 0", "15842 0", "15851 0", "15862 0", "15718 0", "15934 0",
+  "15939 0", "15946 0", "15953 0", "18516 0", "17694 0", "17696 0", "17704 0", "17714 0", "17724 0", "17741 0",
+  "17754 0", "17768 0", "17845 0", "17849 0", "17851 0", "17859 0", "17869 0", "17876 0", "17882 0", "17692 0",
+  "17685 0", "16467 0", "16469 0", "16471 0", "16479 0", "16490 0", "16513 0", "16527 0", "16550 0", "16597 0",
+  "16599 0", "16608 0", "16623 0", "16625 0", "16627 0", "16639 0", "16678 0", "16680 0", "16682 0", "16688 0",
+  "16723 0", "16725 0", "16727 0", "16737 0", "16769 0", "16771 0", "16773 0", "16781 0", "16813 0", "16815 0",
+  "16817 0", "16820 0", "16848 0", "16850 0", "16852 0", "16863 0", "16890 0", "16892 0", "16894 0", "16897 0",
+  "16916 0", "16465 0", "16459 0", "15004 0", "15006 0", "15015 0", "15024 0", "15045 0", "15070 0", "15072 0",
+  "15134 0", "15136 0", "15153 0", "15164 0", "15179 0", "15186 0", "15193 0", "15002 0", "14996 0", "1800 0",
+  "1802 0", "1806 0", "1888 0", "1891 0", "1894 0", "1900 0", "1904 0", "1914 0", "1933 0", "1941 0",
+  "2025 0", "2027 0", "2069 0", "2072 0", "2078 0", "2086 0", "2097 0", "2099 0", "2109 0", "14933 0", "2962 0"
+ ],
+ "actual_text": [
+  {"obj": "19037 0", "text": "Acknowledgments"},
+  {"obj": "16345 0", "text": "Ecology"},
+  {"obj": "16328 0", "text": "Interleaf—Vortex: Global Asias, Where to Begin"},
+  {"obj": "18548 0", "text": "Editors’ Introduction Acts of Suspension"},
+  {"obj": "16322 0", "text": "Interleaf—Oceanic Transits"},
+  {"obj": "15754 0", "text": "Transiting De-carceral Geographies"},
+  {"obj": "15838 0", "text": "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy"},
+  {"obj": "18516 0", "text": "Interleaf–“Naturales tagalos”"},
+  {"obj": "17754 0", "text": "Indigenous, Everyone? Jenny Chio"},
+  {"obj": "16479 0", "text": "Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim"},
+  {"obj": "16490 0", "text": "Disorientations: Un/Knowing from an Area Studied Naveen Minai"},
+  {"obj": "16848 0", "text": "Module 6: Asia–Latin America as Method Junyoung Verónica Kim"},
+  {"obj": "16459 0", "text": "Interleaf—“Beyond English”"},
+  {"obj": "15024 0", "text": "Malaysian Literature in English, Global Anglophone Literature? Imagining (a) Race out of English Fiona Lee"},
+  {"obj": "14996 0", "text": "Interleaf—New Roots/New Routes"},
+  {"obj": "1800 0", "text": "CONVERGENCE 5 A/Geography Unsettling the Geographical Imagination of Global Asias"}
+ ],
+ "alt": [
+  {"obj": "21024 0", "alt": "Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart, a square lattice of straight and curved sticks, appears on a black background above the title, with blue and green bands of curved and straight lines."},
+  {"obj": "1746 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"},
+  {"obj": "16353 0", "alt": "Timeline of the volume's collaborative process, drawn as a voyage. Long description: Tangled lines run beneath two groups of time zones, GMT+8, GMT+1, GMT and GMT-5, GMT-6, GMT-8. Below, a winding path links eight stages. Summer 2021, Make Craft: conceptualize the project, set keywords, recruit colleagues, sign a preliminary press contract. December 2021, Embarking: assemble teams and set up the collaboration process. January 2022, Waypoint: Sounding: keyword team meetings explore relation and nonalignment and generate research questions. February 2022, Waypoint: Bearing: work through research questions and conceptualize each research forum contribution. March 2022, Waypoint: Deviation: imagine pedagogical materials and experiment with form. April 2022, Drifting/Drafting: draft research forum materials, share them in a digital archive, discuss relations and collisions. June 2022, Parallax: hybrid week-long Summer Institute to share and workshop drafts and craft pedagogical materials. Fall 2022, Voyaging: submit final drafts, edit and revise, and submit to press."},
+  {"obj": "18590 0", "alt": "Rirkrit Tiravanija's long print, shown in three horizontal strips stacked one above another. Each strip has a thin purple band along its length, overlaid with map-like black line drawings, text and collage, and in the middle strip, black and red maze patterns."},
+  {"obj": "16324 0", "alt": "World map on the Spilhaus projection, showing the oceans as one continuous body of water ringed by the continents. The Pacific, Atlantic, Southern and Arctic Oceans are labeled, along with North America, South America, Europe, Africa, Asia, Australia and Antarctica. Places marked include the US South, Palestine, Kochi, Việt Nam, Guåhan, South Korea, Tokyo, Hawai‘i, Alaska, British Columbia and Tulare County."},
+  {"obj": "15730 0", "alt": "Team Transits meeting notes headed “Meeting 2: Feb 22 at noon PT (3pm ET)”, set in green, blue and white text on a dark gray background. Long description: The task is to decide what pedagogical resources the team wants to develop. Under Questions and Conversations: use transits as a form to understand syllabi and courses and to disrupt conventions, with attention to accessibility, transit as the architecture of a syllabus, collaborative projects and the value of deconstructing a syllabus. Under What Are We Hoping to Disrupt: linearity, singularity, and imposed, rigid structure. Under What Does It Look Like: student choice in readings, visual syllabi as maps, mapping exercises, reflective journals, paired readings, multiple syllabi, transits at the levels of exercise, course and curriculum, podcast exercises, course design principles, and clusters of courses within and across departments."},
+  {"obj": "15741 0", "alt": "Text graphic titled “Interlude” tracing the etymology of “transit”. Long description: Latin trans (across, beyond) plus ire (to go) gives Latin transire (cross over, go over, pass over, pass away), then Latin transitus (going over, a passage), then the noun transit, mid-15th century (the act of passing across or through). The verb transit, with its pronunciation, has two senses. 1, to be in motion: transplant, transgress, transfer (to move or transfer); translate, transpose, transect (to change sequence); transfuse, transpire (to change form); transmigrate, transmute, transmogrify (to transform or change shape entirely). 2, to be motionless: transfix (to be still with shock, horror, or awe)."},
+  {"obj": "15771 0", "alt": "Rioters climb scaffolding draped with a huge United States flag in front of the US Capitol on January 6, 2021. Among the many flags, a Confederate battle flag appears near the yellow, red-striped flag of South Vietnam."},
+  {"obj": "15797 0", "alt": "Art installation of white sheets hung in rows on wires below a wooden ceiling. Many are printed with widely spaced letters, some in purple blocks, in English and Vietnamese, including “We are still here” and “Chúng tôi vẫn ở đây”."},
+  {"obj": "18518 0", "alt": "Hand-painted manuscript page headed “Naturales. Tagalos” showing a barefoot Tagalog man in a red tunic and knee-length trousers, with a red headband, gold chains and a dagger, beside a barefoot woman in a long plum-colored dress and gold ornaments. A border of flowers, birds and animals frames them."},
+  {"obj": "17730 0", "alt": "Apology ceremony: a woman in a gray jacket at one lectern and a man in traditional Indigenous dress speaking at another. Behind them, large Chinese characters and numerals, 真相2016和解 (truth, 2016, reconciliation), stand against a backdrop filled with the names of Taiwan's Indigenous peoples."},
+  {"obj": "17687 0", "alt": "Page in two columns presenting Lee Chonghwa's “Murmurs as Political Thought (or, A Political Theory of Murmurs): In Search of Ways to See the Sorrow and Things Hidden”, in English on the left and Japanese on the right. The section “Bē/Boat” reflects on things that cannot be known and must be taken in rather than consumed, on finding words to preserve testimonies and memory, and on the Korean word “bē” (stomach) sounding like the Japanese word for boat. It ends with the words Nation-state, Ethnos/Race, Man, Woman."},
+  {"obj": "17688 0", "alt": "Page with two texts. Above, Mahmoud Darwish's poem “The Passport” in English on the left and Arabic on the right; its speaker is not recognized in the passport photograph, although the trees, the rain and the birds know him, and he asks that they be dropped from the passport. Below, Don Mee Choi's prose piece “Mirror Words” in English, which describes translation as an anti-neocolonial mode that can create words of disobedience and resistance, recalling the 1945 division of the author's birth country along the 38th parallel."},
+  {"obj": "16461 0", "alt": "Layout of Agha Shahid Ali's poem “Beyond English” (1949–2001), split by a vertical dotted line, with most couplets left out and marked only by small vertical marks. The visible couplets read: “No language is old—or young—beyond English. So what of a common tongue beyond English?” “I know some words for war, all of them sharp, but the sharpest one is jung—beyond English!” “Heartbroken, I tottered out ‘into the windless snow,’ Snowflakes on my lips, silence stung beyond English.”"},
+  {"obj": "14998 0", "alt": "Abstract painting and collage: on a gray-blue field edged in yellow and dark blue, a blue disc with yellow flecks on the left and an orange disc with a dark wedge on the right, each crossed by thin upright red or white strips."},
+  {"obj": "1847 0", "alt": "Map titled “The Kashmir region from a Chinese perspective”. China is shaded, including Aksai Chin and the Shaksgam Valley. The Line of Control divides Pakistan-administered Kashmir from Indian-administered Kashmir, and the Siachen Glacier is marked."},
+  {"obj": "1848 0", "alt": "Map titled “The Kashmir region from a Pakistani perspective”. Pakistan is shaded, including Gilgit-Baltistan and Azad Jammu and Kashmir. Beyond the Line of Control, a hatched area is labeled “Indian illegally occupied Jammu and Kashmir”, with its eastern edge marked “Frontier undefined”."},
+  {"obj": "1849 0", "alt": "Map titled “The Kashmir region from an Indian perspective”. The Indian Union is shaded, including the union territories of Ladakh, with Aksai Chin and the Siachen Glacier, and Jammu and Kashmir. A Line of Actual Control is marked in the east."},
+  {"obj": "1861 0", "alt": "World map, printed sideways, of Afro-Asian connections. Many green, red and yellow lines of varying width converge on marked conferences: the Asian Women's Conference, Asian Socialist Conference, Asian-African Conference, Afro-Asian Writers' Conference, Afro-Asian People's Solidarity Organisation Conference and its second conference, and the All-Africa People's Conference. The lines trace the travel of people who attended them."},
+  {"obj": "1923 0", "alt": "A traditional gray-brick gateway at night, with a tiled roof outlined in lights, red lanterns and a gold-lettered Chinese signboard. Beside it glows a neon “Pizza Hut” sign."},
+  {"obj": "1927 0", "alt": "Crowds cross a busy intersection at Roosevelt Avenue in Flushing, amid cars and buses, with storefronts and signs in Chinese and English behind."},
+  {"obj": "1929 0", "alt": "A tan brick storefront building with signs reading “Goon's 1 Stop”, “Grocery and Sundries”, “Thank You Come Again” and “Goon's Package Store”."}
+ ],
+ "notes": {"styles": ["NTX"], "id_prefix": "note-"},
+ "deferrals": [
+  {"what": "Poems and prose that appear only as pictures of text, in English, Japanese, Korean and Arabic. The image descriptions summarize them but do not give the full wording.", "why": "A full, checked transcription is needed so that screen reader users can read the works themselves.", "topic": "Figures and Alt Text", "pages": [177, 178]},
+  {"what": "The caption beside the map on PDF 318 (printed 303) comes out of the text layer reversed and scrambled.", "why": "It appears to be set sideways, and a screen reader would read it as nonsense. The wording needs to be checked against the page and corrected.", "topic": "OCR and Text", "pages": [318]}
+ ],
+ "notes_for_reviewer": "The book subtitle was folded into the title heading. Forum-wide conclusions and the endnote headings for each Convergence were set to the same level as the essay titles and Works Cited. Please spot-check the new image descriptions, especially the long ones on PDF 25, 72 and 74."
 }
 ```

@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 28, 2026, at 6:24 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.040 ($0.013 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.043 ($0.014 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 1.2s · reuse saved reply 0.1s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.3s · total 3.4s
+Time: intake 0.5s · audit 2.9s · reuse saved reply 1.8s · language tags: saved decisions 0.4s · apply 0.6s · verify 2.7s · total 8.9s
 
 ## Overview
 
@@ -109,7 +109,7 @@ Each item is something to look at, not a proven failure.
 ### 3. Deferred by the AI
 
 
-Reviewer note from the AI: The existing structure is sound: one H1 (the title) followed by three H2 section headings, with body paragraphs and ruby annotations already tagged. The title and document language (ja) were already set and are kept. No figures, lists, tables, links, running heads or untagged content were reported. Passages in other languages are left to the language step.
+Reviewer note from the AI: The existing structure was kept. There is one title heading (庭の四季) and three section headings (秋と冬, 庭の手入れ, 付記), with no skipped levels. The title and document language (Japanese) are already correct. The digest shows no figures, lists, tables, links, running heads or untagged text. The garbled first-line text for PDF 1–2 appears to come from extracting vertical writing line by line. The tagged paragraphs read in a sensible order. The Korean and English words are left to the language step.
 
 ### 4. Language Tags
 

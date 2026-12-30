@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 29, 2026, at 3:19 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 30, 2026, at 1:53 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.278 ($0.0009 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 34.6s · reuse saved reply 1.6s · apply 12.7s · verify 32.2s · total 81.7s
+Time: intake 0.7s · audit 68.4s · reuse saved reply 1.6s · apply 22.8s · verify 48.1s · total 141.6s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.6s · audit 34.6s · reuse saved reply 1.6s · apply 12.7s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 18 (1 deferred by the AI · 16 deferred by the pipeline · 1 CHECK row)  
-**AI decisions:** 217 in the work order, applied without review by a person  
+**Needs a person:** 19 (2 deferred by the AI · 16 deferred by the pipeline · 1 CHECK row)  
+**AI decisions:** 228 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 62 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
@@ -33,12 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§5](#5-verapdf-wcag-22-machine-profile-before-and-after) |
-| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§7](#7-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§7](#7-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§7](#7-deferred-by-the-pipeline) |
-| Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" | PDF 148 (printed 135) | [§7](#7-deferred-by-the-pipeline) |
-| … and 13 more | | §6, §7 |
+| Text whose language is not a valid language code (1 place, already in the original) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
+| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§9](#9-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§9](#9-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§9](#9-deferred-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" | PDF 148 (printed 135) | [§9](#9-deferred-by-the-pipeline) |
+| … and 14 more | | §8, §9 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -97,26 +97,44 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro. A painting of a large drop shape filled with black lava-like fragments divided by glowing red and orange cracks, on a green ground with white swirls. |
-| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons license logo: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives) |
-| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting of a land division running from the mountains to the sea: forests and cultivated fields upland, a stream feeding irrigated taro patches, thatched houses and canoe sheds along the sandy shore, and people swimming and paddling canoes in the ocean. |
-| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud in which “Indigenous” is largest, followed by “people,” “system,” “agriculture,” “family,” “food,” “land,” “practices,” “Hawaiian,” and “kalo.” |
-| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | World map drawn from dots marking climate sensor data; the densest, darkest clusters trace the continents and coastlines, showing the extent of urbanism around the planet. |
-| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Relief map of Oʻahu showing the original military land defenses, with Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy, and Diamond Head marked. Lines indicate the railway gun range, the Diamond Head fire range, and direct visibility from Diamond Head. |
-| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering comparing a long row of huge red underground fuel tanks at Red Hill with a matching row of Aloha Towers; each tank is taller and far wider than the tower. |
-| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two maps of Oʻahu side by side. One shows military training areas and bases in the territorial period; the other shows agricultural and urban land in 2020. The military areas correspond closely with later land use, especially bases with urban areas. |
-| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial diagram of a proposal to restore the water system of Waikīkī: Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Dam, Kālia Fens, and an oyster reef. Red arrows show stormwater flowing in, and blue arrows show clean water flowing out toward the sea. |
-| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart: Ulu Kukui o Kaulike, Advancing Justice for Kānaka Maoli in One Generation Through Health Policy. Long description: A vision statement for health policy to advance equity for Native Hawaiians, and eliminate health disparities, within one generation. Seven stages are illustrated by the growth of a kukui plant from sprout to tree to nuts. 1, Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2, 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 3, 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 4, 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 5, 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 6, 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state, and local government is needed to uplift Native Hawaiians. 7, 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
-| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Illustrated vision map of a future Hāmākua as an ahupuaʻa from the mountains to the sea, with native trees, streams and waterfalls, gardens, people gathered at stone platforms and a thatched house, birds overhead, and fish and a whale in the ocean. |
+| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro | Cover of The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. A painting shows a large drop shape filled with cracked black lava veined in glowing red and orange, surrounded by swirls of white and green. |
+| PDF 5 (printed iv) | CC BY-NC-ND 4.0 | Creative Commons BY-NC-ND license logo |
+| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted | Painting of a Hawaiian land division from the mountains to the sea: a stream runs from forested uplands past cultivated fields and irrigated taro patches to a shoreline village of thatched houses, with people swimming and canoes in the ocean. |
+| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent | Word cloud in which the most prominent words include Indigenous, people, agriculture, system, land, family, food, practices, and Hawaiian. |
+| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas | World map formed entirely of dots from climate sensors, with denser, darker clusters tracing the extent of urban development around the planet. |
+| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head | Relief map of Oʻahu with military lands in red: Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy, and Diamond Head. Lines mark the railway gun range, the Diamond Head fire range, and direct lines of sight from Diamond Head. |
+| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower | Rendering of a long row of giant red Red Hill underground fuel tanks with a matching row of Aloha Towers in front of them for scale; each tank is taller and far bulkier than the tower. |
+| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism | Two maps of Oʻahu side by side. One shows territorial-era military training areas and bases; the other shows 2020 state agricultural and urban land use. Much of the present urban land lies where military bases and nearby areas were, especially along the southern shore. |
+| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs  | Aerial diagram of a proposal to restore water flow in Waikīkī, showing Mānoa-Pālolo marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki stream park, Kālia dam, Kālia fens, and an oyster reef. Red arrows show stormwater flowing in; blue arrows show clean water flowing out. |
+| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030 | Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, with seven stages illustrated by a kukui plant growing from sprout to tree to nuts. Long description: A vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Millennia ago, cultural foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2010–2014, community cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 2014, equity research and policy analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 2015, systems advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 2015–2019, legislative compliance and enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 2019, investment for SDOH and disparate populations: meaningful long-term investment by federal, state, and local government is needed to uplift Native Hawaiians. 2020–2030, population strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
+| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features | Illustrated vision map of a future Hāmākua as an ahupuaʻa from the mountains to the sea, with streams and waterfalls, native trees and gardens, people gathered at stone platforms and a house, birds overhead, and fish and a whale in the ocean. |
 
-### 2. Elements Retyped by the AI (196)
+### 2. Headings
+
+Spoken text set by the AI (should match what is printed):
+
+| Page | Text |
+|---|---|
+| PDF 17 (printed 4) | Kūʻokoʻa Independence |
+| PDF 96 (printed 83) | An Aloha ʻĀina Economy— Give, Take, Regenerate |
+| PDF 100 (printed 87) | Waikīkī as Home and a Place of Learning |
+| PDF 125 (printed 112) | Hawaiian Food Sovereignty of the Past: ʻĀina Momona |
+| PDF 144 (printed 131) | He Makeʻe ʻŌlelo Hawaiʻi, He Makeʻe Lāhui To Lose Our Language Is to Forget Who We Are |
+| PDF 223 (printed 210) | Lessons from Aloha ʻĀina Activism Visioning and Planning for Our Islands and Communities in the Wake of COVID-19 |
+| PDF 262 (printed 249) | No Kākou Ke Kuleana The Responsibility Belongs to Us |
+| PDF 270 (printed 257) | Ulu Kukui O Kaulike Advancing Justice for Kānaka Maoli in One Generation Through Health Policy |
+| PDF 278 (printed 265) | Puʻuhonua o Puʻuhuluhulu University He Kīpuka Aloha ʻĀina no ka ʻImi Naʻauao |
+| PDF 288 (printed 275) | Writing in the Path of Our Ancestors Ke Ea Hawaiʻi Student Council |
+| PDF 295 (printed 282) | Hāmākua 2120 A Moʻolelo of Abundance from a Future |
+
+### 3. Elements Retyped by the AI (196)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
+| PDF 2 (printed i) | The Value of Hawaiʻi 3 | H1 | P |
 | PDF 3 (printed ii) | BIOGRAPHY MONOGRAPHS | H1 | H2 |
-| PDF 4 (printed iii) | The Value of Hawaiʻi 3 the Turning Hulihia, | H1 | P |
 | PDF 6 (printed v) | CONTENTS | H1 | H2 |
 | PDF 12 (printed xi) | ACKNOWLEDGMENTS | H1 | H2 |
 | PDF 14 (printed 1) | A Prayer, Lifting | H1 | H2 |
@@ -222,8 +240,8 @@ Check each one is (or is not) a heading as decided.
 | PDF 168 (printed 155) | Seek to develop meaningful relationships and build trust. | H3 | H5 |
 | PDF 168 (printed 155) | Be ready to give grace and be grateful to receive grace. | H3 | H5 |
 | PDF 168 (printed 155) | Everyone has a role to play (Jojo’s “Fix your face!”). | H3 | H5 |
-| PDF 169 (printed 156) | What would Jojo do? | H3 | H5 |
 | PDF 169 (printed 156) | Works Cited | H2 | H4 |
+| PDF 169 (printed 156) | What would Jojo do? | H3 | H5 |
 | PDF 170 (printed 157) | Teachers, Public Education, and Civic Leadership | H1 | H3 |
 | PDF 172 (printed 159) | Teacher Counter-Public | H2 | H4 |
 | PDF 175 (printed 162) | Moving Towards Critical Futures | H2 | H4 |
@@ -312,7 +330,13 @@ Check each one is (or is not) a heading as decided.
 | PDF 298 (printed 285) | Works Cited | H2 | H4 |
 | PDF 299 (printed 286) | Dear Reader Making the Value of Hawaiʻi Together | H1 | H3 |
 
-### 3. Links Whose Description Was Only a URL (63)
+### 4. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 0 rejected)
+
+A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
+
+- Accepted, PDF 96 (printed 83): the text in the PDF reads "An Aloha ʻĀina Economy— Give, Take, Regenerate" → spoken "An Aloha ʻĀina Economy— Give, Take, Regenerate". A space is added after “Economy—”.
+
+### 5. Links Whose Description Was Only a URL (63)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag.
 
@@ -382,14 +406,14 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 294 (printed 281) | http://www.marimatsudapeaceorchestra.com | Mari Matsuda is a professor at the William S. Richardson School of Law and an artist |
 | PDF 298 (printed 285) | https://www.ft.com/content/10d8f5e8-74eb-11ea-95fe-fcd274e920ca | “The pandemic is a portal.” Financial Times, 3 Apr. 2020 |
 
-### 4. Tag-tree Index Entries Cleared (6)
+### 6. Tag-tree Index Entries Cleared (6)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
 - ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
 
-### 5. veraPDF (WCAG 2.2 machine profile), Before and After
+### 7. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 1 rule failing (the AI can act on 0, the pipeline on 1, only a person on 0). After: 1.
 
@@ -403,13 +427,14 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (48 before → 48 after, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111), PDF 166 (printed 153), PDF 170 (printed 157), PDF 191 (printed 178), PDF 218 (printed 205), PDF 219 (printed 206), PDF 223 (printed 210), PDF 240 (printed 227), PDF 243 (printed 230), PDF 299 (printed 286), PDF 300 (printed 287)), still failing
 
-### 6. Deferred by the AI
+### 8. Deferred by the AI
 
-- **Check that the words of these titles are read aloud in the printed order, especially where Hawaiian words are part of the title.**: The tagged text of these titles gives the words in a different order from the contents page or bookmarks, for example with a Hawaiian word moved to the end. [PDF 4 (printed iii), PDF 17 (printed 4), PDF 96 (printed 83), PDF 100 (printed 87), PDF 125 (printed 112), PDF 144 (printed 131), PDF 211 (printed 198), PDF 223 (printed 210), PDF 262 (printed 249), PDF 270 (printed 257), PDF 278 (printed 265), PDF 288 (printed 275), PDF 295 (printed 282)]
+- **On the title page, check that the title and subtitle are read in printed order.**: The tagged text reads the subtitle as "the Turning Hulihia," but it is printed as "Hulihia, the Turning". [PDF 4 (printed iii)]
+- **Check that the chapter and section headings on these pages are spoken in printed order, and check the nearby title text for the same problem.**: The tagged text places some words, often Hawaiian ones, out of their printed position. Corrected spoken text was proposed for most of these headings from the contents and page text and should be compared with the page. The long chapter title on PDF 211 (printed 198) also needs its word order checked. [PDF 17 (printed 4), PDF 96 (printed 83), PDF 100 (printed 87), PDF 125 (printed 112), PDF 144 (printed 131), PDF 211 (printed 198), PDF 223 (printed 210), PDF 262 (printed 249), PDF 270 (printed 257), PDF 278 (printed 265), PDF 288 (printed 275), PDF 295 (printed 282)]
 
-Reviewer note from the AI: Outline: the half title is the single H1. Front matter, the opening pieces and Parts I–IV are H2. Chapters within parts are H3, their sections (including Note and Works Cited) H4, and subsections H5. The publisher's figure descriptions were revised to remove stray null characters, correct 'DeRussey' to 'DeRussy', and add detail, including a long description of the chart on PDF 273. The line 'The future is koa.' on PDF 77 was left as body text.
+Reviewer note from the AI: Headings are nested as book title (H1), parts and front matter (H2), chapters (H3), sections and works cited (H4), and subsections (H5), following the contents and bookmarks. The half title on PDF 2 is now a paragraph. Figure alt text was rewritten, which also removes stray trailing null characters. The line "The future is koa." on PDF 77 was left as body text.
 
-### 7. Deferred by the Pipeline
+### 9. Deferred by the Pipeline
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
@@ -436,7 +461,7 @@ Reviewer note from the AI: Outline: the half title is the single H1. Front matte
 - Possible running heads on one page only: 1 line: each repeats the words of a heading a few pages before it, and screen readers read it with the text. It may be the running head of a short section, or a line that belongs there. A person looks at each page: PDF 77 (printed 64), bottom: "The future is koa." (the heading is on PDF 75 (printed 62))
 - Structure to check: contents entries that appear to hold several entries (3 on PDF 6 (printed v), PDF 10 (printed ix)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
-### 8. Language Tags
+### 10. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -489,6 +514,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
+| heading: spoken text not needed | 10 |
 | retype → P | 1 |
 | retype → H2 | 10 |
 | retype → H3 | 65 |
@@ -501,8 +527,10 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: named by the licence printed beside them | 1 |
 | links: the same description for the rest of an address on another line | 50 |
 | hyphens: word joined across a line end (spoken text) | 4 |
+| spoken text: placed on the corrected words | 1 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |
+| tag text: the publisher's NUL character at its end removed | 76 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 6 |
 
 Line-end hyphens (checklist 3.3): 4 of 20 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 16 are left as printed (10 keep their hyphen; 6 can't be told by the word list or the book).

@@ -1,44 +1,36 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "document": {
-    "lang": "ko"
-  },
   "retype": [
-    {
-      "obj": "23 0",
-      "type": "P",
-      "why": "This is a line of running body text that continues into the next line, not a section heading.",
-      "confidence": 0.85
-    }
+    {"obj": "23 0", "type": "P", "why": "A line of running body text (it ends mid-sentence and continues onto the next line), not a section heading.", "confidence": 0.95}
   ],
   "headings_kept": ["16 0"],
   "deferrals": [
     {
-      "what": "The text recognized from the scan is badly garbled, including the title line. Symbols and stray digits appear where other characters, possibly Chinese characters (Hanja), are likely printed. Word spacing is often lost and some years or numbers look scrambled. Compare both pages with the scan, then run text recognition again for Korean with Chinese characters or correct the text by hand.",
-      "why": "A screen reader would read wrong or meaningless text, and the correct characters cannot be confirmed from the recognized text alone.",
+      "what": "The text layer on PDF 1–2 is badly garbled. The title line is unreadable, spacing is wrong, numbers and words are broken, and symbols such as ※, @ and # stand where other characters (possibly Chinese characters) are likely printed. The pages need to be re-recognized or corrected against the scan.",
+      "why": "A screen reader would speak wrong or meaningless text, and the correct characters cannot be established from the recognized text.",
       "topic": "OCR and Text",
-      "pages": [1, 2]
+      "page_range": [1, 2]
     },
     {
-      "what": "Near the top of PDF 2, several very short fragments (single syllables, a bracket and a digit) are read as separate paragraphs. Check against the scan whether they are real text, reading aids printed beside characters, or recognition noise.",
-      "why": "They interrupt the text when read aloud, but they may stand for printed content, so they have not been hidden.",
-      "topic": "OCR and Text",
-      "pages": [2]
+      "what": "The document title is only a file name (ko-hanja-scan). Enter the title as printed on PDF 1.",
+      "why": "The printed title line was not recognized legibly, so no reliable title could be taken from it.",
+      "topic": "Checks",
+      "pages": [1]
     },
     {
-      "what": "Check the reading order and paragraph breaks against the scan. Individual printed lines are tagged as separate paragraphs, and on PDF 1 the order of some short lines is uncertain.",
-      "why": "Sentences are broken across several paragraphs and may be read out of sequence.",
+      "what": "Check the reading order of the lines in the middle and at the foot of PDF 1 and at the top of PDF 2 against the scan. PDF 2 begins with short, isolated fragments that may be misread characters, marginal matter or decoration.",
+      "why": "The recognized lines appear in pieces, and it cannot be told from the text alone where they belong or whether the fragments are real content.",
       "topic": "Reading Order",
       "pages": [1, 2]
     },
     {
-      "what": "Enter the document title as printed. The current title is only a file name, and the title line on PDF 1 is too garbled to copy. Check the text of that heading at the same time.",
-      "why": "The correct title cannot be determined from the recognized text.",
-      "topic": "Checks",
-      "pages": [1]
+      "what": "On PDF 1–2, body text is tagged line by line as separate paragraphs. Join the lines into the paragraphs as printed.",
+      "why": "A screen reader treats each printed line as its own paragraph, which breaks sentences apart.",
+      "topic": "Tags and Structure",
+      "page_range": [1, 2]
     }
   ],
-  "notes_for_reviewer": "The document language is kept as Korean. One line of body text on PDF 1 that was tagged as a subheading is changed to a paragraph. The title line remains the only top-level heading. No title was set, to avoid using garbled text."
+  "notes_for_reviewer": "Two-page Korean scan about paper made from paper mulberry bark. The language is already set to Korean. The first heading is kept as the only H1, although its recognized text is garbled. The second heading was a line of body text and is changed to a paragraph."
 }
 ```

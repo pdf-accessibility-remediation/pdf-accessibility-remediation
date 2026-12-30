@@ -1,19 +1,21 @@
 ```json
 {
   "schema": "workorder/0.2",
+
   "document": {"title": "한지 이야기", "lang": "ko", "display_doc_title": true},
+
   "headings_kept": ["12 0", "16 0", "33 0", "68 0"],
+
+  "artifacts": {
+    "text_rules": [
+      {"label": "repeated table header", "pages": [2, 2], "regex": "나라|이름|주원료", "band": "top", "type": "Pagination", "subtype": "Header"}
+    ]
+  },
+
   "tables": [
-    {"obj": "37 0", "header_rows": 1, "header_cols": 1, "why": "The first row names the columns and the first column names the country in each row.", "confidence": 0.95}
+    {"obj": "37 0", "header_rows": 1, "header_cols": 1, "why": "The first row names the columns and the first column (country) names each row.", "confidence": 0.95}
   ],
-  "deferrals": [
-    {
-      "what": "Check how the column headings of the table titled 종이의 이름 are read aloud. The heading row is printed on PDF 1 and again at the top of PDF 2, and each heading appears to be read twice (for example 나라 나라). The repeated printing on PDF 2 should be hidden from screen readers so that each heading is read once.",
-      "why": "Both printings appear to be tagged inside the same header cells. Replacing the spoken text would not match everything printed in those cells.",
-      "topic": "Tables and Lists",
-      "pages": [1, 2]
-    }
-  ],
-  "notes_for_reviewer": "The existing title, language and heading levels (one H1 and three H2) are suitable and were kept. The numbered list is a real list. The table was given one header row and one header column."
+
+  "notes_for_reviewer": "The table runs from PDF 1 onto PDF 2, and its column-name row is printed again at the top of PDF 2. The header cells hold both printings, so each column name would be read twice. The rule for PDF 2 hides only the repeated printing. Please check that each column name is now read once. The existing heading levels, list and table caption are correct and were kept."
 }
 ```

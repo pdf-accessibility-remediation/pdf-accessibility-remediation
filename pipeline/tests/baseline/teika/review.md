@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 29, 2026, at 12:42 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.235 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.207 ($0.0007 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 39.0s · reuse saved reply 1.4s · apply 48.6s · verify 23.0s · total 112.9s
+Time: intake 1.9s · audit 46.0s · reuse saved reply 1.6s · apply 127.7s · verify 30.7s · total 207.9s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.9s · audit 39.0s · reuse saved reply 1.4s · apply 48.6s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 6 (3 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
-**AI decisions:** 123 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 1,648 · note IDs 410 · pages given tab order 194 · decorative lines marked 47 · link descriptions that were only a URL 9 · figures moved to their page 4 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
+**Needs a person:** 5 (2 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
+**AI decisions:** 61 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 1,648 · note IDs 410 · pages given tab order 194 · decorative lines marked 47 · link descriptions that were only a URL 9 · title shown in the window 2 · marked as tagged 1 · figures moved to their page 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 places) → 1 after (1 place) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§18](#18-deferred-by-the-pipeline) |
-| Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page | PDF 4 (printed iii) | [§18](#18-deferred-by-the-pipeline) |
-| The copyright and cataloging page has no tags, so a screen reader may skip it. It needs to be tagged by hand. | PDF 5 (printed iv) | [§17](#17-deferred-by-the-ai) |
-| Three pages of body text have no tags. Their text, including poetry and quotations, needs to be tagged in re… | PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§17](#17-deferred-by-the-ai) |
-| … and 1 more | | §17 |
+| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§19](#19-deferred-by-the-pipeline) |
+| Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page | PDF 4 (printed iii) | [§19](#19-deferred-by-the-pipeline) |
+| Real text is not tagged, so a screen reader may skip it: the copyright and cataloging page at PDF 5 (printed… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§18](#18-deferred-by-the-ai) |
+| In the index and the index of poems, page numbers appear to be read apart from the terms they belong to, oft… | PDF 270–278 (printed 257–265) | [§18](#18-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -64,7 +63,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 14 · H3 61 · H4 3 |
+| Headings: no skipped levels | OK | H1 1 · H2 14 · H3 64 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 2 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 410 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
@@ -86,7 +85,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 247 pages flagged |
 | Reading order: no page in columns is read across them (1.3.2) | OK | 0 of 247 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 6 sections and blocks |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 9 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Teika: The Life and Works of a Medieval Japanese Poet" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
@@ -98,7 +97,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 Pages with nothing tagged and nothing marked as decoration that hold a drawing (a full-page map, plate or cover). Each page was wrapped whole in one Figure; nothing on it was changed or removed.
 
-- PDF 1 (printed Cover): read first in the document. Alt text from the AI: "Book cover: Teika: The Life and Works of a Medieval Japanese Poet, by Paul S. Atkins. The title and author's name appear on a black background above three maple leaves, two gray and one white."
+- PDF 1 (printed Cover): read first in the document. Alt text from the AI: "Book cover: Teika: The Life and Works of a Medieval Japanese Poet, by Paul S. Atkins. The title is set on a black background above three Japanese maple leaves, two gray and one white."
 
 ### 2. Text the Original Left Outside the Tags (4 pages)
 
@@ -126,6 +125,7 @@ Heading levels by style (as applied):
 | BMH | H2 | RoleMap | 4 |
 | BMH1 | H3 | RoleMap | 6 |
 | ATAH | H2 | RoleMap | 1 |
+| H1 | H3 | retype (standard tag) | 58 |
 
 Merged: `CN` into the next `CT`; `CST` into the prev `CT`
 
@@ -134,85 +134,24 @@ Spoken text set by the AI (should match what is printed):
 | Page | Text |
 |---|---|
 | PDF 4 (printed iii) | The Life and Works of a Medieval Japanese Poet |
-| PDF 10 (printed ix) | Acknowledgments |
-| PDF 22 (printed 9) | Chapter One A Documentary Biography |
-| PDF 56 (printed 43) | Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds |
+| PDF 23 (printed 10) | Birth, Childhood, and Youth: 1162–1179 |
+| PDF 46 (printed 33) | Old Age and Death: 1221–1241 |
 | PDF 58 (printed 45) | Defining DARUMA-UTA |
 | PDF 80 (printed 67) | Taste and Judgment in Medieval Japanese Poetry |
 | PDF 93 (printed 80) | TAIGEN-DOME |
-| PDF 101 (printed 88) | Chapter Three Teika’s Poetics |
 | PDF 114 (printed 101) | Revisiting MAIGETSUSHŌ and TEIKA JITTEI |
 | PDF 125 (printed 112) | Teika’s Judgments at SENGOHYAKUBAN UTAAWASE |
-| PDF 137 (printed 124) | Chapter Four Spirit of Han, Genius of Yamato |
 | PDF 169 (printed 156) | China in THE TALE OF MATSURA |
-| PDF 177 (printed 164) | Chapter Five Teika after Teika A History of Reception |
 | PDF 184 (printed 171) | Another Contemporary View: Kenreimon-in Ukyō no Daibu |
+| PDF 185 (printed 172) | Late Kamakura/Nanbokuchō Period (ca. 1250–1400) |
 
-### 5. Elements Retyped by the AI (59)
+### 5. Elements Retyped by the AI (1)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
 | PDF 4 (printed iii) | Teika | TPT | H1 |
-| PDF 23 (printed 10) | Birth, Childhood, and Youth: 1162– 1179 | H1 | H3 |
-| PDF 26 (printed 13) | Adulthood and Middle Age: 1180–1201 | H1 | H3 |
-| PDF 35 (printed 22) | “Early Old Age”: 1200–1220 | H1 | H3 |
-| PDF 46 (printed 33) | Old Age and Death: 1221– 1241 | H1 | H3 |
-| PDF 52 (printed 39) | Death | H1 | H3 |
-| PDF 55 (printed 42) | Conclusion | H1 | H3 |
-| PDF 58 (printed 45) | Defining DARUMA- UTA | H1 | H3 |
-| PDF 60 (printed 47) | MUMYŌSHŌ | H1 | H3 |
-| PDF 62 (printed 49) | Inversions and Substitutions | H1 | H3 |
-| PDF 66 (printed 53) | WAKA IROHA | H1 | H3 |
-| PDF 69 (printed 56) | KINUGASA NAIFU UTA NO NANJI | H1 | H3 |
-| PDF 72 (printed 59) | Omuro gojisshu | H1 | H3 |
-| PDF 74 (printed 61) | Jien’s Uses of the Bodhidharma Epithet | H1 | H3 |
-| PDF 76 (printed 63) | ROPPYAKUBAN UTAAWASE | H1 | H3 |
-| PDF 80 (printed 67) | Taste and Judgment in Medieval Japa nese Poetry | H1 | H3 |
-| PDF 93 (printed 80) | TAIGEN- DOME | H1 | H3 |
-| PDF 96 (printed 83) | Conclusions | H1 | H3 |
-| PDF 97 (printed 84) | USHIN and the Later Poetry | H1 | H3 |
-| PDF 102 (printed 89) | Limits of Teika’s Theoretical Oeuvre | H1 | H3 |
-| PDF 102 (printed 89) | I. Texts That May Be Attributed to Teika with Confidence | H1 | H4 |
-| PDF 104 (printed 91) | II. Texts Whose Authorship Is Disputed | H1 | H4 |
-| PDF 104 (printed 91) | III. Texts That Are Clearly Forgeries | H1 | H4 |
-| PDF 105 (printed 92) | KINDAI SHŪKA | H1 | H3 |
-| PDF 112 (printed 99) | EIGA NO TAIGAI | H1 | H3 |
-| PDF 114 (printed 101) | Revisiting MAIGETSUSHŌ and T EIKA JITTEI | H1 | H3 |
-| PDF 118 (printed 105) | KYŌGOKU CHŪNAGON SŌGO | H1 | H3 |
-| PDF 120 (printed 107) | KINUGASA NAIFU NO UTA NO NANJI | H1 | H3 |
-| PDF 121 (printed 108) | Preface to SHIN CHOKUSEN WAKASHŪ | H1 | H3 |
-| PDF 125 (printed 112) | Teika’s Judgments at S ENGOHYAKUBAN UTAAWASE | H1 | H3 |
-| PDF 132 (printed 119) | JUNTOKU-IN ON’HYAKUSHU | H1 | H3 |
-| PDF 133 (printed 120) | Conclusion | H1 | H3 |
-| PDF 140 (printed 127) | China in the MEIGETSUKI | H1 | H3 |
-| PDF 153 (printed 140) | The “Crimson Banners” Remark, Revisited | H1 | H3 |
-| PDF 163 (printed 150) | China and THE TALE OF MATSURA | H1 | H3 |
-| PDF 164 (printed 151) | Plot Summary | H1 | H3 |
-| PDF 165 (printed 152) | Framing Devices | H1 | H3 |
-| PDF 167 (printed 154) | Historical and Literary Models in the TALE | H1 | H3 |
-| PDF 169 (printed 156) | China in T HE TALE OF MATSURA | H1 | H3 |
-| PDF 173 (printed 160) | Conclusions | H1 | H3 |
-| PDF 178 (printed 165) | Views of Teika and His Works Recorded in His Own Lifetime | H1 | H3 |
-| PDF 184 (printed 171) | Another Con temporary View: Kenreimon-in Ukyō no Daibu | H1 | H3 |
-| PDF 185 (printed 172) | Late Kamakura/Nanbokuchō Period (ca. 1250– 1400) | H1 | H3 |
-| PDF 188 (printed 175) | The USAGI Forgeries | H1 | H3 |
-| PDF 191 (printed 178) | CHIKUENSHŌ | H1 | H3 |
-| PDF 194 (printed 181) | TSUREZUREGUSA | H1 | H3 |
-| PDF 194 (printed 181) | Muromachi Period | H1 | H3 |
-| PDF 195 (printed 182) | SHŌTETSU MONOGATARI | H1 | H3 |
-| PDF 198 (printed 185) | Renga | H1 | H3 |
-| PDF 199 (printed 186) | Shinkei’s SASAMEGOTO (MURMURED CONVERSATIONS) | H1 | H3 |
-| PDF 201 (printed 188) | The Death of Sōgi | H1 | H3 |
-| PDF 203 (printed 190) | The Noh Play TEIKA | H1 | H3 |
-| PDF 207 (printed 194) | Wabi Tea Ceremony | H1 | H3 |
-| PDF 209 (printed 196) | Calligraphy | H1 | H3 |
-| PDF 211 (printed 198) | Edo Period | H1 | H3 |
-| PDF 214 (printed 201) | KOKUGAKU | H1 | H3 |
-| PDF 217 (printed 204) | Later SENRYŪ, KYŌKA | H1 | H3 |
-| PDF 219 (printed 206) | Meiji and Beyond | H1 | H3 |
-| PDF 220 (printed 207) | Conclusions | H1 | H3 |
 
 ### 6. Lists and Tables
 
@@ -246,58 +185,48 @@ Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145
 - Rule 2, "running head, acknowledgments": text matching `(x )?Acknowl ?edgments( x)?` on PDF 11 (printed x) (top band)
   - Hid 1 line on PDF 11 (printed x).
   - Of these, 1 line on PDF 11 (printed x) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 3, "page number x": text matching `x` on PDF 11 (printed x) (top band)
+- Rule 3, "page number, acknowledgments": text matching `x` on PDF 11 (printed x) (top band)
   - Hid 1 line on PDF 11 (printed x).
   - Of these, 1 line on PDF 11 (printed x) was hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 4, "running head, introduction": text matching `([23] )?Introduction( [23])?` on PDF 15–16 (printed 2–3) (top band)
   - Hid 2 lines on PDF 15–16 (printed 2–3).
   - Of these, 2 lines on PDF 15–16 (printed 2–3) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 5, "page number 2": text matching `2` on PDF 15 (printed 2) (top band)
-  - Hid 1 line on PDF 15 (printed 2).
-  - Of these, 1 line on PDF 15 (printed 2) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 6, "page number 3": text matching `3` on PDF 16 (printed 3) (top band)
-  - Hid 1 line on PDF 16 (printed 3).
-  - Of these, 1 line on PDF 16 (printed 3) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 7, "running head, chapter one": text matching `(10 )?Chapter One` on PDF 23 (printed 10) (top band)
+- Rule 5, "page number, introduction": text matching `[23]` on PDF 15–16 (printed 2–3) (top band)
+  - Hid 2 lines on PDF 15–16 (printed 2–3).
+  - Of these, 2 lines on PDF 15–16 (printed 2–3) were hidden whole: the tag that held only that line was removed from the tag tree.
+- Rule 6, "running head, chapter one verso": text matching `(10 )?Chapter One` on PDF 23 (printed 10) (top band)
   - Hid 1 line on PDF 23 (printed 10).
   - Of these, 1 line on PDF 23 (printed 10) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 8, "page number 10": text matching `10` on PDF 23 (printed 10) (top band)
-  - Hid 1 line on PDF 23 (printed 10).
-  - Of these, 1 line on PDF 23 (printed 10) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 9, "running head, biography": text matching `A Documentary Biography( 11)?` on PDF 24 (printed 11) (top band)
+- Rule 7, "running head, chapter one recto": text matching `A Documentary Biography( 11)?` on PDF 24 (printed 11) (top band)
   - Hid 1 line on PDF 24 (printed 11).
   - Of these, 1 line on PDF 24 (printed 11) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 10, "page number 11": text matching `11` on PDF 24 (printed 11) (top band)
-  - Hid 1 line on PDF 24 (printed 11).
-  - Of these, 1 line on PDF 24 (printed 11) was hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 11, "running head, notes": text matching `(2[1-4]\d )?Notes to Pages \d+ ?– ?\d+( 2[1-4]\d)?` on PDF 229–256 (printed 216–243) (top band)
+- Rule 8, "page number, chapter one": text matching `1[01]` on PDF 23–24 (printed 10–11) (top band)
+  - Hid 2 lines on PDF 23–24 (printed 10–11).
+  - Of these, 2 lines on PDF 23–24 (printed 10–11) were hidden whole: the tag that held only that line was removed from the tag tree.
+- Rule 9, "running head, notes": text matching `(\d{3} )?Notes to Pages \d+ ?[–-] ?\d+( \d{3})?` on PDF 229–256 (printed 216–243) (top band)
   - Hid 28 lines on PDF 229–256 (printed 216–243).
   - Of these, 28 lines on PDF 229–256 (printed 216–243) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 12, "page numbers, notes": text matching `2[1-4]\d` on PDF 229–256 (printed 216–243) (top band)
+- Rule 10, "page number, notes": text matching `2[1-4]\d` on PDF 229–256 (printed 216–243) (top band)
   - Hid 28 lines on PDF 229–256 (printed 216–243).
   - Of these, 28 lines on PDF 229–256 (printed 216–243) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 13, "running head, index": text matching `(258 )?Index( 259)?` on PDF 271–272 (printed 258–259) (top band)
+- Rule 11, "running head, index": text matching `(25[89] )?Index( 25[89])?` on PDF 271–272 (printed 258–259) (top band)
   - Hid 2 lines on PDF 271–272 (printed 258–259).
   - Of these, 2 lines on PDF 271–272 (printed 258–259) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 14, "page numbers, index": text matching `25[89]` on PDF 271–272 (printed 258–259) (top band)
+- Rule 12, "page number, index": text matching `25[89]` on PDF 271–272 (printed 258–259) (top band)
   - Hid 2 lines on PDF 271–272 (printed 258–259).
   - Of these, 2 lines on PDF 271–272 (printed 258–259) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 15, "running head, index of poems": text matching `(264 )?Index of Poems Cited( 265)?` on PDF 277–278 (printed 264–265) (top band)
+- Rule 13, "running head, index of poems": text matching `(26[45] )?Index of Poems Cited( 26[45])?` on PDF 277–278 (printed 264–265) (top band)
   - Hid 2 lines on PDF 277–278 (printed 264–265).
   - Of these, 2 lines on PDF 277–278 (printed 264–265) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 16, "page numbers, index of poems": text matching `26[45]` on PDF 277–278 (printed 264–265) (top band)
+- Rule 14, "page number, index of poems": text matching `26[45]` on PDF 277–278 (printed 264–265) (top band)
   - Hid 2 lines on PDF 277–278 (printed 264–265).
   - Of these, 2 lines on PDF 277–278 (printed 264–265) were hidden whole: the tag that held only that line was removed from the tag tree.
-- Rule 17, "folio vii": text matching `vii` on PDF 8 (printed vii) (bottom band)
+- Rule 15, "drop folio, contents": text matching `vii` on PDF 8 (printed vii) (bottom band)
   - Hid 1 line on PDF 8 (printed vii).
-- Rule 18, "folio 1": text matching `1` on PDF 14 (printed 1) (bottom band)
-  - Hid 1 line on PDF 14 (printed 1).
-- Rule 19, "folio 88": text matching `88` on PDF 101 (printed 88) (bottom band)
-  - Hid 1 line on PDF 101 (printed 88).
-- Rule 20, "folio 215": text matching `215` on PDF 228 (printed 215) (bottom band)
-  - Hid 1 line on PDF 228 (printed 215).
-- Rule 21, "folio 257": text matching `257` on PDF 270 (printed 257) (bottom band)
-  - Hid 1 line on PDF 270 (printed 257).
+- Rule 16, "drop folios": text matching `\d{1,3}` on PDF 14–270 (printed 1–257) (bottom band)
+  - Hid 4 lines on PDF 14 (printed 1), PDF 101 (printed 88), PDF 228 (printed 215), PDF 270 (printed 257).
+  - Already hidden before this run on PDF 22 (printed 9), PDF 56 (printed 43), PDF 137 (printed 124), PDF 177 (printed 164), PDF 223 (printed 210), PDF 258 (printed 245) (not counted).
+  - Matched nothing on PDF 15–21 (printed 2–8), PDF 23–55 (printed 10–42), PDF 57–100 (printed 44–87), PDF 102–136 (printed 89–123), PDF 138–176 (printed 125–163), PDF 178–222 (printed 165–209), PDF 224–227 (printed 211–214), PDF 229–257 (printed 216–244), PDF 259–269 (printed 246–256) (not counted).
 - Hidden lines that look like neither a running head nor a page number (counted under "Deferred by the Pipeline"). Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed (2):
   - PDF 4 (printed iii) "P"
   - PDF 4 (printed iii) "P"
@@ -306,10 +235,10 @@ Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145
 
 Listen through these spots with a screen reader.
 
+- Move 1: Section on PDF 94 (printed 81) moved to read after the paragraph on PDF 94–95 (printed 81–82), inside the Story on PDF 14–269 (printed 1–256)
+- Move 2: Section on PDF 95 (printed 82) moved to read after the paragraph on PDF 95–96 (printed 82–83), inside the Story on PDF 14–269 (printed 1–256)
+- Move 3: Section on PDF 96 (printed 83) moved to read after the paragraph on PDF 96–97 (printed 83–84), inside the Story on PDF 14–269 (printed 1–256)
 - Figure on PDF 4 (printed iii) moved to read with its page (it read after PDF 11 (printed x); now after PDF 4 (printed iii))
-- Table on PDF 94 (printed 81) moved to read with its page (it read after PDF 269 (printed 256); now after PDF 95 (printed 82))
-- Table on PDF 95 (printed 82) moved to read with its page (it read after PDF 269 (printed 256); now after PDF 96 (printed 83))
-- Table on PDF 96 (printed 83) moved to read with its page (it read after PDF 269 (printed 256); now after PDF 97 (printed 84))
 
 ### 11. Untagged Paths (rules, borders, lines)
 
@@ -325,23 +254,30 @@ Drawn content that is neither tagged nor marked as decoration (content reused on
 
 - PDF 5 (printed iv): 1 image
 
-### 13. Spoken Text (ActualText) Checked Against the Print (11 accepted with differences, 0 rejected)
+### 13. Spoken Text (ActualText) Checked Against the Print (5 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
 - Accepted, PDF 4 (printed iii): the text in the PDF reads "The Life and Works of a Medieval Japa nese Poet" → spoken "The Life and Works of a Medieval Japanese Poet". Applied to “Japa nese” only.
-- Accepted, PDF 10 (printed ix): the text in the PDF reads "Acknowl edgments" → spoken "Acknowledgments". Applied to “Acknowl edgments” only.
-- Accepted, PDF 22 (printed 9): the text in the PDF reads "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography". A space is added after “Chapter One”.
-- Accepted, PDF 56 (printed 43): the text in the PDF reads "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds". Applied to the whole heading: the words sit inside a link.
 - Accepted, PDF 58 (printed 45): the text in the PDF reads "Defining DARUMA- UTA" → spoken "Defining DARUMA-UTA". Applied to “DARUMA- UTA” only.
 - Accepted, PDF 80 (printed 67): the text in the PDF reads "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry". Applied to “Japa nese” only.
 - Accepted, PDF 93 (printed 80): the text in the PDF reads "TAIGEN- DOME" → spoken "TAIGEN-DOME". Applied to “TAIGEN- DOME” only.
-- Accepted, PDF 101 (printed 88): the text in the PDF reads "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics". A space is added after “Chapter Three”.
-- Accepted, PDF 137 (printed 124): the text in the PDF reads "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato". A space is added after “Chapter Four”.
-- Accepted, PDF 177 (printed 164): the text in the PDF reads "Chapter Five Teika after Teika A History of Reception" → spoken "Chapter Five Teika after Teika A History of Reception". A space is added after “Chapter Five” and after “Teika after Teika”.
 - Accepted, PDF 184 (printed 171): the text in the PDF reads "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu". Applied to “Con temporary” only.
 
-### 14. Links Whose Description Was Only a URL (9)
+### 14. Text a Running-head or Page-number Rule Matched But Left Visible (8)
+
+A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched the rule but share their line with other text (for example a note number in the first line of body text), so they were left as they are. Such a line is usually part of the text, but it can be a running head that shares its line with a page number. They are listed here and not counted.
+
+- PDF 47 (printed 34): rule 16, "drop folios" matched "48" on the line "ket for stolen books in Japan in the early thirteenth century.48"
+- PDF 51 (printed 38): rule 16, "drop folios" matched "56" on the line "and that it was not regarded especially highly.56"
+- PDF 62 (printed 49): rule 16, "drop folios" matched "13" on the line "sabite ‘age, decay,’ but it postdates Mumyōshō by two centuries.13 The"
+- PDF 72 (printed 59): rule 16, "drop folios" matched "36" on the line "forded by poetic language, may be accepted here.36 The speaker longs"
+- PDF 97 (printed 84): rule 16, "drop folios" matched "73" on the line "write poems.”73 A few years later, in his treatise Kindai shūka Teika"
+- PDF 102 (printed 89): rule 16, "drop folios" matched "5" on the line "his disciple Fujiwara no Nagatsuna. Written 1229 or later.5"
+- PDF 145 (printed 132): rule 16, "drop folios" matched "18" on the line "Kaneakira (914–987).18 Kaneakira was a prince who took the Mina-"
+- PDF 218 (printed 205): rule 16, "drop folios" matched "113" on the line "of cheap wine.113"
+
+### 15. Links Whose Description Was Only a URL (9)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -357,13 +293,13 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 266 (printed 253) | http://hirota-kansyokai.la.coocan.jp/hirotakansyokai/images/11_kenkyu_teika01.pdf | “Nō ‘Teika’ sunken.” From an unpaged pamphlet to accompany a performance of the play Teika by Hirota Yukitoshi, October 5, 2008, Kongō Noh Theatre, Kyoto. |
 | PDF 267 (printed 254) | http://21dzk.l.u-tokyo.ac.jp/SAT/ | SAT Daizōkyō Text Database, 2012 edition. |
 
-### 15. Empty Tags (1 removed, 0 kept)
+### 16. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 TPCIT
 
-### 16. veraPDF (WCAG 2.2 machine profile), Before and After
+### 17. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Counts are places where a rule fails; a fault of the whole PDF or of a font counts once. Pages are from the first places veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means the pipeline broke something that passed before. Before: 9 rules failing (the AI can act on 5, the pipeline on 4, only a person on 0). After: 1.
 
@@ -385,15 +321,14 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.2-33: language of the XMP metadata, not of the content (2 before → 0 after), fixed by the pipeline
 
-### 17. Deferred by the AI
+### 18. Deferred by the AI
 
-- **The copyright and cataloging page has no tags, so a screen reader may skip it. It needs to be tagged by hand.**: It holds real content that is neither tagged nor marked as decoration. [PDF 5 (printed iv)]
-- **Three pages of body text have no tags. Their text, including poetry and quotations, needs to be tagged in reading order, and their running heads and page numbers hidden.**: A screen reader may skip these pages entirely. [PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145)]
-- **In the index, page numbers appear to be read apart from their punctuation and run together, often at the end of an entry. Check the reading order within index entries.**: The extracted text of many entries shows empty commas and dashes followed by strings of digits. [PDF 270–274 (printed 257–261)]
+- **Real text is not tagged, so a screen reader may skip it: the copyright and cataloging page at PDF 5 (printed iv), and the body text at PDF 85 (printed 72) and PDF 157–158 (printed 144–145). The running heads and page numbers on the last three pages are also untagged.**: This text needs to be tagged by hand as paragraphs, verse and headings in the correct reading order, with running heads and page numbers marked as decoration. The pipeline's check: PDF 5, PDF 85 and PDF 157–158 have tagged text. [PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145)]
+- **In the index and the index of poems, page numbers appear to be read apart from the terms they belong to, often bunched together at the end of an entry. The entries are also plain paragraphs, not an index list with subentries.**: The reading order within entries needs to be checked with a screen reader and repaired by hand. [PDF 270–278 (printed 257–265)]
 
-Reviewer note from the AI: Section headings within chapters share one printed style and are all set to H3. The three Roman-numbered groups on PDF 102–104 are set to H4 under 'Limits of Teika’s Theoretical Oeuvre'. Some headings, such as those under the Tale of Matsura discussion and the period headings in Chapter Five, may read as nested subsections, but their typography does not separate them.
+Reviewer note from the AI: All section headings are set at one level below the chapter titles, because the publisher used one style for them. Chapter labels and the Chapter Five subtitle are folded into the chapter titles. The three tables at PDF 94–96 (printed 81–83) were read after the main text and are moved to just before the text that starts on PDF 97; please check their position. The indented continuation of a note (style NTXI) is left as a paragraph.
 
-### 18. Deferred by the Pipeline
+### 19. Deferred by the Pipeline
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - Lines hidden by the AI's rules that may be part of the text: 2 lines on 1 page: PDF 4 (printed iii) "P"; PDF 4 (printed iii) "P". Each was hidden as a running head or page number, but its number doesn't follow the page numbers on the pages around it. Compare each line with the page. If it belongs to the text, select "Let screen readers read this line" beside it in "Review again". If it doesn't, select "Let screen readers skip this line", and it is no longer listed.
@@ -407,34 +342,28 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | leftover text: untagged text on a page with no tags, tagged as paragraphs | 51 |
 | leftover text: running heads and folios made decoration | 3 |
 | artifact: "title page ornaments" | 2 |
-| artifact: "folio vii" | 1 |
-| artifact: "page number x" | 1 |
+| artifact: "drop folio, contents" | 1 |
+| artifact: "page number, acknowledgments" | 1 |
 | artifact: "running head, acknowledgments" | 1 |
-| artifact: "folio 1" | 1 |
-| artifact: "page number 2" | 1 |
+| artifact: "drop folios" | 4 |
+| artifact: "page number, introduction" | 3 |
 | artifact: "running head, introduction" | 2 |
-| artifact: "page number 3" | 2 |
-| artifact: "page number 10" | 1 |
-| artifact: "running head, chapter one" | 1 |
-| artifact: "running head, biography" | 1 |
-| artifact: "page number 11" | 2 |
-| artifact: "folio 88" | 1 |
-| artifact: "folio 215" | 1 |
-| artifact: "page numbers, notes" | 28 |
+| artifact: "page number, chapter one" | 3 |
+| artifact: "running head, chapter one verso" | 1 |
+| artifact: "running head, chapter one recto" | 1 |
+| artifact: "page number, notes" | 28 |
 | artifact: "running head, notes" | 28 |
-| artifact: "folio 257" | 1 |
 | artifact: "running head, index" | 2 |
-| artifact: "page numbers, index" | 5 |
-| artifact: "page numbers, index of poems" | 3 |
+| artifact: "page number, index" | 5 |
+| artifact: "page number, index of poems" | 3 |
 | artifact: "running head, index of poems" | 2 |
 | document: title | 1 |
 | document: /Lang | 1 |
 | heading: RoleMap level | 5 |
 | heading: merged into next | 7 |
 | heading: merged into prev | 1 |
+| heading: standard tag H1 → H3 (retyped) | 58 |
 | retype → H1 | 1 |
-| retype → H3 | 55 |
-| retype → H4 | 3 |
 | table: header cells marked (work order) | 45 |
 | table: caption made from the title rows | 3 |
 | table: note row → paragraph after the table | 1 |
@@ -451,15 +380,15 @@ Reviewer note from the AI: Section headings within chapters share one printed st
 | links: joined existing Link | 1617 |
 | links: URL-only description replaced by the sentence around it | 9 |
 | links: the same description for the rest of an address on another line | 3 |
-| heading: ActualText | 1 |
-| order: figure moved to its page | 4 |
+| order: section moved | 3 |
+| order: figure moved to its page | 1 |
 | contents: entry wrapped in Reference | 10 |
 | order: empty container removed | 42 |
 | figure: whole page wrapped as one Figure | 1 |
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
-| spoken text: placed on the corrected words | 14 |
+| spoken text: placed on the corrected words | 11 |
 | split words: word joined inside a line (spoken text) | 1687 |
 | hyphens: word joined across a line end (spoken text) | 1288 |
 | back matter: bibliography entry tagged BibEntry | 225 |

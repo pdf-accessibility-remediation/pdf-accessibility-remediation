@@ -4,10 +4,10 @@
  "prompt_file": "language_v4.md",
  "prompt_sha256": "62046b46f9dc8291",
  "started": "2026-12-14T01:36:55",
- "response_from": "/Users/patri/Downloads/pdfrem/pipeline/tests/baseline/ko-essay/lang_reply.json",
+ "response_from": "/tmp/baseline-saved/ko-essay/lang_reply.json",
  "own_reply": false,
  "replay": {
-  "from": "/Users/patri/Downloads/pdfrem/pipeline/tests/baseline/ko-essay/lang_reply.json",
+  "from": "/tmp/baseline-saved/ko-essay/lang_reply.json",
   "used": 2,
   "vanished": [],
   "vanished_count": 0,
@@ -16,7 +16,7 @@
   "local_over_saved": 0,
   "saved_fingerprint": null,
   "fingerprint": "bb02ed109986cca6",
-  "saved_targets_sha256": null
+  "saved_targets_sha256": "9ab8e6f20edd9ed80127590641efb736c0f84945783f930771fb0db85efaa7c9"
  },
  "decisions": {
   "latin|mulberry paper": {

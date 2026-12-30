@@ -5,7 +5,8 @@
   "document": {"title": "Ilokano Reference Grammar", "lang": "en-US", "display_doc_title": true},
   "artifacts": {
     "text_rules": [
-      {"label": "front matter page numbers", "pages": [6, 7], "regex": "vi?", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+      {"label": "front matter page number v", "pages": [6, 6], "regex": "v", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
+      {"label": "front matter page number vi", "pages": [7, 7], "regex": "vi", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
     ]
   },
   "retype": [
@@ -39,26 +40,16 @@
     {"obj": "493 0", "why": "numbered section paragraphs, not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The title and author name are set on plain tan and black bands below the press logo."},
+    {"obj": "135 0", "alt": "Front cover: Ilokano Reference Grammar, by Ernesto Constantino, University of Hawaiʻi Press. The press logo is at the top of a tan upper half, and the title is in large light capitals on a black lower half."},
     {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
-    {"obj": "142 0", "alt": "Humanities Open Book logo, with the logos of the National Endowment for the Humanities and the Andrew W. Mellon Foundation"},
-    {"obj": "145 0", "alt": "Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo"}
+    {"obj": "142 0", "alt": "Humanities Open Book logo, with the National Endowment for the Humanities and Mellon Foundation logos"},
+    {"obj": "145 0", "alt": "Creative Commons BY-NC-SA license logo"}
   ],
   "remove_empty_containers": true,
   "deferrals": [
-    {
-      "what": "The phonetic charts, including Chart 1 (consonants) and the vowel chart, are tagged as ordinary text, not as tables. Some labels and sound symbols run together.",
-      "why": "Row and column relationships are lost when the charts are read aloud. They need to be tagged by hand as tables or given an equivalent description.",
-      "topic": "Tables and Lists",
-      "pages": [9, 11]
-    },
-    {
-      "what": "Check the chapter title lines that appear again on a later page of the same chapter (for example, “Parts of Speech”). Determine whether each is a running head, a chart title or a real heading.",
-      "why": "A running head should be hidden from screen readers, while a real title should stay and may need to be a heading. The available text does not show which these are, so they were left unchanged.",
-      "topic": "Page Furniture",
-      "pages": [17, 19, 33, 35, 43, 45, 49]
-    }
+    {"what": "Check the lines at the top of these pages that repeat a chapter title, such as “PARTS OF SPEECH” and “SENTENCE CLASSIFICATION”. If they are running heads, hide them from screen readers. If they are titles of charts or other content, keep them.", "why": "The available information does not show whether these lines are page furniture or part of the text, so they were left as they are.", "topic": "Page Furniture", "pages": [17, 19, 33, 35, 43, 45, 49]},
+    {"what": "The consonant chart and the vowel chart are read as loose lines of text. They need to be tagged as tables, or as figures with a description of their arrangement.", "why": "The rows and columns that relate each sound to its features are not conveyed by the current tags.", "topic": "Tables and Lists", "pages": [9, 11]}
   ],
-  "notes_for_reviewer": "The chapter titles and front-matter titles were moved to heading level 2 under the book title, and the copyright line is no longer a heading. Numbered section paragraphs that had been tagged as lists are now plain paragraphs. Where example sentences were nested inside those lists, they also become paragraphs and keep their printed numbers. The numbered example lists elsewhere and the contents list were kept as lists."
+  "notes_for_reviewer": "Chapter titles and front-matter titles are set to level 2 under the book title. Numbered section paragraphs (2.0, 2.1 and so on) that were tagged as lists are now plain paragraphs, as are any example lists nested inside them. Their run-in section titles are part of the paragraph and are not separate headings. The contents page keeps its existing list structure."
 }
 ```
