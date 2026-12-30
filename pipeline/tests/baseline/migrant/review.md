@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 30, 2026, at 4:47 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 77.2s · reuse saved reply 2.1s · apply 174.7s · verify 48.0s · total 303.1s
+Time: intake 2.1s · audit 103.9s · reuse saved reply 2.1s · apply 164.1s · verify 36.8s · total 309.0s
 
 ## Overview
 
@@ -149,11 +149,11 @@ Heading levels by style (as applied):
 |---|---|---|---:|
 | ENH | H3 | RoleMap | 17 |
 
-Labels and subtitles read as part of their chapter's title:
+Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
 
-| Page | Text | Heading as read now |
-|---|---|---|
-| PDF 4 (printed iii) | Environmental Histories of the Pacific World | Mi grant Ecologies Environmental Histories of the Pacific World |
+| Page | Lines joined | Heading in the PDF | Spaces between words |
+|---|---|---|---|
+| PDF 4 (printed iii) | Environmental Histories of the Pacific World | Migrant Ecologies Environmental Histories of the Pacific World | OK |
 
 Spoken text set by the AI (should match what is printed):
 

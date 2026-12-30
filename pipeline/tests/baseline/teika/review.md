@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 30, 2026, at 4:50 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.241 ($0.0009 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 30, 2026, at 6:42 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.241 ($0.0009 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 59.2s · reuse saved reply 1.6s · apply 94.9s · verify 33.9s · total 190.7s
+Time: intake 0.9s · audit 49.0s · reuse saved reply 1.5s · apply 86.8s · verify 23.6s · total 161.8s
 
 ## Overview
 
@@ -70,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 410 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
-| The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
+| The pipeline applied every decision | **CHECK** | 0 rejected · 0 failed · 2 dropped by validation (listed under "Decisions Not Applied") |
 | Long lists shown to the AI in full | OK | 4 lines not sent to the AI: the automated checks take them for no headings |
 | Nothing deferred by the pipeline | **CHECK** | 1 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
@@ -117,16 +117,17 @@ Text with no tags at all, on pages where nothing else is tagged (often a page ad
 
 ### 4. Headings
 
-Labels and subtitles read as part of their chapter's title:
+**Check the spaces in 5 joined headings.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
 
-| Page | Text | Heading as read now |
-|---|---|---|
-| PDF 22 (printed 9) | Chapter One | Chapter One A Documentary Biography |
-| PDF 56 (printed 43) | Chapter Two | Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds |
-| PDF 101 (printed 88) | Chapter Three | Chapter Three Teika’s Poetics |
-| PDF 137 (printed 124) | Chapter Four | Chapter Four Spirit of Han, Genius of Yamato |
-| PDF 177 (printed 164) | Chapter Five | Chapter Five Teika after Teika |
-| PDF 177 (printed 164) | A History of Reception | Chapter Five Teika after Teika A History of Reception |
+Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
+
+| Page | Lines joined | Heading in the PDF | Spaces between words |
+|---|---|---|---|
+| PDF 22 (printed 9) | Chapter One | Chapter OneA Documentary Biography | **CHECK**: no space between "One" and "A" |
+| PDF 56 (printed 43) | Chapter Two | Chapter TwoThe Bodhidharma Style and the Poetry Contest in Six Hundred Rounds | **CHECK**: no space between "Two" and "The" |
+| PDF 101 (printed 88) | Chapter Three | Chapter ThreeTeika’s Poetics | **CHECK**: no space between "Three" and "Teika’s" |
+| PDF 137 (printed 124) | Chapter Four | Chapter FourSpirit of Han, Genius of Yamato | **CHECK**: no space between "Four" and "Spirit" |
+| PDF 177 (printed 164) | Chapter Five · A History of Reception | Chapter FiveTeika ­after TeikaA History of Reception | **CHECK**: no space between "Five" and "Teika", "Teika" and "A" |
 
 Spoken text set by the AI (should match what is printed):
 

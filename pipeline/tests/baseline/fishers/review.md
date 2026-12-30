@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 30, 2026, at 5:10 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 27.9s · reuse saved reply 1.6s · apply 33.0s · verify 23.8s · total 86.9s
+Time: intake 1.4s · audit 75.5s · reuse saved reply 1.7s · apply 78.0s · verify 36.6s · total 193.2s
 
 ## Overview
 
@@ -140,18 +140,18 @@ Heading levels by style (as applied):
 |---|---|---|---:|
 | Artifact | Div | RoleMap (added: the style had no mapping) | 1 |
 
-Labels and subtitles read as part of their chapter's title:
+**Check the spaces in 5 joined headings.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
 
-| Page | Text | Heading as read now |
-|---|---|---|
-| PDF 132 (printed 107) | and Indiscipline among | Discipline, Purification, and Indiscipline among |
-| PDF 132 (printed 107) | State Agents, Religious | Discipline, Purification, and Indiscipline among State Agents, Religious |
-| PDF 132 (printed 107) | Modernizers, and Fishers | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers |
-| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society: Historical and Vernacular Geographies |
-| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religion in Vietnam |
-| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and Social Boundaries among Fishers and Farmers |
-| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels and Spratlys Vietnamese through Commemoration |
-| PDF 186 (printed 161) | CHAPTER 6 | CHAPTER 6 Women and New Gendered Ritual Divisions |
+Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
+
+| Page | Lines joined | Heading in the PDF | Spaces between words |
+|---|---|---|---|
+| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society:Historical and Vernacular Geographies | **CHECK**: no space between "Society:" and "Historical" |
+| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religionin Vietnam | **CHECK**: no space between "Religion" and "in" |
+| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and SocialBoundaries among Fishersand Farmers | **CHECK**: no space between "Social" and "Boundaries", "Fishers" and "and" |
+| PDF 132 (printed 107) | and Indiscipline among · State Agents, Religious · Modernizers, and Fishers | Discipline, Purification,and Indiscipline amongState Agents, ReligiousModernizers, and Fishers | **CHECK**: no space between "Purification," and "and", "among" and "State", "Religious" and "Modernizers," |
+| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels andSpratlys Vietnamese throughCommemoration | **CHECK**: no space between "and" and "Spratlys", "through" and "Commemoration" |
+| PDF 186 (printed 161) | CHAPTER 6 | CHAPTER 6 Women and New Gendered Ritual Divisions | OK |
 
 Headings the pipeline made ordinary text. Check that none of them is a heading:
 
@@ -169,6 +169,14 @@ Spoken text set by the AI (should match what is printed):
 Spoken text not applied (see "Decisions Not Applied"): PDF 56 (printed 31), "Cham and Việt legacies"; PDF 116 (printed 91), "Vạn as ‘guild’ and ‘territorial unit’"; PDF 126 (printed 101), "Growing status of the vạn"; PDF 170 (printed 145), "Ancestors and ghosts of Lý Sơn"; PDF 175 (printed 150), "Local contestations of the Phạm’s female ancestor"
 
 Spoken text left out because the words already read this way: PDF 4 (printed iii), "UNIVERSITY OF HAWAI‘I PRESS"
+
+Earlier spoken text removed from these tags, because it said something else than the text that is read now. Check that nothing is missing:
+
+| Page | Removed | Read now |
+|---|---|---|
+| PDF 4 (printed iii) | Illustrations | UNIVERSITY OF HAWAI‘I PRESS |
+| PDF 8 (printed vii) | Illustrations | The Coastal Society: Historical and Vernacular Geographies … |
+| PDF 8 (printed vii) | Illustrations | Doing and Making Religion in Vietnam … |
 
 ### 4. Elements Retyped by the AI (83)
 
