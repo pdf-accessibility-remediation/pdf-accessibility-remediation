@@ -182,14 +182,20 @@ def page_at(n):
     return pidx.get(n.Pg.objgen) or support.stop('audit', support.LOST_PAGE)
 
 
+LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
+
 # ---- walk the tree once
 elems = []  # dicts in reading order
 info = {}  # objgen -> dict
-stack = [(k, None, None, 0) for k in reversed(kids(st))]
+stack = [(k, None, None, 0, frozenset({st.objgen})) for k in reversed(kids(st))]  # the last: the tags that it stands in
 while stack:
-    n, par, pg, depth = stack.pop()
+    n, par, pg, depth, above = stack.pop()
     if not is_elem(n):
         continue
+    if n.is_indirect:  # every loop leads through a tag with an object number of its own
+        if n.objgen in above:
+            support.stop('audit', LOOP)  # here, before the AI is paid: apply.py and verify.py would never end either
+        above |= {n.objgen}
     pg = page_at(n) if '/Pg' in n else pg
     order = []  # its runs and, as None, the place of each tag inside it, as they stand in /K
     for k in kids(n):
@@ -214,7 +220,7 @@ while stack:
     if par is not None:
         info[par.objgen]['kids'].append(e)
     for k in reversed(kids(n)):
-        stack.append((k, n, pg, depth + 1))
+        stack.append((k, n, pg, depth + 1, above))
 
 
 def pieces(e):

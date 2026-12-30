@@ -98,19 +98,25 @@ class Book:
         return str(path)
 
 
-def audit(book, tmp_path):
-    """(digest.json, fulltext.json) of the book, with no veraPDF."""
-    out = tmp_path / 'audit'
-    r = subprocess.run(
-        [sys.executable, 'audit.py', book.save(tmp_path / 'book.pdf'), str(out)],
+def start(book, tmp_path):
+    """audit.py on the book, with no veraPDF."""
+    return subprocess.run(
+        [sys.executable, 'audit.py', book.save(tmp_path / 'book.pdf'), str(tmp_path / 'audit')],
         cwd=HERE,
         env=dict(os.environ, VERAPDF=str(tmp_path / 'none')),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=60,
     )
+
+
+def audit(book, tmp_path):
+    """(digest.json, fulltext.json) of the book."""
+    r = start(book, tmp_path)
     assert r.returncode == 0, r.stderr
-    return tuple(json.loads((out / name).read_text(encoding='utf-8')) for name in ('digest.json', 'fulltext.json'))
+    return tuple(
+        json.loads((tmp_path / 'audit' / name).read_text(encoding='utf-8')) for name in ('digest.json', 'fulltext.json')
+    )
 
 
 def titles(book, tmp_path):
@@ -173,6 +179,30 @@ def test_what_is_judged_by_the_characters_reads_them_in_the_same_order(tmp_path)
     assert digest['headings'][0]['next'] == 'Sect: Hulihia, the Turning'
 
 
+@pytest.mark.parametrize('to', ['itself', 'the Document tag', 'the root'])
+def test_a_tag_tree_that_leads_back_to_itself_stops_with_the_reason(tmp_path, to):
+    """A damaged file: a tag names one that it stands in. The audit ran without end; it stops now, before anything is sent to the AI."""
+    book = Book([['Hulihia,', 'the', 'Turning', 'Closing']])
+    back = lambda b, parent, page: {'itself': parent, 'the Document tag': b.document, 'the root': b.root}[to]
+    book.add('H1', span(run(0)), run(1), span(run(2), back))
+    book.add('P', run(3))
+    r = start(book, tmp_path)
+    assert (r.returncode, r.stderr.splitlines()[-1]) == (
+        3,
+        'audit: stopped: the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree',
+    )
+    assert not (tmp_path / 'audit' / 'digest.json').exists()
+
+
+def test_a_tag_that_stands_in_two_places_is_read_in_both(tmp_path):
+    """That isn't a loop, so nothing of it is left out."""
+    book = Book([['Harbor', 'One', 'Two']])
+    book.add('H1', run(1), span(run(0)))
+    shared = book.document.K[0].K[1]
+    book.add('H2', lambda b, parent, page: shared, run(2))
+    assert titles(book, tmp_path) == ['One Harbor', 'Harbor Two']
+
+
 def walk():
     """The functions that read a tag's text, from audit.py itself, over made-up tags."""
     with open(os.path.join(HERE, 'audit.py'), encoding='utf-8') as f:
@@ -187,7 +217,7 @@ def made(*order, kids=()):
     return {'order': list(order), 'kids': list(kids)}
 
 
-def test_a_tag_that_holds_itself_ends_at_the_depth_limit():
+def test_the_text_of_a_tag_ends_at_the_depth_limit():
     """As before the order was kept: a tag and forty levels below it are read, and no more."""
     space, loop = walk(), made((1, None, 7), None)
     loop['kids'].append(loop)
