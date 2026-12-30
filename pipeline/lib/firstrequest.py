@@ -289,7 +289,7 @@ def _row(run: dict[str, Any], one: Try, worst: float) -> dict[str, Any] | None:
         'pass': '1',
         'attempt': one.attempt,
         'cost_usd': cost,
-        **({'worst_usd': round(worst, 4), 'stopped': True} if cost is None else {}),
+        **({'worst_usd': aisend.rounded_up(worst), 'stopped': True} if cost is None else {}),
         'finish_reason': one.finish_reason,
         'max_tokens': (run.get('estimate') or {}).get('max_tokens'),
         **({'usage': one.usage} if one.resp else {}),
@@ -324,7 +324,7 @@ def _outcome(one: Try, row: dict[str, Any] | None) -> dict[str, Any]:
 
 def _on_the_way(folder: str, run: dict[str, Any], worst: float) -> None:
     """Until a reply says what it cost, the request counts at its worst case (run_api.sh log_attempt reads this, also after a stop)."""
-    run['charge_not_known'] = {'worst_usd': round(worst, 4)}
+    run['charge_not_known'] = {'worst_usd': aisend.rounded_up(worst)}
     _write(folder, 'run.json', run)
 
 

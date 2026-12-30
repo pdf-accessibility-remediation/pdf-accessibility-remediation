@@ -2179,7 +2179,7 @@ if reqs and not args.response_file:
             fp = d['figure_passes']
             e = flying(fp, req['pass'])
             if e is None:
-                fp['in_flight'].append({'pass': req['pass'], 'worst_usd': round(req['worst'], 4)})
+                fp['in_flight'].append({'pass': req['pass'], 'worst_usd': aisend.rounded_up(req['worst'])})
             resumepass.note_sent(d, req)
 
         rec.change(f)
@@ -2193,7 +2193,7 @@ if reqs and not args.response_file:
             if e is None:
                 e = {'pass': req['pass']}
                 fp['in_flight'].append(e)
-            e.update(paid_usd=round(known, 6), worst_usd=round(worst, 4), cut_off=cut_off)
+            e.update(paid_usd=round(known, 6), worst_usd=aisend.rounded_up(worst), cut_off=cut_off)
 
         rec.change(f)
 

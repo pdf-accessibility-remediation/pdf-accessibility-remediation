@@ -107,12 +107,12 @@ def test_a_lost_request_is_not_sent_again_past_the_batch_limit(batch):
     said, sent = b.start(1.7 * worst)
     assert sent == 1, said
     assert 'the limits have no room for another try' in (b.folder / 'b0.log').read_text()
-    assert b.risked() == pytest.approx(worst)
+    assert b.risked() == pytest.approx(worst, abs=2e-4)
     # started again: what the lost request may have cost still counts
     said, sent = b.start(1.7 * worst, RETRY=1)
     assert sent == 0 and 'for earlier AI requests whose charge is not known, more than the limit' in said, said
     said, sent = b.start(2.7 * worst, RETRY=1)
-    assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst), said
+    assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst, abs=2e-4), said
 
 
 def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch):
@@ -120,14 +120,14 @@ def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch)
     b = batch(2)
     worst = b.worst()
     b.start(2 * worst)
-    assert b.sent() == 2 and b.risked() == pytest.approx(2 * worst)
+    assert b.sent() == 2 and b.risked() == pytest.approx(2 * worst, abs=2e-4)
     said, sent = b.start(0.01, RETRY=1)  # its new estimate
     assert sent == 0, said
     shown = costs.batch([str(b.folder / n) for n in ('b0', 'b1')], limit=50, folder=str(b.folder))
-    assert shown['not_known_usd'] == pytest.approx(2 * worst) and shown['spent_usd'] == 0
+    assert shown['not_known_usd'] == pytest.approx(2 * worst, abs=2e-4) and shown['spent_usd'] == 0
     bounds = {k: f'{v:.2f}' for k, v in shown['bounds'].items() if v is not None and k != 'BATCH_MAX_USD'}
     said, sent = b.start(shown['bounds']['BATCH_MAX_USD'], RETRY=1, **bounds)
-    assert sent == 2 and b.risked() == pytest.approx(4 * worst), said
+    assert sent == 2 and b.risked() == pytest.approx(4 * worst, abs=2e-4), said
     assert b.risked() <= shown['bounds']['BATCH_MAX_USD']
 
 
@@ -135,7 +135,7 @@ def test_a_lost_request_is_sent_again_when_the_batch_has_room(batch):
     b = batch(1)
     worst = b.worst()
     said, sent = b.start(2 * worst)
-    assert sent == 2 and b.risked() == pytest.approx(2 * worst), said
+    assert sent == 2 and b.risked() == pytest.approx(2 * worst, abs=2e-4), said
 
 
 def test_a_request_turned_down_for_now_is_sent_again_without_room(batch):
@@ -151,17 +151,17 @@ def test_pdfs_side_by_side_share_the_batch_limit_and_the_credit(batch, tight):
     worst = b.worst()
     room = 5.5 * worst
     said, sent = b.start(room if tight == 'batch' else 200, credit=room if tight == 'credit' else 100)
-    assert sent == 5 and b.risked() == pytest.approx(5 * worst) and b.risked() <= room, said
+    assert sent == 5 and b.risked() == pytest.approx(5 * worst, abs=2e-4) and b.risked() <= room, said
 
 
 def test_a_run_that_was_killed_keeps_its_worst_case(batch):
     b = batch(1)
     worst = b.worst()
     said, sent = b.start(1.5 * worst, does='dies')
-    assert sent == 1 and b.risked() == pytest.approx(worst), said
+    assert sent == 1 and b.risked() == pytest.approx(worst, abs=2e-4), said
     said, sent = b.start(1.5 * worst, RETRY=1)
     assert sent == 0 and 'charge is not known' in said, said
-    assert b.risked() == pytest.approx(worst)
+    assert b.risked() == pytest.approx(worst, abs=2e-4)
 
 
 def test_the_real_limits_of_a_second_try_with_twice_the_room_stay_within_the_part(batch):

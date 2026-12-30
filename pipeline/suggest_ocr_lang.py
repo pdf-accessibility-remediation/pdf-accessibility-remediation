@@ -242,11 +242,11 @@ def answered(R, p, text, cost, worst_unknown, calls, outcome, finish=None):
         **r,
         **({'cjk_search': p['cjk_search']} if p.get('cjk_search') else {}),
         'cost_usd': round(cost, 6),
-        **({'worst_usd': round(worst_unknown, 4)} if worst_unknown else {}),
+        **({'worst_usd': aisend.rounded_up(worst_unknown)} if worst_unknown else {}),
         **({'calls': calls} if calls else {}),
     }
     old = OL.saved(R)  # an earlier check's money stays counted (a new one replaces its answer only)
-    if old and (old.get('cost_usd') or old.get('earlier_cost_usd')):
+    if old and (old.get('cost_usd') or old.get('worst_usd') or old.get('earlier_cost_usd')):
         d['earlier_cost_usd'] = round(
             float(old.get('earlier_cost_usd') or 0)
             + float(old.get('cost_usd') or 0)
@@ -337,7 +337,7 @@ def main(argv=None):
     if 'image' not in ((m.get('architecture') or {}).get('input_modalities') or []):
         sys.exit(f'refused: {model} cannot take images')
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion'])
-    worst = round(p['input_est'] * OL.INPUT_MARGIN * pin + p['max_tokens'] * pout, 6)
+    worst = aisend.rounded_up(p['input_est'] * OL.INPUT_MARGIN * pin + p['max_tokens'] * pout)
     credit = aisend.credit_left(get, key) if key else None  # what the key's limit and the account's balance leave
     est = {
         'schema': 'ocr-lang-estimate/1',

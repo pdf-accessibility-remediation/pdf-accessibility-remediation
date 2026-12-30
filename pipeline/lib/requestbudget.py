@@ -26,7 +26,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 
-from lib import costs
+from lib import aisend, costs
 
 # Over 232 Sonnet calls (to 2026-11-02) the billed input ran from 14% under the estimate to 14.4% over it, and every call was billed exactly at the
 # listed prices (no cache or other items). The output can't pass max_tokens (reasoning included), so a call costs more than its worst case only if
@@ -145,7 +145,7 @@ def count_unpriced(request: dict[str, Any], call: dict[str, Any], budget: Any = 
     """A later request's answer that does not say what it cost counts at its worst case (lib/figpasses.py on_call)."""
     if (call.get('usage') or {}).get('cost_usd') is None:
         worst = request['retry_worst'] if call.get('doubled') else request['worst']
-        call['worst_usd'] = round(worst, 4)
+        call['worst_usd'] = aisend.rounded_up(worst)
         if budget:
             budget.charge(worst)
 

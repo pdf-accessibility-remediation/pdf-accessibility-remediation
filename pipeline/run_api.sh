@@ -143,7 +143,7 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
     for c in run.get('passes') or []:                                # and those in flight, whose charges are not known
         att.append({'started': run.get('started'), 'pass': c['pass'], 'cost_usd': (c.get('usage') or {}).get('cost_usd') or 0,
                     'finish_reason': 'length' if any(x.get('finish_reason') == 'length' for x in c.get('calls') or []) else c.get('finish_reason') or (c.get('calls') or [{}])[-1].get('finish_reason'), 'usage': c.get('usage'),
-                    **({'worst_usd': round(sum(x.get('worst_usd') or 0 for x in c['calls']), 4)} if any(x.get('worst_usd') for x in c.get('calls') or []) else {}),   # timed out: charge not known
+                    **({'worst_usd': round(sum(x.get('worst_usd') or 0 for x in c['calls']), 6)} if any(x.get('worst_usd') for x in c.get('calls') or []) else {}),   # timed out: charge not known
                     'stopped': True, 'logged': now})
     fly = fp.get('in_flight')                                        # #135 (parallel requests): a list of the requests being sent,
     fly = (list(fly) if isinstance(fly, list) else [{'pass': fly, 'worst_usd': fp.get('in_flight_worst_usd'),   # or the older single

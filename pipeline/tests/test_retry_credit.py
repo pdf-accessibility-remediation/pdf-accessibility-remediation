@@ -1,4 +1,5 @@
-"""test_retry_credit.py: what the page readings (read_pages.py) and the language step (name_languages.py) may send a second time.
+"""test_retry_credit.py: what the page readings (read_pages.py) and the language step (name_languages.py) may send a second time, and what
+each AI step keeps of a charge that is not known.
 
     python -m pytest tests/test_retry_credit.py -q
 
@@ -15,6 +16,7 @@ Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dum
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -23,12 +25,14 @@ import pytest
 
 import handedit_check
 import suggest_ocr_lang
+import test_hecheck as CHECK
 import test_name_languages as LANGUAGE
 import test_ocr_lang_suggest as SUGGEST
 import test_page_costs as PAGES
-from lib import aisend, costs, requestbudget
+from lib import aisend, costs, figpasses, firstrequest, headcover, hecheck, requestbudget, resumepass
 from test_band_whole_lines import report
-from test_decide_allowance import Resp
+from test_decide_allowance import Resp, live, stop
+from test_figure_requests_run import book, run_api  # noqa: F401  (book is a fixture)
 from test_hecheck import copy, waiting  # noqa: F401  (fixtures)
 from test_trash import S, TR, batch, setup  # noqa: F401  (setup is a fixture)
 
@@ -467,6 +471,157 @@ def test_a_step_that_is_refused_keeps_nothing(step):
     step.costing(0.00004)
     assert step.run(replies=[refused, refused]) == 2
     assert 'worst_usd' not in step.entry() and money(step.R) == (0, 0, 0)
+
+
+# ---- the work order's requests, the two small checks, and the costs of a run that stopped
+def holds(kept, amount):
+    """Not less than the amount. Sums of floats can differ far below a millionth of a dollar."""
+    return kept >= amount - 1e-12 > 0
+
+
+def lost_reply(body):
+    return {'resp': None, 'timeout': True}
+
+
+def unpriced(finish):
+    """An answer that doesn't say what it cost."""
+    return {'resp': {'choices': [{'message': {'content': '{"alt": []}'}, 'finish_reason': finish}], 'usage': {}}}
+
+
+def later_request(worst, send, **more):
+    """One of the work order's later requests. Returns (its result, what each second try had on record as it went out, the budget)."""
+    retries, budget = [], figpasses.Budget(50.0, 0.0, {'2': worst})
+    req = {'pass': '2', 'items': [], 'body': {}, 'worst': worst, 'max_tokens': 100, **more}
+    req['on_retry'] = lambda request, known, unknown, cut: retries.append((known, unknown, cut))
+    req['on_call'] = lambda request, call: requestbudget.count_unpriced(request, call, budget)
+    return figpasses.one(send, req, budget, lambda s: None, lambda *a: None), retries, budget
+
+
+def in_turn(*replies):
+    left = list(replies)
+    return lambda body: left.pop(0)
+
+
+@SMALL
+def test_a_later_request_that_brings_no_reply_keeps_all_of_a_very_small_amount(amount):
+    r, retries, budget = later_request(amount, lost_reply)
+    assert len(r['calls']) == 2 and all(amount <= c['worst_usd'] < amount + 1.000001e-6 for c in r['calls'])
+    ((known, unknown, _),) = retries
+    assert known == 0 and holds(unknown, 2 * amount) and budget.spent == 2 * amount
+
+
+@SMALL
+def test_a_later_answer_that_names_no_cost_keeps_all_of_a_very_small_amount(amount):
+    r, _, budget = later_request(amount, in_turn(unpriced('stop')))
+    assert r['outcome'] == 'done' and r['calls'][0]['worst_usd'] >= amount == budget.spent
+
+
+@SMALL
+def test_an_answer_cut_off_without_a_cost_stays_counted_while_the_longer_one_is_out(amount):
+    """What a stop during the second try would leave: both tries at their worst case."""
+    replies = in_turn(unpriced('length'), unpriced('stop'))
+    r, retries, budget = later_request(amount, replies, retry_worst=2 * amount, retry_max_tokens=200)
+    ((known, unknown, cut),) = retries
+    assert known == 0 and cut and holds(unknown, 3 * amount)
+    assert [c['worst_usd'] >= x for c, x in zip(r['calls'], (amount, 2 * amount), strict=True)] == [True, True]
+
+
+@SMALL
+@pytest.mark.parametrize('logged_by', ['run_api.sh', 'lib/resumepass.py'])
+def test_a_stopped_run_logs_all_of_a_very_small_amount(book, tmp_path, amount, logged_by):  # noqa: F811
+    """From the call to attempts.json: a finished request without a reply, and one that was still on its way."""
+    done = later_request(amount, lost_reply)[0]
+    row = {'pass': '2', 'usage': {}, 'calls': done['calls'], 'outcome': 'failed'}
+    flight = {'pass': '3', 'worst_usd': aisend.rounded_up(amount)}
+    figures = {'requests': 2, 'state': 'calling', 'in_flight': [flight]}
+    run = {'started': '2026-11-03T10:00:00', 'passes': [row], 'figure_passes': figures}
+    R = tmp_path / 'r'
+    if logged_by == 'run_api.sh':
+        shutil.copytree(book[1], R / '_audit')
+        write(R / 'run.json', {**run, 'usage': {}, 'finish_reason': 'stop', 'estimate': {'passes': [{}, {}]}})
+        (R / 'response.json').write_text('{}')
+        said = run_api(book[0], R, ESTIMATE=1)
+        assert said.returncode == 0, said.stdout + said.stderr
+    else:
+        write(R / 'attempts.json', resumepass.attempt_rows({**run, 'resume': {'id': 'a'}}, 'now'))
+    kept = {r['pass']: r['worst_usd'] for r in json.loads((R / 'attempts.json').read_text())}
+    assert kept == {'2': round(sum(c['worst_usd'] for c in done['calls']), 6), '3': flight['worst_usd']}
+    assert holds(kept['2'], 2 * amount) and holds(requestbudget.not_known(str(R)), 3 * amount)
+
+
+@SMALL
+def test_the_work_order_keeps_all_of_a_very_small_amount(book, tmp_path, monkeypatch, amount):  # noqa: F811
+    """decide.py itself: the first request while it is out, then a later one, stopped during its first try and during its second."""
+    R, seen, exact = tmp_path / 'r', [], {}
+    price = amount / 32000  # for each of the most tokens that a later answer can have; nothing for what is sent
+    monkeypatch.setattr(requestbudget, 'read_rates', lambda model, listing: requestbudget.Rates(0.0, price))
+    usual = figpasses.one
+    monkeypatch.setattr(figpasses, 'one', lambda send, req, *a: exact.update(req) or usual(send, req, *a))
+
+    def reply(stop_at):
+        def answer(body, n):
+            run = json.loads((R / 'run.json').read_text())
+            if n == 1:
+                seen.append(run['charge_not_known']['worst_usd'])
+                return stop(body)
+            seen.append(run['figure_passes']['in_flight'][0]['worst_usd'])
+            if n == stop_at:
+                raise KeyboardInterrupt
+            return lost(None)
+
+        return answer
+
+    for stop_at, tries in ((2, 1), (3, 2)):
+        with pytest.raises(KeyboardInterrupt):
+            live(book[1], R, monkeypatch, reply=reply(stop_at))
+        assert exact['worst'] == pytest.approx(amount) and seen[0] >= 1.5 * exact['worst'] * (1 - 1e-9)
+        assert holds(seen[-1], tries * exact['worst']) and holds(
+            requestbudget.not_known(str(R)), tries * exact['worst']
+        )
+        shutil.rmtree(R)
+        seen.clear()
+
+
+@SMALL
+def test_the_first_requests_records_keep_all_of_a_very_small_amount(tmp_path, amount):
+    run = {'started': 'now'}
+    firstrequest._on_the_way(str(tmp_path), run, amount)
+    row = firstrequest._row(run, firstrequest.Try(firstrequest.LOST, 'no reply in time'), amount)
+    assert min(run['charge_not_known']['worst_usd'], row['worst_usd'], money(tmp_path)[1]) >= amount
+
+
+@SMALL
+def test_the_request_about_the_headings_left_out_keeps_all_of_a_very_small_amount(tmp_path, amount):
+    headcover.hold(str(tmp_path), 'now', '2', amount)
+    assert money(tmp_path)[1] >= amount
+
+
+@SMALL
+def test_the_check_of_a_hand_edit_keeps_all_of_a_very_small_amount(copy, amount):  # noqa: F811
+    p = CHECK.make_plan(copy)
+    size = p['input_est'] * hecheck.INPUT_MARGIN + p['max_tokens']
+    estimate = hecheck.estimate(p, amount / size, amount / size)['worst_case_usd']
+    assert amount * (1 - 1e-9) <= estimate < amount + 1.000001e-6 and estimate > 0
+    out = hecheck.execute(copy, p, lost_reply, worst=amount, sleep=lambda s: None)
+    assert holds(out['worst_usd'], 2 * amount) and hecheck.paid(copy) == out['worst_usd']
+    before, obj = hecheck.paid(copy), CHECK.checked(copy, cost=0.01)
+    assert hecheck.paid(copy) == pytest.approx(before + 0.01, abs=1e-9)
+    asked = CHECK.ask_plan(copy, [{'kind': 'alt', 'target': obj}])
+    out = hecheck.execute(copy, asked, lost_reply, worst=amount, sleep=lambda s: None)
+    assert holds(out['asks'][-1]['worst_usd'], 2 * amount)
+    assert holds(hecheck.paid(copy), before + 0.01 + 2 * amount)
+
+
+@SMALL
+def test_the_language_suggestion_keeps_all_of_a_very_small_amount_also_after_the_next_one(tmp_path, amount):
+    R, pdf = SUGGEST.first_run(tmp_path)
+    p, _ = suggest_ocr_lang.plan(
+        str(R), str(pdf), 'first', [('eng', 'English')], SUGGEST.MODEL, 'x {{choices}}', 'p.md'
+    )
+    first = suggest_ocr_lang.answered(str(R), p, '', 0.0, amount, None, 'failed')
+    assert first['worst_usd'] >= amount and money(R)[2] >= amount
+    second = suggest_ocr_lang.answered(str(R), p, '', 0.01, 0.0, None, 'failed')
+    assert second['earlier_cost_usd'] == first['worst_usd'] and holds(money(R)[2], 0.01 + amount)
 
 
 # ------------------------------------------------------------------ the two small checks

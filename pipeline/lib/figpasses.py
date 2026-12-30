@@ -510,9 +510,9 @@ def one(send, req, budget, sleep, say):
                 'message': f'{why}; any charge is not known',
                 **({'cause': out['broke']} if out.get('broke') else {}),
             }
-            call['worst_usd'] = round(worst, 4)  # what a restart counts toward the book cap for it
+            call['worst_usd'] = aisend.rounded_up(worst)  # what a restart counts toward the book cap for it
             budget.charge(worst)
-            unknown += worst
+            unknown += call['worst_usd']  # as kept, so that the total is the sum of its calls
         elif resp is None or not resp.get('choices') or aisend.failed_reply(resp):
             er = aisend.failed_reply(resp) or (resp or {}).get('error') or {}
             if not isinstance(er, dict):
@@ -527,6 +527,7 @@ def one(send, req, budget, sleep, say):
             text = res['reply_text'] = text_of(ch)
             if req.get('on_call'):
                 req['on_call'](req, call)
+                unknown += call.get('worst_usd') or 0  # set when the answer names no cost (count_unpriced)
             if call['finish_reason'] == 'length':
                 why = f'cut off at {max_tokens:,} output tokens'
                 double = True

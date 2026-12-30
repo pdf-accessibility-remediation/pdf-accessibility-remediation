@@ -163,7 +163,7 @@ def attempt_rows(run: dict[str, Any], logged: str) -> list[dict[str, Any]]:
                 'cost_usd': (entry.get('usage') or {}).get('cost_usd') or 0,
                 'finish_reason': _finish_reason(entry),
                 'usage': entry.get('usage'),
-                **({'worst_usd': round(sum(unknown), 4)} if unknown else {}),
+                **({'worst_usd': round(sum(unknown), 6)} if unknown else {}),
                 'stopped': True,
                 'logged': logged,
             }
