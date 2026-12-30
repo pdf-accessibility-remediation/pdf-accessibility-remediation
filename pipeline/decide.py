@@ -22,7 +22,7 @@ in this folder or any folder above it. It is never printed or written.
 The model's reply is only parsed as JSON data; nothing in it is ever executed.
 """
 
-import sys, os, json, time, math, copy, socket, base64, hashlib, argparse, datetime, urllib.request, urllib.error
+import sys, os, json, time, math, copy, base64, hashlib, argparse, datetime, urllib.request, urllib.error
 from collections.abc import Iterable
 
 # The model used when no --model / MODEL= is given. Any OpenRouter model id (https://openrouter.ai/models).
@@ -462,12 +462,15 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
     try:
         if own_file:
             _pr = json.load(open(prev, encoding='utf-8'))
-            if (_pr.get('usage') or {}).get('cost_usd') and (not _pr.get('response_from') or _pr.get('own_reply')):
+            _paid = (_pr.get('usage') or {}).get('cost_usd') or _pr.get('charge_not_known')
+            if _paid and (not _pr.get('response_from') or _pr.get('own_reply')):
                 own_prev = _pr
     except (OSError, ValueError):
         pass
     if own_prev:
         run['own_reply'] = True
+        if own_prev.get('charge_not_known'):  # an answer that did not say what it cost
+            run['charge_not_known'] = own_prev['charge_not_known']
         if own_prev.get('first_request'):  # sent twice: the record says so after the reply is read again too
             run['first_request'] = own_prev['first_request']
     # the original call behind the reply (sponsor checklist 11.5): from its meta, else a record beside the reply that made it
@@ -1363,6 +1366,7 @@ if reqs:
         ),
     )
 est_ = run['estimate']
+total = est_['worst_case_total_usd']  # the figure shown, which batch_api.sh adds up, is the one held to the limits
 if not args.response_file:  # never on a saved reply: a FROM= record stays exactly as it was
     est_['book_cap_usd'] = args.book_max_usd  # every PDF, one request or many; previous attempts count
     if spent_before:
@@ -1600,6 +1604,7 @@ else:
         sys.exit(
             f'refusing: ${credit:.2f} credit available, this run could cost up to ${costs.up(total):.2f} (OpenRouter would answer 402). Add credit'
         )
+    most_usd = requestbudget.within_credit(args.book_max_usd, spent_before, credit)  # for every second try below
     key = settings.get('OPENROUTER_API_KEY')
     if not key and n_send:
         sys.exit('no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it')
@@ -1621,7 +1626,7 @@ else:
 
     def openrouter_error(code, message, usage=None):
         """Stop with OpenRouter's own message; record it in run.json so the batch summary can show it."""
-        cost = costs.reply_cost(usage) or 0
+        cost = firstrequest.usage_of(usage or {})['cost_usd'] or 0
         run['error'] = {'code': code, 'message': (message or '')[:500]}
         if cost:
             run['usage'] = {
@@ -1662,14 +1667,14 @@ if back:  # the first answer is there already: this folder's own response when i
         resp = {'model': model, 'choices': [choice], 'from_stopped_run': back['from']}
 elif not args.response_file:
     # sent once more when the first try brought nothing that can be used and the limits have room (lib/firstrequest.py)
-    room_ = requestbudget.room_to_send_again(spent_before, worst, total, args.book_max_usd)
+    room_ = requestbudget.room_to_send_again(spent_before, worst, total, most_usd)
     sent_ = firstrequest.send(req, wait_for(body), args.run_dir, run, worst, room_)
     got, other_usd, other_words = sent_.kept, sent_.other_usd, sent_.other_words
     if got.kind == firstrequest.REFUSED:
         err = got.error_text
         save('run.json', run)
         save('error.txt', err)
-        if 'data policy' in err.lower() or 'data_collection' in err.lower():
+        if not got.usage['cost_usd'] and ('data policy' in err.lower() or 'data_collection' in err.lower()):
             sys.exit(
                 f'OpenRouter error {got.code}: no provider of {model} accepts our "don\'t keep or train on the data" setting '
                 f'(provider data_collection: deny), so nothing was sent or charged. See error.txt{other_words}'
@@ -1678,8 +1683,10 @@ elif not args.response_file:
             msg = (json.loads(err).get('error') or {}).get('message')
         except Exception:
             msg = err[:300]
-        openrouter_error(got.code, msg)
+        openrouter_error(got.code, msg, (got.resp or {}).get('usage'))
     if got.kind == firstrequest.LOST:
+        if got.error_text:  # an error that does not say what it cost
+            save('error.txt', got.error_text)
         not_known(got.why)
     if got.kind == firstrequest.UNSENT:
         why = got.why
@@ -1951,6 +1958,7 @@ def first_row(more: Iterable = ()) -> dict:
         'prompt_file': run['prompt_file'],
         'prompt_sha256': run['prompt_sha256'],
         'note': note,
+        **({'calls': [{'attempt': 1, **run['charge_not_known']}]} if run.get('charge_not_known') else {}),
         **dict(more),
     }
 
@@ -1986,23 +1994,7 @@ def send_fn(body: dict) -> dict:
             'X-Title': 'UH PDF remediation prototype',
         },
     )
-    t0 = time.time()
-    try:
-        with urllib.request.urlopen(rq, timeout=wait_for(body)) as r_:
-            return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
-    except urllib.error.HTTPError as e:
-        err = e.read().decode('utf-8', 'replace')
-        try:
-            msg = (json.loads(err).get('error') or {}).get('message')
-        except Exception:
-            msg = err[:300]
-        return {'resp': None, 'code': e.code, 'message': msg, 'seconds': round(time.time() - t0, 1)}
-    except (TimeoutError, socket.timeout):
-        return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
-    except urllib.error.URLError as e:
-        if isinstance(e.reason, (TimeoutError, socket.timeout)):
-            return {'resp': None, 'timeout': True, 'seconds': round(time.time() - t0, 1)}
-        return {'resp': None, 'code': 'network', 'message': str(e.reason), 'seconds': round(time.time() - t0, 1)}
+    return firstrequest.later(rq, wait_for(body))
 
 
 def entry(r: dict) -> dict:
@@ -2206,6 +2198,7 @@ if reqs and not args.response_file:
         rec.change(f)
 
     def on_call(req, call):  # as soon as its usage has arrived (costhistory.append: one O_APPEND write)
+        requestbudget.count_unpriced(req, call, budget)
         if req['pass'] != 'probe' and call.get('finish_reason') == 'stop':
             k = req.get('kind')
             note_call(
@@ -2257,11 +2250,12 @@ if reqs and not args.response_file:
 
         rec.close(f)
 
+    retry_book = args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd
     budget = figpasses.Budget(
-        args.book_max_usd,
+        most_usd,
         spent_before + other_usd + requestbudget.counted(run['usage'], worst),
         {r['pass']: r['worst'] for r in to_go if r.get('body') or r.get('kind')},
-        retry_cap=(args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd),
+        retry_cap=requestbudget.within_credit(retry_book, spent_before, credit),
         call_cap=(args.max_usd if args.figure_retry_max_usd is None else args.figure_retry_max_usd),
     )
     tally = figpasses.tally_of([r for r in to_go if r.get('body') or r.get('kind')])
@@ -2487,6 +2481,7 @@ def ask_headings(left: list[dict]) -> dict | None:
         items = headcover.ask(digest, wo, left, max(headcover.LEAST, len(items) // 2))
     r.update(
         once=True,
+        on_call=requestbudget.count_unpriced,
         no_retry_why='it is asked once',
         body=dict(first_body, max_tokens=r['max_tokens'], messages=r['msgs']),
     )

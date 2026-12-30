@@ -164,7 +164,7 @@ def on_record(att):                                                  # sent twic
     tries = (run.get('first_request') or {}).get('attempt') or 1     # when the run stopped between writing it and run.json
     return any(a.get('started') == run.get('started') and a.get('pass') == '1' and a.get('attempt') == tries for a in att)
 unknown = (run.get('charge_not_known') or {}).get('worst_usd')
-if unknown and not run.get('response_from'):                         # the first request, stopped or with no usable reply: decide.py counts it at its worst case
+if unknown and (not run.get('response_from') or run.get('own_reply')):   # the first request, stopped or with no usable reply: decide.py counts it at its worst case
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
     if not on_record(att):
         att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
@@ -410,6 +410,13 @@ fi
 # first run (the app's "Try again" runs with PAGE_READS=off: they are listed for a person). A refusal (over the limit,
 # the credit, OpenRouter unreachable) or a "no" skips the step: the PDF goes on without readings and the report lists the
 # pages for a person.
+# The steps below count what this folder has spent, but not the work order's requests whose charge is not known: those come off their limit
+if [[ -z $REVIEWED ]]; then
+  later=$(python3 -m lib.requestbudget later "$R" "${BOOK_MAX_USD:-}") || later=0
+  if [[ -n $later ]]; then
+    export APP_BOOK_MAX_USD=${APP_BOOK_MAX_USD:-${BOOK_MAX_USD:-$(python3 -m lib.requestbudget default)}} BOOK_MAX_USD=$later
+  fi
+fi
 page_reads_step() {             # each of its failures is reported and skipped, never the end of the run
   python3 read_pages.py "$A" "$R" "$@" ${MODEL:+--model "$MODEL"} ${BOOK_MAX_USD:+--book-max-usd "$BOOK_MAX_USD"} || { echo "page readings not done (above): the PDF goes on without them"; return 0; }
 }
