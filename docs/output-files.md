@@ -322,7 +322,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 `record.json` holds everything vital in one file:
 
 - the source fingerprint, model, prompt version and tokens
-- the cost: `cost_total_usd` is what this run spent on the work order, earlier attempts, page readings, the language step and the AI check of a hand edit, $0 for a `FROM=` or test-mode reply. A reply this folder paid for and read again keeps its cost.
+- the cost: `cost_total_usd` is what this run spent on the work order, earlier attempts, page readings, the language step and the AI check of a hand edit, $0 for the work order when its reply was paid for elsewhere (`FROM=`, `REPLY=`) or in test mode. What the original request cost, when it is known, is in `ai_call`. A reply this folder paid for and read again keeps its cost.
 - the AI request behind the work order (`ai_call`, see below)
 - the full work order; what was applied, rejected and deferred; the verification results; and the AI's raw reply
 - `review.md`'s content as data (`sections`, with `sections_version: 1`)

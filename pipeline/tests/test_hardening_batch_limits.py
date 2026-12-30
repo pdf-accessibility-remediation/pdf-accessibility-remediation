@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from lib import costs, figpasses
+from lib import costs, figpasses, firstrequest
 from lib import requestbudget as RB
 from test_figure_requests_run import HERE, env, figures_pdf
 
@@ -237,6 +237,21 @@ def test_what_the_other_pdfs_paid_counts_to_the_last_place(batch, state, before,
     assert round(before * cost + sends * each, 9) <= cap
     if not sends:
         assert f'more than the limit of ${cap:.2f} per batch' in said, said
+
+
+@pytest.mark.parametrize('fee, counted, sends', [(0.0099600004, 0.999961, 0), (0.00996, 0.99996, 1)])
+def test_a_charge_to_the_providers_own_account_counts_to_the_last_place(batch, fee, counted, sends):
+    """A key that bills the AI provider's own account: OpenRouter's fee and the provider's $0.99 are added up as they are. The request would
+    cost $0.00004, and only an exact fit has room for it."""
+    usage = {'cost': fee, 'is_byok': True, 'cost_details': {'upstream_inference_cost': 0.99}}
+    cost = firstrequest.usage_of(usage)['cost_usd']
+    assert cost == pytest.approx(fee + 0.99, abs=1e-12) and RB.rounded_up(cost) == counted
+    b = batch(2)
+    b.price = {'prompt': '0', 'completion': repr(0.00004 / 48000)}
+    paid_before(b.folder / 'b1', 'waiting for review', cost)
+    said, sent = b.start(1.0, does='504', RETRY=1)
+    assert sent == sends, said
+    assert round(fee + 0.99 + sends * 0.00004, 12) <= 1.0
 
 
 STEPS = {

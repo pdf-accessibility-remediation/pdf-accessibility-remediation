@@ -76,8 +76,9 @@ def test_saved_language_decisions_are_applied_at_no_cost(tmp_path):
     assert 'language tags: saved decisions (no cost)' in r.stdout
     rec = json.load(open(R / 'record.json'))
     assert (
-        rec['language_run']['replay']['used'] == 2 and rec['cost_total_usd'] == 0.3
-    )  # the saved reply's own; the language replay adds nothing
+        rec['language_run']['replay']['used'] == 2 and rec['cost_total_usd'] == 0
+    )  # neither saved reply was paid for here
+    assert rec['run']['usage']['cost_usd'] == 0.3 and 'own_reply' not in rec['run']  # what the original request cost
     sys.path.insert(0, HERE)
     from lib import langreq
 
@@ -336,9 +337,7 @@ def test_review_md_names_a_charge_not_known_apart_from_the_cost(tmp_path):
         in md
     )
     assert rec['language_run']['stopped_in_flight'][0]['worst_usd'] == 0.5
-    assert (
-        round(rec['cost_total_usd'] - ((rec['run'].get('usage') or {}).get('cost_usd') or 0), 6) == 0.25
-    )  # the known cost only
+    assert rec['cost_total_usd'] == 0.25  # the known cost only, without the $0.30 of the saved reply, paid elsewhere
 
 
 def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_path):

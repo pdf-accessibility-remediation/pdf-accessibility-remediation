@@ -32,7 +32,7 @@ import test_ocr_lang_suggest as SUGGEST
 import test_page_costs as PAGES
 from lib import aisend, costs, figpasses, firstrequest, headcover, hecheck, requestbudget, resumepass
 from test_band_whole_lines import report
-from test_decide_allowance import Resp, live, stop
+from test_decide_allowance import Resp, decide, live, paid_folder, stop
 from test_figure_requests_run import book, run_api  # noqa: F401  (book is a fixture)
 from test_hecheck import copy, waiting  # noqa: F401  (fixtures)
 from test_trash import S, TR, batch, setup  # noqa: F401  (setup is a fixture)
@@ -818,3 +818,43 @@ def test_the_reports_total_has_every_place_of_the_charges(tmp_path):
     record = json.loads((R / 'record.json').read_text())
     assert total['cost_usd'] == 0.300003 and record['cost_total_usd'] == 0.500002
     assert before == costs.actual(str(R))['usd'] == 0.500002
+
+
+@pytest.mark.parametrize(
+    'whose, local, total',
+    [
+        ('elsewhere', False, 0),
+        ('own', False, 0.3),
+        ('elsewhere', True, 0.17),  # an earlier attempt, the page readings and the language step
+        ('own', True, 0.47),
+    ],
+)
+def test_the_reports_total_has_a_saved_reply_only_when_this_folder_paid_for_it(book, tmp_path, whose, local, total):  # noqa: F811
+    """The reply is the API's own, with its cost of $0.30, as REPLY= reads it. What the original request cost stays in the record."""
+    audit, paid = paid_folder(book, tmp_path, 'paid')
+    reader = paid if whose == 'own' else tmp_path / 'other'
+    if whose == 'elsewhere':  # as a saved answer of a batch names the request it came from
+        call = {'cost_usd': 0.3, 'model': 'm', 'date': '2026-11-08T10:00:00'}
+        write(paid / 'response.json.meta.json', {'original_call': call})
+    done = decide(audit, reader, '--response-file', paid / 'response.json')
+    assert done.returncode == 0, done.stderr
+    run = json.loads((reader / 'run.json').read_text())
+    assert run['response_from'] and bool(run.get('own_reply')) is (whose == 'own')
+
+    report(tmp_path, [], {}, run=run)
+    R = tmp_path / 'run'
+    if local:
+        write(R / 'attempts.json', [{'cost_usd': 0.02, 'finish_reason': 'length'}])
+        write(R / FILES['pages'], {'cost_usd': 0.1, 'pages': [{'page': 2, 'cost_usd': 0.1}]})
+        write(R / FILES['language'], {'cost_usd': 0.05, 'requests': [{'n': 1, 'cost_usd': 0.05}]})
+    (R / 'record.json').unlink()
+    before = costs.actual(str(R))['usd']  # of the run that waits for its review
+    assert before == costs.book_spent(str(R)) == total
+    for more in ([], [f'--from-record={tmp_path / "earlier.json"}']):  # then as a later apply reads it
+        subprocess.run(
+            [sys.executable, REPORT, R, tmp_path / 'audit', '--keep', *more], check=True, capture_output=True
+        )
+        record = json.loads((R / 'record.json').read_text())
+        assert record['cost_total_usd'] == costs.actual(str(R))['usd'] == total
+        assert record['run']['usage']['cost_usd'] == record['ai_call']['cost_usd'] == 0.3
+        write(tmp_path / 'earlier.json', record)

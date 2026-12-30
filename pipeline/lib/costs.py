@@ -393,7 +393,10 @@ def _check_fields(saved: Any) -> float:
 def _run_paid(run: dict[str, Any]) -> float:
     """What a run's own requests have cost. lib/figpasses.py (add_usage) rounds up the cost of each later request and their sum in run.usage to
     six places, so they are added up again from the calls, which have each charge as it was. The sum counts as it is when they don't add up
-    to it: when it is more than a millionth for each charge away from theirs."""
+    to it: when it is more than a millionth for each charge away from theirs. A saved reply from elsewhere cost nothing here: its usage is
+    what the original run paid."""
+    if run.get('response_from') and not run.get('own_reply'):
+        return 0.0
     total = (run.get('usage') or {}).get('cost_usd') or 0.0
     charges: list[float] = []
     for row in _paid_rows(run.get('passes')):
@@ -685,7 +688,7 @@ def reply_cost(usage):
     """What an AI request cost, from the `usage` of OpenRouter's reply; None when it doesn't say. Every reader of a reply uses this.
     A key that bills an AI provider's own account (BYOK): `cost` is OpenRouter's fee alone, and the provider's charge is
     cost_details.upstream_inference_cost, so both count. Any other key: `cost` is the whole charge, and the provider's charge
-    may be stated beside it, so it is never added."""
+    may be stated beside it, so it is never added. Not rounded: the limits round up what was paid once, in their own sum."""
     if not isinstance(usage, dict):
         return None
     if usage.get('is_byok') is not True:
@@ -696,7 +699,7 @@ def reply_cost(usage):
         for x in (usage.get('cost'), more.get('upstream_inference_cost') if isinstance(more, dict) else None)
         if isinstance(x, (int, float)) and not isinstance(x, bool)
     ]
-    return round(sum(parts), 9) if parts else None
+    return sum(parts) if parts else None
 
 
 def credit_note(usd):
