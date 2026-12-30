@@ -747,6 +747,9 @@ OPEN = (
 )
 
 
+HALF = 'it may be one half of a table over two facing pages'
+
+
 def _why_alone(entries, found, k, page):
     """Why entry k of a page can't be a table of this page alone, or ''. entries: {page: its entries}. found: {page: (page, words, regions)}."""
     here, regions = entries[page], found[page][2]
@@ -758,8 +761,34 @@ def _why_alone(entries, found, k, page):
     if goes_on and k == len(here) - 1 or regions[k]['continued']:
         return 'it may go on over another page'
     if _half(regions[k], [q for z in (page - 1, page + 1) if z in found for q in found[z][2]]):
-        return 'it may be one half of a table over two facing pages'
+        return HALF
     return ''
+
+
+def _hidden_why(page, k, hidden):
+    """Why entry k of a page isn't offered because of the headings beside it that the file hides (scantables.hidden_headings()), or ''."""
+    beside, linked, _ = hidden
+    if beside[page][k:] and beside[page][k].get('names'):
+        return tablechecks.HIDDEN_NAMES
+    if k == 0 and (page - 1, page) in linked:
+        return 'it may go on from the page before'
+    if k == len(beside[page]) - 1 and (page, page + 1) in linked:
+        return 'it may go on over another page'
+    return ''
+
+
+def _hidden_rows(hidden):
+    """For table_offers.json: the hidden headings of each table, and the pages where only hidden lines show a table. A person is told, never the AI."""
+    beside, _, second = hidden
+    return [
+        {'page': n, 'table': k, **{f'hidden_{what}': text for what, text in b.items()}}
+        for n in sorted(beside)
+        for k, b in enumerate(beside[n])
+        if b
+    ] + [
+        {'page': n, 'rows': r['rows'], 'cols': len(r['cols']), 'found': 'with its hidden lines only'}
+        for n, r in sorted(second.items())
+    ]
 
 
 def _rules_around(im, pg, region, above):
@@ -853,21 +882,28 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
             W = scantables.page_words(pg.chars, pg.vis)
             regions = [r for r in scantables.find(W, pg.width, pg.height) if r['kind'] in ('table', 'unclear')]
             found[p] = (pg, W, regions)
+        hidden = scantables.hidden_headings(pl.pages, {p: v[2] for p, v in found.items()})
+        if rows := _hidden_rows(hidden):
+            out['hidden'] = rows
         for p, es in by.items():
             pg, W, R = found[p]
             im = None
             n = 1  # a table that only the later look stops keeps its number, so the ones after it keep theirs
             for k, e in enumerate(es):
+                told = _hidden_why(p, k, hidden)
                 try:
                     if side is None:
                         raise _Not('the direction of its print was not checked')
                     if p in side:
                         raise _Not(side[p])
                     if alone := _why_alone(by, found, k, p):
-                        raise _Not(alone)
+                        raise _Not(told if told and alone == HALF else alone)  # what the page says comes first
                     if im is None:
                         im = doc[p - 1].render(scale=DPI / 72).to_pil().convert('L')
-                    got = read(R[k], W, _rules_around(im, pg, R[k], 5), pg.height)
+                    try:
+                        got = read(R[k], W, _rules_around(im, pg, R[k], 5), pg.height)
+                    except _Not as why:
+                        raise _Not(told or str(why)) from None
                 except _Not as why:
                     out['not_offered'].append({'page': p, 'why': str(why)})
                     continue
@@ -887,7 +923,7 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                 )
                 if not why:
                     n += 1
-                    o, why = _once_more(o, got['end'], R[k], W, im, pg, before)
+                    o, why = _once_more(o, got['end'], R[k], W, im, pg, before, told)
                 if why:
                     out['not_offered'].append({'page': p, 'why': why})
                     os.remove(f)

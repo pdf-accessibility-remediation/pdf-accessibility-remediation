@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from test_approvals import NAME, a_run, choice, core, data_of, execute, finish, tags
 from test_tablereview import offer_of, texts
 
-from lib import plpages, scantables, tablechecks, tablelines, tablereview, textclumps, textpages
+from lib import auditrows, plpages, scantables, tablechecks, tablelines, tablereview, textclumps, textpages
 from review import approvals
 
 NOT_CLOSED = tablechecks.NOT_CLOSED
@@ -399,3 +399,83 @@ def test_a_page_is_treated_as_text_and_its_table_is_built(tmp_path, monkeypatch)
     assert (tags(path, 'Figure'), tags(out, 'Figure')) == (1, 0)
     assert tags(out, 'Table') == 1 and tags(out, 'TR') == 7 and tags(out, 'P') >= 5
     assert os.path.getsize(out)
+
+
+# ---- headings that the file hides from a screen reader
+def hide(path, page, *runs):
+    """Marks these runs of a page as decoration, as the auto-tagger does with what it takes for a running head."""
+    with pikepdf.open(path, allow_overwriting_input=True) as p:
+        body = p.pages[page - 1].obj.Contents.read_bytes()
+        for run in runs:
+            body = body.replace(b'/P <</MCID %d>> BDC' % run, b'/Artifact BMC')
+        p.pages[page - 1].obj.Contents = p.make_stream(body)
+        gone = p.Root.StructTreeRoot.ParentTree.Nums[2 * (page - 1) + 1]
+        for run in runs:
+            element = gone[run]
+            element.K = pikepdf.Array([k for k in element.K if k != run])
+        p.save(path, deterministic_id=True)
+    return path
+
+
+def runs_of(lines, *which):
+    first = [sum(map(len, lines[:i])) for i in range(len(lines) + 1)]
+    return [run for i in which for run in range(first[i], first[i + 1])]
+
+
+def test_a_table_with_hidden_column_names_is_listed_with_that_reason(tmp_path):
+    lines = [TITLE, *LINES]
+    path = drawn(str(tmp_path / 'a.pdf'), lines, [whole(130), whole(147), whole(LAST)])
+    assert 'hidden' not in offer_of(path)
+    got = offer_of(hide(path, 1, *runs_of(lines, 1)))
+    assert got['offers'] == [] and listed(got) == [tablechecks.HIDDEN_NAMES]
+    assert got['hidden'] == [{'page': 1, 'table': 0, 'hidden_names': 'Town Houses Wells Share'}]
+    assert 'Town' not in json.dumps([r['grid'] for r in regions_of(path)])  # never a row
+
+
+def regions_of(path, page=1):
+    p = plpages.Pages(path).pages[page - 1]
+    return scantables.find(scantables.page_words(p.chars, p.vis), p.width, p.height)
+
+
+@pytest.mark.parametrize('text', ['112 THE VALLEY', 'THE VALLEY 113', '[ 404 ] Glossary', '231'])
+def test_a_hidden_running_head_is_no_heading_of_the_table(tmp_path, text):
+    lines = [sp.words(118, (120, text)), *LINES]
+    path = drawn(str(tmp_path / 'a.pdf'), lines, [whole(130), whole(147), whole(LAST)])
+    got = offer_of(hide(path, 1, *runs_of(lines, 0)))
+    assert len(got['offers']) == 1 and 'hidden' not in got
+
+
+def test_a_hidden_line_ties_two_pages_together(tmp_path):
+    """The second page says "continued" only in a line that a screen reader doesn't get."""
+    path = str(tmp_path / 'a.pdf')
+    first, second = [TITLE, *LINES], [sp.words(116, (40, 'Table 3 (continued)')), *LINES[:5]]
+    ends = (LAST, LAST - 24)
+    sp.pdf(path, [(part, [(y, 36, 325) for y in (130, 147, end)]) for part, end in zip((first, second), ends)])
+    hide(path, 2, *runs_of(second, 0))
+    got = offer_of(path)
+    assert got['offers'] == []
+    assert listed(got) == ['it may go on over another page', 'it may go on from the page before']
+    assert got['hidden'] == [{'page': 2, 'table': 0, 'hidden_title': 'Table 3 (continued)'}]
+
+
+def test_a_page_is_read_with_its_hidden_lines_only_beside_a_table_with_the_same_number(tmp_path):
+    first = [TITLE, *LINES]
+    second = [sp.words(116, (40, 'Table 3')), sp.words(134, *zip(sp.XS, sp.HEAD)), *sp.grid(152)]
+    for number, seen in (('Table 3', True), ('Table 4', False)):
+        path = str(tmp_path / 'a.pdf')
+        second[0] = sp.words(116, (40, number))
+        sp.pdf(path, [(part, [(y, 36, 325) for y in (130, 147, LAST)]) for part in (first, second)])
+        hide(path, 2, *runs_of(second, *range(len(second))))
+        got = offer_of(path)
+        assert bool(got.get('hidden')) == seen and bool(got['offers']) != seen, number
+
+
+def test_the_report_names_what_is_hidden_beside_a_table():
+    found = [{'page': 4, 'kind': 'table'}, {'page': 4, 'kind': 'table'}]
+    rows = [
+        {'page': 4, 'table': 1, 'hidden_title': 'Table 3 (continued)'},
+        {'page': 5, 'rows': 6, 'cols': 4, 'found': 'x'},
+    ]
+    said = auditrows._hidden_beside(found, {'hidden': rows}, lambda ps: f'PDF {ps[0]}')
+    assert id(found[0]) not in said
+    assert '"Table 3 (continued)"' in said[id(found[1])] and 'Another part of it on PDF 5' in said[id(found[1])]

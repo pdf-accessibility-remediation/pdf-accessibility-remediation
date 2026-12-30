@@ -27,6 +27,7 @@ HEADER_ROW = 'its header may hold a row of the table'
 LEFT_OVER = 'words above its columns are in no cell'
 BRACE = 'a brace joins two of its rows'
 LONG_NAME = 'a row name runs over two lines'
+HIDDEN_NAMES = 'its column names are hidden from a screen reader'
 
 AS_ROWS = 0.8  # two header lines this far apart, in row heights, may be two rows
 FIRST_ROW = 1.25  # and the first row this close below them

@@ -318,6 +318,29 @@ def _built_beside(count: int) -> str:
     return f". {n_of(count, 'table')} of this page {'was' if count == 1 else 'were'} built already, and it isn't known which"
 
 
+def _carries_on(entry: dict[str, Any], pages: Any) -> str:
+    before = entry.get('continues') or {}
+    return f'; may carry on from {pages([before["page"]])} ({before.get("why")})' if before.get('page') else ''
+
+
+def _hidden_beside(found: list[dict[str, Any]], offers: dict[str, Any], pages: Any) -> dict[int, str]:
+    """{id(entry): what stands beside this table and is hidden from a screen reader}, for the digest's scan_tables (scantables.hidden_headings())."""
+    out = collections.defaultdict(str)
+    for row in offers.get('hidden') or []:
+        page = row['page']
+        if 'table' in row:
+            here = [entry for entry in found if entry.get('page') == page][row['table'] :][:1]
+            words = [f'"{row[key]}"' for key in ('hidden_title', 'hidden_names', 'hidden_below') if row.get(key)]
+            said = f'. Hidden from a screen reader beside it: {", ".join(words)}'
+        else:
+            here = [entry for entry in found if entry.get('page') == page - 1][-1:]
+            here = here or [entry for entry in found if entry.get('page') == page + 1][:1]
+            said = f'. Another part of it on {pages([page])} shows only with lines that are hidden from a screen reader'
+        for entry in here:
+            out[id(entry)] += said
+    return out
+
+
 def _look_at_each(can: dict[int, Answer], left: list[dict[str, Any]]) -> str:
     """What to do when it isn't known for every table whether the review page can build it. left: those that nobody left as ordinary text."""
     if any(can.get(id(entry), ('', ''))[0] for entry in left):
@@ -507,7 +530,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
         if heads:
             out[-1]['fine'] = True  # nothing that may be a heading was left out: said, not counted
     st = list(digest.get('scan_tables') or [])
-    can = buildable(st, offers)
+    can, beside = buildable(st, offers), _hidden_beside(st, offers or {}, pages)
     unplaced = collections.Counter()  # page: tables built there that can't be told from others of the page
     for b in (log.get('tables_from_scans') or {}).get('built') or []:  # built by a person's approval: no longer missing
         entry = _entry_of(b, st, can)
@@ -533,14 +556,14 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
             )
 
         def one(x):
-            c = x.get('continues') or {}
             who = kept_text(x)
             return (
                 f'{pages([x["page"]])}: {"likely a table" if x.get("kind") == "table" else "tabular in part, unclear"}, about {x.get("rows")} rows × {x.get("cols")} columns'
                 + (f', "{x["caption"]}"' if x.get('caption') else '')
                 + (f' ({", ".join(x.get("why") or [])})' if x.get('why') else '')
-                + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else '')
+                + _carries_on(x, pages)
                 + (f'. Left as ordinary text {who}' if who else '')
+                + beside.get(id(x), '')
                 + ways(x)
                 + _built_beside(unplaced[x['page']]),
                 [x['page']],
