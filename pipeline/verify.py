@@ -160,7 +160,10 @@ _SRPAGES = []  # 124b: every page's first and last lines and runs (lib/structrow
 with pdfplumber.open(AT) as pa:
     _np = len(pa.pages)
 # every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
-_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES))
+# the line-end hyphens of scanned pages first: only those proven here are taken for the hyphen the page prints
+_SCAN = verifyhyphens.read_scan(AT, B, _alog.get('scan_hyphens') or {}, _np, REWRITES)
+_LINE_ENDS = _SCAN.line_ends() if _SCAN else {}
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES), _LINE_ENDS)
 for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)), 1):
     if r.places_wrong or not (
         r.same or r.rewritten
@@ -2339,10 +2342,11 @@ def _tag_over(pno, form, m):
 
 
 _shy = verifyhyphens.scan_section(
-    AT, B, _alog.get('scan_hyphens') or {}, len(pages), _tag_over, (_spk or {}).get('under_spoken_text', 0)
+    AT, B, _alog.get('scan_hyphens') or {}, len(pages), _tag_over, (_spk or {}).get('under_spoken_text', 0), _SCAN
 )
 if _shy is not None:
     out['scan_hyphens'] = _shy
+    out['text_pages_changed'] = verifyhyphens.changed_text(tdiff, _shy)
 
 
 def _mcids(n, pg=None, acc=None, d=0):

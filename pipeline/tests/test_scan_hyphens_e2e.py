@@ -15,10 +15,10 @@ import pikepdf
 import pytest
 
 from test_band_whole_lines import report
-from test_scan_hyphens import ONE_P, PIPE, SECOND, FIRST, apply, assert_same_page, line, marks, scan
+from test_scan_hyphens import ONE_P, PIPE, SECOND, FIRST, apply, assert_same_page, line, marks, same_approval, scan
 
 ROW = 'Soft hyphens on scanned pages: each one at its line end'
-# two broken words of the hidden OCR text, then one with a compound that keeps its hyphen
+# two broken words of the hidden OCR text
 CONTENT = (
     line(0, FIRST, 600)
     + line(1, SECOND, 587)
@@ -56,10 +56,11 @@ def test_the_marks_are_written_found_again_and_counted_once(tmp_path: Path, monk
     ]
     assert len(marks(out)) == 2
     assert_same_page(
-        src, out
-    )  # the drawing, the characters and the approval of the OCR text (review/ocrcover.py judge)
+        src, out, log
+    )  # the look, the characters and the approval of the OCR text (review/ocrcover.py judge)
 
     checks = verify(src, out)
+    assert same_approval(src, out)
     scanned = checks['scan_hyphens']
     assert scanned['all_match'] and (scanned['marked'], scanned['verified'], scanned['problems']) == (2, 2, [])
     assert scanned['counted_as_left'] == {'ocr_invisible': 2}
@@ -70,7 +71,7 @@ def test_the_marks_are_written_found_again_and_counted_once(tmp_path: Path, monk
     words = checks['hyphens']['line_end_words']
     assert (
         f'0 of {words} words broken' in said
-        and '; 2 on scanned pages have their hyphen marked as a soft hyphen' in said
+        and '; 2 on scanned pages have their hidden hyphen replaced by soft hyphens at the same place' in said
     )
     assert 'left as printed' not in said and words == 2
     (row,) = [x for x in md.splitlines() if x.startswith(f'| {ROW} |')]
@@ -88,15 +89,15 @@ def test_a_mark_moved_to_the_same_word_further_on_reaches_the_person(
     log, out = apply(tmp_path, src, monkeypatch)
     (row,) = log['scan_hyphens']['written']
     assert row['char'] == len('This is the adminis') and verify(src, out)['scan_hyphens']['all_match']
+    replaced = marks(out)
     with pikepdf.open(out, allow_overwriting_input=True) as pdf:
         page = pdf.pages[0]
         owner = page.Resources.XObject.Fm0 if forms else page
         parts = list(pikepdf.parse_content_stream(owner))
-        first, second = (i for i, x in enumerate(parts) if str(x.operator) == 'Tj' and bytes(x.operands[0]) == b'-')
-        begin, end = parts[first - 1], parts[first + 1]
-        assert (str(begin.operator), str(end.operator)) == ('BDC', 'EMC')
-        between = parts[first + 2 : second]
-        moved = [*parts[: first - 1], parts[first], *between, begin, parts[second], end, *parts[second + 1 :]]
+        (second,) = (i for i, x in enumerate(parts) if str(x.operator) == 'Tj' and bytes(x.operands[0]) == b'-')
+        begin = next(i for i, x in enumerate(parts) if str(x.operator) == 'Tf' and str(x.operands[0]) == '/HL0')
+        hidden, plain = parts[begin : begin + 3], parts[second]
+        moved = [*parts[:begin], plain, *parts[begin + 3 : second], *hidden, *parts[second + 1 :]]
         data = pikepdf.unparse_content_stream(moved)
         if forms:
             owner.write(data)
@@ -105,31 +106,33 @@ def test_a_mark_moved_to_the_same_word_further_on_reaches_the_person(
         pdf.save(out)
     checks = verify(src, out)
     found = checks['scan_hyphens']
-    assert (found['all_match'], found['verified'], len(marks(out))) == (False, 0, 1)
+    assert (found['all_match'], found['verified'], marks(out)) == (False, 0, replaced)
     assert [p['why'] for p in found['problems']] == ['the marked hyphen is another one than the one recorded']
+    assert checks['text_pages_changed'] == [1] and not same_approval(src, out)
     md, rec = reported(tmp_path / 'moved', log, checks)
     assert 'soft hyphens marked on scanned pages.**' in md and 'Marks for Broken Words' in md
     (finding,) = [x for x in rec['glance']['issues'] if x['src'] == f'check:{ROW}']
     assert finding['pages'] == [1] and finding['topic'] == 'OCR and Text'
 
 
-def test_a_mark_that_is_lost_afterwards_reaches_the_person(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_soft_hyphen_that_is_lost_afterwards_reaches_the_person(tmp_path: Path, monkeypatch: Any) -> None:
     src = scan(tmp_path / 'src.pdf', CONTENT, TREE, forms=1)
     log, out = apply(tmp_path, src, monkeypatch)
     with pikepdf.open(out, allow_overwriting_input=True) as pdf:
         form = pdf.pages[0].Resources.XObject.Fm0
-        parts = [
-            pikepdf.ContentStreamInstruction([pikepdf.Name.Span], pikepdf.Operator('BMC'))
-            if str(x.operator) == 'BDC' and '/ActualText' in x.operands[1] and i < 12
-            else x
-            for i, x in enumerate(pikepdf.parse_content_stream(form))
-        ]
+        parts = list(pikepdf.parse_content_stream(form))
+        begin = next(i for i, x in enumerate(parts) if str(x.operator) == 'Tf' and str(x.operands[0]) == '/HL0')
+        parts[begin : begin + 3] = pikepdf.parse_content_stream(pdf.make_stream(b'[0 (-)] TJ'))
         form.write(pikepdf.unparse_content_stream(parts))
         pdf.save(out)
     checks = verify(src, out)
     assert len(marks(out)) == checks['scan_hyphens']['verified'] == 1 and not checks['scan_hyphens']['all_match']
+    assert checks['text_pages_changed'] == [1]
     md, rec = reported(tmp_path / 'bad', log, checks)
-    assert '; 1 on scanned pages has its hyphen marked' in md and '; 1 is left as printed (1 is in OCR text)' in md
+    assert (
+        '; 1 on scanned pages has its hidden hyphen replaced' in md
+        and '; 1 is left as printed (1 is in OCR text)' in md
+    )
     assert 'soft hyphens marked on scanned pages.**' in md and 'Marks for Broken Words' in md
     (finding,) = [x for x in rec['glance']['issues'] if x['src'] == f'check:{ROW}']
     assert finding['pages'] == [1] and finding['topic'] == 'OCR and Text'

@@ -30,7 +30,7 @@ import bisect, collections, difflib, functools, hashlib, itertools, re, unicoded
 from collections.abc import Collection
 from typing import Any, NamedTuple
 
-from lib import scripts
+from lib import lineendfont, scripts
 
 STALE_MIN = 0.6  # the OCR words and the text the correction started from must match at least this well
 
@@ -79,11 +79,15 @@ def flow(chars):
 
 def finished(chars):
     """flow() of a page as a reader gets it (#224): each stretch of spoken text (lib/plumb_fix's `spoken`) in place of the characters under
-    it. A line-end hyphen spoken as a soft hyphen stays the hyphen the page prints: the box holds the words as printed."""
+    it. A line-end hyphen spoken as a soft hyphen stays the hyphen the page prints: the box holds the words as printed. So does one drawn in the
+    hidden soft-hyphen font, when lib/lineendfont.mark_printed says which hyphen it is (only in a file that verify.py proved)."""
     out, now = [], None
     for c in chars:
         sp = c.get('spoken')
-        if not sp or sp[1] == '\xad':
+        if c.get(lineendfont.PRINTED):
+            out.append({**c, 'text': c[lineendfont.PRINTED]})
+            now = None
+        elif not sp or sp[1] == '\xad':
             out.append(c)
             now = None
         elif sp == now:

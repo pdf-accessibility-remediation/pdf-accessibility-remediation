@@ -13,6 +13,7 @@ from lib import (
     plumb_fix,  # noqa: F401  before pdfplumber reads a page
     bands,
     equations,
+    lineendfont,
     ocrfix,
     ocrwords,
     pagenums,
@@ -37,6 +38,7 @@ def same_look(a, b):
 
 
 # ------------------------------------------------------------------ the page's text, with the logged rewrites
+NEAR = 1.5  # points: with_line_ends
 MOST_PAIRS, MOST_STEPS = 400, 200_000  # _at_other_words: past these a page is not searched
 _CJK = ((0x3000, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF), (0x20000, 0x3134F))
 
@@ -359,10 +361,13 @@ def places_read(
 
 
 # ------------------------------------------------------------------ the page's characters
-Log = collections.namedtuple('Log', 'fontmap rewrites rewrites_at said said_at whole spoken_or_joined spoken places')
+Log = collections.namedtuple(
+    'Log', 'fontmap rewrites rewrites_at said said_at whole spoken_or_joined spoken places line_ends', defaults=({},)
+)
 """What of apply.py's log the reading depends on: the font-map corrections; the OCR rewrites per page and where each was written; the
 words they stand for (#224: on every page, and per page); the pages whose characters are wanted whole; the runs, as (page, MCID) and
-as (page, stream, MCID), whose characters are; per page, what became of single places of OCR word forms."""
+as (page, stream, MCID), whose characters are; per page, what became of single places of OCR word forms; per page, the line-end hyphens that
+lib/verifyhyphens.py proved to be soft hyphens of the hidden font now (its LineEnd). They are no rewrites."""
 
 
 class Read:
@@ -387,6 +392,28 @@ class Read:
     text, first, joined, spoken, runs_text, runs = (
         (None,) * 6
     )  # MCID -> texts; MCID -> index of its first character; the wanted runs' characters; stream and MCID -> texts, readorder.Run
+
+
+def with_line_ends(chars: list[dict[str, Any]], proven: list[Any]) -> list[dict[str, Any]]:
+    """A page's characters in the result, each proven soft hyphen of the hidden font (lib/verifyhyphens.py LineEnd) as the hyphen the page prints:
+    so the page is held against the original, and against what apply.py's log says of it, as it was before that last step. Any other character of
+    the hidden font stays the soft hyphen it is, and then the page's text is not the original's."""
+    if not proven:
+        return chars
+    wanted = {(site.stream, site.mcid, site.char): site for site in proven}
+    out, count = [], collections.Counter()
+    for c in chars:
+        run = (c.get('mcs'), c.get('mcid'))
+        site = wanted.get((*run, count[run]))
+        count[run] += 1
+        there = (
+            site is not None
+            and c['text'] == lineendfont.SOFT
+            and lineendfont.in_family(c.get('fontname'))
+            and all(abs(c[edge] - at) <= NEAR for edge, at in zip(('x0', 'top'), site.at))
+        )
+        out.append({**c, 'text': site.hyphen} if there else c)
+    return out
 
 
 def _no_unicode(t):
@@ -423,7 +450,7 @@ def characters(a, b, log):
         def one(i):
             r, pno = Read(), i + 1
             PA, PB = pa.pages[i], pb.pages[i]
-            ca, cb = PA.chars, PB.chars
+            ca, cb = PA.chars, with_line_ends(PB.chars, log.line_ends.get(pno) or [])
             ta, tb = ''.join(fixed(c) for c in ca), ''.join(c['text'] for c in cb)
             if ta != tb:
                 r.same = False

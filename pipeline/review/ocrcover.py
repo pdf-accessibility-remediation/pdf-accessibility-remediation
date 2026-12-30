@@ -100,6 +100,7 @@ CODE_FILES = ('apply.py',) + tuple(
         'opwords',
         'pagereads',
         'langcands',
+        'lineendfont',
         'tagfix',
         'prepinput',
     )
@@ -718,7 +719,7 @@ def _compared(R, a, b, mine, pages):
                     p
                     for p in pages
                     if p <= len(new)
-                    and (p > len(old) or new.page(p)['all'] != old.page(p)['all'])
+                    and (p > len(old) or not ocrtext.same(new.page(p), old.page(p)))
                     and not (p in mine and new.page(p)['tagged'] == ocrtext.norm(mine[p]))
                 ], True
         except Exception:
@@ -1616,14 +1617,14 @@ def judge(v, pages, new, base, source, now, was, c, code, held=None, bare=()):
             continue
         a, b, k = new.page(p), base.page(p), str(p)
         reading = now['texts'].get(k)
-        if k in ticked and k not in now['corrections'] and not (held is None and a['all'] == b['all']):
+        if k in ticked and k not in now['corrections'] and not (held is None and ocrtext.same(a, b)):
             on = _approved_reading(c, k, reading) and (
                 held is None or p in held
             )  # the approved reading has to be there: without it the page holds the OCR's own text
             if not (on and (a['tagged'] == ocrtext.norm(reading) or c.get('code') == code)):
                 out.append(p)
             continue
-        if a['all'] == b['all']:
+        if ocrtext.same(a, b):
             continue
         if c.get('code') == code and 'readings' in c:
             m = _on(now, source, p)
@@ -1814,7 +1815,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
                         n
                         for n in pages
                         if n <= len(new)
-                        and (n > len(old) or new.page(n)['all'] != old.page(n)['all'])
+                        and (n > len(old) or not ocrtext.same(new.page(n), old.page(n)))
                         and not (n in mine and new.page(n)['tagged'] == ocrtext.norm(mine[n]))
                     ),
                 }
@@ -1826,7 +1827,7 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
             if not changed and (
                 not known
                 or early
-                and any(n <= len(new) and n <= len(src) and new.page(n)['all'] != src.page(n)['all'] for n in pages)
+                and any(n <= len(new) and n <= len(src) and not ocrtext.same(new.page(n), src.page(n)) for n in pages)
             ):
                 note = True
     except Exception as e:

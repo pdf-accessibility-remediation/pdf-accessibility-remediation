@@ -3,21 +3,27 @@
     hyphen_section(log, mismatches)      the joined line-end pairs (#176, checklist 3.3), counted
     split_section(log, mismatches)       the joined words with a space inside (#177), counted
     with_tags_around(section, under)     split_section's result, with the joined words that a tag's own spoken text hides
-    scan_section(before, after, …)       the soft hyphens apply.py marked on scanned pages, each one found again in the finished PDF
-    page_marks(before, after, …)         opened: page number -> what scan_section needs of that page (for lib/pagework.each)
+    read_scan(before, after, …)          the soft hyphens that apply.py put on scanned pages, each one found again in the finished PDF
+    scan_section(…)                      the same with the tags over them, counted
+    page_marks(before, after, …)         opened: page number -> what read_scan needs of that page (for lib/pagework.each)
+    changed_text(pages, section)         the pages whose text changed, with those where such a character is not the one recorded
 
-A scanned page's line-end hyphen keeps its character and its font: only a mark is put around it in the page's content,
-/Span <</ActualText U+00AD>> BDC … EMC. scan_section trusts nothing in apply.py's log but where to look. It reads the marks from
-the finished PDF twice, by pikepdf (the bytes of the mark, how its text is drawn) and by pdfplumber (the character, where it stands),
-and holds them against the marks that the input had.
+A scanned page's line-end hyphen is drawn as a soft hyphen in a hidden font of the pipeline's own (lib/lineendfont.py). Nothing else on the page
+changes, and it is no rewritten OCR text. An older run left the hyphen and put a mark around it in the page's content,
+/Span <</ActualText U+00AD>> BDC … EMC; its records say no `way`, and they are checked as before. read_scan trusts nothing in apply.py's log but
+where to look. It reads the finished PDF twice, by pikepdf (the font, the code, how it is drawn) and by pdfplumber (the character, where it
+stands), and holds it against the input. Every character of the hidden font has to be one that the log names, or one that the input had at
+the same place, and every one that the log names has to be there.
 
 How a place in the log (log['scan_hyphens']['written']) is read:
 - `stream`: 'page' for the page's own content, else "N G", the number that the form had in the PDF apply.py read. Saving gives the
   objects new numbers, so the number is looked up on that page of the input, and the form drawn under the same names is taken.
-- `op_index`: which soft-hyphen mark of that marked content it is, counted from 0 in the order they are drawn, with those the input had.
+- `op_index`: which soft-hyphen mark of that marked content it is, counted from 0 in the order they are drawn, with those the input had. The
+  characters of the hidden font and the spoken texts that say soft hyphen are counted together.
 - `char`: which character of that marked content the hyphen is, counted from 0 in the order they are drawn, with every space and every
   letter. `at`: where it stands on the page [x0, top]. A page can break the same word twice, so only these two tell which hyphen is meant.
-- `a`, `b`, `hyphen`: the letters before the hyphen, the start of the next word, and the character itself.
+- `a`, `b`, `hyphen`: the letters before the hyphen, the start of the next word, and the character that the page prints.
+- `way`, `font`, `code`, `width`: 'soft_hyphen_font', the hidden font's name, the character's code in it and its width.
 A record without `char` or `at` proves nothing: its mark is a problem.
 """
 
@@ -27,10 +33,10 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from typing import Any
+from typing import Any, NamedTuple
 
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page
-from lib import contentops, hyphens, mcsplit, noroomwords, pagework, tagfix
+from lib import contentops, hyphens, lineendfont, mcsplit, noroomwords, pagework, tagfix
 
 import pdfplumber
 import pikepdf
@@ -39,6 +45,8 @@ SOFT = '\u00ad'
 SOFT_BYTES = b'\xfe\xff\x00\xad'  # U+00AD as a PDF text string: UTF-16BE with its byte order mark
 HIDDEN = 3  # the text rendering mode that draws nothing
 FORMS_DEEP = 8  # forms inside forms that are followed
+SAME = 0.01  # points: a hyphen's edges before and after, on a page where nothing else was rewritten
+WAY = 'soft_hyphen_font'
 NEAR = 1.5  # points: a mark the input had is the same one when its character stands there still
 PAINTS = contentops.PAINT | {'sh', 'Do', 'INLINE IMAGE'}
 Path = tuple[str, ...]
@@ -167,11 +175,31 @@ class Mark:
         return self.text == SOFT or self.raw == SOFT.encode('latin-1')
 
 
+class Hidden:
+    """One character of the hidden soft-hyphen font, as the content stream draws it."""
+
+    soft = True
+
+    def __init__(self, number: int, path: Path, code: int, font: pikepdf.Object) -> None:
+        self.number = number  # which character of the family it is on the page, from 0, as pdfplumber gives them
+        self.path, self.code, self.font = path, code, font
+        self.run: tuple[Path, int] | None = None  # the marked content with a number that it stands in
+        self.index = 0  # among the soft hyphens of its stream and number
+        self.mode = 0
+        self.alone = False  # its operator draws nothing else
+        self.restored = False  # the font used before it is set again right after it
+        self.spoken = self.decoration = False
+
+
 class _Reader:
-    """A page's spoken texts in the order they are drawn, and the forms it draws."""
+    """A page's spoken texts and hidden soft hyphens in the order they are drawn, and the forms it draws."""
 
     def __init__(self, page: pikepdf.Page) -> None:
         self.marks: list[Mark] = []
+        self.hidden: list[Hidden] = []
+        self.waiting: tuple[Hidden, Any] | None = (
+            None  # the last one, until the next instruction: is this font set again?
+        )
         self.forms: dict[Path, tuple[int, int]] = {}  # names from the page down -> the form's number in this file
         self.draws: collections.Counter[tuple[int, int]] = collections.Counter()
         self.soft: collections.Counter[tuple[Path, int | None]] = collections.Counter()
@@ -195,11 +223,28 @@ class _Reader:
             mark.decoration = tag == '/Artifact' or any(d for _r, d, _m in self.open)
             mark.run = run or next((r for r, _d, _m in reversed(self.open) if r is not None), None)
             if mark.soft:
-                place = (path, mark.run[1] if mark.run else None)
-                mark.index = self.soft[place]
-                self.soft[place] += 1
+                mark.index = self._next(path, mark.run)
             self.marks.append(mark)
         self.open.append((run, tag == '/Artifact', mark))
+
+    def _next(self, path: Path, run: tuple[Path, int] | None) -> int:
+        """The number of the next soft hyphen of this stream and marked content."""
+        place = (path, run[1] if run else None)
+        self.soft[place] += 1
+        return self.soft[place] - 1
+
+    def draw(self, operands: Any, op: str, path: Path, state: tuple[Any, int], was: Any) -> None:
+        """An operator that draws in the hidden font. was: the font that was set before it."""
+        codes = lineendfont.codes_shown(operands, op)
+        for code in codes:
+            found = Hidden(len(self.hidden), path, code, state[0])
+            found.run = next((r for r, _d, _m in reversed(self.open) if r is not None), None)
+            found.index, found.mode = self._next(path, found.run), state[1]
+            found.alone = len(codes) == 1 and op in ('Tj', 'TJ')
+            found.spoken = any(mark is not None for _r, _d, mark in self.open)
+            found.decoration = any(decoration for _r, decoration, _m in self.open)
+            self.hidden.append(found)
+            self.waiting = (found, was)
 
     def show(self, operands: Any, op: str, font: Any, mode: int) -> None:
         marks = [m for _r, _d, m in self.open if m is not None]
@@ -219,8 +264,13 @@ class _Reader:
     def walk(self, stream: Any, res: Any, path: Path, font: Any, mode: int) -> None:
         fonts, drawn = (res or {}).get('/Font') or {}, (res or {}).get('/XObject') or {}
         saved, base = [], len(self.open)
+        set_by = was = None  # the operands of the last Tf, and of the one before it
         for operands, operator in pikepdf.parse_content_stream(stream, contentops.FILTER):
             op = str(operator)
+            if self.waiting is not None:
+                found, before = self.waiting
+                found.restored = op == 'Tf' and before is not None and _font_set(operands) == before
+                self.waiting = None
             if op in ('BDC', 'BMC'):
                 self.begin(operands, op, res, path)
             elif op == 'EMC':
@@ -233,10 +283,13 @@ class _Reader:
                     font, mode = saved.pop()
             elif op == 'Tf':
                 font = fonts.get(operands[0])
+                was, set_by = set_by, _font_set(operands)
             elif op == 'Tr':
                 mode = int(operands[0])
             elif op in contentops.SHOW:
                 self.show(operands, op, font, mode)
+                if font is not None and lineendfont.in_family(font.get('/BaseFont')):
+                    self.draw(operands, op, path, (font, mode), was)
             elif op in PAINTS:
                 for _run, _decoration, mark in self.open:
                     if mark is not None:
@@ -252,6 +305,10 @@ class _Reader:
     def paths(self, number: str) -> list[Path]:
         """Where the page draws the form with this number ("N G")."""
         return [path for path, (n, g) in self.forms.items() if f'{n} {g}' == number]
+
+
+def _font_set(operands: Any) -> tuple[str, float]:
+    return str(operands[0]), float(operands[1])
 
 
 def _content(page: pikepdf.Page) -> bytes:
@@ -336,6 +393,49 @@ def mark_problem(mark: Mark, own: list[dict[str, Any]], chars: list[dict[str, An
         return 'the marked hyphen is another character than the one recorded'
     if mark.modes != {HIDDEN}:
         return 'the marked hyphen is not hidden OCR text'
+    return _place_problem(hyphen, chars, row)
+
+
+def hidden_problem(
+    found: Hidden,
+    hyphen: dict[str, Any],
+    chars: list[dict[str, Any]],
+    row: dict[str, Any],
+    was: list[dict[str, Any]] | None,
+) -> str | None:
+    """What is wrong with a character of the hidden font that the log names, in words, or None. hyphen: the same character as pdfplumber gives
+    it. was: the page's characters in the input, None where its OCR text was corrected: the words then stand elsewhere, and the
+    comparison of the page's text tells whether a hyphen stood there."""
+    width = row.get('width')
+    if row.get('way') != WAY or type(row.get('code')) is not int or type(width) not in (int, float):
+        return 'the record does not say how the hyphen was replaced'
+    if found.decoration:
+        return 'the hyphen is marked as decoration'
+    if found.spoken:
+        return 'the soft hyphen is inside other spoken text'
+    if not found.alone or not found.restored:
+        return 'the soft hyphen is not drawn by itself'
+    if lineendfont.hyphen_of(found.code) != row.get('hyphen'):
+        return 'the hyphen it stands for is another character than the one recorded'
+    if found.code != row['code'] or str(found.font.get('/BaseFont')).lstrip('/') != row.get('font'):
+        return 'the soft hyphen is another character than the one recorded'
+    if why := lineendfont.font_problem(found.font, found.code, width):
+        return why
+    if found.mode != HIDDEN:
+        return 'the marked hyphen is not hidden OCR text'
+    if was is not None and not _stood_there(hyphen, row, was):
+        return 'the original has no such hyphen there'
+    return _place_problem(hyphen, chars, row)
+
+
+def _stood_there(hyphen: dict[str, Any], row: dict[str, Any], was: list[dict[str, Any]]) -> bool:
+    """The input draws the recorded hyphen at the very place where the soft hyphen stands now, just as wide."""
+    edges = ('x0', 'x1', 'top', 'bottom')
+    return any(c['text'] == row['hyphen'] and all(abs(c[k] - hyphen[k]) <= SAME for k in edges) for c in was)
+
+
+def _place_problem(hyphen: dict[str, Any], chars: list[dict[str, Any]], row: dict[str, Any]) -> str | None:
+    """Whether it is the hyphen at the line end that the log names: None, or what is wrong."""
     if not hyphen.get('upright', True):
         return 'the marked hyphen is in rotated text'
     before, after, following = _words_beside(hyphen, chars)
@@ -359,7 +459,7 @@ def _is_the_recorded_one(hyphen: dict[str, Any], chars: list[dict[str, Any]], ro
 
 
 # ------------------------------------------------------------------ one page
-Place = tuple[float, float] | None
+Place = tuple[float, ...] | None  # x0, top and, in the hidden font, the code
 
 
 def _own_chars(chars: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
@@ -368,6 +468,17 @@ def _own_chars(chars: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
         if c.get('spoken'):
             out[c['spoken'][0]].append(c)
     return out
+
+
+def _hidden_places(hidden: list[Hidden], chars: list[dict[str, Any]]) -> list[Place]:
+    """Where each character of the hidden font stands, with its code; None for each when the two readings of the page don't fit."""
+    return [None if c is None else (c['x0'], c['top'], h.code) for h, c in zip(hidden, _hidden_chars(hidden, chars))]
+
+
+def _hidden_chars(hidden: list[Hidden], chars: list[dict[str, Any]]) -> list[dict[str, Any] | None]:
+    """pdfplumber's character for each character of the hidden font, or None for each."""
+    own = [c for c in chars if lineendfont.in_family(c.get('fontname'))]
+    return own if len(own) == len(hidden) else [None] * len(hidden)
 
 
 def _places(marks: list[Mark], own: dict[int, list[dict[str, Any]]]) -> list[Place]:
@@ -385,7 +496,7 @@ def _unpaired(before: list[Place], after: list[Place]) -> tuple[int, int]:
                 i
                 for i, was in enumerate(left)
                 if (place is None and was is None)
-                or (place and was and abs(place[0] - was[0]) <= NEAR and abs(place[1] - was[1]) <= NEAR)
+                or (place and was and place[2:] == was[2:] and all(abs(place[k] - was[k]) <= NEAR for k in (0, 1)))
             ),
             None,
         )
@@ -396,68 +507,105 @@ def _unpaired(before: list[Place], after: list[Place]) -> tuple[int, int]:
     return len(left), new
 
 
-def _find(row: dict[str, Any], before: _Reader, after: _Reader) -> tuple[Mark | None, str | None]:
-    """The mark that a row of the log names, or why it isn't there."""
+def _find(row: dict[str, Any], before: _Reader, after: _Reader) -> tuple[Mark | Hidden | None, str | None]:
+    """The mark or the hidden character that a row of the log names, or why it isn't there."""
     stream = str(row.get('stream'))
     paths = [()] if stream == 'page' else before.paths(stream)
     if len(paths) != 1 or (paths[0] and paths[0] not in after.forms):
         return None, 'the text it belongs to was not found on the page'
     if paths[0] and after.draws[after.forms[paths[0]]] != 1:
         return None, 'its text is drawn more than once'
-    for mark in after.marks:
+    for mark in after.hidden if 'way' in row else after.marks:
         if mark.soft and mark.path == paths[0] and mark.run and mark.run[1] == row.get('mcid'):
             if mark.index == row.get('op_index'):
                 return mark, None
-    return None, 'no soft hyphen is marked there'
+    return None, 'no soft hyphen stands there' if 'way' in row else 'no soft hyphen is marked there'
 
 
-def _check_page(
-    pdfs: tuple[pikepdf.Pdf, pikepdf.Pdf],
-    known: tuple[dict, dict],
-    texts: tuple[Any, Any],
-    pno: int,
-    rows: list[dict[str, Any]],
-    quick: bool,
-) -> dict[str, Any]:
-    """{'before', 'after': soft hyphens marked; 'rows': [(why or None, form number or None, MCID)]; 'gone', 'new'; 'forms': draws of
-    the forms that hold one}. quick: a page that the log doesn't name is left alone when as many spoken texts are named as before."""
-    was, now = (pdf.pages[pno - 1] for pdf in pdfs)
-    result = {'before': 0, 'after': 0, 'rows': [], 'gone': 0, 'new': 0, 'forms': {}}
-    if not rows:
-        counts = spoken_texts(was, known[0]), spoken_texts(now, known[1])
+class LineEnd(NamedTuple):
+    """One character of the hidden font that was proven: where lib/verifypages.py finds it among the characters of the result."""
+
+    stream: (
+        int | None
+    )  # the form's object number in the finished PDF (lib/plumb_fix's `mcs`), None for the page's own content
+    mcid: int
+    char: int  # its place among the characters of that marked content
+    at: tuple[float, float]
+    hyphen: str  # what the page prints
+
+
+NONE_THERE = {'marks': 0, 'hidden': 0}
+
+
+class Files(NamedTuple):
+    """The input and the finished PDF as they are read, each with what is known of its forms already."""
+
+    pdfs: tuple[pikepdf.Pdf, pikepdf.Pdf]
+    texts: tuple[Any, Any]  # pdfplumber's
+    known: tuple[dict, dict]
+    without: tuple[set, set]  # resources that name no hidden font
+
+
+def _check_page(files: Files, pno: int, rows: list[dict[str, Any]], quick: bool, corrected: bool) -> dict[str, Any]:
+    """{'before', 'after': soft hyphens there, the marks and the characters of the hidden font; 'rows': [(why or None, form number or None, MCID,
+    LineEnd or None)]; 'gone', 'new': the same two counts of those nobody recorded; 'forms': draws of the forms that hold one}. quick: a page
+    that the log doesn't name is left alone when as many spoken texts are named as before and no hidden font is. corrected: its OCR text was."""
+    was, now = (pdf.pages[pno - 1] for pdf in files.pdfs)
+    result = {'before': NONE_THERE, 'after': NONE_THERE, 'rows': [], 'gone': NONE_THERE, 'new': NONE_THERE, 'forms': {}}
+    if not rows and not any(
+        lineendfont.fonts_near(tagfix.inherited(page, '/Resources'), seen)
+        for page, seen in zip((was, now), files.without)
+    ):
+        counts = spoken_texts(was, files.known[0]), spoken_texts(now, files.known[1])
         if counts == (0, 0) or (quick and counts[0] == counts[1]):
             return result
     before, after = _Reader(was), _Reader(now)
     soft_before, soft_after = [m for m in before.marks if m.soft], [m for m in after.marks if m.soft]
-    result['before'], result['after'] = len(soft_before), len(soft_after)
-    named = {after.forms[m.path] for m in soft_after if m.path}
+    result['before'] = {'marks': len(soft_before), 'hidden': len(before.hidden)}
+    result['after'] = {'marks': len(soft_after), 'hidden': len(after.hidden)}
+    named = {after.forms[m.path] for m in (*soft_after, *after.hidden) if m.path}
     result['forms'] = {form: after.draws[form] for form in named}
-    if not rows and not soft_before and not soft_after:
+    if not (rows or soft_before or soft_after or before.hidden or after.hidden):
         return result
-    chars = texts[1].pages[pno - 1].chars
-    own = _own_chars(chars)
-    taken = set()
+    old_chars, chars = (text.pages[pno - 1].chars for text in files.texts)
+    own, hidden_chars = _own_chars(chars), _hidden_chars(after.hidden, chars)
+    taken: set[Mark | Hidden] = set()
     for row in rows:
         mark, why = _find(row, before, after)
-        if mark is not None and mark.number in taken:
+        if mark in taken:
             mark, why = None, 'the record names this mark twice'
+        proven = None
         if mark is not None:
-            taken.add(mark.number)
-            why = mark_problem(mark, own.get(mark.number, []), chars, row)
+            taken.add(mark)
+            if isinstance(mark, Mark):
+                why = mark_problem(mark, own.get(mark.number, []), chars, row)
+            elif (hyphen := hidden_chars[mark.number]) is None:
+                why = 'the characters of the page could not be told apart'
+            else:
+                why = hidden_problem(mark, hyphen, chars, row, None if corrected else old_chars)
+                proven = None if why else _line_end(hyphen, row)
         form = after.forms[mark.run[0]] if mark is not None and mark.run and mark.run[0] else None
-        result['rows'].append((why, form, row.get('mcid')))
-    others = [m for m in soft_after if m.number not in taken]
-    if soft_before or others:
-        old = _places(soft_before, _own_chars(texts[0].pages[pno - 1].chars)) if soft_before else []
-        result['gone'], result['new'] = _unpaired(old, _places(others, own))
-    for text in texts:
+        result['rows'].append((why, form, row.get('mcid'), proven))
+    gone, new = _unpaired(
+        _places(soft_before, _own_chars(old_chars)), _places([m for m in soft_after if m not in taken], own)
+    )
+    here = _hidden_places(after.hidden, chars)
+    lost, more = _unpaired(
+        _hidden_places(before.hidden, old_chars), [at for h, at in zip(after.hidden, here) if h not in taken]
+    )
+    result['gone'], result['new'] = {'marks': gone, 'hidden': lost}, {'marks': new, 'hidden': more}
+    for text in files.texts:
         text.pages[pno - 1].close()
     return result
 
 
+def _line_end(hyphen: dict[str, Any], row: dict[str, Any]) -> LineEnd:
+    return LineEnd(hyphen.get('mcs'), hyphen['mcid'], row['char'], (hyphen['x0'], hyphen['top']), row['hyphen'])
+
+
 @contextlib.contextmanager
 def page_marks(
-    before: str, after: str, rows: dict[int, list[dict[str, Any]]], quick: bool
+    before: str, after: str, rows: dict[int, list[dict[str, Any]]], quick: bool, corrected: frozenset[int] = frozenset()
 ) -> Iterator[Callable[[int], dict[str, Any] | None]]:
     """For lib/pagework.each. A page that can't be read gives None."""
     with (
@@ -466,11 +614,11 @@ def page_marks(
         pdfplumber.open(before) as was_text,
         pdfplumber.open(after) as now_text,
     ):
-        known: tuple[dict, dict] = ({}, {})
+        files = Files((was, now), (was_text, now_text), ({}, {}), (set(), set()))
 
         def one(pno: int) -> dict[str, Any] | None:
             try:
-                return _check_page((was, now), known, (was_text, now_text), pno, rows.get(pno, []), quick)
+                return _check_page(files, pno, rows.get(pno, []), quick, pno in corrected)
             except Exception as e:
                 print(f'soft hyphens, page {pno}: {type(e).__name__}: {e}'[:300], file=sys.stderr, flush=True)
                 return None
@@ -493,7 +641,7 @@ def _tree_problem(element: Any) -> str | None:
 
 
 def _problem(row: dict[str, Any], why: str) -> dict[str, Any]:
-    kept = {k: row.get(k) for k in ('page', 'stream', 'mcid', 'op_index')}
+    kept = {k: row.get(k) for k in ('page', 'stream', 'mcid', 'op_index')} | {k: row[k] for k in ('way',) if k in row}
     return {**kept, 'word': f'{row.get("a") or ""}{row.get("hyphen") or ""}{row.get("b") or ""}', 'why': why}
 
 
@@ -508,6 +656,70 @@ def _rows_by_page(written: list[dict[str, Any]], pages: int) -> tuple[dict[int, 
     return dict(rows), problems
 
 
+class Scan(NamedTuple):
+    """What read_scan found. good: (row, form number or None, MCID, LineEnd or None) of each record that is right by itself."""
+
+    log: dict[str, Any]
+    problems: list[dict[str, Any]]
+    good: list[tuple[dict[str, Any], Any, Any, LineEnd | None]]
+    totals: dict[str, dict[str, int]]  # 'before' and 'after': how many marks and hidden characters there are
+    pdf_sha256: str | None  # the finished PDF that was read, when it holds a character of the hidden font
+
+    def line_ends(self) -> dict[int, list[LineEnd]]:
+        """Page -> its proven characters of the hidden font. The comparison of the page's text takes these, and no other, for the printed hyphen."""
+        out = collections.defaultdict(list)
+        for row, _form, _mcid, proven in self.good:
+            if proven is not None:
+                out[row['page']].append(proven)
+        return dict(out)
+
+
+GONE = {
+    'marks': 'a soft hyphen that the original marks is gone',
+    'hidden': 'a soft hyphen that the original has in the hidden font is gone',
+}
+NEW = {
+    'marks': 'a soft hyphen is marked that is not in the record',
+    'hidden': 'a soft hyphen in the hidden font is not in the record',
+}
+
+
+def read_scan(before: str, after: str, log: dict[str, Any], pages: int, corrected: Iterable[int] = ()) -> Scan | None:
+    """The soft hyphens on scanned pages, found again in the finished PDF: everything but the tags over them (scan_section). None when the log
+    names none and no page of the finished PDF has a hidden font for them.
+
+    before, after: the PDFs. corrected: the pages whose OCR text was rewritten, by apply.py's log."""
+    written = log.get('written') or []
+    if not (written or log.get('marked') or log.get('found') or lineendfont.used_in(after)):
+        return None
+    rows, problems = _rows_by_page(written, pages)
+    if (log.get('marked') or 0) != len(written):
+        problems.append(_problem({}, 'the record counts more or fewer marks than it lists'))
+    totals, draws = {'before': collections.Counter(), 'after': collections.Counter()}, collections.Counter()
+    right, numbers = [], range(1, pages + 1)
+    asked = (before, after, rows, not written, frozenset(corrected))
+    for pno, got in zip(numbers, pagework.each(page_marks, asked, numbers)):
+        if got is None:
+            problems += [_problem(row, 'the page could not be read') for row in rows.get(pno) or [{'page': pno}]]
+            continue
+        for when, counts in totals.items():
+            counts.update(got[when])
+        draws.update(got['forms'])
+        for row, (why, *found) in zip(rows.get(pno, []), got['rows']):
+            if why:
+                problems.append(_problem(row, why))
+            else:
+                right.append((row, *found))
+        for kind, place in (('marks', {'page': pno}), ('hidden', {'page': pno, 'way': WAY})):
+            problems += [_problem(place, GONE[kind])] * got['gone'][kind]
+            problems += [_problem(place, NEW[kind])] * got['new'][kind]
+    drawn_once = [form is None or draws[form] == 1 for _row, form, _mcid, _proven in right]
+    good = [x for x, once in zip(right, drawn_once) if once]
+    problems += [_problem(x[0], 'its text is drawn more than once') for x, once in zip(right, drawn_once) if not once]
+    sha = lineendfont.sha256_file(after) if totals['after']['hidden'] else None
+    return Scan(log, problems, good, {k: dict(v) for k, v in totals.items()}, sha)
+
+
 def scan_section(
     before: str,
     after: str,
@@ -515,44 +727,28 @@ def scan_section(
     pages: int,
     tag_over: Callable[[int, tuple[int, int] | None, int], Any],
     under_spoken_text: int = 0,
+    scan: Scan | None = None,
 ) -> dict[str, Any] | None:
-    """The soft hyphens that apply.py marked on scanned pages, found again in the finished PDF. None when its log names none.
+    """The soft hyphens that apply.py put on scanned pages, found again in the finished PDF. None when there is nothing to say of them.
 
     before, after: the PDFs. tag_over(page, form number or None, MCID): the tag that holds this text in the finished PDF, or None.
-    under_spoken_text: verify.py's count of tags written inside text that has its own spoken text."""
-    written = log.get('written') or []
-    if not (written or log.get('marked') or log.get('found')):
+    under_spoken_text: verify.py's count of tags written inside text that has its own spoken text. scan: read_scan's answer, when it was asked."""
+    scan = scan or read_scan(before, after, log, pages)
+    if scan is None:
         return None
-    rows, problems = _rows_by_page(written, pages)
-    if log.get('marked') != len(written):
-        problems.append(_problem({}, 'the record counts more or fewer marks than it lists'))
-    totals, draws, verified = collections.Counter(), collections.Counter(), 0
-    holding = []  # (row, form) of the marks that are right by themselves
-    numbers = range(1, pages + 1)
-    for pno, got in zip(numbers, pagework.each(page_marks, (before, after, rows, not written), numbers)):
-        if got is None:
-            problems += [_problem(row, 'the page could not be read') for row in rows.get(pno) or [{'page': pno}]]
-            continue
-        totals.update(before=got['before'], after=got['after'])
-        draws.update(got['forms'])
-        for row, (why, form, mcid) in zip(rows.get(pno, []), got['rows']):
-            why = why or _tree_problem(tag_over(pno, form, mcid))
-            if why:
-                problems.append(_problem(row, why))
-            else:
-                holding.append((row, form))
-        problems += [_problem({'page': pno}, 'a soft hyphen that the original marks is gone')] * got['gone']
-        problems += [_problem({'page': pno}, 'a soft hyphen is marked that is not in the record')] * got['new']
+    written, problems, verified = log.get('written') or [], list(scan.problems), 0
     counted: collections.Counter[str] = collections.Counter()
-    for row, form in holding:
-        if form is not None and draws[form] != 1:
-            problems.append(_problem(row, 'its text is drawn more than once'))
-        else:
-            verified += 1
-            if row.get('counted') and row['counted'] not in NOT_WORDS:
-                counted[row['counted']] += 1
-    expected = totals['before'] + len(written)
-    if totals['after'] != expected and not problems:
+    for row, form, mcid, _proven in scan.good:
+        if why := _tree_problem(tag_over(row['page'], form, mcid)):
+            problems.append(_problem(row, why))
+            continue
+        verified += 1
+        if row.get('counted') and row['counted'] not in NOT_WORDS:
+            counted[row['counted']] += 1
+    in_font = sum(row.get('way') == WAY for row in written)
+    new = {'marks': len(written) - in_font, 'hidden': in_font}
+    was, now = ({k: scan.totals[when].get(k, 0) for k in new} for when in ('before', 'after'))
+    if any(now[k] != was[k] + new[k] for k in new) and not problems:
         problems.append(_problem({}, 'the PDF has more or fewer marked soft hyphens than it should'))
     problems.sort(key=lambda p: (p['page'] is None, p['page'] or 0))
     return {
@@ -563,7 +759,25 @@ def scan_section(
         'all_match': not problems and not under_spoken_text,
         'mismatches': len(problems),
         'problems': problems,  # all of them: with the record's list of marks, each mark's own result
-        'soft_hyphens': {'original': totals['before'], 'result': totals['after'], 'expected': expected},
+        'soft_hyphens': {
+            'original': sum(was.values()),
+            'result': sum(now.values()),
+            'expected': sum(was.values()) + len(written),
+        },
+        # those of them that are characters of the hidden font; the others are marks with a spoken text of their own
+        **(
+            {'in_font': {'original': was['hidden'], 'result': now['hidden']}}
+            if was['hidden'] or now['hidden'] or in_font
+            else {}
+        ),
+        **({'pdf_sha256': scan.pdf_sha256} if scan.pdf_sha256 else {}),  # lib/lineendfont.proven
         'under_spoken_text': under_spoken_text,
         'left_by_reason': dict(log.get('left') or {}),
     }
+
+
+def changed_text(pages: list[int], section: dict[str, Any] | None) -> list[int]:
+    """The pages whose text changed, and those where a soft hyphen of the hidden font isn't the recorded one: it stands for a character
+    of the page, so the page's text isn't proven either."""
+    wrong = {p['page'] for p in (section or {}).get('problems') or [] if p.get('way') and p.get('page')}
+    return sorted({*pages, *wrong})

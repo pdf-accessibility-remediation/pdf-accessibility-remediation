@@ -12,16 +12,32 @@ spoken text. Nothing is written, and nothing here depends on what apply.py says 
 from the characters under it only in spaces and hyphens (a word broken at a line end) counts as those characters. A change of
 tag, order of reading, language, heading or decoration leaves `all` as it was. Text in a font with no map is compared by its
 codes. A heading's own spoken text (on its tag, not on the page) isn't part of it.
+
+A line-end hyphen in the hidden soft-hyphen font (lib/lineendfont.py) is the hyphen the page prints, in a file that verify.py proved. In another
+file `show` has it as it stands, a soft hyphen, and `all` and `tagged` name it as what it is, so that it is neither the printed hyphen nor nothing.
+A page with such characters has the named text as `drawn` too, so that two files can be told to hold the same, proven or not. Ask same(page of one,
+page of the other), not whether their `all` is equal.
 """
 
-import re, unicodedata
+import functools, re, unicodedata
+from collections.abc import Callable
+from typing import Any
+
 import pikepdf
-from . import tagfix
+from . import lineendfont, tagfix
 
 SHOW = {'Tj', 'TJ', "'", '"'}
 DEPTH = 5  # forms inside forms
 SOFT = re.compile('[\\s\u00ad\u200b]+')
 JOIN = re.compile('[\\s\u00ad\u200b\\-\u2010\u2011]+')
+
+
+DRAWN = {hyphen: chr(0xFDD0 + k) for k, hyphen in lineendfont.HYPHENS.items()}  # no characters of any text
+
+
+def same(a: dict[str, str], b: dict[str, str]) -> bool:
+    """Two pages (Reader.page) hold the same text for a reader. A file that wasn't proven can still be the same as another, character for character."""
+    return a['all'] == b['all'] or ('drawn' in a and a['drawn'] == b.get('drawn'))
 
 
 def norm(s):
@@ -90,7 +106,7 @@ class Reader:
     """One open PDF. Each page is read when asked for, once."""
 
     def __init__(self, path):
-        self.pdf, self.fonts, self.got = pikepdf.open(path), {}, {}
+        self.path, self.pdf, self.fonts, self.got = path, pikepdf.open(path), {}, {}
 
     def __enter__(self):
         return self
@@ -112,16 +128,41 @@ class Reader:
             self.fonts[key] = decoder(f)
         return self.fonts[key]
 
+    @functools.cached_property
+    def proven(self) -> bool:
+        return lineendfont.proven(self.path)
+
+    def _shown(self, font: Any) -> Callable[[bytes], tuple[str, str]]:
+        """bytes shown in this font -> (their text, the same with each hidden soft hyphen named as what it is)."""
+        read = self._font(font)
+        if not lineendfont.in_family(font.get('/BaseFont')):
+            return lambda data: (read(data),) * 2
+
+        def line_end(data: bytes) -> tuple[str, str]:
+            text = drawn = ''
+            for k in range(0, len(data), 2):
+                code = data[k : k + 2]
+                says, hyphen = read(code), lineendfont.hyphen_of(int.from_bytes(code, 'big'))
+                hidden = (
+                    says == lineendfont.SOFT and hyphen is not None
+                )  # anything else is a font that was tampered with
+                text += hyphen if hidden and self.proven else says
+                drawn += DRAWN[hyphen] if hidden else f'<{code.hex()}>{says}'
+            return text, drawn
+
+        return line_end
+
     def page(self, n):
         if n not in self.got:
             self.got[n] = self._read(self.pdf.pages[n - 1])
         return self.got[n]
 
     def _read(self, page):
-        out, open_ = [], []  # out: [text, in tagged content]; open_: the ActualText span we are in
+        out: list[Any] = []  # [text, in tagged content, the text as it is drawn]
+        open_: list[Any] = []  # the ActualText span we are in
 
-        def put(text, tagged):
-            (open_[-1]['under'] if open_ else out).append([text, tagged])
+        def put(text, tagged, drawn=None):
+            (open_[-1]['under'] if open_ else out).append([text, tagged, text if drawn is None else drawn])
 
         def walk(owner, res, depth, marks):
             fonts, forms = (res.get('/Font') or {}), (res.get('/XObject') or {})
@@ -131,10 +172,11 @@ class Reader:
                 op, a = str(ins.operator), ins.operands
                 if op in SHOW and cur is not None and a:
                     parts = [a[-1]] if op != 'TJ' else [x for x in a[0] if isinstance(x, pikepdf.String)]
-                    put(''.join(cur(bytes(s)) for s in parts if isinstance(s, pikepdf.String)), tagged())
+                    read = [cur(bytes(s)) for s in parts if isinstance(s, pikepdf.String)]
+                    put(''.join(t for t, _d in read), tagged(), ''.join(d for _t, d in read))
                 elif op == 'Tf' and a:
                     f = fonts.get(a[0])
-                    cur = self._font(f) if f is not None else None
+                    cur = self._shown(f) if f is not None else None
                 elif op in ('BDC', 'BMC'):
                     p = tagfix.bdc_props(a, res) if op == 'BDC' else None
                     kind = 'art' if a and str(a[0]) == '/Artifact' else 'mc' if p is not None and '/MCID' in p else ''
@@ -165,17 +207,24 @@ class Reader:
 
         def close_():
             s = open_.pop()
-            under = ''.join(t for t, g in s['under'] if g is not None)
+            under = ''.join(t for t, g, _drawn in s['under'] if g is not None)
             if JOIN.sub('', unicodedata.normalize('NFC', s['text'])) == JOIN.sub(
                 '', unicodedata.normalize('NFC', under)
             ):
                 out.extend(s['under'])
             else:
-                out.append([s['text'], s['tagged']])
+                out.append([s['text'], s['tagged'], s['text']])
 
         res, up = page.obj.get('/Resources'), page.obj.get('/Parent')
         while res is None and up is not None:
             res, up = up.get('/Resources'), up.get('/Parent')  # inherited
         walk(page, res if res is not None else pikepdf.Dictionary(), 0, [])
-        show = '\n'.join(l for l in (' '.join(x.split()) for x in ''.join(t for t, _ in out).split('\n')) if l)
-        return {'all': norm(''.join(t for t, _ in out)), 'tagged': norm(''.join(t for t, g in out if g)), 'show': show}
+        whole, drawn = ''.join(t for t, _g, _d in out), ''.join(d for _t, _g, d in out)
+        compared = 2 if drawn != whole and not self.proven else 0  # out's text to compare
+        show = '\n'.join(l for l in (' '.join(x.split()) for x in whole.split('\n')) if l)
+        return {
+            'all': norm(''.join(x[compared] for x in out)),
+            'tagged': norm(''.join(x[compared] for x in out if x[1])),
+            'show': show,
+            **({'drawn': norm(drawn)} if drawn != whole else {}),
+        }
