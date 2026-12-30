@@ -483,9 +483,14 @@ def test_a_hidden_line_ties_two_pages_together(tmp_path):
     sp.pdf(path, [(part, [(y, 36, 325) for y in (130, 147, end)]) for part, end in zip((first, second), ends)])
     hide(path, 2, *runs_of(second, 0))
     got = offer_of(path)
+    (offer,) = got['offers']  # one table over both pages (lib/tablespan.py)
+    assert offer['pages'] == [1, 2] and offer['parts'][1]['continued_line'] is None
+    assert got['hidden'] == [{'page': 2, 'table': 0, 'hidden_title': 'Table 3 (continued)'}]
+    second[1] = sp.words(134, *zip(sp.XS, ('Town', 'Houses', 'Roads', 'Share')))  # not the same table for sure
+    sp.pdf(path, [(part, [(y, 36, 325) for y in (130, 147, end)]) for part, end in zip((first, second), ends)])
+    got = offer_of(hide(path, 2, *runs_of(second, 0)))
     assert got['offers'] == []
     assert listed(got) == ['it may go on over another page', 'it may go on from the page before']
-    assert got['hidden'] == [{'page': 2, 'table': 0, 'hidden_title': 'Table 3 (continued)'}]
 
 
 def test_a_page_is_read_with_its_hidden_lines_only_beside_a_table_with_the_same_number(tmp_path):

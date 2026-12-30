@@ -10,7 +10,7 @@ import hashlib, sys
 
 import pikepdf
 
-from lib import tablecells, tablegrid, tablereview
+from lib import apply_hiding, tablecells, tablegrid, tablereview, tablespan
 from lib.apply_parts import TABLE_PARTS, detach_from, live_types, moved_kids, point_at, stm_refusal
 from lib.apply_run import PG, ApplyRun, obj, ok, reject, rule_fix
 from lib.apply_text import box_of, box_of_all, desc_runs, elem_gaptext, pages_of
@@ -69,6 +69,27 @@ def refuse_offer(run: ApplyRun, res: dict[str, list], what: str, pno: int | None
     res['refused'].append({'page': pno, 'why': why})
 
 
+def _spoken_later(run: ApplyRun, runs: set[tuple]) -> bool:
+    """Whether a tag that gets its spoken text later (op_spoken_words) holds one of these runs: build() can't see it."""
+    return any(
+        (p, sk or 0, m) in runs
+        for og, P in run._SP_PENDING.items()
+        for p, sk, m in desc_runs(run, P['el'], run.eff_pg.get(og))
+    )
+
+
+def _hide_again(run: ApplyRun, runs: list[tuple]) -> None:
+    """The column names and the title that the later pages of a table print again are decoration: build() has taken their tags already."""
+    plan = apply_hiding._Plan({'elements': []})
+    plan.released = {}
+    layout = pikepdf.Dictionary(Type=pikepdf.Name.Layout)
+    label = 'column names or title of a table, printed again on its next page'
+    plan.targets = {(page, form or None, mcid): (None, None, layout, label) for page, form, mcid in runs}
+    apply_hiding._write_streams(run, plan)
+    if len(plan.done) != len(runs):
+        raise RuntimeError('what its later pages print again could not be marked as decoration')
+
+
 def op_tables_from_scans(run: ApplyRun, spec):
     """Tables a person approved, one by one, beside the scan (lib/tablereview.py). Runs after every step that hides text or gives a word its spoken text
     and before the steps that read paragraphs, lists and headings. build() refuses before its first change, so a table is built whole or left as it was."""
@@ -83,20 +104,22 @@ def op_tables_from_scans(run: ApplyRun, spec):
             refuse_offer(run, res, what, pno, why)
             continue
         reindex(run)
-        had = {g for g, p in run.eff_pg.items() if p == pno}
-        words = {(m[0] or 0, m[1]) for row in o['rows'] for c in row for m in c['runs']}
-        # its spoken text is placed later (op_spoken_words): build() can't see it
-        if any(
-            p == pno and (sk or 0, m) in words
-            for og, P in run._SP_PENDING.items()
-            for p, sk, m in desc_runs(run, P['el'], run.eff_pg.get(og))
-        ):
+        if not tablespan.whole(o):
+            refuse_offer(run, res, what, pno, "its pages don't fit together")
+            continue
+        pages = o.get('pages') or [pno]
+        had = {g for g, p in run.eff_pg.items() if p in pages}
+        if _spoken_later(run, tablespan.runs(o)):
             why = 'a line of this table was given its own spoken text, which would be lost in the table'
             refuse_offer(run, res, what, pno, why)
             continue
         run.TREE_V += 1  # build() writes the tag tree itself: the kept index is stale from here,
         try:
-            r = tablereview.build(run.pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
+            if o.get('parts'):
+                r = tablespan.build(run.pdf, o, it.get('header_rows'), it.get('header_cols'))
+                _hide_again(run, r.pop('again'))
+            else:
+                r = tablereview.build(run.pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
         except tablereview.Refused as e:
             refuse_offer(run, res, what, pno, str(e).rstrip('.'))
             continue

@@ -859,9 +859,9 @@ def _once_more(offer, end, region, words, im, pg, before, told=''):
 
 def offers(pdf_path, digest, intake, out_dir, pl=None):
     """Writes <out_dir>/table_offers.json and figures/table_p<page>_<n>.png, and returns the same data. Every entry of the digest's scan_tables is either
-    offered or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
+    offered, on its own or as a part of a table over several pages (lib/tablespan.py), or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
     import pypdfium2 as pdfium
-    from lib import pdfium_fix, plpages  # noqa: F401
+    from lib import pdfium_fix, plpages, tablespan  # noqa: F401
 
     pl = pl or plpages.Pages(pdf_path)
     entries = digest.get('scan_tables') or []
@@ -929,6 +929,11 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                     os.remove(f)
                 else:
                     out['offers'].append(o)
+        if side is not None:
+            tags = tags or pikepdf.open(pdf_path)
+            tablespan.add_offers(
+                out, tablespan.Book(pl.pages, doc, tags, by, found, hidden, side, before, sha_, out_dir)
+            )
         doc.close()
         if tags is not None:
             tags.close()
@@ -947,6 +952,13 @@ def sha(offer):
     ).hexdigest()
 
 
+def row_pages(offer: dict) -> list[int]:
+    """The page of each row: an offer over several pages names its rows part by part (lib/tablespan.py)."""
+    if not offer.get('parts'):
+        return [offer['page']] * len(offer['rows'])
+    return [part['page'] for part in offer['parts'] for _ in range(*part['rows'])]
+
+
 def _plan(offer, header_rows, header_cols):
     rows = offer['rows']
     whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
@@ -960,12 +972,15 @@ def _plan(offer, header_rows, header_cols):
         raise Refused(f'This table can have from 0 to {len(offer["cols"]) - 1} header columns.')
     if not header_rows and not header_cols:
         raise Refused('A table requires at least one header row or header column.')
+    if offer.get('parts') and header_rows != offer['header_rows']:
+        n = offer['header_rows']
+        raise Refused(f'The later pages print {n} header row{"s" if n > 1 else ""} again, so this table needs {n}.')
     low = [j for j, row in enumerate(rows) if any(c['colspan'] > 1 for c in row) and j >= header_rows]
     if low:
         raise Refused(f'Row {low[0] + 1} holds a heading over several columns, so it must be one of the header rows.')
     if header_rows and not any(c['text'] for c in rows[header_rows - 1]):
         raise Refused(f"Row {header_rows} is empty, so it can't be a header row.")
-    seen = collections.Counter(tuple(m) for row in rows for c in row for m in c['runs'])
+    seen = collections.Counter((p, *m) for p, row in zip(row_pages(offer), rows) for c in row for m in c['runs'])
     if any(v > 1 for v in seen.values()):
         raise Refused("A piece of text belongs to two cells, so this table can't be built.")
     for row in rows:

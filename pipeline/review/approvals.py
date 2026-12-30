@@ -17,7 +17,7 @@ Nothing here approves anything, and there is no approval of several tables at on
 """
 
 import datetime, hashlib, os
-from lib import tablereview, textpages
+from lib import tablereview, tablespan, textpages
 
 KEYS = {
     'tables_from_scans': ('scan_table', 'id', 'tables', tablereview),
@@ -26,6 +26,7 @@ KEYS = {
 KINDS = {v[0] for v in KEYS.values()}
 AGAIN = 'what it shows has changed since it was approved: compare it with the page again'
 NOBODY = 'approved by nobody'
+OVERLAP = 'a part of it stands in another table that is approved too: approve one of the two'
 ALT_TOO = 'this page has a description you added: remove that first, or keep the page as a picture'
 ALT_CARD = 'this page is treated as text, and its description or decoration is accepted on another card'
 
@@ -37,7 +38,7 @@ def _sha_file(f):
 
 def load(R):
     """R: the review folder (the run's, or its reviews/ when reviewing again). Only offers read from the PDF this digest was made from, whose picture is
-    still the one the hash covers; the others are counted as stale, never shown."""
+    still the one the hash covers (each of them, when a table goes on over several pages); the others are counted as stale, never shown."""
     from review import core
 
     A = os.path.join(R, '_audit')
@@ -52,8 +53,11 @@ def load(R):
             continue
         out[rest] = [x for x in d.get('not_offered') or [] if isinstance(x, dict)]
         for o in d.get('offers') or []:
-            f = os.path.join(A, str(o.get('crop') or ''))
-            if not src or o.get('source') != src or not os.path.isfile(f) or _sha_file(f) != o.get('crop_sha256'):
+            seen = all(
+                os.path.isfile(f := os.path.join(A, name)) and _sha_file(f) == sha
+                for name, sha in tablespan.pictures(o)
+            )
+            if not src or o.get('source') != src or not seen or not tablespan.whole(o):
                 out['stale'] += 1
                 continue
             out[kind][o[key]] = o
@@ -103,7 +107,7 @@ def addable(found, earlier=None):
             'scan_table',
             o,
             o['id'],
-            f'Table on PDF {o["page"]}',
+            f'Table on PDF {o["page"]}' + (f'–{o["pages"][-1]}' if o.get('pages') else ''),
             {'header_rows': o['header_rows'], 'header_cols': o['header_cols']},
             tablereview,
         )
@@ -123,6 +127,8 @@ def add(wo, t, value, reviewer='', tag=None, by=''):
     why = tablereview.check(o, hr, hc).rstrip('.') if table else ''
     if why:
         return why
+    if table and _taken(o, wo.get('tables_from_scans') or []):
+        return OVERLAP
     same = (
         e.get('sha') == t['sha']
         and (not table or (e.get('header_rows'), e.get('header_cols')) == (hr, hc))
@@ -143,6 +149,17 @@ def add(wo, t, value, reviewer='', tag=None, by=''):
     else:
         wo.setdefault('text_pages', []).append({'obj': o['obj'], 'page': o['page'], **seal})
     return None
+
+
+def _pages(o):
+    """The pages of an offer: several for a table that goes on (lib/tablespan.py)."""
+    return o.get('pages') or [o['page']]
+
+
+def _taken(o, others):
+    """Whether a table shares a word with one of these entries of the work order: a page approved alone, and again as a part of a longer table."""
+    mine = tablespan.runs(o)
+    return any(mine & tablespan.runs(it['offer']) for it in others if it.get('id') != o['id'])
 
 
 def _others(rows: list, obj: str) -> list:
@@ -217,6 +234,8 @@ def check_orders(wo, found, drop):
                 if not (it.get('approved') or {}).get('by')
                 else AGAIN
                 if not _same_offer(it, o, helper)
+                else OVERLAP
+                if helper is tablereview and _taken(o, good)
                 else tablereview.check(o, it.get('header_rows'), it.get('header_cols')).rstrip('.')
                 if helper is tablereview
                 else ''
@@ -236,7 +255,11 @@ def short(key, it):
     """An approved entry without the words of the book, for the list of what the reviewer changed."""
     if not isinstance(it, dict):
         return it
-    return {k: it.get(k) for k in (('page', 'header_rows', 'header_cols') if key == 'tables_from_scans' else ('page',))}
+    pages = (it.get('offer') or {}).get('pages')
+    return {
+        **{k: it.get(k) for k in (('page', 'header_rows', 'header_cols') if key == 'tables_from_scans' else ('page',))},
+        **({'pages': pages} if pages else {}),
+    }
 
 
 def record(wo, found, as_is=()):
@@ -251,13 +274,14 @@ def record(wo, found, as_is=()):
     def rest(offers, chosen, kind):
         mine = {x['target']: x for x in as_is or [] if x['kind'] == kind}
         kept = [
-            {'page': o['page'], 'by': mine[i]['by'], 'on': mine[i]['on']}
+            {'page': page, 'by': mine[i]['by'], 'on': mine[i]['on']}
             for i, o in offers.items()
             if i in mine and i not in chosen
+            for page in _pages(o)
         ]
         return {
             **({'kept': kept} if kept else {}),
-            'left': [o['page'] for i, o in offers.items() if i not in chosen and i not in mine],
+            'left': [page for i, o in offers.items() if i not in chosen and i not in mine for page in _pages(o)],
         }
 
     if T:
@@ -310,7 +334,7 @@ def said(rec, log, pages, day):
         lost = len(r[done]) - len(got) - len(no)
         L.append(f'- {title}: {r["offered"]} offered, {len(got)} {verb}.')
         L += [
-            f'  - {pages([x["page"]])}: approved by {x["by"]} on {day(x["on"])}'
+            f'  - {pages(_pages(x))}: approved by {x["by"]} on {day(x["on"])}'
             + (
                 f', with {n(x["header_rows"], "header row", "header rows")} and {n(x["header_cols"], "header column", "header columns")}'
                 if k == 'tables'
