@@ -31,7 +31,7 @@ import sys, os, json, time, glob, hashlib, threading, argparse, urllib.request, 
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import aisend, langreq, costs
+from lib import aisend, langreq, costs, requestbudget
 
 
 def requests_of(folder, lr=None):
@@ -101,7 +101,7 @@ def plan(folders, prices=None):
                 'reqs': reqs,
                 'worst': w,
                 'worst_usd': round(sum(w.values()), 4),
-                'saved_usd': round(lr.get('cost_usd') or 0, 6),
+                'saved_usd': requestbudget.rounded_up(lr.get('cost_usd') or 0),
                 'saved_seconds': round(sum(x.get('seconds') or 0 for x in lr['requests']), 1),
                 'model': lr.get('model'),
                 'n': len(reqs),
@@ -365,7 +365,7 @@ def paid(folders, cap, out_dir, limit, yes, watch):
         'folders': [p['folder'] for p in P],
         'wall_seconds': wall,
         'peak_in_flight': sender.peak,
-        'cost_usd': round(sum(x['cost_usd'] for per in calls.values() for x in per), 6),
+        'cost_usd': requestbudget.rounded_up(sum(x['cost_usd'] for per in calls.values() for x in per)),
         'worst_usd_not_known': round(sum(x['worst_usd'] for per in calls.values() for x in per), 4),
         'calls': sum(len(x['calls']) for per in calls.values() for x in per),
         'status_429': sum(1 for per in calls.values() for x in per for c in x['calls'] if c.get('status') == 429),
@@ -378,7 +378,7 @@ def paid(folders, cap, out_dir, limit, yes, watch):
                 'saved_usd': p['saved_usd'],
                 'saved_seconds': p['saved_seconds'],
                 'worst_usd': p['worst_usd'],
-                'cost_usd': round(sum(x['cost_usd'] for x in calls[p['name']]), 6),
+                'cost_usd': requestbudget.rounded_up(sum(x['cost_usd'] for x in calls[p['name']])),
             }
             for p in P
         },

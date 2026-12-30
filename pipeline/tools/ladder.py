@@ -30,7 +30,7 @@ import sys, os, json, time, shlex, statistics, argparse, subprocess, urllib.requ
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'tools'))
-from lib import aisend
+from lib import aisend, requestbudget
 
 
 def estimate(book):
@@ -148,7 +148,7 @@ def measure(level, out):
         'median_seconds': round(statistics.median(secs), 1) if secs else None,
         'slowest_seconds': round(max(secs), 1) if secs else None,
         'wall_seconds': round(max(ends) - min(starts), 1) if starts and ends else None,
-        'cost_usd': round(cost, 6),
+        'cost_usd': requestbudget.rounded_up(cost),
         'not_known_usd': round(unknown, 4),
         'errors': errors,
     }

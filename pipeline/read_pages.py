@@ -42,7 +42,7 @@ import sys, os, re, json, time, base64, hashlib, argparse, urllib.request, urlli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import pagereads, costhistory, costs, aisend, cjkocr, settings
+from lib import pagereads, costhistory, costs, aisend, cjkocr, requestbudget, settings
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 CJK_MODEL = 'anthropic/claude-sonnet-5.6'  # CJK pages' own default, set apart from decide.py's DEFAULT_MODEL
@@ -447,7 +447,9 @@ rec = {
     'estimate': est,
     **({'models': {k: made(K) for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
     'pages': sorted(reused, key=lambda x: x['page']),
-    'cost_usd': round(max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or [])), 6),
+    'cost_usd': requestbudget.rounded_up(
+        max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or []))
+    ),
     **({'stopped_in_flight': _stopped} if _stopped else {}),
 }
 digest_file = os.path.join(args.audit_dir, 'digest.json')
@@ -529,7 +531,7 @@ else:
                 e = flying(d, page)
                 if e is not None:
                     e.update(
-                        paid_usd=round(known, 6),
+                        paid_usd=requestbudget.rounded_up(known),
                         worst_usd=aisend.rounded_up(w),
                         **({'cut_off': True} if cut_off else {}),
                     )
@@ -576,7 +578,8 @@ else:
                 for c in r2['calls']:
                     c.update(attempt=len(calls) + 1, doubled=True)
                     calls.append(c)
-                known, unknown, f_ = round(known + r2['cost_usd'], 6), round(unknown + r2['worst_usd'], 6), r2['final']
+                known, f_ = requestbudget.rounded_up(known + r2['cost_usd']), r2['final']
+                unknown = round(unknown + r2['worst_usd'], 6)  # both are rounded up already
                 doubled = {
                     'max_tokens': DOUBLED,
                     'cost_usd': r2['cost_usd'],
@@ -639,7 +642,7 @@ else:
             if not d['in_flight']:
                 d.pop('in_flight')
             d['pages'] = sorted([y for y in d['pages'] if y.get('page') != page] + [x], key=lambda y: y['page'])
-            d['cost_usd'] = round(d['cost_usd'] + (x['cost_usd'] or 0), 6)
+            d['cost_usd'] = requestbudget.rounded_up(d['cost_usd'] + (x['cost_usd'] or 0))
 
         R_.change(store)
         return x

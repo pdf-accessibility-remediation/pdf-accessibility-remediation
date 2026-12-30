@@ -199,7 +199,7 @@ def test_what_a_batch_spent_before_is_never_rounded_down(batch, pdfs, cap, sends
 
 
 def paid_before(at, state, cost):
-    """A PDF of the batch that is not sent again: finished (record.json, with the total as report.py rounds it) or waiting for review. Only what the
+    """A PDF of the batch that is not sent again: finished (record.json, with the total rounded, as older ones have it) or waiting for review. Only what the
     limits read is there: the summary, after the requests, can't be written from it."""
     run = {'usage': {'cost_usd': cost}}
     if state == 'finished':
@@ -406,7 +406,8 @@ def test_a_batch_adds_up_what_was_paid_before_it_rounds(tmp_path, cost, total):
 
 
 def test_several_requests_are_added_up_from_their_own_charges(tmp_path):
-    """run.usage and each later request's row are rounded (figpasses.add_usage); the calls are not. Here the third request was sent twice."""
+    """run.usage and each later request's row are rounded up (figpasses.add_usage); the calls are not, and report.py's total isn't either. Here
+    the third request was sent twice."""
     one = {'cost_usd': 0.1000004}
     rows = [{'pass': '1', 'usage': one}]
     for number, tries in (('2', 1), ('3', 2)):
@@ -414,14 +415,15 @@ def test_several_requests_are_added_up_from_their_own_charges(tmp_path):
         for _ in range(tries):
             usage = figpasses.add_usage(usage, one)
         rows.append({'pass': number, 'usage': usage, 'calls': [{'attempt': i + 1, 'usage': one} for i in range(tries)]})
-    assert rows[1]['usage'] == {'cost_usd': 0.1}
+    assert [row['usage']['cost_usd'] for row in rows[1:]] == [0.100001, 0.200002]  # never less than was paid
     total = {}
     for row in rows:
         total = figpasses.add_usage(total, row['usage'])
+    assert total == {'cost_usd': 0.400004}
     reused = {'pass': '4', 'usage': {'cost_usd': 0, 'reused': 'x'}, 'calls': [{'usage': {'cost_usd': 9}}]}
     run = {'usage': total, 'passes': [*rows, reused]}
     at = folder(tmp_path / 'a', run=run)
-    done = folder(tmp_path / 'b', record={'run': run, 'cost_total_usd': round(total['cost_usd'], 6), 'document': {}})
+    done = folder(tmp_path / 'b', record={'run': run, 'cost_total_usd': 0.4000016, 'document': {}})
     assert costs.actual(at)['usd'] == costs.actual(done)['usd'] == costs.book_spent(at) == 0.400002  # 0.4000016
     other = folder(tmp_path / 'c', run={'usage': {'cost_usd': 0.7}, 'passes': rows})  # rows that don't add up to it
     assert costs.actual(other)['usd'] == costs.book_spent(other) == 0.7

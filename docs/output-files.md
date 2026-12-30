@@ -451,7 +451,7 @@ Only when the run made figure requests ("Figure requests" in [Files](files.md)).
 
 | Field | What it is |
 |---|---|
-| `run.usage`, `cost_total_usd` | The sum of every request: the first, the figure requests and their retries |
+| `run.usage`, `cost_total_usd` | The sum of every request: the first, the figure requests and their retries. With several requests, `run.usage.cost_usd` is rounded up to a millionth of a dollar, so it can be some millionths more than what was charged and never less. `cost_total_usd` adds up the charges as they were |
 | `run.passes` | One entry per request (see [run.passes](#runpasses)) |
 | `run.figure_passes` | The figure requests as a whole (see [run.figure_passes](#runfigure_passes)) |
 | `run.estimate.passes` | Each request's images, input tokens and worst case. `worst_case_total_usd` is the most they can cost together, rounded up to four decimal places: the "Max Estimated Cost" shown, which a retry after a cut-off doesn't change. `book_cap_usd` is the limit per PDF |

@@ -1,5 +1,5 @@
 """test_retry_credit.py: what the page readings (read_pages.py) and the language step (name_languages.py) may send a second time, and what
-each AI step keeps of a charge that is not known.
+each AI step keeps of what it paid and of a charge that is not known.
 
     python -m pytest tests/test_retry_credit.py -q
 
@@ -9,6 +9,7 @@ each AI step keeps of a charge that is not known.
   (suggest_ocr_lang.py) and of the check of a hand edit (handedit_check.py).
 - The report's cost is the one that the limits count.
 - A charge that is not known counts however small it is, and no record keeps less than it. A refusal that costs nothing stays at 0.
+- A charge can have more places than six. No record keeps less than was paid.
 
 Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dummy): nothing is ever sent.
 """
@@ -688,3 +689,132 @@ def test_a_small_check_sends_nothing_twice_past_the_credit(small_check, monkeypa
         with pytest.raises(SystemExit, match='of credit left'):
             script.main([*args, '--yes'])
     assert len(calls) == sent
+
+
+# ------------------------------------------------------------------ a known charge with more than six places
+PAID = pytest.mark.parametrize('paid, kept', [(0.9999604, 0.999961), (0.0100004, 0.010001), (0.99996, 0.99996)])
+
+
+def charged(paid, finish=None):
+    """What makes the usual reply cost this much, and end like this."""
+
+    def change(reply):
+        reply['usage']['cost'] = paid
+        if finish:
+            reply['choices'][0]['finish_reason'] = finish
+        return reply
+
+    return change
+
+
+def answer(paid, text='{"alt": []}'):
+    return CHECK.ok(text, cost=paid)
+
+
+def test_two_charges_are_added_up_before_they_are_rounded():
+    """And what adding floats leaves behind (0.1 + 0.2 is a hair over 0.3) is no charge."""
+    for charges, total in (((0.1, 0.2), 0.3), ((0.1000004, 0.1000004), 0.200001), ((0.0000004, 0), 0.000001)):
+        send = in_turn(*(answer(cost) for cost in charges))
+        budget = aisend.Budget({'x': (5, 0.0)})
+        assert budget.try_reserve('1', 1.0)[0]
+        readable = in_turn(False, True)  # so it is sent a second time
+        r = aisend.call(send, {}, '1', 1.0, budget, label='x', sleep=lambda s: None, readable=readable)
+        assert [c['cost'] for c in r['calls']] == list(charges) and r['cost_usd'] == total
+
+
+@PAID
+def test_a_step_never_keeps_less_than_it_paid(step, paid, kept):
+    assert step.run(replies=[charged(paid)]) == 1
+    assert step.entry()['cost_usd'] == step.record()['cost_usd'] == kept >= paid
+    assert money(step.R) == (kept, 0, kept)
+    rows = 'pages' if step.kind == 'pages' else 'requests'  # a record that has every place, read again
+    write(step.file, {**step.record(), 'cost_usd': paid, rows: [{**step.entry(), 'cost_usd': paid}]})
+    assert step.run() == 0 and step.record()['cost_usd'] == kept
+
+
+@PAID
+def test_a_step_stopped_during_a_second_try_never_keeps_less_than_the_first_one_cost(step, paid, kept):
+    with pytest.raises(KeyboardInterrupt):
+        step.run(replies=[charged(paid, 'error'), interrupted])
+    (stopped,) = step.record()['stopped_in_flight']
+    assert stopped['paid_usd'] == kept and not stopped.get('cut_off') and money(step.R)[0] == kept
+
+
+@PAID
+def test_a_page_read_with_twice_the_room_never_keeps_less_than_both_readings_cost(tmp_path, monkeypatch, paid, kept):
+    step = Step('pages', tmp_path, monkeypatch)
+    assert step.run(replies=[charged(paid, 'length'), charged(paid)]) == 2
+    both = pytest.approx(2 * kept, abs=1e-9)
+    assert step.entry()['cost_usd'] == both and money(step.R) == (both, 0, both)
+
+
+@PAID
+def test_language_decisions_asked_again_never_keep_less_than_was_paid_before(tmp_path, monkeypatch, paid, kept):
+    step = Step('language', tmp_path, monkeypatch)
+    step.run()
+    write(step.file, {**step.record(), 'cost_usd': 0, 'earlier_cost_usd': paid})
+    step.run()
+    assert step.record()['earlier_cost_usd'] == kept == money(step.R)[0]
+
+
+@PAID
+def test_a_later_request_never_keeps_less_than_it_paid(tmp_path, paid, kept):
+    """Its row in run.passes, and what a run that stopped logs and goes on with."""
+    r = later_request(1.0, in_turn(answer(paid)))[0]
+    assert r['outcome'] == 'done' and r['usage']['cost_usd'] == kept and r['calls'][0]['usage']['cost_usd'] == paid
+    arrived = {'2': {'reply_sha256': resumepass.text_sha256('x')}}
+    run = {'passes': [r], 'resume': {'id': 'a', 'requests': arrived}}
+    rows = resumepass.attempt_rows(run, 'now')
+    write(tmp_path / 'attempts.json', rows)
+    assert rows[0]['cost_usd'] == kept == money(tmp_path)[0]
+    for logged in (kept, paid):  # paid: a row that has every place, as the first request's does
+        again = resumepass._kept_requests(run, {'2': 'x'}, [{**rows[0], 'cost_usd': logged}])
+        assert again['2']['cost_usd'] == kept and resumepass.paid_for(again, [{**rows[0], 'cost_usd': logged}])
+
+
+@PAID
+def test_the_check_of_a_hand_edit_never_keeps_less_than_it_paid(copy, paid, kept):  # noqa: F811
+    obj = CHECK.checked(copy, cost=paid)
+    assert hecheck.saved(copy)['cost_usd'] == kept == hecheck.paid(copy)
+    asked = CHECK.ask_plan(copy, [{'kind': 'alt', 'target': obj}])
+    out = hecheck.execute(copy, asked, lambda body: answer(paid))
+    assert out['asks'][-1]['cost_usd'] == out['earlier_cost_usd'] == kept
+    both = pytest.approx(2 * kept, abs=1e-9)
+    assert hecheck.paid(copy) == both == costs.check_paid(copy)
+    CHECK.checked(copy, cost=0.01)  # a new check replaces it
+    assert hecheck.saved(copy)['earlier_cost_usd'] == both
+
+
+@PAID
+def test_the_language_suggestion_never_keeps_less_than_it_paid(tmp_path, paid, kept):
+    R, pdf = SUGGEST.first_run(tmp_path)
+    p, _ = suggest_ocr_lang.plan(
+        str(R), str(pdf), 'first', [('eng', 'English')], SUGGEST.MODEL, 'x {{choices}}', 'p.md'
+    )
+    assert suggest_ocr_lang.answered(str(R), p, '', paid, 0.0, None, 'failed')['cost_usd'] == kept
+    assert suggest_ocr_lang.answered(str(R), p, '', 0.0, 0.0, None, 'failed')['earlier_cost_usd'] == kept
+    assert money(R)[2] == kept
+
+
+def test_the_reports_total_has_every_place_of_the_charges(tmp_path):
+    """0.1000004 for each of the work order's three requests, for an earlier attempt and for the page readings: 0.500002 in all."""
+    one = {'cost_usd': 0.1000004}
+    later = [figpasses.add_usage({}, one) for _ in range(2)]
+    total = one
+    for usage in later:
+        total = figpasses.add_usage(total, usage)
+    rows = [{'pass': '1', 'usage': one, 'items': [], 'outcome': 'done'}]
+    rows += [
+        {'pass': str(n), 'usage': usage, 'calls': [{'attempt': 1, 'usage': one}], 'items': [], 'outcome': 'done'}
+        for n, usage in enumerate(later, 2)
+    ]
+    report(tmp_path, [], {}, run={'usage': total, 'passes': rows})
+    R = tmp_path / 'run'
+    write(R / 'attempts.json', [{**one, 'finish_reason': 'length'}])
+    write(R / FILES['pages'], {**one, 'pages': [{'page': 2, **one}]})
+    (R / 'record.json').unlink()
+    before = costs.actual(str(R))['usd']  # of the run that waits for its review
+    subprocess.run([sys.executable, REPORT, R, tmp_path / 'audit', '--keep'], check=True, capture_output=True)
+    record = json.loads((R / 'record.json').read_text())
+    assert total['cost_usd'] == 0.300003 and record['cost_total_usd'] == 0.500002
+    assert before == costs.actual(str(R))['usd'] == 0.500002

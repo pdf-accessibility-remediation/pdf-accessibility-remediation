@@ -19,7 +19,7 @@ Figure requests are numbered after the first: request 2, 3, …; ids are strings
 
 import re, copy, http.client, json, time, hashlib, threading
 from collections.abc import Callable
-from lib import aisend, costs
+from lib import aisend, costs, requestbudget
 
 FORMAT = 'figure-passes/1'
 NOTE_VERSION = 'later-figures/1'
@@ -388,10 +388,12 @@ def text_of(choice):
 
 
 def add_usage(a, b):
+    """The two added up. The cost is in millionths of a dollar and never less than what was paid."""
     out = dict(a or {})
     for k in ('prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'visible_tokens', 'cost_usd'):
         if (b or {}).get(k) is not None:
-            out[k] = round((out.get(k) or 0) + b[k], 6) if k == 'cost_usd' else (out.get(k) or 0) + b[k]
+            both = (out.get(k) or 0) + b[k]
+            out[k] = requestbudget.rounded_up(both) if k == 'cost_usd' else both
     return out
 
 

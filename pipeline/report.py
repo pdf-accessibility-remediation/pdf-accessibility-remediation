@@ -238,8 +238,8 @@ cost_ocr_lang = _ol.total(ocr_lang_ai)
 wo_ai = (
     load('workorder.ai.json') if rv else None
 )  # the AI's version: kept in record.json for every reviewed run          # earlier paid calls in this folder whose reply couldn't be used
-cost_this = (run.get('usage') or {}).get('cost_usd') or 0
-cost_earlier = round(sum(a.get('cost_usd') or 0 for a in attempts), 6)
+cost_this = costs._run_paid(run)  # each charge as it was: run.usage is rounded up
+cost_earlier = sum(a.get('cost_usd') or 0 for a in attempts)
 # whole-page AI readings of Hawaiian pages (read_pages.py, issue #49): their own paid step; a re-apply has them in the earlier record
 pr_run = load('page_reads_run.json') or ((prev or {}).get('page_reads') if prev is not None else None)
 # a re-apply repeats the whole sum from the earlier record, so these stay in it, once
@@ -860,7 +860,9 @@ record = {
     **({'raw_reply_passes': passes} if passes else {}),
     'environment': log.get('environment'),
     'earlier_attempts': attempts,
-    'cost_total_usd': round(cost_this + cost_earlier + cost_pages + cost_lang + cost_check + cost_ocr_lang, 6),
+    'cost_total_usd': round(  # every place of the charges; past twelve there is only what adding floats leaves behind
+        cost_this + cost_earlier + cost_pages + cost_lang + cost_check + cost_ocr_lang, 12
+    ),
     **({'ocr_lang_ai': ocr_lang_ai} if ocr_lang_ai else {}),
     **(
         {

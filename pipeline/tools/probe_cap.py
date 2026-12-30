@@ -18,7 +18,7 @@ import sys, os, json, time, argparse, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'tools'))
-from lib import aisend, langreq
+from lib import aisend, langreq, requestbudget
 import cap_sweep
 
 MODEL = 'anthropic/claude-sonnet-5.6'  # name_languages.py's DEFAULT_MODEL
@@ -91,7 +91,7 @@ def run(waves, out, limit, yes):
         aisend.run(range(n), lambda i: s(raw, logs[i]), n)
         rows = [dict(r, wave=k) for lg in logs for r in lg]
         calls += rows
-        cost = round(sum(r.get('cost') or 0 for r in rows), 6)
+        cost = requestbudget.rounded_up(sum(r.get('cost') or 0 for r in rows))
         spent += cost
         bad = [r for r in rows if r.get('status') != 200 or r.get('finish') is None]
         st = {}
@@ -118,7 +118,7 @@ def run(waves, out, limit, yes):
             break
     json.dump(calls, open(os.path.join(out, 'calls.json'), 'w'), indent=1)
     json.dump(
-        {'model': MODEL, 'waves': per_wave, 'cost_usd': round(spent, 6), 'stopped': stop},
+        {'model': MODEL, 'waves': per_wave, 'cost_usd': requestbudget.rounded_up(spent), 'stopped': stop},
         open(os.path.join(out, 'summary.json'), 'w'),
         indent=1,
     )

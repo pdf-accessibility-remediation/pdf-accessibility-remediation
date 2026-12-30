@@ -28,7 +28,7 @@ or is cut off leaves the earlier answers as they were.
 """
 
 import os, io, re, json, time, base64, hashlib, datetime
-from lib import figpasses, aisend
+from lib import figpasses, aisend, requestbudget
 
 FORMAT = 'handedit-check/1'
 SAVED = os.path.join('_handedit', 'ai_check.json')
@@ -827,7 +827,7 @@ def total(s):
     timed out, or a reply with no cost in it), and what earlier checks in the same folder paid before this one replaced them.
     s: _handedit/ai_check.json, or record.json's hand_edit.ai_check (the same fields)."""
     s = s or {}
-    return round((s.get('cost_usd') or 0) + (s.get('worst_usd') or 0) + (s.get('earlier_cost_usd') or 0), 6)
+    return requestbudget.rounded_up(sum(s.get(name) or 0 for name in ('cost_usd', 'worst_usd', 'earlier_cost_usd')))
 
 
 def paid(R):
@@ -944,7 +944,7 @@ def _asked(R, p, send, now, worst, limits, sleep, say):
         'prompt_sha256': p['prompt_sha256'],
         'fingerprint': p['fingerprint'],
         'asks': p['asks'],
-        'cost_usd': round(known, 6),
+        'cost_usd': requestbudget.rounded_up(known),
         'worst_usd': aisend.rounded_up(unknown),
         'attempts': len(calls),
         'seconds': fin.get('seconds'),
@@ -976,8 +976,8 @@ def _asked(R, p, send, now, worst, limits, sleep, say):
     if merged is not None:
         out['kept'] = merged
     out['asks'] = list(prev.get('asks') or []) + [rnd]
-    out['earlier_cost_usd'] = round(
-        (prev.get('earlier_cost_usd') or 0) + known + unknown, 6
+    out['earlier_cost_usd'] = requestbudget.rounded_up(
+        (prev.get('earlier_cost_usd') or 0) + known + unknown
     )  # a charge not known counts at its worst case
     _save(os.path.join(R, SAVED), out)
     return out
@@ -1004,7 +1004,7 @@ def execute(R, p, send, now=None, worst=0.0, limits=None, sleep=None, say=print)
         'prompt_file': p['prompt_file'],
         'prompt_sha256': p['prompt_sha256'],
         'fingerprint': p['fingerprint'],
-        'cost_usd': round(known, 6),
+        'cost_usd': requestbudget.rounded_up(known),
         'worst_usd': aisend.rounded_up(unknown),
         'earlier_cost_usd': earlier,
         'attempts': len(calls),

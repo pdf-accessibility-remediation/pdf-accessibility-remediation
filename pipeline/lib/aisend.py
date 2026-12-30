@@ -447,7 +447,10 @@ def call(
     failure or an unreadable reply (readable(text) False), after pause(), when budget.try_reserve has room for `worst`
     under every named limit. Each call settles its reservation once: its reported cost, or its worst case when its charge
     is not known (no reply in time, one that broke off or could not be read, a server error or an answer that names no cost). Each call records sent_at and finished_at (epoch seconds). Returns {'calls': [...], 'final': the last call, 'cost_usd': known cost,
-    'worst_usd': unknown charges at their worst case}. retry=False: one call, never sent again (a doubled retry)."""
+    in millionths of a dollar and never less than it was, 'worst_usd': unknown charges at their worst case}. retry=False: one call, never
+    sent again (a doubled retry)."""
+    from lib import requestbudget  # here, because it imports this file
+
     sleep = sleep or time.sleep
     calls = []
     known = unknown = 0.0
@@ -494,4 +497,5 @@ def call(
             on_retry(key, known, unknown + worst)
         say(f'  {label}: {why}; trying once more in {wait} s')
         sleep(wait)
-    return {'calls': calls, 'final': calls[-1], 'cost_usd': round(known, 6), 'worst_usd': round(unknown, 6)}
+    paid = requestbudget.rounded_up(known)
+    return {'calls': calls, 'final': calls[-1], 'cost_usd': paid, 'worst_usd': round(unknown, 6)}

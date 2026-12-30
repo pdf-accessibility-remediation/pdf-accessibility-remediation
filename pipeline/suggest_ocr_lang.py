@@ -31,7 +31,7 @@ import sys, os, json, argparse, datetime, base64, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import ocrlang as OL, costs, aisend, settings
+from lib import ocrlang as OL, costs, aisend, requestbudget, settings
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 
@@ -241,17 +241,14 @@ def answered(R, p, text, cost, worst_unknown, calls, outcome, finish=None):
         'outcome': outcome,
         **r,
         **({'cjk_search': p['cjk_search']} if p.get('cjk_search') else {}),
-        'cost_usd': round(cost, 6),
+        'cost_usd': requestbudget.rounded_up(cost),
         **({'worst_usd': aisend.rounded_up(worst_unknown)} if worst_unknown else {}),
         **({'calls': calls} if calls else {}),
     }
     old = OL.saved(R)  # an earlier check's money stays counted (a new one replaces its answer only)
     if old and (old.get('cost_usd') or old.get('worst_usd') or old.get('earlier_cost_usd')):
-        d['earlier_cost_usd'] = round(
-            float(old.get('earlier_cost_usd') or 0)
-            + float(old.get('cost_usd') or 0)
-            + float(old.get('worst_usd') or 0),
-            6,
+        d['earlier_cost_usd'] = requestbudget.rounded_up(
+            float(old.get('earlier_cost_usd') or 0) + float(old.get('cost_usd') or 0) + float(old.get('worst_usd') or 0)
         )
     save(R, d)
     return d

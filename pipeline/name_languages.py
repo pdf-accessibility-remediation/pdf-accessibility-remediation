@@ -59,6 +59,7 @@ from lib import (
     langfilter,
     ocrfix,
     ocrwords,
+    requestbudget,
 )
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
@@ -552,7 +553,7 @@ def carried(done, reuse_ok, answered):
     ]
     own = not done.get('response_from') or done.get('own_reply')
     paid = (done.get('earlier_cost_usd') or 0) + (0 if reuse_ok or not own else (done.get('cost_usd') or 0))
-    return st, round(paid, 6)
+    return st, requestbudget.rounded_up(paid)
 
 
 def send_live(
@@ -658,7 +659,7 @@ def send_live(
             def f(d):
                 e = next((e for e in flying(d) if e['n'] == t['n'] and e.get('resend') == tag.get('resend')), None)
                 if e is not None:
-                    e.update(paid_usd=round(known, 6), worst_usd=aisend.rounded_up(w))
+                    e.update(paid_usd=requestbudget.rounded_up(known), worst_usd=aisend.rounded_up(w))
 
             rec.change(f)
 
@@ -685,7 +686,7 @@ def send_live(
             if not d['in_flight']:
                 d.pop('in_flight')
             d['requests'] = sorted(d['requests'] + [x], key=lambda y: (y.get('n') or 0, 1 if y.get('resend_of') else 0))
-            d['cost_usd'] = round(d['cost_usd'] + (x['cost_usd'] or 0), 6)
+            d['cost_usd'] = requestbudget.rounded_up(d['cost_usd'] + (x['cost_usd'] or 0))
 
         rec.change(f)
 
@@ -1471,7 +1472,7 @@ def main():
         'decisions': {
             form_key(f): carry[f['id']] for f in fs if f['id'] in carry
         },  # from the start: a kill leaves them there
-        'cost_usd': round(done.get('cost_usd') or 0, 6) if can_reuse else 0,
+        'cost_usd': requestbudget.rounded_up(done.get('cost_usd') or 0) if can_reuse else 0,
         **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}),
         **({'stopped_in_flight': stopped_before} if stopped_before else {}),
     }

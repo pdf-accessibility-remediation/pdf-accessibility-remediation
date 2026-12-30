@@ -55,7 +55,7 @@ from typing import Any, BinaryIO
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import aisend, c2groups, costs, langreq, pagework, plpages, rankgroups, verifier  # noqa: E402  (plpages loads plumb_fix before pdfplumber)
+from lib import aisend, c2groups, costs, langreq, pagework, plpages, rankgroups, requestbudget, verifier  # noqa: E402  (plpages loads plumb_fix before pdfplumber)
 from lib.verifier import ALT, HAN, HEADING, OCR, VerifierError  # noqa: E402
 
 CATALOG_URL = 'https://openrouter.ai/api/v1/models'
@@ -1874,7 +1874,7 @@ def spend(
             'manifest_sha256': owner['manifest_sha256'],
             'book_cap_usd': ledger.limit,
             'campaign_cap_usd': campaign.limit if campaign else None,
-            'cost_usd': round(ledger.spent(), 6),
+            'cost_usd': requestbudget.rounded_up(ledger.spent()),
             'held_usd': round(ledger.held(), 6),
             'stopped': stopped,
             'unresolved': unresolved,

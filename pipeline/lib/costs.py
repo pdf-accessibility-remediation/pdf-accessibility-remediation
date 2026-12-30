@@ -391,9 +391,9 @@ def _check_fields(saved: Any) -> float:
 
 
 def _run_paid(run: dict[str, Any]) -> float:
-    """What a run's own requests have cost. lib/figpasses.py (add_usage) rounds the cost of each later request and their sum in run.usage to
+    """What a run's own requests have cost. lib/figpasses.py (add_usage) rounds up the cost of each later request and their sum in run.usage to
     six places, so they are added up again from the calls, which have each charge as it was. The sum counts as it is when they don't add up
-    to it."""
+    to it: when it is more than a millionth for each charge away from theirs."""
     total = (run.get('usage') or {}).get('cost_usd') or 0.0
     charges: list[float] = []
     for row in _paid_rows(run.get('passes')):
