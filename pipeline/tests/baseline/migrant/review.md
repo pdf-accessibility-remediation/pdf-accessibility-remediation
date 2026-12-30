@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 29, 2026, at 12:37 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 29, 2026, at 3:19 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.250 ($0.0008 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.9s · audit 81.8s · reuse saved reply 1.8s · apply 153.3s · verify 38.7s · total 277.5s
+Time: intake 1.1s · audit 49.2s · reuse saved reply 1.7s · apply 116.8s · verify 43.1s · total 211.9s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 1.9s · audit 81.8s · reuse saved reply 1.8s · apply 153.3s · ve
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 15 (6 deferred by the AI · 2 deferred by the pipeline · 7 CHECK rows)  
 **AI decisions:** 101 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 63 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
+**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · link descriptions that were only a URL 65 · tag-tree index entries 43 · Document root 1 · title shown in the window 1 · figures moved to their page 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 30 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 30 pages, PDF 11 (printed x) to PDF 248 (printed 231) | [Automated Checks](#automated-checks) |
-| 6 links whose only text is a web address (PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227)) | 5 pages, PDF 149 (printed 132) to PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-68) |
+| 4 links whose only text is a web address (PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227)) | PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-68) |
 | Work-order decisions not applied: 1 section move (the place to move this section to was not found) | see §19 | [§19](#19-decisions-not-applied-1) |
 | Reading order jumps back up a column (2 jumps) | PDF 211 (printed 194) | [§15](#15-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§15](#15-wcag-checks-verapdf-does-not-make) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 6: PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 243 (printed 226), PDF 244 (printed 227) |
+| No link whose only text is a URL | **CHECK** | 4: PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -254,13 +254,13 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 ### 10. Links Whose Description Was Only a URL (68)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.
 
 | Page | URL | Description now |
 |---|---|---|
 | PDF 5 (printed iv) | http://www.knowledgeunlatched.org | More information about the initiative and links to the open-access version can be found at. |
-| PDF 5 (printed iv) | https://lccn.loc.gov/2022026302 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
-| PDF 5 (printed iv) | https://lccn.loc.gov/2022026303 | Classifcation: LCC GF798.M53 2022 (print) | LCC GF798 (ebook) | DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
+| PDF 5 (printed iv) | https://lccn.loc.gov/2022026302 | Classifcation: LCC GF798.M53 2022 (print) \| LCC GF798 (ebook) \| DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
+| PDF 5 (printed iv) | https://lccn.loc.gov/2022026303 | Classifcation: LCC GF798.M53 2022 (print) \| LCC GF798 (ebook) \| DDC 304.209164—dc23/eng20220922 LC record available at LC ebook record available at |
 | PDF 43 (printed 26) | http://oregonstate.edu/ua/ncs/archives/2014/apr/study-finds-only-trace-levels-radiation-fukushima-albacore | See “Study Finds Only Trace Levels of Radiation from Fukushima in Albacore,” (accessed January 14, 2016); see also Daniel J. Madigan, Zofia Baumann, and Nicholas S. Fisher, “Pacific Bluefin Tuna Transport Fukushima-Derived Radionuclides from Japan to California,” Proceedings of the National Academy of Sciences of the United States of America 109, no. 24 (June 12, 2012): 9483–9486. |
 | PDF 43 (printed 26) | http://www.gtopp.org | Tagging of Pelagic Predators website, (accessed January 7, 2016). |
 | PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Jane J. Lee, “A Grey Whale Breaks the Record for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015) |
@@ -300,8 +300,8 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 242 (printed 225) | http://gondolin.ucsd.edu/sio/ceo-sdhsoh/OH_felando.html | August John Felando, interview by Robert G. Wright, San Diego Historical Society Oral History Program, September 9, 1995 |
 | PDF 242 (printed 225) | http://www.time.com/time/magazine/article/0,9171,874707,00.html | “Corporations: Tuna Turnaround,” Time, January 18, 1963 |
 | PDF 243 (printed 226) | http://www.cpc.noaa.gov/products/analysis_monitoring/ensostuff/ensoyears.shtml | The 1957–58 El Niño event is rated “Strong” according to its Oceanic Niño Index (ONI) value of 1.7 at its peak; see NOAA National Weather Service Climate Prediction Center, Cold and Warm Episodes by Season (1950–2016), (updated November 4, 2015). |
-| PDF 243 (printed 226) | https://www.govinfo.gov/content/pkg/STATUTE-80/pdf/STATUTE-80-Pg908.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
-| PDF 244 (printed 227) | http://legcounsel.house.gov/Comps/Fishermen's%20Protective%20Act%20Of%201967.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
+| PDF 243 (printed 226) | https://www.govinfo.gov/content/pkg/STATUTE-80/pdf/STATUTE-80-Pg908.pdf | Act to establish a contiguous fishery zone beyond the territorial sea of the United States, S. 2218, 89th Cong. 2nd Sess. (1966) |
+| PDF 244 (printed 227) | http://legcounsel.house.gov/Comps/Fishermen's%20Protective%20Act%20Of%201967.pdf | Fishermen’s Protective Act of 1967, H.R. Rep. No. 625, 90th Cong., 1st Sess. (1967) |
 | PDF 244 (printed 227) | https://www.congress.gov/94/statute/STATUTE-90/STATUTE-90-Pg331.pdf | **still the URL: no words around the URL in its sentence; a person must write the description** |
 | PDF 244 (printed 227) | http://www.un.org/Depts/los/convention_agreements/texts/unclos/UNCLOS-TOC.htm | United Nations Convention on the Law of the Sea, December 10, 1982 |
 | PDF 245 (printed 228) | https://www.un.org/ga/search/view_doc.asp?symbol=A/CONF.164/37&Lang=E | United Nations, Agreement relating to the Conservation and Management of Straddling Fish Stocks and Highly Migratory Fish Stocks, September 8, 1995 |
@@ -389,8 +389,6 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - PDF 149 (printed 132): a link's description is only its URL (https://)
 - PDF 197 (printed 180): a link's description is only its URL (https://www.huladaddy.com/catalog)
 - PDF 200 (printed 183): a link's description is only its URL (www.greenwellfarms.com/)
-- PDF 243 (printed 226): a link's description is only its URL (https://www.govinfo.gov/content/pkg)
-- PDF 244 (printed 227): a link's description is only its URL (http://legcounsel.house.gov/Comps/Fishermen’s%20Protective%20Act%20Of%20)
 - PDF 244 (printed 227): a link's description is only its URL (https://www)
 
 ### 15. WCAG Checks veraPDF Does Not Make
@@ -472,9 +470,10 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 63 |
-| links: the same description for the rest of an address on another line | 46 |
+| links: URL-only description replaced by the rest of its entry | 2 |
+| links: the same description for the rest of an address on another line | 48 |
 | order: figure moved to its page | 1 |
-| split words: word joined inside a line (spoken text) | 2655 |
+| split words: word joined inside a line (spoken text) | 2657 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
 | back matter: index wrapped in Index | 1 |
@@ -485,7 +484,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
 
-Words split inside a line: 2,655 of 2,711 words drawn with a space inside them (2,668 with a space that the publisher marked, 43 with one that takes no room on the page) are given their whole spelling as spoken text, so a screen reader reads them whole (1,016 are hyphenated compounds such as "thirty- one", read with the hyphen); 56 are left as printed (6 are covered by a line-end pair or a heading's spoken text; 37 have their pieces under different tags or apart in the content; 8 are untagged or rotated text; 5 were refused by a check). 3,801 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 2,657 of 2,711 words drawn with a space inside them (2,710 with a space that the publisher marked, 42 of them also with one that takes no room on the page, 1 with only such a space) are given their whole spelling as spoken text, so a screen reader reads them whole (1,017 are hyphenated compounds such as "thirty- one", read with the hyphen); 54 are left as printed (6 are covered by a line-end pair or a heading's spoken text; 35 have their pieces under different tags or apart in the content; 8 are untagged or rotated text; 5 were refused by a check). 3,801 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

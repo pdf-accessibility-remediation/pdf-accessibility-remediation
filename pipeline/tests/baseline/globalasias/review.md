@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 29, 2026, at 1:32 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 29, 2026, at 3:21 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 50.1s · reuse saved reply 1.7s · apply 97.7s · verify 60.7s · total 211.1s
+Time: intake 0.9s · audit 43.0s · reuse saved reply 1.7s · apply 98.1s · verify 49.1s · total 192.8s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.9s · audit 50.1s · reuse saved reply 1.7s · apply 97.7s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 8 (4 deferred by the AI · 1 deferred by the pipeline · 3 CHECK rows)  
 **AI decisions:** 198 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 117 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 127 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 20 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 13 links whose only text is a web address (PDF 5 (printed iv), PDF 107 (printed 92), PDF 154 (printed 139), PDF 157 (printed 142), PDF 163 (printed 148), PDF 166 (printed 151), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 296 (printed 281), PDF 341 (printed 326), PDF 343 (printed 328)) | 12 pages, PDF 5 (printed iv) to PDF 343 (printed 328) | [§6](#6-links-whose-description-was-only-a-url-130) |
+| 3 links whose only text is a web address (PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345)) | PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345) | [§6](#6-links-whose-description-was-only-a-url-130) |
 | Work-order decisions not applied: 7 spoken texts (it adds or changes words or punctuation) | 7 pages, PDF 12 (printed xi) to PDF 297 (printed 282) | [§15](#15-decisions-not-applied-7) |
 | 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§14](#14-deferred-by-the-pipeline) |
 | Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines a… | PDF 27 (printed 12) | [§13](#13-deferred-by-the-ai) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 13: PDF 5 (printed iv), PDF 107 (printed 92), PDF 154 (printed 139), PDF 157 (printed 142), PDF 163 (printed 148), PDF 166 (printed 151), PDF 170 (printed 155), PDF 171 (printed 156), PDF 174 (printed 159), PDF 296 (printed 281), PDF 341 (printed 326), PDF 343 (printed 328); 18 more named by their web address, listed under "Links Given a Name" |
+| No link whose only text is a URL | **CHECK** | 3: PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345); 18 more named by their web address, listed under "Links Given a Name" |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -194,7 +194,7 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 ### 6. Links Whose Description Was Only a URL (130)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.
 
 | Page | URL | Description now |
 |---|---|---|
@@ -205,15 +205,15 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 64 (printed 49) | https://doi.org/10.1017/S0021911821001595 | “Global Asias: Method, Architecture, Praxis.” Journal of Asian Studies 80, no. 4 (November): 997–1009. |
 | PDF 105 (printed 90) | https://newmaterialism.eu/almanac/v/vibration.html | “Vibration.” New Materialism, March 30, 2018. |
 | PDF 107 (printed 92) | http://decolonizationconversation.blogspot.com/ | The Decolonization Conversation. |
-| PDF 107 (printed 92) | https://www.theguardian.com/music/2022/jan/12/how-japan-created-its-own-jazz | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
-| PDF 107 (printed 92) | https://www.washingtonpost.com/outlook/2021/01/14/south-vietnam-flag-capitol-riot/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 107 (printed 92) | https://www.theguardian.com/music/2022/jan/12/how-japan-created-its-own-jazz | Nguyen, Dean Van. 2022. “‘Society Was Volatile. That Spirit Was in Our Music’: How Japan Created Its Own Jazz.” Guardian, January 12, 2022. |
+| PDF 107 (printed 92) | https://www.washingtonpost.com/outlook/2021/01/14/south-vietnam-flag-capitol-riot/ | Nguyen, Viet Thanh. 2021. “There’s a Reason the South Vietnamese Flag Flew during the Capitol Riot.” Washington Post, January 14, 2021. |
 | PDF 108 (printed 93) | http://www.lambdaliterary.org/interviews/08/26/monique-truong/ | Lamba Literary, August 26, 2010. |
 | PDF 117 (printed 102) | https://www.congress.gov/bill/117th-congress/house-bill/3525/text | H.R. 3525, 117th Cong. |
 | PDF 117 (printed 102) | https://www.knowledge.ca/program/british-columbia-untold-history?gclid=Cj0KCQjw1OmoBhDXARIsAAAYGSFWyTG-f6hFAJwRlxSTsfDD0X7ah5LG9i2GS_6D1OKuFK3TtTd0Aq0aAjrrEALw_wcB | Documentary. |
 | PDF 117 (printed 102) | https://asianamericanedu.org/about.html | The Asian American Education Studies Project. |
 | PDF 153 (printed 138) | https://doi.org/10.1215/9781478022268 | Durham, NC: Duke University Press. |
 | PDF 154 (printed 139) | https://www.chicagomanualofstyle.org/qanda/data/faq/topics/Capitalization/faq0106.html | Chicago Manual of Style online. |
-| PDF 154 (printed 139) | https://www2.gov.bc.ca/gov/content/governments/services-for-government/service-experience-digital-delivery/web-content-development-guides/web-style-guide/writing-guide-for-indigenous-content/capitalization-and-formatting-of-indigenous-terms?keyword=capitalization-and-formatting-of-indigenous-terms | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 154 (printed 139) | https://www2.gov.bc.ca/gov/content/governments/services-for-government/service-experience-digital-delivery/web-content-development-guides/web-style-guide/writing-guide-for-indigenous-content/capitalization-and-formatting-of-indigenous-terms?keyword=capitalization-and-formatting-of-indigenous-terms | “Capitalization and Formatting of Indigenous Terms.” 2023. Government of British Columbia website. |
 | PDF 154 (printed 139) | https://doi.org/10.2307/3773847 | “Politicizing Tradition: The Identity of Indigenous Inhabitants in Hong Kong.” Ethnology 37, no. 1:39–54. |
 | PDF 154 (printed 139) | https://www.taipeitimes.com/News/taiwan/archives/2022/06/19/2003780132 | Taipei Times, June 19, 2022. |
 | PDF 155 (printed 140) | https://www.nine.com.tw/index.aspx | Formosan Aboriginal Cultural Village. 2022. |
@@ -227,18 +227,18 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 156 (printed 141) | https://english.president.gov.tw/NEWS/4950 | “President Tsai Apologizes to Indigenous Peoples on Behalf of Government.” Office of the President, Republic of China (Taiwan), August 1, 2016. |
 | PDF 157 (printed 142) | https://doi.org/10.1007/978-3-030-58685-0_6 | Cham: Springer International Publishing. |
 | PDF 157 (printed 142) | https://doi.org/10.1007/s10745-020-00207-8 | “Naturalized Violence: Affective Politics of China’s ‘Ecological Civilization’ in Xinjiang.” Human Ecology 49, no. 1:1–10. |
-| PDF 157 (printed 142) | https://www.niemanlab.org/2020/06/ap-style-is-now-to-capitalize-black-and-indigenous/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 157 (printed 142) | https://www.niemanlab.org/2020/06/ap-style-is-now-to-capitalize-black-and-indigenous/ | Scire, Sarah. 2020. “AP Style Is Now to Capitalize Black (and Indigenous).” Neiman Lab, June 22, 2020. |
 | PDF 158 (printed 143) | https://www.un.org/development/desa/Indigenouspeoples/wp-content/uploads/sites/19/2018/11/UNDRIP_E_web.pdf | “61/295 United Nations Declaration on the Rights of Indigenous Peoples.” Accessed September 13, 2023. |
 | PDF 158 (printed 143) | https://www.un.org/en/fight-racism/vulnerable-groups/indigenous-peoples | “Indigenous Peoples: Respect NOT Dehumanization.” |
 | PDF 158 (printed 143) | https://www.un.org/esa/socdev/unpfii/documents/5session_factsheet1.pdf | “Who Are Indigenous Peoples?” |
-| PDF 163 (printed 148) | https://parlinfo.aph.gov.au/parlInfo/download/library/prspub/EBG86/upload_binary/ebg865.pdf;fileType=application/pdf | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
-| PDF 166 (printed 151) | https://nzhistory.govt.nz/politics/treaty/read-the-treaty/english-text | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 163 (printed 148) | https://parlinfo.aph.gov.au/parlInfo/download/library/prspub/EBG86/upload_binary/ebg865.pdf;fileType=application/pdf | Gardiner-Garden, John. 2003. “Defining Aboriginality in Australia.” Current Issues Brief No. 10 2002–03. Information and Research Services: Department of the Parliamentary Library. Canberra, Australia. |
+| PDF 166 (printed 151) | https://nzhistory.govt.nz/politics/treaty/read-the-treaty/english-text | Treaty of Waitangi/Te Tiriti o Waitangi. February 6, 1840. “Read the Treaty.” Ministry for Culture and Heritage. |
 | PDF 167 (printed 152) | https://www.un.org/development/desa/Indigenouspeoples/wp-content/uploads/sites/19/2018/11/UNDRIP_E_web.pdf | “61/295 United Nations Declaration on the Rights of Indigenous Peoples.” Accessed September 13, 2023. |
 | PDF 168 (printed 153) | https://vimeo.com/308809004 | Video, 58:58. |
-| PDF 170 (printed 155) | http://alisitelengut.com/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
-| PDF 171 (printed 156) | https://www.youtube.com/watch?v=ZfpTHOhExGI | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 170 (printed 155) | http://alisitelengut.com/ | Telegut, Alisi. 2023. Alisi Telegut personal website. |
+| PDF 171 (printed 156) | https://www.youtube.com/watch?v=ZfpTHOhExGI | Lhaze/Lance, dir. 2010. Yak Dung. Digital video, color, 49:09. |
 | PDF 172 (printed 157) | https://www.youtube.com/watch?v=QtT-hJBZlUY | Spoken word, 6:36. |
-| PDF 174 (printed 159) | https://www.youtube.com/watch?v=oa6fQtbEzcU | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 174 (printed 159) | https://www.youtube.com/watch?v=oa6fQtbEzcU | Mijit, Mukaddas, dir. 2022. A Poem about Exile. Digital video, color, 5:38. |
 | PDF 209 (printed 194) | https://aeon.co/essays/is-global-history-still-possible-or-has-it-had-its-moment | “What Is Global History Now?” Aeon, March 2, 2017. |
 | PDF 209 (printed 194) | https://doi.org/10.1215/01642472-2820496 | “It’s Not about Anything.” Social Text 32, no. 4 (121): 125– 134. |
 | PDF 210 (printed 195) | https://doi.org/10.1215/-12-2-1 | “Venus in Two Acts.” Small Axe 12, no. 2:1–14. |
@@ -292,7 +292,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 296 (printed 281) | https://tinyurl.com/4s3ec3a9 | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 339 (printed 324) | https://politicalandlegalanthro.org/2020/07/30/which-kashmir-pakistan-wala-ya-india-konsa-kashmir-pakistans-or-indias/ | Association for Political and Legal Anthropology, July 30, 2020. |
 | PDF 340 (printed 325) | https://theculturetrip.com/asia/china/articles/han-bing-s-walking-the-cabbage-photographic-series/ | “Cabbage Man: Han Bing’s ‘Walking the Cabbage’ Art Project.” Culture Trip, August 13, 2021. |
-| PDF 341 (printed 326) | https://nasher.duke.edu/exhibitions/defining-lines-cartography-age-empire/ | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 341 (printed 326) | https://nasher.duke.edu/exhibitions/defining-lines-cartography-age-empire/ | Defining Lines: Cartography in the Age of Empire. n.d. Nasher Museum of Art at Duke University. |
 | PDF 342 (printed 327) | https://www.huffpost.com/entry/pro-palestine-ads-on-metronorth-platform-henry-clifford-anti-defamation-league_n_1671557 | “Pro-Palestine Ads on MetroNorth Platforms Cause Controversy in New York City.” |
 | PDF 342 (printed 327) | https://raiot.in/azadi-when-it-travels-memoirs-of-a-slogan/ | “Azadi—Memoirs of a Slogan.” RAIOT: Challenging the Consensus. |
 | PDF 342 (printed 327) | http://www.kashmirlit.org/reclaiming-kasheer-through-zalgur/ | “Reclaiming Kasheer through Zalgur.” Kashmir Lit: An Online Journal of Kashmiri and Diasporic Writing (Summer). |
@@ -300,7 +300,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 343 (printed 328) | https://www.vice.com/en/article/7bd5wy/we-spoke-to-the-kashmiri-artist-who-walks-vegetables | “The Performance Artist Protesting a Decades-Long War by Walking a Cabbage.” Vice, April 13, 2016. |
 | PDF 343 (printed 328) | https://www.npr.org/2010/06/01/127348258/artist-tattoos-indelible-iraq-memorial-into-his-skin | “Artist Tattoos Indelible Iraq Memorial into His Skin.” NPR, June 1, 2010. |
 | PDF 343 (printed 328) | https://vimeo.com/148158228 | Video clip, 1:27. |
-| PDF 343 (printed 328) | https://oxfordre.com/anthropology/view/10.1093/acrefore/9780190854584.001.0001/acrefore-9780190854584-e-145 | **still the URL: the sentence around the URL only gives a date; a person must write the description** |
+| PDF 343 (printed 328) | https://oxfordre.com/anthropology/view/10.1093/acrefore/9780190854584.001.0001/acrefore-9780190854584-e-145 | Saraf, Aditi. 2020. “Frontiers.” In Oxford Research Encyclopedia of Anthropology. |
 | PDF 344 (printed 329) | https://www.aljazeera.com/gallery/2014/8/31/in-pictures-kashmirs-parkour-generation | “In Pictures: Kashmir’s Parkour Generation.” Al-Jazeera, August 31, 2014 |
 | PDF 344 (printed 329) | https://www.theguardian.com/world/2014/apr/02/google-maps-gets-africa-wrong | “Why Google Maps Gets Africa Wrong.” Guardian, April 2, 2014. |
 | PDF 347 (printed 332) | https://www.youtube.com/watch?v=PFRCRi2xpzo | Video clip, 3:04. |
@@ -320,7 +320,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 349 (printed 334) | https://www.btselem.org/freedom_of_movement/checkpoints_and_forbidden_roads | “List of Military Checkpoints in the West Bank and Gaza Strip.” |
 | PDF 350 (printed 335) | https://apdpkashmir.com/ | Association of Parents of Disappeared Persons (APDP). |
 | PDF 350 (printed 335) | https://apdpkashmir.com/the-dear-disappeared-2018-iffat-fatima/ | Documentary, 47:14. |
-| PDF 360 (printed 345) | https://vimeo.com/148158228 | The trailer for the film can be viewed online |
+| PDF 360 (printed 345) | https://vimeo.com/148158228 | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 360 (printed 345) | https://fristartmuseum.org/exhibition/ancestral-modern-australian-aboriginal-art-from-the-kaplan-levi-collection/ | See the exhibition’s web page: Ancestral Modern: Australian Aboriginal Art from the Kaplan & Levi Collection, Frist Art Museum. 2017 |
 | PDF 360 (printed 345) | https://www.youtube.com/watch?v=xA4B4TRA_fA | YouTube video, 1:45 |
 | PDF 360 (printed 345) | https://www.facebook.com/kfreerun?ref=br_rs | See Kashmir Freerunning and Parkour Family—KFPF Facebook page, Kashmir Freerunning and Parkour Family—KFPF, “Sunday Parkour,” October 25, 2020, Facebook, Peerzada Adil Iqbal Shah, “Parkour and Numaish. |
@@ -514,18 +514,8 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 ### 11. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
-- PDF 107 (printed 92): a link's description is only its URL (https://www.theguardian.com/music/2022/jan/12/how)
-- PDF 107 (printed 92): a link's description is only its URL (https://www.washingtonpost.com/outlook/2021/01/14/south)
-- PDF 154 (printed 139): a link's description is only its URL (https://www2.gov.bc)
-- PDF 157 (printed 142): a link's description is only its URL (https://www.niemanlab)
-- PDF 163 (printed 148): a link's description is only its URL (https://parlinfo.aph.gov.au/parlInfo/download)
-- PDF 166 (printed 151): a link's description is only its URL (https://)
-- PDF 170 (printed 155): a link's description is only its URL (http://alisitelengut.com/)
-- PDF 171 (printed 156): a link's description is only its URL (https://www.youtube.com/watch?v=Zfp)
-- PDF 174 (printed 159): a link's description is only its URL (https://www.youtube.com/watch?v)
 - PDF 296 (printed 281): a link's description is only its URL (https://tinyurl.com/4s3ec3a9)
-- PDF 341 (printed 326): a link's description is only its URL (https://nasher.duke.edu)
-- PDF 343 (printed 328): a link's description is only its URL (https://oxfordre.com/anthropology/view/10.1093)
+- PDF 360 (printed 345): a link's description is only its URL (https://vimeo.com/148158228)
 
 ### 12. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -592,8 +582,9 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: /Contents set | 4247 |
 | links: joined existing Link | 4171 |
 | links: already tied to a Link inside the document | 76 |
-| links: URL-only description replaced by the sentence around it | 117 |
-| links: the same description for the rest of an address on another line | 99 |
+| links: URL-only description replaced by the sentence around it | 116 |
+| links: URL-only description replaced by the rest of its entry | 11 |
+| links: the same description for the rest of an address on another line | 113 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | split words: word joined inside a line (spoken text) | 2492 |
@@ -610,7 +601,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 
 Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).
 
-Words split inside a line: 2,492 of 2,527 words drawn with a space inside them (2,289 with a space that the publisher marked, 238 with one that takes no room on the page) are given their whole spelling as spoken text, so a screen reader reads them whole (878 are hyphenated compounds such as "thirty- one", read with the hyphen); 35 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 7 sit inside a link or a tag with its own spoken or alt text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 4 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 2,492 of 2,527 words drawn with a space inside them (2,430 with a space that the publisher marked, 141 of them also with one that takes no room on the page, 97 with only such a space) are given their whole spelling as spoken text, so a screen reader reads them whole (878 are hyphenated compounds such as "thirty- one", read with the hyphen); 35 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 7 sit inside a link or a tag with its own spoken or alt text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 4 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

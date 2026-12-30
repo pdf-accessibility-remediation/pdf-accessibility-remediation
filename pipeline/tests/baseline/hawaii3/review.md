@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 29, 2026, at 12:37 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 29, 2026, at 3:19 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.257 ($0.0009 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 64.3s · reuse saved reply 1.6s · apply 17.8s · verify 42.4s · total 127.0s
+Time: intake 0.6s · audit 34.6s · reuse saved reply 1.6s · apply 12.7s · verify 32.2s · total 81.7s
 
 ## Overview
 
@@ -330,7 +330,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 73 (printed 60) | https://www.ainaalohafutures.com/ | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
 | PDF 73 (printed 60) | https://humanservices.hawaii.gov/wp-content/uploads/2020/04/4.13.20-Final-Cover-D2-Feminist-Economic-Recovery-D1.pdf | See ʻĀina Aloha Economic Futures and Building Bridges, Not Walking on Backs: A Feminist Economic Recovery Plan for COVID-19. |
 | PDF 74 (printed 61) | https://hehiale.wordpress.com/2015/04/03/we-live-in-the-future-come-join-us/ | Come Join Us.” Ke Kaupu Hehi Ale, 3 April 2015 |
-| PDF 74 (printed 61) | https://health.hawaii.gov/coronavirusdisease2019/ | “Disease Outbreak Control Division | COVID-19,”. |
+| PDF 74 (printed 61) | https://health.hawaii.gov/coronavirusdisease2019/ | “Disease Outbreak Control Division \| COVID-19,”. |
 | PDF 74 (printed 61) | https://covid19.who.int | “WHO Coronavirus Disease (COVID-19) Dashboard,”. |
 | PDF 78 (printed 65) | https://hehiale.wordpress.com/2015/07/06/we-are-not-warriors-we-are-a-grove-of-trees/ | We are a grove of trees.” Ke Kaupu Hehi Ale, 6 July 2015 |
 | PDF 78 (printed 65) | https://on.ft.com/2N9x6wn | “The pandemic is a portal.” Financial Times, 3 Apr. 2020 |
