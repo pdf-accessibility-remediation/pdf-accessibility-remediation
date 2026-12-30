@@ -1375,7 +1375,7 @@ if reqs:
         ),
     )
 est_ = run['estimate']
-if not args.response_file:  # never on a saved reply: a FROM= record stays exactly as it was
+if not args.response_file:  # a saved reply gets worst_case_total_usd only, the amount rounded up to be shown
     est_['worst_case_exact_usd'] = total  # held to the limits here, and added up by batch_api.sh
     est_['book_cap_usd'] = args.book_max_usd  # every PDF, one request or many; previous attempts count
     if spent_before:

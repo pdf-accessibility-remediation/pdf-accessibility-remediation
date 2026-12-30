@@ -39,6 +39,8 @@ if os.environ.get('BATCH_FAKE'):
             f.write('sent\\n')
         if cfg['does'] == 'dies':
             os._exit(1)
+        if cfg['does'] == '504':
+            raise urllib.error.HTTPError(url, 504, 'x', {}, io.BytesIO(b'{"error": {"message": "too late"}}'))
         if cfg['does'] == 'busy':
             raise urllib.error.HTTPError(url, 429, 'x', {}, io.BytesIO(b'{"error": {"message": "busy"}}'))
         raise urllib.error.URLError(BrokenPipeError(32, 'broken'))
@@ -182,9 +184,9 @@ def test_the_parts_hold_to_the_millionth(batch, each, pdfs, room, sends, tight):
         assert 'stopped: this batch could cost up to $0.61, more than the' in said, said
 
 
-@pytest.mark.parametrize('pdfs, cap, sends', [(1, 1.0, 0), (1, 1.000001, 1), (2, 2.000001, 0), (2, 2.000002, 2)])
+@pytest.mark.parametrize('pdfs, cap, sends', [(1, 1.0, 0), (1, 1.000001, 1), (2, 2.0, 0), (2, 2.000001, 2)])
 def test_what_a_batch_spent_before_is_never_rounded_down(batch, pdfs, cap, sends):
-    """A charge can have more places than six: 0.9999604 + 0.00004 is over $1.00."""
+    """A charge can have more places than six: 0.9999604 + 0.00004 is over $1.00. Two of them are 2.0000008, so $2.000001 has room."""
     b = batch(pdfs)
     b.price = {'prompt': '0', 'completion': repr(0.00004 / 48000)}
     said, sent = b.start(0.00001)
@@ -194,6 +196,74 @@ def test_what_a_batch_spent_before_is_never_rounded_down(batch, pdfs, cap, sends
     said, sent = b.start(cap, RETRY=1)
     assert sent == sends, said
     assert round(pdfs * 0.9999604 + RB.batch_not_known(str(b.folder)), 9) <= cap
+
+
+def paid_before(at, state, cost):
+    """A PDF of the batch that is not sent again: finished (record.json, with the total as report.py rounds it) or waiting for review. Only what the
+    limits read is there: the summary, after the requests, can't be written from it."""
+    run = {'usage': {'cost_usd': cost}}
+    if state == 'finished':
+        folder(at, record={'run': run, 'cost_total_usd': round(cost, 6), 'document': {}, 'earlier_attempts': []})
+    else:
+        folder(at, run=run, response={}, **{'workorder.ai': {}})
+
+
+@pytest.mark.parametrize('state', ['finished', 'waiting for review'])
+@pytest.mark.parametrize(
+    'before, cost, each, cap, sends',
+    [
+        (1, 0.9999604, 0.00004, 1.0, 0),
+        (1, 0.9999604, 0.00004, 1.000001, 1),
+        (1, 0.99996, 0.00004, 1.0, 1),  # an exact fit
+        (3, 0.1333174, 0.600049, 1.0, 0),
+        (3, 0.1333174, 0.600049, 1.000002, 1),
+        (3, 0.1333004, 0.30005, 1.0, 1),
+        (3, 0.1333004, 0.30005, 1.000001, 1),
+        (3, 0.1333004, 0.30005, 1.000002, 2),
+        (3, 0.1333004, 0.30005, 1.000003, 2),
+        (3, 0.1333, 0.30005, 1.0, 2),  # an exact fit, its second try included
+    ],
+)
+def test_what_the_other_pdfs_paid_counts_to_the_last_place(batch, state, before, cost, each, cap, sends):
+    """PDFs that this start skips: their charges are added up as they were and rounded up once. Every request ends in a 504."""
+    b = batch(before + 1)
+    b.price = {'prompt': '0', 'completion': repr(each / 48000)}
+    for i in range(1, before + 1):
+        paid_before(b.folder / f'b{i}', state, cost)
+    said, sent = b.start(cap, does='504', RETRY=1)
+    assert said.count('already finished' if state == 'finished' else 'waiting for review, skipped') == before, said
+    assert sent == sends, said
+    assert RB.not_known(str(b.folder / 'b0')) == pytest.approx(sends * each, abs=1e-9)
+    assert round(before * cost + sends * each, 9) <= cap
+    if not sends:
+        assert f'more than the limit of ${cap:.2f} per batch' in said, said
+
+
+STEPS = {
+    'page readings': ('page_reads_run.json', lambda paid: {'cost_usd': paid, 'pages': []}),
+    'language step': ('language_run.json', lambda paid: {'cost_usd': paid, 'requests': []}),
+    'language of the scans': (
+        '_intake/ai_lang_suggestion.json',  # its cost_usd has six places, the call itself all of them
+        lambda paid: {'cost_usd': round(paid, 6), 'calls': [{'attempt': 1, 'cost': paid}]},
+    ),
+}
+
+
+@pytest.mark.parametrize('step', STEPS)
+@pytest.mark.parametrize('paid, limit, sends', [(0.9999604, 1.0, 0), (0.9999604, 1.000001, 1), (0.99996, 1.0, 1)])
+def test_what_the_pdfs_other_steps_paid_counts_to_the_last_place(batch, step, paid, limit, sends):
+    b = batch(1)
+    b.price = {'prompt': '0', 'completion': repr(0.00004 / 48000)}
+    name, made = STEPS[step]
+    (b.folder / 'b0' / name).parent.mkdir(parents=True)
+    (b.folder / 'b0' / name).write_text(json.dumps(made(paid)))
+    said, sent = b.start(50, does='504', RETRY=1, BOOK_MAX_USD=f'{limit:.6f}')
+    assert sent == sends, said
+    estimate = json.loads((b.folder / 'b0' / 'run.json').read_text())['estimate']
+    assert estimate['spent_before_usd'] == RB.rounded_up(paid) == costs.actual(str(b.folder / 'b0'))['usd']
+    if not sends:
+        log = (b.folder / 'b0.log').read_text()
+        assert 'refusing' in log and 'more than' in log, log
 
 
 def test_a_run_that_was_killed_keeps_its_worst_case(batch):
@@ -257,12 +327,12 @@ def test_the_parts_hold_amounts_of_six_places_exactly():
 
 
 def test_the_part_has_room_for_what_the_pdf_counts_itself(tmp_path, monkeypatch):
-    """decide.py rounds what was spent up, and lib/costs.py to the nearest: the part has the higher one, so the first try still fits."""
+    """decide.py and lib/costs.py both round what was spent up, so the first try still fits its part."""
     monkeypatch.delenv('BOOK_MAX_USD', raising=False)
     monkeypatch.delenv('FIGURE_RETRY_BOOK_MAX_USD', raising=False)
     run = {'estimate': {'worst_case_total_usd': 0.6001, 'worst_case_exact_usd': 0.600049, 'spent_before_usd': 0.012346}}
     folder(tmp_path / 'a', run=run, attempts=[{'cost_usd': 0.0123454}])
-    assert costs.actual(str(tmp_path / 'a'))['usd'] == 0.012345
+    assert costs.actual(str(tmp_path / 'a'))['usd'] == 0.012346
     RB.write_shares(str(tmp_path), {'a': 0.600049}, 0.600049)
     part = json.loads((tmp_path / RB.SHARES).read_text())['a']
     assert part == 0.612395 and RB.fits(0.012346 + 0.600049, part)
@@ -302,6 +372,49 @@ def test_an_estimate_from_before_the_exact_amount_was_kept_is_read():
     assert RB.exact_worst({'worst_case_total_usd': 0.6001}) == 0.6001
     assert RB.exact_worst({'worst_case_total_usd': 0.6001, 'worst_case_exact_usd': 0.600049}) == 0.600049
     assert RB.exact_worst({'worst_case_total_usd': 0.0, 'worst_case_exact_usd': 0.0}) == 0
+
+
+def test_a_part_has_room_for_steps_that_are_each_rounded_up(tmp_path, monkeypatch):
+    """decide.py adds up what each step has spent, each rounded up: here 0.000004 for 0.0000016. The part starts from that."""
+    monkeypatch.delenv('BOOK_MAX_USD', raising=False)
+    monkeypatch.delenv('FIGURE_RETRY_BOOK_MAX_USD', raising=False)
+    little = {'cost_usd': 0.0000004}
+    at = folder(tmp_path / 'a', attempts=[little], page_reads_run=little, language_run=little)
+    folder(tmp_path / 'a' / '_intake', ai_lang_suggestion=little)
+    counted = RB.rounded_up(0.0000004 + costs.pages_paid(at) + costs.language_paid(at) + costs.ocr_lang_paid(at))
+    folder(tmp_path / 'a', run={'estimate': {'worst_case_exact_usd': 0.6, 'spent_before_usd': counted}})
+    assert (counted, costs.actual(at)['usd'], RB.rounding(str(tmp_path), ['a'])) == (0.000004, 0.000002, 0.000002)
+    assert costs.book_spent(at) == counted
+    RB.write_shares(str(tmp_path), {'a': 0.6}, 0.6)
+    assert json.loads((tmp_path / RB.SHARES).read_text())['a'] == 0.600004
+
+
+@pytest.mark.parametrize('cost, total', [(0.1333004, 0.399902), (0.1333174, 0.399953), (0.1333, 0.3999)])
+def test_a_batch_adds_up_what_was_paid_before_it_rounds(tmp_path, cost, total):
+    """A finished PDF, one waiting for review, and one stopped before its answer: rounded for each, it would be 0.399903 or 0.3999."""
+    folder(
+        tmp_path / 'a', record={'run': {'usage': {'cost_usd': cost}}, 'cost_total_usd': round(cost, 6), 'document': {}}
+    )
+    folder(tmp_path / 'b', run={'usage': {'cost_usd': cost}})
+    folder(tmp_path / 'c', attempts=[{'cost_usd': cost}])
+    folder(tmp_path / 'd', run={'usage': {'cost_usd': 9}, 'response_from': 'elsewhere'})  # not paid for here
+    places = [str(tmp_path / n) for n in 'abcd']
+    assert costs.batch_spent(str(tmp_path))['usd'] == total == costs.batch(places)['spent_usd']
+    at = costs.batch(places, limit=total, folder=str(tmp_path))
+    assert at['spent_usd'] == at['could_cost_usd'] == total and at['fits']['batch']
+    assert not costs.batch(places, limit=RB.rounded_down(total - 1e-6), folder=str(tmp_path))['fits']['batch']
+
+
+def test_several_requests_are_added_up_from_their_own_charges(tmp_path):
+    """run.usage has their sum rounded at each step: three of 0.1000004 are 0.3 there, and 0.300002 rounded up."""
+    rows = [{'pass': str(i), 'usage': {'cost_usd': 0.1000004}} for i in (1, 2, 3)]
+    reused = {'pass': '4', 'usage': {'cost_usd': 0, 'reused': 'x'}}
+    run = {'usage': {'cost_usd': 0.3}, 'passes': [*rows, reused]}
+    at = folder(tmp_path / 'a', run=run)
+    done = folder(tmp_path / 'b', record={'run': run, 'cost_total_usd': 0.3, 'document': {}})
+    assert costs.actual(at)['usd'] == costs.actual(done)['usd'] == costs.book_spent(at) == 0.300002
+    other = folder(tmp_path / 'c', run={'usage': {'cost_usd': 0.5}, 'passes': rows})  # rows that don't add up to it
+    assert costs.actual(other)['usd'] == costs.book_spent(other) == 0.5
 
 
 # ------------------------------------------------------------------ what is not known

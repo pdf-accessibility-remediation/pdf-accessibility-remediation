@@ -443,8 +443,10 @@ for line in open(books):
 print('\n'.join(rows))
 B = os.path.join(runs, 'batches', label)
 sp, unknown = costs.batch_spent(B), requestbudget.batch_not_known(B)     # unknown: requests that may have been charged, at their worst case
-more = requestbudget.rounding(B, most)           # what was spent, rounded up as each PDF counts it: millionths, for the checks only
-spent, could = sp['usd'], requestbudget.rounded_up(sp['usd'] + unknown + more + total)
+# everything this batch counts already, finished PDFs, those waiting for review and the Trash included, for both checks: the limit here and
+# what is left for each PDF's part (below). rounding: how much more the PDFs of this start count for themselves
+prior = requestbudget.rounded_up(sp['usd'] + unknown + requestbudget.rounding(B, most))
+spent, could = sp['usd'], requestbudget.rounded_up(prior + total)
 cr = ' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if limit_only else f' · Credit: ${credit:.2f}'
 already = (f' · Already Spent in This Batch: ${spent:.2f}' if spent else '') + (f' · Charges Not Known: Up to ${costs.up(unknown):.2f}' if unknown else '')
 if capped_n:                                     # at least one book sends something
@@ -463,7 +465,7 @@ if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${cost
                                    + (f', including up to ${costs.up(unknown):.2f} for earlier AI requests whose charge is not known' if unknown else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')
 if credit is not None and total > credit: sys.exit(f'stopped: this batch could cost up to ${costs.up(total):.2f}, more than the ${credit:.2f} of credit left. Add credit or run fewer PDFs')
-requestbudget.write_shares(B, most, min(cap - spent - unknown - more, math.inf if credit is None else credit))     # each PDF's part of both (each(), below)
+requestbudget.write_shares(B, most, min(cap - prior, math.inf if credit is None else credit))     # each PDF's part of both (each(), below)
 if capped_n:                                     # what was agreed before sending: the running total and summary.md read it, once
     json.dump({'ceiling_usd': round(total, 4), 'expected_usd': round(exp_usd, 4) if exp_n and exp_n == exp_of else None, 'spent_usd': spent, 'retry_usd': sp['retry_usd']},
               open(os.path.join(runs, 'batches', label, '.shown.json'), 'w'))

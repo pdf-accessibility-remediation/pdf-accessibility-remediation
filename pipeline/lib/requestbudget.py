@@ -9,8 +9,9 @@ The token counts are Claude's, compared with its bills. Other models count text 
 (OTHER_MARGIN), and what OpenRouter lists beside the two token prices (a fee for each request or image, dearer reasoning) is added. That is a
 margin, not a proof. The answer is bounded for every model by the request's max_tokens.
 
-Every check against a limit is made in millionths of a dollar: what may be spent is rounded up (rounded_up()), and what is left is rounded down
-(rounded_down()). A figure with fewer places is only for showing (shown()), never for a check.
+Every check against a limit is made in millionths of a dollar: what may be spent and what was paid are rounded up (rounded_up()), and what is
+left is rounded down (rounded_down()). What was paid is added up first and rounded once (lib/costs.py). A figure with
+fewer places is only for showing (shown()), never for a check.
 
 The PDFs of a batch run at once, each in a process of its own, so each gets a part of what the batch limit and the credit leave before the
 first one starts (shares()), and that part is its BOOK_MAX_USD. The parts together are never more than what is left, so no second try,
@@ -281,12 +282,12 @@ SHARES = '.limits.json'  # in the batch's folder, for this start only
 
 def _known(folder: str) -> float:
     """What counts for a PDF so far, as costs.batch_spent() and batch_not_known() add it up."""
-    return rounded_up(costs.actual(folder)['usd'] + not_known(folder))
+    return rounded_up(costs.actual(folder)['exact_usd'] + not_known(folder))
 
 
 def _counted(folder: str) -> float:
-    """The same as decide.py counts it (its estimate has it), which can be a millionth more: lib/costs.py rounds what was paid to the nearest
-    one. With the lower amount, a part that is exactly what the PDF needs would be too small for it."""
+    """The same as decide.py counts it (its estimate has it), which can be some millionths more: it adds up what each step has spent, each
+    rounded up. With the lower amount, a part that is exactly what the PDF needs would be too small for it."""
     estimate = _dict(_dict(_json(folder, 'run.json')).get('estimate'))
     return max(_known(folder), estimate.get('spent_before_usd') or 0)
 
