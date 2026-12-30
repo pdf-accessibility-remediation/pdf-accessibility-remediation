@@ -41,9 +41,10 @@ def test_a_vertical_bar_in_a_link_or_a_book_takes_no_cell_of_its_own(tmp_path):
     order = {'actual_text': [{'obj': '5 0', 'text': spoken_}]}
     md, _ = report(tmp_path, [], {'link_descriptions': rows}, order=order, digest=ELEMS)
     lines = md.splitlines()
-    tables = [ln for ln in lines if ln.startswith('| PDF ') and ('one.org' in ln or 'Boats' in ln)]
-    assert len(tables) == 3 and all('one.org/a\\|b' in ln for ln in tables if 'one.org' in ln)
-    assert [cells(ln)[1:] for ln in tables if 'one.org' in ln] == [
+    tables = [ln for ln in lines if ln.startswith('| PDF ') and ('Boats' in ln or cells(ln)[1] == uri)]
+    links = [ln for ln in tables if cells(ln)[1] == uri]
+    assert len(tables) == 3 and all('one.org/a\\|b' in ln for ln in links)
+    assert [cells(ln)[1:] for ln in links] == [
         [uri, said],
         [uri, '**still the URL: the sentence around the URL only points to it**'],
     ]
