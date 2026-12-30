@@ -15,7 +15,7 @@ from lib import requestbudget as RB
 from test_figure_requests_run import HERE, env, figures_pdf
 
 MODEL = 'anthropic/claude-sonnet-5.6'
-# on PYTHONPATH: every python of the run gets this in place of the network. BATCH_FAKE: {log, credit, does: what a request ends in}
+# on PYTHONPATH: every python of the run gets this in place of the network. BATCH_FAKE: {log, credit, does: what a request ends in, price: of a token written}
 FAKE = """
 import os
 if os.environ.get('BATCH_FAKE'):
@@ -29,7 +29,7 @@ if os.environ.get('BATCH_FAKE'):
         url = req.full_url if hasattr(req, 'full_url') else req
         said = lambda d: Resp(json.dumps(d).encode())
         if url.endswith('/models'):
-            return said({'data': [{'id': MODEL, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'}, 'context_length': 1000000,
+            return said({'data': [{'id': MODEL, 'pricing': cfg['price'], 'context_length': 1000000,
                                    'architecture': {'input_modalities': ['text', 'image']}, 'top_provider': {'max_completion_tokens': 128000}}]})
         if url.endswith('/key'):
             return said({'data': {'limit_remaining': cfg['credit']}})
@@ -60,12 +60,15 @@ class Batch:
         (at / 'books.txt').write_text(''.join(f'b{i} {pdf}\n' for i in range(n)))
         self.log = at / 'sent.log'
         self.log.write_text('')
+        self.price = {'prompt': '0.000002', 'completion': '0.00001'}
 
     def start(self, limit, *, credit=100, does='breaks', **more):
         """One start of the batch. Returns (what it said, how many requests went out)."""
         before = self.sent()
-        (self.at / 'fake.json').write_text(json.dumps({'log': str(self.log), 'credit': credit, 'does': does}))
-        kw = {'RUNS_DIR': self.runs, 'AUTO': 1, 'INTAKE': 'off', 'BATCH_MAX_USD': f'{limit:.4f}', 'JOBS': 4, 'KEEP': 1}
+        (self.at / 'fake.json').write_text(
+            json.dumps({'log': str(self.log), 'credit': credit, 'does': does, 'price': self.price})
+        )
+        kw = {'RUNS_DIR': self.runs, 'AUTO': 1, 'INTAKE': 'off', 'BATCH_MAX_USD': f'{limit:.6f}', 'JOBS': 4, 'KEEP': 1}
         kw |= {'PYTHONPATH': self.at / 'site', 'BATCH_FAKE': self.at / 'fake.json', 'MODEL': MODEL}
         e = env(**{**kw, **more})
         for name in ('https_proxy', 'http_proxy', 'HTTPS_PROXY', 'HTTP_PROXY', 'FROM', 'REVIEW'):
@@ -90,7 +93,7 @@ class Batch:
         """What one request can cost: an estimate, stopped by a limit that is too low."""
         said, sent = self.start(0.01)
         assert sent == 0 and 'more than the limit of $0.01 per batch' in said, said
-        return json.loads((self.folder / 'b0' / 'run.json').read_text())['estimate']['worst_case_total_usd']
+        return json.loads((self.folder / 'b0' / 'run.json').read_text())['estimate']['worst_case_exact_usd']
 
 
 @pytest.fixture
@@ -107,12 +110,12 @@ def test_a_lost_request_is_not_sent_again_past_the_batch_limit(batch):
     said, sent = b.start(1.7 * worst)
     assert sent == 1, said
     assert 'the limits have no room for another try' in (b.folder / 'b0.log').read_text()
-    assert b.risked() == pytest.approx(worst, abs=2e-4)
+    assert b.risked() == pytest.approx(worst, abs=1e-9)
     # started again: what the lost request may have cost still counts
     said, sent = b.start(1.7 * worst, RETRY=1)
     assert sent == 0 and 'for earlier AI requests whose charge is not known, more than the limit' in said, said
     said, sent = b.start(2.7 * worst, RETRY=1)
-    assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst, abs=2e-4), said
+    assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst, abs=1e-9), said
 
 
 def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch):
@@ -120,14 +123,14 @@ def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch)
     b = batch(2)
     worst = b.worst()
     b.start(2 * worst)
-    assert b.sent() == 2 and b.risked() == pytest.approx(2 * worst, abs=2e-4)
+    assert b.sent() == 2 and b.risked() == pytest.approx(2 * worst, abs=1e-9)
     said, sent = b.start(0.01, RETRY=1)  # its new estimate
     assert sent == 0, said
     shown = costs.batch([str(b.folder / n) for n in ('b0', 'b1')], limit=50, folder=str(b.folder))
-    assert shown['not_known_usd'] == pytest.approx(2 * worst, abs=2e-4) and shown['spent_usd'] == 0
+    assert shown['not_known_usd'] == pytest.approx(2 * worst, abs=1e-9) and shown['spent_usd'] == 0
     bounds = {k: f'{v:.2f}' for k, v in shown['bounds'].items() if v is not None and k != 'BATCH_MAX_USD'}
     said, sent = b.start(shown['bounds']['BATCH_MAX_USD'], RETRY=1, **bounds)
-    assert sent == 2 and b.risked() == pytest.approx(4 * worst, abs=2e-4), said
+    assert sent == 2 and b.risked() == pytest.approx(4 * worst, abs=1e-9), said
     assert b.risked() <= shown['bounds']['BATCH_MAX_USD']
 
 
@@ -135,7 +138,7 @@ def test_a_lost_request_is_sent_again_when_the_batch_has_room(batch):
     b = batch(1)
     worst = b.worst()
     said, sent = b.start(2 * worst)
-    assert sent == 2 and b.risked() == pytest.approx(2 * worst, abs=2e-4), said
+    assert sent == 2 and b.risked() == pytest.approx(2 * worst, abs=1e-9), said
 
 
 def test_a_request_turned_down_for_now_is_sent_again_without_room(batch):
@@ -151,27 +154,52 @@ def test_pdfs_side_by_side_share_the_batch_limit_and_the_credit(batch, tight):
     worst = b.worst()
     room = 5.5 * worst
     said, sent = b.start(room if tight == 'batch' else 200, credit=room if tight == 'credit' else 100)
-    assert sent == 5 and b.risked() == pytest.approx(5 * worst, abs=2e-4) and b.risked() <= room, said
+    assert sent == 5 and b.risked() == pytest.approx(5 * worst, abs=1e-9) and b.risked() <= room, said
+
+
+@pytest.mark.parametrize('tight', ['batch', 'credit'])
+@pytest.mark.parametrize(
+    'each, pdfs, room, sends',
+    [
+        (0.00004, 1, 0.00006, 1),
+        (0.600049, 1, 0.6, 0),
+        (0.600049, 1, 1.20006, 1),
+        (0.600049, 1, 1.200098, 2),
+        (0.600049, 2, 1.800146, 2),
+        (0.600049, 2, 1.800147, 3),
+    ],
+)
+def test_the_parts_hold_to_the_millionth(batch, each, pdfs, room, sends, tight):
+    """What each PDF can cost is not rounded to fewer places on its way from decide.py to its part and back."""
+    b = batch(pdfs)
+    b.price = {'prompt': '0', 'completion': repr(each / 48000)}  # 48,000 tokens for each work order
+    said, sent = b.start(room if tight == 'batch' else 200, credit=room if tight == 'credit' else 100)
+    assert sent == sends, said
+    assert b.risked() == pytest.approx(sends * each, abs=1e-9) and b.risked() <= room
+    if sends:
+        assert json.loads((b.folder / 'b0' / 'run.json').read_text())['estimate']['worst_case_exact_usd'] == each
+    else:
+        assert 'stopped: this batch could cost up to $0.61, more than the' in said, said
 
 
 def test_a_run_that_was_killed_keeps_its_worst_case(batch):
     b = batch(1)
     worst = b.worst()
     said, sent = b.start(1.5 * worst, does='dies')
-    assert sent == 1 and b.risked() == pytest.approx(worst, abs=2e-4), said
+    assert sent == 1 and b.risked() == pytest.approx(worst, abs=1e-9), said
     said, sent = b.start(1.5 * worst, RETRY=1)
     assert sent == 0 and 'charge is not known' in said, said
-    assert b.risked() == pytest.approx(worst, abs=2e-4)
+    assert b.risked() == pytest.approx(worst, abs=1e-9)
 
 
 def test_the_real_limits_of_a_second_try_with_twice_the_room_stay_within_the_part(batch):
     """The app gives a cut-off request's second try the limit per PDF of the Settings page (FIGURE_RETRY_BOOK_MAX_USD)."""
     b = batch(1)
     worst = b.worst()
-    b.start(1.5 * worst, FIGURE_RETRY_BOOK_MAX_USD='50.00', BOOK_MAX_USD=f'{worst:.4f}')
+    b.start(1.5 * worst, FIGURE_RETRY_BOOK_MAX_USD='50.00', BOOK_MAX_USD=f'{worst:.6f}')
     log = (b.folder / 'b0.log').read_text()
     assert (
-        f'the ${worst:.4f}'.rstrip('0') in log and json.loads((b.folder / RB.SHARES).read_text())['b0'] <= 1.5 * worst
+        f'the ${worst:.6f}'.rstrip('0') in log and json.loads((b.folder / RB.SHARES).read_text())['b0'] <= 1.5 * worst
     )
 
 
@@ -202,12 +230,64 @@ def test_the_parts_are_never_more_than_what_is_left():
         assert all(parts[n] >= round(sum(jobs[n]), 6) - 1e-9 for n in names)  # its first tries always fit
 
 
+def test_the_parts_hold_amounts_of_six_places_exactly():
+    rnd = random.Random(11)
+    for _ in range(3000):
+        jobs = {f'b{i}': (rnd.randrange(10**6) / 1e6, rnd.randrange(1, 10**6) / 1e6) for i in range(rnd.randint(1, 9))}
+        needed = sum(round(most * 1e6) for _, most in jobs.values())
+        left = needed + rnd.choice([0, 1, rnd.randrange(10**6)])
+        parts = RB.shares(jobs, left / 1e6, 60.0)
+        new = {name: round(parts[name] * 1e6) - round(jobs[name][0] * 1e6) for name in jobs}
+        assert sum(new.values()) <= left
+        assert all(new[name] >= round(most * 1e6) for name, (_, most) in jobs.items())
+
+
+def test_the_part_has_room_for_what_the_pdf_counts_itself(tmp_path, monkeypatch):
+    """decide.py rounds what was spent up, and lib/costs.py to the nearest: the part has the higher one, so the first try still fits."""
+    monkeypatch.delenv('BOOK_MAX_USD', raising=False)
+    monkeypatch.delenv('FIGURE_RETRY_BOOK_MAX_USD', raising=False)
+    run = {'estimate': {'worst_case_total_usd': 0.6001, 'worst_case_exact_usd': 0.600049, 'spent_before_usd': 0.012346}}
+    folder(tmp_path / 'a', run=run, attempts=[{'cost_usd': 0.0123454}])
+    assert costs.actual(str(tmp_path / 'a'))['usd'] == 0.012345
+    RB.write_shares(str(tmp_path), {'a': 0.600049}, 0.600049)
+    part = json.loads((tmp_path / RB.SHARES).read_text())['a']
+    assert part == 0.612395 and RB.fits(0.012346 + 0.600049, part)
+    assert not RB.room_to_send_again(0.012346, 0.600049, 0.600049, part)
+
+
 def test_a_part_is_never_more_than_the_limit_per_pdf():
     assert RB.shares({'a': (0.0, 0.6), 'b': (4.8, 0.6)}, math.inf, 5) == {'a': 5, 'b': 5}
 
 
 def test_the_credit_is_a_limit_too():
     assert RB.within_credit(5, 1.0, None) == 5 and RB.within_credit(5, 1.0, 0.5) == 1.5
+    assert RB.within_credit(5, 1.0, 0.5000009) == 1.5  # never rounded up
+
+
+@pytest.mark.parametrize(
+    'amount, up, down, four',
+    [
+        (0, 0, 0, 0),
+        (0.0000004, 0.000001, 0, 0.0001),
+        (0.00004, 0.00004, 0.00004, 0.0001),
+        (0.600049, 0.600049, 0.600049, 0.6001),
+        (0.6000499, 0.60005, 0.600049, 0.6001),
+        (0.1 + 0.2, 0.3, 0.3, 0.3),  # a hair over in floating point
+        (100 - 99.4, 0.6, 0.6, 0.6),  # and a hair under
+        (math.inf, math.inf, math.inf, None),
+    ],
+)
+def test_an_amount_is_rounded_to_the_safe_side(amount, up, down, four):
+    assert (RB.rounded_up(amount), RB.rounded_down(amount)) == (up, down)
+    if four is not None:
+        assert RB.shown(amount) == four
+        assert RB.rounded_up(up) == up == RB.rounded_down(up)  # the record of an estimate is the same amount
+
+
+def test_an_estimate_from_before_the_exact_amount_was_kept_is_read():
+    assert RB.exact_worst({'worst_case_total_usd': 0.6001}) == 0.6001
+    assert RB.exact_worst({'worst_case_total_usd': 0.6001, 'worst_case_exact_usd': 0.600049}) == 0.600049
+    assert RB.exact_worst({'worst_case_total_usd': 0.0, 'worst_case_exact_usd': 0.0}) == 0
 
 
 # ------------------------------------------------------------------ what is not known

@@ -574,7 +574,8 @@ def test_the_work_order_keeps_all_of_a_very_small_amount(book, tmp_path, monkeyp
     for stop_at, tries in ((2, 1), (3, 2)):
         with pytest.raises(KeyboardInterrupt):
             live(book[1], R, monkeypatch, reply=reply(stop_at))
-        assert exact['worst'] == pytest.approx(amount) and seen[0] >= 1.5 * exact['worst'] * (1 - 1e-9)
+        # what the limits hold back for the request is the amount that its record keeps
+        assert exact['worst'] == requestbudget.rounded_up(amount) and holds(seen[0], 1.5 * amount)
         assert holds(seen[-1], tries * exact['worst']) and holds(
             requestbudget.not_known(str(R)), tries * exact['worst']
         )

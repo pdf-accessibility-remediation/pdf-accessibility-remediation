@@ -1295,6 +1295,20 @@ def test_the_batch_limit_and_the_credit_count_the_language_step(tmp_path):
     assert credit.returncode != 0 and 'more than the $50.00 of credit left' in credit.stdout + credit.stderr
 
 
+@pytest.mark.parametrize(
+    'cap, credit, goes', [(1.8, 50.0, False), (1.800147, 50.0, True), (9, 1.8, False), (9, 1.800147, True)]
+)
+def test_the_batch_adds_up_the_exact_amounts(tmp_path, cap, credit, goes):
+    """Three PDFs of $0.600049 are over $1.80, and just fit into $1.800147, whatever the four places shown add up to."""
+    exact = {'worst_case_exact_usd': 0.600049, 'credit_available_usd': credit}
+    r = estimate_step(tmp_path, {name: (0.6001, None) for name in 'abc'}, cap, exact)
+    assert (r.returncode == 0) == goes, r.stdout + r.stderr
+    assert goes or 'could cost up to $1.81, more than the' in r.stderr
+    if goes:
+        parts = json.loads((tmp_path / 'runs' / 'batches' / 'bx' / '.limits.json').read_text())
+        assert parts == {name: 0.600049 for name in 'abc'}
+
+
 def test_language_tags_off_leaves_the_maximum_as_before(tmp_path):
     for env in ({}, {'LANG_TAGS': 'off'}):
         r = estimate_step(tmp_path / str(len(env)), {'a': (0.60, LE)}, 10, **env)

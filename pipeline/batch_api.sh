@@ -416,10 +416,11 @@ for line in open(books):
     if not os.path.exists(p): bad.append(name); continue
     e = json.load(open(p))['estimate']
     # 240: the optional steps left out of this PDF's run, by its limit or their own, said before "Send" (both are off in a batch unless set)
-    out = costs.left_out_lines(R, e.get('spent_before_usd') or 0, e['worst_case_total_usd'], float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
+    could_be = requestbudget.exact_worst(e)       # held to the limits; worst_case_total_usd is the figure shown
+    out = costs.left_out_lines(R, e.get('spent_before_usd') or 0, could_be, float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
                                {'PAGE_READS': 'off', 'LANG_TAGS': 'off', **os.environ})
     pr = costs.page_estimate(R) if os.environ.get('PAGE_READS', 'off') != 'off' else None   # page readings still to come (#49): part of what this PDF could cost
-    if pr: e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + pr['worst_case_usd'], 4), 'requests': (e.get('requests') or 1) + pr['to_read']}
+    if pr: could_be += pr['worst_case_usd']; e = {**e, 'requests': (e.get('requests') or 1) + pr['to_read']}
     # 114: the language step too, at the bound its run is held to (costs.own_language_bound, as in step 2): cov30r showed $26.85 for a
     # batch that could spend $63.38. Only with LANG_TAGS on and an estimate that sends something; a refused one is never sent
     lf, le, lb = os.path.join(R, 'language_estimate.json'), None, 0.0
@@ -427,8 +428,8 @@ for line in open(books):
         lb = float(costs.own_language_bound(lf, os.environ.get('LANGUAGE_MAX_USD') or None) or 0)
         if lb:
             le = json.load(open(lf, encoding='utf-8'))
-            e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + lb, 4), 'requests': (e.get('requests') or 1) + int(le.get('to_send') or 0)}
-    most[name] = e['worst_case_total_usd']; total += most[name]; capped_n += 1; requests += e.get('requests') or 1
+            could_be += lb; e = {**e, 'requests': (e.get('requests') or 1) + int(le.get('to_send') or 0)}
+    most[name] = requestbudget.rounded_up(could_be); total = requestbudget.rounded_up(total + most[name]); capped_n += 1; requests += e.get('requests') or 1
     e = {**e, 'expected': costhistory.with_language(costhistory.with_pages(e.get('expected'), pr), le)}
     x = e.get('expected'); exp_of += 1
     if isinstance(x, dict): exp_seen = True
@@ -437,12 +438,12 @@ for line in open(books):
     if e.get('credit_available_usd') is not None: credit = e['credit_available_usd'] if credit is None else min(credit, e['credit_available_usd'])
     size = (f'({e["input_tokens"]:,} input tokens, {e["images"]} images' + (f' in {e["requests"]} requests' if (e.get('requests') or 1) > 1 else '')
             + (f'; language tags up to ${lb:.2f}' if lb else '') + ')')
-    rows.append(f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${e["worst_case_total_usd"]:.2f}  {size}')
+    rows.append(f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${most[name]:.2f}  {size}')
     rows += ['  ' + x for x in out]
 print('\n'.join(rows))
 B = os.path.join(runs, 'batches', label)
 sp, unknown = costs.batch_spent(B), requestbudget.batch_not_known(B)     # unknown: requests that may have been charged, at their worst case
-spent, could = sp['usd'], sp['usd'] + unknown + total
+spent, could = sp['usd'], requestbudget.rounded_up(sp['usd'] + unknown + total)
 cr = ' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if limit_only else f' · Credit: ${credit:.2f}'
 already = (f' · Already Spent in This Batch: ${spent:.2f}' if spent else '') + (f' · Charges Not Known: Up to ${costs.up(unknown):.2f}' if unknown else '')
 if capped_n:                                     # at least one book sends something

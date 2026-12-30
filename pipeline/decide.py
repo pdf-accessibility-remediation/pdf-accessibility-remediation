@@ -687,12 +687,11 @@ if not args.response_file:
     _attempts = json.load(open(_att, encoding='utf-8')) if os.path.exists(_att) else []
     # a request whose charge is not known (in flight when the run stopped, or timed out) counts at its worst case;
     # page readings already paid for in this folder (#49) count too
-    spent_before = round(
+    spent_before = requestbudget.rounded_up(
         sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in _attempts)
         + costs.pages_paid(args.run_dir)
         + costs.language_paid(args.run_dir)
-        + costs.ocr_lang_paid(args.run_dir),
-        6,
+        + costs.ocr_lang_paid(args.run_dir)
     )  # #211: the AI's language check
     cut_off_here = any(a.get('finish_reason') == 'length' for a in _attempts)
     _cuts = [
@@ -1273,7 +1272,9 @@ run['estimate'] = {
     'image_tokens': round(image_tokens),
     'input_usd': round(est_in, 4),
     'worst_case_output_usd': round(worst_out, 4),
-    'worst_case_total_usd': round(worst, 4),
+    'worst_case_total_usd': requestbudget.shown(
+        worst
+    ),  # as shown: never less than `total`, which the limits are held to
     'input_margin': rates.margin,
     'cap_usd': args.max_usd,
     'max_tokens': args.max_tokens,
@@ -1317,7 +1318,7 @@ if reqs and not args.response_file:
         run['resume_refused'] = refused_
         print(resumepass.refused_words(refused_))
 if reqs:
-    total = (0 if back else worst) + sum(r['worst'] for r in to_go)
+    total = requestbudget.rounded_up((0 if back else worst) + sum(r['worst'] for r in to_go))
     e_ = run['estimate']
     _done = {
         'images': 0,
@@ -1331,7 +1332,11 @@ if reqs:
             **(
                 _done
                 if back
-                else {'images': len(images), 'input_tokens': e_['input_tokens'], 'worst_case_usd': round(worst, 4)}
+                else {
+                    'images': len(images),
+                    'input_tokens': e_['input_tokens'],
+                    'worst_case_usd': requestbudget.shown(worst),
+                }
             ),
         }
     ] + [
@@ -1344,7 +1349,7 @@ if reqs:
                 else {
                     'images': r['sheets'] if r.get('kind') else len(r['items']) or r.get('probe'),
                     'input_tokens': r['input_tokens'],
-                    'worst_case_usd': round(r['worst'], 4),
+                    'worst_case_usd': requestbudget.shown(r['worst']),
                 }
             ),
         }
@@ -1357,17 +1362,21 @@ if reqs:
         input_tokens=sum(p['input_tokens'] for p in e_['passes']),
         images=sum(p['images'] for p in e_['passes']),
         image_tokens=round((0 if back else image_tokens) + sum(r['image_tokens'] for r in to_go)),
-        worst_case_total_usd=round(total, 4),
+        worst_case_total_usd=requestbudget.shown(total),
         **({'figure_max_tokens': args.figure_max_tokens} if later or not more_reqs else {}),
         **(
-            {'worst_case_with_second_attempts_usd': round(total + sum(r.get('retry_worst') or 0 for r in to_go), 4)}
+            {
+                'worst_case_with_second_attempts_usd': requestbudget.shown(
+                    total + sum(r.get('retry_worst') or 0 for r in to_go)
+                )
+            }
             if more_reqs
             else {}
         ),
     )
 est_ = run['estimate']
-total = est_['worst_case_total_usd']  # the figure shown, which batch_api.sh adds up, is the one held to the limits
 if not args.response_file:  # never on a saved reply: a FROM= record stays exactly as it was
+    est_['worst_case_exact_usd'] = total  # held to the limits here, and added up by batch_api.sh
     est_['book_cap_usd'] = args.book_max_usd  # every PDF, one request or many; previous attempts count
     if spent_before:
         est_['spent_before_usd'] = spent_before
@@ -1444,7 +1453,7 @@ if reqs and not back:
 if credit is None:
     credit = available_credit()
 if credit is not None:
-    run['estimate']['credit_available_usd'] = round(credit, 4)
+    run['estimate']['credit_available_usd'] = credit = requestbudget.rounded_down(credit)
 if credit is not None and key_limit_only:
     run['estimate']['credit_is_key_limit'] = True
 if not args.response_file:  # the lines a person reads first, then the one the limits are checked against
@@ -1509,7 +1518,7 @@ if not args.response_file:  # the lines a person reads first, then the one the l
         print(
             f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then'
         )
-    if spent_before + total + _pr_usd + _le_usd > args.book_max_usd and n_send:
+    if not requestbudget.fits(spent_before + total + _pr_usd + _le_usd, args.book_max_usd) and n_send:
         print(
             f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}'
             + (f', including ${spent_before:.2f} already spent' if spent_before else '')
@@ -1585,7 +1594,9 @@ else:
             )
     # the page readings and language tags to come share the PDF's limit (review 06, M2), but only those that fit with the
     # work order count; the rest were marked refused above and run without (review 08, H1)
-    if spent_before + total > args.book_max_usd and n_send:  # with every answer there, nothing more can be spent
+    if (
+        not requestbudget.fits(spent_before + total, args.book_max_usd) and n_send
+    ):  # with every answer there, nothing more can be spent
         sys.exit(
             'refusing before any request: '
             + (
@@ -2193,7 +2204,7 @@ if reqs and not args.response_file:
             if e is None:
                 e = {'pass': req['pass']}
                 fp['in_flight'].append(e)
-            e.update(paid_usd=round(known, 6), worst_usd=aisend.rounded_up(worst), cut_off=cut_off)
+            e.update(paid_usd=requestbudget.rounded_up(known), worst_usd=aisend.rounded_up(worst), cut_off=cut_off)
 
         rec.change(f)
 
@@ -2465,7 +2476,7 @@ def ask_headings(left: list[dict]) -> dict | None:
     """The headings no answer names, where the outline is not sound: one request more, sent once, and only when its worst case fits what is left of
     the estimate that was shown. Until its charge is known, attempts.json counts it, so a run that stops here has it on record. wo is checked.
     Returns its result, or None."""
-    room = run['estimate']['worst_case_total_usd'] - other_usd - (run['usage'].get('cost_usd') or 0)
+    room = total - other_usd - (run['usage'].get('cost_usd') or 0)
     room -= sum(
         c.get('worst_usd') or 0 for p in run.get('passes') or [] for c in p.get('calls') or []
     )  # a call that got no reply: its charge is not known
@@ -2474,7 +2485,7 @@ def ask_headings(left: list[dict]) -> dict | None:
         return None
     while True:
         r = more_request(number, 'headings', items, wo, tell=headcover.AGAIN)
-        if r['worst'] <= room and more_fits('headings', items):
+        if requestbudget.fits(r['worst'], room) and more_fits('headings', items):
             break
         if len(items) <= headcover.LEAST:
             return None

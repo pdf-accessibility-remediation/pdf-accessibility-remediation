@@ -76,8 +76,8 @@ def rows_of(R):
 
 
 def shown(amount):
-    """An amount made of the estimate's, which has four places. The records keep six and round up (test_retry_credit.py has the exact ones)."""
-    return pytest.approx(amount, abs=2e-4)
+    """An amount made of the estimate's. The records keep the same millionths, so only the noise of adding floats is let through."""
+    return pytest.approx(amount, abs=1e-9)
 
 
 def amounts(R):
@@ -107,7 +107,7 @@ def test_a_request_without_a_reply_is_sent_again_and_counted(small, tmp_path, mo
     calls, code = live(small, R, monkeypatch, reply=turns(fails, None))
     assert code is None and len(calls) == 2
     run, (row,) = run_of(R), rows_of(R)
-    worst = run['estimate']['worst_case_total_usd']
+    worst = run['estimate']['worst_case_exact_usd']
     assert amounts(R) == [(1, None, shown(worst))] and row['stopped'] and 'any charge is not known' in row['note']
     assert run['usage']['cost_usd'] == 0.02 and 'charge_not_known' not in run
     assert costs.book_spent(str(R)) == shown(worst + 0.02)
@@ -161,7 +161,7 @@ def test_a_request_turned_down_for_now_is_sent_again_at_no_cost(small, tmp_path,
         return waits[-1]
 
     monkeypatch.setattr(firstrequest.aisend, 'pause', noted)
-    calls, said = live(small, R, monkeypatch, '--book-max-usd', worst + 0.0002, reply=turns(busy(), None))
+    calls, said = live(small, R, monkeypatch, '--book-max-usd', worst, reply=turns(busy(), None))
     assert said is None and len(calls) == 2 and calls[0] == calls[1]
     run = run_of(R)
     first, second = run['first_request']['tries']
@@ -193,7 +193,7 @@ MAYBE_CHARGED = {
 
 
 @pytest.mark.parametrize('fails', MAYBE_CHARGED.values(), ids=MAYBE_CHARGED)
-@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.0002, 2)])
+@pytest.mark.parametrize('over, sends', [(-0.000001, 1), (0, 2)])
 def test_an_error_that_may_have_been_charged_needs_room_for_both(small, tmp_path, monkeypatch, fails, over, sends):
     worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
     R = tmp_path / 'r'
@@ -207,7 +207,7 @@ def test_an_error_that_may_have_been_charged_needs_room_for_both(small, tmp_path
 
 
 @pytest.mark.parametrize('code', [429, 500, 503, 504])
-@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.0002, 2)])
+@pytest.mark.parametrize('over, sends', [(-0.000001, 1), (0, 2)])
 def test_an_http_error_that_names_a_cost_is_counted_and_needs_room(small, tmp_path, monkeypatch, code, over, sends):
     worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
     R = tmp_path / 'r'
@@ -256,7 +256,7 @@ def with_credit(monkeypatch, left):
     monkeypatch.setattr(TD, 'fake', poor)
 
 
-@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.0002, 2)])
+@pytest.mark.parametrize('over, sends', [(-0.000001, 1), (0, 2)])
 def test_the_credit_has_to_hold_both_tries_too(small, tmp_path, monkeypatch, over, sends):
     worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
     with_credit(monkeypatch, 2 * worst + over)
@@ -308,7 +308,8 @@ def test_a_later_request_counts_what_it_may_have_cost(book, tmp_path, monkeypatc
     assert code is None and len(calls) == 3
     if cost is None:
         assert (
-            first['worst_usd'] == pytest.approx(worst, abs=2e-4)
+            first['worst_usd']
+            == pytest.approx(worst, abs=1.01e-4)  # the first request's part is only shown, with four places
             and requestbudget.not_known(str(R)) == first['worst_usd']
         )
     else:
@@ -339,7 +340,7 @@ def test_an_answer_without_a_cost_counts_at_its_worst_case_also_after_a_restart(
     R = tmp_path / 'r'
     shutil.copytree(small, R / '_audit')
     calls, code = live(small, R, monkeypatch, reply=lambda body, n: unpriced(body))
-    worst = run_of(R)['estimate']['worst_case_total_usd']
+    worst = run_of(R)['estimate']['worst_case_exact_usd']
     assert code is None and len(calls) == 1 and requestbudget.not_known(str(R)) == shown(worst)
     said = run_api(book[0], R)  # on this folder's own reply, up to the record
     assert (R / 'record.json').exists(), said.stdout + said.stderr
@@ -349,7 +350,7 @@ def test_an_answer_without_a_cost_counts_at_its_worst_case_also_after_a_restart(
 def test_a_later_answer_without_a_cost_counts_at_its_worst_case(book, tmp_path, monkeypatch):
     R = tmp_path / 'r'
     live(book[1], R, monkeypatch, reply=lambda body, n: unpriced(body))
-    assert requestbudget.not_known(str(R)) == pytest.approx(run_of(R)['estimate']['worst_case_total_usd'], abs=2e-4)
+    assert requestbudget.not_known(str(R)) == shown(run_of(R)['estimate']['worst_case_exact_usd'])
 
 
 def test_an_unreadable_answer_without_a_cost_stays_counted_when_the_second_try_brings_none(
@@ -358,7 +359,7 @@ def test_an_unreadable_answer_without_a_cost_stays_counted_when_the_second_try_b
     R = tmp_path / 'r'
     first = unpriced({'messages': [{}, {'content': []}]}, text=BAD)
     live(small, R, monkeypatch, reply=turns(first, refused(429)))
-    assert requestbudget.not_known(str(R)) == shown(run_of(R)['estimate']['worst_case_total_usd'])
+    assert requestbudget.not_known(str(R)) == shown(run_of(R)['estimate']['worst_case_exact_usd'])
     assert rows_of(R) == []
 
 
@@ -369,7 +370,7 @@ def test_a_request_turned_down_twice_stops_the_run_at_no_cost(small, tmp_path, m
     assert rows_of(R) == [] and 'charge_not_known' not in run_of(R) and costs.book_spent(str(R)) == 0
 
 
-@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.31, 2)])
+@pytest.mark.parametrize('over, sends', [(-0.000001, 1), (0.31, 2)])
 @pytest.mark.parametrize('choices', [None, HALF], ids=['no answer', 'half an answer'])
 def test_an_error_with_a_cost_needs_room_for_both(small, tmp_path, monkeypatch, over, sends, choices):
     worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
@@ -396,7 +397,7 @@ def test_a_reply_without_its_answer_is_asked_for_again(small, tmp_path, monkeypa
     broken = {'choices': choices, 'usage': {'cost': cost} if cost else {}}
     calls, code = live(small, R, monkeypatch, reply=turns(broken, None))
     assert code is None and len(calls) == 2
-    worst = run_of(R)['estimate']['worst_case_total_usd']
+    worst = run_of(R)['estimate']['worst_case_exact_usd']
     assert amounts(R) == [(1, 0.3, None) if cost else (1, None, shown(worst))]
 
 
@@ -422,8 +423,8 @@ def test_the_later_requests_count_the_first_try(book, tmp_path, monkeypatch):
 def run_of_estimate(A, R, monkeypatch):
     live(A, R, monkeypatch, '--dry-run')
     estimate = run_of(R)['estimate']
-    passes = estimate.get('passes') or [{'worst_case_usd': estimate['worst_case_total_usd']}]
-    return {'worst': passes[0]['worst_case_usd'], 'total': estimate['worst_case_total_usd']}
+    passes = estimate.get('passes') or [{'worst_case_usd': estimate['worst_case_exact_usd']}]  # the total is exact
+    return {'worst': passes[0]['worst_case_usd'], 'total': estimate['worst_case_exact_usd']}
 
 
 # ------------------------------------------------------------------ both tries fail
@@ -432,7 +433,7 @@ def test_two_lost_tries_stop_the_run_and_both_count(small, book, tmp_path, monke
     shutil.copytree(small, R / '_audit')
     calls, code = live(small, R, monkeypatch, reply=turns(TimeoutError()))
     run = run_of(R)
-    worst = run['estimate']['worst_case_total_usd']
+    worst = run['estimate']['worst_case_exact_usd']
     assert len(calls) == 2 and 'no usable reply' in code and 'whether the first try was charged' in code
     assert amounts(R) == [(1, None, shown(worst))] and run['charge_not_known']['worst_usd'] == shown(worst)
     assert run['error']['code'] == 'timeout'
@@ -465,7 +466,7 @@ def test_two_unreadable_answers_are_both_paid_for(small, book, tmp_path, monkeyp
 def test_a_paid_answer_stays_when_the_second_try_brings_none(small, tmp_path, monkeypatch, second):
     R = tmp_path / 'r'
     calls, code = live(small, R, monkeypatch, reply=turns(bad(), second))
-    run, worst = run_of(R), run_of(R)['estimate']['worst_case_total_usd']
+    run, worst = run_of(R), run_of(R)['estimate']['worst_case_exact_usd']
     assert len(calls) == 2 and 'could not parse a JSON work order' in code
     assert run['usage']['cost_usd'] == 0.3 and load(R / 'response.json')['usage']['cost'] == 0.3
     assert 'error' not in run and 'charge_not_known' not in run and run['finish_reason'] == 'stop'
@@ -494,7 +495,7 @@ def test_the_record_has_both_tries_once(small, book, tmp_path, monkeypatch, firs
     R = tmp_path / 'r'
     shutil.copytree(small, R / '_audit')
     live(small, R, monkeypatch, reply=turns(first, None))
-    tries, worst = run_of(R)['first_request'], run_of(R)['estimate']['worst_case_total_usd']
+    tries, worst = run_of(R)['first_request'], run_of(R)['estimate']['worst_case_exact_usd']
     done = run_api(book[0], R)
     record = load(R / 'record.json')
     (row,) = record['earlier_attempts']
@@ -511,7 +512,7 @@ def test_the_record_has_both_tries_once(small, book, tmp_path, monkeypatch, firs
 
 # ------------------------------------------------------------------ when it is not sent again
 @pytest.mark.parametrize('fails', [TimeoutError(), bad()], ids=['lost', 'unreadable'])
-@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.0002, 2)])
+@pytest.mark.parametrize('over, sends', [(-0.000001, 1), (0, 2)])
 def test_the_limit_for_the_pdf_has_to_hold_both_tries(small, tmp_path, monkeypatch, fails, over, sends):
     worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
     R = tmp_path / 'r'
@@ -530,6 +531,110 @@ def test_what_was_spent_before_counts(small, tmp_path, monkeypatch, spent, sends
     limit = 2 * worst + 0.4
     calls, _ = live(small, R, monkeypatch, '--book-max-usd', limit, reply=turns(TimeoutError(), None))
     assert len(calls) == sends
+
+
+def priced(monkeypatch, each, credit=100.0):
+    """live(), with a model whose request of 48,000 tokens costs `each` dollars at most, and this much credit left."""
+    import test_decide_allowance as TD
+
+    usual = TD.fake
+
+    def made(*a, **k):
+        opened = usual(*a, **k)
+
+        def urlopen(req, timeout=None):
+            url = str(getattr(req, 'full_url', req))
+            if url.endswith('/key'):
+                return Resp({'data': {'limit_remaining': credit}})
+            answer = opened(req, timeout)
+            if not url.endswith('/models'):
+                return answer
+            listed = json.load(answer)
+            for model in listed['data']:
+                model['pricing'] = {'prompt': '0', 'completion': repr(each / 48000)}
+            return Resp(listed)
+
+        return urlopen
+
+    monkeypatch.setattr(TD, 'fake', made)
+
+
+# what one try can cost, what is left, how many tries fit: at each boundary, a millionth below it and at it
+FITS = [
+    (0.00004, 0.000039, 0),
+    (0.00004, 0.00004, 1),
+    (0.00004, 0.00006, 1),
+    (0.00004, 0.000079, 1),
+    (0.00004, 0.00008, 2),
+    (0.600049, 0.59999, 0),
+    (0.600049, 0.60, 0),
+    (0.600049, 0.600048, 0),
+    (0.600049, 0.600049, 1),
+    (0.600049, 1.20006, 1),
+    (0.600049, 1.200097, 1),
+    (0.600049, 1.200098, 2),
+]
+
+
+@pytest.mark.parametrize('of', ['the PDF', 'the credit'])
+@pytest.mark.parametrize('each, left, sends', FITS)
+def test_no_try_is_sent_past_a_limit_by_any_amount(small, tmp_path, monkeypatch, each, left, sends, of):
+    """The amounts are checked in millionths: neither the four places of an estimate nor a sum lets one more try through."""
+    R = tmp_path / 'r'
+    priced(monkeypatch, each, left if of == 'the credit' else 100.0)
+    args = ('--book-max-usd', left) if of == 'the PDF' else ()
+    calls, said = live(small, R, monkeypatch, *args, reply=turns(TimeoutError()))
+    assert len(calls) == sends, said
+    assert requestbudget.not_known(str(R)) == shown(sends * each) and requestbudget.not_known(str(R)) <= left
+    if sends:
+        estimate = run_of(R)['estimate']
+        assert estimate['worst_case_exact_usd'] == each <= estimate['worst_case_total_usd'] < each + 1e-4
+    else:
+        assert 'refusing' in said
+
+
+@pytest.mark.parametrize(
+    'spent, limit, sends',
+    [
+        (0.99994, 0.999979, 0),
+        (0.99994, 1.0, 1),
+        (0.99994, 1.000019, 1),
+        (0.99994, 1.00002, 2),
+        (0.9999604, 1.0, 0),  # a charge with more places than six: 0.9999604 + 0.00004 is over
+        (0.9999604, 1.000001, 1),
+    ],
+)
+def test_what_was_spent_before_counts_to_the_millionth(small, tmp_path, monkeypatch, spent, limit, sends):
+    R = tmp_path / 'r'
+    R.mkdir()
+    (R / 'attempts.json').write_text(json.dumps([{'cost_usd': spent}]))
+    priced(monkeypatch, 0.00004)
+    calls, said = live(small, R, monkeypatch, '--book-max-usd', limit, reply=turns(TimeoutError()))
+    assert len(calls) == sends, said
+    assert round(spent + requestbudget.not_known(str(R)), 9) <= limit  # past nine places: only floating-point noise
+
+
+@pytest.mark.parametrize('of', ['the PDF', 'the credit'])
+@pytest.mark.parametrize('each', [0.00004, 0.600049])
+def test_a_free_refusal_is_sent_again_where_one_try_fits(small, tmp_path, monkeypatch, each, of):
+    R = tmp_path / 'r'
+    priced(monkeypatch, each, each if of == 'the credit' else 100.0)
+    args = ('--book-max-usd', each) if of == 'the PDF' else ()
+    calls, code = live(small, R, monkeypatch, *args, reply=turns(refused(429), None))
+    assert code is None and len(calls) == 2 and rows_of(R) == []
+
+
+@pytest.mark.parametrize('of', ['the PDF', 'the credit'])
+def test_the_later_requests_are_held_to_the_millionth_too(book, tmp_path, monkeypatch, of):
+    """The work order and one figure request: 48,000 and 32,000 tokens."""
+    total = 0.00004 + 0.000027  # 0.00002666… is rounded up
+    for left, sends in ((total - 0.000001, 0), (total, 2)):
+        with monkeypatch.context() as m:
+            priced(m, 0.00004, left if of == 'the credit' else 100.0)
+            args = ('--book-max-usd', f'{left:.6f}') if of == 'the PDF' else ()
+            calls, said = live(book[1], tmp_path / str(sends), m, *args)
+        assert len(calls) == sends, said
+    assert run_of(tmp_path / '2')['estimate']['worst_case_exact_usd'] == shown(total)
 
 
 @pytest.mark.parametrize('code', [400, 401, 402, 403, 404])
@@ -582,7 +687,7 @@ def test_a_stop_between_the_tries_counts_each_charge_once(small, book, tmp_path,
         monkeypatch.setattr(firstrequest.aisend, 'pause', stopped)
     with pytest.raises(KeyboardInterrupt):
         live(small, R, monkeypatch, reply=lambda b, n: first if n == 1 else stopped())
-    worst = run_of(R)['estimate']['worst_case_total_usd']
+    worst = run_of(R)['estimate']['worst_case_exact_usd']
     want = [(spent, None if spent else shown(worst))] + (
         [(None, shown(worst))] if when == 'during the second try' else []
     )
@@ -615,7 +720,7 @@ def test_a_stop_at_any_write_counts_each_charge_once(small, book, tmp_path, monk
             live(small, R, monkeypatch, reply=reply)
         except KeyboardInterrupt:
             pass
-    worst = run_of(R)['estimate']['worst_case_total_usd']
+    worst = run_of(R)['estimate']['worst_case_exact_usd']
     run_api(book[0], R, ESTIMATE=1)
     spent = run_of(R)['estimate'].get('spent_before_usd') or 0
     one = 0.3 if isinstance(first, dict) else worst

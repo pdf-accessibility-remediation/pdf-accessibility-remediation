@@ -9,6 +9,9 @@ The token counts are Claude's, compared with its bills. Other models count text 
 (OTHER_MARGIN), and what OpenRouter lists beside the two token prices (a fee for each request or image, dearer reasoning) is added. That is a
 margin, not a proof. The answer is bounded for every model by the request's max_tokens.
 
+Every check against a limit is made in millionths of a dollar: what may be spent is rounded up (rounded_up()), and what is left is rounded down
+(rounded_down()). A figure with fewer places is only for showing (shown()), never for a check.
+
 The PDFs of a batch run at once, each in a process of its own, so each gets a part of what the batch limit and the credit leave before the
 first one starts (shares()), and that part is its BOOK_MAX_USD. The parts together are never more than what is left, so no second try,
 whenever it is sent, can pass either limit, and nothing has to be kept in step between the processes. A charge that is not known counts at
@@ -41,6 +44,39 @@ class NoPrice(ValueError):
     """The model has no price that a limit could be checked against. Its text says why."""
 
 
+# ------------------------------------------------------------------ amounts
+NOISE = 12  # decimal places: past them there is only what adding floats leaves behind (0.1 + 0.2 is a hair over 0.3)
+
+
+def rounded_up(amount: float) -> float:
+    """What may be spent, in millionths of a dollar and never less than it is: as the records keep it."""
+    return aisend.rounded_up(round(amount, NOISE))
+
+
+def rounded_down(amount: float) -> float:
+    """What there is to spend, in millionths of a dollar and never more than it is."""
+    exact = round(amount, NOISE)
+    kept = round(exact, 6)
+    return kept if kept <= exact else round(kept - 1e-6, 6)
+
+
+def fits(amount: float, limit: float) -> bool:
+    """Whether this much may be spent where `limit` is left."""
+    return rounded_up(amount) <= rounded_down(limit)
+
+
+def shown(amount: float) -> float:
+    """The four places that an estimate shows, never less than the amount."""
+    return math.ceil(round(amount * 1e4, 6)) / 1e4
+
+
+def exact_worst(estimate: dict[str, Any]) -> float:
+    """The most that a PDF's requests can cost, from run.json's estimate: the amount that the limits are checked against. An estimate from before
+    it was kept has only the one that was shown."""
+    exact = estimate.get('worst_case_exact_usd')
+    return estimate['worst_case_total_usd'] if exact is None else exact
+
+
 def is_claude(model: str) -> bool:
     return model.startswith('anthropic/')
 
@@ -71,8 +107,9 @@ class Rates:
     margin: float = CLAUDE_MARGIN
 
     def worst(self, tokens: float, max_tokens: int, images: int = 0) -> float:
-        """The most that one request can cost. tokens: the estimate of its input, images included."""
-        return tokens * self.prompt * self.margin + max_tokens * self.completion + self.request + images * self.image
+        """The most that one request can cost, rounded up. tokens: the estimate of its input, images included."""
+        text = tokens * self.prompt * self.margin + max_tokens * self.completion
+        return rounded_up(text + self.request + images * self.image)
 
 
 def _highest(pricing: dict[str, Any], name: str) -> float | None:
@@ -133,12 +170,12 @@ def room_to_send_again(spent: float, worst: float, total: float, limit: float) -
     """Whether the first request may be sent a second time when it is not known what the first try cost. spent: what the PDF had spent before, charges
     that are not known included; worst: one try at most; total: everything this start still has to send, that request included. Both tries and
     the requests after them have to fit."""
-    return round(spent + worst + total, 6) <= limit
+    return fits(spent + worst + total, limit)
 
 
 def within_credit(limit: float, spent: float, credit: float | None) -> float:
     """The PDF's limit, or what it had spent before and the credit there was then, when that is less. credit None: it could not be checked."""
-    return limit if credit is None else min(limit, spent + credit)
+    return limit if credit is None else min(limit, rounded_down(spent + rounded_down(credit)))
 
 
 def count_unpriced(request: dict[str, Any], call: dict[str, Any], budget: Any = None) -> None:
@@ -196,7 +233,7 @@ def not_known(folder: str) -> float:
         run, earlier = _json(folder, 'run.json'), _json(folder, 'attempts.json')
         pages, language = _json(folder, 'page_reads_run.json'), _json(folder, 'language_run.json')
     steps = costs.not_known(pages, 'pages') + costs.not_known(language)
-    return round(_worst_of(_rows(earlier)) + _run_not_known(_dict(run)) + steps, 6)
+    return rounded_up(_worst_of(_rows(earlier)) + _run_not_known(_dict(run)) + steps)
 
 
 def batch_not_known(folder: str) -> float:
@@ -207,18 +244,18 @@ def batch_not_known(folder: str) -> float:
             here = sum(not_known(e.path) for e in entries if e.is_dir() and not e.name.startswith('.'))
     except OSError:  # no folder yet: nothing was sent
         return 0.0
-    return round(here + sum(row.get('not_known_usd') or 0 for row in costs.still_trashed(folder)), 6)
+    return rounded_up(here + sum(row.get('not_known_usd') or 0 for row in costs.still_trashed(folder)))
 
 
 def run_not_known(folder: str) -> float:
     """The part of not_known() that costs.book_spent() leaves out: that of the work order's requests in run.json."""
-    return round(_run_not_known(_dict(_json(folder, 'run.json'))), 6)
+    return rounded_up(_run_not_known(_dict(_json(folder, 'run.json'))))
 
 
 def after_work_order(folder: str, limit: float) -> float:
     """The limit per PDF for the page readings and the language step. They count what the folder has spent themselves (costs.book_spent), without the
     charges of the work order's requests that are not known: those come off the limit here."""
-    return round(max(0.0, limit - run_not_known(folder)), 6)
+    return rounded_down(max(0.0, limit - run_not_known(folder)))
 
 
 # ------------------------------------------------------------------ a batch
@@ -227,23 +264,25 @@ def shares(jobs: dict[str, tuple[float, float]], left: float, limit: float) -> d
     that this start can cost without second tries)}; left: what the batch limit and the credit leave for this start; limit: the limit per PDF.
     Each gets its own maximum. What is over goes first, in turn, to those that it lets send everything a second time, then to all alike.
     The new money of all of them together is never more than `left`."""
-    over = left - sum(most for _, most in jobs.values())
+    over = rounded_down(left - sum(most for _, most in jobs.values()))
     out = {name: spent + most for name, (spent, most) in jobs.items()}
     for name, (_, most) in jobs.items():
         more = min(most, limit - out[name])
         if 0 < more <= over:
             out[name] += more
-            over -= more
+            over = rounded_down(over - more)
     each = max(over, 0.0) / max(len(jobs), 1)
-    return {name: _down(min(limit, amount + each)) for name, amount in out.items()}
-
-
-def _down(amount: float) -> float:
-    """To a millionth of a dollar, never up. The amounts it is made of have no more places than that."""
-    return math.floor(round(amount * 1e6, 3)) / 1e6
+    return {name: rounded_down(min(limit, amount + each)) for name, amount in out.items()}
 
 
 SHARES = '.limits.json'  # in the batch's folder, for this start only
+
+
+def _counted(folder: str) -> float:
+    """What counts for a PDF so far. Its estimate has it as decide.py counts it, which can be a millionth more than the sum here: with the
+    lower one, a part that is exactly what the PDF needs would be too small for it."""
+    estimate = _dict(_dict(_json(folder, 'run.json')).get('estimate'))
+    return max(rounded_up(costs.actual(folder)['usd'] + not_known(folder)), estimate.get('spent_before_usd') or 0)
 
 
 def write_shares(folder: str, could: dict[str, float], left: float) -> None:
@@ -251,10 +290,7 @@ def write_shares(folder: str, could: dict[str, float], left: float) -> None:
     the room may have one of its own (docs/options.md). batch_api.sh holds each to its own."""
     given = [os.environ.get(name) for name in ('BOOK_MAX_USD', 'FIGURE_RETRY_BOOK_MAX_USD')]
     limit = max(float(given[0] or costs.DEFAULT_LIMITS['per_book_usd']), float(given[1] or 0))
-    jobs = {}
-    for name, most in could.items():
-        at = os.path.join(folder, name)
-        jobs[name] = (costs.actual(at)['usd'] + not_known(at), most)
+    jobs = {name: (_counted(os.path.join(folder, name)), most) for name, most in could.items()}
     with open(os.path.join(folder, SHARES), 'w', encoding='utf-8') as file:
         json.dump(shares(jobs, left, limit), file, indent=1)
 
@@ -272,7 +308,9 @@ def main(args: list[str]) -> None:
     what, folder, *rest = args
     limit = float(rest[-1] or costs.DEFAULT_LIMITS['per_book_usd'])
     if what == 'share':
-        print(_words(_down(min(_dict(_json(folder, SHARES))[rest[0]], limit))))  # a PDF without a part is not sent
+        print(
+            _words(rounded_down(min(_dict(_json(folder, SHARES))[rest[0]], limit)))
+        )  # a PDF without a part is not sent
     elif (now := after_work_order(folder, limit)) < limit:
         print(_words(now))
 
