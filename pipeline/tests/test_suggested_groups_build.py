@@ -1,4 +1,4 @@
-"""#227 (wave C2): the groups of a small tagged PDF, from the file to the pictures of the rows: headings by their print, and one picture that a page draws
+"""#227: the groups of a small tagged PDF, from the file to the pictures of the rows: headings by their print, and one picture that a page draws
 itself, through a form, and as an artifact."""
 
 import hashlib, json, os
@@ -7,8 +7,8 @@ from pikepdf import Array, Dictionary, Name
 from lib import c2groups as c2
 
 
-def book(path, words_in_figure=False, tree=True):
-    """Six pages, each with a heading; the odd ones in 20 points, the others in 12. The picture stands on pages 2 (drawn by the page), 4 (by a form, turned) and
+def book(path, words_in_figure=False, tree=True, turned=False):
+    """Six pages, each with a heading; the odd ones in 20 points, the others in 12. The picture stands on pages 2 (drawn by the page), 4 (by a form; turned: on its side) and
     6 (as an artifact). {'heads': [objects], 'figures': [objects], 'sha': …}"""
     pdf = pikepdf.new()
     font = pdf.make_indirect(
@@ -33,7 +33,7 @@ def book(path, words_in_figure=False, tree=True):
         BitsPerComponent=8,
     )  # the same picture, saved twice
     form = pdf.make_stream(
-        b'q 0 40 -40 0 40 0 cm /I Do Q',
+        b'q 0 40 -40 0 40 0 cm /I Do Q' if turned else b'q 40 0 0 40 0 0 cm /I Do Q',
         Type=Name.XObject,
         Subtype=Name.Form,
         BBox=Array([0, 0, 40, 40]),
@@ -179,7 +179,9 @@ def test_a_book_from_the_file_to_the_pictures_of_the_rows(tmp_path):
     )
     from PIL import Image
 
-    for r in p['rows'] + p['rest']:  # each picture shows the drawing where the page has it, the turned one as well
+    for r in (
+        p['rows'] + p['rest']
+    ):  # each picture shows the drawing where the page has it, also the one that a form draws
         im = Image.open(os.path.join(job['folder'], c2.FOLDER, r['shot'])).convert('RGB')
         assert im.getpixel((im.width // 2, im.height // 2)) == (200, 30, 30), r['page']
     assert c2.kept(**{k: v for k, v in job.items()})['key'] == got['key']
@@ -204,6 +206,56 @@ def test_a_place_that_isnt_a_decoration_and_a_tag_with_words(tmp_path):
     assert [
         g['kind'] for g in c2.build(str(tmp_path / 'b.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']
     ] == ['headings'] and 'also holds text' in why[o['items'][-1]['id']]
+
+
+def test_the_same_picture_on_its_side_is_decided_on_its_own(tmp_path):
+    b = book(tmp_path / 'a.pdf', turned=True)
+    o = order(b)
+    why = {}
+    got = c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)
+    assert [g['kind'] for g in got['groups']] == ['headings']
+    assert all('looks like this' in why[it['id']] for it in o['items'][-2:])
+
+
+def third(path, change):
+    """book(), with one more decoration of the picture on page 5, drawn as `change` says. Returns what build() takes."""
+    b = book(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        page, doc = pdf.pages[4].obj, pdf.Root.StructTreeRoot.K[0]
+        page.Contents = pdf.make_stream(
+            page.Contents.read_bytes() + b'/Figure <</MCID 1>> BDC q 40 0 0 40 100 200 cm /I Do Q EMC ' + change
+        )
+        fig = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Figure, P=doc, Pg=page, K=1))
+        doc.K.append(fig)
+        pdf.Root.StructTreeRoot.ParentTree.Nums[9].append(fig)
+        pdf.save(path)
+    with pikepdf.open(path) as pdf:
+        obj = '%d %d' % pdf.Root.StructTreeRoot.K[0].K[-1].objgen
+    b['sha'] = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    o = order(b)
+    o['ai']['artifacts']['elements'].append({'obj': obj, 'type': 'Layout', 'label': 'ornament'})
+    first = o['items'][-1]
+    loc = ['artifacts', 'elements', 2]
+    o['items'].append(
+        {**first, 'id': f'artifacts.elements:{obj}', 'loc': loc, 'ai': o['ai']['artifacts']['elements'][2], 'page': 5}
+    )
+    return o
+
+
+def test_a_decoration_with_something_on_it_stays_a_card_and_is_named_beside_the_group(tmp_path):
+    for change, said in (
+        (b'', None),
+        (b'0 g 110 210 10 10 re f', 'painted over it'),
+        (b'/P <</MCID 9>> BDC BT /F 12 Tf 105 210 Td (IV) Tj ET EMC', 'letters are printed on it'),
+    ):
+        o, why = third(tmp_path / 'a.pdf', change), {}
+        groups = c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']
+        g = next(g for g in groups if g['kind'] == 'picture')
+        rest = {r['page']: r['state'] for r in g['rest']}
+        assert [r['page'] for r in g['rows']] == ([2, 4] if said else [2, 4, 5])
+        assert rest == ({5: c2.APART, 6: 'hidden already'} if said else {6: 'hidden already'})
+        assert g['notes'] == []  # the AI calls every one of them a decoration
+        assert not said or said in why[o['items'][-1]['id']]
 
 
 def test_a_pdf_without_a_parent_tree_still_has_its_groups(tmp_path):

@@ -135,6 +135,29 @@ def _block_name(what: str, i: int, page: int | None, n: int | None, one: str, ma
     return f'{what} {i:,}' + (': ' + ', '.join(said) if said else '')
 
 
+BLOCKS = {'lists': 'List', 'tables': 'Table', 'tables_not_shown': 'Table'}  # the digest's list -> what stands in it
+
+
+def place_name(what: str, page: int | None) -> str:
+    """The name of a block that block_names() doesn't know: "Table on PDF 12", or "Table" alone. Never its object number, which says nothing to a person."""
+    return f'{what} on PDF {page}' if page else what
+
+
+def scan_table_label(offer: dict[str, Any]) -> str:
+    """The name of a table offered from a scan: "Table on PDF 30", or "Table on PDF 30–32" when it goes on over several pages (its `pages`)."""
+    pages = sorted({p for p in offer.get('pages') or [] if type(p) is int})
+    if len(pages) < 2:
+        return place_name('Table', offer.get('page'))
+    return f'Table on PDF {pages[0]}–{pages[-1]}'
+
+
+def label_scan_tables(targets: list[dict]) -> None:
+    """Names the scanned tables among the addable targets (approvals.addable()) by every page they stand on."""
+    for t in targets:
+        if t.get('kind') == 'scan_table':
+            t['label'] = scan_table_label(t['offer'])
+
+
 def _by_page(blocks: list[dict]) -> Iterator[tuple[int, dict]]:
     return enumerate(sorted(blocks, key=lambda x: x.get('page') or 10**9), 1)
 
@@ -556,7 +579,7 @@ def _table_cards(add: Callable, wo: dict, known: _Known) -> None:
             'Table rows and headers',
             ['tables', i],
             table_value(it),
-            names.get(it.get('obj')) or f'Table {it.get("obj")}',
+            names.get(it.get('obj')) or place_name('Table', x.get('page')),
             page=x.get('page'),
             before={'header_cells': x.get('header_cells')},
             edit='table',
@@ -578,7 +601,7 @@ def _table_cards(add: Callable, wo: dict, known: _Known) -> None:
                 'Lists and tables',
                 [key, i],
                 it,
-                names.get(it.get('obj')) or f'{x.get("_from", "elements")[:-1].capitalize()} {it.get("obj")}',
+                names.get(it.get('obj')) or place_name(BLOCKS.get(x.get('_from'), 'Element'), x.get('page')),
                 page=x.get('page'),
                 first=x.get('first_items') or x.get('first_rows'),
                 why=it.get('why'),

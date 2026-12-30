@@ -402,6 +402,12 @@ def replay_to(R, D):
     return reply, cmd
 
 
+def offer_crops(offer: dict) -> list[str]:
+    """The pictures that an offer shows: its own, and those of its `parts` when a table goes on over several pages."""
+    parts = [x for x in offer.get('parts') or [] if isinstance(x, dict)]
+    return list(dict.fromkeys(x['crop'] for x in (offer, *parts) if isinstance(x.get('crop'), str)))
+
+
 def keep_audit(R, A, ai, inp=None, made_by='report'):
     """report.py's tidy: keep the digest, fulltext.json and the OCR word sheets in reviews/_audit (not the crops), and write
     the basis when there is none yet. inp: the pipeline input's path (run_api.sh passes it; else _intake/intake.pdf)."""
@@ -422,10 +428,11 @@ def keep_audit(R, A, ai, inp=None, made_by='report'):
             continue
         shutil.copy2(os.path.join(A, n), os.path.join(p['audit'], n))
         for o in d.get('offers') or []:
-            f = os.path.join(A, o['crop'])
-            if os.path.isfile(f):
-                os.makedirs(os.path.dirname(os.path.join(p['audit'], o['crop'])), exist_ok=True)
-                shutil.copy2(f, os.path.join(p['audit'], o['crop']))
+            for crop in offer_crops(o):
+                f = os.path.join(A, crop)
+                if os.path.isfile(f):
+                    os.makedirs(os.path.dirname(os.path.join(p['audit'], crop)), exist_ok=True)
+                    shutil.copy2(f, os.path.join(p['audit'], crop))
     b = basis(R)
     if b is None:
         digest = load(os.path.join(A, 'digest.json')) or {}

@@ -85,12 +85,14 @@ def test_the_javascript_gives_the_same_words_in_honolulu(f):
     t = src(f)
     a = t.index('// ---- dates (lib/dates.py)')
     b = t.index('// ---- end of dates', a)
+    both = 'function fmtWhen(' in t  # the review page shows a day or a time, never the two together
     code = (
         t[a:b] + f'\nconst cases = {json.dumps([c[0] for c in CASES])};\n'
-        '(typeof print === "function" ? print : console.log)(JSON.stringify(cases.map(v => [fmtDay(v), fmtClock(v), fmtWhen(v)])));'
+        f'(typeof print === "function" ? print : console.log)(JSON.stringify(cases.map(v => [fmtDay(v), fmtClock(v){", fmtWhen(v)" if both else ""}])));'
     )
     out = subprocess.run(
         js_runner() + [code], capture_output=True, text=True, env=dict(os.environ, TZ='Pacific/Honolulu'), timeout=30
     )
     assert out.returncode == 0, out.stderr
-    assert json.loads(out.stdout) == [[c[1], c[2], c[3]] for c in CASES]
+    assert both is (f == 'webapp/panel.js')
+    assert json.loads(out.stdout) == [[c[1], c[2], c[3]][: 3 if both else 2] for c in CASES]

@@ -640,7 +640,7 @@ def test_a_table_and_a_list_are_named_by_page_and_size():
         'Title shown in the window',
         names['3387 0'],
         names['40 0'],
-        'Element 77 0',
+        'Element',
         names['8 0'],
     ]
     assert [t['label'] for t in core.addable({}, BOOK)['tables']] == [names['3387 0'], names['12 0'], names['40 0']]

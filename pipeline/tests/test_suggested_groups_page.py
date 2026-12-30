@@ -1,4 +1,4 @@
-"""#227 (wave C2): "Suggested Groups" on the review page: what is selected beforehand, when the approval button works, and what it is called.
+"""#227: "Suggested Groups" on the review page: what is selected beforehand, when the approval button works, and what it is called.
 The page's own functions run through node or macOS's jsc."""
 
 import json, os, re, sys
@@ -358,3 +358,68 @@ def test_it_is_a_disclosure_that_opens_by_itself_only_before_the_person_starts()
         'sgStart === JSON.stringify',
     ):
         assert w in part, w
+
+
+# ------------------------------------------------------------------ the hiding rules that hid every line they name: one fold
+DOM = """
+let html = 0; class El { constructor(tag) { this.tag = tag; this.at = {}; this.kids = []; this.hidden = false; } setAttribute(k, v) { this.at[k] = String(v); if (k === 'hidden') this.hidden = true; }
+  append(...xs) { xs.forEach(x => { if (x === undefined || x === null) throw new Error('nothing appended'); this.kids.push(x); }); } replaceChildren(...xs) { this.kids = []; this.append(...xs); } set innerHTML(v) { html++; }
+  get text() { return this.kids.map(k => k instanceof El ? k.text : k).join(''); } all(f) { return this.kids.flatMap(k => k instanceof El ? [...(f(k) ? [k] : []), ...k.all(f)] : []); }
+  querySelector(css) { const f = css === '.sg-list' ? x => x.at.class === 'sg-list' : x => x.at['data-sg'] === 'fold'; return this.all(f)[0] || null; } }
+const list = new El('div'), box = new El('div'); list.setAttribute('class', 'sg-list'); box.append(list);
+globalThis.document = { createElement: t => new El(t), getElementById: id => id === 'sg-0' ? box : id === 'sgLive' ? sgLive : box.all(x => x.at.id === id)[0] || null };
+const sgLive = { textContent: '' }, printedNo = (n, l) => l, by = w => box.all(x => x.at['data-sg'] === w);
+const BAD = '<img src=x onerror=alert(1)>';
+SG.groups = [{ id: 'clean_rules', kind: 'clean_rules', ten: false, notes: [], rows: Array.from({ length: 12 }, (_, i) => ({ id: 'r' + i, page: i + 1, band: 'top', note: null, lines: [1, 2, 3].map(n => ({ page: n + i, text: i ? 'Head ' + n : BAD })) })) }]; const g = SG.groups[0];
+g.rows.forEach(r => { byId[r.id] = 'Rule ' + r.id; }); PAGE_LABELS[2] = 'ii';
+"""
+
+
+def fold(tmp_path, body):
+    page = block().replace("const sgLive = document.getElementById('sgLive'),", 'const ')
+    return run_js(STUBS + page + DOM + body, tmp_path)
+
+
+def test_one_closed_fold_says_how_many_rules_and_holds_every_line_and_page(tmp_path):
+    r = fold(
+        tmp_path,
+        """sgFill(g); const b = by('fold')[0], pane = document.getElementById(b.at['aria-controls']), out = [by('fold').length, b.tag, b.text, b.at['aria-expanded'], pane.hidden];
+      out.push(pane.all(x => x.at['data-opens']).length, pane.all(x => x.tag === 'li' && x.at['data-sg-row']).length, pane.all(x => x.at['data-opens'] === '2')[0].text, by('approve').length, by('reject').length, pane.text.includes(BAD), pane.all(x => x.tag === 'img').length, html);
+      sgOpenFold(g, true); out.push(b.at['aria-expanded'], pane.hidden, sgLive.textContent); sgOpenFold(g, false); out.push(b.at['aria-expanded'], pane.hidden, sgLive.textContent, sgTitle(g), sgFoldWords({ ...g, rows: g.rows.slice(0, 1) })); P(JSON.stringify(out));""",
+    )
+    assert r[:5] == [1, 'button', '12 hiding rules hid every line they name', 'false', True]
+    assert r[5:8] == [36, 12, 'PDF 2 (printed ii)'] and r[8:10] == [12, 12]
+    assert r[10:13] == [True, 0, 0]  # words of the PDF are text, and nothing is written as HTML
+    assert r[13:16] == ['true', False, 'List opened: 12 hiding rules, 36 lines.']
+    assert r[16:19] == ['false', True, 'List closed.']
+    assert r[19:] == ['Hiding Rules with Every Line Hidden (12)', '1 hiding rule hid every line it names']
+
+
+def test_a_decided_rule_has_its_own_clear_choice_last_and_the_fold_stays(tmp_path):
+    r = fold(
+        tmp_path,
+        """g.rows.forEach(r => { state.decisions[r.id] = { status: 'approved', bulk: 'suggested' }; }); state.decisions.r1 = { status: 'rejected' }; sgUnfold[g.id] = true; sgFill(g);
+      const acts = box.all(x => x.at.class === 'st-acts').map(x => x.kids.map(k => k.text)); P(JSON.stringify([by('fold')[0].at['aria-expanded'], acts[0], acts[1], by('clear')[0].at.class, by('clear')[0].at['aria-label'], by('approve').length, by('tick').length]));""",
+    )
+    assert r[0] == 'true' and r[1] == ['approved in this group', 'Show its card', 'Clear choice']
+    assert r[2] == ['rejected', 'Show its card', 'Clear choice'] and r[3:] == [
+        'clear',
+        'Clear choice: Hiding Rule: “<img src=x onerror=alert(1)>”',
+        0,
+        0,
+    ]
+    assert '.clear { margin-left: auto' in PAGE
+
+
+def test_the_group_button_waits_for_the_lines_and_every_way_in_opens_the_fold(tmp_path):
+    r = fold(
+        tmp_path,
+        """const text = h => h.replace(/<[^>]*>/g, '|').replace(/\\|+/g, '|'), out = [text(sgActs(g)), / disabled/.test(sgActs(g))]; sgSeenAll(g); out.push(text(sgActs(g)), / disabled/.test(sgActs(g))); P(JSON.stringify(out));""",
+    )
+    assert '12 rows have not been shown in full yet.|Show the next rows|' in r[0] and r[1] is True
+    assert r[2] == '|Approve these 12 hiding rules|Select rows to reject|' and r[3] is False
+    assert 'if (sgFolds(g)) sgUnfold[g.id] = true;' in cut('function sgGoTo(id) {')
+    assert 'sgOpenFold(g, true)' in cut('function sgNextRows(g, box) {')
+    assert 'sgFill(g)' in cut('function sgDraw(g) {') and 'SG.groups.forEach(sgFill)' in cut(
+        'function renderSuggested() {'
+    )
