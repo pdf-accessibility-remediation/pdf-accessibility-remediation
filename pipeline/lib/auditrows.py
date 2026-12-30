@@ -328,6 +328,17 @@ def _look_at_each(can: dict[int, Answer], left: list[dict[str, Any]]) -> str:
     return 'look at each page and tag the real tables by hand.'
 
 
+def _like_text(
+    figures: list[dict[str, Any]], log: dict[str, Any], offers: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The page pictures that look like text and are still pictures, and why the review page can't treat some of them as text. The digest marks pages
+    of plain text; pages of tables and forms are known only from the offers (lib/textclumps.py)."""
+    done = {row.get('obj') for row in (log.get('text_pages') or {}).get('as_text') or []}
+    offered = {row.get('obj') for row in offers.get('offers') or []}
+    left = [f for f in figures if (f.get('looks_like_text') or f.get('obj') in offered) and f.get('obj') not in done]
+    return left, {row.get('obj'): row['why'] for row in offers.get('not_offered') or [] if row.get('why')}
+
+
 def headers_say(k):
     if k == 'flatten':
         return 'converted to text'
@@ -690,9 +701,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
         )
     figs = digest.get('figures') or []
     ph = [f for f in figs if f.get('photographs')]
-    as_text = {x.get('obj') for x in (log.get('text_pages') or {}).get('as_text') or []}
-    tx = [f for f in figs if f.get('looks_like_text') and f.get('obj') not in as_text]
-    no = {x.get('obj'): x.get('why') for x in (text_offers or {}).get('not_offered') or [] if x.get('why')}
+    tx, no = _like_text(figs, log, text_offers or {})
     if ph:
         add(
             PHOTOS,
@@ -718,6 +727,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
                         else f" can't be treated as text on the review page: {no[f['obj']]}"
                         if f.get('obj') in no
                         else ''
+                        if f.get('looks_like_text')
+                        else ': text with ruled lines. Can be treated as text on the review page'
                     ),
                     [f.get('page')],
                 )

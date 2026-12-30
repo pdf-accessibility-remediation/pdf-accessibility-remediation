@@ -4,14 +4,16 @@ Intake keeps a page's scan as a Figure when its image holds more than the OCR te
 for the pages they ticked; the page's picture then stops being a Figure, and its text, which is in the tag tree already, is what a reader hears.
 Nothing is hidden without that decision, and a page is offered only when its text can be read.
 
-    offers(figures, text, intake, out_dir, source)   writes text_pages.json; called by audit.py
+    offers(figures, text, intake, out_dir, source)   writes text_pages.json; called by audit.py. With the audit's open pages it also finds the
+                                                     pages of tables and forms (lib/textclumps.py)
+    to_reach(figures)                                the figures whose pages offers() needs in `text`
     reached(words, tagged)                           (words a screen reader reaches, all words, lines that look like a formula) of one page
     sha(offer)                                       one hash over what the person saw; the decision holds for it and no other
     still_text(reached_now, offer)                   '' or one sentence: the executor's second look, just before the picture is taken out
 """
 
 import hashlib, json, os, re
-from lib import scantables, tablereview
+from lib import scantables, tablereview, textclumps
 
 VERSION, FILE = 1, 'text_pages.json'
 WORDS_MIN, SHARE = (
@@ -21,6 +23,9 @@ WORDS_MIN, SHARE = (
 FORMULA_LINES = (
     2  # this many lines with one letter before "=" ("k = 3 m") make a page of formulas, and formulas go to a person
 )
+PLAIN = 'almost nothing but lines of text is printed on it'
+WITH_LINES = 'almost nothing but text and ruled lines is printed on it'
+TABLE_THERE = 'This page holds a table. As text, the table is read as running text until the table is built as well.'
 FORMULA = re.compile(r'(?:^|[\s(\[+\-−*/|])[^\W\d_](?: ?\d)?[\'’′]? ?[=≥≤≠≈] ?\S')
 
 
@@ -41,12 +46,20 @@ def reached(words, tagged):
     return sum(bool(w[5]) and w[5] <= tagged for w in words), len(words), formula_lines(words)
 
 
-def offers(figures, text, intake, out_dir, source):
-    """figures: the digest's. text: {page: reached() of it}. Every page scan marked looks_like_text is offered or named with a reason."""
+def to_reach(figures):
+    return [f for f in figures if f.get('looks_like_text')] + textclumps.figures_to_look_at(figures)
+
+
+def offers(figures, text, intake, out_dir, source, pages=None):
+    """figures: the digest's. text: {page: reached() of it}. Every page scan marked looks_like_text is offered or named with a reason.
+    pages: the audit's open pages. With them the other page scans are looked at too, and one that holds only text, tables and forms is offered when
+    nothing speaks against it. When something does, it isn't named here: it stays in the list of pictures, where it stands today."""
     side = tablereview.directions(intake)
     out = {'version': VERSION, 'source_sha256': source, 'offers': [], 'not_offered': []}
+    formed = textclumps.pages_of_text(figures, pages, out_dir) if pages is not None else {}
     for f in figures:
-        if not f.get('looks_like_text'):
+        seen = formed.get(f['obj'])
+        if not f.get('looks_like_text') and seen is None:
             continue
         p = f['page']
         got, whole, formulas = (*text.get(p, (0, 0)), 0)[:3]
@@ -71,6 +84,8 @@ def offers(figures, text, intake, out_dir, source):
             if not f.get('image')
             else ''
         )
+        if why and seen is not None:
+            continue
         if why:
             out['not_offered'].append({'obj': f['obj'], 'page': p, 'why': why})
             continue
@@ -84,7 +99,8 @@ def offers(figures, text, intake, out_dir, source):
                 'crop_sha256': hashlib.sha256(open(crop, 'rb').read()).hexdigest(),
                 'text_words': got,
                 'source': source,
-                'why': 'almost nothing but lines of text is printed on it',
+                'why': PLAIN if seen is None else WITH_LINES,
+                **({'text_note': TABLE_THERE} if seen is not None and seen.tables else {}),
             }
         )
     if out['offers'] or out['not_offered']:

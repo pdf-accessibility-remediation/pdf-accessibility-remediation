@@ -192,6 +192,14 @@ def clashes(items, decisions, additions):
     return out
 
 
+def _same_offer(it, o, helper):
+    """Whether an entry of the work order is for this offer as it stands. An offer approved before a later check was there keeps its hash
+    (tablereview.sha()), and its copy in the order lacks what that check says: there the two hashes decide."""
+    copy = it.get('offer')
+    alike = copy == o or bool(o.get('approved_before')) and isinstance(copy, dict) and helper.sha(copy) == helper.sha(o)
+    return alike and it.get('sha') == helper.sha(o)
+
+
 def check_orders(wo, found, drop):
     """drop(where, item, why) for each entry that isn't a current offer, approved as it stands. The entry's copy of the offer must be the offer."""
     for key, (_, idk, kind, helper) in KEYS.items():
@@ -208,7 +216,7 @@ def check_orders(wo, found, drop):
                 else NOBODY
                 if not (it.get('approved') or {}).get('by')
                 else AGAIN
-                if it.get('offer') != o or it.get('sha') != helper.sha(o)
+                if not _same_offer(it, o, helper)
                 else tablereview.check(o, it.get('header_rows'), it.get('header_cols')).rstrip('.')
                 if helper is tablereview
                 else ''
