@@ -267,6 +267,10 @@ so no reviewer's approval is needed.
       http counts the same, whatever its site ends in (`example.design`); only a "www." may be missing in print.
       `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
       `/licences` or by another site. After a question mark a line can also end inside a long code of letters and digits.
+    - The address is put together from what the page prints before and after the piece, and compared then: a line can end inside the site
+      ("https://exam", "ple.org/a"). A space inside the site is read over only beside a dot ("www . example . org"). "another example.design" is
+      a word and an address, and the full stop that ends a sentence joins nothing. After a question mark a space is read over where the
+      link's address goes on with the next word and that word looks like a piece of an address ("%7ctx NU%7ctxTR").
     - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
       word: `/licence-old` bears out "licence" only before "-old", and "licence-" only before "old", never before "-older" or "new". A
       full stop, comma or bracket behind the address is not part of it. A next line that begins with "-", "/" or another sign of an address

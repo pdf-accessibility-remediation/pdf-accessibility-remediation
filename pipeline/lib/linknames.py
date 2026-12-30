@@ -62,6 +62,7 @@ SITE = re.compile(
     r'(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?:[^\W\d_]{2,}|xn--[a-z0-9-]+)(?::\d+)?(?=[/?#]|$)',
     re.I,
 )
+LONE_DOT = re.compile(r'(?:.*\bwww)?\.', re.I)  # a dot printed by itself, or the one behind "www"
 JOINS = (
     '-/?#&=%_'  # a web address goes on after one of these, and a piece that begins with one goes on from the line above
 )
@@ -208,6 +209,14 @@ def _apart(left: str, gap: str, right: str) -> bool:
     return bool(gap) and '\n' not in gap and closed(left)[-1:] not in JOINS and closed(right)[:1] not in JOINS
 
 
+def _around_a_dot(left: str, right: str) -> bool:
+    """Whether the space between two printed texts stands beside a dot as some files draw it inside a site: "www . example . org". The full stop of a
+    sentence stands right behind its word, so a dot there counts only after "www"."""
+    if LONE_DOT.fullmatch(left):
+        return bool(re.match(r'\w', right))
+    return bool(re.search(r'\w$', left) and re.match(r'\.\w', right))
+
+
 def _in_a_code(before: str, after: str) -> bool:
     """Whether a place in an address is inside a long code of letters and digits in its question: "?pid=38CD|EFD7429165A7"."""
     code = re.search(r'[^\W_]*$', before)[0] + re.match(r'[^\W_]*', after)[0]
@@ -218,15 +227,20 @@ def _ends_there(target: str, end: int, then: str) -> bool:
     """Whether the address `target`, of which the page prints the part before `end`, is the one that the page prints there. then: what is printed next.
     As far as the address goes on in it, over spaces and line changes, it has to be the same, each word of it whole: "-old" is not "-older". Where
     the printed address stops, a part of the target has to end: /licence is borne out by /licence/old and /licence?from=book, and not by /licences or
-    /licence-old. A line can also end inside the target's question ("?id" of "?id=7", or a part of a long code)."""
+    /licence-old. A line can also end inside the target's question ("?id" of "?id=7", or a part of a long code).
+    Two spaces on one line are read over where the target goes on with the next word: one beside a dot inside the site ("example . org"), and one
+    inside the question before a word that looks like a piece of an address ("%7ctx NU%7ctxTR"). The site has to be printed to its end."""
     start, stopped, next_line = end, False, False
+    site_end = re.search(r'[/?#]|$', target).start()
     for found in re.finditer(r'(\s*)(\S+)', then):
         gap, raw = found.groups()
         word, more = closed(raw).lower(), target[end:]
         if not word:
             continue
         on_this_line = bool(gap) and '\n' not in gap
-        if not _apart(target[:end], gap, word) or _in_a_code(target[:end], more):
+        beside_a_dot = end < site_end and '.' in (target[end - 1], word[0])
+        in_question = '?' in target[:end] and like_an_address(word)
+        if beside_a_dot or in_question or not _apart(target[:end], gap, word) or _in_a_code(target[:end], more):
             if more.startswith(word):
                 end += len(word)
                 continue
@@ -240,6 +254,8 @@ def _ends_there(target: str, end: int, then: str) -> bool:
         # another word on the next line, or behind a sign of the address that is printed by itself ("/ new")
         stopped, next_line = True, raw[0] not in AROUND_ADDRESS and (not on_this_line or end > start)
         break
+    if end < site_end:
+        return False
     printed, more = target[:end], target[end:]
     if printed[-1] == '/':  # the end of a part, unless the next line goes on with another word than the target
         return not (more and next_line)
@@ -254,18 +270,23 @@ def _ends_there(target: str, end: int, then: str) -> bool:
 
 def _addresses_with(piece: str, before: str) -> tuple[list[str], bool]:
     """The printed web addresses that end with this piece, each from its site on: the piece alone, or with what the page prints before it. Then whether
-    the piece goes on from an address right before it, with only a line change or a sign of the address between them."""
+    the piece goes on from an address right before it, with only a line change, a sign of the address or a dot inside its site between them."""
     found: list[str] = []
     text, cut = piece, False
+    dotted = 0  # how long the text was at the last printed space beside a dot
     for word in reversed(list(re.finditer(r'(\S+)(\s*)', before))):
         if _apart(word[1], word[2], text):
-            break
+            if not _around_a_dot(closed(word[1]), text):
+                break
+            dotted = dotted or len(text)
         first = closed(word[1]).lower()
         cut = cut or text == piece and len(first) > 1 and first[-1] in JOINS  # "https://another-" ends the line above
         text = first + text
         address = text.lstrip(AROUND_ADDRESS)
         # without http the earlier line has to begin with a site itself: "another" before "example.design" makes no site of the two
         if ADDRESS.match(address) or SITE.match(first.strip(AROUND_ADDRESS)):
+            if dotted and len(_site_and_rest(address)[1]) >= dotted:
+                break  # the dot stands behind the site: "https://two.org/a . example.design" are two addresses
             found.append(address)
     goes_on = bool(found)
     whole = f'www{piece}' if piece[0] == '.' else piece  # "www" ends the line above
@@ -275,10 +296,16 @@ def _addresses_with(piece: str, before: str) -> tuple[list[str], bool]:
 
 
 def _same_address(printed: str, target: str, then: str) -> bool:
-    """Whether a printed address that begins with its site names the target's own site, whole, and then the same way on it."""
+    """Whether a printed address that begins with its site names the target's own site, whole, and then the same way on it. A line can end inside the
+    site ("https://exam", "ple.org/a"): then what the page prints next has to complete it."""
     (own, way), (site, rest) = _site_and_rest(printed), _site_and_rest(target)
-    same = own == site or not ADDRESS.match(printed) and site == f'www.{own}'
-    return bool(own) and same and rest.startswith(way) and _ends_there(site + rest, len(site + way), then)
+    if not own:
+        return False
+    for begins in (own,) if ADDRESS.match(printed) else (own, f'www.{own}'):
+        same = begins == site or not way and site.startswith(begins)
+        if same and rest.startswith(way) and _ends_there(site + rest, len(begins + way), then):
+            return True
+    return False
 
 
 def leads_there(piece: str, address: str, then: str = '', before: str = '') -> bool:

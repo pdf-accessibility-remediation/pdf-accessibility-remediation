@@ -767,6 +767,76 @@ def test_an_address_goes_on_after_a_hyphen_only_where_the_page_prints_it(piece, 
     assert linknames.leads_there(piece, to, then) is leads
 
 
+LATIN = 'https://radicalsoundslatinamerica.com/2020/11/24/decolonial-listening-sonorous-bodies-and-the-urban-unconscious-in-mexico-city/'
+LATIN_PIECE = 'radicalsounds latina'
+LATIN_THEN = (
+    ' \nmerica . com / 2020 / 11 / 24 / decolonial - listening - sonorous - bodies - and - the '
+    '\n- urban - unconscious - in - mexico - city /.'
+)
+PAPAKILO = 'https://www.papakilodatabase.com/pdnupepa/?a=d&d='
+KNA = f'{PAPAKILO}KNA19060628-01.2.15&e=-------en-200--1001-byDA.rev-txt-txIN%7ctxNU%7ctxTR-hiiaka-------'
+KHP = f'{PAPAKILO}KHP18620213-01.2.25&srpos=&dliv=none&e=-------en-20--1--txt-txIN%7ctxNU%7ctxTR-%22lele+laniloa%22-------'
+KNA_BEFORE = (
+    'sec.\xa023, p.\xa04, https:// www . papakilodatabase . com / pdnupepa/?a=d&d=KNA19060628 '
+    '\n-01.2.15&e=- - - - - - - en-200- - '
+)
+KNA_PIECE = '1001- byDA.rev- txt- txIN%7ctx'
+KNA_THEN = ' NU%7ctxTR - hiiaka- - - - - - - .\n31. Lilikal\u0101'
+KHP_BEFORE = (
+    'sec.\xa021, p.\xa04, https:// www . papakilodatabase . com / pdnupepa/?a=d&d=KHP'
+    '\n18620213-01.2.25&srpos=&dliv=none&e=- - - - - - - en-20- - 1- - '
+)
+KHP_PIECE = 'txt- txIN%7ctxNU%7ctxTR'
+KHP_THEN = ' \n- %22lele+laniloa%22- - - - - - - .'
+
+
+@pytest.mark.parametrize(
+    'before, piece, then, to, leads',
+    [
+        # a line ends inside the site
+        ('1:155\u2013169. https:// ', LATIN_PIECE, LATIN_THEN, LATIN, True),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, '', LATIN, False),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, '\nmericas.com/2020/', LATIN, False),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, '\nmerica.org/2020/', LATIN, False),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, ' merica.com/2020/', LATIN, False),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, '\nmerica', LATIN, False),
+        ('1:155\u2013169. https:// ', LATIN_PIECE, LATIN_THEN, LATIN.replace('radical', 'my-radical'), False),
+        ('', 'https://exam', '\nple.org/licence', 'https://example.org/licence', True),
+        ('', 'https://exam', '\nple.org/licences', 'https://example.org/licence', False),
+        ('', 'https://exam', '\nple.org/licence', 'https://anotherexample.org/licence', False),
+        ('', 'https://exam', '\nple.org.', 'https://example.org.two.org', False),
+        ('', 'www.exam', '\nple.org.', 'https://www.example.org', True),
+        ('', 'example.desi', '\ngn/licence', 'https://www.example.design/licence', True),
+        ('', 'example.desi', '\ngn/licence', 'https://anotherexample.design/licence', False),
+        # spaces around the dots of the site
+        (KNA_BEFORE, KNA_PIECE, KNA_THEN, KNA, True),
+        (KNA_BEFORE, KNA_PIECE, KNA_THEN, KHP, False),
+        (KNA_BEFORE, KNA_PIECE, KNA_THEN.replace('NU', 'NO'), KNA, False),
+        (KNA_BEFORE, KNA_PIECE, ' and more', KNA, False),
+        (KHP_BEFORE, KHP_PIECE, KHP_THEN, KHP, True),
+        (KHP_BEFORE, KHP_PIECE, KHP_THEN, KNA, False),
+        (KHP_BEFORE.replace('papakilo', 'another'), KHP_PIECE, KHP_THEN, KHP, False),
+        ('at https:// www . ', 'example', ' . org / licence', 'https://www.example.org/licence', True),
+        ('at https:// www. ', 'example', ' .org / licence', 'https://www.example.org/licence', True),
+        ('at https:// www . another ', 'example.org/licence', '', 'https://www.anotherexample.org/licence', False),
+        ('at https:// www . another . ', 'example.org/licence', '', 'https://www.example.org/licence', False),
+        # a dot that is no part of a site
+        ('Find another ', 'example.design/licence', '', 'https://another.example.design/licence', False),
+        ('Find another. ', 'example.design/licence', '', 'https://example.design/licence', True),
+        ('Find another. ', 'example.design/licence', '', 'https://another.example.design/licence', False),
+        ('Find another . ', 'example.design/licence', '', 'https://anotherexample.design/licence', False),
+        ('Find another . ', 'example.design/licence', '', 'https://example.design/licence', True),
+        ('See www.two.org. ', 'example.design/licence', '', 'https://example.design/licence', True),
+        ('See https://two.org/a . ', 'example.design/licence', '', 'https://example.design/licence', True),
+        ('', 'https://example.org/licence', ' . html', 'https://example.org/licence.html', False),
+        ('', 'https://example.org/a?q=licence', ' old', 'https://example.org/a?q=licenceold', False),
+    ],
+)
+def test_a_site_that_a_line_change_cuts_or_that_has_spaces_around_its_dots(before, piece, then, to, leads):
+    """The whole printed address is put together on both sides of the piece before its site is compared. Only a dot allows a space inside a site."""
+    assert linknames.leads_there(piece, to, then, before) is leads
+
+
 LICENCE, OLD = 'https://example.org/licence', 'https://example.org/licence-old'
 
 
