@@ -8,9 +8,9 @@ send to the AI service, and jobs.create() refuses one that did not come from her
 What a Spend checks, in this order, at the click:
   1. the estimate shown is the estimate on disk now: the fingerprint lib/costs.py made (the estimate without the credit,
      request.json, the digest, the model, the prompt);
-  2. decide.py's DEFAULT_MODEL and prompt are still the ones the estimate used, and the model is a Claude model (decide.py
-     checks its caps for Claude models only: 02 B6). The job then also gets MODEL=<that model>, so a change while it waits
-     in the queue cannot lift the cap;
+  2. decide.py's DEFAULT_MODEL and prompt are still the ones the estimate used, and the model is a Claude model (the
+     dollar limits hold for every model, but only Claude's token counts were compared with its bills). The job then also gets
+     MODEL=<that model>, so a change while it waits in the queue cannot change the cost;
   3. the estimate fits the limits and the credit (lib/costs.py `blocked`);
   4. the book's file is still the one the estimate was made from (its sha256); after a person moved it to the Trash and
      uploaded it again, under any name, the copy found by its content (uploaded_again, #93) is sent instead.

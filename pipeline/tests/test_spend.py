@@ -758,7 +758,7 @@ def test_run_api_wires_each_cap_once():
         and '$v must be a number of dollars' in sh
     )
     assert (
-        '# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)'
+        '# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py)'
         in sh
     )
     assert (

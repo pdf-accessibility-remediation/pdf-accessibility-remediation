@@ -781,8 +781,8 @@ def test_a_reply_read_again_stays_spent_through_batch_api(two, tmp_path):
     ), r.stdout + r.stderr
 
 
-def test_the_shown_figures_go_on_a_non_claude_send_and_stay_when_nothing_is_sent(two, tmp_path):
-    """review 06 L2: a later send with another model agreed to no ceiling; a send that reuses every reply agreed to nothing new."""
+def test_the_shown_figures_are_new_on_a_non_claude_send_and_stay_when_nothing_is_sent(two, tmp_path):
+    """A later send with another model counts toward the batch limit and has a ceiling of its own; a send that reuses every reply agreed to nothing new."""
     import subprocess
     from test_figure_requests_run import env, figures_pdf
     from test_decide_allowance import PAID_REPLY
@@ -829,7 +829,18 @@ def test_the_shown_figures_go_on_a_non_claude_send_and_stay_when_nothing_is_sent
         text=True,
         timeout=300,
     )
-    assert 'not counted against the limit' in r.stdout and not (B / '.shown.json').exists(), r.stdout + r.stderr
+    assert 'not counted against the limit' not in r.stdout and 'Batch Limit: $' in r.stdout, r.stdout + r.stderr
+    new = json.loads((B / '.shown.json').read_text())
+    assert 0 < new['ceiling_usd'] < 2 and new['spent_usd'] == 0.3 and new['expected_usd'] is None
+    r = subprocess.run(
+        ['bash', 'batch_api.sh', 'bx', str(lst)],
+        cwd=HERE,
+        env=env(RUNS_DIR=runs, AUTO=1, RETRY=1, INTAKE='off', MODEL='openai/gpt-x', BATCH_MAX_USD='0.5'),
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert r.returncode != 0 and 'more than the limit of $0.50 per batch' in r.stdout + r.stderr
 
 
 def test_a_pdf_moved_to_the_trash_twice_is_one_entry(two):

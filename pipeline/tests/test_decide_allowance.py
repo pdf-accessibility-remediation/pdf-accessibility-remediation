@@ -876,7 +876,7 @@ def test_a_pdf_past_100_images_has_an_expected_figure_from_the_committed_seed(bo
     assert 'Expected Cost: $' in r.stdout and 'Max Estimated Cost: $' in r.stdout and 'for 2 AI requests' in r.stdout
 
 
-def test_a_model_other_than_claude_says_so(book, tmp_path, monkeypatch):
+def test_a_model_other_than_claude_has_the_same_limits(book, tmp_path, monkeypatch):
     A = small_audit(book, tmp_path, 3)
     R = tmp_path / 'r'
     from contextlib import redirect_stdout
@@ -913,10 +913,8 @@ def test_a_model_other_than_claude_says_so(book, tmp_path, monkeypatch):
         pass
     out = buf.getvalue()
     assert 'Expected Cost: Not Available Yet (0 past requests of this kind, from 0 PDFs; needs 12 from 6)' in out
-    assert (
-        'Max Estimated Cost: about $' in out
-        and 'approximate and not a limit: the dollar limits apply to Claude models only' in out
-    )
+    assert 'Max Estimated Cost: $' in out and '· Limits: $2.00 per AI request, $5.00 per PDF' in out
+    assert 'approximate and not a limit' not in out
 
 
 # ---- review 02 M8 (handoff/cost-estimates/issue-page-readings-retry.md): a retry that reuses this folder's own reply
@@ -979,7 +977,8 @@ def _limits(limits_of_2026_11):
 def test_a_first_request_with_no_usable_reply_counts_once_at_its_worst_case(book, tmp_path, monkeypatch, fails, why):
     R = tmp_path / 'r'
     shutil.copytree(book[1], R / '_audit')
-    calls, code = live(book[1], R, monkeypatch, reply=lambda b, n: fails)
+    # no room for a second try (that is tested in test_hardening_first_request.py)
+    calls, code = live(book[1], R, monkeypatch, '--book-max-usd', 1.2, reply=lambda b, n: fails)
     run = load(R / 'run.json')
     worst = run['charge_not_known']['worst_usd']
     assert (

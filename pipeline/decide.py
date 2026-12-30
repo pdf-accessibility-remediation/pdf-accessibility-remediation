@@ -22,7 +22,7 @@ in this folder or any folder above it. It is never printed or written.
 The model's reply is only parsed as JSON data; nothing in it is ever executed.
 """
 
-import sys, os, re, json, time, math, copy, socket, base64, hashlib, argparse, datetime, http.client, urllib.request, urllib.error
+import sys, os, json, time, math, copy, socket, base64, hashlib, argparse, datetime, urllib.request, urllib.error
 from collections.abc import Iterable
 
 # The model used when no --model / MODEL= is given. Any OpenRouter model id (https://openrouter.ai/models).
@@ -191,7 +191,7 @@ ap.add_argument(
     '--max-usd',
     type=float,
     default=costs.DEFAULT_LIMITS['per_call_usd'],
-    help='refuse to send if one AI request could cost more than this (Claude models only: the estimate uses Claude token math)',
+    help='refuse to send if one AI request could cost more than this, whichever model it is',
 )
 ap.add_argument(
     '--max-tokens', type=int, default=None, help=argparse.SUPPRESS
@@ -228,7 +228,7 @@ ap.add_argument(
     '--book-max-usd',
     type=float,
     default=costs.DEFAULT_LIMITS['per_book_usd'],
-    help="refuse to start if all of this PDF's requests together could cost more than this, previous attempts in the folder included (Claude models only)",
+    help="refuse to start if all of this PDF's requests together could cost more than this, previous attempts in the folder included",
 )
 ap.add_argument(
     '--figure-retry-max-usd', type=float, default=None, help=argparse.SUPPRESS
@@ -280,7 +280,7 @@ def save(name, obj):
 
 
 sys.path.insert(0, HERE)
-from lib import captionlevels, figpasses, headcover, morepasses, aisend, resumepass
+from lib import captionlevels, figpasses, firstrequest, headcover, morepasses, aisend, resumepass, requestbudget
 
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
@@ -468,6 +468,8 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
         pass
     if own_prev:
         run['own_reply'] = True
+        if own_prev.get('first_request'):  # sent twice: the record says so after the reply is read again too
+            run['first_request'] = own_prev['first_request']
     # the original call behind the reply (sponsor checklist 11.5): from its meta, else a record beside the reply that made it
     from lib import origin
 
@@ -886,14 +888,8 @@ def get(url):
         return json.load(r)
 
 
-# Token math below is Claude's (calibrated on Sonnet bills), so for other models the estimate is approximate and
-# the caps don't apply: the estimate is printed and the request is sent. The OpenRouter bill is the real cost.
+# Token math below is Claude's (calibrated on Sonnet bills); other models get more room (lib/requestbudget.py), and the limits hold for every one.
 CHARS_PER_TOKEN = 2.2  # calibrated: Cadaverous run 1 billed 44,227 input tokens where chars/3.5 predicted 29,165
-# The worst case allows the input 25% over this estimate. Over 232 Sonnet calls (to 2026-11-02) the billed input ran from
-# 14% under to 14.4% over it (SCANSmohr), and every call was billed exactly at the listed prices (no cache or other items).
-# The output can't pass max_tokens (reasoning included), so a call costs more than its worst case only if its input runs
-# more than 25% over the estimate.
-INPUT_MARGIN = 1.25
 
 
 def text_size():
@@ -902,7 +898,7 @@ def text_size():
 
 text_tokens = text_size()
 image_tokens = sum(w * h / 750 for w, h in images)
-model, price, m = args.model, None, None
+model, rates, m = args.model, None, None
 try:
     models = get('https://openrouter.ai/api/v1/models')['data']
     if model.startswith('auto:'):
@@ -918,17 +914,19 @@ try:
     if m is None and not args.response_file:
         sys.exit(f'refusing: model "{model}" is not on OpenRouter. Use an id from https://openrouter.ai/models')
     if m:
-        price = {'prompt': float(m['pricing']['prompt']), 'completion': float(m['pricing']['completion'])}
+        rates = requestbudget.read_rates(model, m)
         run['price_source'] = 'openrouter /models'
+except requestbudget.NoPrice as e:
+    if not args.response_file:
+        sys.exit(f"refusing: the cost of {model} can't be held to the dollar limits: {e}. Choose another model")
 except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
     if not (args.dry_run or args.response_file):
         sys.exit(f'could not reach OpenRouter to look up the model: {e}')
-if price is None:
-    price = {'prompt': 3e-6, 'completion': 15e-6}
+if rates is None:
+    rates = requestbudget.assumed_rates(reused or model)
     run['price_source'] = 'ASSUMED $3 / $15 per million tokens (offline)'
 model = reused or model
 run['model'] = model
-IS_CLAUDE = model.startswith('anthropic/')
 if later:
     fig_prompt = open(FIGURE_PROMPT, encoding='utf-8').read()
     fig_sha = hashlib.sha256(fig_prompt.encode()).hexdigest()[:16]
@@ -947,7 +945,7 @@ def limits():
     )
 
 
-def with_retry(r, tokens, lim):
+def with_retry(r, tokens, lim, n_images):
     """A request cut off is sent once more with twice the room (figpasses.one, only after a cut-off); worked out here, before anything is sent."""
     mt = min(2 * r['max_tokens'], lim.get('max_completion_tokens') or 2 * r['max_tokens'])
     if mt <= r['max_tokens']:
@@ -955,7 +953,7 @@ def with_retry(r, tokens, lim):
     elif lim.get('context_length') and tokens + mt > lim['context_length']:
         r['no_retry_why'] = "a longer answer wouldn't fit what the AI model can take"
     else:
-        r.update(retry_max_tokens=mt, retry_worst=tokens * price['prompt'] * INPUT_MARGIN + mt * price['completion'])
+        r.update(retry_max_tokens=mt, retry_worst=rates.worst(tokens, mt, n_images))
     return r
 
 
@@ -967,7 +965,6 @@ def figure_requests():
         sys.exit(
             f'refusing: {model} writes at most {lim["max_completion_tokens"]:,} output tokens, and each figure request needs room for {args.figure_max_tokens:,}. Choose another model'
         )
-    worst_fig_out = args.figure_max_tokens * price['completion']
     for i, (items, (enc, s_, q_)) in enumerate(later, 2):
         msgs = figpasses.messages(
             fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), items, {}, None), items, enc
@@ -993,10 +990,11 @@ def figure_requests():
                     'max_tokens': args.figure_max_tokens,
                     'input_tokens': round(t_ + i_),
                     'image_tokens': round(i_),
-                    'worst': (t_ + i_) * price['prompt'] * INPUT_MARGIN + worst_fig_out,
+                    'worst': rates.worst(t_ + i_, args.figure_max_tokens, len(items)),
                 },
                 t_ + i_,
                 lim,
+                len(items),
             )
         )
     if args.figure_probe > 0:  # test only: its figures are chosen after the first reply, so it is sized by the mean
@@ -1010,7 +1008,7 @@ def figure_requests():
                 'max_tokens': args.figure_max_tokens,
                 'input_tokens': round(t_ + per * args.figure_probe),
                 'image_tokens': round(per * args.figure_probe),
-                'worst': (t_ + per * args.figure_probe) * price['prompt'] * INPUT_MARGIN + worst_fig_out,
+                'worst': rates.worst(t_ + per * args.figure_probe, args.figure_max_tokens, args.figure_probe),
             }
         )
     return reqs
@@ -1057,10 +1055,11 @@ def more_request(k, kind, items, wo1=None, sent=(), tell: str | None = None):
             'image_bytes': sum(len(b) for b, _ in pics),
             'input_tokens': round(t_ + i_),
             'image_tokens': round(i_),
-            'worst': (t_ + i_) * price['prompt'] * INPUT_MARGIN + mt * price['completion'],
+            'worst': rates.worst(t_ + i_, mt, len(mine)),
         },
         t_ + i_,
         limits(),
+        len(mine),
     )
 
 
@@ -1069,7 +1068,7 @@ def more_fits(kind, items):
     o_, c_ = lim.get('max_completion_tokens'), lim.get('context_length')
     return (
         not (o_ and r['max_tokens'] > o_ or c_ and r['input_tokens'] + r['max_tokens'] > c_)
-        and (not IS_CLAUDE or r['worst'] <= args.max_usd)
+        and r['worst'] <= args.max_usd
         and r['image_bytes'] <= IMAGE_BUDGET
         and r['sheets'] <= max(args.max_images, 1)
     )
@@ -1107,11 +1106,11 @@ if not args.response_file and (digestfit.most(digest) or more_sheets):
             - sum(w * h / 750 for w, h in images[len(images) - off :])
         )
         r = args.max_tokens if max_tokens_given else answer_room(d, ids)
-        return t, r, t * price['prompt'] * INPUT_MARGIN + r * price['completion']
+        return t, r, rates.worst(t, r, len(images) - off)
 
     def _fits(d, off):  # the PDF's limit and the credit are checked with every request counted, further down
         t, r, usd = _cost(d, off)
-        return not (_out and r > _out or _ctx and round(t) + r > _ctx) and (not IS_CLAUDE or usd <= args.max_usd)
+        return not (_out and r > _out or _ctx and round(t) + r > _ctx) and usd <= args.max_usd
 
     # After a cut-off, when the model can't write twice as much: the first request goes back to what one held before (digestfit.FLOORS), and the rest goes into additional ones
     fewest = bool(cuts and not max_tokens_given and long_book and _out and _cost(digest, 0)[1] > _out)
@@ -1174,8 +1173,8 @@ def ask_places() -> None:
     tokens = text_size() + image_tokens + sum(w * h / 750 for _b, (w, h) in pics)
     room = args.max_tokens if max_tokens_given else answer_room(digest, words_sent | places_sent)
     most_out, most_in = limits().get('max_completion_tokens'), limits().get('context_length')
-    usd = tokens * price['prompt'] * INPUT_MARGIN + room * price['completion']
-    if most_out and room > most_out or most_in and round(tokens) + room > most_in or IS_CLAUDE and usd > args.max_usd:
+    usd = rates.worst(tokens, room, len(images) + len(pics))
+    if most_out and room > most_out or most_in and round(tokens) + room > most_in or usd > args.max_usd:
         places_sent, to_send = set(), before
         content[0]['text'] = digest_text(to_send)
         return
@@ -1262,9 +1261,9 @@ if m and not args.response_file:  # can this model take this request at all?
 # The saved reply's own record of its temperature (a number, or why none was sent). A new request sends none, and nothing is added where there was none
 if args.response_file and 'temperature' in kept:
     run['temperature'] = kept['temperature']
-est_in = (text_tokens + image_tokens) * price['prompt']
-worst_out = args.max_tokens * price['completion']
-worst = est_in * INPUT_MARGIN + worst_out
+est_in = (text_tokens + image_tokens) * rates.prompt
+worst_out = args.max_tokens * rates.completion
+worst = rates.worst(text_tokens + image_tokens, args.max_tokens, len(images))
 run['estimate'] = {
     'input_tokens': round(text_tokens + image_tokens),
     'images': len(images),
@@ -1272,10 +1271,10 @@ run['estimate'] = {
     'input_usd': round(est_in, 4),
     'worst_case_output_usd': round(worst_out, 4),
     'worst_case_total_usd': round(worst, 4),
-    'input_margin': INPUT_MARGIN,
-    'cap_usd': args.max_usd if IS_CLAUDE else None,
+    'input_margin': rates.margin,
+    'cap_usd': args.max_usd,
     'max_tokens': args.max_tokens,
-    'approximate': not IS_CLAUDE,
+    'approximate': False,  # held to the limits, as every model is (batch_api.sh)
 }
 if (
     todo
@@ -1302,7 +1301,7 @@ reqs, total = figure_requests() + more_reqs, worst
 # A run in this folder that stopped partway goes on from the answers that had arrived (lib/resumepass.py): only a request that is the same in every
 # part can use its answer, and only what is still missing is sent, counted in the estimate and held to the limits. What the stopped run paid is in spent_before.
 back, to_go, n_send = None, reqs, 1 + len(reqs)
-first_body = resumepass.request_body(model, messages, args.max_tokens)
+first_body = requestbudget.bounded(resumepass.request_body(model, messages, args.max_tokens), rates)
 if reqs and not args.response_file:
     request_plan = resumepass.planned(first_body, reqs)
     back, back_why = resumepass.stopped_answers(args.run_dir, run, request_plan, digest['source']['sha256'])
@@ -1365,9 +1364,7 @@ if reqs:
     )
 est_ = run['estimate']
 if not args.response_file:  # never on a saved reply: a FROM= record stays exactly as it was
-    est_['book_cap_usd'] = (
-        args.book_max_usd if IS_CLAUDE else None
-    )  # every Claude PDF, one request or many; previous attempts count
+    est_['book_cap_usd'] = args.book_max_usd  # every PDF, one request or many; previous attempts count
     if spent_before:
         est_['spent_before_usd'] = spent_before
     # The expected cost (#65): shown first, decides nothing. decide.py runs several times per book (the estimate, the dry run, the
@@ -1411,8 +1408,8 @@ if not args.response_file:  # never on a saved reply: a FROM= record stays exact
                 if r.get('kind')
             ],
             model,
-            price['prompt'],
-            price['completion'],
+            rates.prompt,
+            rates.completion,
             total,
             cut_off=cut_off_here,
         )
@@ -1457,13 +1454,13 @@ if not args.response_file:  # the lines a person reads first, then the one the l
             ('page_reads', costs.page_estimate(args.run_dir, book=False)),
             ('language', costs.language_estimate(args.run_dir, book=False)),
         ],
-        args.book_max_usd if IS_CLAUDE else None,
+        args.book_max_usd,
     )
     for _k in _kept:
         costs.mark_refused(args.run_dir, _k, None, None)  # fits under this run's limit: an earlier refusal is lifted
     for _x in _left:
         costs.mark_refused(args.run_dir, _x['kind'], 'book', _x['words'])
-    for _x in costs.left_out_lines(args.run_dir, spent_before, total, args.book_max_usd if IS_CLAUDE else None):
+    for _x in costs.left_out_lines(args.run_dir, spent_before, total, args.book_max_usd):
         print(_x)  # 240: one over its own limit too
 
     def pages_named(e):  # #119: CJK pages are read by the same step (cjk_to_read), the rest are Hawaiian
@@ -1484,38 +1481,33 @@ if not args.response_file:  # the lines a person reads first, then the one the l
     )
     print(costhistory.terminal_line(costhistory.with_language(costhistory.with_pages(est_['expected'], _pr), _le)))
     n_ = n_send + (_pr['to_read'] if _pr else 0) + (_le['to_send'] if _le else 0)
-    if IS_CLAUDE:
-        print(
-            f'Max Estimated Cost: ${total + _pr_usd + _le_usd:.2f}'
-            + (f' for {n_} AI requests' if n_ > 1 else '')
-            + _pr_words
-            + f' · Limits: ${args.max_usd:.2f} per AI request, ${args.book_max_usd:.2f} per PDF'
-            + (
-                f" · Counted Toward This PDF's Limit So Far: ${spent_before:.2f} (previous attempts in this folder)"
-                if spent_before
-                else ''
-            )
-            + (
-                ' · Credit: Not Checked'
-                if credit is None
-                else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})'
-                if key_limit_only
-                else f' · Credit: ${credit:.2f}'
-            )
+    print(
+        f'Max Estimated Cost: ${total + _pr_usd + _le_usd:.2f}'
+        + (f' for {n_} AI requests' if n_ > 1 else '')
+        + _pr_words
+        + f' · Limits: ${args.max_usd:.2f} per AI request, ${args.book_max_usd:.2f} per PDF'
+        + (
+            f" · Counted Toward This PDF's Limit So Far: ${spent_before:.2f} (previous attempts in this folder)"
+            if spent_before
+            else ''
         )
-        if more_reqs:
-            print(
-                f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then'
-            )
-        if spent_before + total + _pr_usd + _le_usd > args.book_max_usd and n_send:
-            print(
-                f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}'
-                + (f', including ${spent_before:.2f} already spent' if spent_before else '')
-                + f', more than the limit of ${args.book_max_usd:.2f} per PDF: a real run stops before any request. To run it, raise the limit for this run: BOOK_MAX_USD={math.ceil(spent_before + total + _pr_usd + _le_usd)}'
-            )
-    else:
+        + (
+            ' · Credit: Not Checked'
+            if credit is None
+            else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})'
+            if key_limit_only
+            else f' · Credit: ${credit:.2f}'
+        )
+    )
+    if more_reqs:
         print(
-            f'Max Estimated Cost: about ${total:.2f}, approximate and not a limit: the dollar limits apply to Claude models only. The OpenRouter bill is the real cost'
+            f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then'
+        )
+    if spent_before + total + _pr_usd + _le_usd > args.book_max_usd and n_send:
+        print(
+            f'  ⚠ this PDF could cost up to ${costs.up(spent_before + total + _pr_usd + _le_usd):.2f}'
+            + (f', including ${spent_before:.2f} already spent' if spent_before else '')
+            + f', more than the limit of ${args.book_max_usd:.2f} per PDF: a real run stops before any request. To run it, raise the limit for this run: BOOK_MAX_USD={math.ceil(spent_before + total + _pr_usd + _le_usd)}'
         )
 if credit is None:
     if args.response_file:
@@ -1530,8 +1522,6 @@ elif credit < total or args.response_file:
             if credit >= total
             else (
                 f'  ⚠ less than the ${total:.2f} this run could cost: OpenRouter will refuse with HTTP 402. Add credit'
-                if model.startswith('anthropic/') or args.response_file
-                else f'  ⚠ less than the approximate ${total:.2f} this run could cost: OpenRouter may refuse with HTTP 402 (nothing is charged then)'
             )
         )
     )
@@ -1576,12 +1566,12 @@ if args.response_file:
     if saved_form == 'work order' or (own_file and (load_json(prev) or {}).get('saved_form')):
         run['saved_form'] = 'work order'  # or that run's own copy of it, read again
 else:
-    if IS_CLAUDE and worst > args.max_usd and not back:
+    if worst > args.max_usd and not back:
         sys.exit(
             f'refusing: this request could cost up to ${costs.up(worst):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
             f'To run it, raise the limit for this run: MAX_USD={math.ceil(worst)} bash run_api.sh …'
         )
-    for r in to_go if IS_CLAUDE else []:
+    for r in to_go:
         if r['worst'] > args.max_usd:
             sys.exit(
                 f'refusing before any request: {r.get("name") or "figure request"} {r["pass"]} could cost up to ${costs.up(r["worst"]):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
@@ -1589,9 +1579,7 @@ else:
             )
     # the page readings and language tags to come share the PDF's limit (review 06, M2), but only those that fit with the
     # work order count; the rest were marked refused above and run without (review 08, H1)
-    if (
-        IS_CLAUDE and spent_before + total > args.book_max_usd and n_send
-    ):  # with every answer there, nothing more can be spent
+    if spent_before + total > args.book_max_usd and n_send:  # with every answer there, nothing more can be spent
         sys.exit(
             'refusing before any request: '
             + (
@@ -1606,7 +1594,7 @@ else:
             + f', more than the limit of ${args.book_max_usd:.2f} per PDF. To run it, raise the limit for this run: '
             f'BOOK_MAX_USD={math.ceil(spent_before + total)} bash run_api.sh …'
         )
-    if IS_CLAUDE and credit is not None and credit < total:
+    if credit is not None and credit < total:
         sys.exit(
             f'refusing: ${credit:.2f} credit available, this run could cost up to ${costs.up(total):.2f} (OpenRouter would answer 402). Add credit'
         )
@@ -1617,7 +1605,7 @@ else:
         run.get('resume_refused') and _prev.get('resume_refused') != run['resume_refused']
     ):  # it would pay again for what no estimate has shown
         save('run.json', run)
-        sys.exit(resumepass.stop_words(n_send, total, IS_CLAUDE))
+        sys.exit(resumepass.stop_words(n_send, total, True))
     body = first_body
     req = urllib.request.Request(
         'https://openrouter.ai/api/v1/chat/completions',
@@ -1648,7 +1636,7 @@ else:
                 ' (in a batch: RETRY=1 JOBS=1 … so the books go one at a time).'
             )
         sys.exit(
-            f'OpenRouter error {code}: {message or "(no message)"}. {charged}.{hint} See response.json / error.txt'
+            f'OpenRouter error {code}: {message or "(no message)"}. {charged}.{hint} See response.json / error.txt{other_words and "." + other_words}'
         )
 
     def not_known(why):
@@ -1656,10 +1644,11 @@ else:
         save('run.json', run)
         sys.exit(
             f"the AI request got no usable reply: {why}. It is not known whether it was charged: up to ${costs.up(worst):.2f} counts toward this PDF's limit. "
-            'Run the same command again to send a new request'
+            f'Run the same command again to send a new request{other_words and "." + other_words}'
         )
 
 
+other_usd, other_words = 0.0, ''  # what the first request's other try cost, when it was sent twice
 if back:  # the first answer is there already: this folder's own response when it holds the same words, else those words
     resp = load_json(os.path.join(args.run_dir, 'response.json'))
     try:
@@ -1670,61 +1659,41 @@ if back:  # the first answer is there already: this folder's own response when i
         choice = {'message': {'content': back['first']}, 'finish_reason': back['finish_reason']}
         resp = {'model': model, 'choices': [choice], 'from_stopped_run': back['from']}
 elif not args.response_file:
-    # until a reply says what it cost, the request counts at its worst case, like a figure request in flight (run_api.sh log_attempt reads this, also after a stop)
-    run['charge_not_known'] = {'worst_usd': round(worst, 4)}
-    save('run.json', run)
-    t0 = time.time()
-    try:
-        with urllib.request.urlopen(req, timeout=wait_for(body)) as r:
-            resp = json.load(r)
-        if not isinstance(resp, dict):
-            raise ValueError('not a reply')
-    except urllib.error.HTTPError as e:
-        del run['charge_not_known']
+    # sent once more when the first try brought nothing that can be used and the limits have room (lib/firstrequest.py)
+    room_ = requestbudget.room_to_send_again(spent_before, worst, total, args.book_max_usd)
+    sent_ = firstrequest.send(req, wait_for(body), args.run_dir, run, worst, room_)
+    got, other_usd, other_words = sent_.kept, sent_.other_usd, sent_.other_words
+    if got.kind == firstrequest.REFUSED:
+        err = got.error_text
         save('run.json', run)
-        err = e.read().decode('utf-8', 'replace')
         save('error.txt', err)
         if 'data policy' in err.lower() or 'data_collection' in err.lower():
             sys.exit(
-                f'OpenRouter error {e.code}: no provider of {model} accepts our "don\'t keep or train on the data" setting '
-                '(provider data_collection: deny), so nothing was sent or charged. See error.txt'
+                f'OpenRouter error {got.code}: no provider of {model} accepts our "don\'t keep or train on the data" setting '
+                f'(provider data_collection: deny), so nothing was sent or charged. See error.txt{other_words}'
             )
         try:
             msg = (json.loads(err).get('error') or {}).get('message')
         except Exception:
             msg = err[:300]
-        openrouter_error(e.code, msg)
-    except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
-        why = getattr(e, 'reason', e)
-        if isinstance(why, TimeoutError):
-            not_known('no reply in time')
-        if not isinstance(e, urllib.error.URLError):
-            not_known(f'the reply broke off or could not be read ({type(e).__name__})')
-        del run['charge_not_known']
+        openrouter_error(got.code, msg)
+    if got.kind == firstrequest.LOST:
+        not_known(got.why)
+    if got.kind == firstrequest.UNSENT:
+        why = got.why
         run['error'] = {'code': 'network', 'message': str(why)[:500]}
         save('run.json', run)  # as for the later requests: it never went out
         sys.exit(
-            f'could not reach OpenRouter to send the AI request ({why}). Nothing was charged. Run the same command again'
+            f'could not reach OpenRouter to send the AI request ({why}). Nothing was charged. Run the same command again{other_words and "." + other_words}'
         )
-    del run['charge_not_known']
-    run['seconds'] = round(time.time() - t0, 1)
+    resp, run['seconds'] = got.resp, got.seconds
 save('response.json', resp)
 if 'choices' not in resp:  # OpenRouter can send an error (e.g. 429) inside a normal response
     er = resp.get('error') or {}
     openrouter_error(er.get('code', '?'), er.get('message') or 'no choices in the response', resp.get('usage'))
-reply = resp['choices'][0]['message'].get('content') or ''
-if isinstance(reply, list):
-    reply = ''.join(p.get('text', '') for p in reply)
+reply = figpasses.text_of(resp['choices'][0])
 save('reply.txt', reply)
-u = resp.get('usage') or {}
-run['usage'] = {
-    'prompt_tokens': u.get('prompt_tokens'),
-    'completion_tokens': u.get('completion_tokens'),
-    'cost_usd': costs.reply_cost(u),
-}
-_rt = (u.get('completion_tokens_details') or {}).get('reasoning_tokens')  # OpenRouter's split of the output tokens
-if _rt is not None and u.get('completion_tokens') is not None:
-    run['usage'].update(reasoning_tokens=_rt, visible_tokens=u['completion_tokens'] - _rt)
+run['usage'] = firstrequest.usage_of(resp.get('usage') or {})
 if back:
     run['usage'] = {'cost_usd': 0}  # run.usage counts what this start pays; the stopped run's cost is in attempts.json
 run['finish_reason'] = resp['choices'][0].get('finish_reason')
@@ -1756,66 +1725,26 @@ def note_call(kind, pass_, attempt, input_est, n_images, forms, usage, prompt_fi
         pass  # a paid run is never stopped by the history
 
 
-if not args.response_file and not back and run['finish_reason'] == 'stop':
+for one_ in [] if args.response_file or back else sent_.finished():
     note_call(
         'workorder',
         '1',
-        1,
+        one_.attempt,
         round(text_tokens + image_tokens),
         len(images),
         len(words_sent | places_sent),
-        run['usage'],
+        one_.usage,
         run['prompt_file'],
         args.max_tokens,
         digestfit.rows_over(digest),
     )
 
 # ------------------------------------------------------------------ parse and validate
-# One fenced JSON block is the normal reply. A model sometimes writes a work order, then a sentence such as "Correction: …"
-# and a second, complete one: then the LAST block is used, as written (its final answer; never an earlier draft, never a
-# merge). If the last block cannot be read the run stops, even when an earlier one could.
-# Blocks are found by their fences, not by their content, so a broken block is still seen as a block (and is never
-# skipped over to reach an earlier one, or run together with the next).
-blocks = [
-    (b.start(), b.end(), b.group(1).strip())
-    for b in re.finditer(r'```[^\n`]*\n(.*?)```', reply, re.S)
-    if b.group(1).lstrip().startswith('{')
-]
-if blocks:  # an opening fence after the last closed block (a block left unclosed) is the final one
-    t = re.search(r'```[^\n`]*\n(\s*\{.*)', reply[blocks[-1][1] :], re.S)
-    if t:
-        blocks.append((blocks[-1][1] + t.start(), len(reply), t.group(1).strip()))
-if not blocks:  # no fences: the whole object, as before
-    b = re.search(r'(\{.*\})', reply, re.S)
-    blocks = [(b.start(), b.end(), b.group(1))] if b else []
-
-
-def _read(text):
-    try:
-        d = json.loads(text)
-        return (d, None) if isinstance(d, dict) else (None, 'not a JSON object')
-    except json.JSONDecodeError as e:
-        return None, str(e)
-
-
-read = [_read(t) for _, _, t in blocks]
-wo, err = read[-1] if read else (None, 'no JSON object in the reply')
+wo, err, blocks = firstrequest.read_order(reply)
 if err:
     run['parse_error'] = err
-if len(blocks) > 1:
-    between = reply[blocks[-2][1] : blocks[-1][0]].strip()
-    earlier = [d for d, _ in read[:-1] if d is not None]
-    run['reply_blocks'] = {
-        'count': len(blocks),
-        'used': len(blocks) if wo is not None else None,
-        'readable': [e is None for _, e in read],
-        'model_text_before_last': between[:600],
-        'keys_changed_from_previous': (
-            sorted(k for k in set(earlier[-1]) | set(wo) if earlier[-1].get(k) != wo.get(k))
-            if earlier and wo is not None
-            else None
-        ),
-    }
+if blocks:  # more than one: the last one counts
+    run['reply_blocks'] = blocks
 if not isinstance(wo, dict):
     save('run.json', run)
     if run['finish_reason'] == 'length':
@@ -1839,15 +1768,15 @@ if not isinstance(wo, dict):
                 else f'Run the same command again (batches: add RETRY=1): the next attempt allows {_next:,}, and the estimate shows what it could cost'
             )
         )
-    if len(blocks) > 1:
+    if blocks:
         sys.exit(
-            f"the reply held {len(blocks)} JSON work orders and the last one, the model's final answer, could not be read ({err}). "
+            f"the reply held {blocks['count']} JSON work orders and the last one, the model's final answer, could not be read ({err}). "
             'An earlier one is never used in its place. See reply.txt; a rerun makes a new request'
         )
-    sys.exit(f'could not parse a JSON work order from reply.txt ({err})')
-if len(blocks) > 1:
+    sys.exit(f'could not parse a JSON work order from reply.txt ({err}){other_words and "." + other_words}')
+if blocks:
     print(
-        f"note: the reply held {len(blocks)} JSON work orders; the last one (the model's final answer) is used. review.md shows this as a CHECK"
+        f"note: the reply held {blocks['count']} JSON work orders; the last one (the model's final answer) is used. review.md shows this as a CHECK"
     )
 
 sys.path.insert(0, HERE)
@@ -2240,7 +2169,7 @@ if reqs and not args.response_file:
             save(
                 'run.json', {**_prev, 'resume_refused': refused_}
             )  # nothing was sent: the estimate's own record, with what was just shown
-            sys.exit(resumepass.stop_words(len(again), sum(r['worst'] for r in again), IS_CLAUDE))
+            sys.exit(resumepass.stop_words(len(again), sum(r['worst'] for r in again), True))
         start_calling()
     # Requests run AI_PARALLEL at a time (#135 (parallel requests)): run.json is changed only through rec (one lock, atomic
     # writes; review 02 M1). in_flight lists every request being sent: {pass, worst_usd, paid_usd?, cut_off?}; a request's
@@ -2327,15 +2256,11 @@ if reqs and not args.response_file:
         rec.close(f)
 
     budget = figpasses.Budget(
-        args.book_max_usd if IS_CLAUDE else None,
-        spent_before + (run['usage'].get('cost_usd') or 0),
+        args.book_max_usd,
+        spent_before + other_usd + requestbudget.counted(run['usage'], worst),
         {r['pass']: r['worst'] for r in to_go if r.get('body') or r.get('kind')},
-        retry_cap=(args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd)
-        if IS_CLAUDE
-        else None,
-        call_cap=(args.max_usd if args.figure_retry_max_usd is None else args.figure_retry_max_usd)
-        if IS_CLAUDE
-        else None,
+        retry_cap=(args.book_max_usd if args.figure_retry_book_max_usd is None else args.figure_retry_book_max_usd),
+        call_cap=(args.max_usd if args.figure_retry_max_usd is None else args.figure_retry_max_usd),
     )
     tally = figpasses.tally_of([r for r in to_go if r.get('body') or r.get('kind')])
 
@@ -2544,7 +2469,7 @@ def ask_headings(left: list[dict]) -> dict | None:
     """The headings no answer names, where the outline is not sound: one request more, sent once, and only when its worst case fits what is left of
     the estimate that was shown. Until its charge is known, attempts.json counts it, so a run that stops here has it on record. wo is checked.
     Returns its result, or None."""
-    room = run['estimate']['worst_case_total_usd'] - (run['usage'].get('cost_usd') or 0)
+    room = run['estimate']['worst_case_total_usd'] - other_usd - (run['usage'].get('cost_usd') or 0)
     room -= sum(
         c.get('worst_usd') or 0 for p in run.get('passes') or [] for c in p.get('calls') or []
     )  # a call that got no reply: its charge is not known

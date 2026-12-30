@@ -12,12 +12,12 @@
 # AUTO=1 bash run_api.sh …   no y/N question: sends if the estimate is within the dollar limits and your credit
 # ESTIMATE=1 bash run_api.sh …   audit + cost estimate only; a later run with the same label reuses the audit
 # OUT=clan.pdf bash run_api.sh …   names the result; by default it is <original file name>_remediated.pdf
-# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)
+# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py)
 # A book with more images than one request takes (100) gets figure requests after the first one, each sending up to 100
 # of the figures the first could not take (issue #63; docs/files.md):
 # A book with more tables, lists, headings or OCR word forms than one request holds gets additional requests in the same way (#227;
 # docs/digest.md). Every request counts towards the PDF's limit:
-# BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py; Claude only)
+# BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py)
 # FIGURE_PASSES=off bash run_api.sh …   no figure requests: figures past 100 go to a person, as before
 # FIGURE_PROBE=20 bash run_api.sh …   test only: also re-send 20 figures the first request answered (recorded, never used)
 # MODEL=openai/gpt-5 bash run_api.sh …   any OpenRouter model id for this run (default: DEFAULT_MODEL in decide.py)
@@ -160,10 +160,14 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
     elif stopped:                                                    # from before 2026-12-27: it didn't record what each request asked
         print(f'  its answers so far are kept in {stopped}: this older run did not record what they answer, so the estimate below counts every request')
     sys.exit(0)
+def on_record(att):                                                  # sent twice (lib/firstrequest.py): this try's row can be there already,
+    tries = (run.get('first_request') or {}).get('attempt') or 1     # when the run stopped between writing it and run.json
+    return any(a.get('started') == run.get('started') and a.get('pass') == '1' and a.get('attempt') == tries for a in att)
 unknown = (run.get('charge_not_known') or {}).get('worst_usd')
 if unknown and not run.get('response_from'):                         # the first request, stopped or with no usable reply: decide.py counts it at its worst case
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
-    att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
+    if not on_record(att):
+        att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
                 'note': (run.get('error') or {}).get('message') or 'in flight when the run stopped; any charge is not known', 'logged': now})
     resumepass.write_atomic(p, json.dumps(att, indent=1))
     os.remove(os.path.join(R, 'run.json'))
@@ -172,7 +176,8 @@ if unknown and not run.get('response_from'):                         # the first
 cost = (run.get('usage') or {}).get('cost_usd')
 if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid call whose reply could not be used (a reply from elsewhere was not paid for here)
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
-    att.append({'started': run.get('started'), 'cost_usd': cost, 'finish_reason': run.get('finish_reason'),
+    if not on_record(att):
+        att.append({'started': run.get('started'), 'cost_usd': cost, 'finish_reason': run.get('finish_reason'),
                 'max_tokens': (run.get('estimate') or {}).get('max_tokens'), 'usage': run.get('usage'),
                 'logged': now})
     resumepass.write_atomic(p, json.dumps(att, indent=1))
@@ -385,12 +390,8 @@ else
   fi
   if [[ -n ${AUTO:-} ]]; then
     ok=y
-    if [[ $USE_MODEL == anthropic/* ]]; then
-      read -r L_CALL L_BOOK < <(python3 -c "from lib import costs as c; L = c.DEFAULT_LIMITS; print(f'{L[\"per_call_usd\"]:.2f} {L[\"per_book_usd\"]:.2f}')")
-      echo "AUTO=1: sending without asking (still refused over the \$${MAX_USD:-$L_CALL} limit per AI request, the \$${BOOK_MAX_USD:-$L_BOOK} limit per PDF, or your credit)"
-    else
-      echo "AUTO=1: sending without asking. The dollar limits apply to Claude models only: the $USE_MODEL estimate is approximate and not a limit; the OpenRouter bill is the real cost"
-    fi
+    read -r L_CALL L_BOOK < <(python3 -c "from lib import costs as c; L = c.DEFAULT_LIMITS; print(f'{L[\"per_call_usd\"]:.2f} {L[\"per_book_usd\"]:.2f}')")
+    echo "AUTO=1: sending without asking (still refused over the \$${MAX_USD:-$L_CALL} limit per AI request, the \$${BOOK_MAX_USD:-$L_BOOK} limit per PDF, or your credit)"
   else
     read -r -p "Send to OpenRouter now? [y/N] " ok
   fi

@@ -702,7 +702,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         x['spent_before'],
         wo_total,
         [('page_reads', x.get('page_reads')), ('language', x.get('language'))],
-        per_book if claude and book_cap is not None else None,
+        per_book if book_cap is not None else None,
     )
     pr, le = kept.get('page_reads'), kept.get('language')
     pr_total = float(pr['worst_case_usd']) if pr else 0.0
@@ -714,8 +714,8 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         float(le.get('per_call_worst_usd') or 0) if le else 0,
     )
     fits = {
-        'per_call': per_call <= L['per_call_usd'] if claude else None,
-        'per_book': (total + x['spent_before']) <= per_book if claude else None,
+        'per_call': per_call <= L['per_call_usd'],
+        'per_book': (total + x['spent_before']) <= per_book,
         'credit': None if credit is None else total <= credit,
     }
     blocked = None
@@ -809,7 +809,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         'fingerprint': fp,
         # a step over its own limit is said here too, as words only (240)
         'left_out': left_out
-        + over_own_limit(R, x['spent_before'], wo_total, per_book if claude and book_cap is not None else None, L),
+        + over_own_limit(R, x['spent_before'], wo_total, per_book if book_cap is not None else None, L),
         'bounds': {
             'MAX_USD': bound(x['per_call'], L['per_call_usd']),
             # the steps kept count here too: decide.py, read_pages.py and name_languages.py check the PDF's total against it
@@ -840,8 +840,8 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
         credit = credit_read
     spent = round(book_spent(R), 6)
     fits = {
-        'per_call': worst <= L['per_call_usd'] if claude else None,
-        'per_book': (worst + spent) <= L['per_book_usd'] if claude else None,
+        'per_call': worst <= L['per_call_usd'],
+        'per_book': (worst + spent) <= L['per_book_usd'],
         'credit': None if credit is None else worst <= credit,
     }
     blocked = None
@@ -928,8 +928,8 @@ def ocr_lang_estimate(R, limits=None, credit_read=None):
         credit = credit_read
     spent = round(book_spent(R), 6)
     fits = {
-        'per_call': worst <= min(cap, L['per_call_usd']) if claude else None,
-        'per_book': (worst + spent) <= L['per_book_usd'] if claude else None,
+        'per_call': worst <= min(cap, L['per_call_usd']),
+        'per_book': (worst + spent) <= L['per_book_usd'],
         'credit': None if credit is None else worst <= credit,
     }
     blocked = None
