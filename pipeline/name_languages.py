@@ -652,13 +652,13 @@ def send_live(
         body['usage'] = {'include': True}
         json.dump(body, open(path(t['n'], t.get('resend_of')), 'w', encoding='utf-8'), ensure_ascii=False)
         tag = {'n': t['n'], **({'resend': True} if t.get('resend_of') else {})}
-        rec.change(lambda d: flying(d).append({**tag, 'worst_usd': round(worst, 4)}))
+        rec.change(lambda d: flying(d).append({**tag, 'worst_usd': aisend.rounded_up(worst)}))
 
         def on_retry(k, known, w):
             def f(d):
                 e = next((e for e in flying(d) if e['n'] == t['n'] and e.get('resend') == tag.get('resend')), None)
                 if e is not None:
-                    e.update(paid_usd=round(known, 6), worst_usd=round(w, 4))
+                    e.update(paid_usd=round(known, 6), worst_usd=aisend.rounded_up(w))
 
             rec.change(f)
 

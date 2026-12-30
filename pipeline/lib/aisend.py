@@ -303,6 +303,13 @@ def reported_cost(usage: Any) -> float | None:
     return cost
 
 
+def rounded_up(amount: float) -> float:
+    """An amount that is not known or still reserved, as a record keeps it: in millionths of a dollar, which is what lib/costs.py and
+    lib/requestbudget.py read. Never less than the amount, so none becomes 0; 0 stays 0."""
+    kept = round(amount, 6)
+    return kept if kept >= amount else round(kept + 1e-6, 6)
+
+
 def usage_in(body: dict[str, Any]) -> dict[str, Any]:
     """The usage that an error reports: beside it, in it or in its metadata."""
     error = body.get('error') if isinstance(body.get('error'), dict) else {}
@@ -399,7 +406,7 @@ def _read_call(out, worst):
     }
     if out.get('timeout'):
         why = f'the reply broke off or could not be read ({out["broke"]})' if out.get('broke') else 'no reply in time'
-        c.update(error={'code': 'timeout', 'message': f'{why}; any charge is not known'}, worst_usd=round(worst, 4))
+        c.update(error={'code': 'timeout', 'message': f'{why}; any charge is not known'}, worst_usd=rounded_up(worst))
         return c
     if resp is None or not (resp.get('choices') or []) or failed_reply(resp):
         er = failed_reply(resp) or (resp or {}).get('error') or {}
@@ -409,7 +416,7 @@ def _read_call(out, worst):
         }
         code = c['error']['code']
         if c['cost'] is None and code != 'network' and (out.get('broke') or not free(code, u)):
-            c['worst_usd'] = round(worst, 4)  # its charge is not known
+            c['worst_usd'] = rounded_up(worst)  # its charge is not known
         return c
     ch = resp['choices'][0]
     text = (ch.get('message') or {}).get('content') or ''
@@ -417,7 +424,7 @@ def _read_call(out, worst):
         text = ''.join(p.get('text', '') for p in text)
     c.update(finish=ch.get('finish_reason'), text=text)
     if c['cost'] is None:
-        c['worst_usd'] = round(worst, 4)  # an answer that doesn't say what it cost
+        c['worst_usd'] = rounded_up(worst)  # an answer that doesn't say what it cost
     return c
 
 
@@ -459,8 +466,8 @@ def call(
             c = _read_call({'timeout': True, 'broke': type(e).__name__, 'seconds': out.get('seconds')}, worst)
         c.update(attempt=attempt, sent_at=round(t0, 3), finished_at=round(t1, 3))  # wall clock (epoch s):
         # comparable across processes, so the requests out at once can be counted over several PDFs run side by side
-        if c.get('worst_usd'):
-            unknown += worst
+        if 'worst_usd' in c:  # its charge is not known, however small it could be
+            unknown += c['worst_usd']  # as kept, so that the total is the sum of its calls
             budget.settle(key, worst)
         else:
             known += float(c.get('cost') or 0)
@@ -487,4 +494,4 @@ def call(
             on_retry(key, known, unknown + worst)
         say(f'  {label}: {why}; trying once more in {wait} s')
         sleep(wait)
-    return {'calls': calls, 'final': calls[-1], 'cost_usd': round(known, 6), 'worst_usd': round(unknown, 4)}
+    return {'calls': calls, 'final': calls[-1], 'cost_usd': round(known, 6), 'worst_usd': round(unknown, 6)}

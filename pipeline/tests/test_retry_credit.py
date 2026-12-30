@@ -7,6 +7,7 @@
 - A second try needs room in the credit that OpenRouter reports, like in every other limit. So do those of "Suggest language with AI"
   (suggest_ocr_lang.py) and of the check of a hand edit (handedit_check.py).
 - The report's cost is the one that the limits count.
+- A charge that is not known counts however small it is, and no record keeps less than it. A refusal that costs nothing stays at 0.
 
 Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dummy): nothing is ever sent.
 """
@@ -62,6 +63,7 @@ class Step:
         self.kind, self.patch = kind, monkeypatch
         self.credit = 100  # what the key's limit leaves (None: it has none), or the error that OpenRouter gives
         self.account = 100  # the same for the account's balance
+        self.price = 1  # what the model's two prices are multiplied by
         self.replies = []  # for each request in turn, a function from the usual reply to the one that comes; then the usual ones
         module = PAGES if kind == 'pages' else LANGUAGE
         usual = module.fake
@@ -71,6 +73,11 @@ class Step:
 
             def urlopen(req, timeout=None):
                 name = str(getattr(req, 'full_url', req)).rsplit('/', 1)[1]
+                if name == 'models':
+                    listed = json.load(opened(req, timeout))
+                    for model in listed['data']:
+                        model['pricing'] = {k: repr(float(v) * self.price) for k, v in model['pricing'].items()}
+                    return Resp(listed)
                 if name not in ('key', 'credits'):
                     return opened(req, timeout)
                 left = self.credit if name == 'key' else self.account
@@ -107,6 +114,20 @@ class Step:
         name = 'page_reads_estimate.json' if self.kind == 'pages' else 'language_estimate.json'
         return json.loads((self.R / name).read_text())['worst_case_usd']
 
+    def costing(self, amount):
+        """Sets the prices so that its one request can cost up to about this amount. Returns the list that gets the exact one of each request."""
+        seen, usual = [], aisend.call
+
+        def call(send, body, key, worst, *args, **kwargs):
+            seen.append(worst)
+            return usual(send, body, key, worst, *args, **kwargs)
+
+        self.patch.setattr(aisend, 'call', call)
+        self.run()
+        self.price = amount / seen.pop()
+        self.file.unlink()
+        return seen
+
     def record(self):
         return json.loads(self.file.read_text())
 
@@ -131,6 +152,10 @@ def step(request, tmp_path, monkeypatch):
 
 def lost(reply):
     return urllib.error.HTTPError('u', 504, 'Gateway Timeout', {}, io.BytesIO(b'{"error": {"message": "timed out"}}'))
+
+
+def refused(reply):
+    return urllib.error.HTTPError('u', 429, 'Too Many Requests', {}, io.BytesIO(b'{"error": {"message": "wait"}}'))
 
 
 def interrupted(reply):
@@ -336,6 +361,112 @@ def test_a_credit_that_is_not_known_is_no_limit(step, answer):
 def test_the_first_try_still_has_to_fit_the_credit(step, short):
     setattr(step, short, step.worst() / 2)
     assert step.run() == 0 and not step.file.exists()
+
+
+# ------------------------------------------------------------------ very small amounts
+def sent_twice(worst, limits, others=0.0, code=504):
+    """One request that gets the same error each time. others: what the step's other requests have reserved.
+    Returns (how many times it went out, its result, the budget)."""
+    sent = []
+    budget = aisend.Budget({k: (v, 0.0) for k, v in limits.items()}, {'1': worst, 'others': others})
+
+    def send(body):
+        sent.append(body)
+        return {'resp': None, 'code': code, 'message': 'no answer'}
+
+    r = aisend.call(send, {}, '1', worst, budget, label='x', say=lambda *a: None, sleep=lambda s: None)
+    return len(sent), r, budget
+
+
+@pytest.mark.parametrize(
+    'limits, others',
+    [({'step': 50.0, 'per-PDF': 50.0, 'credit': 1.0}, 0.99994), ({'step': 0.00006}, 0.0)],
+    ids=['the credit beside other requests', 'one limit'],
+)
+def test_a_very_small_charge_that_is_not_known_takes_its_room(limits, others):
+    """$0.00004 that a 504 may have charged: the $0.00002 that is left has no room for it again."""
+    sent, r, budget = sent_twice(0.00004, limits, others)
+    assert sent == 1 and 'has no room for it' in r['final']['why']
+    assert r['worst_usd'] == r['final']['worst_usd'] == budget.spent == 0.00004 and r['cost_usd'] == 0
+    assert budget.spent + others <= min(limits.values())
+
+
+def test_a_very_small_charge_is_sent_again_when_there_is_room():
+    sent, r, budget = sent_twice(0.00004, {'credit': 0.00008})
+    assert sent == 2 and r['worst_usd'] == budget.spent == 0.00008
+
+
+@pytest.mark.parametrize('code', [429, 402, 'network'])
+def test_a_refusal_that_costs_nothing_stays_at_0(code):
+    sent, r, budget = sent_twice(0.00004, {'credit': 0.00006}, code=code)
+    assert sent == 2 and r['worst_usd'] == r['cost_usd'] == budget.spent == 0
+    assert not [c for c in r['calls'] if 'worst_usd' in c]
+
+
+@pytest.mark.parametrize('worst', [0.600049, 0.6000494, 0.00004, 4e-7, 1e-13, 0.07, 0.1 + 0.2])
+def test_a_charge_that_is_not_known_is_never_kept_as_less(tmp_path, worst):
+    """At most a millionth of a dollar more, and what reads the record keeps all of it."""
+    kept = sent_twice(worst, {'credit': worst})[1]['worst_usd']
+    assert worst <= kept < worst + 1.000001e-6 and aisend.rounded_up(kept) == kept
+    write(tmp_path / FILES['pages'], unfinished('pages', 'in_flight', paid=0, worst=kept))
+    assert money(tmp_path) == (0, kept, kept)
+
+
+def test_two_charges_that_are_not_known_add_up_to_the_requests_own():
+    sent, r, budget = sent_twice(0.2397162, {'credit': 1.0})
+    assert sent == 2 and [c['worst_usd'] for c in r['calls']] == [0.239717] * 2
+    assert r['worst_usd'] == 0.479434 >= budget.spent == 2 * 0.2397162
+
+
+def test_an_amount_with_few_places_is_kept_as_it_is():
+    assert [aisend.rounded_up(x) for x in (0.0, 0.07, 0.6, 0.600049, 25.0)] == [0, 0.07, 0.6, 0.600049, 25]
+
+
+SMALL = pytest.mark.parametrize('amount', [0.600049, 0.6000494, 0.00004, 4e-7])
+
+
+@SMALL
+def test_a_step_sends_a_very_small_request_once_when_the_credit_ends_there(step, amount):
+    exact = step.costing(amount)
+    step.credit = 1.5 * amount
+    assert step.run(replies=[lost, lost]) == 1
+    assert exact[0] == pytest.approx(amount) and step.entry()['worst_usd'] >= exact[0]
+    assert money(step.R)[1] >= exact[0]
+    step.credit = 100
+    assert step.run() == 1  # asked again: what the first run may have cost is still counted
+    assert money(step.R)[1] >= exact[0]
+
+
+@SMALL
+def test_a_stopped_step_keeps_all_of_a_very_small_amount(step, tmp_path, amount):
+    exact, killed = step.costing(amount), []
+
+    def seen(reply):  # what a process that is killed now would leave
+        killed.append(step.record()['in_flight'][0]['worst_usd'])
+        return interrupted(reply)
+
+    for replies in ([seen], [step.unusable, seen]):  # during its first try, and during its second
+        with pytest.raises(KeyboardInterrupt):
+            step.run(replies=replies)
+        (stopped,) = step.record()['stopped_in_flight']
+        assert stopped['worst_usd'] == killed[-1] >= exact[-1] > 0
+        assert step.run() == 1 and money(step.R)[1] >= exact[-1]  # and when it runs again
+        step.file.unlink()
+
+
+@SMALL
+def test_a_page_read_with_twice_the_room_keeps_all_of_a_very_small_amount(tmp_path, monkeypatch, amount):
+    step = Step('pages', tmp_path, monkeypatch)
+    exact = step.costing(amount)
+    assert step.run(replies=[step.unusable, lost]) == 2
+    first, longer = exact
+    assert longer > first and step.entry()['worst_usd'] >= longer and money(step.R)[1] >= longer
+
+
+def test_a_step_that_is_refused_keeps_nothing(step):
+    step.costing(0.00004)
+    assert step.run(replies=[refused, refused]) == 2
+    assert 'worst_usd' not in step.entry() and money(step.R) == (0, 0, 0)
 
 
 # ------------------------------------------------------------------ the two small checks

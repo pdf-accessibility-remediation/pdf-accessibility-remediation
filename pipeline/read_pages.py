@@ -520,13 +520,19 @@ else:
         }
         if t['kind'] == 'cjk' and 'reasoning' in (K['m'].get('supported_parameters') or []):
             body['reasoning'] = {'effort': 'low'}  # as measured (#119)
-        R_.change(lambda d: d.setdefault('in_flight', []).append({'page': page, 'worst_usd': round(t['worst'], 4)}))
+        R_.change(
+            lambda d: d.setdefault('in_flight', []).append({'page': page, 'worst_usd': aisend.rounded_up(t['worst'])})
+        )
 
         def on_retry(k, known, w, cut_off=False):
             def f(d):
                 e = flying(d, page)
                 if e is not None:
-                    e.update(paid_usd=round(known, 6), worst_usd=round(w, 4), **({'cut_off': True} if cut_off else {}))
+                    e.update(
+                        paid_usd=round(known, 6),
+                        worst_usd=aisend.rounded_up(w),
+                        **({'cut_off': True} if cut_off else {}),
+                    )
 
             R_.change(f)
 
@@ -570,7 +576,7 @@ else:
                 for c in r2['calls']:
                     c.update(attempt=len(calls) + 1, doubled=True)
                     calls.append(c)
-                known, unknown, f_ = round(known + r2['cost_usd'], 6), round(unknown + r2['worst_usd'], 4), r2['final']
+                known, unknown, f_ = round(known + r2['cost_usd'], 6), round(unknown + r2['worst_usd'], 6), r2['final']
                 doubled = {
                     'max_tokens': DOUBLED,
                     'cost_usd': r2['cost_usd'],
