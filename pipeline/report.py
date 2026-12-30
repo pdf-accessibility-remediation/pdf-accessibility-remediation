@@ -242,20 +242,13 @@ cost_this = (run.get('usage') or {}).get('cost_usd') or 0
 cost_earlier = round(sum(a.get('cost_usd') or 0 for a in attempts), 6)
 # whole-page AI readings of Hawaiian pages (read_pages.py, issue #49): their own paid step; a re-apply has them in the earlier record
 pr_run = load('page_reads_run.json') or ((prev or {}).get('page_reads') if prev is not None else None)
-cost_pages = round(
-    (pr_run or {}).get('cost_usd') or 0, 6
-)  # a re-apply repeats the whole sum from the earlier record, so these stay in it, once
+# a re-apply repeats the whole sum from the earlier record, so these stay in it, once
+cost_pages = costs._page_money(pr_run)[0]
 pr_listed = (load('page_reads.json', base=A) or {}).get('pages') or []
 # the language step (name_languages.py, #118): its own paid step; a saved reply from elsewhere costs nothing here
 lr_run = load('language_run.json') or ((prev or {}).get('language_run') if prev is not None else None)
-cost_lang = (
-    0
-    if not lr_run or (lr_run.get('response_from') and not lr_run.get('own_reply'))
-    else round(lr_run.get('cost_usd') or 0, 6)
-)
-cost_lang = round(
-    cost_lang + ((lr_run or {}).get('earlier_cost_usd') or 0), 6
-)  # paid by an earlier attempt here (#135)
+cost_lang = costs._language_money(lr_run)[0]  # with what an earlier attempt here paid (#135)
+# both with what a request that never finished had paid when its second try went out, as every limit counts it (lib/costs.py)
 # charges not known (#135 (parallel requests)): requests in flight when a step was interrupted, or with no reply in time;
 # kept apart from the money above, at their worst case (review 02 M2)
 cost_unknown = round(costs.not_known(lr_run) + costs.not_known(pr_run, 'pages'), 6)

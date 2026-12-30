@@ -338,12 +338,7 @@ def main(argv=None):
         sys.exit(f'refused: {model} cannot take images')
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion'])
     worst = round(p['input_est'] * OL.INPUT_MARGIN * pin + p['max_tokens'] * pout, 6)
-    credit = None
-    if key:
-        try:
-            credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            credit = None
+    credit = aisend.credit_left(get, key) if key else None  # what the key's limit and the account's balance leave
     est = {
         'schema': 'ocr-lang-estimate/1',
         **{k: v for k, v in p.items()},
@@ -352,8 +347,8 @@ def main(argv=None):
         'cap_usd': max_usd,
         'written': datetime.datetime.now().isoformat(timespec='seconds'),
     }
-    if isinstance(credit, (int, float)) and not isinstance(credit, bool):
-        est['credit_available_usd'] = round(float(credit), 4)
+    if credit is not None:
+        est['credit_available_usd'] = round(credit, 4)
     with open(os.path.join(OL.intake_dir(R), OL.ESTIMATE), 'w', encoding='utf-8') as f:
         json.dump(est, f, indent=1, ensure_ascii=False)
     spent = costs.book_spent(R)
@@ -375,8 +370,8 @@ def main(argv=None):
         sys.exit(
             'refused: no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it'
         )
-    if credit is not None and float(credit) < worst:
-        sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left')
+    if credit is not None and credit < worst:
+        sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left')
     if not (settings.get('AUTO') or args.yes):
         try:
             ok = input(f'Send {len(p["pages"])} page image(s) to the AI now (up to ${worst:.2f})? [y/N] ')
@@ -385,7 +380,12 @@ def main(argv=None):
         if not ok.strip().lower().startswith('y'):
             print('not sent')
             return 0
-    budget = aisend.Budget({'check': (max_usd, 0.0), 'per-PDF': (book_max, spent)}, {'1': worst})
+    limits = {
+        'check': (max_usd, 0.0),
+        'per-PDF': (book_max, spent),
+        'credit': (credit, 0.0),
+    }
+    budget = aisend.Budget(limits, {'1': worst})
     r = aisend.call(
         aisend.openrouter(key, 300),
         body_of(p, prompt, R),

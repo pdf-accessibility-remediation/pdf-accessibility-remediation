@@ -863,8 +863,8 @@ listed here. On the test books this moved one test book's list from 573 words to
   come back in. The log prints one line per request as it finishes ("request 3 of 15: …, done in 41 s (5 of 15 done)").
 - **One retry:** a request that fails (an error from OpenRouter, no connection, no reply in time, a reply that breaks off or isn't JSON, a reply that reports an
   error (`finish_reason` "error", or an error object beside its answer), or a reply with no decisions that can be read) is sent once more, 60 s after "too many requests" (429) and 20 s after anything else. It is
-  sent only when its worst case still fits both the step's limit (`LANGUAGE_MAX_USD`) and the PDF's (`BOOK_MAX_USD`, with
-  what the PDF has spent); otherwise the record says which limit had no room. A request that still fails leaves its word
+  sent only when its worst case still fits the step's limit (`LANGUAGE_MAX_USD`), the PDF's (`BOOK_MAX_USD`, with
+  what the PDF has spent) and the credit; otherwise the record says which limit had no room. A request that still fails leaves its word
   forms to the reviewer ("No AI answer", `failed`). A request that was sent but got no reply in time, one that broke
   off or isn't JSON, or a server error (5xx) may have been charged: it counts at its worst case toward the limits, never as
   money spent. One that never got through (no connection) or that OpenRouter refused (an error code such as 402 or 429)
@@ -878,8 +878,9 @@ listed here. On the test books this moved one test book's list from 573 words to
 - **An interruption** (Ctrl+C in a terminal run of `run_api.sh`, `batch_api.sh` or `name_languages.py`, or an error
   while requests are out) sends nothing more: no waiting request starts, and the step does not wait for the requests
   already sent. Those may still be charged. Each is kept in `language_run.json` under `stopped_in_flight` at its worst
-  case, since its charge isn't known, and counts toward the PDF's limit (never as money spent). So an interruption can
-  cost what the requests already sent cost, at most their worst cases. A rerun keeps these, and what an earlier attempt
+  case, since its charge isn't known, and counts toward the PDF's limit (never as money spent). For a request stopped during
+  its second try, what the first try cost is known (`paid_usd`): it counts as money spent, beside the second try's worst case. So an
+  interruption can cost what the requests already sent cost, at most their worst cases. A rerun keeps these, and what an earlier attempt
   paid (`earlier_cost_usd`), even with another model or prompt. review.md's run line names any such worst case apart
   from the cost ("up to $X more for N AI request(s) … whose charge is not known").
 

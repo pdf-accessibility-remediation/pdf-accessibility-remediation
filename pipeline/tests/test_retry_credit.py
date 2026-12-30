@@ -4,7 +4,9 @@
 
 - A request stopped during its second try keeps both amounts, each once: what the first try cost (paid_usd, money spent) and the
   second try's worst case (worst_usd, not known). The PDF's limit, the batch, the Trash and the finished record count them alike.
-- A second try needs room in the credit that OpenRouter reports, like in every other limit.
+- A second try needs room in the credit that OpenRouter reports, like in every other limit. So do those of "Suggest language with AI"
+  (suggest_ocr_lang.py) and of the check of a hand edit (handedit_check.py).
+- The report's cost is the one that the limits count.
 
 Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dummy): nothing is ever sent.
 """
@@ -12,14 +14,21 @@ Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dum
 import io
 import json
 import os
+import subprocess
+import sys
 import urllib.error
 
 import pytest
 
+import handedit_check
+import suggest_ocr_lang
 import test_name_languages as LANGUAGE
+import test_ocr_lang_suggest as SUGGEST
 import test_page_costs as PAGES
 from lib import aisend, costs, requestbudget
+from test_band_whole_lines import report
 from test_decide_allowance import Resp
+from test_hecheck import copy, waiting  # noqa: F401  (fixtures)
 from test_trash import S, TR, batch, setup  # noqa: F401  (setup is a fixture)
 
 FILES = {'pages': 'page_reads_run.json', 'language': 'language_run.json'}
@@ -184,6 +193,33 @@ def test_a_pdf_in_the_trash_keeps_both_amounts(setup, kind, state):  # noqa: F81
     assert counted() == want
 
 
+# ------------------------------------------------------------------ the report
+REPORT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report.py')
+
+
+@both_states
+@pytest.mark.parametrize('kinds', [['pages'], ['language'], ['pages', 'language']], ids='+'.join)
+def test_the_reports_cost_is_the_one_the_limits_count(tmp_path, state, kinds):
+    """$0.50 for the work order, and for each step $0.10 for what it finished and $0.20 for a try before the one that stopped."""
+    report(tmp_path, [], {}, run={'usage': {'cost_usd': 0.5}})
+    R, want = tmp_path / 'run', round(0.5 + 0.3 * len(kinds), 6)
+    for kind in kinds:
+        done = {'page' if kind == 'pages' else 'n': 2, 'cost_usd': 0.1}
+        more = {'cost_usd': 0.1, 'pages' if kind == 'pages' else 'requests': [done]}
+        write(R / FILES[kind], unfinished(kind, state, **more))
+    for name in ('from the steps', 'from the earlier record'):
+        more = [f'--from-record={tmp_path / "earlier.json"}'] if name == 'from the earlier record' else []
+        subprocess.run(
+            [sys.executable, REPORT, R, tmp_path / 'audit', '--keep', *more], check=True, capture_output=True
+        )
+        record, text = json.loads((R / 'record.json').read_text()), (R / 'review.md').read_text()
+        assert record['cost_total_usd'] == costs.actual(str(R))['usd'] == want, name
+        assert f'${want:.3f}' in text and f'up to ${0.6 * len(kinds):.3f} more for {len(kinds)} AI request(s)' in text
+        write(tmp_path / 'earlier.json', record)
+        for kind in kinds:  # a later apply has only the record
+            (R / FILES[kind]).unlink(missing_ok=True)
+
+
 # ------------------------------------------------------------------ the steps themselves
 @both_states
 def test_the_limit_per_pdf_has_no_room_for_another_try(step, state):
@@ -300,3 +336,68 @@ def test_a_credit_that_is_not_known_is_no_limit(step, answer):
 def test_the_first_try_still_has_to_fit_the_credit(step, short):
     setattr(step, short, step.worst() / 2)
     assert step.run() == 0 and not step.file.exists()
+
+
+# ------------------------------------------------------------------ the two small checks
+@pytest.fixture(params=['language of the scans', 'hand edit'])
+def small_check(request, tmp_path, monkeypatch):
+    """(the script's module, its arguments, where its estimate goes)"""
+    monkeypatch.setenv('OCR_LANG_SEARCH', 'off')
+    if request.param == 'hand edit':
+        R = request.getfixturevalue('copy')
+        args = [R, '--model', SUGGEST.MODEL]
+        return handedit_check, args, os.path.join(R, handedit_check.hecheck.ESTIMATE)
+    R, pdf = SUGGEST.first_run(tmp_path)
+    args = [str(R), '--pdf', str(pdf), '--kind', 'first', '--choices', 'eng,jpn+eng,chi_tra+eng', '--max-usd', '1']
+    return suggest_ocr_lang, args, R / '_intake' / suggest_ocr_lang.OL.ESTIMATE
+
+
+@pytest.mark.parametrize(
+    'credit, account, sent',
+    [
+        (1.5, 100, 1),
+        (2.5, 100, 2),
+        (None, 1.5, 1),
+        (None, 2.5, 2),
+        (100, 1.5, 1),
+        (DOWN, DOWN, 2),
+        (0.5, 100, 0),
+        (None, 0.5, 0),
+    ],
+    ids=str,
+)
+def test_a_small_check_sends_nothing_twice_past_the_credit(small_check, monkeypatch, credit, account, sent):
+    """The amounts with a point are in worst cases of its one request. A 504 answers it: it may have been charged."""
+    script, args, estimate = small_check
+    calls, left = [], {'key': 100, 'credits': 100}
+
+    def get(url, key=None):
+        name = url.rsplit('/', 1)[1]
+        if name == 'models':
+            prices = {'prompt': '3e-6', 'completion': '15e-6'}
+            takes = {'input_modalities': ['text', 'image']}
+            return {'data': [{'id': SUGGEST.MODEL, 'architecture': takes, 'pricing': prices}]}
+        amount = left[name]
+        if isinstance(amount, Exception):
+            raise amount
+        return {'data': {'limit_remaining': amount} if name == 'key' else {'total_credits': amount, 'total_usage': 0}}
+
+    def send(body):
+        calls.append(body)
+        return {'resp': None, 'code': 504, 'message': 'timed out'}
+
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'test-key')
+    monkeypatch.setattr('time.sleep', lambda seconds: None)
+    monkeypatch.setattr(script, 'get', get)
+    monkeypatch.setattr(script.aisend, 'openrouter', lambda key, timeout: send)
+    assert script.main([*args, '--dry-run']) == 0 and not calls
+    with open(estimate, encoding='utf-8') as f:
+        worst = json.load(f)['worst_case_usd']
+    for name, amount in (('key', credit), ('credits', account)):
+        left[name] = amount * worst if isinstance(amount, float) else amount
+    if sent:
+        assert script.main([*args, '--yes']) == 1  # no reply
+    else:
+        with pytest.raises(SystemExit, match='of credit left'):
+            script.main([*args, '--yes'])
+    assert len(calls) == sent

@@ -119,7 +119,7 @@ The work-order request is sent once more when the first try brought nothing that
 
 Max Estimated Cost counts one try, and the estimate says so. When it isn't known what a try cost, it counts toward the PDF's limit at its highest cost. When an error reply reports usage or a cost, that charge is counted, also for a try that OpenRouter refused. The report's cost line names such requests ("brought no usable reply").
 
-In a batch, each PDF's second tries are also held to its part of the batch limit and the credit.
+In a batch, each PDF's second tries are also held to its part of the batch limit and the credit. Second tries of the page readings and the language tags are also held to the credit, in a batch or not. So are those of the app's "Suggest language with AI" and of the AI's check of a hand edit. These steps count the smaller of what the key's limit and the account's balance leave.
 
 ### The limit per PDF
 
