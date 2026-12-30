@@ -1562,7 +1562,15 @@ def _another_address(run: ApplyRun, pno: int, o: pikepdf.Dictionary, wcs: list[d
         return False
     areas += [kid.Obj for link in links for kid in kids(run, link) if is_objr(run, kid) and '/Obj' in kid]
     leads = [str(area.A.get('/URI', '')) for area in areas if isinstance(area.get('/A'), pikepdf.Dictionary)]
-    return bool(areas) and not any(linknames.leads_there(spoken, address) for address in leads)
+    then = _printed_after(run, pno, wcs[-1])
+    return bool(areas) and not any(linknames.leads_there(spoken, address, then) for address in leads)
+
+
+def _printed_after(run: ApplyRun, pno: int, last: dict[str, Any]) -> str:
+    """The text that the page draws right after this character, in the same content: 60 characters at most."""
+    chars = [c for c in run.PL.pages[pno - 1].chars if c.get('mcs') == last.get('mcs')]
+    at = next((k for k, c in enumerate(chars) if c is last), len(chars))
+    return ''.join(c['text'] for c in chars[at + 1 : at + 61])
 
 
 def _link_areas_over(run: ApplyRun, pno: int, wcs: list[dict[str, Any]]) -> list[pikepdf.Dictionary]:

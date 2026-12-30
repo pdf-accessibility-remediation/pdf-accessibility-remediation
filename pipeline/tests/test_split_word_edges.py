@@ -75,8 +75,17 @@ PRINTED = 'https://example.org/licence'
         ('https://example.org/Licence?from=book', 1),
         ('https://example.org/licen%20ce', 1),  # the same space, which the publisher's program took into the link
         ('https://example.org/different', 0),
+        ('https://example.org/licence-old', 0),
+        ('https://anotherexample.org/licence', 0),
     ],
-    ids=['the same', 'more than is printed', 'one with a space there', 'another one'],
+    ids=[
+        'the same',
+        'more than is printed',
+        'one with a space there',
+        'another one',
+        'another word after a hyphen',
+        'another site',
+    ],
 )
 @pytest.mark.parametrize('its_words', [True, False], ids=['in the tag of the link', 'under its area'])
 def test_an_address_is_joined_when_its_link_leads_there(tmp_path, to, joined, its_words):
@@ -87,6 +96,16 @@ def test_an_address_is_joined_when_its_link_leads_there(tmp_path, to, joined, it
     assert [text.strip() for text, *_ in spans(out)] == [PRINTED] * joined
     assert (log['split_words'].get('left') or {}) == ({} if joined else {'url': 1})
     check(log, ver, joined, words=1)
+
+
+def test_an_address_that_a_line_end_cuts_at_a_hyphen_is_joined(tmp_path):
+    """The next line prints the rest of the link's address, so the first line is a piece of it."""
+    address = words('https://example.org/licen', space(0), 'ce')
+    src = page(tmp_path, {'text': 'The poets wrote at '}, address, 'NL', {'text': '-old for the poets.'})
+    add_links(src, [{'over': [1, 2], 'to': web('https://example.org/licence-old'), 'alt': None, 'words': True}])
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [text.strip() for text, *_ in spans(out)] == [PRINTED]
+    check(log, ver, 1, words=1)
 
 
 # ------------------------------------------------------------------ what a link says

@@ -7,7 +7,7 @@
     linknames.without_soft_hyphens(text, keeps)    # the words whole that a soft hyphen cuts at the end of a line
     linknames.closed(text)                  # a printed piece of a web address as the address has it
     linknames.like_an_address(text)         # whether a text without spaces is a web address or a piece of one
-    linknames.leads_there(piece, address)   # whether a link's address is this printed one, or has this printed piece of one
+    linknames.leads_there(piece, address, then)   # whether a link's address is this printed one, or has this printed piece of one
     linknames.words_in(text)                # its words, in small letters
     linknames.address_alone(text)           # the web address in a text that says nothing else but the day it was read
     linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
@@ -196,12 +196,15 @@ def _site_and_rest(address: str) -> tuple[str, str]:
     return re.sub(r':(?:80|443)$', '', site).rstrip('.'), rest[end:]
 
 
-def _ends_there(printed: str, target: str) -> bool:
+def _ends_there(printed: str, target: str, then: str) -> bool:
     """Whether `target`, which begins with `printed`, has the end of a part there, so that no other word is meant: /licence and /licence?from=book, and
-    not /licences. A line of the page can end inside an address, at a hyphen or inside its question ("?id" of "?id=7", or a part of a long code)."""
+    not /licences. A line of the page can end inside an address, inside its question ("?id" of "?id=7", or a part of a long code) or at a hyphen: then
+    `then`, what is printed next, has to go on with it. /licence-old is another place than /licence."""
     more = target[len(printed) :]
-    if not more or not printed or not printed[-1].isalnum() or more[0] in '/?#-':
+    if not more or not printed or not printed[-1].isalnum() or more[0] in '/?#':
         return True
+    if more[0] == '-':
+        return closed(then).lower().startswith(re.match(r'-[^\W_]*', more)[0].lower())
     if '?' not in printed:
         return False
     code = re.search(r'[^\W_]*$', printed)[0] + re.match(r'[^\W_]*', more)[0]
@@ -209,10 +212,11 @@ def _ends_there(printed: str, target: str) -> bool:
     return not more[0].isalnum() or bool(a_code)
 
 
-def leads_there(piece: str, address: str) -> bool:
+def leads_there(piece: str, address: str, then: str = '') -> bool:
     """Whether a link's web address is this printed one, or has this printed piece of one, however its hyphens and letters are printed. A piece that
     begins with http, with www. or with a site has to name the link's own site, whole, and then the same way on it: https://example.org/licence is not
-    https://anotherexample.org/licence and not https://example.org/licences. Only a piece without a site, from a later line, can stand anywhere."""
+    https://anotherexample.org/licence and not https://example.org/licences. Only a piece without a site, from a later line, can stand anywhere.
+    then: what the page prints right after the piece."""
     whole = closed(piece)
     printed = re.sub(r'^https?://', '', whole.strip(AROUND_ADDRESS), flags=re.I).lower()
     if not printed:
@@ -227,7 +231,7 @@ def leads_there(piece: str, address: str) -> bool:
             continue
         own, way = _site_and_rest(printed)
         same = own == site or not begins and (site.endswith(f'.{own}') if goes_on else site == f'www.{own}')
-        if same and rest.lower().startswith(way) and _ends_there(way, rest):
+        if same and rest.lower().startswith(way) and _ends_there(way, rest, then):
             return True
     return False
 

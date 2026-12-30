@@ -54,17 +54,19 @@ These steps are mechanical, so they never wait for the AI.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
-**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley", "Ā. Smith") (`lib/linksentence.py`). Words quoted inside running text end one with their closing mark (`shows “no such areas.” U.S. Office, …`), and so does a quotation in front of "See" and a name. A quoted title in a reference doesn't, also when it begins with a small letter (`Ito, Ann, “e-Government in Asia.” Journal of Tides`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. A URL that is removed ends no sentence, and neither does the period after an initial ("John T. Woolley", "Ā. Smith") (`lib/linksentence.py`). Words quoted inside running text end one with their closing mark (`shows “no such areas.” U.S. Office, …`), and so does a quotation in front of "See" and a name. A quoted title in a reference doesn't, also when it begins with a small letter (`Ito, Ann, “e-Government in Asia.” Journal of Tides`). In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here", "on" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). So is a request that doesn't say what it is about ("Read more at …", "To learn more, visit …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". The same goes for a sentence that says no more than a date ("See (accessed May 5, 2021).", "Accessed October 3, 2023."), with the reason "the sentence around the URL only gives a date". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
 - A word that a line end cuts is whole in the description once the hyphen step has joined it ("Janu-" | "ary" says "January").
 - An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
 - A sentence never goes on past the next note, heading, caption, list, table or section.
 - A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
 - Where the sentence only points to the address, gives a date or has no other words, the entry before it can name the link, also one without printed words in its own tag: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: https://… (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
-  - The entry is one tag of the PDF, at most 300 characters long, and holds one address only.
+  - The entry is one tag of the PDF, at most 300 characters long, and holds one address only. All web links in it lead to one place: `/A` and `/a` are two.
   - It has one date of publication as a sentence of its own ("2004."), with an author or a title beside it. Or it is a numbered note that ends with the place and the year ("(London: Macmillan, 1869)").
-  - No other note's number stands in it, and no other sentence but its last ends with a year.
-  - The words right before the address say that this is the work itself ("Online:", "Text available at") or give the day it was read. "See" and "For details, see" lead to something else.
+  - Nothing in it shows a second work: no second author, title in quotation marks, note number or year of another work, and nothing but a place after its publisher. Every quotation mark and bracket that closes in it was opened in it.
+  - The words right before the address say that this is the work itself ("Online:", "Text available at") or give the day it was read. "See", "For details, see" and "Read more at" can lead to something else.
+  - These signs come from the punctuation and the wording alone. Two works in one tag that show none of them ("Ito, Ann. 2004. Tides. More Waves.") look like one, so `review.md` lists every name given this way.
+- A description that holds only the address and the day it was read ("https://… (accessed May 16, 2018).") counts as one that is only a URL, here and in the check of the finished PDF. A description that is the end of the entry with the address ("Harbor Press. Online: https://…") gets a name in the same way.
 
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
@@ -251,12 +253,18 @@ so no reviewer's approval is needed.
     nothing on the page tells them apart.
   - A word also ends where the next one stands 0.12 em or more further on, or is drawn further back, without a space character (another
     column, a page number). One publisher's program puts the room of each justified space after the first letter of the next word
-    ("E nglish"). That ends no word when at least two other words of the line have such room there too. After one letter that stands
-    apart in any other way nothing proves where the word begins, and it is left as printed.
+    ("E nglish"). That ends no word when the room is the first letter's alone and at least two other words beside it, with different
+    first letters, show the same. A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant among them.
+    After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a line that
+    has this pattern, a word of one letter whose space character is missing can still look like a first letter.
   - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
     that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
-  - A piece of a printed web address under a link is joined only when the link leads to an address with that piece in it. Where no link
-    covers the address, there is nothing to compare it with, and it is joined like any other word.
+  - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
+    - A piece that begins with the site has to name the link's site, whole, and then the same way on it, up to the end of a part.
+      `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
+      `/licences` or by another site. `/licence-old` bears it out only where the page goes on with "-old".
+    - A piece without a site, from a later line of the address, only has to stand somewhere in the link's address.
+    - Where no link covers the address, there is nothing to compare it with, and it is joined like any other word.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after

@@ -621,6 +621,7 @@ def test_the_report_lists_every_link_with_its_page_and_name(tmp_path):
         ('https://example.org/licence', 'https://my.example.org/licence', False),
         ('https://example.org/licence', 'https://example.org.net/licence', False),
         ('https://example.org/licence', 'https://example.org/licences', False),
+        ('https://example.org/licence', 'https://example.org/licence-old', False),
         ('https://example.org/licence', 'https://example.org/licence.html', False),
         ('https://example.org/licence', 'https://example.org/old/licence', False),
         ('https://example.org/licence', 'https://two.org/?to=https://example.org/licence', False),
@@ -643,7 +644,6 @@ def test_a_printed_address_is_the_one_that_its_link_leads_to(printed, to, leads)
 @pytest.mark.parametrize(
     'piece, to, leads',
     [
-        ('https://example.org/poets/ito-a-b', 'https://example.org/poets/ito-a-b-banjo/the-tide', True),
         ('https://example.org/start/1?q_field', 'https://example.org/start/1?q_field=Ito', True),
         ('www.example.org/a.cfm?pid=6185D122-38CD', 'http://www.example.org/a.cfm?pid=6185D122-38CDEFD7429165A7', True),
         ('-A8DE-482B&pgid=61AF0DB6\u20130A5F', 'http://example.org/a?pid=6-A8DE-482B&pgid=61AF0DB6-0A5F-9010', True),
@@ -656,6 +656,27 @@ def test_a_printed_address_is_the_one_that_its_link_leads_to(printed, to, leads)
 )
 def test_a_piece_of_an_address_that_a_line_change_cuts(piece, to, leads):
     assert linknames.leads_there(piece, to) is leads
+
+
+@pytest.mark.parametrize(
+    'piece, then, to, leads',
+    [
+        ('https://example.org/licence', ' - old/the-tide.', 'https://example.org/licence-old/the-tide', True),
+        ('https://example.org/licence', '\u2010Old.', 'https://example.org/licence-old', True),
+        (
+            'https://example.org/a?id=6185D122',
+            ' -A8DE-482B&pg=1',
+            'https://example.org/a?id=6185D122-A8DE-482B&pg=1',
+            True,
+        ),
+        ('https://example.org/licence', ' for the poets', 'https://example.org/licence-old', False),
+        ('https://example.org/licence', '-new', 'https://example.org/licence-old', False),
+        ('https://example.org/licence', ' - old', 'https://example.org/licences', False),
+    ],
+)
+def test_an_address_goes_on_after_a_hyphen_only_where_the_page_prints_it(piece, then, to, leads):
+    """/licence is a whole address, and /licence-old another one."""
+    assert linknames.leads_there(piece, to, then) is leads
 
 
 @pytest.mark.parametrize(
