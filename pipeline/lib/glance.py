@@ -2496,7 +2496,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             return f'{FAIL_LABEL[name]}: {clean}', pgs_
         if name in APPLIED_ROWS:
             m_only = re.match(
-                r'^(?:0 rejected · 0 failed \(listed under "Decisions (?:not applied|Not Applied)"\) · )?(\d+ language tags? not placed.*)$',
+                r'^(?:0 rejected · 0 failed(?: · \d+ dropped by validation)? \(listed under "Decisions (?:not applied|Not Applied)"\) · )?(\d+ language tags? not placed.*)$',
                 clean,
             )  # 108r L1: the name as shown, older runs as written
             if m_only and not unplaced:
@@ -2565,8 +2565,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             continue  # the approval of the OCR text is that check, for the pages it names
         if not needs_look(r['result'], r['name']) or counted_below(r['name'], r['detail'], left_whats):
             continue
-        if r['name'] in APPLIED_ROWS and unplaced and not (ap.get('rejected') or ap.get('failed')):
-            continue  # nothing but the language tags, which have a row of their own
+        if r['name'] in APPLIED_ROWS and plainwhy.counted_elsewhere(r['detail'], record, bool(unplaced)):
+            continue  # nothing but language tags and dropped decisions, which have rows of their own
         name, det = r['name'], r['detail']
         rowname = name
         found = _extract_pages(det)

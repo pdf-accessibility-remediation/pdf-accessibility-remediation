@@ -318,6 +318,20 @@ DROPPED = {  # the validator's `where`: (one, several, what a person does)
 }
 
 
+def counted_elsewhere(detail: str, record: dict[str, Any], tags_listed: bool) -> bool:
+    """The row "The pipeline applied every decision" failed only for what the Overview lists and counts by itself: decisions that validation
+    dropped, and language tags not placed when they are listed (tags_listed). What apply.py refused has no other row, so the row counts then."""
+    log = record.get('apply') or {}
+    if log.get('rejected') or log.get('failed'):
+        return False
+    return (
+        tags_listed
+        or bool(record.get('validation_dropped'))
+        and 'dropped by validation' in detail
+        and 'not placed' not in detail
+    )
+
+
 def dropped(where):
     return (
         DROPPED.get(where)

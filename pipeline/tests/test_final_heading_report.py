@@ -12,7 +12,7 @@ from test_band_whole_lines import report
 from test_hiddenlines import heard
 from test_label_join_pdf import HEAD, LABEL, TITLE, chapter, result, tag_names
 
-from lib import apply_headings
+from lib import apply_headings, glance
 
 BIG = {'_size': 20}
 CHECK = '**CHECK**: no space between '
@@ -285,3 +285,52 @@ def test_a_dropped_decision_was_not_applied(tmp_path, log, dropped, row):
     assert ROW + row in md.splitlines()
     listed = len(log.get('rejected') or []) + dropped
     assert (f'Decisions Not Applied ({listed})' in md) is bool(listed)
+
+
+TAGS = {'language_parts': {'refused': {'x': 3}}}
+
+
+def counted(tmp_path, log, dropped):
+    """(the Overview's total, review.md's, the Overview's texts) of a made-up run."""
+    _md, record = report(tmp_path, [], log, dropped=dropped)
+    secs = record['sections']
+    g = glance.glance(record, None, sections=secs)
+    line = next(x for x in glance.glance_md(g) if x.startswith('**Needs a person:**'))
+    return g['needs_person']['total'], int(line.split('**')[2].split()[0]), [x['text'] for x in g['issues']]
+
+
+ONE, TWO = 'A decision by the AI was not used', '2 decisions by the AI were not used'
+RULE = {'where': 'artifacts.text_rules', 'item': {'label': 'folio'}, 'why': 'no such line'}
+
+
+@pytest.mark.parametrize(
+    'log, dropped, texts',
+    [
+        ({}, [], []),
+        ({}, [DROP], [ONE]),
+        ({}, [DROP, DROP], [TWO]),
+        ({}, [DROP, RULE], [ONE, 'A rule for hiding running heads or page numbers was not used: "folio"']),
+        ({'rejected': [REFUSED]}, [], ['Work-order decisions not applied: ']),
+        ({'rejected': [REFUSED]}, [DROP, DROP], ['Work-order decisions not applied: ', TWO]),
+        ({'failed': [{'op': 'artifact x', 'error': 'KeyError'}]}, [DROP], ['Work-order decisions not applied: ', ONE]),
+        (TAGS, [], ['Language tags not placed: 3 language tags not placed (listed under "Language Tags")']),
+        (TAGS, [DROP], ['Language tags not placed: 3 language tags not placed (listed under "Language Tags")', ONE]),
+    ],
+    ids=[
+        'nothing',
+        'one dropped',
+        'two dropped',
+        'two kinds dropped',
+        'refused',
+        'refused and dropped',
+        'failed and dropped',
+        'language tags',
+        'language tags and dropped',
+    ],
+)
+def test_a_dropped_decision_counts_once(tmp_path, log, dropped, texts):
+    """teika: "2 decisions by the AI were not used", and the row that says the same counted again."""
+    total, shown, got = counted(tmp_path, log, dropped)
+    got = [x for x in got if any(x.startswith(t) for t in texts) or 'decision' in x.lower() or 'language tag' in x]
+    assert len(got) == len(texts) and all(x.startswith(t) for x, t in zip(got, texts)), got
+    assert total == shown
