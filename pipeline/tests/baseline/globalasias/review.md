@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 29, 2026, at 3:21 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 29, 2026, at 4:31 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.290 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 43.0s · reuse saved reply 1.7s · apply 98.1s · verify 49.1s · total 192.8s
+Time: intake 0.8s · audit 46.1s · reuse saved reply 1.6s · apply 90.6s · verify 41.9s · total 181.0s
 
 ## Overview
 
@@ -26,7 +26,7 @@ Time: intake 0.9s · audit 43.0s · reuse saved reply 1.7s · apply 98.1s · ver
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 8 (4 deferred by the AI · 1 deferred by the pipeline · 3 CHECK rows)  
 **AI decisions:** 198 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 127 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · links given a name 177 · link descriptions that were only a URL 129 · note IDs 58 · Document root 1 · title shown in the window 1 · figures moved to their page 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 20 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 3 links whose only text is a web address (PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345)) | PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345) | [§6](#6-links-whose-description-was-only-a-url-130) |
+| 3 links whose only text is a web address (PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345)) | PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345) | [§6](#6-links-whose-description-was-only-a-url-132) |
 | Work-order decisions not applied: 7 spoken texts (it adds or changes words or punctuation) | 7 pages, PDF 12 (printed xi) to PDF 297 (printed 282) | [§15](#15-decisions-not-applied-7) |
 | 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§14](#14-deferred-by-the-pipeline) |
 | Check the reading order of the circular text design on PDF 27 (printed 12). Its repeated prompts and lines a… | PDF 27 (printed 12) | [§13](#13-deferred-by-the-ai) |
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 3: PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345); 18 more named by their web address, listed under "Links Given a Name" |
+| No link whose only text is a URL | **CHECK** | 3: PDF 5 (printed iv), PDF 296 (printed 281), PDF 360 (printed 345); 16 more named by their web address, listed under "Links Given a Name" |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -192,9 +192,9 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - **Rejected**, PDF 241 (printed 226): the text in the PDF reads "Interleaf—­“Beyond­­English”" → spoken "Interleaf—“Beyond English”"
 - **Rejected**, PDF 297 (printed 282): the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes" → spoken "Interleaf—New Roots/New Routes"
 
-### 6. Links Whose Description Was Only a URL (130)
+### 6. Links Whose Description Was Only a URL (132)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address, gives a date or has no other words, the description is the rest of the same entry in the list or note.
 
 | Page | URL | Description now |
 |---|---|---|
@@ -232,6 +232,8 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 158 (printed 143) | https://www.un.org/en/fight-racism/vulnerable-groups/indigenous-peoples | “Indigenous Peoples: Respect NOT Dehumanization.” |
 | PDF 158 (printed 143) | https://www.un.org/esa/socdev/unpfii/documents/5session_factsheet1.pdf | “Who Are Indigenous Peoples?” |
 | PDF 163 (printed 148) | https://parlinfo.aph.gov.au/parlInfo/download/library/prspub/EBG86/upload_binary/ebg865.pdf;fileType=application/pdf | Gardiner-Garden, John. 2003. “Defining Aboriginality in Australia.” Current Issues Brief No. 10 2002–03. Information and Research Services: Department of the Parliamentary Library. Canberra, Australia. |
+| PDF 166 (printed 151) | https://ngaitahu.iwi.nz/ngai-tahu/the-settlement/settlement-offer/the-crowns-apology/ | “The Crown’s Apology [to the Ngāi Tahu].” November 29, 1998. Te Rūnanga o Ngai Tāhu. |
+| PDF 166 (printed 151) | https://www.indigenous.gov.au/reconciliation/apology-australias-indigenous-peoples | “Apology to Australia’s Indigenous Peoples.” February 13, 2008. |
 | PDF 166 (printed 151) | https://nzhistory.govt.nz/politics/treaty/read-the-treaty/english-text | Treaty of Waitangi/Te Tiriti o Waitangi. February 6, 1840. “Read the Treaty.” Ministry for Culture and Heritage. |
 | PDF 167 (printed 152) | https://www.un.org/development/desa/Indigenouspeoples/wp-content/uploads/sites/19/2018/11/UNDRIP_E_web.pdf | “61/295 United Nations Declaration on the Rights of Indigenous Peoples.” Accessed September 13, 2023. |
 | PDF 168 (printed 153) | https://vimeo.com/308809004 | Video, 58:58. |
@@ -371,7 +373,7 @@ The file gives each of these links only the alt text "link object", which a scre
 - PDF 160 (printed 145): "Pedagogy Forum"
 - PDF 161 (printed 146): "Guiding Questions for Indigeneity and Global Asias"; "Keyword: Colonialism"
 - PDF 164 (printed 149): "Keywords: Nation and Empire"
-- PDF 166 (printed 151): "https://ngaitahu.iwi.nz/ngai-tahu/the-settlement/settlement-offer/the-crowns-apology/" (its web address); "https://www.indigenous.gov.au/reconciliation/apology-australias-indigenous-peoples" (its web address); "https://english.president.gov.tw/NEWS/4950" (its web address)
+- PDF 166 (printed 151): "“The Crown’s Apology [to the Ngāi Tahu].” November 29, 1998. Te Rūnanga o Ngai Tāhu." (from its description); "“Apology to Australia’s Indigenous Peoples.” February 13, 2008." (from its description); "https://english.president.gov.tw/NEWS/4950" (its web address)
 - PDF 167 (printed 152): "Keywords: Race and Ethnicity"
 - PDF 169 (printed 154): "Keyword: Methodologies"
 - PDF 171 (printed 156): "Keyword: Environmental Stewardship"
@@ -583,8 +585,8 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: joined existing Link | 4171 |
 | links: already tied to a Link inside the document | 76 |
 | links: URL-only description replaced by the sentence around it | 116 |
-| links: URL-only description replaced by the rest of its entry | 11 |
-| links: the same description for the rest of an address on another line | 113 |
+| links: URL-only description replaced by the rest of its entry | 13 |
+| links: the same description for the rest of an address on another line | 116 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | split words: word joined inside a line (spoken text) | 2492 |

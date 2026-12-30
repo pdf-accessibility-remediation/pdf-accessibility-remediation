@@ -203,3 +203,9 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-29 · hawaii3 · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. A "|" in a book's own text stays in its table cell
 
 - 2026-12-29 · northkorea · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), a change in the code only. A line break in the alt text that the file gave a picture (PDF 1) no longer ends its row of the table
+
+- 2026-12-29 · globalasias · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. Two links on PDF 166 whose tags hold only spaces say their own entry instead of their address: "The Crown’s Apology [to the Ngāi Tahu]" and "Apology to Australia’s Indigenous Peoples". In review.md, the sentence above the list of links also names the third case in which an entry is used: no other words in the sentence
+
+- 2026-12-29 · northkorea · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. In review.md, the sentence above the list of links also names the third case in which an entry is used: no other words in the sentence
+
+- 2026-12-29 · migrant · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. In review.md, the sentence above the list of links also names the third case in which an entry is used: no other words in the sentence

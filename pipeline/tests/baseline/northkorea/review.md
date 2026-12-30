@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 29, 2026, at 3:57 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 29, 2026, at 4:33 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 28.0s · reuse saved reply 1.6s · apply 13.8s · verify 27.5s · total 71.4s
+Time: intake 0.8s · audit 31.6s · reuse saved reply 1.7s · apply 12.6s · verify 23.5s · total 70.2s
 
 ## Overview
 
@@ -197,7 +197,7 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 ### 7. Links Whose Description Was Only a URL (15)
 
-The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.
+The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed. Where that sentence only points to the address, gives a date or has no other words, the description is the rest of the same entry in the list or note.
 
 | Page | URL | Description now |
 |---|---|---|
