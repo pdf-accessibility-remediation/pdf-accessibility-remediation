@@ -24,6 +24,7 @@ from test_trash import S, TR, batch, setup  # noqa: F401  (setup is a fixture)
 
 FILES = {'pages': 'page_reads_run.json', 'language': 'language_run.json'}
 STATES = ('in_flight', 'stopped_in_flight')
+DOWN = urllib.error.URLError('down')
 both_steps = pytest.mark.parametrize('kind', FILES)
 both_states = pytest.mark.parametrize('state', STATES)
 
@@ -50,7 +51,8 @@ class Step:
 
     def __init__(self, kind, tmp_path, monkeypatch):
         self.kind, self.patch = kind, monkeypatch
-        self.credit = 100  # what OpenRouter says is left, or the error that it gives
+        self.credit = 100  # what the key's limit leaves (None: it has none), or the error that OpenRouter gives
+        self.account = 100  # the same for the account's balance
         self.replies = []  # for each request in turn, a function from the usual reply to the one that comes; then the usual ones
         module = PAGES if kind == 'pages' else LANGUAGE
         usual = module.fake
@@ -59,11 +61,15 @@ class Step:
             opened = usual(calls, lambda body, n: self.answer(reply(body, n)), **kwargs)
 
             def urlopen(req, timeout=None):
-                if not str(getattr(req, 'full_url', req)).endswith('/key'):
+                name = str(getattr(req, 'full_url', req)).rsplit('/', 1)[1]
+                if name not in ('key', 'credits'):
                     return opened(req, timeout)
-                if isinstance(self.credit, Exception):
-                    raise self.credit
-                return Resp({'data': {'limit_remaining': self.credit}})
+                left = self.credit if name == 'key' else self.account
+                if isinstance(left, Exception):
+                    raise left
+                return Resp(
+                    {'data': {'limit_remaining': left} if name == 'key' else {'total_credits': left, 'total_usage': 0}}
+                )
 
             return urlopen
 
@@ -252,12 +258,17 @@ def test_the_credit_is_a_limit_of_the_second_try(credit, sent):
     assert ('the credit limit has no room for it' in r['final'].get('why', '')) == (sent == 1)
 
 
-@pytest.mark.parametrize('credit, sent', [(1.0, 1), (1.5, 2)])
-def test_a_step_run_alone_sends_nothing_twice_past_the_credit(step, credit, sent):
+@pytest.mark.parametrize(
+    'credit, account, sent',
+    [(1.0, 100, 1), (1.5, 100, 2), (None, 1.0, 1), (None, 1.5, 2), (100, 1.0, 1), (1.0, DOWN, 1), (DOWN, 1.0, 1)],
+    ids=str,
+)
+def test_a_step_run_alone_sends_nothing_twice_past_the_credit(step, credit, account, sent):
+    """credit: what the key's limit leaves; account: its balance. The smaller one counts, and one that can't be read leaves the other."""
     unit = step.worst() / 0.6
-    step.credit = credit * unit
+    step.credit, step.account = (x * unit if isinstance(x, float) else x for x in (credit, account))
     assert step.run(replies=[lost, lost]) == sent
-    assert step.entry()['worst_usd'] == pytest.approx(0.6 * unit * sent, abs=2e-4) and money(step.R)[1] <= step.credit
+    assert step.entry()['worst_usd'] == pytest.approx(0.6 * unit * sent, abs=2e-4)
 
 
 def test_a_reply_cut_off_is_asked_for_again_only_within_the_credit(step):
@@ -279,12 +290,13 @@ def test_a_reply_cut_off_is_asked_for_again_only_within_the_credit(step):
     assert step.run(replies=[cut_off]) == 2
 
 
-@pytest.mark.parametrize('credit', [None, 'not a number', urllib.error.URLError('down')], ids=str)
-def test_a_credit_that_is_not_known_is_no_limit(step, credit):
-    step.credit = credit
+@pytest.mark.parametrize('answer', ['not a number', DOWN], ids=str)
+def test_a_credit_that_is_not_known_is_no_limit(step, answer):
+    step.credit = step.account = answer
     assert step.run(replies=[lost]) == 2 and step.entry()['finish'] == 'stop'
 
 
-def test_the_first_try_still_has_to_fit_the_credit(step):
-    step.credit = step.worst() / 2
+@pytest.mark.parametrize('short', ['credit', 'account'])
+def test_the_first_try_still_has_to_fit_the_credit(step, short):
+    setattr(step, short, step.worst() / 2)
     assert step.run() == 0 and not step.file.exists()

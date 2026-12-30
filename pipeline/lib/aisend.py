@@ -12,7 +12,7 @@ the figure requests (decide.py, lib/figpasses.py), the language step (name_langu
                                                         sets it to JOBS, the app to its "Single Runs" setting; default 1)
     aisend.run(jobs, one, cap, on_done, on_stop)        one(job) for every job, at most `cap` at a time, results in job order
     aisend.Budget(limits, planned)                      the money limits a step's retries are checked against, under one lock
-    aisend.credit_left(get, api_key)                    the credit on the key, one more of those limits
+    aisend.credit_left(get, api_key)                    the credit that is left, one more of those limits
     aisend.Record(path, data)                           a step's record: every change under one lock, written atomically
     aisend.call(send, body, key, worst, budget, …)      one request with the one retry rule (language step, page readings)
     aisend.openrouter(api_key, timeout)                 the send function the steps pass in (the caller reads the key)
@@ -33,6 +33,7 @@ worst case (their charge is not known), and raises the exception again (review 0
 
 import os, json, math, re, ssl, time, queue, socket, threading, urllib.request, urllib.error
 from collections.abc import Callable
+from http.client import HTTPException
 from typing import Any
 
 from lib import costs
@@ -225,15 +226,24 @@ class Budget:
 
 
 def credit_left(get: Callable[..., Any], api_key: str) -> float | None:
-    """The credit that OpenRouter reports for this key, or None when it names none or could not be asked. get(url, key): the
-    step's own GET. The step gives it to its Budget as the limit 'credit', with nothing spent before it: OpenRouter has
-    already taken off what was charged. So a second try goes out only when the credit has room for it beside what this step
-    has spent and has still to send, like under every other limit."""
-    try:
-        left = get('https://openrouter.ai/api/v1/key', api_key).get('data', {}).get('limit_remaining')
-        return None if left is None else float(left)
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        return None
+    """The credit that OpenRouter reports: the smaller of what the key's limit and the account's balance leave, as decide.py and the app
+    work it out (costs.credit_left); None when neither is known. get(url, key): the step's own GET.
+    A step gives it to its Budget as the limit 'credit', with nothing spent before it: what was charged is off it already. A
+    second try then goes out only when the credit has room for it, beside what the step has spent and has still to send."""
+    amounts, answers = {}, {}
+    for name, amount in (
+        ('key', lambda d: d.get('limit_remaining')),
+        ('credits', lambda d: d['total_credits'] - d['total_usage']),
+    ):
+        try:
+            answer = get(f'https://openrouter.ai/api/v1/{name}', api_key).get('data', {})
+            left = amount(answer)
+            answers[name] = answer  # kept without a limit too: it says who is billed
+            if left is not None:
+                amounts[name] = float(left)
+        except (OSError, HTTPException, ValueError, LookupError, TypeError, AttributeError):
+            pass  # not answered, or not in this form: the other one still counts
+    return costs.credit_left(amounts, answers)
 
 
 # ------------------------------------------------------------------ records
@@ -311,8 +321,6 @@ def free(code: Any, usage: dict[str, Any]) -> bool:
 # ------------------------------------------------------------------ one request with the retry rule
 def _http_error(error: urllib.error.HTTPError) -> dict[str, Any]:
     """send()'s answer for an error in place of a reply. `usage`: what it says it cost. `broke`: its text broke off, so it says nothing."""
-    from http.client import HTTPException
-
     try:
         text = error.read().decode('utf-8', 'replace')
     except (OSError, HTTPException) as broken:
@@ -332,7 +340,6 @@ def _http_error(error: urllib.error.HTTPError) -> dict[str, Any]:
 def openrouter(api_key, timeout):
     """send(body) -> {'resp', 'code', 'message', 'usage', 'timeout', 'broke', 'seconds'}: one POST to OpenRouter's chat completions. code
     'network': it never went out. timeout: it was sent, or may have been, and no reply came back."""
-    from http.client import HTTPException
 
     def send(body):
         rq = urllib.request.Request(
