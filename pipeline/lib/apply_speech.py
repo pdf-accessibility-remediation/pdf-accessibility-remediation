@@ -310,6 +310,8 @@ def op_actual_text(run: ApplyRun, spec):
         run.SPOKEN_OF[o.objgen] = spoken
         run._SP_EL[it['obj']] = o
         how, why = spoken_phase1(run, o, spoken, cs)
+        if how != 'whole' and '/ActualText' in o and spokenwords.reads_as(o.ActualText) != spokenwords.reads_as(spoken):
+            del o['/ActualText']  # an older spoken text of the tag: it would still be read instead of the words beneath
         item = {
             'obj': it['obj'],
             'page': page,

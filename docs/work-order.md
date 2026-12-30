@@ -155,6 +155,8 @@ the language of any word inside it. The executor puts it only on the words that 
 
   A whole fallback takes back the language tags, pairs and split words placed under the element, each listed with
   today's reason, so the records count exactly what was tagged;
+- an older spoken text that the publisher's file already had on the element is removed when it says something else, also
+  when no new one is needed. A reader would still speak it instead of the printed words;
 - bookmark titles built from headings take the accepted spoken text, whatever the outcome.
 
 `verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the

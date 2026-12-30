@@ -217,3 +217,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-30 · hawaii3, globalasias, fishers, moralfoods, teika, migrant · Python 3.13 · workorder_v21.md: #227: the audit reads the words of a tag in their printed order, so the AI was shown other text for these 6 books and was asked again (paid, 2026-12-30, $1.49, workorder_v21). hawaii3's 13 headings no longer read as out of order, and the AI no longer asks for them to be checked. The report's wording is clearer in all of them
 
 - 2026-12-30 · northkorea, ilokano, romanization-ocr, ko-essay, ja-tategaki, ko-hanja-scan · Python 3.13 · workorder_v21.md: #227: clearer wording in review.md only: which rules the veraPDF line counts, a note under the AI's own note, and tags named with the type they already had. No record field changed; the saved answers are the same
+
+- 2026-12-30 · fishers · Python 3.13 · workorder_v21.md: #227: the publisher's line on PDF 4 is read as printed. The AI gave it the printed words, which need no spoken text, and the older spoken text of the tag ("Illustrations") stayed. It now goes, so the check no longer lists it. No record field changed

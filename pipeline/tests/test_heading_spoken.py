@@ -183,6 +183,28 @@ def test_not_needed_when_the_print_already_reads_so(tmp_path):
     assert log['spoken_text']['not_needed'] == 1 and ver['spoken_text']['not_needed'] == 1
 
 
+@pytest.mark.parametrize(
+    'printed, old, outcome, left',
+    [
+        ('Corpse Disease', 'Illustrations', 'not_needed', None),
+        ('CorPse Disease', 'Illustrations', 'narrowed', None),
+        ('Corpse Disease', 'Corpse  Disease', 'not_needed', 'Corpse  Disease'),  # it says the same
+    ],
+)
+def test_an_older_spoken_text_of_the_tag_goes(tmp_path, printed, old, outcome, left):
+    """fishers PDF 4: the publisher's line was tagged as a figure that says "Illustrations". The AI gave it the printed words, which need no
+    spoken text, so the old one stayed and was still read."""
+    src = hyphenpdf.build(str(tmp_path / 'old.pdf'), [{'text': printed, 'parent': 'H'}], parents=H2)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        heading = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and o.get('/S') == '/H2')
+        heading.ActualText = pikepdf.String(old)
+        pdf.save(src)
+    out, log, ver = go(tmp_path, src, 'Corpse Disease')
+    assert log['spoken_text']['items'][0]['outcome'] == outcome
+    assert tree(out)[0] == left
+    assert ver['spoken_text']['reads_otherwise'] == 0 and ver['spoken_text']['all_match']
+
+
 def _link_kids(path, s='/H2'):
     """The heading's Link kids: [(its kids as 'mc'/'objr'/(S, ActualText, Lang))]."""
     with pikepdf.open(path) as pdf:

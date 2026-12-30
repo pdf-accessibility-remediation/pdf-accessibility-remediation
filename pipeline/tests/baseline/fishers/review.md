@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 30, 2026, at 4:47 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 5:10 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 59.6s · reuse saved reply 1.7s · apply 62.6s · verify 41.2s · total 165.9s
+Time: intake 0.6s · audit 27.9s · reuse saved reply 1.6s · apply 33.0s · verify 23.8s · total 86.9s
 
 ## Overview
 
@@ -307,8 +307,6 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - **Rejected**, PDF 126 (printed 101): the text in the PDF reads "Growing status of the va.n" → spoken "Growing status of the vạn"
 - **Rejected**, PDF 170 (printed 145): the text in the PDF reads "Ancestors and ghosts of Lý Sοn" → spoken "Ancestors and ghosts of Lý Sơn"
 - **Rejected**, PDF 175 (printed 150): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor" → spoken "Local contestations of the Phạm’s female ancestor"
-
-**Check:** 1 of these read otherwise than their spoken text, 0 placed spoken texts do not match their words, and 0 language or spoken-text tags sit inside text with its own spoken text. A person checks these in the tags.
 
 ### 11. Links Whose Description Was Only a URL (13, and 4 addresses that look broken)
 
