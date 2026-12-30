@@ -21,7 +21,7 @@ from collections.abc import Callable
 from typing import Any
 from lib import autoclear, langtag, ocrwords, picidentity, rankgroups
 
-VERSION = 4  # of the rules below: a new number reads every book again
+VERSION = 5  # of the rules below: a new number reads every book again
 FILE, FOLDER = 'suggested_groups.json', 'suggested'
 MARK, KEY, PRESSES = (
     'suggested',

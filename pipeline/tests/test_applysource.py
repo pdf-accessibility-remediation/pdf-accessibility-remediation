@@ -84,12 +84,65 @@ def test_the_settings_of_the_stop_are_used_when_they_are_there(waiting):
     kept = {'OCR_LANG': 'eng', 'INTAKE_REUSE': '1', 'INTAKE': 'off', 'OUT': 'x.pdf'}
     stop.write_text(json.dumps({'src': str(source), 'env': {**kept, 'MODEL': 'x', 'AUTO': '1'}}))
     assert given(run, source) == kept
-    for no_settings in ({}, {'env': None}, {'env': {'OCR_LANG': ''}}):  # it stopped with none: INTAKE is not guessed
+    for no_settings in (  # it stopped with none: INTAKE is not guessed
+        {},
+        {'src': str(source)},
+        {'env': {}},
+        {'env': {'OCR_LANG': ''}},
+    ):
         stop.write_text(json.dumps(no_settings))
         assert given(run, source) == {}
 
 
-@pytest.mark.parametrize('damaged', ['', '{"env"', '[]', '{"env": "x"}'])
+@pytest.mark.parametrize('stop', [{'name': 'book'}, {'env': {}}, {'env': {'OCR_LANG': 'eng', 'MODEL': 'x'}}])
+def test_a_record_that_is_whole_starts_the_run(waiting, stop):
+    s, run, source = waiting
+    (run / 'review_stop.json').write_text(json.dumps({'src': str(source), **stop}))
+    kept = {'OCR_LANG': 'eng'} if stop.get('env') else {}
+    assert runs.start_first_apply(s, 'book/early', str(run))['env_set'] == {'RUN_DIR': str(run), **kept}
+
+
+DAMAGED_ENV = [
+    [],
+    ['INTAKE'],
+    False,
+    True,
+    0,
+    None,
+    '',
+    'x',
+    {'K': 123},
+    {1: 'v'},
+    {'': 'v'},
+    {'INTAKE': None},
+    {'INTAKE': False},
+    {'OCR_LANG': ['eng']},
+    {'OUT': {'x': 'y'}},
+    {'OUT': 'a\0b.pdf'},
+    {'OUT': '\ud800.pdf'},
+    {'INTAKE': 'off', 'MODEL': 5},
+]
+
+
+@pytest.mark.parametrize('env', DAMAGED_ENV, ids=repr)
+def test_settings_that_are_there_but_damaged_are_refused(env):
+    with pytest.raises(ValueError) as refused:
+        applysource.checked({'src': 'a.pdf', 'env': env})
+    assert str(refused.value) == applysource.DAMAGED
+
+
+def test_a_file_name_with_any_character_is_no_damage(waiting):
+    _s, run, source = waiting
+    name = 'Kūlana\u00a0‘ōlelo\u202f漢字 \udcff.pdf'  # the last one: a byte that is no UTF-8, as Python reads it
+    (run / 'review_stop.json').write_text(json.dumps({'src': name, 'env': {'OUT': name}}))
+    assert given(run, source) == {'OUT': name}
+
+
+@pytest.mark.parametrize(
+    'damaged',
+    ['', '{"env"', '[]', '[1]', '"x"', 'null', '5', '{"src": 5}', '{"src": null}', '{"name": ["book"]}']
+    + [json.dumps({'env': env}) for env in DAMAGED_ENV],
+)
 def test_a_damaged_record_of_the_stop_is_refused_and_starts_nothing(waiting, damaged):
     s, run, source = waiting
     (run / 'review_stop.json').write_text(damaged)

@@ -10,9 +10,12 @@ through, and the color of a stencil. A look does not say where on the page the p
 Each place is worked out on its own, with the resources and the state that are in force there, so one form drawn in two ways gives two looks. Where the
 page can't be read with certainty, the place says why in `refused` and has no look: something else is painted over the picture, a cut-out that is no
 rectangle, a layer that a person can switch off, a picture written inside the page's own content. A caller leaves such a place out of every group.
-Text is the caller's part: covered() takes the boxes of the letters."""
+Letters on the picture are the caller's part: covered() takes their boxes.
 
-import dataclasses, hashlib
+A place is also refused when the tag it stands in holds anything besides the picture, wherever on the page and at whatever point of the drawing: a line, a
+shape, a shading, words, another picture, in the page itself or in a form. Hiding that tag would hide all of it, and only the picture was compared."""
+
+import collections, dataclasses, hashlib
 from collections.abc import Iterable, Iterator
 from typing import Any
 
@@ -28,6 +31,7 @@ ART = 'art'  # the mark of content that is decoration in the file already
 
 _PATH = {'m', 'l', 'c', 'v', 'y', 'h', 're'}
 _FILL, _STROKE, _BOTH = {'f', 'F', 'f*'}, {'S', 's'}, {'B', 'B*', 'b', 'b*'}
+_TEXT = {'Tj', 'TJ', "'", '"'}
 _DEVICE = {'g': '/DeviceGray', 'rg': '/DeviceRGB', 'k': '/DeviceCMYK'}
 _SHORT = {'/G': '/DeviceGray', '/RGB': '/DeviceRGB', '/CMYK': '/DeviceCMYK'}
 _COLORS = {'/DeviceGray': 1, '/CalGray': 1, '/DeviceRGB': 3, '/CalRGB': 3, '/DeviceCMYK': 4}
@@ -225,11 +229,14 @@ def _points(path: list[tuple[str, list[float]]]) -> list[tuple[float, float]]:
 
 
 class _Reader:
-    """Follows a page's content and that of its forms. painted: (box, whether it is plain white) of everything painted, in order."""
+    """Follows a page's content and that of its forms. painted: (box, whether it is plain white) of everything painted, in order. held: how many
+    things each numbered mark holds, those in the marks and forms inside it too, whether they show or not. worded: the marks that hold text."""
 
     def __init__(self, page: Any) -> None:
         self.page = page
         self.painted: list[tuple[Box, bool]] = []
+        self.held: collections.Counter[tuple] = collections.Counter()
+        self.worded: set[tuple] = set()
         self.found: list[dict[str, Any]] = []
         vis = _meet(tuple(map(float, page.mediabox)), tuple(map(float, page.cropbox)))
         self.start = _State(pikepdf.Matrix(), clips=((pikepdf.Matrix(), vis, vis),))
@@ -324,7 +331,7 @@ class _Reader:
         said = {**dict(st.print_), **{k: _content(gs.get(k)) for k in _PRINT if k in gs}}
         return dataclasses.replace(st, **new, odd=odd, print_=tuple(sorted(said.items(), key=lambda kv: kv[0])))
 
-    def form(self, st: _State, x: Any, res: Any, mark: Any, layer: bool, depth: int) -> None:
+    def form(self, st: _State, x: Any, res: Any, mark: Any, layer: bool, depth: int, around: frozenset) -> None:
         inner = dataclasses.replace(st, at=pikepdf.Matrix(*map(float, x.Matrix)) @ st.at) if '/Matrix' in x else st
         if str((x.get('/Group') or {}).get('/S')) == '/Transparency':
             inner = dataclasses.replace(inner, alpha=1.0, group=inner.group * inner.alpha)
@@ -332,9 +339,12 @@ class _Reader:
             a, b, c, d = map(float, x.BBox)
             inner = self.cut(inner, [('re', [a, b, c - a, d - b])])
         layer = layer or '/OC' in x
-        self.read(x, x.get('/Resources') or res, inner, mark, layer, depth + 1)
+        self.read(x, x.get('/Resources') or res, inner, mark, layer, depth + 1, around)
 
-    def read(self, stream: Any, res: Any, st: _State, mark: Any, layer: bool, depth: int) -> None:
+    def read(
+        self, stream: Any, res: Any, st: _State, mark: Any, layer: bool, depth: int, around: frozenset = frozenset()
+    ) -> None:
+        """around: every numbered mark that the stream is drawn in, not only the nearest one (mark)."""
         if depth > DEEPEST:
             raise ValueError('forms in forms')
         owner = None if depth == 0 else stream.objgen
@@ -342,6 +352,10 @@ class _Reader:
         cutting = False  # letters used as a cut-out
         for ops, op in pikepdf.parse_content_stream(stream):
             o = str(op)
+            if self.puts(o, ops, path, res):
+                self.held.update(within := self.numbered(around, open_))
+                if o in _TEXT:
+                    self.worded |= within
             if o in _PATH:
                 path.append((o, [float(v) for v in ops]))
             elif o in ('W', 'W*'):
@@ -371,7 +385,7 @@ class _Reader:
                 st = dataclasses.replace(st, fill=(st.fill[0], parts))
             elif o == 'Tr':
                 cutting = int(ops[0]) >= 4
-            elif o in ('Tj', 'TJ', "'", '"'):
+            elif o in _TEXT:
                 letters = letters or cutting
             elif o == 'ET':
                 if letters:
@@ -390,9 +404,28 @@ class _Reader:
                 if o == 'Do' and x is None:
                     continue  # a name that the resources don't have draws nothing
                 if x is not None and str(x.get('/Subtype')) == '/Form':
-                    self.form(st, x, res, at, hidden, depth)
+                    self.form(st, x, res, at, hidden, depth, self.numbered(around, open_))
                 elif x is None or str(x.get('/Subtype')) == '/Image':
                     self.picture(st, x, res, at, hidden)
+
+    def numbered(self, around: frozenset, open_: list[tuple[Any, bool]]) -> frozenset:
+        """The numbered marks in force: those around the stream and those open in it."""
+        return around | {m for m, _ in open_ if isinstance(m, tuple)}
+
+    def puts(self, o: str, ops: Any, path: list, res: Any) -> bool:
+        """Whether an operator puts something on the page. A form doesn't by itself: what it draws counts. A name that leads to nothing known counts."""
+        if o in _FILL or o in _STROKE or o in _BOTH:
+            return bool(_points(path))
+        if o in _TEXT:
+            said = ops[-1] if len(ops) else None
+            return any(
+                isinstance(s, pikepdf.String) and len(bytes(s))
+                for s in (said if isinstance(said, pikepdf.Array) else [said])
+            )
+        if o == 'Do':
+            x = ((res or {}).get('/XObject') or {}).get(str(ops[0]))
+            return x is None or str(x.get('/Subtype')) != '/Form'
+        return o in ('sh', 'INLINE IMAGE', 'BI')
 
     def marked(self, ops: Any, res: Any, owner: Any) -> tuple[Any, bool]:
         """(the mark that a BDC or BMC sets, or None; whether it is a layer)"""
@@ -442,7 +475,11 @@ def drawn(page: Any) -> list[Place]:
     for f in reader.found:
         why = f['why']
         if why is None:
-            if covered(f['seen'], (box for box, _ in reader.painted[f['n'] + 1 :])):
+            if f['mark'] in reader.worded:
+                why = 'its tag also holds text'
+            elif reader.held[f['mark']] > 1:
+                why = 'its tag also draws something else'
+            elif covered(f['seen'], (box for box, _ in reader.painted[f['n'] + 1 :])):
                 why = 'something else is painted over it'
             elif f['clear'] and covered(f['seen'], (box for box, white in reader.painted[: f['n']] if not white)):
                 why = 'something else shows through it'

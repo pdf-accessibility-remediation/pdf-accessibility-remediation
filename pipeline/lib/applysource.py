@@ -1,20 +1,26 @@
 """lib/applysource.py: the settings that "Apply" starts a waiting run with (webapp/runs.py start_first_apply).
 
     settings(run_dir, source, own)   {OCR_LANG, INTAKE_REUSE, INTAKE, OUT: what the run stopped with}
+    stopped(run_dir)                 all that run_api.sh wrote when the run stopped, or {} for a run without that file
 
 run_api.sh writes them to review_stop.json when it stops for the review. A run that stopped before it wrote that file has none. When such a run has no
 _intake/ either, it ran with INTAKE=off, and without that setting "Apply" would prepare the PDF anew: the reviewed decisions name the tags of the file
 that was audited, which would then be another one. So INTAKE=off is given when the original PDF is exactly the file that was audited, and "Apply" is
 refused in every other case.
+
+A file that is there is taken as a whole or not at all. A record without "env" is one that keeps no settings. An "env" that is there but isn't names with
+text beside them is damaged: "Apply" is refused, because the settings the reviewed decisions were made with are lost.
 """
 
 import hashlib
 import json
 import os
+import re
 from typing import Any
 
 KEPT = ('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT')
 STOP = 'review_stop.json'
+NAME = re.compile(r'[A-Z][A-Z0-9_]*')
 RUN_AGAIN = 'Nothing was changed. Start a new run of this PDF instead.'
 DAMAGED = f"The settings this run stopped with can't be read, so its reviewed decisions can't be applied. {RUN_AGAIN}"
 NOT_KNOWN = f"This run doesn't say which PDF was reviewed, so its reviewed decisions can't be applied. {RUN_AGAIN}"
@@ -40,15 +46,37 @@ def _sha256(path: str) -> str | None:
         return None
 
 
+def _text(value: Any) -> bool:
+    """Whether it is text that a command can be given."""
+    try:
+        return isinstance(value, str) and b'\0' not in os.fsencode(value)
+    except UnicodeEncodeError:
+        return False
+
+
+def checked(stop: Any) -> dict[str, Any]:
+    """The record of the stop as it was read from its file, when nothing in it is damaged. Else a ValueError."""
+    if not isinstance(stop, dict) or not all(_text(stop[key]) for key in ('src', 'name') if key in stop):
+        raise ValueError(DAMAGED)
+    env = stop.get('env', {})
+    if not isinstance(env, dict):
+        raise ValueError(DAMAGED)
+    if not all(isinstance(key, str) and NAME.fullmatch(key) and _text(value) for key, value in env.items()):
+        raise ValueError(DAMAGED)
+    return stop
+
+
+def stopped(run_dir: str) -> dict[str, Any]:
+    """What run_api.sh wrote when the run stopped for its review, or {} for a run that has no such file. Raises ValueError for a damaged one."""
+    path = os.path.join(run_dir, STOP)
+    return checked(_read(path)) if os.path.lexists(path) else {}
+
+
 def settings(run_dir: str, source: str, own: str | None) -> dict[str, str]:
     """source: the original PDF that "Apply" would start from. own: the run's own copy of it, or None. Raises ValueError with the reason, in words for
     staff, when the run can't be applied as it was reviewed."""
-    path = os.path.join(run_dir, STOP)
-    if os.path.lexists(path):
-        stop = _read(path)
-        env = None if stop is None else stop.get('env') or {}
-        if not isinstance(env, dict):
-            raise ValueError(DAMAGED)
+    if os.path.lexists(os.path.join(run_dir, STOP)):
+        env = stopped(run_dir).get('env', {})
         return {key: value for key, value in env.items() if key in KEPT and value}
     if os.path.lexists(os.path.join(run_dir, '_intake')):
         return {}

@@ -3,6 +3,7 @@ itself, through a form, and as an artifact."""
 
 import hashlib, json, os
 import pikepdf
+import pytest
 from pikepdf import Array, Dictionary, Name
 from lib import c2groups as c2
 
@@ -83,9 +84,14 @@ def book(path, words_in_figure=False, tree=True, turned=False):
     pdf.Root.MarkInfo = Dictionary(Marked=True)
     pdf.save(path)
     pdf.close()
+    return saved(path)
+
+
+def saved(path):
+    """What book() returns, with the objects numbered as they were saved."""
     with pikepdf.open(path) as pdf:
         at = lambda kind: ['%d %d' % e.objgen for e in pdf.Root.StructTreeRoot.K[0].K if e.S == kind]
-        heads, figures = at('/H2'), at('/Figure')  # numbered as they were saved
+        heads, figures = at('/H2'), at('/Figure')
     return {'heads': heads, 'figures': figures, 'sha': hashlib.sha256(open(path, 'rb').read()).hexdigest()}
 
 
@@ -205,7 +211,8 @@ def test_a_place_that_isnt_a_decoration_and_a_tag_with_words(tmp_path):
     why = {}
     assert [
         g['kind'] for g in c2.build(str(tmp_path / 'b.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']
-    ] == ['headings'] and 'also holds text' in why[o['items'][-1]['id']]
+    ] == ['headings']
+    assert 'also holds text' in why[o['items'][-2]['id']] and 'only place' in why[o['items'][-1]['id']]
 
 
 def test_the_same_picture_on_its_side_is_decided_on_its_own(tmp_path):
@@ -273,3 +280,78 @@ def test_a_heading_that_is_split_or_moved_stays_alone(tmp_path):
     assert [
         g['kind'] for g in c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)['groups']
     ] == ['picture'] and 'another decision' in why['retype:' + b['heads'][1]]
+
+
+PICTURE = b'q 40 0 0 40 100 200 cm /I Do Q'
+RECTANGLE = b'100 100 120 60 re f'  # beside the picture
+
+
+def drawn_by(path, draws, inner=b''):
+    """book(), with the picture's tag on page 2 holding `draws`, and a form /Inner that draws `inner`. Returns what build() takes."""
+    book(path)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        page = pdf.pages[1].obj
+        content = page.Contents.read_bytes()
+        assert content.count(PICTURE) == 1
+        page.Contents = pdf.make_stream(content.replace(PICTURE, draws))
+        xs = page.Resources.XObject
+        page.Resources.XObject = Dictionary(
+            I=xs.I,
+            J=pdf.make_stream(
+                bytes(range(48)),
+                Type=Name.XObject,
+                Subtype=Name.Image,
+                Width=4,
+                Height=4,
+                ColorSpace=Name.DeviceRGB,
+                BitsPerComponent=8,
+            ),
+            Inner=pdf.make_stream(
+                inner,
+                Type=Name.XObject,
+                Subtype=Name.Form,
+                BBox=Array([0, 0, 400, 400]),
+                Resources=Dictionary(XObject=Dictionary(I=xs.I)),
+            ),
+        )
+        page.Resources.Shading = Dictionary(
+            S=Dictionary(
+                ShadingType=2,
+                ColorSpace=Name.DeviceGray,
+                Coords=Array([0, 0, 1, 0]),
+                Function=Dictionary(FunctionType=2, Domain=Array([0, 1]), N=1),
+            )
+        )
+        pdf.save(path)
+    return order(saved(path))
+
+
+@pytest.mark.parametrize(
+    'draws, inner, said',
+    [
+        (RECTANGLE + b' ' + PICTURE, b'', 'draws something else'),
+        (PICTURE + b' ' + RECTANGLE, b'', 'draws something else'),
+        (b'/Inner Do', RECTANGLE + b' ' + PICTURE, 'draws something else'),
+        (b'/Inner Do', PICTURE + b' ' + RECTANGLE, 'draws something else'),
+        (PICTURE + b' /Inner Do', RECTANGLE, 'draws something else'),
+        (PICTURE + b' q 100 100 120 60 re W n /S sh Q', b'', 'draws something else'),
+        (PICTURE + b' q 40 0 0 40 300 100 cm /J Do Q', b'', 'draws more than one picture'),
+        (PICTURE + b' /Artifact BMC q 40 0 0 40 300 100 cm /J Do Q EMC', b'', 'draws something else'),
+        (PICTURE + b' BT /F 9 Tf 100 100 Td (words) Tj ET', b'', 'holds text'),
+    ],
+)
+def test_a_picture_with_a_drawing_of_its_own_in_the_same_tag_is_in_no_group(tmp_path, draws, inner, said):
+    o, why = drawn_by(tmp_path / 'a.pdf', draws, inner), {}
+    got = c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), why=why, **o)
+    assert [g['kind'] for g in got['groups']] == ['headings']
+    assert said in why[o['items'][-2]['id']] and 'only place' in why[o['items'][-1]['id']]
+
+
+@pytest.mark.parametrize(
+    'draws, inner',
+    [(PICTURE, b''), (b'/Inner Do', PICTURE), (PICTURE + b' EMC /Artifact BMC ' + RECTANGLE, b'')],
+)
+def test_the_same_picture_alone_in_its_tags_is_still_one_group(tmp_path, draws, inner):
+    o = drawn_by(tmp_path / 'a.pdf', draws, inner)
+    groups = c2.build(str(tmp_path / 'a.pdf'), folder=str(tmp_path / 's'), **o)['groups']
+    assert [g['kind'] for g in groups] == ['headings', 'picture'] and [r['page'] for r in groups[1]['rows']] == [2, 4]

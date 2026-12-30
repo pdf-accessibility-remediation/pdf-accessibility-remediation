@@ -257,3 +257,80 @@ def test_a_name_without_a_picture_draws_nothing():
     pdf = pikepdf.new()
     (x,) = places(pdf, ONE + b'/Gone Do', res(A=picture(pdf)))
     assert x.look
+
+
+# ------------------------------------------------------------------ what else its tag holds
+FIGURE = b'/Figure <</MCID 1>> BDC '
+BESIDE = b'0 g 100 300 120 60 re f '  # touches no picture
+
+
+def tagged(pdf: pikepdf.Pdf, content: bytes) -> pid.Place:
+    """The first picture (not one written in the content) of a page that can draw a second picture, a shading, a font and forms: one form with a rectangle, one with that form and the
+    picture, one that numbers its rectangle itself, and an empty one."""
+    square = form(pdf, b'0 g 50 50 20 20 re f', Dictionary())
+    r = res(
+        A=picture(pdf),
+        B=picture(pdf, RAW[::-1]),
+        Square=square,
+        Both=form(pdf, b'/Square Do q 40 0 0 40 0 0 cm /A Do Q', res(Square=square, A=picture(pdf))),
+        Own=form(pdf, b'/P <</MCID 7>> BDC 0 g 50 50 20 20 re f EMC', Dictionary()),
+        Empty=form(pdf, b'q 0 0 5 5 re W n Q', Dictionary()),
+        Other=pdf.make_stream(b'', Type=Name.XObject, Subtype=Name.PS),
+    )
+    r.Shading = Dictionary(S=Dictionary(ShadingType=2, ColorSpace=Name.DeviceGray))
+    return next(p for p in places(pdf, content, r) if p.picture is not None)
+
+
+@pytest.mark.parametrize(
+    'extra',
+    [
+        *(b'0 g 0 G 100 300 120 60 re ' + o + b' ' for o in (b'f', b'F', b'f*', b'S', b's', b'B', b'B*', b'b', b'b*')),
+        b'q 100 300 20 20 re W n /S sh Q ',
+        b'q 20 0 0 20 300 300 cm /B Do Q ',
+        b'q 20 0 0 20 300 300 cm /A Do Q ',  # the same picture again
+        b'q 20 0 0 20 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x00 EI Q ',
+        b'q 1 0 0 1 200 200 cm /Square Do Q ',
+        b'q 1 0 0 1 200 200 cm /Own Do Q ',
+        b'/Artifact BMC ' + BESIDE + b'EMC ',
+        b'/Span <</MCID 2>> BDC ' + BESIDE + b'EMC ',
+        b'q 0 0 5 5 re W n ' + BESIDE + b'Q ',  # cut off, so nothing of it shows
+        b'1 g 100 300 120 60 re f ',  # white
+        b'/Other Do ',
+        b'/Gone Do ',
+    ],
+)
+def test_a_tag_that_draws_anything_besides_the_picture_is_refused(extra):
+    for content in (FIGURE + extra + ONE + b'EMC', FIGURE + ONE + extra + b'EMC'):
+        place = tagged(pikepdf.new(), content)
+        assert place.look is None and place.refused == 'its tag also draws something else', content
+
+
+@pytest.mark.parametrize('show', [b'(IV) Tj', b'[-200 (I) 20 (V)] TJ', b"(IV) '", b'0 0 (IV) "', b'3 Tr (IV) Tj'])
+def test_a_tag_that_also_holds_text_is_refused(show):
+    text = b'BT /T 12 Tf 300 300 Td ' + show + b' ET '
+    for content in (FIGURE + text + ONE + b'EMC', FIGURE + ONE + text + b'EMC'):
+        place = tagged(pikepdf.new(), content)
+        assert place.look is None and place.refused == 'its tag also holds text', content
+
+
+def test_a_tag_whose_form_draws_more_than_the_picture_is_refused():
+    draw = b'q 1 0 0 1 100 100 cm /Both Do Q '
+    assert tagged(pikepdf.new(), draw).look  # in no tag, nothing else would be hidden with it
+    assert tagged(pikepdf.new(), FIGURE + draw + b'EMC').refused == 'its tag also draws something else'
+
+
+def test_a_tag_that_goes_on_elsewhere_on_the_page_is_refused():
+    place = tagged(pikepdf.new(), FIGURE + ONE + b'EMC ' + FIGURE + BESIDE + b'EMC')
+    assert place.refused == 'its tag also draws something else'
+
+
+def test_a_tag_with_nothing_but_the_picture_can_be_compared():
+    for content in (
+        FIGURE + ONE + b'EMC',
+        BESIDE + FIGURE + ONE + b'EMC ' + BESIDE,  # outside the tag
+        b'/P <</MCID 0>> BDC BT /T 12 Tf 300 300 Td (IV) Tj ET EMC ' + FIGURE + ONE + b'EMC',
+        FIGURE + b'q 90 90 60 60 re W n ' + ONE + b'Q EMC',  # a cut-out paints nothing
+        FIGURE + b'n f BT /T 12 Tf () Tj [-200] TJ ET /Empty Do ' + ONE + b'EMC',  # none of these does
+    ):
+        place = tagged(pikepdf.new(), content)
+        assert place.look and place.refused is None, content

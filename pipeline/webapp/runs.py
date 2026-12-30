@@ -1952,10 +1952,10 @@ def start_first_apply(s, run, R):
     run), in this run's folder (RUN_DIR) with the settings it stopped with (review_stop.json)."""
     if not os.path.isfile(os.path.join(R, 'review.json')):
         raise ValueError('Finish the review first: "Open the review page", then "Finish review".')
+    stop = applysource.stopped(R)
     src, why = first_original(s, R)
     if why:
         raise ValueError(why)
-    stop = load(os.path.join(R, 'review_stop.json')) or {}
     env = {'RUN_DIR': R, **applysource.settings(R, src, own_pdf(R))}
     name_, label_ = stop.get('name') or os.path.basename(os.path.dirname(R)), os.path.basename(R)
     p_ = run.split('/')
