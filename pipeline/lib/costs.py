@@ -391,12 +391,19 @@ def _check_fields(saved: Any) -> float:
 
 
 def _run_paid(run: dict[str, Any]) -> float:
-    """What a run's own requests have cost. run.usage has the sum of several of them rounded to six places at each step (lib/figpasses.py
-    add_usage), so it is added up again from their rows. The sum counts as it is when the rows don't add up to it."""
+    """What a run's own requests have cost. lib/figpasses.py (add_usage) rounds the cost of each later request and their sum in run.usage to
+    six places, so they are added up again from the calls, which have each charge as it was. The sum counts as it is when they don't add up
+    to it."""
     total = (run.get('usage') or {}).get('cost_usd') or 0.0
-    rows = [row for row in _paid_rows(run.get('passes')) if isinstance(row, dict)]
-    again = sum((row.get('usage') or {}).get('cost_usd') or 0 for row in rows)
-    return again if rows and abs(again - total) <= 1e-6 * len(rows) else total
+    charges: list[float] = []
+    for row in _paid_rows(run.get('passes')):
+        calls = [(call.get('usage') or {}).get('cost_usd') for call in row.get('calls') or []]
+        paid = [cost for cost in calls if cost is not None]
+        charges += paid or [
+            (row.get('usage') or {}).get('cost_usd') or 0
+        ]  # the first request's row has no calls with a cost
+    again = sum(charges)
+    return again if charges and abs(again - total) <= 1e-6 * len(charges) else total
 
 
 def not_known(rec, entries='requests'):

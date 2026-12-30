@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from lib import costs
+from lib import costs, figpasses
 from lib import requestbudget as RB
 from test_figure_requests_run import HERE, env, figures_pdf
 
@@ -406,15 +406,25 @@ def test_a_batch_adds_up_what_was_paid_before_it_rounds(tmp_path, cost, total):
 
 
 def test_several_requests_are_added_up_from_their_own_charges(tmp_path):
-    """run.usage has their sum rounded at each step: three of 0.1000004 are 0.3 there, and 0.300002 rounded up."""
-    rows = [{'pass': str(i), 'usage': {'cost_usd': 0.1000004}} for i in (1, 2, 3)]
-    reused = {'pass': '4', 'usage': {'cost_usd': 0, 'reused': 'x'}}
-    run = {'usage': {'cost_usd': 0.3}, 'passes': [*rows, reused]}
+    """run.usage and each later request's row are rounded (figpasses.add_usage); the calls are not. Here the third request was sent twice."""
+    one = {'cost_usd': 0.1000004}
+    rows = [{'pass': '1', 'usage': one}]
+    for number, tries in (('2', 1), ('3', 2)):
+        usage = {}
+        for _ in range(tries):
+            usage = figpasses.add_usage(usage, one)
+        rows.append({'pass': number, 'usage': usage, 'calls': [{'attempt': i + 1, 'usage': one} for i in range(tries)]})
+    assert rows[1]['usage'] == {'cost_usd': 0.1}
+    total = {}
+    for row in rows:
+        total = figpasses.add_usage(total, row['usage'])
+    reused = {'pass': '4', 'usage': {'cost_usd': 0, 'reused': 'x'}, 'calls': [{'usage': {'cost_usd': 9}}]}
+    run = {'usage': total, 'passes': [*rows, reused]}
     at = folder(tmp_path / 'a', run=run)
-    done = folder(tmp_path / 'b', record={'run': run, 'cost_total_usd': 0.3, 'document': {}})
-    assert costs.actual(at)['usd'] == costs.actual(done)['usd'] == costs.book_spent(at) == 0.300002
-    other = folder(tmp_path / 'c', run={'usage': {'cost_usd': 0.5}, 'passes': rows})  # rows that don't add up to it
-    assert costs.actual(other)['usd'] == costs.book_spent(other) == 0.5
+    done = folder(tmp_path / 'b', record={'run': run, 'cost_total_usd': round(total['cost_usd'], 6), 'document': {}})
+    assert costs.actual(at)['usd'] == costs.actual(done)['usd'] == costs.book_spent(at) == 0.400002  # 0.4000016
+    other = folder(tmp_path / 'c', run={'usage': {'cost_usd': 0.7}, 'passes': rows})  # rows that don't add up to it
+    assert costs.actual(other)['usd'] == costs.book_spent(other) == 0.7
 
 
 # ------------------------------------------------------------------ what is not known
