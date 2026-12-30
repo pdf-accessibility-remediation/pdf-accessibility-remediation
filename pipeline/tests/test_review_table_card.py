@@ -7,9 +7,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_review_views import PAGE, cut, run_js
 
 
-def run(tmp_path, body):
+def run(tmp_path, body, given=''):
     part = PAGE[PAGE.index('const stParts = ') : PAGE.index('function stStatus(')]
+    part = part.replace('for (const t of SCANT)', given + '\nfor (const t of SCANT)')
     stubs = """
+const finished = false, tc = x => x, drop = id => { state.additions = state.additions.filter(a => aid(a) !== id); }, aid = a => 'add:' + a.kind + ':' + a.target;
+const SCANT = [], state = { additions: [] }, added = t => state.additions.find(a => aid(a) === t.id), saved = [], persist = () => saved.push(1), nav = persist, progress = persist, renderScanTables = persist;
 const P = typeof print === 'function' ? print : console.log, esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), PAGE_LABELS = {}, printedNo = (n, l) => l;
 const pageWords = (n, l) => 'PDF ' + n + (l && l !== String(n) ? ' (printed ' + l + ')' : '');
 const row = p => [{ text: 'x', bbox: [0, 0, 1, 1], page: p }], crop = (p, rows) => ({ page: p, crop: 'p' + p + '.png', crop_box: [0, 0, 9, 9], ...(rows ? { rows } : {}) });
@@ -69,8 +72,64 @@ def test_the_words_of_a_note_go_in_as_text():
 
 
 def test_the_pictures_and_the_name_are_elements_and_text():
-    part = cut('function stShot(p, many) {') + cut('function stName(t) {')
+    part = cut('function stShot(p, many, done) {') + cut('function stName(t) {')
     assert "sgEl('img'" in part and 'innerHTML' not in part and "'<" not in part
     for name in ('data-opens', 'data-page', 'data-lab', 'data-part', 'aria-label', 'tabindex', 'title', 'role'):
         assert name in part, name  # what opens the picture larger, and what the keyboard needs
     assert "d.querySelector('.st-name').textContent = stName(t)" in PAGE
+
+
+# ---- a page whose picture is missing
+DAMAGED = """const cases = [p => { delete p.crop_box; }, p => { p.crop_box = null; }, p => { p.crop_box = [0, 0, 9]; }, p => { p.crop_box = [9, 0, 9, 9]; }, p => { p.crop_box = [0, 9, 9, 0]; },
+  p => { p.crop_box = [0, 0, NaN, 9]; }, p => { p.crop_box = ['0', '0', '9', '9']; }, p => { delete p.crop; }];
+const three = () => ({ ...many([[0, 2], [2, 4], [4, 5]]), id: 'add:scan_table:t-30-1', target: 't-30-1' });
+"""
+
+
+def test_a_damaged_part_never_makes_it_a_table_of_one_page(tmp_path):
+    r = run(
+        tmp_path,
+        DAMAGED
+        + """const look = t => { stSeen[t.id] = [true, true, true]; return [stMany(t), stShots(t).map(p => p.page), stLeft(t), stFixed(t) !== '', stReady(t), stName(t), stPartOf(t, 2)]; };
+P(JSON.stringify([look(three()), ...cases.map(c => { const t = three(); c(t.offer.parts[1]); return look(t); }), look((t => { t.offer.parts.pop(); return t; })(three())), look((t => { delete t.offer.parts; return t; })(three())),
+  look((t => { t.offer.parts[1] = null; return t; })(three()))].map(x => x)));""",
+    )
+    good, *bad = r
+    assert good == [True, [30, 31, 32], 'Not one table', True, True, 'Table on PDF 30–32', 1]
+    assert len(bad) == 11
+    for one in bad:
+        assert one[:6] == [True, [30, 31, 32], 'Not one table', True, False, 'Table on PDF 30–32'], one
+
+
+def test_the_table_waits_for_the_picture_of_every_page(tmp_path):
+    r = run(
+        tmp_path,
+        DAMAGED
+        + """const t = three(), out = [], at = () => out.push([stReady(t), stLostWhy(t)]); at(); stSeen[t.id] = [true, true]; at(); stSeen[t.id][2] = false; at(); stSeen[t.id][2] = true; at();
+const one = { ...old, id: 'x' }; stSeen.x = [false]; out.push([stReady(one), stLostWhy(one)]); P(JSON.stringify(out));""",
+    )
+    assert [x[0] for x in r] == [False, False, False, True, False] and [bool(x[1]) for x in r] == [0, 0, 1, 0, 1]
+    assert r[2][1] == (
+        "The picture of PDF 32 can't be shown, so this table can't be compared with the page or built. "
+        'Reload the page to try again, or select "Not one table".'
+    )
+    assert r[4][1].endswith('or select "Leave as it is".')
+
+
+def test_a_saved_approval_of_a_damaged_table_is_taken_back(tmp_path):
+    r = run(
+        tmp_path,
+        "P(JSON.stringify([state.additions.map(aid), [...stTaken], stLostWhy(SCANT[1]).endsWith('The approval was taken back.')]));",
+        DAMAGED
+        + """const u = three(), v = three(); u.id = 'add:scan_table:u'; v.id = 'add:scan_table:v'; cases[0](v.offer.parts[1]); SCANT.push(u, v);
+state.additions = [{ kind: 'scan_table', target: 'u' }, { kind: 'scan_table', target: 'v' }];""",
+    )
+    assert r == [['add:scan_table:u'], ['add:scan_table:v'], True]
+
+
+def test_the_press_itself_asks_for_every_picture():
+    """Not only the button: a press that comes another way is refused too."""
+    press = PAGE[PAGE.index("  if (b.dataset.st === 'build') {") :]
+    assert press.index('if (!stReady(t)) return msg(') < press.index("kind: 'scan_table'")
+    gate = cut('function stGate(t, body) {')
+    assert 'build.disabled = !stReady(t)' in gate and 'textContent' in gate and 'innerHTML' not in gate

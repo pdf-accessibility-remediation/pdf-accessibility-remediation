@@ -286,14 +286,14 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 /* #227: tables read from a scan, one at a time beside the page; pages treated as text, as one group */
 #scan-tables > details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 8px 0; } #scan-tables > details > summary { cursor: pointer; font-weight: 600; }
 .st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 10px 0; align-items: start; } .st-two h3 { margin: 0 0 6px; font-size: 15px; }
-.st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; }
+.st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; } .st-pic p { margin: 0; padding: 8px; line-height: 1.4; }
 .st-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .22); pointer-events: none; }
 .st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
 .st-cells th, .st-cells .hd { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
 .st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-acts [hidden] { display: none; }
 .st-acts button[aria-pressed="true"] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); } .st-acts button[aria-pressed="true"]::before { content: "✓ " / ""; }   /* #227: the choice that stands */
- .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
+ .st-lost { font-weight: 600; color: var(--reject); } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
 .tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; } .tp-grid .imgs img { max-height: 320px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .st-pics h4 { margin: 0; padding: 6px 8px; font-size: 14px; line-height: 1.4; background: var(--panel); } .st-pics .st-pic + h4 { border-top: 1px solid var(--line); }
 .st-notes { background: var(--flag); border-radius: 8px; padding: 8px 10px 8px 28px; margin: 8px 0; } .tp-note { background: var(--flag); border-radius: 6px; padding: 6px 8px; margin: 6px 0; text-align: left; font-size: 14px; } .st-notes li, .tp-note { overflow-wrap: anywhere; }
@@ -3279,20 +3279,42 @@ const wasBy = (t, same) => t.earlier && same ? ' Approved in a previous session.
 const outdated = new Set(SCANT.concat(TEXTP, ADDABLE.move_text || []).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => !outdated.has(aid(a)));
 const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? ' It was approved ' + (t.earlier ? 'in a previous session' : 'before') + ', but what is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
-// a table over several pages is one offer with a picture of each page (offer.parts, in the order of the pages); every other offer has one picture
-const stParts = o => (o.parts || []).filter(p => p && p.crop && p.crop_box).sort((a, b) => a.page - b.page), stMany = t => stParts(t.offer).length > 1;
-const stShots = t => stMany(t) ? stParts(t.offer) : [{ page: t.page, crop: t.offer.crop, crop_box: t.offer.crop_box, label: t.page_label }];
+// a table over several pages is one offer with a picture of each page (offer.parts, in the order of the pages); every other offer has one picture.
+// What the offer covers says which of the two it is, never the pictures that are left: a page whose picture is missing keeps its place
+const stParts = o => (o.parts || []).map(p => p || {}).sort((a, b) => a.page - b.page), stMany = t => Math.max((t.offer.pages || []).length, (t.offer.parts || []).length) > 1;
+function stShots(t) {
+  if (!stMany(t)) return [{ page: t.page, crop: t.offer.crop, crop_box: t.offer.crop_box, label: t.page_label }];
+  const ps = stParts(t.offer), on = t.offer.pages || []; return on.length < ps.length ? ps : on.map(n => ps.find(p => p.page === n) || { page: n });
+}
+const stOk = p => !!p.crop && Array.isArray(p.crop_box) && p.crop_box.length === 4 && p.crop_box.every(Number.isFinite) && p.crop_box[2] > p.crop_box[0] && p.crop_box[3] > p.crop_box[1];
+const stTaken = new Set();                              // tables whose approval a missing picture took back
+const stSeen = {};                                      // table id → what became of each of its pictures: true (shown) or false (it could not be)
+const stLost = t => stShots(t).filter((p, i) => !stOk(p) || (stSeen[t.id] || [])[i] === false), stReady = t => !stLost(t).length && stShots(t).every((p, i) => (stSeen[t.id] || [])[i]);
+function stLostWhy(t) {                                 // why the table can't be built now: a page that can't be compared
+  const ps = stLost(t).map(p => p.page ? pageWords(p.page, p.label || PAGE_LABELS[p.page]) : 'one page'), many = ps.length > 1; if (!ps.length) return '';
+  return 'The ' + (many ? 'pictures' : 'picture') + ' of ' + ps.join(' and ') + ' can\'t be shown, so this table can\'t be compared with the page or built. Reload the page to try again, or select "' + (stMany(t) ? 'Not one table' : 'Leave as it is') + '".' + (stTaken.has(t.id) ? ' The approval was taken back.' : '');
+}
+function stPicture(t, i, shown) {                       // a picture has loaded or failed: an approval doesn't stand without every page it is for
+  (stSeen[t.id] || (stSeen[t.id] = []))[i] = shown;
+  if (!shown && !finished && added(t)) { drop(t.id); stTaken.add(t.id); persist(); nav(); progress(); renderScanTables(); }
+  stGate(t, document.getElementById('card-' + t.id).querySelector('.st-body'));
+}
+function stGate(t, body) {                              // "Build this table" works only while the picture of every page is shown; else the card says why not
+  const lost = body.querySelector('.st-lost'), said = finished ? '' : stLostWhy(t), build = body.querySelector('[data-st=build]'); lost.hidden = !said; if (lost.textContent !== said) lost.textContent = said;
+  if (!build) return; build.disabled = !stReady(t); if (said) build.setAttribute('aria-describedby', lost.id); else build.removeAttribute('aria-describedby');
+}
+for (const t of SCANT) if (added(t) && !stShots(t).every(stOk)) { state.additions = state.additions.filter(a => aid(a) !== t.id); stTaken.add(t.id); }
 // the later pages print the header rows again, so another number of them can't be built (tablereview.py's _plan refuses it)
 const stFixed = t => stMany(t) ? ' readonly aria-describedby="sthr-' + esc(t.target) + '"' : '';
 const stFixedWhy = o => 'The later pages print ' + (o.header_rows === 1 ? 'this header row' : 'these header rows') + ' again, so the number of header rows can\'t be changed here.';
 const stLeft = t => stMany(t) ? 'Not one table' : 'Left as ordinary text';
 function stName(t) {                                    // "PDF 30", or "Table on PDF 30–32", with the printed numbers where they differ
   if (!stMany(t)) return pageWords(t.page, t.page_label);
-  const ps = stParts(t.offer).map(p => p.page), at = p => String(printedNo(p, PAGE_LABELS[p]) || p), a = at(ps[0]), b = at(ps[ps.length - 1]);
+  const ps = stShots(t).map(p => p.page), at = p => String(printedNo(p, PAGE_LABELS[p]) || p), a = at(ps[0]), b = at(ps[ps.length - 1]);
   return t.label + (a !== String(ps[0]) || b !== String(ps[ps.length - 1]) ? ' (printed ' + a + '–' + b + ')' : '');
 }
 function stPartOf(t, row) {                             // the place among the pictures of the page that a row stands on, or -1 when the parts don't say it for every row
-  const ps = stParts(t.offer), n = t.offer.rows.length; if (!stMany(t)) return 0;
+  const ps = stShots(t), n = t.offer.rows.length; if (!stMany(t)) return 0;
   const rs = ps.map(p => p.rows || []), first = rs[0][0], last = rs[rs.length - 1][1]; if (first !== 0 && first !== 1) return -1;
   const open = last === n + first ? 1 : last === n - 1 + first ? 0 : -1;      // whether the second number is the row after the last one
   if (open < 0 || rs.some((r, i) => i && r[0] !== rs[i - 1][1] + 1 - open)) return -1;
@@ -3303,10 +3325,12 @@ function sayInto(box, words) {
   if (!box) return; const said = (Array.isArray(words) ? words : [words]).filter(x => typeof x === 'string' && x.trim()); box.hidden = !said.length;
   box.replaceChildren(...said.map(x => { const e = document.createElement(box.tagName === 'UL' ? 'li' : 'span'); e.textContent = x; return e; }));
 }
-function stShot(p, many) {                              // the printed table on one page, with the name of the page above it when there are several
-  const lab = p.label || PAGE_LABELS[p.page], at = pageWords(p.page, lab), alt = 'The printed table on ' + at;
+function stShot(p, many, done) {                        // the printed table on one page, with the name of the page above it when there are several. done(shown): it has loaded or failed
+  const lab = p.label || PAGE_LABELS[p.page], at = pageWords(p.page, lab), alt = 'The printed table on ' + at, head = many ? [sgEl('h4', null, at)] : [];
+  if (!stOk(p)) return [...head, sgEl('div', { class: 'st-pic' }, sgEl('p', null, 'The picture of this page is missing.'), sgEl('i', { hidden: true }))];
   const img = sgEl('img', { src: '/_audit/' + p.crop, 'data-page': p.page, 'data-lab': lab || null, 'data-part': p.crop_box.join(' '), alt, 'data-opens': true, role: 'button', tabindex: '0', title: 'Open larger', 'aria-label': alt + ': open larger' });
-  return [...(many ? [sgEl('h4', null, at)] : []), sgEl('div', { class: 'st-pic' }, img, sgEl('i', { hidden: true }))];
+  img.addEventListener('load', () => done(img.naturalWidth > 0)); img.addEventListener('error', () => done(false));
+  return [...head, sgEl('div', { class: 'st-pic' }, img, sgEl('i', { hidden: true }))];
 }
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
@@ -3343,7 +3367,8 @@ function stDraw(t, d) {
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"' + stFixed(t) + '></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
         '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">' + (many ? 'Not one table' : 'Leave as it is') + '</button>' + clearBtn('data-st="undo"', 'the table on ' + (many ? esc(String(t.label).replace(/^Table on /, '')) : 'PDF ' + esc(t.page))) + '</div>' +
         (many ? '<p class="ctx" id="sthr-' + esc(t.target) + '">' + stFixedWhy(o) + '</p><p class="ctx">Select "Not one table" if these pages do not hold one table, or if any part of it is wrong. The pages then stay as ordinary text.</p>' : '')) + '<p class="st-status" role="status"></p>';
-    sayInto(body.querySelector('.st-notes'), o.notes); body.querySelector('.st-pics').append(...stShots(t).flatMap(p => stShot(p, many)));
+    body.querySelector('.st-status').before(sgEl('p', { class: 'st-lost', role: 'status', id: 'stlost-' + t.target, hidden: true }));
+    sayInto(body.querySelector('.st-notes'), o.notes); body.querySelector('.st-pics').append(...stShots(t).flatMap((p, i) => stShot(p, many, shown => stPicture(t, i, shown))));
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
@@ -3353,6 +3378,7 @@ function stDraw(t, d) {
   body.querySelectorAll('.st-pic i').forEach(i => { i.hidden = true; });
   const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', decided(t));
   const is = { build: !!added(t), leave: !!leftNow(t) };
+  stGate(t, body);
   body.querySelectorAll('.st-acts button').forEach(b => { if (b.dataset.st === 'undo') b.hidden = !decided(t); else b.setAttribute('aria-pressed', is[b.dataset.st]); });
 }
 function stChecks(o) {                                  // every doubtful cell under its reason; a link goes to the cell
@@ -3361,11 +3387,11 @@ function stChecks(o) {                                  // every doubtful cell u
     '<li><button type="button" class="aslink" data-st="cell" data-to="' + j + ' ' + i + '">Row ' + (j + 1) + ', Column ' + (c.col + 1) + ': ' + esc(c.text || 'empty') + '</button></li>').join('') + '</ul></li>').join('') + '</ul></div>';
 }
 function stLight(el) {                                  // the cell, its row and column, its reason to be checked, and its place on the page
-  const d = el.closest('details'), t = addById[d.dataset.aid], o = t.offer, c = o.rows[+el.dataset.r][+el.dataset.i], ms = [...d.querySelectorAll('.st-pic i')], n = stPartOf(t, +el.dataset.r), m = ms[n], b = c.bbox, k = (stShots(t)[n] || o).crop_box;
+  const d = el.closest('details'), t = addById[d.dataset.aid], o = t.offer, c = o.rows[+el.dataset.r][+el.dataset.i], ms = [...d.querySelectorAll('.st-pic i')], n = stPartOf(t, +el.dataset.r), m = ms[n], b = c.bbox, shot = stShots(t)[n], k = shot && stOk(shot) ? shot.crop_box : null;
   d.querySelectorAll('.st-cells [data-r]').forEach(x => { const y = o.rows[+x.dataset.r][+x.dataset.i];
     x.classList.toggle('lit', x !== el && (x.dataset.r === el.dataset.r || (y.col < c.col + c.colspan && c.col < y.col + y.colspan))); x.classList.toggle('here', x === el); x.tabIndex = x === el ? 0 : -1; });
   const why = d.querySelector('.st-why'), say = c.uncertain ? 'Row ' + (+el.dataset.r + 1) + ', Column ' + (c.col + 1) + ': ' + c.uncertain : ''; if (why.textContent !== say) why.textContent = say;
-  ms.forEach(i => { i.hidden = !b || i !== m; }); if (!b || !m) return;
+  ms.forEach(i => { i.hidden = !b || !k || i !== m; }); if (!b || !m || !k) return;
   const w = k[2] - k[0], h = k[3] - k[1]; Object.assign(m.style, { left: 100 * (b[0] - k[0]) / w + '%', top: 100 * (b[1] - k[1]) / h + '%', width: 100 * (b[2] - b[0]) / w + '%', height: 100 * (b[3] - b[1]) / h + '%' });
   if (ms.length > 1 && el === document.activeElement) {      // the cell's page comes into the list of pictures: only the list scrolls
     const pane = m.closest('.st-scroll'), z = pane.getBoundingClientRect(), y = m.getBoundingClientRect(); if (y.top < z.top || y.bottom > z.bottom) pane.scrollTop += y.top - z.top - pane.clientHeight / 3;
@@ -3383,13 +3409,14 @@ stBox.addEventListener('click', e => {
   if (b.dataset.st !== 'undo' && !state.reviewer.trim()) return needName();      // a choice carries a name from the start
   stBack.delete(t.id);
   if (b.dataset.st === 'build') {
+    if (!stReady(t)) return msg(stLostWhy(t) || 'Wait until the picture of every page is shown.', true);
     const [rows, cols] = ['rows', 'cols'].map(k => { const v = d.querySelector('[data-st=' + k + ']').value.trim(); return /^\d+$/.test(v) ? Number(v) : NaN; });
     if (!(rows <= Math.min(5, o.rows.length - 1) && cols < o.cols.length)) return msg('Header Rows can be 0 to ' + Math.min(5, o.rows.length - 1) + ', and Header Columns 0 to ' + (o.cols.length - 1) + '.', true);
     if (!(rows + cols)) return msg('A table requires at least one header row or header column.', true);
     drop(t.id); state.additions.push({ kind: 'scan_table', target: t.target, value: { sha: t.sha, header_rows: rows, header_cols: cols }, by: state.reviewer.trim() }); delete headDraft[t.id];
   } else if (b.dataset.st === 'leave') leave(t);
   else { undoChoice(t); delete headDraft[t.id]; const h = headNow(t); d.querySelector('[data-st=rows]').value = h[0]; d.querySelector('[data-st=cols]').value = h[1]; }
-  persist(); renderScanTables(); nav(); progress(); if (b.hidden) d.querySelector('[data-st=build]').focus({ preventScroll: true });
+  persist(); renderScanTables(); nav(); progress(); if (b.hidden) d.querySelector('[data-st=' + (stReady(t) ? 'build' : 'leave') + ']').focus({ preventScroll: true });
 });
 stBox.addEventListener('input', e => {                  // other headers are another table: an approval given for the old ones is taken back
   const d = e.target.closest('details'); if (!e.target.dataset.st || !d) return; const t = addById[d.dataset.aid], n = k => Math.max(0, Number(d.querySelector('[data-st=' + k + ']').value) || 0);

@@ -36,6 +36,13 @@ def _sha_file(f):
         return hashlib.sha256(h.read()).hexdigest()
 
 
+def _shown_whole(A, o):
+    """Whether everything a person has to see of an offer is there: each part of it with its rows, its place on the page, and its picture as it was."""
+    return tablespan.whole(o) and all(
+        os.path.isfile(f := os.path.join(A, name)) and _sha_file(f) == sha for name, sha in tablespan.pictures(o)
+    )
+
+
 def load(R):
     """R: the review folder (the run's, or its reviews/ when reviewing again). Only offers read from the PDF this digest was made from, whose picture is
     still the one the hash covers (each of them, when a table goes on over several pages); the others are counted as stale, never shown."""
@@ -53,11 +60,7 @@ def load(R):
             continue
         out[rest] = [x for x in d.get('not_offered') or [] if isinstance(x, dict)]
         for o in d.get('offers') or []:
-            seen = all(
-                os.path.isfile(f := os.path.join(A, name)) and _sha_file(f) == sha
-                for name, sha in tablespan.pictures(o)
-            )
-            if not src or o.get('source') != src or not seen or not tablespan.whole(o):
+            if not src or not isinstance(o, dict) or o.get('source') != src or not _shown_whole(A, o):
                 out['stale'] += 1
                 continue
             out[kind][o[key]] = o

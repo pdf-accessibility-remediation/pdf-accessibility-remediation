@@ -127,12 +127,13 @@ def test_a_running_head_may_stand_over_the_later_part(tmp_path):
         assert sum('parts' in o for o in offer_of(path)['offers']) == joined, running
 
 
-def test_the_same_column_names_join_a_table_that_fills_its_page(tmp_path):
-    (o,) = offer_of(pages(tmp_path / 'a.pdf', part(LONG, (NUMBERED,)), part(MORE)))['offers']
+def test_the_same_column_names_alone_join_nothing(tmp_path):
+    """Two tables may have the same column names: the later page has to say that it goes on."""
+    path = pages(tmp_path / 'a.pdf', part(LONG, (NUMBERED,)), part(MORE))
+    assert why_not(path) == ['nothing over the later page says that it is the same table']
+    path = pages(tmp_path / 'b.pdf', part(LONG, (NUMBERED,)), part(MORE, ('(continued)',)))
+    (o,) = offer_of(path)['offers']
     assert o['pages'] == [1, 2] and len(o['rows']) == 1 + len(LONG) + len(MORE)
-    short = ('Town', 'A', 'B', 'C')  # any table may have such names
-    path = pages(tmp_path / 'b.pdf', part(LONG, (NUMBERED,), head=short), part(MORE, head=short))
-    assert why_not(path) == ['its column names are too short to tell one table from another']
 
 
 def test_a_note_names_the_row_of_the_whole_table(tmp_path):
@@ -171,7 +172,7 @@ PROSE = 'the people of the valley moved their houses to the hill'
         ('other column names', {}, dict(head=OTHER_NAMES), 'column names are not the same'),
         ('other columns', {}, dict(xs=(40, 120, 180, 300)), 'columns stand in other places|column'),
         ('a row that goes on', {}, dict(rows=[('and the coast', '130', '15', '3.1'), *MORE]), 'a row may go on'),
-        ('a total, and only the names say so', dict(rows=[*LONG, sp.ROWS[-1]]), dict(over=()), 'ends with a total'),
+        ('only the names say so', dict(rows=LONG), dict(over=()), 'nothing over the later page'),
     ],
 )
 def test_what_may_be_another_table_is_not_joined(tmp_path, name, first, second, why):

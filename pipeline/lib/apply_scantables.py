@@ -11,6 +11,7 @@ from typing import Any
 import pikepdf
 
 from lib import apply_hiding, tablereview, tablespan
+from lib.apply_forms import form_run_why
 from lib.apply_run import PG, ApplyRun, ok
 from lib.apply_tables import approval_why, refuse_offer
 from lib.apply_text import desc_runs
@@ -24,6 +25,25 @@ def _spoken_later(run: ApplyRun, runs: set[tuple]) -> bool:
         for og, P in run._SP_PENDING.items()
         for p, sk, m in desc_runs(run, P['el'], run.eff_pg.get(og))
     )
+
+
+def _refusal(run: ApplyRun, offer: dict[str, Any], header_rows: Any, header_cols: Any) -> str:
+    """Why this table can't be built, or ''. Every check, and no change: what fails after this has left a table half built."""
+    if not tablespan.whole(offer):
+        return "its pages don't fit together"
+    mine = tablespan.runs(offer)
+    if _spoken_later(run, mine | tablespan.between(offer)):
+        return 'a line of this table was given its own spoken text, which would be lost in the table'
+    try:
+        if not offer.get('parts'):
+            tablereview.build(run.pdf, offer.get('page'), offer, header_rows, header_cols, only_check=True)
+            return ''
+        tablespan.build(run.pdf, offer, header_rows, header_cols, only_check=True)
+    except tablereview.Refused as e:
+        return str(e).rstrip('.')
+    if any(form and form_run_why(run, (page, form, mcid)) for page, form, mcid in tablespan.again(offer)):
+        return 'the column names on a later page could not be marked as decoration'
+    return ''
 
 
 def _hide_again(run: ApplyRun, runs: list[tuple]) -> None:
@@ -40,7 +60,8 @@ def _hide_again(run: ApplyRun, runs: list[tuple]) -> None:
 
 def op_tables_from_scans(run: ApplyRun, spec: list[Any]) -> None:
     """Tables a person approved, one by one, beside the scan (lib/tablereview.py). Runs after every step that hides text or gives a word its spoken text
-    and before the steps that read paragraphs, lists and headings. build() refuses before its first change, so a table is built whole or left as it was."""
+    and before the steps that read paragraphs, lists and headings. _refusal() makes every check before the first change. Whatever fails after it stops
+    apply.py before a PDF is saved, so a table is built whole or left as it was."""
     res = run.log['tables_from_scans'] = {'built': [], 'refused': []}
     for it in spec:
         o = it.get('offer') if isinstance(it, dict) else None
@@ -52,15 +73,12 @@ def op_tables_from_scans(run: ApplyRun, spec: list[Any]) -> None:
             refuse_offer(run, res, what, pno, why)
             continue
         reindex(run)
-        if not tablespan.whole(o):
-            refuse_offer(run, res, what, pno, "its pages don't fit together")
+        why = _refusal(run, o, it.get('header_rows'), it.get('header_cols'))
+        if why:
+            refuse_offer(run, res, what, pno, why)
             continue
         pages = o.get('pages') or [pno]
         had = {g for g, p in run.eff_pg.items() if p in pages}
-        if _spoken_later(run, tablespan.runs(o)):
-            why = 'a line of this table was given its own spoken text, which would be lost in the table'
-            refuse_offer(run, res, what, pno, why)
-            continue
         run.TREE_V += 1  # build() writes the tag tree itself: the kept index is stale from here,
         try:
             if o.get('parts'):
@@ -68,10 +86,7 @@ def op_tables_from_scans(run: ApplyRun, spec: list[Any]) -> None:
                 _hide_again(run, r.pop('again'))
             else:
                 r = tablereview.build(run.pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
-        except tablereview.Refused as e:
-            refuse_offer(run, res, what, pno, str(e).rstrip('.'))
-            continue
-        except Exception as e:  # not a refusal: part of the tags may be written, so no PDF is
+        except Exception as e:  # also a Refused: part of the tags may be written, so no PDF is
             sys.exit(
                 f'apply.py stopped: the table approved on {PG(run, pno)} could not be built ({type(e).__name__}: {e}). Nothing was written. Take that approval back on the review page and run again.'
             )

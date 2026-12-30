@@ -3,20 +3,22 @@
 lib/tablereview.py lists every table that may go on over another page, because half a table must never be built. Here such pages are read page by
 page and put together when the pages themselves say that they hold one table, and only then:
 
-    the same columns in the same places, and the same column names, compared cell by cell
-    the same table number, the word "continued", or column names that no other table would have
-    nothing between the parts but notes, page numbers, running heads and the title said again
+    the same columns in the same places, and the same column names: letter for letter, with their case, units, signs and points
+    over the later part the same table number, or the word "continued"; and no other title
+    nothing between the parts, on the page or in the tags, but notes, page numbers, running heads and the title said again
     a printed line under the last row, and every check of a single table on every part
 
     add_offers(out, book)                    adds the joined tables to tablereview.offers()'s answer and takes their pages off the manual list
-    whole(offer)                             whether the parts of a saved offer still make up the table
+    whole(offer)                             whether the parts of a saved offer still make up the table, each with its rows and its picture
     runs(offer)                              every marked run it takes, its page with it
-    build(pdf, offer, header_rows, …)        tags one Table over all pages, all or nothing; raises tablereview.Refused before the first change
+    between(offer)                           the runs of the notes, page numbers and running heads between its parts, which are read after it
+    build(pdf, offer, header_rows, …)        tags one Table over all pages. Refused comes before the first change; any other error may come after it
 
 One offer holds the rows of all parts, the column names once. What a later page prints again (column names, "Table 3 (continued)") is named in the
 offer's parts, loses its tag in build(), and is marked as decoration by the executor. Everything in doubt stays on the manual list.
 """
 
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -27,20 +29,33 @@ import pikepdf
 from lib import scantables, tablechecks, tablereview, tagfix
 
 Run = tuple[int, int, int]  # page, form (0: the page itself), MCID
+EMPTY, OBJECT = 'empty', 'object'  # what else a tag can hold: _Tree.read()
 
 MOST = 5  # pages of one table
-FEW_LETTERS = 12  # column names with fewer letters than this may stand over any table
 NOTES_MOST = 12  # printed lines under a part that are taken for its notes
 EDGE = 0.13  # the running heads and page numbers stand in this share of the page, at the top and at the bottom
 NOTE_SIGN = re.compile(
     r'\W{0,3}(?:[Ss]ources?|[Nn]otes?|SOURCES?|NOTES?|Based on|Adapted from)\b|[*†‡§¶]|\(?[a-z\d]{1,2}[.)]?\s+["“(]?[A-Z]'
 )
+_MARK = r"(?:continued|continuation|cont[’'.]?d\.?|cont\.)"
+_IN_BRACKETS = rf'(?:\(\s*{_MARK}\s*\)|\[\s*{_MARK}\s*\])'
+ONLY_MARK = re.compile(rf'(?:{_IN_BRACKETS}|{_MARK})[.:]?', re.I)
+MARK_AFTER_LABEL = re.compile(rf'(?:[.,:;–—-]?\s*{_IN_BRACKETS}|[.,:;–—-]?\s*{_MARK}(?=[.,:;]?$))', re.I)
+MARK_AT_END = re.compile(rf'(?:\s*{_IN_BRACKETS}|\s*[.,:;–—-]\s*{_MARK})[.:]?$', re.I)
+LABEL = re.compile(r'(table|tab\.|appendix table)\s*([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[ivxl]+)(?![\w])', re.I)
 GOES_ON = re.compile(
-    r'\W*(?:table\s+[\w.\-–]+\W*)?(?:contin(?:ued|ues)|cont[’\'.]?d?)\b(?:\s+on\s+(?:the\s+)?(?:next|following)\s+page)?\W*',
+    r'[\s(\[.,:;–—-]*(?:table\s+(?P<number>[\w.\-–]*\w)[\s(\[.,:;–—-]*)?(?:contin(?:ued|ues)|cont[’\'.]?d?)\b'
+    r'(?:\s+on\s+(?:the\s+)?(?:next|following)\s+page)?[\s)\].,:;–—-]*',
     re.I,
 )
-SUM = re.compile(r'\W*(?:grand\s+)?(?:total|totals|sum|average|mean|all)\b', re.I)
-letters = lambda text: re.sub(r'[\W_]+', '', text or '').casefold()
+PAGE_NUMBER = re.compile(r'\W*(?:\d{1,4}|[ivxlc]{1,7})\W*', re.I)
+SHA = re.compile(r'[0-9a-f]{64}')
+CROP = re.compile(r'figures/[\w\-]+\.png')
+_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
+STAYS_IN = {'P', 'Span'}  # the only tags in which a note, page number or running head may stand between two parts
+REPEATS_IN = STAYS_IN | _HEADINGS | {'L', 'LI', 'LBody', 'Lbl'}  # and what is printed again, which loses its tags
+SPEAKS = ('/ActualText', '/Alt', '/E')
+plain = lambda text: ' '.join((text or '').split())  # only the spaces and line breaks don't count
 
 
 class _No(Exception):
@@ -72,6 +87,10 @@ class _Part:
     region: dict[str, Any]
     offer: dict[str, Any] = field(default_factory=dict)  # as if it were a table of its own
     again: list[Any] = field(default_factory=list)  # the words of its title or its "(continued)" line
+    between: list[Any] = field(
+        default_factory=list
+    )  # the words of notes, page numbers and running heads between it and the next or last part
+    told: bool = False  # its title says that it is the same table
     noted: bool = False  # notes stand under it
 
 
@@ -114,40 +133,97 @@ def _repeated(book: Book, page: int, place: int, text: str) -> bool:
     return False
 
 
+def _end_numbers(text: str) -> set[int]:
+    """The numbers a line begins or ends with: where a running head has its page number."""
+    found = re.match(r'\W*(\d{1,4})\b', text), re.search(r'\b(\d{1,4})\W*$', text)
+    return {int(m.group(1)) for m in found if m}
+
+
+def _counted(book: Book, page: int, text: str) -> bool:
+    """Whether a line has the number of its page: the outermost lines of a page near it count on from it."""
+    numbers = _end_numbers(text)
+    for other in (page - 2, page - 1, page + 1, page + 2):
+        if numbers and 1 <= other <= len(book.pages):
+            pg = book.pages[other - 1]
+            lines = scantables.lines_of(scantables.page_words(pg.chars, pg.vis, hidden=True))[0]
+            near = {n for q in lines[:1] + lines[-1:] for n in _end_numbers(scantables.text_of(q))}
+            if near & {n + other - page for n in numbers}:
+                return True
+    return False
+
+
 def _is_furniture(book: Book, part: _Part, line: dict[str, Any], place: int) -> bool:
-    """A running head or a page number: the outermost line of the page, with a page number or the same on a page near it."""
+    """A running head or a page number: the outermost line of the page, and a number alone, the same on a page near it, or with the page's own number."""
     top, high = part.pg.vis[1], part.pg.vis[3] - part.pg.vis[1]
     at = (line['m'] - top) / high
     if not (at < EDGE if place == 0 else at > 1 - EDGE):
         return False
     text = scantables.text_of(line)
-    return bool(scantables.RUNNING_HEAD.fullmatch(text)) or _repeated(book, part.page, place, text)
+    return (
+        bool(PAGE_NUMBER.fullmatch(text)) or _repeated(book, part.page, place, text) or _counted(book, part.page, text)
+    )
 
 
-def _title_again(part: _Part, first: _Part, lines: list[dict[str, Any]]) -> None:
-    """The lines over a later part say the first part's title again, in whole or in part, or only that the table goes on."""
-    said = letters(scantables.CONT.sub(' ', ' '.join(scantables.text_of(q) for q in lines)))
-    title = letters(scantables.CONT.sub(' ', first.region['caption'] or ''))
-    number = scantables.table_number(first.region)
-    if said and said != letters(f'table {number}') and not title.startswith(said):
-        raise _No('other words stand over the part on the later page')
+def _label(title: str) -> tuple[str, str]:
+    """("table", "3.2") of "Table 3.2 Wells", or ('', '')."""
+    m = LABEL.match(title)
+    return (plain(m.group(1)).casefold(), m.group(2)) if m else ('', '')
+
+
+def _same_title(title: str, first: str) -> bool:
+    """Whether a title over a later part says no more than the first part's: its number, its whole title, or only that the table goes on. A part of
+    the title, or another word, sign or case in it, may name another table."""
+    title, first = plain(title), plain(first)
+    if ONLY_MARK.fullmatch(title):
+        return True
+    m = LABEL.match(title)
+    if not m or _label(title) != _label(first):
+        return False
+    rest = title[m.end() :]
+    if again := MARK_AFTER_LABEL.match(rest):
+        rest = rest[: 1 if rest[0] in '.:' else 0] + rest[again.end() :]
+    else:
+        rest = MARK_AT_END.sub('', rest)
+    return not rest.strip(' .,:;') or rest == first[LABEL.match(first).end() :]
+
+
+def _title_of(book: Book, part: _Part) -> str:
+    """The title of a part: the one it shows, or the one the file hides."""
+    return part.region['caption'] or book.hidden[0][part.page][part.place].get('title') or ''
+
+
+def _title_again(book: Book, part: _Part, first: _Part, lines: list[dict[str, Any]]) -> None:
+    """The lines over a later part say the first part's title again, or only its number, or that the table goes on. So does a hidden title."""
+    title = _title_of(book, first)
+    said = ' '.join(scantables.text_of(q) for q in lines)
+    hidden = book.hidden[0][part.page][part.place].get('title') or ''
+    for text, why in (
+        (said, 'other words stand over the part on the later page'),
+        (hidden, 'the pages name two tables'),
+    ):
+        if text and not _same_title(text, title):
+            raise _No(why)
+    part.told = bool(said or hidden)
     part.again += [w for q in lines for w in q['w']]
 
 
 def _check_over(book: Book, part: _Part, first: _Part) -> None:
     lines = [q for q in _printed(part) if q['m'] < part.offer['lines'][0][0]]
     if lines and _is_furniture(book, part, lines[0], 0):
+        part.between += lines[0]['w']
         lines = lines[1:]
-    _title_again(part, first, lines)
+    _title_again(book, part, first, lines)
 
 
-def _check_under(book: Book, part: _Part) -> None:
+def _check_under(book: Book, part: _Part, first: _Part) -> None:
     """Under a part that goes on stand only notes, a page number or running foot, and a line saying that it goes on."""
     height = part.region['H']
     lines = [q for q in _printed(part) if q['m'] > part.offer['lines'][-1][1]]
     if lines and _is_furniture(book, part, lines[-1], -1):
+        part.between += lines[-1]['w']
         lines = lines[:-1]
-    ends = [q for q in lines if GOES_ON.fullmatch(scantables.text_of(q))]
+    number = _label(plain(_title_of(book, first)))[1]
+    ends = [q for q in lines if (m := GOES_ON.fullmatch(scantables.text_of(q))) and m['number'] in (None, number)]
     part.again += [w for q in ends for w in q['w']]
     lines = [q for q in lines if q not in ends]
     last = None
@@ -159,12 +235,17 @@ def _check_under(book: Book, part: _Part) -> None:
     if len(lines) > NOTES_MOST:
         raise _No('other text stands under the part on the earlier page')
     part.noted = bool(lines)
+    part.between += [w for q in lines for w in q['w']]
 
 
 # ---- whether two parts are one table
-def _names(part: _Part) -> list[list[tuple]]:
-    rows = part.offer['rows'][: part.offer['header_rows']]
-    return [[(c['col'], c['colspan'], c['rowspan'], letters(c['text'])) for c in row] for row in rows]
+def _names(rows: list[list[dict[str, Any]]]) -> list[list[tuple]]:
+    """Column names as they are compared: each cell's place and reach, and its words with their case, units, signs and points."""
+    return [[(c['col'], c['colspan'], c['rowspan'], plain(c['text'])) for c in row] for row in rows]
+
+
+def _head(part: _Part) -> list[list[tuple]]:
+    return _names(part.offer['rows'][: part.offer['header_rows']])
 
 
 def _row_goes_on(part: _Part, before: _Part) -> bool:
@@ -186,22 +267,12 @@ def _same_table(book: Book, before: _Part, part: _Part, first: _Part) -> None:
     """Raises _No unless a part is the same table as the one before it."""
     if not scantables._columns_match(before.region, part.region):
         raise _No('the columns stand in other places')
-    if before.offer['header_cols'] != part.offer['header_cols'] or _names(before) != _names(part):
+    if before.offer['header_cols'] != part.offer['header_cols'] or _head(before) != _head(part):
         raise _No('the column names are not the same on every page')
-    numbers = [scantables.table_number(p.region, book.hidden[0][p.page][p.place]) for p in (first, part)]
-    if all(numbers) and numbers[0] != numbers[1]:
-        raise _No('the pages name two tables')
-    if part.region['caption'] and not numbers[0]:
-        raise _No('only the later page has a title')
-    over = ' '.join(w[4] for w in part.again)
-    hidden = book.hidden[0][part.page][part.place].get('title') or ''
-    if not (all(numbers) or scantables.CONT.search(f'{over} {hidden}')):
-        # only the column names say so
-        names = [name for row in _names(part) for *_, name in row]
-        if sum(map(len, names)) < FEW_LETTERS or sum(any(c.isalpha() for c in n) for n in names) < 2:
-            raise _No('its column names are too short to tell one table from another')
-        if SUM.match(before.offer['rows'][-1][0]['text']):
-            raise _No('the part on the earlier page ends with a total')
+    if not _label(plain(_title_of(book, first)))[1]:
+        raise _No('no title with a number was read on its first page')
+    if not part.told:
+        raise _No('nothing over the later page says that it is the same table')
     if _row_goes_on(part, before):
         raise _No('a row may go on over the page')
 
@@ -238,12 +309,12 @@ def _shift(note: str, by: int) -> str:
     return re.sub(r'\b(row )(\d+)', lambda m: f'{m.group(1)}{int(m.group(2)) + by}', note)
 
 
-def _runs_again(part: _Part) -> list[list[int]]:
-    """The marked runs of a title said again. No other word of the page may share one of them."""
-    mine = {id(w) for w in part.again}
-    runs = {run for w in part.again for run in w[5]}
-    if any(run in runs for w in part.words if id(w) not in mine for run in w[5]) or any(not w[5] for w in part.again):
-        raise _No('the words of its title can not be told from the text beside them')
+def _runs_of(part: _Part, words: list[Any], why: str) -> list[list[int]]:
+    """The marked runs of these words. No other word of the page may share one of them: why says what that means."""
+    mine = {id(w) for w in words}
+    runs = {run for w in words for run in w[5]}
+    if any(run in runs for w in part.words if id(w) not in mine for run in w[5]) or any(not w[5] for w in words):
+        raise _No(why)
     return [list(run) for run in sorted(runs)]
 
 
@@ -265,7 +336,10 @@ def _join(parts: list[_Part], offer_id: str) -> dict[str, Any]:
                 'repeated_header_rows': skip,
                 'continued_line': scantables.text_of({'w': part.again}) or None,
                 'header': o['rows'][:skip],
-                'again': _runs_again(part),
+                'again': _runs_of(part, part.again, 'the words of its title can not be told from the text beside them'),
+                'between': _runs_of(
+                    part, part.between, 'the notes between its parts can not be told from the text beside them'
+                ),
             }
         )
         cautions += [
@@ -310,10 +384,12 @@ def _table_of(book: Book, pages: list[int], number: int, made: list[str]) -> dic
         made.append(name)
         _read_part(book, part, part is parts[-1], name)
     for before, part in zip(parts, parts[1:]):
-        _check_under(book, before)
+        _check_under(book, before, first)
         _check_over(book, part, first)
         _same_table(book, before, part, first)
     offer = _join(parts, f't-{pages[0]}-{number}')
+    if not whole(offer):
+        raise _No('a part of it could not be read')
     if why := tablereview.check(offer, offer['header_rows'], offer['header_cols']):
         raise _No(why.rstrip('.'))
     try:
@@ -363,9 +439,7 @@ def runs(offer: dict[str, Any]) -> set[Run]:
         for cell in row
         for run in map(tuple, cell['runs'])
     }
-    for part in offer.get('parts') or []:
-        out |= {(part['page'], *run) for run in _again(part)}
-    return out
+    return out | set(again(offer))
 
 
 def _again(part: dict[str, Any]) -> list[tuple[int, int]]:
@@ -375,25 +449,70 @@ def _again(part: dict[str, Any]) -> list[tuple[int, int]]:
     ]
 
 
+def again(offer: dict[str, Any]) -> list[Run]:
+    """What the later pages print again, and "continued" under an earlier part: the runs that become decoration."""
+    return [(part['page'], *run) for part in offer.get('parts') or [] for run in _again(part)]
+
+
+def between(offer: dict[str, Any]) -> set[Run]:
+    """The runs of the notes, page numbers and running heads between the parts. They keep their tags, and are read after the whole table."""
+    return {(part['page'], *run) for part in offer.get('parts') or [] for run in part['between']}
+
+
+def _is_run(run: Any) -> bool:
+    return isinstance(run, list) and len(run) == 2 and all(type(v) is int and v >= 0 for v in run)
+
+
+def _is_box(box: Any) -> bool:
+    """[x0, y0, x1, y1] with a size, in numbers that can be drawn."""
+    return (
+        isinstance(box, (list, tuple))
+        and len(box) == 4
+        and all(type(v) in (int, float) and math.isfinite(v) for v in box)
+        and box[2] > box[0]
+        and box[3] > box[1]
+    )
+
+
+def _is_part(part: dict[str, Any], header: list[list[tuple]]) -> bool:
+    """Whether a part has all that is shown and used of it: its page, its rows, its picture with its place on the page, and the same column names."""
+    return (
+        type(part['page']) is int
+        and [type(n) for n in part['rows']] == [int, int]
+        and isinstance(part['crop'], str)
+        and CROP.fullmatch(part['crop']) is not None
+        and isinstance(part['crop_sha256'], str)
+        and SHA.fullmatch(part['crop_sha256']) is not None
+        and _is_box(part['crop_box'])
+        and _is_box(part['bbox'])
+        and all(map(_is_run, part['again'] + part['between']))
+        and (not part['repeated_header_rows'] or _names(part['header']) == header)
+    )
+
+
 def whole(offer: dict[str, Any]) -> bool:
-    """Whether an offer's parts are its pages in order, one after the other, and hold each of its rows once. True for a table of one page."""
+    """Whether an offer's parts are its pages in order, one after the other, hold each of its rows once, and each have a picture of their own that
+    can be shown. True for a table of one page."""
     parts, pages = offer.get('parts'), offer.get('pages')
     if parts is None and pages is None:
         return True
     try:
         at = [part['page'] for part in parts]
         ends = [0, *(part['rows'][1] for part in parts)]
+        header = _names(offer['rows'][: offer['header_rows']])
         return (
-            at == list(pages) == list(range(offer['page'], offer['page'] + len(parts)))
+            all(_is_part(part, header) for part in parts)
+            and at == list(pages) == list(range(offer['page'], offer['page'] + len(parts)))
             and 2 <= len(parts) <= MOST
             and [part['rows'][0] for part in parts] == ends[:-1]
             and all(a < b for a, b in zip(ends, ends[1:]))
             and ends[-1] == len(offer['rows'])
             and [part['repeated_header_rows'] for part in parts] == [0] + [offer['header_rows']] * (len(parts) - 1)
             and all(len(part['header']) == part['repeated_header_rows'] for part in parts)
-            and all(part['crop'] and part['crop_sha256'] for part in parts)
+            and len({part['crop'] for part in parts}) == len(parts)
+            and all(offer[key] == parts[0][key] for key in ('bbox', 'crop', 'crop_sha256', 'crop_box'))
         )
-    except (KeyError, TypeError, IndexError):
+    except (KeyError, TypeError, IndexError, AttributeError):
         return False
 
 
@@ -426,6 +545,15 @@ class _Tree:
         self.root = pdf.Root.StructTreeRoot
         self.slots = tablereview._slots(self.root.ParentTree, {})
         self.page_of = {pdf.pages[p - 1].obj.objgen: p for p in pages}
+        self.roles = {str(k): str(v) for k, v in (self.root.get('/RoleMap') or {}).items()}
+
+    def kind(self, e: Any) -> str:
+        """What a tag is, a type of the file's own followed to the standard one."""
+        name, seen = str(e.get('/S', '/StructTreeRoot')), set()
+        while name in self.roles and name not in seen:
+            seen.add(name)
+            name = self.roles[name]
+        return name[1:]
 
     def holder(self, page: int, form: int) -> Any:
         return self.pdf.get_object((form, 0)) if form else self.pdf.pages[page - 1].obj
@@ -448,7 +576,7 @@ class _Tree:
     def chain(self, e: Any) -> list[Any]:
         """e and every tag above it, up to and with the part of the document that holds the paragraphs."""
         out = [e]
-        while str(out[-1].get('/S', '/StructTreeRoot'))[1:] not in tablereview.HOSTS:
+        while self.kind(out[-1]) not in tablereview.HOSTS:
             up = out[-1].get('/P')
             if not isinstance(up, pikepdf.Dictionary) or len(out) > 60:
                 raise tablereview.Refused('The tags around this table could not be read.')
@@ -464,20 +592,70 @@ class _Tree:
             return self.page_of.get(page, 0), k.Stm.objgen[0] if '/Stm' in k else 0, int(k.MCID)
         return None
 
-    def read(self, e: Any, at: Any, out: list[Run]) -> list[Run]:
-        """Every run under a tag, in the order they are read."""
+    def read(self, e: Any, at: Any, above: list[Any], out: list[tuple[Any, list[Any]]]) -> list[tuple[Any, list[Any]]]:
+        """Everything under a tag in the order it is read, each with the tags around it: a run, EMPTY for a tag that holds nothing, OBJECT for a link
+        area or anything else that is no text."""
+        if len(above) > 60:
+            raise tablereview.Refused('The tags around this table could not be read.')
         at = e.Pg.objgen if '/Pg' in e else at
-        for k in _kids(e):
+        path, kids = [*above, e], _kids(e)
+        if not kids:
+            out.append((EMPTY, path))
+        for k in kids:
             if _is_element(k):
-                self.read(k, at, out)
-            elif (run := self.run_of(k, at)) is not None:
-                out.append(run)
+                self.read(k, at, path, out)
+            else:
+                out.append((self.run_of(k, at) or OBJECT, path))
         return out
 
 
+def _only(tree: _Tree, path: list[Any], kinds: set[str]) -> bool:
+    """Whether tags are all of these kinds, with no spoken text of their own and no name that another tag may point to."""
+    return all(tree.kind(e) in kinds and not any(key in e for key in (*SPEAKS, '/ID')) for e in path)
+
+
+def _check_between(tree: _Tree, order: list[tuple[Any, list[Any]]], mine: set[Run], offer: dict[str, Any]) -> None:
+    """Between the first and the last word of the table everything is accounted for: its cells, what a later page prints again, and the notes, page
+    numbers and running heads that were found between the parts, in plain paragraphs. Anything else would be read at another place."""
+    refuse = tablereview.Refused
+    stays, repeated = between(offer), runs(offer) - mine
+    for leaf, path in order:
+        if leaf is OBJECT:
+            raise refuse('A link or another object stands between the words of this table.')
+        if leaf in mine:
+            if any('/ID' in e for e in path if tree.kind(e) not in tablereview.INLINE):
+                raise refuse('Another tag may point to a paragraph of this table.')
+        elif leaf not in repeated:  # what is printed again: _check_repeated()
+            if leaf is not EMPTY and leaf not in stays:
+                raise refuse('Other text is read between the pages of this table.')
+            if not _only(tree, path, STAYS_IN):
+                raise refuse(
+                    'A heading, a link or a text with its own spoken words is read between the pages of this table.'
+                )
+
+
+def _check_repeated(tree: _Tree, offer: dict[str, Any], host: Any) -> None:
+    """What a later page prints again can lose its tags without losing anything else."""
+    refuse = tablereview.Refused
+    for part in offer['parts']:
+        for run in ((part['page'], *r) for r in _again(part)):
+            chain = tree.chain(tree.owner(run))
+            if len(chain) < 2 or chain[-1].objgen != host.objgen:
+                raise refuse('The title on a later page belongs to another part of the document.')
+            path = chain[:-1]
+            if any(key in e for e in path for key in SPEAKS):
+                raise refuse('The title or a column name on a later page has its own spoken text, which would be lost.')
+            if any(not _is_element(k) and tree.run_of(k, None) is None for e in path for k in _kids(e)):
+                raise refuse('The title or a column name on a later page holds a link.')
+            if not _only(tree, path, REPEATS_IN):
+                raise refuse(
+                    'The title or a column name on a later page holds a link or another tag that would be lost.'
+                )
+
+
 def _check_tags(tree: _Tree, offer: dict[str, Any]) -> None:
-    """The parts are read one after the other, in one part of the document, with nothing of another page between them, and no paragraph holds words
-    of two parts. What is printed again can lose its tag."""
+    """The parts are read one after the other, in one part of the document, with nothing between them that isn't accounted for, and no paragraph holds
+    words of two parts. What is printed again can lose its tag."""
     refuse = tablereview.Refused
     part_of = {
         (page, *run): page
@@ -503,25 +681,18 @@ def _check_tags(tree: _Tree, offer: dict[str, Any]) -> None:
     places = [i for i, k in enumerate(children) if _is_element(k) and k.objgen in tops]
     if len(places) != len(tops):
         raise refuse('The tags around this table could not be read.')
-    order: list[Run] = []
+    order: list[tuple[Any, list[Any]]] = []
     at = host.Pg.objgen if '/Pg' in host else None
     for k in children[places[0] : places[-1] + 1]:
         if not _is_element(k):
             raise refuse("Other content stands between this table's words in the tag tree.")
-        tree.read(k, at, order)
-    mine = [i for i, run in enumerate(order) if run in part_of]
-    read = [part_of[order[i]] for i in mine]
-    if read != sorted(read) or any(not run[0] for run in order[mine[0] : mine[-1] + 1]):
+        tree.read(k, at, [], order)
+    mine = [i for i, (leaf, _) in enumerate(order) if leaf in part_of]
+    read = [part_of[order[i][0]] for i in mine]
+    if read != sorted(read):
         raise refuse('The pages of this table are not read one after the other.')
-    for part in offer['parts']:
-        for run in ((part['page'], *r) for r in part['again']):
-            chain = tree.chain(tree.owner(run))
-            if len(chain) < 2 or chain[-1].objgen != host.objgen:
-                raise refuse('The title on a later page belongs to another part of the document.')
-            if any(key in e for e in chain[:-1] for key in ('/ActualText', '/Alt', '/E')):
-                raise refuse('The title on a later page has its own spoken text, which would be lost.')
-            if any(isinstance(k, pikepdf.Dictionary) and '/Obj' in k for e in chain[:-1] for k in _kids(e)):
-                raise refuse('The title on a later page holds a link.')
+    _check_between(tree, order[mine[0] : mine[-1] + 1], set(part_of), offer)
+    _check_repeated(tree, offer, host)
 
 
 def _check_streams(tree: _Tree, offer: dict[str, Any]) -> None:
@@ -592,13 +763,14 @@ def build(
     pdf: Any, offer: dict[str, Any], header_rows: int, header_cols: int, only_check: bool = False
 ) -> dict[str, Any] | None:
     """Tags the approved table as one Table that stands where its first part stood. Every check of every part comes first: Refused means nothing was
-    changed. -> what tablereview.build() says, with `pages` and `again`: the runs that have no tag now and are still to be marked as decoration."""
+    changed. After the first change no error is a Refused, so nobody can take a half-built table for one that was
+    left alone. -> what tablereview.build() says, with `pages` and `again`: the runs that have no tag now and are still to be marked as decoration."""
     refuse = tablereview.Refused
+    if not whole(offer) or offer['pages'][-1] > len(pdf.pages):
+        raise refuse('The parts of this table do not fit together.')
     plan = tablereview._plan(offer, header_rows, header_cols)
     if '/StructTreeRoot' not in pdf.Root or '/ParentTree' not in pdf.Root.StructTreeRoot:
         raise refuse('The PDF has no tags to build a table from.')
-    if not whole(offer) or offer['pages'][-1] > len(pdf.pages):
-        raise refuse('The parts of this table do not fit together.')
     alone = [_alone(offer, part) for part in offer['parts']]
     for table in alone:
         tablereview.build(pdf, table['page'], table, header_rows, header_cols, only_check=True)
@@ -610,43 +782,41 @@ def build(
     # ==== from here on everything is written
     try:
         made = [tablereview.build(pdf, table['page'], table, header_rows, header_cols) for table in alone]
-    except refuse as why:  # each part passed: some of the tags are written, so this is no refusal
-        raise RuntimeError(f'a part could not be built after all: {why}') from why
-    tables = [pdf.get_object(tuple(map(int, said['obj'].split()))) for said in made]
-    first, rows = tables[0], list(tables[0].K)
-    root = pdf.Root.StructTreeRoot
-    ids = tablereview._ids(root.IDTree, {}) if '/IDTree' in root else {}
-    again = []
-    for part, table in zip(offer['parts'][1:], tables[1:]):
-        own = list(table.K)
-        for row in own[: part['repeated_header_rows']]:
-            for cell in row.K:
-                if '/ID' in cell:
-                    ids.pop(bytes(cell.ID), None)
-        for row in own[part['repeated_header_rows'] :]:
-            row.P = first
-            rows.append(row)
-        host = table.P
-        host.K = pikepdf.Array([k for k in _kids(host) if not (_is_element(k) and k.objgen == table.objgen)])
-    first.K = pikepdf.Array(rows)
-    for part in offer['parts']:
-        for row in part['header']:
-            for run in (tuple(r) for cell in row for r in cell['runs']):
-                array, i = tree.slot((part['page'], *run))
-                array[i] = None
-        for run in part['again']:
-            _take_out(tree, (part['page'], *run), ids)
-        again += [(part['page'], *run) for run in _again(part)]
-    named = _dress(rows, offer, plan, ids, f'table-{offer["page"]}-{first.objgen[0]}')
-    if ids or '/IDTree' in root:
-        names = [v for k in sorted(ids) for v in (pikepdf.String(k), ids[k])]
-        root.IDTree = pikepdf.Dictionary(Names=pikepdf.Array(names))
-    return {
-        **made[0],
-        'rows': len(rows),
-        'cells_to_TH': sum(info['th'] for info in plan['cells'].values()),
-        'cells_with_headers': named,
-        'moved_runs': len(runs(offer)) - len(again),
-        'pages': list(offer['pages']),
-        'again': again,
-    }
+        tables = [pdf.get_object(tuple(map(int, said['obj'].split()))) for said in made]
+        first, rows = tables[0], list(tables[0].K)
+        root = pdf.Root.StructTreeRoot
+        ids = tablereview._ids(root.IDTree, {}) if '/IDTree' in root else {}
+        for part, table in zip(offer['parts'][1:], tables[1:]):
+            own = list(table.K)
+            for row in own[: part['repeated_header_rows']]:
+                for cell in row.K:
+                    if '/ID' in cell:
+                        ids.pop(bytes(cell.ID), None)
+            for row in own[part['repeated_header_rows'] :]:
+                row.P = first
+                rows.append(row)
+            host = table.P
+            host.K = pikepdf.Array([k for k in _kids(host) if not (_is_element(k) and k.objgen == table.objgen)])
+        first.K = pikepdf.Array(rows)
+        for part in offer['parts']:
+            for row in part['header']:
+                for run in (tuple(r) for cell in row for r in cell['runs']):
+                    array, i = tree.slot((part['page'], *run))
+                    array[i] = None
+            for run in part['again']:
+                _take_out(tree, (part['page'], *run), ids)
+        named = _dress(rows, offer, plan, ids, f'table-{offer["page"]}-{first.objgen[0]}')
+        if ids or '/IDTree' in root:
+            names = [v for k in sorted(ids) for v in (pikepdf.String(k), ids[k])]
+            root.IDTree = pikepdf.Dictionary(Names=pikepdf.Array(names))
+        return {
+            **made[0],
+            'rows': len(rows),
+            'cells_to_TH': sum(info['th'] for info in plan['cells'].values()),
+            'cells_with_headers': named,
+            'moved_runs': len(runs(offer)) - len(again(offer)),
+            'pages': list(offer['pages']),
+            'again': again(offer),
+        }
+    except refuse as why:  # some of the tags are written, so this is no refusal
+        raise RuntimeError(f'the table could not be finished: {why}') from why
