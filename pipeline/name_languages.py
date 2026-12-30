@@ -575,9 +575,10 @@ def send_live(
     max_usd,
     book_spent,
     book_max_usd,
+    credit,
 ):
     """The requests, LANGUAGE_PARALLEL at a time (aisend.language_cap: 32, above 16 only within 96 across BOOKS_AT_ONCE books;
-    AI_PARALLEL instead, as before, when only it is set; #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
+    AI_PARALLEL instead, as before, when only it is set; #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit, the PDF's and the credit (one locked step). A reply cut off or read only in
     pieces keeps the decisions it finished, and its undecided forms (`not_answered`: those it never reached) are sent once
     more as one smaller request (01 §4.3, §5); answers refused as echo, tag or invalid are never resent. language_run.json
     is changed only through one lock and written whole each time (each call stored as it comes back), and keeps the
@@ -586,7 +587,7 @@ def send_live(
     rec = aisend.Record(os.path.join(R, 'language_run.json'), rec_d)
     by_id = {f['id']: f for f in sent}
     budget = aisend.Budget(
-        {'language step': (max_usd, 0.0), 'per-PDF': (book_max_usd, book_spent)},
+        {'language step': (max_usd, 0.0), 'per-PDF': (book_max_usd, book_spent), 'credit': (credit, 0.0)},
         {str(t['n']): t['worst'] for t in send},
     )
     http = aisend.openrouter(key, 900)
@@ -1543,15 +1544,12 @@ def main():
         key = os.environ.get('OPENROUTER_API_KEY') or refuse(
             'error', 'no OPENROUTER_API_KEY: put it in .env or export it'
         )
-        try:
-            credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
-            if credit is not None and float(credit) < worst:
-                refuse(
-                    'credit',
-                    f'refusing: the language step could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left',
-                )
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            pass
+        credit = aisend.credit_left(get, key)
+        if credit is not None and credit < worst:
+            refuse(
+                'credit',
+                f'refusing: the language step could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
+            )
         os.makedirs(os.path.join(R, 'language_requests'), exist_ok=True)
         try:
             digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -1585,6 +1583,7 @@ def main():
                 args.max_usd,
                 spent,
                 args.book_max_usd,
+                credit,
             )
         except (
             BaseException

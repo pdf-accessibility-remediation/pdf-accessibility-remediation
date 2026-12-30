@@ -385,11 +385,21 @@ def not_known(rec, entries='requests'):
     return round(sum(x.get('worst_usd') or 0 for x in xs if isinstance(x, dict)), 6)
 
 
+def _paid_in_flight(rec: Any) -> list[float]:
+    """What a step's requests that didn't finish had paid when their second try went out (paid_usd), one amount for each. The
+    step's cost_usd gets it only when the request finishes, and its row is gone then, so it counts once. It is money spent:
+    not_known() has only the second try's worst case."""
+    if not isinstance(rec, dict):
+        return []
+    rows = [*(rec.get('in_flight') or []), *(rec.get('stopped_in_flight') or [])]
+    return [row['paid_usd'] for row in rows if isinstance(row, dict) and row.get('paid_usd')]
+
+
 def pages_paid(R):
     """What the page readings of an unfinished run have cost so far (page_reads_run.json), with every charge not known at
     its worst case (not_known); report.py moves it into the record."""
     pr = _load(os.path.join(R, 'page_reads_run.json'))
-    return round((pr.get('cost_usd') or 0) + not_known(pr, 'pages'), 6) if isinstance(pr, dict) else 0
+    return round(_page_money(pr)[0] + not_known(pr, 'pages'), 6)
 
 
 def language_estimate(R, book=True):
@@ -413,10 +423,7 @@ def language_paid(R):
     costs nothing here), with what an earlier attempt in this folder paid (earlier_cost_usd) and every charge not known at
     its worst case (not_known, counted whatever the record's origin); report.py moves it into the record."""
     lr = _load(os.path.join(R, 'language_run.json'))
-    if not isinstance(lr, dict):
-        return 0
-    own = not (lr.get('response_from') and not lr.get('own_reply'))
-    return round((lr.get('cost_usd') or 0 if own else 0) + (lr.get('earlier_cost_usd') or 0) + not_known(lr), 6)
+    return round(_language_money(lr)[0] + not_known(lr), 6)
 
 
 def check_paid(R):
@@ -1061,10 +1068,11 @@ def _language_money(lr):
     elsewhere costs nothing here."""
     if not isinstance(lr, dict):
         return 0.0, 0
-    earlier = lr.get('earlier_cost_usd') or 0  # what an earlier attempt here paid (the prompt has changed since)
+    unfinished = _paid_in_flight(lr)  # this folder's own, whatever the reply's origin, like the earlier attempt's
+    earlier = (lr.get('earlier_cost_usd') or 0) + sum(unfinished)  # what an earlier attempt here paid
     if lr.get('response_from') and not lr.get('own_reply'):
-        return round(earlier, 6), 0
-    return round((lr.get('cost_usd') or 0) + earlier, 6), sum(
+        return round(earlier, 6), len(unfinished)
+    return round((lr.get('cost_usd') or 0) + earlier, 6), len(unfinished) + sum(
         1 for r in lr.get('requests') or [] if isinstance(r, dict) and r.get('cost_usd')
     )
 
@@ -1074,9 +1082,10 @@ def _page_money(pr):
     is the step's running total, and a page read before keeps its one charge, so this counts every page once."""
     if not isinstance(pr, dict):
         return 0.0, 0, None
+    unfinished = _paid_in_flight(pr)
     return (
-        round(pr.get('cost_usd') or 0, 6),
-        sum(1 for p in pr.get('pages') or [] if isinstance(p, dict) and p.get('cost_usd')),
+        round((pr.get('cost_usd') or 0) + sum(unfinished), 6),
+        len(unfinished) + sum(1 for p in pr.get('pages') or [] if isinstance(p, dict) and p.get('cost_usd')),
         pr.get('estimate'),
     )
 

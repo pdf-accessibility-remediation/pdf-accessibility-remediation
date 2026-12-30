@@ -23,10 +23,11 @@ readings go into page_readings with kind "cjk"; apply.py matches them to the OCR
 
 Pages are read AI_PARALLEL at a time (lib/aisend.py, #135 (parallel requests)). A failure is sent once more after a pause
 (60 s after a 429, 20 s otherwise), and a page reading cut off is sent once more with twice the room (up to the model's
-output limit), each only when its worst case fits this step's limit and the PDF's; never more than two charged calls a
+output limit), each only when its worst case fits this step's limit, the PDF's and the credit; never more than two charged calls a
 page. page_reads_run.json keeps one finished entry per page, with both calls' costs in its cost_usd; the pages being read
 are listed in `in_flight` with their worst case, and an interruption (Ctrl+C) keeps them in `stopped_in_flight`, counted
-toward the PDF's limit (lib/costs.pages_paid), never as money spent.
+toward the PDF's limit (lib/costs.pages_paid), never as money spent. What such a page had paid for its first try (`paid_usd`) is
+money spent, and counts from there until the page is finished and `cost_usd` has it.
 A page already read from the same image, for the same kind of text, is kept, whichever model read it and with whichever version
 of the prompt, and never paid for again; only the rest is sent (#227). It goes to the model named (--model, --cjk-model), else
 to the one that read the last finished page of its kind, else to the default. When kept pages were read by another model,
@@ -471,16 +472,12 @@ if not todo:
     print('page readings: every page was read before, no cost')
 else:
     key = settings.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')
-    try:
-        k = get('https://openrouter.ai/api/v1/key', key).get('data', {})
-        credit = k.get('limit_remaining')
-        if credit is not None and float(credit) < worst:
-            refuse(
-                'credit',
-                f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left',
-            )
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        pass
+    credit = aisend.credit_left(get, key)
+    if credit is not None and credit < worst:
+        refuse(
+            'credit',
+            f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
+        )
     started = time.strftime('%Y-%m-%dT%H:%M:%S')
     try:
         digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -489,7 +486,7 @@ else:
     R_ = aisend.Record(out_path, rec)
     R_.change()
     budget = aisend.Budget(
-        {'page readings': (args.max_usd, 0.0), 'per-PDF': (args.book_max_usd, _spent)},
+        {'page readings': (args.max_usd, 0.0), 'per-PDF': (args.book_max_usd, _spent), 'credit': (credit, 0.0)},
         {str(t['page']): t['worst'] for t in todo},
     )
     http = aisend.openrouter(key, 600)

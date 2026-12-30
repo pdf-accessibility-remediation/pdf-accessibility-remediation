@@ -1,0 +1,290 @@
+"""test_retry_credit.py: what the page readings (read_pages.py) and the language step (name_languages.py) may send a second time.
+
+    python -m pytest tests/test_retry_credit.py -q
+
+- A request stopped during its second try keeps both amounts, each once: what the first try cost (paid_usd, money spent) and the
+  second try's worst case (worst_usd, not known). The PDF's limit, the batch, the Trash and the finished record count them alike.
+- A second try needs room in the credit that OpenRouter reports, like in every other limit.
+
+Synthetic files only, against a fake OpenRouter (urlopen replaced, the key a dummy): nothing is ever sent.
+"""
+
+import io
+import json
+import os
+import urllib.error
+
+import pytest
+
+import test_name_languages as LANGUAGE
+import test_page_costs as PAGES
+from lib import aisend, costs, requestbudget
+from test_decide_allowance import Resp
+from test_trash import S, TR, batch, setup  # noqa: F401  (setup is a fixture)
+
+FILES = {'pages': 'page_reads_run.json', 'language': 'language_run.json'}
+STATES = ('in_flight', 'stopped_in_flight')
+both_steps = pytest.mark.parametrize('kind', FILES)
+both_states = pytest.mark.parametrize('state', STATES)
+
+
+def money(R):
+    """(spent, not known, both as the PDF's limit counts them)"""
+    R = str(R)
+    return costs.actual(R)['usd'], requestbudget.not_known(R), costs.book_spent(R)
+
+
+def unfinished(kind, state, paid=0.2, worst=0.6, **more):
+    """The step's record of a request that stopped during its second try: nothing of it is in cost_usd yet."""
+    row = {'page' if kind == 'pages' else 'n': 1, 'paid_usd': paid, 'worst_usd': worst}
+    return {'cost_usd': 0, 'pages' if kind == 'pages' else 'requests': [], state: [row], **more}
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value))
+
+
+class Step:
+    """One step on a small PDF that needs one request, started as run_api.sh starts it."""
+
+    def __init__(self, kind, tmp_path, monkeypatch):
+        self.kind, self.patch = kind, monkeypatch
+        self.credit = 100  # what OpenRouter says is left, or the error that it gives
+        self.replies = []  # for each request in turn, a function from the usual reply to the one that comes; then the usual ones
+        module = PAGES if kind == 'pages' else LANGUAGE
+        usual = module.fake
+
+        def fake(calls, reply, **kwargs):
+            opened = usual(calls, lambda body, n: self.answer(reply(body, n)), **kwargs)
+
+            def urlopen(req, timeout=None):
+                if not str(getattr(req, 'full_url', req)).endswith('/key'):
+                    return opened(req, timeout)
+                if isinstance(self.credit, Exception):
+                    raise self.credit
+                return Resp({'data': {'limit_remaining': self.credit}})
+
+            return urlopen
+
+        monkeypatch.setattr(module, 'fake', fake)
+        monkeypatch.setattr('time.sleep', lambda seconds: None)
+        if kind == 'pages':
+            self.audit, self.R = PAGES.audit_with_pages(tmp_path, n=1), tmp_path / 'run'
+        else:
+            text = [{'font': 'F3', 'text': 'The temple of Onjōji stood.'}]
+            self.src, self.audit, self.R = LANGUAGE.folders(tmp_path, text)
+        self.file = self.R / FILES[kind]
+
+    def answer(self, usual):
+        return self.replies.pop(0)(usual) if self.replies else usual
+
+    def run(self, *args, replies=()):
+        """How many requests it sent."""
+        self.replies = list(replies)
+        if self.kind == 'pages':
+            return len(PAGES.read(self.audit, self.R, self.patch, *map(str, args)))
+        return len(LANGUAGE.run(self.src, self.audit, self.R, self.patch, *args))
+
+    def worst(self):
+        """The most that its one request can cost."""
+        assert self.run('--dry-run') == 0
+        name = 'page_reads_estimate.json' if self.kind == 'pages' else 'language_estimate.json'
+        return json.loads((self.R / name).read_text())['worst_case_usd']
+
+    def record(self):
+        return json.loads(self.file.read_text())
+
+    def entry(self):
+        (entry,) = self.record()['pages' if self.kind == 'pages' else 'requests']
+        return entry
+
+    def unusable(self, reply):
+        """A reply that is paid for and makes the step send the same request again: a page cut off, word forms that can't be read."""
+        if self.kind == 'pages':
+            reply['choices'][0]['finish_reason'] = 'length'
+        else:
+            reply['choices'][0]['message']['content'] = 'no decisions here'
+        reply['usage']['cost'] = 0.01
+        return reply
+
+
+@pytest.fixture(params=FILES)
+def step(request, tmp_path, monkeypatch):
+    return Step(request.param, tmp_path, monkeypatch)
+
+
+def lost(reply):
+    return urllib.error.HTTPError('u', 504, 'Gateway Timeout', {}, io.BytesIO(b'{"error": {"message": "timed out"}}'))
+
+
+def interrupted(reply):
+    raise KeyboardInterrupt
+
+
+# ------------------------------------------------------------------ both amounts, each once
+@both_steps
+@both_states
+def test_what_the_first_try_cost_counts_beside_the_second_trys_worst_case(tmp_path, kind, state):
+    B = tmp_path / 'batch'
+    write(B / 'a' / FILES[kind], unfinished(kind, state))
+    assert money(B / 'a') == (0.2, 0.6, 0.8)
+    assert costs.actual(str(B / 'a'))['calls'] == 1  # one request was paid for
+    # and in the finished run's record, where the report puts the step's file
+    write(
+        B / 'b' / 'record.json',
+        {'run': {}, 'page_reads' if kind == 'pages' else 'language_run': unfinished(kind, state)},
+    )
+    assert money(B / 'b')[:2] == (0.2, 0.6)
+    assert costs.batch_spent(str(B))['usd'] == 0.4 and requestbudget.batch_not_known(str(B)) == 1.2
+    shown = costs.batch([str(B / 'a'), str(B / 'b')], limit=50, folder=str(B))
+    assert (shown['spent_usd'], shown['not_known_usd'], shown['could_cost_usd']) == (0.4, 1.2, 1.6)
+
+
+@both_steps
+def test_a_finished_request_counts_once(tmp_path, kind):
+    """Its row is gone and cost_usd has all of it: the first try's 0.20 and the second one's 0.30."""
+    entry = {'page' if kind == 'pages' else 'n': 1, 'cost_usd': 0.5}
+    write(tmp_path / FILES[kind], {'cost_usd': 0.5, 'pages' if kind == 'pages' else 'requests': [entry]})
+    assert money(tmp_path) == (0.5, 0, 0.5) and costs.actual(str(tmp_path))['calls'] == 1
+
+
+@both_states
+def test_a_saved_replys_record_keeps_what_this_folder_paid(tmp_path, state):
+    """Language decisions from elsewhere cost nothing here. The request that this folder had begun before does."""
+    saved = unfinished('language', state, cost_usd=0.9, response_from='/elsewhere/language_run.json')
+    write(tmp_path / FILES['language'], saved)
+    assert money(tmp_path) == (0.2, 0.6, 0.8)
+
+
+@both_steps
+@both_states
+def test_a_pdf_in_the_trash_keeps_both_amounts(setup, kind, state):  # noqa: F811
+    s = S(setup)
+    B = batch(setup, s)
+    (B / 'b' / 'record.json').unlink()
+    before = costs.batch_spent(str(B))['usd']
+    write(B / 'b' / FILES[kind], unfinished(kind, state))
+
+    def counted():
+        return costs.batch_spent(str(B))['usd'], requestbudget.batch_not_known(str(B))
+
+    want = pytest.approx((before + 0.2, 0.6))
+    assert counted() == want
+    TR.move_batch(s, 'Spring', ['b'])
+    (gone,) = json.loads((B / 'trashed.json').read_text())
+    assert (gone['cost_usd'], gone['not_known_usd']) == (0.2, 0.6) and counted() == want
+    os.rename(setup / 'Trash' / 'batch - Spring - b', B / 'b')  # put back
+    assert counted() == want
+
+
+# ------------------------------------------------------------------ the steps themselves
+@both_states
+def test_the_limit_per_pdf_has_no_room_for_another_try(step, state):
+    """$0.20 paid and up to $0.60 not known: a limit of $1.20 refuses another $0.60, one of $1.40 has room for it."""
+    unit = step.worst() / 0.6  # the same proportions at this small request's price
+    write(step.file, unfinished(step.kind, state, paid=0.2 * unit, worst=0.6 * unit))
+    cent = 0.02 * unit  # past the rounding of the amounts
+    assert step.run('--book-max-usd', 1.2 * unit + cent) == 0
+    assert step.run('--book-max-usd', 1.4 * unit + cent) == 1
+
+
+def test_a_step_stopped_during_a_second_try_keeps_both_amounts_when_it_runs_again(step, tmp_path):
+    killed = tmp_path / 'killed'
+
+    def seen(reply):  # what a process that is killed now would leave
+        write(killed / FILES[step.kind], step.record())
+        return interrupted(reply)
+
+    with pytest.raises(KeyboardInterrupt):
+        step.run(replies=[step.unusable, seen])
+    (flying,), (stopped,) = (
+        json.loads((killed / FILES[step.kind]).read_text())['in_flight'],
+        step.record()['stopped_in_flight'],
+    )
+    worst = stopped['worst_usd']
+    assert flying['paid_usd'] == stopped['paid_usd'] == 0.01 and flying['worst_usd'] == worst > 0
+    assert money(killed) == money(step.R) == pytest.approx((0.01, worst, 0.01 + worst))
+    write(step.file, json.loads((killed / FILES[step.kind]).read_text()))
+    for sent in (1, 0):  # read now, then nothing is left to ask
+        assert step.run() == sent
+        new = step.entry()['cost_usd']
+        assert money(step.R) == pytest.approx((0.01 + new, worst, 0.01 + new + worst))
+
+
+def test_a_second_try_that_comes_back_counts_once(step):
+    assert step.run(replies=[step.unusable]) == 2
+    record = step.record()
+    assert not [k for k in STATES if k in record]
+    assert (
+        money(step.R) == (record['cost_usd'], 0, record['cost_usd'])
+        and record['cost_usd'] == step.entry()['cost_usd'] > 0.01
+    )
+
+
+def test_language_decisions_used_again_keep_both_amounts(tmp_path, monkeypatch):
+    step = Step('language', tmp_path, monkeypatch)
+    step.run()
+    paid = step.record()['cost_usd']
+    row = unfinished('language', 'in_flight')['in_flight']
+    write(step.file, {**step.record(), 'in_flight': row})
+    want = pytest.approx((paid + 0.2, 0.6, paid + 0.8))
+    assert money(step.R) == want
+    assert step.run('--reuse') == 0 and money(step.R) == want
+    other = tmp_path / 'other.json'
+    write(other, {**step.record(), 'stopped_in_flight': [], 'cost_usd': 0.9})
+    assert step.run('--response-file', other) == 0 and money(step.R) == want
+
+
+# ------------------------------------------------------------------ the credit
+@pytest.mark.parametrize('credit, sent', [(1.0, 1), (1.5, 2), (None, 2)])
+def test_the_credit_is_a_limit_of_the_second_try(credit, sent):
+    """A request of up to $0.60 that a 504 answers: it may have been charged."""
+    calls = []
+    budget = aisend.Budget({'step': (50.0, 0.0), 'per-PDF': (50.0, 0.0), 'credit': (credit, 0.0)}, {'1': 0.6})
+
+    def send(body):
+        calls.append(body)
+        return {'resp': None, 'code': 504, 'message': 'timed out'}
+
+    r = aisend.call(send, {}, '1', 0.6, budget, label='x', say=lambda *a: None, sleep=lambda s: None)
+    assert len(calls) == sent and r['worst_usd'] == pytest.approx(0.6 * sent)
+    assert ('the credit limit has no room for it' in r['final'].get('why', '')) == (sent == 1)
+
+
+@pytest.mark.parametrize('credit, sent', [(1.0, 1), (1.5, 2)])
+def test_a_step_run_alone_sends_nothing_twice_past_the_credit(step, credit, sent):
+    unit = step.worst() / 0.6
+    step.credit = credit * unit
+    assert step.run(replies=[lost, lost]) == sent
+    assert step.entry()['worst_usd'] == pytest.approx(0.6 * unit * sent, abs=2e-4) and money(step.R)[1] <= step.credit
+
+
+def test_a_reply_cut_off_is_asked_for_again_only_within_the_credit(step):
+    """Pages: twice the room. Word forms: those that the reply never reached."""
+
+    def cut_off(reply):
+        reply['choices'][0].update(finish_reason='length', message={'content': ''})
+        reply['usage']['cost'] = worst
+        return reply
+
+    worst = step.worst()
+    step.credit = worst + 0.0005
+    assert step.run(replies=[cut_off]) == 1
+    entry = step.entry()
+    said = entry['calls'][0]['why'] if step.kind == 'pages' else entry['resend']
+    assert 'the credit limit has no room for' in said
+    step.file.unlink()
+    step.credit = 4 * worst
+    assert step.run(replies=[cut_off]) == 2
+
+
+@pytest.mark.parametrize('credit', [None, 'not a number', urllib.error.URLError('down')], ids=str)
+def test_a_credit_that_is_not_known_is_no_limit(step, credit):
+    step.credit = credit
+    assert step.run(replies=[lost]) == 2 and step.entry()['finish'] == 'stop'
+
+
+def test_the_first_try_still_has_to_fit_the_credit(step):
+    step.credit = step.worst() / 2
+    assert step.run() == 0 and not step.file.exists()

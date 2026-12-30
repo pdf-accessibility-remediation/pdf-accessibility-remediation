@@ -12,6 +12,7 @@ the figure requests (decide.py, lib/figpasses.py), the language step (name_langu
                                                         sets it to JOBS, the app to its "Single Runs" setting; default 1)
     aisend.run(jobs, one, cap, on_done, on_stop)        one(job) for every job, at most `cap` at a time, results in job order
     aisend.Budget(limits, planned)                      the money limits a step's retries are checked against, under one lock
+    aisend.credit_left(get, api_key)                    the credit on the key, one more of those limits
     aisend.Record(path, data)                           a step's record: every change under one lock, written atomically
     aisend.call(send, body, key, worst, budget, …)      one request with the one retry rule (language step, page readings)
     aisend.openrouter(api_key, timeout)                 the send function the steps pass in (the caller reads the key)
@@ -19,7 +20,7 @@ the figure requests (decide.py, lib/figpasses.py), the language step (name_langu
 The retry rule (one for all three steps, from the figure requests' code): a request that fails (an HTTP error, a network
 error, no reply in time, or a reply that can't be read) is sent once more, after a pause (60 s after "too many requests"
 (429), 20 s otherwise), and only when the retry's worst case fits the room left under every limit the step names (its own
-limit and the per-PDF limit): checked and reserved in one locked step. What a cut-off reply gets is the step's own rule
+limit, the per-PDF limit and the credit): checked and reserved in one locked step. What a cut-off reply gets is the step's own rule
 (figure requests and page readings: once more with twice the room; the language step: its undecided forms, once).
 
 What a failed request may have cost (one rule, also for the work order's requests, lib/firstrequest.py): nothing when it never went out
@@ -31,6 +32,7 @@ worst case (their charge is not known), and raises the exception again (review 0
 """
 
 import os, json, math, re, ssl, time, queue, socket, threading, urllib.request, urllib.error
+from collections.abc import Callable
 from typing import Any
 
 from lib import costs
@@ -220,6 +222,18 @@ class Budget:
                     return False, k
             self.planned[key] = float(worst)
             return True, None
+
+
+def credit_left(get: Callable[..., Any], api_key: str) -> float | None:
+    """The credit that OpenRouter reports for this key, or None when it names none or could not be asked. get(url, key): the
+    step's own GET. The step gives it to its Budget as the limit 'credit', with nothing spent before it: OpenRouter has
+    already taken off what was charged. So a second try goes out only when the credit has room for it beside what this step
+    has spent and has still to send, like under every other limit."""
+    try:
+        left = get('https://openrouter.ai/api/v1/key', api_key).get('data', {}).get('limit_remaining')
+        return None if left is None else float(left)
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return None
 
 
 # ------------------------------------------------------------------ records

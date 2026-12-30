@@ -186,7 +186,8 @@ def _run_not_known(run: dict[str, Any]) -> float:
 
 
 def not_known(folder: str) -> float:
-    """Every charge of a run folder that is not known, at its worst case: what costs.actual() leaves out."""
+    """Every charge of a run folder that is not known, at its worst case: what costs.actual() leaves out. What an unfinished request of the
+    page readings or the language step had paid (paid_usd) is known, so costs.actual() has it, and it isn't counted here."""
     record = _json(folder, 'record.json')
     if isinstance(record, dict):
         run, earlier = record.get('run'), record.get('earlier_attempts')
