@@ -1,5 +1,5 @@
-"""A damaged PDF whose tags lead back to themselves stops apply.py and verify.py too, when they are called directly or on a saved audit. Both ran without
-end. Made-up PDFs only, no veraPDF.
+"""A damaged PDF whose tags, or an index of them, lead back to themselves stops audit.py, apply.py and verify.py, each by itself. They ran without end.
+Made-up PDFs only, no veraPDF.
 
     python -m pytest tests/test_cyclic_tags.py -q
 """
@@ -214,7 +214,7 @@ def test_the_three_steps_say_the_same():
             assert f"LOOP = '{LOOP}'" in f.read(), path
 
 
-# ---- the index of the tags: /ParentTree, a tree of its own beside the tags
+# ---- the indexes of the tags, each a tree of its own beside the tags: /ParentTree, and /IDTree for their IDs
 INDEX = "the index of the PDF's tags leads back to itself, so it has no end"
 
 
@@ -269,13 +269,18 @@ def two_thousand_levels(pdf, leaf):
 LOOPED = [itself, two_nodes, not_the_last, through_the_list]
 SOUND = [leaf_in_two_places, list_in_two_places]
 each_loop = pytest.mark.parametrize('shape', LOOPED)
+each_index = pytest.mark.parametrize('key', ['/ParentTree', '/IDTree'])
 
 
-def with_index(path, shape):
-    """The PDF at path with its index, one leaf, put into this shape."""
+def with_index(path, shape, key='/ParentTree'):
+    """The PDF at path with an index, one leaf, put into this shape. The IDs: the title has the only one."""
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         root = pdf.Root.StructTreeRoot
-        root.ParentTree = shape(pdf, pdf.make_indirect(root.ParentTree))
+        if key == '/IDTree':
+            title = root.K.K[0]
+            title.ID = pikepdf.String('title')
+            root.IDTree = D(Names=pikepdf.Array([title.ID, title]))
+        root[key] = shape(pdf, pdf.make_indirect(root[key]))
         pdf.save(path)
     return path
 
@@ -285,9 +290,24 @@ def index_refused(result, step):
     assert (result.returncode, result.stderr.splitlines()[-1:]) == (3, [last]), result.stderr
 
 
+@each_index
 @each_loop
-def test_apply_stops_at_a_loop_in_the_index(tmp_path, shape):
-    index_refused(apply(with_index(titled(tmp_path / 'loop.pdf'), shape), tmp_path), 'apply')
+def test_audit_stops_at_a_loop_in_the_index_before_it_writes_anything(tmp_path, shape, key):
+    index_refused(call('audit.py', with_index(titled(tmp_path / 'loop.pdf'), shape, key), tmp_path / 'audit'), 'audit')
+    assert [p.name for p in tmp_path.iterdir()] == ['loop.pdf'], 'nothing is written'
+
+
+@each_index
+@pytest.mark.parametrize('shape', SOUND)
+def test_audit_reads_a_book_whose_index_holds_a_part_twice(tmp_path, shape, key):
+    r = call('audit.py', with_index(titled(tmp_path / 'book.pdf'), shape, key), tmp_path / 'audit')
+    assert r.returncode == 0 and (tmp_path / 'audit' / 'digest.json').exists(), r.stderr
+
+
+@each_index
+@each_loop
+def test_apply_stops_at_a_loop_in_the_index(tmp_path, shape, key):
+    index_refused(apply(with_index(titled(tmp_path / 'loop.pdf'), shape, key), tmp_path), 'apply')
     assert sorted(p.name for p in tmp_path.iterdir()) == ['loop.pdf', 'order.json'], 'nothing is written'
 
 
@@ -308,44 +328,54 @@ WITHOUT_THE_FIRST_LOOK = VERIFY.format(
 )
 
 
+@each_index
 @each_loop
 @pytest.mark.parametrize('where', ['the result', 'the input'])
-def test_verify_stops_at_a_loop_in_the_index_before_any_check_starts(tmp_path, shape, where):
-    loop, good = with_index(titled(tmp_path / 'loop.pdf'), shape), titled(tmp_path / 'good.pdf')
+def test_verify_stops_at_a_loop_in_the_index_before_any_check_starts(tmp_path, shape, where, key):
+    loop, good = with_index(titled(tmp_path / 'loop.pdf'), shape, key), titled(tmp_path / 'good.pdf')
     index_refused(call('-c', NOTHING_STARTED, *((good, loop) if where == 'the result' else (loop, good))), 'verify')
     assert not list(tmp_path.glob('*.verify.json'))
 
 
+@each_index
 @each_loop
-def test_verify_reads_the_index_itself_without_running_into_a_loop(tmp_path, shape):
+def test_verify_reads_the_index_itself_without_running_into_a_loop(tmp_path, shape, key):
     """Its own reading of the index gives the same reason, without the look at the whole file that comes first."""
-    loop, good = with_index(titled(tmp_path / 'loop.pdf'), shape), titled(tmp_path / 'good.pdf')
+    loop, good = with_index(titled(tmp_path / 'loop.pdf'), shape, key), titled(tmp_path / 'good.pdf')
     index_refused(call('-c', WITHOUT_THE_FIRST_LOOK, good, loop), 'verify')
     assert not list(tmp_path.glob('*.verify.json'))
 
 
 # each reading of the index by itself, in a process of its own: without the check it never ends
 READ = """
+import ast
 import sys
-sys.path.insert(0, 'tests')
 import pikepdf
-import pipesrc
 from lib import apply_tree, prepinput
-nt_all = pipesrc.load(['nt_all'], 'verify.py', {'prepinput': prepinput})['nt_all']
+with open('verify.py', encoding='utf-8') as f:
+    walks = [n for n in ast.parse(f.read()).body if getattr(n, 'name', '') in ('nt_all', '_ids', '_pairs', '_id_nulls')]
+exec(compile(ast.Module(body=walks, type_ignores=[]), 'verify.py', 'exec'))
 with pikepdf.open(sys.argv[1]) as pdf:
     root = pdf.Root.StructTreeRoot
+    if '/IDTree' in root:
+        title = root.K.K[0]
     try:
         print({
             'leaf': lambda: '/Nums' in prepinput._leaf(root.ParentTree)[-1],
             'next key': lambda: prepinput._next_key(root),
             'map': lambda: sorted(apply_tree._nt_map(root.ParentTree)),
             'verify': lambda: sorted(nt_all(root.ParentTree, {})),
+            'the IDs': lambda: _ids(root.IDTree, []),
+            'the tag of each ID': lambda: _pairs(root.IDTree, {}) == {b'title': title.objgen},
+            'the IDs of nothing': lambda: _id_nulls(root.IDTree, []),
         }[sys.argv[2]]())
     except prepinput.Refused as e:
         print('refused:', e)
 """
 FOUND = {'leaf': 'True', 'next key': '1', 'map': '[0]', 'verify': '[0]'}
 each_reading = pytest.mark.parametrize('reading', FOUND)
+IDS = {'the IDs': "[b'title']", 'the tag of each ID': 'True', 'the IDs of nothing': '[]'}
+each_reading_of_ids = pytest.mark.parametrize('reading', IDS)
 
 
 @each_reading
@@ -365,9 +395,23 @@ def test_each_reading_of_an_index_without_a_loop_finds_its_entry(tmp_path, shape
     assert (r.returncode, r.stdout.strip()) == (0, FOUND[reading]), r.stderr
 
 
+@each_reading_of_ids
+@each_loop
+def test_each_reading_of_the_ids_in_verify_ends_at_a_loop(tmp_path, shape, reading):
+    index_refused(call('-c', READ, with_index(titled(tmp_path / 'loop.pdf'), shape, '/IDTree'), reading), 'verify')
+
+
+@each_reading_of_ids
+@pytest.mark.parametrize('shape', [*SOUND, doubled_forty_times, two_thousand_levels])
+def test_each_reading_of_the_ids_without_a_loop_finds_them_once(tmp_path, shape, reading):
+    r = call('-c', READ, with_index(titled(tmp_path / 'book.pdf'), shape, '/IDTree'), reading)
+    assert (r.returncode, r.stdout.strip()) == (0, IDS[reading]), r.stderr
+
+
+@each_index
 @pytest.mark.parametrize('shape', SOUND)
-def test_a_book_whose_index_holds_a_part_twice_is_worked_on(tmp_path, shape):
-    src = with_index(titled(tmp_path / 'book.pdf'), shape)
+def test_a_book_whose_index_holds_a_part_twice_is_worked_on(tmp_path, shape, key):
+    src = with_index(titled(tmp_path / 'book.pdf'), shape, key)
     r = apply(src, tmp_path)
     assert r.returncode == 0, r.stderr
     r = call('verify.py', src, tmp_path / 'out.pdf')

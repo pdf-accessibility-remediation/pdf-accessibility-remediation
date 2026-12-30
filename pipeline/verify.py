@@ -520,12 +520,11 @@ out['figures'] = {
 }
 
 
-def _ids(node, acc):
-    if '/Names' in node:
-        nm = node.Names
-        acc += [bytes(nm[j]) for j in range(0, len(nm), 2)]
-    for k in node.get('/Kids') or []:
-        _ids(k, acc)
+def _ids(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        if '/Names' in node:
+            nm = node.Names
+            acc += [bytes(nm[j]) for j in range(0, len(nm), 2)]
     return acc
 
 
@@ -538,14 +537,12 @@ out['idtree'] = {
 
 
 # Note tags: every Note needs a unique /ID, and the IDTree must lead to it
-def _pairs(node, acc):
-    if '/Names' in node:
-        nm = node.Names
+def _pairs(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        nm = node.get('/Names') or []
         acc.update(
             {bytes(nm[j]): nm[j + 1].objgen for j in range(0, len(nm), 2) if isinstance(nm[j + 1], pikepdf.Dictionary)}
         )
-    for k in node.get('/Kids') or []:
-        _pairs(k, acc)
     return acc
 
 
@@ -1495,16 +1492,14 @@ for idk, og in idmap.items():
         dangling.append({'index': 'IDTree', 'id': idk.decode('latin-1'), 'page': None})
 
 
-def _id_nulls(node, acc):  # an ID that maps to nothing at all
-    if '/Names' in node:
-        nm = node.Names
+def _id_nulls(top, acc):  # an ID that maps to nothing at all
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        nm = node.get('/Names') or []
         acc += [
             bytes(nm[j]).decode('latin-1')
             for j in range(0, len(nm), 2)
             if not isinstance(nm[j + 1], pikepdf.Dictionary)
         ]
-    for k in node.get('/Kids') or []:
-        _id_nulls(k, acc)
     return acc
 
 

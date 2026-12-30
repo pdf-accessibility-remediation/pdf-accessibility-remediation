@@ -82,6 +82,7 @@ such a file.
 end. The audit stops such a PDF before any AI request: exit 3, flagged for a reviewer, printed as `audit: stopped: the tags lead back
 to a tag that they stand in, …`. `apply.py` and `verify.py` stop as well when they are run on such a file by themselves. A person must repair the tag
 tree, for example in Adobe Acrobat's "Tags" panel, and the repaired PDF is then run as a new one.
+All three stop in the same way when an index of the tags (`/ParentTree`, or `/IDTree` for their IDs) leads back to itself: `audit: stopped: the index of the PDF's tags leads back to itself, …`.
 
 ## Not supported yet: PDF 2.0
 

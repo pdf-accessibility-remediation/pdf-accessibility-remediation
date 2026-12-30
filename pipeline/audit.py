@@ -35,6 +35,7 @@ from lib import (
     gaptext,
     support,
     plpages,
+    prepinput,
     readorder,
     scripts,
     ocrwords,
@@ -88,6 +89,7 @@ RARE = 30  # styles with at most this many elements are listed one by one
 pdf = support.open_or_stop(
     SRC, 'audit', new=os.environ.get('AUDIT_AGAIN') != '1'
 )  # locked or protected (3), unreadable (1), PDF 2.0 / namespaced tags (3): runs with INTAKE=off
+prepinput.stop_at_index_loop(pdf, 'audit')  # as apply.py and verify.py would: here, before any AI request
 os.makedirs(os.path.join(OUT, 'figures'), exist_ok=True)  # after the checks: a stopped book leaves no audit behind
 pages = list(pdf.pages)
 pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}

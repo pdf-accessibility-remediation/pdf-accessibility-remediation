@@ -7,8 +7,8 @@ intake.pdf, and a person decides page by page (lib/ocrpages.py) whether the page
     chosen(intake)                         {page: its decision} of the pages whose text a person asked for
     prepare(src)                           apply.py and verify.py: src with that text back on its pages, in a temporary file; None: nothing to put back
     lines(path, page)                      the saved words of a page with their places
-    index_nodes(top)                       the nodes of the tags' index (/ParentTree), read here, in apply.py and in verify.py; one without an end is refused
-    stop_at_index_loop(pdf, step)          apply.py and verify.py, first: such an index ends the program
+    index_nodes(top)                       the nodes of an index of the tags (/ParentTree, /IDTree), read here, in apply.py and in verify.py; one without an end is refused
+    stop_at_index_loop(pdf, step)          audit.py, apply.py and verify.py, first: such an index ends the program
 
 The prepared file is src itself with the changed objects written after its end (an incremental update, ISO 32000-1 7.5.6), so every object keeps its
 number: the work order names tags by them. src is never written. The page looks the same: the text is invisible, and that is checked pixel by pixel.
@@ -35,7 +35,7 @@ class Refused(Exception):
 
 
 def index_nodes(top):
-    """Each node of the tag tree's index (the number tree /ParentTree) once, a node before those under it, in their order. One that leads back to a
+    """Each node of an index of the tags (the number tree /ParentTree, the name tree /IDTree) once, a node before those under it, in their order. One that leads back to a
     node that it stands under has no end: Refused. A node that merely stands in two places is no loop. A list of /Kids can have an object number of
     its own, and a loop can lead through it alone, so it is followed as a node is."""
     above, done, todo = set(), set(), [(top, False)]  # above: what the object read now stands under
@@ -71,11 +71,13 @@ def index_nodes_or_stop(top, step: str):
 
 
 def stop_at_index_loop(pdf, step: str) -> None:
-    """Reads the whole index before a step does anything with the PDF. No tags, or no index: nothing to read."""
+    """Reads both indexes whole, that of the page's text and that of the tags' IDs, before a step does anything with the PDF. No tags, or no index:
+    nothing to read."""
     root = pdf.Root.get('/StructTreeRoot')
     if isinstance(root, pikepdf.Dictionary):
-        for _ in index_nodes_or_stop(root.get('/ParentTree'), step):
-            pass
+        for key in ('/ParentTree', '/IDTree'):
+            for _ in index_nodes_or_stop(root.get(key), step):
+                pass
 
 
 def _sha(path):
