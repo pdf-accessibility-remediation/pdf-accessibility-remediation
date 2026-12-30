@@ -201,3 +201,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-29 · migrant · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. 2 links that only had their address say the rest of their own entry, where the text proves that it is one entry with one address (PDF 243, 244). 2 more split words are joined (PDF 210: "Cliff-jumping", "Mariner’s"): the next word stands apart without a space character and is no part of them. The line on split words counts a word with a space of each kind among the marked ones. A "|" in a book's own text stays in its table cell
 
 - 2026-12-29 · hawaii3 · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. A "|" in a book's own text stays in its table cell
+
+- 2026-12-29 · northkorea · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), a change in the code only. A line break in the alt text that the file gave a picture (PDF 1) no longer ends its row of the table

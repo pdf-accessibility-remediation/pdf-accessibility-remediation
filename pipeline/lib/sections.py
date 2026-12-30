@@ -18,8 +18,8 @@ VERSION = 1
 
 def in_cell(text: object) -> str:
     """A book's or a person's own text for a cell of a table: a "|" in it is written "\\|", which Markdown reads as the character, so that it
-    doesn't end the cell. cells() reads it back."""
-    return str(text).replace('|', '\\|')
+    doesn't end the cell. cells() reads it back. A line break, which would end the row, is a space."""
+    return re.sub(r'\s*[\n\r\v\f\x85\u2028\u2029]\s*', ' ', str(text)).replace('|', '\\|')
 
 
 def cells(row: str) -> list[str]:

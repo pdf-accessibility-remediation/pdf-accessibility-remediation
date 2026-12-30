@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 29, 2026, at 3:23 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 29, 2026, at 3:57 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.123 ($0.0005 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 27.7s · reuse saved reply 1.6s · apply 18.7s · verify 26.9s · total 75.5s
+Time: intake 0.5s · audit 28.0s · reuse saved reply 1.6s · apply 13.8s · verify 27.5s · total 71.4s
 
 ## Overview
 
@@ -97,9 +97,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea
-
-Author: Sonia Ryang\x00 | Book cover: Language and Truth in North Korea, by Sonia Ryang. An illustration of Kim Il Sung in a long coat, one arm raised in greeting, stands before a map of North Korea filled with the North Korean flag. The background is faintly printed with Korean text. |
+| PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea Author: Sonia Ryang\x00 | Book cover: Language and Truth in North Korea, by Sonia Ryang. An illustration of Kim Il Sung in a long coat, one arm raised in greeting, stands before a map of North Korea filled with the North Korean flag. The background is faintly printed with Korean text. |
 | PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawai‘i Press logo |
 | PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons license badge: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives) |
 

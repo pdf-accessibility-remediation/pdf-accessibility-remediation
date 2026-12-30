@@ -80,6 +80,12 @@ def test_a_vertical_bar_in_a_books_text_stays_in_its_cell():
     assert cells('|---|---|') == ['---|---'], 'a row without spaces is no row of cells'
 
 
+def test_a_line_break_in_a_books_text_does_not_end_the_row():
+    for between in ('\n', '\r\n', ' \r ', '\u2028', '\n\n'):
+        assert in_cell(f'Cover of{between}Harbor | Tides') == 'Cover of Harbor \\| Tides'
+    assert in_cell('two  spaces') == 'two  spaces'
+
+
 def test_excerpt():
     full = []
     assert excerpt('short text', full) == 'short text' and full == []
