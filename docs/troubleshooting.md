@@ -78,6 +78,11 @@ same PDFs with the same words as intake:
 Nothing is written for the PDF, and the app shows the same card as at intake. `apply.py` does the same when it is run on
 such a file.
 
+**Tags that lead back to themselves.** In a damaged PDF, a tag can contain a tag that it stands in itself, so its tag tree has no
+end. The audit stops such a PDF before any AI request: exit 3, flagged for a reviewer, printed as `audit: stopped: the tags lead back
+to a tag that they stand in, …`. `apply.py` and `verify.py` stop as well when they are run on such a file by themselves. A person must repair the tag
+tree, for example in Adobe Acrobat's "Tags" panel, and the repaired PDF is then run as a new one.
+
 ## Not supported yet: PDF 2.0
 
 The pipeline is built for PDF 1.x tagging (PDF/UA-1). Every sample PDF is PDF 1.3–1.7, and the auto-tagger writes PDF 1.x. A PDF 2.0 file is therefore **stopped before any paid request and before any change**, and goes to a reviewer.

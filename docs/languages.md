@@ -868,7 +868,7 @@ listed here. On the test books this moved one test book's list from 573 words to
   forms to the reviewer ("No AI answer", `failed`). A request that was sent but got no reply in time, one that broke
   off or isn't JSON, or a server error (5xx) may have been charged: it counts at its worst case toward the limits, never as
   money spent. One that never got through (no connection) or that OpenRouter refused (an error code such as 402 or 429)
-  counts as free.
+  counts as free, unless the error reply reports usage or a cost: that charge is counted.
 - **A reply cut off, or read only in pieces** (not valid JSON as a whole, its decisions read one by one), keeps every
   decision it finished. The word forms it never reached (no decision, and no refused answer of their own) are sent once
   more, as one smaller request

@@ -111,13 +111,13 @@ The work-order request is sent once more when the first try brought nothing that
 | The first try | Is it sent again? |
 |---|---|
 | It never went out | Yes. It cost nothing |
-| Too many requests (429) | Yes, after 60 seconds, at no cost |
+| Too many requests (429) | Yes, after 60 seconds. The refused try cost nothing, unless its reply reports a charge: then the limits must have room for both tries |
 | A server error (5xx) | Yes, after 20 seconds, if the limits have room for both tries, because the first may have been charged |
 | No reply in time, a reply that broke off, or an answer without a readable work order | Yes, if the limit per PDF has room for both tries and all later requests. The first try may have been charged |
 | Refused for another reason: the key, the credit, the data policy, a bad request | No |
 | Cut off at its length | No: see [After a cut-off](#after-a-cut-off) |
 
-Max Estimated Cost counts one try, and the estimate says so. When it isn't known what a try cost, it counts toward the PDF's limit at its highest cost. The report's cost line names such requests ("brought no usable reply").
+Max Estimated Cost counts one try, and the estimate says so. When it isn't known what a try cost, it counts toward the PDF's limit at its highest cost. When an error reply reports usage or a cost, that charge is counted, also for a try that OpenRouter refused. The report's cost line names such requests ("brought no usable reply").
 
 In a batch, each PDF's second tries are also held to its part of the batch limit and the credit.
 

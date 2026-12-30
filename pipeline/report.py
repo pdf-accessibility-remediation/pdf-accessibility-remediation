@@ -700,6 +700,7 @@ record = {
                 'heading_groups',
                 'text_moves',
                 'made_text',
+                'joined_headings',
                 captionlevels.LOG,
                 captionlevels.OTHER_TYPES,
                 restoreline.LOG,
@@ -1329,6 +1330,47 @@ LOG_PAGES = pages_in_log()
 
 def tag_page(obj: str) -> int | None:
     return elems.get(obj, {}).get('page') or LOG_PAGES.get(obj) or figs.get(obj, {}).get('page')
+
+
+def joined_headings(log: dict) -> list[str]:
+    """The headings that a label or a subtitle was joined to, each once, with the text that the finished PDF has. A log from before apply.py read
+    that text (`joined_headings`) names the lines and their titles only."""
+    joined, rows = log.get('joined') or [], log.get('joined_headings')
+    if not joined or rows == []:
+        return []
+    if rows is None:
+        return [
+            "Labels and subtitles joined to their chapter's title. How each heading reads now was not recorded:",
+            '',
+            '| Page | Text | Joined to |',
+            '|---|---|---|',
+            *(f'| {pg(row.get("page"))} | {cell(row["text"])} | {cell(row["into"])} |' for row in joined),
+            '',
+        ]
+
+    def check(row: dict) -> str:
+        named = [f'"{cell(a)}" and "{cell(b)}"' for a, b in row['touching']]
+        more = f', and in {len(named) - 5} more places' if len(named) > 5 else ''
+        return f'**CHECK**: no space between {", ".join(named[:5])}{more}' if named else 'OK'
+
+    out = [
+        "Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:",
+        '',
+        '| Page | Lines joined | Heading in the PDF | Spaces between words |',
+        '|---|---|---|---|',
+        *(
+            f'| {pg(row.get("page"))} | {cell(" · ".join(row["lines"]))} | {cell(row["text"])} | {check(row)} |'
+            for row in rows
+        ),
+        '',
+    ]
+    if count := sum(bool(row['touching']) for row in rows):
+        out[:0] = [
+            f'**Check the spaces in {count} joined heading{"" if count == 1 else "s"}.** Some words touch in the PDF, so a screen reader may read two words as one. '
+            "Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.",
+            '',
+        ]
+    return out
 
 
 def orphan_runs(count: int | None) -> str:
@@ -2532,11 +2574,13 @@ checks = [
     ),
     (
         'The pipeline applied every decision',
-        ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
+        ok(not log.get('rejected') and not log.get('failed') and not val.get('dropped') and not lang_refused),
         (
             f'{lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
-            if lang_refused and not log.get('rejected') and not log.get('failed')
-            else f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions Not Applied")'
+            if lang_refused and not log.get('rejected') and not log.get('failed') and not val.get('dropped')
+            else f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed'
+            + (f' · {len(val["dropped"])} dropped by validation' if val.get('dropped') else '')
+            + ' (listed under "Decisions Not Applied")'
             + (
                 f' · {lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
                 if lang_refused
@@ -3834,14 +3878,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
             + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']),
             '',
         ]
-    if log.get('joined'):
-        L += [
-            "Labels and subtitles read as part of their chapter's title:",
-            '',
-            '| Page | Text | Heading as read now |',
-            '|---|---|---|',
-        ]
-        L += [f'| {pg(j.get("page"))} | {cell(j["text"])} | {cell(j["reads"])} |' for j in log['joined']] + ['']
+    L += joined_headings(log)
     if log.get('made_text'):
         L += [
             'Headings the pipeline made ordinary text. Check that none of them is a heading:',
@@ -3905,6 +3942,17 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
                 + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in same_),
                 '',
             ]
+        if gone_ := [x for x in sp_ if 'removed_text' in x]:
+            L += [
+                'Earlier spoken text removed from these tags, because it said something else than the text that is read now. Check that nothing is missing:',
+                '',
+                '| Page | Removed | Read now |',
+                '|---|---|---|',
+            ]
+            L += [
+                f'| {pg(x.get("page"))} | {cell(tagnuls.shown(x["removed_text"])) or "(empty)"} | {cell(x["spoken"])} |'
+                for x in by_page(gone_)
+            ] + ['']
 rt = wo.get('retype', [])
 types_ = captionlevels.final_types(rt, log)
 at_ = {**captionplaces.found(digest, fulltext, log), **elems}  # the digest doesn't list every caption by itself
