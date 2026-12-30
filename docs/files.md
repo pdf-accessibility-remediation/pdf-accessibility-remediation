@@ -501,7 +501,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/wordgaps.py` | The words of a page whose OCR text was rewritten, counted before and after, to find words that ran together or came apart (#224) |
 | `lib/okinaplaces.py` | The places where the ʻokina that a reading begins with was not written, and how `review.md`, the word's card and the pipeline's own list say so |
 | `lib/linksentence.py` | The sentence that a web address stands in, which becomes the name of its link; for `lib/apply_links.py` |
-| `lib/linkentry.py` | Whether that sentence only points to the address or gives a date, and the rest of the entry that names the link then, where the text proves that it is one entry with one address |
+| `lib/linkentry.py` | Whether that sentence only points to the address, gives a date or has no other words, and the rest of the entry that names the link then, where the text proves that it is one entry with one address |
 | `lib/textmodes.py` | Which marked text of a page is drawn invisibly (the hidden text of a scan), also in a form that takes over the text mode of the page that draws it |
 | `lib/hidfont.py` | The blank font a corrected or AI-read word is written in where another program made the OCR layer (#224) |
 | `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |

@@ -266,7 +266,7 @@ def name_links(run: ApplyRun):
     """#227, levels 2 and 3: a link that still says "link object" has no printed words. A picture in it with an alt text of its own names
     it; else its description does, where the link leads somewhere that can be read. A web link whose description doesn't hold its
     address, or whose areas say the address and pieces of it, takes the address as both: the words under its area are often parts of
-    other lines. The other links stay as they are and are listed."""
+    other lines. A link that says the entry of its own address keeps it. The other links stay as they are and are listed."""
     now, unnamed, on_page, unsaid = live_types(run), [], {}, []
 
     def told(e):
@@ -302,8 +302,12 @@ def name_links(run: ApplyRun):
         pieces = isinstance(to, str) and len(said) > 1 and all(part in to for part in said)
         if not names_a_link(name):
             name = f'Go to page {run.labels.get(to, to)}' if isinstance(to, int) else to
+        listed = [run.SENTENCE_OF.get(a.objgen) for a in on]
+        # lib/linkentry.py found the link's own address in the text of that entry
+        its_entry = all(x and x.row.get('how') == 'entry' and x.row['description'] == name for x in listed)
         web = (
             isinstance(to, str)
+            and not its_entry
             and re.match(r'(?:https?://|www\.)', to, re.I)
             and (to not in name or pieces)
             and not licencelinks.says(name, to)
@@ -1380,8 +1384,9 @@ def _url_link(run: ApplyRun, pno: int, area: pikepdf.Dictionary) -> UrlLink | No
     tagged = set()
     if isinstance(tag, pikepdf.Dictionary) and tag.objgen in run.parent_of and mapped(run, S(tag)) == 'Link':
         places = desc_runs(run, tag, run.eff_pg.get(tag.objgen))
-        tagged = {id(char) for place in places if place[0] for char in run.RI.chars_at(*place)}
-    # an area around two lines also covers the words beside the address: the tag has the link's own
+        tagged = [char for place in places if place[0] for char in run.RI.chars_at(*place)]
+        tagged = {id(char) for char in tagged} if any(char['text'].strip() for char in tagged) else set()
+    # an area around two lines also covers the words beside the address: the tag has the link's own, if it holds more than spaces
     return UrlLink(pno, area, uri, said, tag, under & tagged or tagged or under)
 
 
@@ -1538,8 +1543,8 @@ def _describe(run: ApplyRun, name: UrlName) -> None:
 
 def describe_url_links(run: ApplyRun, live: list[tuple[int, pikepdf.Dictionary]]) -> None:
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
-    In a caption the whole caption is used. Where that sentence only points to the address or gives a date, the rest of the entry that the
-    address belongs to is used, if the text proves that it is one entry with one address (lib/linkentry.py). If no words are left, the
+    In a caption the whole caption is used. Where that sentence only points to the address, gives a date or has no other words, the rest of the
+    entry that the address belongs to is used, if the text proves that it is one entry with one address (lib/linkentry.py). Else the
     description stays and the link is listed for a person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed.
     A link to a Creative Commons licence takes the licence's name as the page prints it (licence_name).
     An address that a line change cuts can have a link area on each line. They are one address: one row in review.md, and the same sentence."""

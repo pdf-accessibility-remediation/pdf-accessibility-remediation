@@ -8,7 +8,8 @@ import pytest
 
 from lib import linkentry
 from test_hyphens import apply_verify, spans
-from test_link_names import contents
+from test_link_names import OBJ, contents
+from test_split_words import link_alt
 from test_url_link_fixes import SITE, on, texts, tried
 
 ENTRY = 'links: URL-only description replaced by the rest of its entry'
@@ -109,6 +110,39 @@ def test_a_word_that_the_hyphen_step_joins_is_whole_in_the_entry(tmp_path):
     assert 'January' in [span[0] for span in spans(out)]
     assert said == [log['link_descriptions'][0]['description']] and '"The January Tides."' in said[0]
     assert log['link_descriptions'][0]['how'] == 'entry' and log['applied'][ENTRY] == 1
+
+
+@pytest.mark.parametrize(
+    'before, says',
+    [
+        ('Ito, Ann. 2004. "Tides." The Harbor Project. Online: ', 'Ito, Ann. 2004. "Tides." The Harbor Project.'),
+        ('Water Almanac, ', SITE),  # the words around it may be another line's: only an entry proves its address
+    ],
+)
+def test_a_link_without_words_of_its_own_keeps_the_name_of_its_entry(tmp_path, before, says):
+    """Its tag says "link object" and holds no text. A later step gives such a link its address as its name."""
+    said, log, out = tried(tmp_path, texts(before, SITE, DAY), [on(1, words=False, alt=OBJ, into=(0,), at=None)])
+    assert [name.rstrip('.') for name in said] == [says.rstrip('.')] and link_alt(out) == said
+    assert [row['name'] for row in log['links_named']] == said
+
+
+@pytest.mark.parametrize('words', [False, [5]])  # [5]: the link's tag holds a space, which is no word of its own
+def test_an_address_on_three_lines_says_its_entry_once(tmp_path, words):
+    pieces = texts(
+        'Ito, Ann. 2004. "Tides." The Harbor Project. Online: ',
+        'https://',
+        'NL',
+        'two.org/a-long-',
+        'NL',
+        'way/',
+        DAY,
+        ' ',
+    )
+    link = on(5, 'https://two.org/a-long-way/', over=[[1], [2], [3]], words=words, alt=OBJ, at=None)
+    said, log, out = tried(tmp_path, pieces, [link])
+    name = 'Ito, Ann. 2004. "Tides." The Harbor Project.'
+    assert said == [name] * 3 and link_alt(out) == [name]
+    assert [(row['description'], row['how']) for row in log['link_descriptions']] == [(name, 'entry')]
 
 
 def test_a_second_run_changes_nothing(tmp_path):

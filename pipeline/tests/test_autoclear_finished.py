@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pikepdf
 import pytest
 
-from lib import autoclear
-from test_autoclear import RULE, obj_of, picture
+from lib import autoclear, keeplines
+from test_autoclear import RULE, item, obj_of, picture
 from test_band_rules import apply
 from test_page_numbers_added import numbered
 from test_rule_lists import made
@@ -113,7 +113,8 @@ def test_a_line_that_is_not_a_number_the_rule_hides_whole_is_not_looked_at(ruled
 
 
 @pytest.mark.parametrize('choice, checked', [('keep', 4), ('hide', 5)])
-def test_a_number_that_a_person_keeps_readable_is_no_problem(ruled, choice, checked):
+def test_a_number_that_a_person_keeps_readable_is_not_looked_at(ruled, choice, checked):
+    """It is no problem of the finished PDF. A record that still names it would be wrong: the review writes none (see the next test)."""
     first = ruled.log['hidden_lines'][0]
     log = {**ruled.log, 'lines_kept': [{**first, 'choice': choice, 'by': 'Kim', 'on': '2026-12-20'}]}
     found = seen(ruled.out, log)
@@ -126,6 +127,18 @@ def test_a_number_that_a_person_keeps_readable_is_no_problem(ruled, choice, chec
     # and is right about the other lines
     rest = {**card(ruled.log), 'lines': card(ruled.log)['lines'][1:]}
     assert said(rest, {**log, 'hidden_lines': log['hidden_lines'][1:]}, found) == []
+
+
+@pytest.mark.parametrize('choice', ['keep', 'hide'])
+def test_a_choice_about_one_line_makes_the_rule_a_persons_decision(ruled, choice):
+    """Finish then records no automatic decision for it, so a line that a person leaves for screen readers never keeps a PDF from being ready."""
+    lines = [{'id': f'{x["page"]}', **{k: x[k] for k in ('page', 'text', 'edge')}} for x in ruled.log['hidden_lines']]
+    offers = keeplines.addable(lines)
+    ai = {'artifacts': {'text_rules': [RULE]}}
+    rows = autoclear.evidence([item('text_rules', RULE)], {}, ai, ruled.log, str(ruled.src), offers)
+    assert autoclear.records(rows, autoclear.current(rows), ai)[0]['rule'] == autoclear.NUMBERS
+    addition = {'kind': keeplines.KIND, 'target': offers[0]['target'], 'value': {'choice': choice}}
+    assert autoclear.records(rows, autoclear.current(rows, {}, [addition]), ai) == []
 
 
 def test_a_rule_whose_lines_are_all_kept_is_not_passed_over(ruled):

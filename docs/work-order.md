@@ -60,7 +60,7 @@ These steps are mechanical, so they never wait for the AI.
 - An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
 - A sentence never goes on past the next note, heading, caption, list, table or section.
 - A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
-- Where the sentence only points to the address or gives a date, the entry before it can name the link: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: https://… (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
+- Where the sentence only points to the address, gives a date or has no other words, the entry before it can name the link, also one without printed words in its own tag: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: https://… (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
   - The entry is one tag of the PDF, at most 300 characters long, and holds one address only.
   - It has one date of publication as a sentence of its own ("2004."), with an author or a title beside it. Or it is a numbered note that ends with the place and the year ("(London: Macmillan, 1869)").
   - No other note's number stands in it, and no other sentence but its last ends with a year.
@@ -255,7 +255,8 @@ so no reviewer's approval is needed.
     apart in any other way nothing proves where the word begins, and it is left as printed.
   - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
     that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
-  - A piece of a printed web address is joined only when its link leads to an address with that piece in it.
+  - A piece of a printed web address under a link is joined only when the link leads to an address with that piece in it. Where no link
+    covers the address, there is nothing to compare it with, and it is joined like any other word.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after

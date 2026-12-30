@@ -5854,7 +5854,7 @@ if ld or la:
         "The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. "
         'No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.'
         + (
-            ' Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.'
+            ' Where that sentence only points to the address, gives a date or has no other words, the description is the rest of the same entry in the list or note.'
             if any(x.get('how') == 'entry' for x in ld)
             else ''
         )

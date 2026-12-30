@@ -56,7 +56,7 @@ def find(e, kind):
 def add_links(path, links, pages=3, note=None):
     """links: dicts: over (the MCIDs its area covers; share: the part of their width; tall: points added above and below; up: above), to (its target, or several with
     one area each), into (the tag's path from the Document, by position), at (its place there; None: last), alt, kids (a figure's alt text), says (the area's own
-    description), words (the runs under the area go into the link's tag, after the area)."""
+    description), words (the runs under the area go into the link's tag, after the area; a list: these runs)."""
     with pdfplumber.open(path) as pl:
         cs = pl.pages[0].chars
         H = float(pl.pages[0].height)
@@ -121,10 +121,11 @@ def add_links(path, links, pages=3, note=None):
                 key += 1
                 ks.append(pikepdf.Dictionary(Type=N.OBJR, Obj=a, Pg=pg))
             if l.get('words'):
-                e.K = pikepdf.Array([k for k in kids(e) if k not in l['over']])
-                ks += l['over']
+                held = l['words'] if isinstance(l['words'], list) else l['over']
+                e.K = pikepdf.Array([k for k in kids(e) if k not in held])
+                ks += held
                 runs = next(nums[i + 1] for i in range(0, len(nums), 2) if int(nums[i]) == int(pg.StructParents))
-                for m in l['over']:
+                for m in held:
                     runs[m] = ln
             ln.K = pikepdf.Array(ks)
             own = kids(e)
