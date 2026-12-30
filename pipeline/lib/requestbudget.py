@@ -26,6 +26,7 @@ import json
 import math
 import os
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -278,11 +279,23 @@ def shares(jobs: dict[str, tuple[float, float]], left: float, limit: float) -> d
 SHARES = '.limits.json'  # in the batch's folder, for this start only
 
 
+def _known(folder: str) -> float:
+    """What counts for a PDF so far, as costs.batch_spent() and batch_not_known() add it up."""
+    return rounded_up(costs.actual(folder)['usd'] + not_known(folder))
+
+
 def _counted(folder: str) -> float:
-    """What counts for a PDF so far. Its estimate has it as decide.py counts it, which can be a millionth more than the sum here: with the
-    lower one, a part that is exactly what the PDF needs would be too small for it."""
+    """The same as decide.py counts it (its estimate has it), which can be a millionth more: lib/costs.py rounds what was paid to the nearest
+    one. With the lower amount, a part that is exactly what the PDF needs would be too small for it."""
     estimate = _dict(_dict(_json(folder, 'run.json')).get('estimate'))
-    return max(rounded_up(costs.actual(folder)['usd'] + not_known(folder)), estimate.get('spent_before_usd') or 0)
+    return max(_known(folder), estimate.get('spent_before_usd') or 0)
+
+
+def rounding(folder: str, names: Iterable[str]) -> float:
+    """How much more the PDFs of this start count for themselves than the batch's sums have for them. It comes off what the batch has left, so
+    that their parts together stay within it."""
+    places = [os.path.join(folder, name) for name in names]
+    return rounded_up(sum(_counted(at) - _known(at) for at in places))
 
 
 def write_shares(folder: str, could: dict[str, float], left: float) -> None:

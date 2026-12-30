@@ -182,6 +182,20 @@ def test_the_parts_hold_to_the_millionth(batch, each, pdfs, room, sends, tight):
         assert 'stopped: this batch could cost up to $0.61, more than the' in said, said
 
 
+@pytest.mark.parametrize('pdfs, cap, sends', [(1, 1.0, 0), (1, 1.000001, 1), (2, 2.000001, 0), (2, 2.000002, 2)])
+def test_what_a_batch_spent_before_is_never_rounded_down(batch, pdfs, cap, sends):
+    """A charge can have more places than six: 0.9999604 + 0.00004 is over $1.00."""
+    b = batch(pdfs)
+    b.price = {'prompt': '0', 'completion': repr(0.00004 / 48000)}
+    said, sent = b.start(0.00001)
+    assert sent == 0, said
+    for i in range(pdfs):
+        (b.folder / f'b{i}' / 'attempts.json').write_text(json.dumps([{'cost_usd': 0.9999604}]))
+    said, sent = b.start(cap, RETRY=1)
+    assert sent == sends, said
+    assert round(pdfs * 0.9999604 + RB.batch_not_known(str(b.folder)), 9) <= cap
+
+
 def test_a_run_that_was_killed_keeps_its_worst_case(batch):
     b = batch(1)
     worst = b.worst()
