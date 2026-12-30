@@ -48,8 +48,10 @@ LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a p
 
 def stop_at_loop(path: str) -> None:
     """Exits when a tag of this PDF leads back to one that it stands in (a damaged file): no walk of the tags below would end. audit.py stops such
-    a file too, but a direct call and a run with a saved audit don't pass it. A tag that merely stands in two places is no loop."""
+    a file too, but a direct call and a run with a saved audit don't pass it. A tag that merely stands in two places is no loop. The same for the
+    index of the tags."""
     with pikepdf.open(path) as pdf_:
+        prepinput.stop_at_index_loop(pdf_, 'verify')
         stack_ = [(pdf_.Root.get('/StructTreeRoot'), frozenset())]
         while stack_:
             n, above = stack_.pop()  # above: the tags that it stands in
@@ -325,13 +327,12 @@ pages = list(pdf.pages)
 pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
 
 
-def nt_all(node, acc):
-    if '/Nums' in node:
-        a = node.Nums
-        for j in range(0, len(a), 2):
-            acc[int(a[j])] = a[j + 1]
-    for k in node.get('/Kids') or []:
-        nt_all(k, acc)
+def nt_all(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        if '/Nums' in node:
+            a = node.Nums
+            for j in range(0, len(a), 2):
+                acc[int(a[j])] = a[j + 1]
     return acc
 
 

@@ -19,7 +19,7 @@ import pikepdf
 
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
 import pdfplumber
-from lib import readorder, settings, strays, support, tagfix
+from lib import prepinput, readorder, settings, strays, support, tagfix
 from lib.apply_run import ApplyRun, _stale, ok
 
 # Every write of a key the index reads goes through tree_set(). /P too, although the index never reads /P (parent_of comes from
@@ -36,6 +36,7 @@ LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a p
 
 
 def setup(run: ApplyRun) -> None:
+    prepinput.stop_at_index_loop(run.pdf, 'apply')  # first: every step from here on reads the index
     run._KC = {'on': False, 'v': None, 'kids': {}, 'mci': {}}  # what kids_kept keeps
     run.TREE_V = 0  # raised by every write to the tree (tree_set)
     run.ELEMS_UNTYPED = _elems_untyped(run)
@@ -590,15 +591,13 @@ def nt_find(run: ApplyRun, node, key):
 
 
 def _nt_map(node):
-    out, stack = {}, [node]
-    while stack:
-        n = stack.pop()
+    out = {}
+    for n in prepinput.index_nodes_or_stop(node, 'apply'):
         if '/Nums' in n:
             a = n.Nums
             for j in range(0, len(a) - 1, 2):
                 if isinstance(a[j], int):
                     out.setdefault(int(a[j]), (n, j + 1))
-        stack += list(reversed(list(n.get('/Kids') or [])))
     return out
 
 
