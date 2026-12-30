@@ -257,9 +257,9 @@ so no reviewer's approval is needed.
     first letters, show the same. The room is the first letter's alone when it is at least twice the room after the second letter, and at
     least twice the middle room between the other letters of the whole run of text: on a letter-spaced line every letter has it, also where
     a kern makes one gap narrow. The other words' room has to be at least twice the middle room of this word's own letters too, because a
-    line can be letter-spaced in one part only.
-    A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a line that
-    has this pattern, a word of one letter whose space character is missing can still look like a first letter.
+    line can be letter-spaced in one part only. A letter that may be a word itself ("a", "I", "C") needs words that begin with a consonant
+    among them. After one letter that stands apart in any other way nothing proves where the word begins, and it is left as printed. On a
+    line that has this pattern, a word of one letter whose space character is missing can still look like a first letter.
   - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
     that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
   - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
