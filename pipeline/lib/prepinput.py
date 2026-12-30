@@ -335,7 +335,8 @@ def _tag(e):
 
 def _places(pdf, wanted):
     """{page: (parent, how many of its children come first, the page's own picture or None)}: beside the page's picture, else after the last text or
-    picture of the pages before it. The tree is walked once."""
+    picture of the pages before it. The tree is walked once; one whose tags lead back to themselves has no end, so no text is put back on it, and
+    apply.py stops with the reason when it reads the tags (lib/apply_tree.py)."""
     st = pdf.Root.get('/StructTreeRoot')
     if st is None:
         raise Refused('the PDF has no tags')
@@ -350,10 +351,14 @@ def _places(pdf, wanted):
         return t[1:]
 
     last, figure, order = {}, {}, 0  # {page: (order, parent, child)} by content
-    stack = [(k, st, i, None, None, None) for i, k in reversed(list(enumerate(_kids(st)))) if _tag(k)]
-    # block: (parent, place) of the nearest tag above, or this one, that stands in a container
+    stack = [(k, st, i, None, None, frozenset()) for i, k in reversed(list(enumerate(_kids(st)))) if _tag(k)]
+    # block: (parent, place) of the nearest tag above, or this one, that stands in a container; above: the tags that it stands in
     while stack:
-        e, par, i, pg, block, _ = stack.pop()
+        e, par, i, pg, block, above = stack.pop()
+        if e.is_indirect:  # every loop leads through a tag with an object number of its own
+            if e.objgen in above:
+                raise Refused('the tags lead back to a tag that they stand in, so they have no end')
+            above |= {e.objgen}
         pg = num.get(e.Pg.objgen) if '/Pg' in e else pg
         if par.objgen == st.objgen or kind(par) in CONTAINERS and (block is None or block[2]):
             block = (par, i, kind(e) in CONTAINERS)
@@ -371,7 +376,7 @@ def _places(pdf, wanted):
             last[q] = (order, block, e)
             if q in wanted and kind(e) == 'Figure':
                 figure.setdefault(q, []).append((block, e))
-        stack += [(k, e, j, pg, block, None) for j, k in reversed(list(enumerate(_kids(e)))) if _tag(k)]
+        stack += [(k, e, j, pg, block, above) for j, k in reversed(list(enumerate(_kids(e)))) if _tag(k)]
     out, doc = {}, next((k for k in _kids(st) if _tag(k)), None)
     if doc is None:
         raise Refused('the PDF has no tags')

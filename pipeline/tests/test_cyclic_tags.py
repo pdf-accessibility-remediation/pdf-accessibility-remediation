@@ -16,6 +16,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import apply_tree  # noqa: E402
 from test_audit_heading_order import Book, D, N, reference, run, span  # noqa: E402
+from test_no_text_pages import FULL, TITLE, Scans, core, sha  # noqa: E402
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
@@ -94,6 +95,62 @@ def test_verify_stops_with_the_reason(tmp_path, to, where):
         after = shutil.copyfile(loop, tmp_path / 'copy.pdf')
     refused(call('verify.py', before, after), 'verify')
     assert not list(tmp_path.glob('*.verify.json'))
+
+
+PREPARE = """
+import sys
+from lib import prepinput
+got = prepinput.prepare(sys.argv[1])
+print(len(got.rows), len(got.refused))
+"""
+PLACES = """
+import sys
+import pikepdf
+from lib import prepinput
+with pikepdf.open(sys.argv[1]) as pdf:
+    try:
+        print('place', prepinput._places(pdf, {1})[1][1])
+    except prepinput.Refused as e:
+        print('refused:', e)
+"""
+
+
+@pytest.mark.parametrize(
+    'to, says',
+    [
+        *(
+            (to, 'refused: the tags lead back to a tag that they stand in, so they have no end')
+            for to in BACK
+            if to != 'the root'
+        ),
+        ('the root', 'place 2'),  # the root is no tag, so this walk doesn't go back into it
+        (None, 'place 2'),
+    ],
+)
+def test_the_place_of_a_scanned_pages_text_is_found_or_refused(tmp_path, to, says):
+    """In a process of its own: without the check it never ends."""
+    path = titled(tmp_path / 'book.pdf', *([BACK[to]] if to else []))
+    r = call('-c', PLACES, path)
+    assert (r.returncode, r.stdout.strip()) == (0, says), r.stderr
+
+
+def test_apply_stops_when_a_person_asked_for_a_scanned_pages_text(tmp_path):
+    """lib/prepinput.py reads the tags before apply.py does. No text is put back, and apply.py gives its reason."""
+    b = Scans(tmp_path, [FULL, TITLE], [2])
+    b.decide([2], 'text', picture='more', heading=None)
+    good = call('-c', PREPARE, b.pdf)
+    assert good.stdout.split() == ['1', '0'], good.stderr
+    with pikepdf.open(b.pdf, allow_overwriting_input=True) as pdf:
+        document = pdf.Root.StructTreeRoot.K[0]
+        document.K.append(pdf.make_indirect(D(Type=N.StructElem, S=N.Sect, P=document, K=pikepdf.Array([document]))))
+        pdf.save(b.pdf)
+    record = b.intake
+    record['result']['sha256'] = sha(b.pdf)
+    core.save(b.ij, record)
+    looped = call('-c', PREPARE, b.pdf)
+    assert looped.stdout.split() == ['0', '1'], looped.stderr
+    refused(apply(b.pdf, tmp_path), 'apply')
+    assert not (tmp_path / 'out.pdf').exists()
 
 
 def test_two_ways_back_end_as_soon_as_one(tmp_path):
