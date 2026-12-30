@@ -2549,9 +2549,11 @@ checks = [
             (
                 'Language tags hold their words',
                 ok(ver_lang.get('all_match', True)),
-                f'{ver_lang.get("spans_written", 0) + (ver_lang.get("haw_elements") or 0):,} tags checked'
+                (lambda n: f'{n:,} tag{"" if n == 1 else "s"} checked')(
+                    ver_lang.get('spans_written', 0) + (ver_lang.get('haw_elements') or 0)
+                )
                 + (
-                    f' ({ver_lang["haw_elements"]:,} Hawaiian lines on pages read by the AI)'
+                    f' ({ver_lang["haw_elements"]:,} Hawaiian line{"" if ver_lang["haw_elements"] == 1 else "s"} on pages read by the AI)'
                     if ver_lang.get('haw_elements')
                     else ''
                 )

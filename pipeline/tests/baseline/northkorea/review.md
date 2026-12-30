@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 30, 2026, at 1:53 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 28.9s · reuse saved reply 1.7s · apply 34.9s · verify 44.4s · total 110.6s
+Time: intake 0.5s · audit 23.0s · reuse saved reply 1.6s · apply 20.9s · verify 36.2s · total 82.2s
 
 ## Overview
 
@@ -80,7 +80,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Language and Truth in North Korea" · en-US |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 0 WCAG rules failed (0 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked · 1 PDF/UA-only rules not counted |
-| veraPDF: no rule newly failing or failing more often | OK | 0 fixed · 1 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 0 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 3 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 231 pages flagged |
@@ -267,6 +267,8 @@ Each item is something to look at, not a proven failure.
 - **Check the bibliography entries on this page. Lines beginning with a volume number had been tagged as a numbered list and are now plain paragraphs, so some entries may be split or run together.**: Entry boundaries may need to be corrected by hand. [PDF 216 (printed 203)]
 
 Reviewer note from the AI: The half titles on PDF 2 and PDF 12 (printed xi) are now paragraphs, leaving the title page as the only H1. The outline is chapters H2, sections H3 and italic subsections H4. The two table titles on PDF 75 (printed 62) are now captions, and the first column of each table is treated as row headers. Please confirm that the copyright page, PDF 5 (printed iv), is read between the title page and the contents.
+
+The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. What was not done is listed under "Deferred by the Pipeline" and "Decisions Not Applied".
 
 ### 13. Deferred by the Pipeline
 

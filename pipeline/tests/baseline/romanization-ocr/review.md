@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 30, 2026, at 1:52 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 24.6s · reuse saved reply 2.2s · apply 14.1s · verify 8.2s · total 49.6s
+Time: intake 0.3s · audit 11.0s · reuse saved reply 1.8s · apply 9.3s · verify 7.3s · total 29.7s
 
 ## Overview
 
@@ -89,7 +89,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations, Comparison of Pinyin and Wade-Giles Romanizations" · en-US |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (67 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
-| veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 0 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 4 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 4 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 48 pages flagged |
@@ -156,7 +156,7 @@ Spoken text set by the AI (should match what is printed):
 |---|---|
 | PDF 1 | UNIVERSITY of |
 
-### 4. Elements Retyped by the AI (31)
+### 4. Elements Retyped by the AI (29)
 
 Check each one is (or is not) a heading as decided.
 
@@ -171,9 +171,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 7 (printed vi) | I. Summary of Pinyin Romanization 18 | H2 | P |
 | PDF 7 (printed vi) | II. Comparison of Pinyin and Wade-Giles Romanizations 19 | H2 | P |
 | PDF 9 (printed viii) | Preface | H1 | H2 |
-| PDF 10 (printed 1) | Comparison of Yale and Pinyin Romanizations | H2 | H2 |
 | PDF 10 (printed 1) | COMPARISON OF YALE AND PINYIN ROMANIZATIONS | H3 | P |
-| PDF 10 (printed 1) | I. SUMMARY OF YALE ROMANIZATION | H3 | H3 |
 | PDF 11 (printed 2) | II. COMPARISON OF YR AND PY | H1 | H3 |
 | PDF 14 (printed 5) | B. Comparison of Initials | H3 | H4 |
 | PDF 14 (printed 5) | rem rem | H1 | P |
@@ -193,6 +191,8 @@ Check each one is (or is not) a heading as decided.
 | PDF 41 (printed 32) | III. IDENTICAL SPELLINGS, DIFFERENT PRONUNCIATIONS | H1 | H3 |
 | PDF 43 (printed 34) | IV. OVERALL REVIEW EXERCISES§ | H2 | H3 |
 | PDF 45 (printed 36) | V. ANSWERS TO EXERCISES | H1 | H3 |
+
+2 more were named with the type they already had, so nothing changed there.
 
 ### 5. Lists and Tables
 
@@ -418,6 +418,8 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 Reviewer note from the AI: Full-page scans, including the cover and the blank page, are hidden as page pictures. Running heads and page numbers are hidden. The repeated all-capitals part titles on PDF 10 and PDF 27 (printed 1 and 18) are plain paragraphs, so each part has one heading. Check that the two small text images on PDF 40 (printed 31) are not also read from the text layer.
 
+The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. What was not done is listed under "Deferred by the Pipeline" and "Decisions Not Applied".
+
 ### 16. Deferred by the Pipeline
 
 - running head "Yale" was not hidden on PDF 11 (printed 2): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
@@ -464,7 +466,7 @@ Rejected by validation or by the pipeline; nothing was half-applied.
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
 | hyphens: line-end hyphen of scanned text marked as a soft hyphen | 5 |
 
-Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 5 on scanned pages have their hidden hyphen replaced by soft hyphens at the same place, which means that it is there only because the line ends (the picture of the page and every other character stay as they were); 1 is left as printed (1 sits at a page or column break, or has something between the halves).
+Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 5 on scanned pages have their hidden hyphens replaced by soft hyphens at the same place, which means that they are there only because the line ends (the picture of the page and every other character stay as they were); 1 is left as printed (1 sits at a page or column break, or has something between the halves).
 
 ## Accessibility Evaluation
 

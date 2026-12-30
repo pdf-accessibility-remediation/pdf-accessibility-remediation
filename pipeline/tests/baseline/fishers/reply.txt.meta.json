@@ -5,11 +5,11 @@
   "pictures": []
  },
  "original_call": {
-  "cost_usd": 0.22105,
+  "cost_usd": 0.237104,
   "model": "anthropic/claude-sonnet-5.6",
   "prompt_file": "workorder_v21.md",
   "prompt_sha256": "708c76b1c913bb01",
-  "date": "2026-12-30T01:46:29"
+  "date": "2026-12-30T04:43:28"
  },
  "saved_steps": {
   "pixel_version": 2,
@@ -31,7 +31,7 @@
      "item 3": "5a9a33e802f0",
      "item 4": "64908a6e453b",
      "item 5": "0b0587f4418c",
-     "item 6": "61830330194d"
+     "item 6": "631c2a94499f"
     },
     "styles": {
      "style Figure": "3f09208fc289",
@@ -40,7 +40,7 @@
      "style H1": "9e8668018457",
      "style Sect": "c09a63ecd047",
      "style Artifact": "31ca71722762",
-     "style Div": "0ba4bb4c99ff",
+     "style Div": "d9ed7c81ae23",
      "style Link": "91058bad1ab7",
      "style TOC": "346d9e914600",
      "style TOCI": "43925b3015ab",
@@ -48,15 +48,15 @@
      "style TOCI_Page": "3c3c0e17be25",
      "style TOCI_Label": "eb912e14aff9",
      "style HyphenSpan": "6cd1c6e63e9a",
-     "style ParagraphSpan": "66b5b16a2013",
+     "style ParagraphSpan": "5b5d0be28cdf",
      "style StyleSpan": "b4ebda54db91",
-     "style Note": "34adbf0ee177",
-     "style L": "b07edbdbf75c",
-     "style LI": "a0920c6d5ae9",
+     "style Note": "e56570be208b",
+     "style L": "cb197ff3ec72",
+     "style LI": "bf1aa400c9c3",
      "style Lbl": "ba8af0522940",
-     "style LBody": "4a0a389f8ca4",
+     "style LBody": "110a9d2a6bad",
      "style ExtraCharSpan": "60f3d6522af9",
-     "style Index": "8a20250420c2"
+     "style Index": "e363cb6b5c29"
     },
     "elements": {
      "9981 0": "0f61288cdea2",
@@ -686,7 +686,7 @@
     ]
    ],
    "candidates": "63883f9a6b22",
-   "fulltext": "678a7737417b"
+   "fulltext": "634a0c60bffb"
   },
   "figure_contexts": {},
   "dropped": [],
@@ -705,17 +705,17 @@
   "source": "1c38be01aed7b9911dad11083134c631d2f9192b3c99795cd69247b4c65d2f7e",
   "input": "1c38be01aed7b9911dad11083134c631d2f9192b3c99795cd69247b4c65d2f7e",
   "schema": "saved-steps/1",
-  "evidence": "3b7ad5470a4bfa6b365b8cb9d2e767d58bb8a6e1db77595ab1d4b896362b02bf",
+  "evidence": "83bda63b66f5d460bcb5c10dab62a6c274e79ff8ff5333e096acdc4eac02cb82",
   "baseline": true,
   "outcomes": {
    "schema": "ai-outcome/1",
    "language": {
     "why": "not_run",
-    "at": "2026-12-30T01:47:43"
+    "at": "2026-12-30T04:44:52"
    }
   },
   "files": {},
-  "reply": "ec10f8a25f2df0f5344867fde507ca069532255c475cd6c311181bb3ff2e0769"
+  "reply": "0dcfc894810c7dae904cd3fd3513cdc0a22f64406acaec5c7fa6525aadc6e749"
  },
- "checksum": "a63261d78863224c5990d69be04574a241f6173be17edbe6b30b1cc6d87a9f0e"
+ "checksum": "202d2d4585fbf19d881c2fffc882dc89b547bb50930878e45ea039a6e8212a0b"
 }

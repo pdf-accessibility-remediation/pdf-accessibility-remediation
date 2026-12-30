@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.4s · audit 2.7s · reuse saved reply 1.6s · language tags: saved decisions 0.3s · apply 0.8s · verify 2.4s · total 8.2s
+Time: intake 0.7s · audit 1.8s · reuse saved reply 1.6s · language tags: saved decisions 0.4s · apply 0.5s · verify 1.9s · total 6.9s
 
 ## Overview
 
@@ -78,7 +78,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "한지 이야기" · ko |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 0 WCAG rules failed (0 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked |
-| veraPDF: no rule newly failing or failing more often | OK | 1 fixed · 0 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 1 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 0 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 2 pages flagged |
@@ -118,6 +118,8 @@ PDF/UA-only, not required for WCAG (not counted):
 
 
 Reviewer note from the AI: The table runs from PDF 1 onto PDF 2, and its column-name row is printed again at the top of PDF 2. The header cells hold both printings, so each column name would be read twice. The rule for PDF 2 hides only the repeated printing. Please check that each column name is now read once. The existing heading levels, list and table caption are correct and were kept.
+
+The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. What was not done is listed under "Deferred by the Pipeline" and "Decisions Not Applied".
 
 ### 5. Deferred by the Pipeline
 

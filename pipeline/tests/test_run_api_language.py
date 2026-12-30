@@ -190,7 +190,7 @@ def test_hawaiian_lines_are_listed_for_the_hawaiian_reader(tmp_path):
         '**Tagged Hawaiian by a fixed rule on pages read by the AI (1):**' in md
         and '- "Ua hele mai ka wahine ka hale" · PDF 1' in md
     )
-    assert '1 tags checked (1 Hawaiian lines on pages read by the AI) · 0 not matching their words or language' in md
+    assert '1 tag checked (1 Hawaiian line on pages read by the AI) · 0 not matching their words or language' in md
 
 
 def line_of(R):

@@ -2,7 +2,10 @@
 {
   "schema": "workorder/0.2",
 
-  "sections": {"toc_pages": [8, 9], "index_from": 266},
+  "sections": {
+    "toc_pages": [8, 9],
+    "index_from": 266
+  },
 
   "document": {
     "title": "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam",
@@ -15,15 +18,15 @@
 
   "artifacts": {
     "text_rules": [
-      {"label": "page number xxii", "pages": [23, 23], "regex": "xxii", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+      {"label": "page number", "pages": [23, 23], "regex": "xxii", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
     ]
   },
 
   "join": [
     {"obj": "9979 0", "into": "9977 0", "why": "book subtitle"},
-    {"obj": "11763 0", "into": "11762 0", "why": "chapter 4 title split over lines"},
-    {"obj": "11764 0", "into": "11762 0", "why": "chapter 4 title split over lines"},
-    {"obj": "11765 0", "into": "11762 0", "why": "chapter 4 title split over lines"}
+    {"obj": "11763 0", "into": "11762 0", "why": "chapter 4 title split by line"},
+    {"obj": "11764 0", "into": "11762 0", "why": "chapter 4 title split by line"},
+    {"obj": "11765 0", "into": "11762 0", "why": "chapter 4 title split by line"}
   ],
 
   "headings_kept": ["9977 0"],
@@ -100,36 +103,26 @@
     {"obj": "10204 0", "type": "H3"},
     {"obj": "10485 0", "type": "H2"},
 
-    {"obj": "12832 0", "type": "Span", "why": "drop capital, not a figure"},
-    {"obj": "12811 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12791 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12635 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12511 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12328 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12208 0", "type": "Span", "why": "drop capital"},
-    {"obj": "12089 0", "type": "Span", "why": "drop capital"},
-    {"obj": "11369 0", "type": "Span", "why": "drop capital"},
-    {"obj": "11180 0", "type": "Span", "why": "drop capital"},
+    {"obj": "12832 0", "type": "Span", "why": "drop cap letter, not a picture"},
+    {"obj": "12811 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12791 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12635 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12511 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12328 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12208 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "12089 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "11369 0", "type": "Span", "why": "drop cap letter"},
+    {"obj": "11180 0", "type": "Span", "why": "drop cap letter"},
 
-    {"obj": "11372 0", "type": "P", "why": "publisher name in text, not a figure"},
+    {"obj": "11372 0", "type": "P", "why": "publisher name text tagged as a figure"},
     {"obj": "12957 0", "type": "Span", "why": "contents text tagged as a figure"},
-    {"obj": "12948 0", "type": "Span", "why": "contents number tagged as a figure"},
-    {"obj": "12949 0", "type": "Span", "why": "contents text tagged as a figure"},
-    {"obj": "12939 0", "type": "Span", "why": "contents numbers tagged as a figure"},
-    {"obj": "12926 0", "type": "Span", "why": "contents number tagged as a figure"},
-    {"obj": "12919 0", "type": "Span", "why": "contents text tagged as a figure"}
+    {"obj": "12949 0", "type": "Span", "why": "contents text tagged as a figure"}
   ],
 
   "actual_text": [
     {"obj": "11372 0", "text": "UNIVERSITY OF HAWAI‘I PRESS"},
     {"obj": "12957 0", "text": "The Coastal Society: Historical and Vernacular Geographies …"},
-    {"obj": "12948 0", "text": "2."},
     {"obj": "12949 0", "text": "Doing and Making Religion in Vietnam …"},
-    {"obj": "12939 0", "text": "4. 5. 6."},
-    {"obj": "12926 0", "text": "3."},
-    {"obj": "12919 0", "text": "Bibliography …"},
-    {"obj": "12981 0", "text": "CC BY NC ND"},
-    {"obj": "9963 0", "text": "Fishers, Monks and Cadres Navigating State, Religion and the South China Sea in Central Vietnam Edyta Roszko"},
     {"obj": "11514 0", "text": "Cham and Việt legacies"},
     {"obj": "11712 0", "text": "Vạn as ‘guild’ and ‘territorial unit’"},
     {"obj": "11748 0", "text": "Growing status of the vạn"},
@@ -143,19 +136,21 @@
   ],
 
   "alt": [
-    {"obj": "9963 0", "alt": "Book cover: Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko. A decorated fishing boat carrying several people, a portrait of Hồ Chí Minh, balloons and flags, including the flag of Vietnam, on the water below a green hill."},
+    {"obj": "9963 0", "alt": "Book cover: Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko. A photograph shows a fishing boat decked with flags, balloons, a red banner and a portrait of Hồ Chí Minh, with several people aboard and wooded hills behind."},
     {"obj": "12981 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"},
-    {"obj": "11425 0", "alt": "Map of the religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province, Central Vietnam. Villages lie along the South China Sea coast, the railway and the road, and are marked by main income source: salt-making, fishing, agriculture, or forestry and agriculture. Twelve numbered temples, shrines and other sacred places are listed in the legend, most of them clustered near Thạch By; higher ground lies to the west."},
-    {"obj": "11426 0", "alt": "Sketch map of An Hải Commune on Lý Sơn Island, with East Village and West Village along the southern and eastern coast, a volcanic mountain with a crater in the north, and areas of fields and forest. Seventeen numbered sacred places, including temples, pagodas, shrines, palaces and a cemetery, are named in the legend; most are near the coast."},
-    {"obj": "11429 0", "alt": "Sketch map of An Vĩnh Commune on Lý Sơn Island, bordering An Hải Commune to the east, with West Village, the harbour, East Village, pasture and fields. Twenty-three numbered sacred places, including temples, pagodas, shrines and a đình, are named in the legend; they are concentrated along the western and southern coast."},
-    {"obj": "11504 0", "alt": "View from a hillside over Sa Huỳnh: fields on the left, houses and a railway along a curving sandy beach, the sea, and a headland in the distance."},
-    {"obj": "11583 0", "alt": "Altar for the Earth Spirit in a house yard in Sa Huỳnh: an old television casing on a concrete pillar, used as a shrine holding offerings and incense."},
-    {"obj": "11672 0", "alt": "Procession honouring the village’s founders in An Hải Village, Lý Sơn: men in ceremonial robes and headdresses carry a miniature wooden shrine and a small altar table in front of a tiled-roof temple."},
-    {"obj": "11759 0", "alt": "A white statue of Quan Âm on a stepped pedestal beside the water in Sa Huỳnh, framed by dark trees; a person, the head of the fishing community, stands in shadow to the left of the statue, worshipping."},
-    {"obj": "11833 0", "alt": "Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a tall stone monument with statues of three men, one pointing ahead, on a plinth in a paved square, with a temple-style building behind."},
-    {"obj": "11844 0", "alt": "Circular imaginary map showing Vietnam’s land and sea, with Lý Sơn Island, marked by a star off the central coast, in the middle, and the Paracel Islands and Spratly Islands to the east."},
-    {"obj": "9987 0", "alt": "Women walking barefoot or in sandals across a sandbank on the way to Thiên Y A Na temple in Sa Huỳnh, carrying flowers and bags, with fishing boats and houses across the water."},
-    {"obj": "10104 0", "alt": "Celebration for the Peace of the Paracels and Spratlys on Lý Sơn Island: Buddhist monks hand a document to a kneeling man in a white shirt, surrounded by participants, onlookers and photographers."}
+    {"obj": "11423 0", "alt": "Map of the field sites. It shows Vietnam with Hanoi, neighbouring China, Laos, Thailand and Cambodia, the island of Hainan and the South China Sea. Lý Sơn Island lies just off the central coast, Sa Huỳnh (Phổ Thạnh commune) is on the coast slightly to the south, and the Paracel Islands lie to the northeast."},
+    {"obj": "11425 0", "alt": "Map of the religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province. Long description: Villages are marked by main income source (salt-making, fishing, agriculture, or forestry and agriculture) along the coast, road and railway. Twelve numbered sacred places are: 1 Thanh Minh temple, 2 Thổ Kỳ shrine, 3 Than Minh temple, 4 Whale Spirit temple, 5 Quan Âm statue, 6 Bà Lao grave, 7 Whale Spirit temple, 8 Thủy Long palace, 9 Thiên Ya Na temple, 10 Từ Phước pagoda, 11 Đôi Shrine, 12 Thanh Minh temple. Most cluster near the coast around Thạch By."},
+    {"obj": "11426 0", "alt": "Sketch map of the religious sites in An Hải Commune, Lý Sơn Island, showing fields, forest, a volcanic mountain with crater, East Village and West Village. Long description: The numbered sacred places are: 1 Thủy thần (Seafaring Deity) temple, 2 Hang pagoda, 3 Chúa Giàng shrine, 4 Từ Quang pagoda, 5 Nông thần (Agriculture Deity) shrine, 6 Thiên Y A Na temple, 7 Chúa Yàng temple, 8 Thiên Y A Na temple, 9 and 10 Bà Chúa Ngũ Hạnh temples, 11 Whale Spirit temple, 12 Cemetery, 13 Thủy Long temple, 14 Đình, 15 Bà Thuyền palace, 16 Chủ Thơ shrine, 17 Tam Toà palace."},
+    {"obj": "11429 0", "alt": "Sketch map of the religious sites in An Vĩnh Commune, Lý Sơn Island, showing pasture, fields, built areas, the harbour, West Village and East Village. Long description: The numbered sacred places are: 1 Đụn pagoda, 2 Tịnh Xá Ngọc Đức pagoda, 3 Võ Văn Khiết temple, 4 Ông Bà temple, 5 Bà Chúa Ngũ Hạnh temple, 6 Caodai temple, 7 Inner Dune palace, 8 Outer Dune tomb, 9 Caodai temple, 10 Bà Chúa Ngũ Hạnh temple, 11 Âm Linh Tự temple, 12 Whale Spirit temple, 13 Thiên Y Na temple, 14 Thanh Minh Temple, 15 and 16 Whale Spirit temples, 17 U Linh Sa Nữ Vượng temple, 18 Village Founders shrine, 19 Bà Chúa Ngũ Hạnh temple, 20 Lady Roi temple, 21 Bạch Mã temple, 22 Vĩnh An pagoda, 23 Đình."},
+    {"obj": "11431 0", "alt": "Two men crouch before a wire-mesh enclosure holding a seated statue recovered from the sea, shaded by an umbrella and surrounded by potted plants."},
+    {"obj": "11504 0", "alt": "View from a hillside over Sa Huỳnh: fields, a railway line, houses along a curving sandy bay, and a headland reaching into the sea."},
+    {"obj": "11583 0", "alt": "An outdoor altar for the Earth Spirit on a concrete pillar in a house yard. The shrine on top is an old television casing holding offerings and incense sticks."},
+    {"obj": "11672 0", "alt": "Men in long ceremonial robes and headdresses walk in procession in front of a tiled-roof temple in An Hải Village; the leader carries a small wooden shrine."},
+    {"obj": "11759 0", "alt": "A white statue of Quan Âm on a tiered pedestal by the water at Sa Huỳnh, among trees, with a figure standing to the left facing it."},
+    {"obj": "11833 0", "alt": "The Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a tall stone monument with sculpted figures of three men, one pointing ahead, standing in a paved square before a tiled-roof building."},
+    {"obj": "11844 0", "alt": "Circular imaginary map showing Vietnam's land and sea, with Lý Sơn Island, marked by a star off the central coast, near the middle, and the Paracel and Spratly Islands to the east."},
+    {"obj": "9987 0", "alt": "Women walk across a sandbank on the way to Thiên Y A Na temple in Sa Huỳnh, carrying flowers and bags, with boats moored behind them."},
+    {"obj": "10104 0", "alt": "Buddhist monks, officials and fishers gather around an altar during the ‘Celebration for the Peace of the Paracels and Spratlys’ on Lý Sơn Island; a monk and a man in a white shirt hold a document between them."}
   ],
 
   "adopt_orphans": [
@@ -173,37 +168,43 @@
 
   "deferrals": [
     {
-      "what": "Check the reading order of the glossary entries and footnotes that were added to the tags. In the glossary, check that each term is read with its definition.",
-      "why": "This text was not part of the tag structure and was added in the order it is drawn on the page.",
+      "what": "Check the reading order of the glossary entries that were added to the tags, including that each term is read with its definition.",
+      "why": "These entries were not tagged in the source file and were added in the order they are drawn on the page.",
       "topic": "Reading Order",
-      "pages": [18, 19, 54, 86, 94, 112, 178, 198, 209]
+      "pages": [18, 19]
     },
     {
-      "what": "On the contents page, the chapter number \"1.\" is outside the tag structure. Place it before the title of the first chapter.",
-      "why": "Adding it automatically would have put it at the wrong point in the reading order.",
+      "what": "Check the placement of these footnotes and tag them as notes.",
+      "why": "The footnotes were either untagged or tagged as lists, and are now plain paragraphs rather than linked notes.",
       "topic": "Tags and Structure",
+      "pages": [37, 54, 86, 94, 112, 144, 178, 198, 209]
+    },
+    {
+      "what": "A number \"1.\" on the contents page is not tagged. Place it with its contents entry.",
+      "why": "Adding it automatically would have put it out of order.",
+      "topic": "Headings and Contents",
       "pages": [8]
     },
     {
-      "what": "Some text on the contents page and in footnotes is tagged as a figure and may be read aloud as the word \"Illustrations\". Retag it so that the printed text is read.",
-      "why": "The exact printed characters behind these items could not be determined.",
+      "what": "Real text on the title page, contents page and in some footnotes is tagged as a picture described only as \"Illustrations\". Retag it as text and remove that description so the printed words are read.",
+      "why": "A screen reader may say \"Illustrations\" instead of the printed words. Only some of these places could be given their printed text with confidence, and those should be checked too.",
       "topic": "Figures and Alt Text",
-      "pages": [8, 54, 86]
+      "pages": [4, 8, 54, 86]
     },
     {
-      "what": "Check that the cover and the licence logo are read with their new descriptions, not the earlier replacement words \"Couverture\" and \"Illustrations\".",
-      "why": "The publisher's file carries replacement text on these images that can override the description.",
-      "topic": "Figures and Alt Text",
-      "pages": [1, 5]
-    },
-    {
-      "what": "Some Vietnamese letters with diacritics are missing or garbled in the text layer (for example in names such as Thạnh, Thạch, Hạnh, Đại and Việt). Check these pages and others with similar words.",
-      "why": "The font encoding makes screen readers and search read these words wrongly.",
+      "what": "Some Vietnamese letters, mostly with a dot below, are missing or wrong in the text layer (for example in names of places and people). Check these pages and others with Vietnamese text.",
+      "why": "The fonts do not give the correct characters, so words are read or searched incorrectly.",
       "topic": "OCR and Text",
-      "pages": [56, 70, 113, 116, 126, 144, 170, 175, 243]
+      "pages": [70, 113, 144, 178, 243]
+    },
+    {
+      "what": "Join each chapter label (Introduction, Chapter 1 to 6, Conclusion) with its chapter title heading.",
+      "why": "The labels are still separate plain text before the headings, so heading navigation does not announce the chapter number.",
+      "topic": "Headings and Contents",
+      "pages": [26, 54, 80, 106, 132, 152, 186, 222]
     }
   ],
 
-  "notes_for_reviewer": "The \"CHAPTER 1\" to \"CHAPTER 6\", \"INTRODUCTION\" and \"CONCLUSION\" labels were not available as separate targets, so they remain plain text beside their chapter titles. They are chapter labels, not running heads, and were not hidden. The corrected spellings for headings with garbled Vietnamese letters should be compared with the printed pages."
+  "notes_for_reviewer": "Drop-cap letters that were tagged as figures are retagged as inline text. Heading levels were assigned one by one: chapters and front and back matter at level 2, sections at level 3, italic subsections at level 4."
 }
 ```

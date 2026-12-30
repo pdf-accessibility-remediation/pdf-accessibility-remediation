@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.043 ($0.014 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.043 ($0.014 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 2.9s · reuse saved reply 1.8s · language tags: saved decisions 0.4s · apply 0.6s · verify 2.7s · total 8.9s
+Time: intake 0.5s · audit 1.8s · reuse saved reply 1.4s · language tags: saved decisions 0.3s · apply 0.5s · verify 3.3s · total 7.8s
 
 ## Overview
 
@@ -67,7 +67,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 4 bookmarks (built from 4 heading tags) |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
-| Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
+| Language tags hold their words | OK | 1 tag checked · 0 not matching their words or language |
 | Nothing deferred by the pipeline | OK | 0 deferred (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -77,7 +77,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "庭の四季" · ja |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 0 WCAG rules failed (0 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked |
-| veraPDF: no rule newly failing or failing more often | OK | 1 fixed · 0 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 1 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 0 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 1 of 3 pages flagged |

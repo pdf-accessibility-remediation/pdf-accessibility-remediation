@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 30, 2026, at 1:55 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.119 ($0.0024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.119 ($0.0024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 5.6s · reuse saved reply 1.8s · apply 13.9s · verify 5.6s · total 27.4s
+Time: intake 0.3s · audit 4.5s · reuse saved reply 1.6s · apply 13.7s · verify 5.2s · total 25.3s
 
 ## Overview
 
@@ -84,7 +84,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Ilokano Reference Grammar" · en-US |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (9 places) → after: 0 WCAG rules failed (0 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
-| veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 0 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 4 fixed · 0 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 4 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 48 pages flagged |
@@ -260,6 +260,8 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 - **The consonant chart and the vowel chart are read as loose lines of text. They need to be tagged as tables, or as figures with a description of their arrangement.**: The rows and columns that relate each sound to its features are not conveyed by the current tags. [PDF 9, PDF 11]
 
 Reviewer note from the AI: Chapter titles and front-matter titles are set to level 2 under the book title. Numbered section paragraphs (2.0, 2.1 and so on) that were tagged as lists are now plain paragraphs, as are any example lists nested inside them. Their run-in section titles are part of the paragraph and are not separate headings. The contents page keeps its existing list structure.
+
+The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. What was not done is listed under "Deferred by the Pipeline".
 
 ### 13. Deferred by the Pipeline
 

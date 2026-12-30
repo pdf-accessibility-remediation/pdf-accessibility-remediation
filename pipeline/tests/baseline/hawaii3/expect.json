@@ -6,7 +6,6 @@
    "document: DisplayDocTitle": 1,
    "document: title": 1,
    "figure: alt text": 11,
-   "heading: spoken text not needed": 10,
    "hyphens: word joined across a line end (spoken text)": 4,
    "language: a language name written as /Lang replaced by its code": 401,
    "links: /Contents set": 186,
@@ -19,7 +18,6 @@
    "retype → H4": 112,
    "retype → H5": 8,
    "retype → P": 1,
-   "spoken text: placed on the corrected words": 1,
    "tag text: the publisher's NUL character at its end removed": 76,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 6
   },
@@ -106,7 +104,7 @@
    "P": 2017,
    "Reference": 83,
    "Sect": 76,
-   "Span": 453,
+   "Span": 452,
    "TOC": 5,
    "TOCI": 72
   },

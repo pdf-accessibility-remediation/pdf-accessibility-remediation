@@ -8,11 +8,11 @@
    "document: Document root created": 1,
    "document: empty AcroForm removed": 1,
    "document: title": 1,
-   "figure made text: its old alt or spoken text taken away": 10,
-   "figure: alt text": 13,
-   "figure: old alt text taken out of its spoken text": 2,
+   "figure made text: its old alt or spoken text taken away": 6,
+   "figure: alt text": 15,
+   "figure: old alt text taken out of its spoken text": 4,
    "flatten: false list → paragraphs": 2,
-   "heading: ActualText": 6,
+   "heading: ActualText": 2,
    "heading: a chapter label joined to its title automatically": 5,
    "heading: a label or subtitle joined to its title": 3,
    "heading: a part of the title that could not be joined to it made ordinary text": 1,
@@ -37,7 +37,7 @@
    "retype → H3": 49,
    "retype → H4": 5,
    "retype → P": 1,
-   "retype → Span": 16,
+   "retype → Span": 12,
    "role map: style with no mapping mapped": 1,
    "structure: empty tag removed (proven empty)": 166,
    "structure: unused index entries of removed empty tags cleared": 3,
@@ -47,7 +47,7 @@
   "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 8
+  "rejected": 6
  },
  "validation_dropped": [],
  "verapdf": {
@@ -92,7 +92,7 @@
    "state": "passes"
   },
   "figures": {
-   "count": 21,
+   "count": 25,
    "generic_or_empty": 0,
    "with_nul": 0
   },
@@ -116,7 +116,7 @@
    "BibEntry": 304,
    "Div": 10,
    "Document": 1,
-   "Figure": 21,
+   "Figure": 25,
    "H1": 1,
    "H2": 16,
    "H3": 49,
@@ -132,7 +132,7 @@
    "Part": 1,
    "Reference": 40,
    "Sect": 2,
-   "Span": 1665,
+   "Span": 1661,
    "TOC": 1,
    "TOCI": 26
   },
