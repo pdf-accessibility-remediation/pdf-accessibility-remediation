@@ -262,7 +262,8 @@ so no reviewer's approval is needed.
   - A piece of a printed web address under a link is joined only when the link's own address bears it out (`linknames.leads_there()`):
     - A piece that begins with the site has to name the link's site, whole, and then the same way on it, up to the end of a part.
       `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
-      `/licences` or by another site. `/licence-old` bears it out only where the page goes on with "-old".
+      `/licences` or by another site. `/licence-old` bears it out only where the page goes on with "-old". After a question mark a line
+      can also end inside a long code of letters and digits.
     - A piece without a site, from a later line of the address, only has to stand somewhere in the link's address.
     - Where no link covers the address, there is nothing to compare it with, and it is joined like any other word.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
