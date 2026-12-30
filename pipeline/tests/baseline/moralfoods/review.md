@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 29, 2026, at 12:40 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v20 (b3362835e7fd0584) · AI cost $0.240 ($0.0007 per page), from the original AI request on December 28, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 30, 2026, at 8:46 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.222 ($0.0006 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 54.5s · reuse saved reply 1.6s · apply 90.1s · verify 38.6s · total 185.7s
+Time: intake 1.1s · audit 102.2s · reuse saved reply 1.8s · apply 169.8s · verify 58.9s · total 333.8s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.9s · audit 54.5s · reuse saved reply 1.6s · apply 90.1s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 6 (4 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
-**AI decisions:** 167 in the work order, applied without review by a person  
+**Needs a person:** 5 (3 deferred by the AI · 1 deferred by the pipeline · 1 CHECK row) · 1 more says the same as one counted here  
+**AI decisions:** 163 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 9 · empty tags removed 8 · figures moved to their page 7 · tag-tree index entries 2 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · pages given tab order 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 places) → 1 after (2 places) · 0 newly failing · 11 rules not checked
 
@@ -35,10 +35,9 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Untagged content: Not met by the original: 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
 | 1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 43 pages, PDF 253 (printed 240) to PDF 343 (printed 330) | [§18](#18-deferred-by-the-pipeline) |
-| The copyright page, including the publication and Library of Congress cataloging information, has no tags, s… | PDF 5 (printed iv) | [§17](#17-deferred-by-the-ai) |
-| On the last contents page, the entries for Glossary, Bibliography and Index may be read with their page numb… | PDF 8 (printed vii) | [§17](#17-deferred-by-the-ai) |
-| Each of these figures also carries replacement text that repeats its caption. A screen reader may speak it i… | 7 pages, PDF 106 (printed 93) to PDF 293 (printed 280) | [§17](#17-deferred-by-the-ai) |
-| … and 1 more | | §17 |
+| The copyright page has no tags, so its text, including the cataloging data, is not reliably available to scr… | PDF 5 (printed iv) | [§17](#17-deferred-by-the-ai) |
+| Check the opening paragraph of these chapters for a large first letter separated from the rest of its word (… | 5 pages, PDF 102 (printed 89) to PDF 214 (printed 201) | [§17](#17-deferred-by-the-ai) |
+| Check that screen readers announce the new figure descriptions. The figures also carry replacement text that… | 7 pages, PDF 106 (printed 93) to PDF 293 (printed 280) | [§17](#17-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -81,7 +80,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Moral Foods: The Construction of Nutrition and Health in Modern Asia" · en-US |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 4 WCAG rules failed (3,172 places) → after: 1 WCAG rule failed (2 places) · 11 of the 107 rules not checked (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
-| veraPDF: no rule newly failing or failing more often | OK | 3 fixed · 1 still failing · 0 newly failing |
+| veraPDF: no rule newly failing or failing more often | OK | WCAG and PDF/UA rules: 3 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 8 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 305 pages flagged |
@@ -98,7 +97,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 Pages with nothing tagged and nothing marked as decoration that hold a drawing (a full-page map, plate or cover). Each page was wrapped whole in one Figure; nothing on it was changed or removed.
 
-- PDF 1 (printed COVER): read first in the document. Alt text from the AI: "Book cover: Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs on a dark background show green ears of rice in a field and a dark bowl of cooked white rice sprinkled with seeds."
+- PDF 1 (printed COVER): read first in the document. Alt text from the AI: "Book cover: Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs show green rice stalks in a field and a dark bowl of cooked white rice sprinkled with seeds."
 
 ### 2. Text the Original Left Outside the Tags (1 page)
 
@@ -110,39 +109,41 @@ Text with no tags at all, on pages where nothing else is tagged (often a page ad
 
 | Page | Before | After |
 |---|---|---|
-| PDF 106 (printed 93) | Map of China in the 1940s showing Japanese-occupied areas. Source: GIS Center, Academia Sinica, Taipei, Taiwan. | Map of China in the 1940s. Japanese-occupied areas, shaded gray, cover much of the north and east, including Rehe, Liaoning, Hebei, Shandong, Shanxi, Jiangsu and Anhui, with smaller pockets along the southeastern coast. Shanghai, on the east coast, lies within the occupied zone. Chongqing, in Sichuan in the southwest, lies in territory under Chinese rule. Korea and Taiwan are marked as Japanese colonies. The map also shows railroads, great walls, lakes, rivers and neighboring territories. |
-| PDF 155 (printed 142) | Annual consumption (per capita) of rice, wheat, and barley in South Korea, 1970–2016. Drawn by the author, based on the statistics from “Grain Consumption, per Capita, per Year, 1963–2016,” Korean Statistical Information Service, http://kosis.kr. | Line chart of annual per capita consumption of rice, wheat and barley in South Korea. Long description: Rice starts at 136.4, dips to about 120, recovers to about 135, then declines steadily to 71.2. Wheat starts at 26.1, reaches 30.5 early on, and stays fairly level, ending at 35.0. Barley starts at 37.3, falls sharply through 18.1 and 9.5 to 2.7, and ends at 1.3. A note below the chart reads “*(13.8 in 1965)”. |
-| PDF 202 (printed 189) | “Central Market, Hong Kong; Retail Stores, Ground Floor,” 1895. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (28). | Mounted black-and-white photograph lettered “City of Victoria Hong Kong, Central Market 1895” and “Shops, Upper Floor.” A long, empty central aisle runs beneath an open iron-trussed roof, lined on both sides with rows of partitioned stalls and wooden benches. |
-| PDF 204 (printed 191) | “Cattle Slaughter House Interior, Hong Kong,” 1894. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (23). | Mounted black-and-white photograph lettered “Cattle Slaughter House (Interior).” An empty hall with a wet floor, timber roof beams and posts, overhead rails with hanging chains, and wheeled winches in the middle of the room. |
-| PDF 276 (printed 263) | The Chinese Food Pagoda, 2016. The left side of the pagoda’s second-highest tier represents dairy products. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | Chinese Food Pagoda, 2016, labeled in Chinese: a five-tiered pagoda of foods, narrowing toward the top. From the bottom: grains, tubers and legumes; vegetables and fruits; meat, fish and eggs; dairy products on the left of the second-highest tier, with beans and nuts beside them; and a small top tier with a measuring cup and spoon for seasonings and fats. Beside the pagoda are a running figure, a glass of water and a recommendation of 6,000 steps of activity a day. |
-| PDF 286 (printed 273) | The Food Guide Pyramid of the United States Department of Agriculture, 1992. Dairy products are located on the left-hand side of the second-highest tier, just as in the later Chinese food pagoda. Courtesy of the U.S. Department of Agriculture. | United States Department of Agriculture Food Guide Pyramid, a guide to daily food choices. Long description: From the base upward: bread, cereal, rice and pasta group, 6–11 servings; vegetable group, 3–5 servings, and fruit group, 2–4 servings; milk, yogurt and cheese group, 2–3 servings, on the left, and meat, poultry, fish, dry beans, eggs and nuts group, 2–3 servings, on the right; at the tip, fats, oils and sweets, to be used sparingly. A key marks naturally occurring and added fat and added sugars. Text below advises starting with plenty of breads, cereals, rice, pasta, vegetables and fruits, adding two to three servings each from the milk and meat groups, and going easy on the foods in the tip. |
-| PDF 293 (printed 280) | 2016 Balanced Diet Plate for Chinese. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | Chinese Balanced Diet Plate, 2016, labeled in Chinese. A round plate is divided by curving lines into four parts: larger sections for grains and tubers and for vegetables, and smaller sections for fish, meat, eggs and soy foods and for fruit. A cup marked “milk” in Chinese stands beside the plate, with chopsticks and a spoon. |
+| PDF 106 (printed 93) | Map of China in the 1940s showing Japanese-occupied areas. Source: GIS Center, Academia Sinica, Taipei, Taiwan. | Map of China in the 1940s with Japanese-occupied areas shaded gray. Long description: The occupied areas cover much of the north and east, including Rehe, Liaoning, Hebei, Shandong, Shanxi, Jiangsu and Anhui, extend into parts of neighboring provinces and Zhejiang, and include pockets along the southeast coast and in Guangdong. Shanghai, on the east coast, lies in the occupied zone. Chongqing, in Sichuan in the southwest, lies in territory under Chinese rule. Korea and Taiwan are marked as Japanese colonies; India, Burma, Indochina and Outer Mongolia are shaded as territories under western powers. Railroads, great walls, lakes and rivers are also shown. |
+| PDF 155 (printed 142) | Annual consumption (per capita) of rice, wheat, and barley in South Korea, 1970–2016. Drawn by the author, based on the statistics from “Grain Consumption, per Capita, per Year, 1963–2016,” Korean Statistical Information Service, http://kosis.kr. | Line chart of annual per capita consumption of rice, wheat and barley in South Korea. Long description: Rice starts at 136.4, dips, recovers, then declines steadily to 71.2. Wheat starts at 26.1, is about 30.5 early in the period, and stays fairly level, ending at 35.0. Barley starts at 37.3, falls to 18.1, 9.5 and then 2.7, and ends at 1.3. A note under the chart reads: (13.8 in 1965). |
+| PDF 202 (printed 189) | “Central Market, Hong Kong; Retail Stores, Ground Floor,” 1895. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (28). | Black-and-white photograph of the interior of Central Market, Hong Kong, 1895: a long, empty central aisle lined on both sides with partitioned wooden stalls and benches, under a high pitched roof with exposed trusses. The mounted print is labeled “City of Victoria Hong Kong, Central Market 1895” and “Shops, Upper Floor.” |
+| PDF 204 (printed 191) | “Cattle Slaughter House Interior, Hong Kong,” 1894. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (23). | Black-and-white photograph of the interior of a cattle slaughterhouse in Hong Kong, 1894: a large, empty hall with a wet floor, timber posts and roof beams, overhead rails with hanging chains, and wheeled winches. |
+| PDF 276 (printed 263) | The Chinese Food Pagoda, 2016. The left side of the pagoda’s second-highest tier represents dairy products. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The 2016 Chinese Food Pagoda, a five-tier food guide with Chinese labels. Long description: From the base upward, the tiers picture grains and other staple foods; vegetables and fruits; meat, fish and eggs; dairy and soy products; and, at the top, oil and seasoning. Beside the pagoda are a glass of water and a running figure, with a caption in Chinese recommending 6,000 steps of activity a day. |
+| PDF 286 (printed 273) | The Food Guide Pyramid of the United States Department of Agriculture, 1992. Dairy products are located on the left-hand side of the second-highest tier, just as in the later Chinese food pagoda. Courtesy of the U.S. Department of Agriculture. | The United States Department of Agriculture Food Guide Pyramid, 1992, subtitled “A Guide to Daily Food Choices.” Long description: From the base upward: bread, cereal, rice and pasta group, 6–11 servings; vegetable group, 3–5 servings, beside fruit group, 2–4 servings; milk, yogurt and cheese group, 2–3 servings, on the left, beside meat, poultry, fish, dry beans, eggs and nuts group, 2–3 servings; and at the tip, fats, oils and sweets, to be used sparingly. |
+| PDF 293 (printed 280) | 2016 Balanced Diet Plate for Chinese. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The 2016 Balanced Diet Plate for Chinese, with Chinese labels. A round plate is divided by an S-shaped curve into four sections: grains and tubers, and vegetables, are the two large portions; fish, meat, eggs and beans, and fruit, are the two smaller ones. A cup labeled milk stands beside the plate, with chopsticks and a spoon. |
 
 7 of these figures also had the old alt text as their spoken text, and a screen reader would still have said it. It was taken away: PDF 106 (printed 93), PDF 155 (printed 142), PDF 202 (printed 189), PDF 204 (printed 191), PDF 276 (printed 263), PDF 286 (printed 273), PDF 293 (printed 280).
 
 ### 4. Headings
 
-Labels and subtitles read as part of their chapter's title:
+**Check the spaces in 17 joined headings.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
 
-| Page | Text | Heading as read now |
-|---|---|---|
-| PDF 4 (printed iii) | THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | Moral Foods THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA |
-| PDF 34 (printed 21) | Part I | Part I GOOD FOODS |
-| PDF 122 (printed 109) | Part II | Part II BAD FOODS |
-| PDF 212 (printed 199) | Part III | Part III MORAL FOODS |
-| PDF 14 (printed 1) | Food and Health: Fortification and Modern Asian State Making | Introduction Food and Health: Fortification and Modern Asian State Making |
-| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia |
-| PDF 60 (printed 47) | Soybean Milk and the Fashioning of a Chinese Dairy Alternative | 2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative |
-| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan |
-| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 Eating Well for Survival Chinese Nutrition Experiments during World War II |
-| PDF 124 (printed 111) | Moral Foods in British India | 5 The Good, the Bad, and the Toxic Moral Foods in British India |
-| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea |
-| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930 |
-| PDF 186 (printed 173) | Food and the Medicine of Modern Hygiene in Colonial Hong Kong | 8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong |
-| PDF 214 (printed 201) | Changing Perception of Tea’s Effects on the Body | 9 Becoming Healthy Changing Perception of Tea’s Effects on the Body |
-| PDF 234 (printed 221) | Two Republican Projects | 10 To Build or to Transform Vegetarian China Two Republican Projects |
-| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine |
-| PDF 275 (printed 262) | Lactose Intolerance and the Rise of Milk Culture in China | 12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China |
+Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
+
+| Page | Lines joined | Heading in the PDF | Spaces between words |
+|---|---|---|---|
+| PDF 4 (printed iii) | THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | Moral FoodsTHE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | **CHECK**: no space between "Foods" and "THE" |
+| PDF 14 (printed 1) | Food and Health: Fortification and Modern Asian State Making | IntroductionFood and Health: Fortification and Modern Asian State Making | **CHECK**: no space between "Introduction" and "Food" |
+| PDF 34 (printed 21) | Part I | Part IGOOD FOODS | **CHECK**: no space between "I" and "GOOD" |
+| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 [control U+0007]Health, Wealth, and SolidarityRice as Self in Japan and Malaysia | **CHECK**: no space between "Solidarity" and "Rice" |
+| PDF 60 (printed 47) | Soybean Milk and the Fashioning of a Chinese Dairy Alternative | 2 Confronting the CowSoybean Milk and the Fashioning of a Chinese Dairy Alternative | **CHECK**: no space between "Cow" and "Soybean" |
+| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 [control U+0007]Moral Responsibility for Nutritional MilkMotherhood and Breastfeeding in Modern Japan | **CHECK**: no space between "Milk" and "Motherhood" |
+| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 [control U+0007]Eating Well for SurvivalChinese Nutrition Experiments during World War II | **CHECK**: no space between "Survival" and "Chinese" |
+| PDF 122 (printed 109) | Part II | Part IIBAD FOODS | **CHECK**: no space between "II" and "BAD" |
+| PDF 124 (printed 111) | Moral Foods in British India | 5 [control U+0007]The Good, the Bad, and the ToxicMoral Foods in British India | **CHECK**: no space between "Toxic" and "Moral" |
+| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 [control U+0007]The Good, the Bad, and the ForeignTrajectories of Three Grains in Modern South Korea | **CHECK**: no space between "Foreign" and "Trajectories" |
+| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 [control U+0007]Snacking, Health, ModernityMoralizing Confections in Japan, 1890–1930 | **CHECK**: no space between "Modernity" and "Moralizing" |
+| PDF 186 (printed 173) | Food and the Medicine of Modern Hygiene in Colonial Hong Kong | 8 Bad MeatFood and the Medicine of Modern Hygiene in Colonial Hong Kong | **CHECK**: no space between "Meat" and "Food" |
+| PDF 212 (printed 199) | Part III | Part IIIMORAL FOODS | **CHECK**: no space between "III" and "MORAL" |
+| PDF 214 (printed 201) | Changing Perception of Tea’s Effects on the Body | 9 Becoming HealthyChanging Perception of Tea’s Effects on the Body | **CHECK**: no space between "Healthy" and "Changing" |
+| PDF 234 (printed 221) | Two Republican Projects | 10 [control U+0007]To Build or to Transform Vegetarian ChinaTwo Republican Projects | **CHECK**: no space between "China" and "Two" |
+| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 [control U+0007]From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine DieteticsChanging Perceptions of Foods in Chinese Medicine | **CHECK**: no space between "Dietetics" and "Changing" |
+| PDF 275 (printed 262) | Lactose Intolerance and the Rise of Milk Culture in China | 12 Good Food, Bad BodiesLactose Intolerance and the Rise of Milk Culture in China | **CHECK**: no space between "Bodies" and "Lactose" |
 
 Spoken text set by the AI (should match what is printed):
 
@@ -267,27 +268,23 @@ Check each one is (or is not) a heading as decided.
 
 ### 6. Text a Screen Reader Could Not Reach (before this run)
 
-1 pages had text outside the tag tree: 0 orphan runs (marked, but no tag owns them) and 26 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain: not met by the original; nothing was damaged.
+1 page had text outside the tag tree: 0 orphan runs (marked, but no tag owns them) and 26 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain: not met by the original; nothing was damaged.
 
 Pages: PDF 5 (printed iv)
 
 ### 7. Hidden from Screen Readers (artifacts)
 
-- Rule 1, "running head, contents": text matching `vi ?Contents|vi|Contents` on PDF 7 (printed vi) (top band)
-  - Hid 1 line on PDF 7 (printed vi).
-- Rule 2, "running head, contents": text matching `Contents ?vii|Contents|vii` on PDF 8 (printed vii) (top band)
-  - Hid 1 line on PDF 8 (printed vii).
-- Rule 3, "running head, introduction": text matching `2 ?Introduction|2|Introduction` on PDF 15 (printed 2) (top band)
+- Rule 1, "contents running head": text matching `(vi ?)?Contents( ?vii)?|vi|vii` on PDF 7–8 (printed vi–vii) (top band)
+  - Hid 2 lines on PDF 7–8 (printed vi–vii).
+- Rule 2, "introduction running head": text matching `(2 ?)?Introduction|2` on PDF 15 (printed 2) (top band)
   - Hid 1 line on PDF 15 (printed 2).
-- Rule 4, "running head, authors": text matching `Caldwell and Leung ?3|Caldwell and Leung|3` on PDF 16 (printed 3) (top band)
+- Rule 3, "introduction running head, recto": text matching `Caldwell and Leung( ?3)?|3` on PDF 16 (printed 3) (top band)
   - Hid 1 line on PDF 16 (printed 3).
-- Rule 5, "running head, index": text matching `336 ?Index|336|Index` on PDF 349 (printed 336) (top band)
-  - Hid 1 line on PDF 349 (printed 336).
-- Rule 6, "running head, index": text matching `Index ?337|Index|337` on PDF 350 (printed 337) (top band)
-  - Hid 1 line on PDF 350 (printed 337).
-- Rule 7, "page number, front matter": text matching `v` on PDF 6 (printed v) (bottom band)
+- Rule 4, "index running head": text matching `(336 ?)?Index( ?337)?|336|337` on PDF 349–350 (printed 336–337) (top band)
+  - Hid 2 lines on PDF 349–350 (printed 336–337).
+- Rule 5, "front matter page number": text matching `v` on PDF 6 (printed v) (bottom band)
   - Hid 1 line on PDF 6 (printed v).
-- Rule 8, "page numbers": text matching `\d{1,3}` on PDF 14–348 (printed 1–335) (bottom band)
+- Rule 6, "page number": text matching `\d{1,3}` on PDF 14–348 (printed 1–335) (bottom band)
   - Hid 3 lines on PDF 14 (printed 1), PDF 79 (printed 66), PDF 348 (printed 335).
   - Already hidden before this run on PDF 36 (printed 23), PDF 60 (printed 47), PDF 102 (printed 89), PDF 124 (printed 111), PDF 143 (printed 130), PDF 163 (printed 150), PDF 186 (printed 173), PDF 214 (printed 201), PDF 234 (printed 221), PDF 254 (printed 241), PDF 275 (printed 262), PDF 298 (printed 285), PDF 306 (printed 293), PDF 344 (printed 331) (not counted).
   - Matched nothing on PDF 15–35 (printed 2–22), PDF 37–59 (printed 24–46), PDF 61–78 (printed 48–65), PDF 80–101 (printed 67–88), PDF 103–123 (printed 90–110), PDF 125–142 (printed 112–129), PDF 144–162 (printed 131–149), PDF 164–185 (printed 151–172), PDF 187–213 (printed 174–200), PDF 215–233 (printed 202–220), PDF 235–253 (printed 222–240), PDF 255–274 (printed 242–261), PDF 276–297 (printed 263–284), PDF 299–305 (printed 286–292), PDF 307–343 (printed 294–330), PDF 345–347 (printed 332–334) (not counted).
@@ -325,12 +322,12 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched the rule but share their line with other text (for example a note number in the first line of body text), so they were left as they are. Such a line is usually part of the text, but it can be a running head that shares its line with a page number. They are listed here and not counted.
 
-- PDF 51 (printed 38): rule 8, "page numbers" matched "48" on the line "in the making. Its trajectory resembles that of France, say, or Spain,48"
-- PDF 71 (printed 58): rule 8, "page numbers" matched "55" on the line "infant feeding programs.55"
-- PDF 137 (printed 124): rule 8, "page numbers" matched "54" on the line "moral inferiority.54"
-- PDF 188 (printed 175): rule 8, "page numbers" matched "12" on the line "linity.12 As the American neurologist George Miller Beard declared in his"
-- PDF 195 (printed 182): rule 8, "page numbers" matched "45" on the line "tropical kitchen, were singled out as a particular “abomination.”45"
-- PDF 196 (printed 183): rule 8, "page numbers" matched "53" on the line "follow a resumption of ‘salt junk’ and rum.”53"
+- PDF 51 (printed 38): rule 6, "page number" matched "48" on the line "in the making. Its trajectory resembles that of France, say, or Spain,48"
+- PDF 71 (printed 58): rule 6, "page number" matched "55" on the line "infant feeding programs.55"
+- PDF 137 (printed 124): rule 6, "page number" matched "54" on the line "moral inferiority.54"
+- PDF 188 (printed 175): rule 6, "page number" matched "12" on the line "linity.12 As the American neurologist George Miller Beard declared in his"
+- PDF 195 (printed 182): rule 6, "page number" matched "45" on the line "tropical kitchen, were singled out as a particular “abomination.”45"
+- PDF 196 (printed 183): rule 6, "page number" matched "53" on the line "follow a resumption of ‘salt junk’ and rum.”53"
 
 ### 13. Links Whose Description Was Only a URL (10, and 1 address that looks broken)
 
@@ -381,12 +378,11 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 
 ### 17. Deferred by the AI
 
-- **The copyright page, including the publication and Library of Congress cataloging information, has no tags, so a screen reader may skip it. It needs to be tagged by hand.**: This is real content, so it cannot be hidden as decoration. [PDF 5 (printed iv)]
-- **On the last contents page, the entries for Glossary, Bibliography and Index may be read with their page numbers, or parts of them, in the wrong order. The reading of these lines should be checked and corrected.**: The text in the file is stored in a different order from the printed line. [PDF 8 (printed vii)]
-- **Each of these figures also carries replacement text that repeats its caption. A screen reader may speak it instead of the figure description, so the replacement text should be removed from the figures.**: The new descriptions may not be heard while the replacement text remains, and the caption may be read twice. [PDF 106 (printed 93), PDF 155 (printed 142), PDF 202 (printed 189), PDF 204 (printed 191), PDF 276 (printed 263), PDF 286 (printed 273), PDF 293 (printed 280)]
-- **The large opening initial of each chapter may be read apart from the rest of its word, or out of place. Each chapter opening should be checked with a screen reader.**: The first paragraph of these chapters is stored without its first letter. [PDF 14 (printed 1), PDF 36 (printed 23), PDF 60 (printed 47), PDF 79 (printed 66), PDF 102 (printed 89), PDF 124 (printed 111), PDF 143 (printed 130), PDF 163 (printed 150), PDF 186 (printed 173), PDF 214 (printed 201), PDF 234 (printed 221), PDF 254 (printed 241), PDF 275 (printed 262)]
+- **The copyright page has no tags, so its text, including the cataloging data, is not reliably available to screen readers. It needs to be tagged by hand.**: This is real content and cannot be hidden as decoration. [PDF 5 (printed iv)]
+- **Check the opening paragraph of these chapters for a large first letter separated from the rest of its word (for example “W ar” or “T ea”), and correct the spoken text.**: A screen reader may read the first letter and the rest of the word separately. [PDF 102 (printed 89), PDF 124 (printed 111), PDF 163 (printed 150), PDF 186 (printed 173), PDF 214 (printed 201)]
+- **Check that screen readers announce the new figure descriptions. The figures also carry replacement text that repeats their captions, which may need to be removed.**: Replacement text on a figure can be read instead of its description. [PDF 106 (printed 93), PDF 155 (printed 142), PDF 202 (printed 189), PDF 204 (printed 191), PDF 276 (printed 263), PDF 286 (printed 273), PDF 293 (printed 280)]
 
-Reviewer note from the AI: Headings are nested as: book title, then parts and front and back matter, then chapters, sections and subsections. Sections and the Notes heading of the Introduction sit one level higher than those in the numbered chapters. The lettering on the photograph at PDF 202 (printed 189) reads “Shops, Upper Floor”, while the book's caption says “Ground Floor”. The figure description follows the photograph, and the published caption is unchanged, so the editors may wish to know of the difference.
+Reviewer note from the AI: Headings nest as title (H1); front matter, Introduction, parts and back matter (H2); chapters and Introduction sections (H3); chapter sections (H4); subsections (H5). This follows the contents page and bookmarks. Published-book inconsistencies that were left unchanged: the Figure 8.1 caption says Ground Floor, but the photograph is labeled Upper Floor. The consumption chart has 42 numbered points, while its caption gives 1970–2016.
 
 ### 18. Deferred by the Pipeline
 
@@ -405,12 +401,12 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 |---|---:|
 | document: marked as tagged | 1 |
 | leftover text: untagged text on a page with no tags, tagged as paragraphs | 20 |
-| artifact: "page number, front matter" | 1 |
-| artifact: "running head, contents" | 5 |
-| artifact: "page numbers" | 3 |
-| artifact: "running head, introduction" | 2 |
-| artifact: "running head, authors" | 3 |
-| artifact: "running head, index" | 4 |
+| artifact: "front matter page number" | 1 |
+| artifact: "contents running head" | 5 |
+| artifact: "page number" | 3 |
+| artifact: "introduction running head" | 2 |
+| artifact: "introduction running head, recto" | 3 |
+| artifact: "index running head" | 4 |
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |

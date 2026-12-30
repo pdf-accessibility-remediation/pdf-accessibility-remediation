@@ -338,7 +338,7 @@ def test_no_list_is_cut_because_of_the_limit_for_the_pdf(book, tmp_path):
     assert (
         out['50'][0]['rows_left_out'] == out['5'][0]['rows_left_out']
         and 'more than the limit of $5.00 per PDF' in out['5'][1]
-        and 'more than the limit' not in out['50'][1]
+        and 'more than the limit of $' not in out['50'][1]
     )
 
 

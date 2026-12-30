@@ -31,7 +31,17 @@ from lib import (
     textmodes,
 )
 from lib.apply_fonts import _inherited
-from lib.apply_forms import _form_ins, _page_forms, elem_of, index_set, rewritten_pages, run_at, stream_key
+from lib.apply_forms import (
+    _form_ins,
+    _page_forms,
+    elem_of,
+    index_set,
+    rewritten_pages,
+    run_at,
+    run_marks,
+    run_spoken,
+    stream_key,
+)
 from lib.apply_language import lang_refuse, unspoken_owner, whole_tag_line
 from lib.apply_parts import alt_goes
 from lib.apply_run import ApplyRun, ok
@@ -164,13 +174,89 @@ def _hy_letters(run: ApplyRun, pno, m, a, b):
     return {j for j in range(a, b + 1) if j < len(rc) and re.search(r'[^\W_]', rc[j]['text'])}
 
 
+# A word may be drawn in more than one run on each side of its line end: "ex" "-revolu-" | "tionaries", or an accented letter or a
+# ligature in a run of its own ("Dic" "-" | "t" "é" "e"). Its runs, the hyphen's own included, number at most this many.
+MOST_RUNS = 6
+
+
+def _word_runs(
+    run: ApplyRun, pno: int, keys: list[tuple], hy: dict[str, Any], cs: list[dict[str, Any]]
+) -> tuple[str | None, list[tuple], int | None, int]:
+    """How a broken word lies in its runs keys [(MCID, stream)], in reading order: (why it is left or None, the runs of its letters,
+    the hyphen's run when that has a tag of its own, how many of the letters' runs come before it). A run between the first and the
+    last holds nothing but the word."""
+    ms = [m for m, _s in keys]
+    if len(set(ms)) != len(ms) or len(ms) > MOST_RUNS:
+        return 'halves_runs', [], None, 0
+    cover = {id(c) for c in cs}
+    for m in ms[1:-1]:
+        if any(id(c) not in cover and c['text'].strip() for c in run_chars(run, pno, m)):
+            return 'text_between', [], None, 0
+    at = ms.index(hy['mcid'])
+    if 0 < at < len(ms) - 1 and ''.join(c['text'] for c in run_chars(run, pno, ms[at])).strip() == hy['text']:
+        mine, first = elem_of(run, pno, ms[at]), elem_of(run, pno, ms[0])
+        if mine is None or first is None or not same(mine, first):
+            return None, keys[:at] + keys[at + 1 :], ms[at], at
+    return None, keys, None, 0
+
+
+def _tag_language(run: ApplyRun, o: Any) -> str:
+    """The language of text in tag o: its own /Lang, the nearest one above it, or the document's."""
+    for _ in range(200):
+        if o is None or not is_elem(run, o):
+            break
+        if '/Lang' in o:
+            return str(o.Lang)
+        o = run.parent_of.get(o.objgen)
+    return str(run.pdf.Root.get('/Lang', ''))
+
+
+def _why_not_over(
+    run: ApplyRun, pno: int, segkeys: list[tuple], r: dict[str, Any], o: Any, fx: Any, wrapped: dict[int, Any]
+) -> str | None:
+    """Why a word of three or more runs of letters is left, or None. A run that is taken in whole is never cut, so the checks of a cut
+    don't see it: its marks may hold a spoken text or another language of their own. o: the word's tag; wrapped: as plan_spoken_span."""
+    ms = [m for m, _s in segkeys]
+    if any(run_spoken(run, pno, m, fx) for m in ms) or any(run_marks(run, pno, m, fx)[0] for m in ms[1:-1]):
+        return 'spoken_owner'
+    if not wrapped and len({run_marks(run, pno, m, fx)[1] or _tag_language(run, o) for m in ms}) > 1:
+        return 'language_part_of_word'
+    start, end = r['second'][0], r['second'][-1]
+    size = float(start.get('size') or 0)
+    if float(end.get('size') or 0) < 0.85 * size and end['bottom'] < start['bottom'] - 0.15 * size:
+        return 'text_between'  # a raised note letter after the word: "employed" and "c"
+    return None
+
+
+def _planned_already(run: ApplyRun, pno: int, r: dict[str, Any], runs: int) -> bool:
+    """Whether another planned word holds some of this one's letters (a word over three lines is two pairs), when either of them has three
+    or more runs. Two words of at most two runs each are always cut, and the cut refuses the second."""
+    mine = {id(c) for c in r['first'] + r['second']}
+    return any(
+        id(c) in mine
+        for ph in run._HY_PHRASES
+        if ph['page'] == pno and run.HY_ON.get(ph['hyphen']) and (runs > 2 or len(ph['segs']) > 2)
+        for m, a_, b_, _w in ph['segs']
+        for c in run_chars(run, pno, m)[a_ : b_ + 1]
+    )
+
+
+def _with_edge_spaces(run: ApplyRun, pno: int, segkeys: list[tuple], cs: list[dict[str, Any]], spoken: str) -> str:
+    """The spoken text with the space that its first run begins with and its last run ends with, when the Span takes those runs in
+    whole: without it the word runs into its neighbour."""
+    cover = {id(c) for c in cs}
+    lead = _blank_edges(run_chars(run, pno, segkeys[0][0]), cover)[0]
+    trail = _blank_edges(run_chars(run, pno, segkeys[-1][0]), cover)[1]
+    return (' ' if lead else '') + spoken + (' ' if trail else '')
+
+
 def plan_pair(run: ApplyRun, pno, r, again=False):
     """One finder pair to a planned phrase of its own kind, or None (left as printed, counted). Checks, before any edit:
     tagged, upright text not rewritten from OCR and not invisible (asked before the runs' shape, so that OCR text is counted
-    as OCR text), not printed over a page picture, no URL; one, two or three runs (the second, a
-    publisher's hyphen Span: review 03 M1's admission); every run placeable in one stream; both halves under one element
-    with no spoken text above it and no Link; the pieces next to each other in its /K (blank runs between); and how the
-    language step's places lie over the word (cases A and B, review 09; 10 §2)."""
+    as OCR text), not printed over a page picture, no URL; at most MOST_RUNS runs, those inside the word holding nothing else
+    (one of them may be a publisher's hyphen Span: review 03 M1's admission); every run placeable in one stream; all of them
+    under one element with no spoken text above it and no Link; the pieces next to each other in its /K (blank runs between);
+    and how the language step's places lie over the word (cases A and B, review 09; 10 §2)."""
     hid = len(run.HY_CAND)
     run.HY_CAND[hid] = (pno, r)
 
@@ -200,20 +286,10 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         k = (c['mcid'], c.get('mcs'))
         if not keys or keys[-1] != k:
             keys.append(k)
-    hk = (hy['mcid'], hy.get('mcs'))
-    if len(set(keys)) != len(keys) or len(keys) > 3:
-        return left('halves_runs')
-    if len(keys) == 3:
-        if keys[1] != hk or ''.join(c['text'] for c in run_chars(run, pno, hk[0])).strip() != hy['text']:
-            return left('halves_runs')
-        segkeys, child_m = [keys[0], keys[2]], hk[0]
-    else:
-        if len(keys) == 2 and hk != keys[0]:
-            return left('halves_runs')
-        segkeys, child_m = keys, None
+    why, segkeys, child_m, hyphen_at = _word_runs(run, pno, keys, hy, cs)
+    if why:
+        return left(why)
     ms = [k[0] for k in segkeys] + ([child_m] if child_m is not None else [])
-    if len(set(ms)) != len(ms):
-        return left('halves_runs')
     own_, fs_ = {}, {}
     for m in ms:
         o_, f_, why = run_at(run, pno, m, len(run_chars(run, pno, m)))
@@ -282,6 +358,14 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         if why:
             return left('hyphen_tag', why)
         children[e.objgen] = [child_m]
+    if _planned_already(run, pno, r, len(segkeys)):
+        return left('halves_runs')
+    spoken = r['spoken']
+    if len(segkeys) > 2:
+        why = _why_not_over(run, pno, segkeys, r, o, fx, wrapped)
+        if why:
+            return left(why)
+        spoken = _with_edge_spaces(run, pno, segkeys, cs, spoken)
     return plan_spoken_span(
         run,
         pno,
@@ -297,7 +381,8 @@ def plan_pair(run: ApplyRun, pno, r, again=False):
         left,
         again,
         run.HYR,
-        {'form': f'{r["a"]}-{r["b"]}', 'text': r['text'], 'spoken': r['spoken']},
+        {'form': f'{r["a"]}-{r["b"]}', 'text': r['text'], 'spoken': spoken},
+        hyphen_at=hyphen_at,
     )
 
 
@@ -334,6 +419,7 @@ def plan_spoken_span(
     fields,
     kind='pair',
     part_extra=None,
+    hyphen_at: int = 1,
 ):
     """#180 (refactor of #176's plan_pair): one Span with its own spoken text over the characters cs, which lie in the runs
     segkeys [(MCID, stream)] of the element o, planned as a phrase of its own kind in fix_language_parts' late pass. Shared
@@ -341,7 +427,7 @@ def plan_spoken_span(
     and no Link; the pieces next to each other in o's /K (blank runs between); each run's share contiguous, with nothing
     but space outside the pieces between runs; and how the language step's places lie over the characters (cases A and B,
     #176 review 09; 10 §2). wrapped: {MCID: the language Span tag_run wrote over that whole run}; children: {objgen:
-    [MCID]} child tags the Span takes in whole; e: the publisher's hyphen Span (pairs only). tally: the counters to add to
+    [MCID]} child tags the Span takes in whole; e: the publisher's hyphen Span (pairs only), after hyphen_at of the runs. tally: the counters to add to
     (HYR for pairs). fields: form, text and spoken text. None when left (counted by `left`), else the plan."""
     if unspoken_owner(run, o):
         return left('spoken_owner')
@@ -360,11 +446,10 @@ def plan_spoken_span(
     def slot(m):
         return elem_at(wrapped[m]) if m in wrapped else mc_entry_index(run, o, pno, m, sk)
 
-    idx = (
-        [slot(segkeys[0][0])]
-        + ([elem_at(e)] if e is not None else [])
-        + ([slot(segkeys[1][0])] if len(segkeys) > 1 else [])
-    )
+    # every run of a pair; a heading's or a split word's third run and later ones are looked at again right before they are written
+    idx = [slot(m) for m, _s in (segkeys if kind == 'pair' else segkeys[:2])]
+    if e is not None:
+        idx.insert(hyphen_at, elem_at(e))
     if None in idx or any(b_ <= a_ for a_, b_ in zip(idx, idx[1:])):
         return left('not_next')
     blank = []
@@ -453,11 +538,16 @@ def plan_spoken_span(
         else:
             return left('language_part_of_word')
     gid = ('h', hid)
+    segs = plan
+    if e is not None and hyphen_at != 1:
+        # the late pass looks for a child tag's run after the first run, unless the runs themselves say where it stands
+        m = children[e.objgen][0]
+        segs = plan[:hyphen_at] + [(m, 0, len(run_chars(run, pno, m)) - 1, True)] + plan[hyphen_at:]
     ph_ = {
         'gid': gid,
         'page': pno,
         'owner': o,
-        'segs': plan,
+        'segs': segs,
         'blank': blank,
         'lang': lang,
         'form': fields['form'],

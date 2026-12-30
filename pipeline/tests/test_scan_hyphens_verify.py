@@ -1,5 +1,6 @@
-"""test_scan_hyphens_verify.py: the soft hyphens marked on scanned pages, as verify.py finds them again in the finished PDF
-(lib/verifyhyphens.py), and what review.md says about them (lib/hyphenlines.py).
+"""test_scan_hyphens_verify.py: the marks that older runs put around the hyphens of scanned pages, as verify.py finds them again in the finished PDF
+(lib/verifyhyphens.py), and what review.md says about the soft hyphens there (lib/hyphenlines.py). The soft hyphens of the hidden font are in
+test_lineend_matrix.py.
 
     python -m pytest tests/test_scan_hyphens_verify.py -q
 
@@ -319,9 +320,22 @@ def test_a_record_that_cannot_be_right_is_found(tmp_path):
     assert reasons(s) == ['the record counts more or fewer marks than it lists']
 
 
+def test_a_wrong_mark_of_an_older_run_is_no_changed_text(tmp_path):
+    """The hyphen is still there under the mark, and the page's text is compared with it: only a record whose total is wrong is one of every page."""
+    now = content(first=marked(), third=marked())
+    s = check(tmp_path, [FIRST], now=now)
+    assert reasons(s) and 'unproven_pages' not in s and verifyhyphens.changed_text([], s) == []
+    s = check(tmp_path, [row(hyphen='x')], now=content(first=marked()))
+    assert reasons(s) and verifyhyphens.changed_text([], s) == [] and verifyhyphens.changed_text([4], s) == [4]
+    s = check(tmp_path, [], now=now, log={**log_of(FIRST, THIRD), 'marked': 4})
+    assert reasons(s) == ['the record counts more or fewer marks than it lists']
+    assert verifyhyphens.changed_text([], s) == [1]
+
+
 def test_nothing_is_said_when_there_was_nothing_to_mark(tmp_path):
+    pdf = build(tmp_path / 'plain.pdf', content())
     for log in ({}, {'found': 0, 'marked': 0, 'left': {}, 'written': []}):
-        assert verifyhyphens.scan_section('no.pdf', 'no.pdf', log, 1, lambda *_: None) is None
+        assert verifyhyphens.scan_section(pdf, pdf, log, 1, lambda *_: None) is None
 
 
 # ------------------------------------------------------------------ verify.py itself
@@ -490,6 +504,25 @@ def test_soft_hyphens_are_not_counted_as_spoken_ocr_words():
     assert hyphenlines.other_spoken_texts(checks) == 0
     checks['actual_text_spans']['result'] = 7
     assert hyphenlines.other_spoken_texts(checks) == 2 and hyphenlines.other_spoken_texts({}) == 0
+
+
+def test_only_marks_with_a_spoken_text_are_taken_off_the_spoken_texts():
+    """A soft hyphen of the hidden font is no spoken text: the two that remain belong to OCR words."""
+    checked = found(5, in_font={'original': 0, 'result': 5})
+    checks = {'actual_text_spans': {'original': 0, 'result': 2}, 'scan_hyphens': checked}
+    assert hyphenlines.other_spoken_texts(checks) == 2
+    checked['soft_hyphens'], checked['in_font'] = {'original': 3, 'result': 8}, {'original': 1, 'result': 6}
+    assert hyphenlines.other_spoken_texts(checks) == 2
+
+
+@pytest.mark.parametrize(
+    'count, said',
+    [(1, 'has its hidden hyphen replaced by a soft hyphen'), (4, 'have their hidden hyphens replaced by soft hyphens')],
+)
+def test_the_line_says_what_became_of_a_hidden_hyphen(count, said):
+    (_, line) = hyphenlines.hyphen_line({}, {}, found(count, in_font={'original': 0, 'result': count}))
+    assert f'; {count} on scanned pages {said} at the same place' in line
+    assert 'not changed' not in line and 'reads it' not in line and 'every other character stay as they were' in line
 
 
 def test_a_long_list_of_problems_is_cut_and_says_so():

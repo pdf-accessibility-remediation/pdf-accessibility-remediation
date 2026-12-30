@@ -19,7 +19,7 @@ import pikepdf
 
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
 import pdfplumber
-from lib import readorder, settings, strays, tagfix
+from lib import prepinput, readorder, settings, strays, support, tagfix
 from lib.apply_run import ApplyRun, _stale, ok
 
 # Every write of a key the index reads goes through tree_set(). /P too, although the index never reads /P (parent_of comes from
@@ -31,9 +31,12 @@ CT_INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code'}
 CT_SPOKEN = ('/ActualText', '/Alt', '/E')
 BLOCK_PARENTS = {'Document', 'Div', 'Sect', 'Art', 'Part', 'NonStruct', 'BlockQuote', 'Note'}
 TEXT_OPS = {'Tj', 'TJ', "'", '"'}  # the operators that draw text
+# why a damaged tree stops the run: the words of audit.py, which a run with a saved audit or a direct call of apply.py doesn't pass
+LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
 
 
 def setup(run: ApplyRun) -> None:
+    prepinput.stop_at_index_loop(run.pdf, 'apply')  # first: every step from here on reads the index
     run._KC = {'on': False, 'v': None, 'kids': {}, 'mci': {}}  # what kids_kept keeps
     run.TREE_V = 0  # raised by every write to the tree (tree_set)
     run.ELEMS_UNTYPED = _elems_untyped(run)
@@ -257,9 +260,15 @@ def is_container(run: ApplyRun, n):
 
 
 def _index_into(run: ApplyRun, eff, par_of, own, fown=None):
-    stack = [(k, run.st, None) for k in kids(run, run.st) if is_elem(run, k)]
+    """The first walk of the whole tree (setup), and each one after a write. A tree that leads back to itself stops the run here."""
+    # the last: the tags that it stands in. Every loop leads through a tag with an object number of its own
+    stack = [(k, run.st, None, frozenset({run.st.objgen})) for k in kids(run, run.st) if is_elem(run, k)]
     while stack:
-        n, par, pg = stack.pop()
+        n, par, pg, above = stack.pop()
+        if n.objgen != (0, 0):
+            if n.objgen in above:
+                support.stop('apply', LOOP)
+            above |= {n.objgen}
         pg = run.pidx[n.Pg.objgen] if '/Pg' in n else pg
         eff[n.objgen] = pg
         par_of[n.objgen] = par
@@ -278,7 +287,7 @@ def _index_into(run: ApplyRun, eff, par_of, own, fown=None):
                         (run.pidx[k.Pg.objgen] if '/Pg' in k and k.Pg.objgen in run.pidx else pg, int(k.MCID)), []
                     ).append((n, k.Stm))
             elif t != '/OBJR':
-                stack.append((k, n, pg))
+                stack.append((k, n, pg, above))
 
 
 def _elems_walk(run: ApplyRun):
@@ -582,15 +591,13 @@ def nt_find(run: ApplyRun, node, key):
 
 
 def _nt_map(node):
-    out, stack = {}, [node]
-    while stack:
-        n = stack.pop()
+    out = {}
+    for n in prepinput.index_nodes_or_stop(node, 'apply'):
         if '/Nums' in n:
             a = n.Nums
             for j in range(0, len(a) - 1, 2):
                 if isinstance(a[j], int):
                     out.setdefault(int(a[j]), (n, j + 1))
-        stack += list(reversed(list(n.get('/Kids') or [])))
     return out
 
 

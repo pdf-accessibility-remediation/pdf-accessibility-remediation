@@ -247,6 +247,10 @@ def seed(src_dir, books):
             replay.copy_intake(old_in, new_in)
         elif os.path.isdir(new_in):
             sys.exit(f'--seed: {b} has a stale frozen intake')
+        if local := replay.local_paths(os.path.join(BASE, b)):
+            sys.exit(
+                f"--seed: {b}'s files name a place on this computer and can't be committed: " + '; '.join(local[:5])
+            )
         print(f'{b:10} reply seeded from {p}' + (' (with its intake result)' if os.path.exists(new_in) else ''))
 
 

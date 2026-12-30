@@ -268,7 +268,8 @@ DASH_LOST = re.compile(
 )  # a work under a repeated author whose dash the text layer lacks: the dash's
 #   period left at the line's start ('. "The Dynamics of …"': Sample T19)
 AD_SHARE = 0.8  # author-date: this share of the first-step lines led by a year
-DASH = re.compile(r'^\s*(?:[—–-](?:\s*[—–-]){1,}|[⸺⸻]|_(?:\s*_){2,})')
+DASH = re.compile(r'^\s*(?:[—–-](?:\s*[—–-]){1,}|[⸺⸻]|_(?:\s*_){2,}|_\s*_(?=\s*[.,:]))')
+#   two underscores alone are also a blank to fill in, so they count only before the mark that ends an author ("__ .")
 CITE = re.compile(
     r'\bIn\s+[A-Z]|\b(?:[Ee]ds?|trans|comp|repr|vol|no|n\.\s?d)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
     r'\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?:\s+[A-Z]'

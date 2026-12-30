@@ -10,6 +10,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
+from lib import costs  # noqa: E402
 from webapp import batches as BT, jobs, books as BK  # noqa: E402
 from test_webapp import setup, settings  # noqa: E402,F401
 from test_webapp_home import pdf_bytes  # noqa: E402
@@ -451,6 +452,24 @@ def facts(tmp_path, **s):
                 ('Credit', '$9.00'),
             ],
         ),
+        (
+            'ready',
+            {
+                'ceiling_usd': 0.6,
+                'books_to_send': 1,
+                'requests': 1,
+                'spent_usd': 0.7,
+                'not_known_usd': 0.45,
+                'credit_usd': 9,
+            },
+            [
+                ('Max Estimated Cost', '$0.60 for 1 PDF'),
+                ('Batch Limit', '$20.00'),
+                ('Already Spent in This Batch', '$0.70'),
+                ('Charges Not Known', 'Up to $0.45'),
+                ('Credit', '$9.00'),
+            ],
+        ),
         ('finished', {'spent_usd': 1, 'cost_words': '$1.00 <b>'}, [('Total Cost', '$1.00 &lt;b>')]),
     ],
 )  # every value is escaped
@@ -592,6 +611,30 @@ def test_a_retry_over_the_limit_counts_what_was_spent(two):
     )
     with pytest.raises(ValueError):
         BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
+
+
+def test_an_app_batch_counts_charges_that_are_not_known(two):
+    """The app's batch limit left them out and batch_api.sh counted them, so a batch the app had agreed to stopped before sending."""
+    s = settings(two)
+    names = spent_batch(two, s)
+    B = two / 'runs' / 'batches' / 'bb'
+    (B / names[1] / 'attempts.json').write_text(json.dumps([{'cost_usd': None, 'worst_usd': 0.4}]))
+    gone = {'name': 'lost', 'cost_usd': 0, 'not_known_usd': 0.05}  # in the Trash, and it still counts
+    (B / 'trashed.json').write_text(json.dumps([{'name': 'gone', 'cost_usd': 0.2}, gone]))
+    s = settings(two, limits={'per_batch_usd': 1.5})
+    why = BT.state(s, 'bb')['spend']['why']
+    assert why.startswith(
+        'This batch could cost up to $1.75, including $0.70 already spent, including up to $0.45 for earlier AI requests '
+        'whose charge is not known, more than the limit of $1.50 per batch. To run the whole batch, the limit per batch must be at least $2.'
+    )
+    s = settings(two, limits={'per_batch_usd': 50})
+    st = BT.state(s, 'bb')
+    assert st['totals']['spent_usd'] == pytest.approx(0.7) and st['totals']['not_known_usd'] == 0.45
+    j = BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
+    assert float(j['env_set']['BATCH_MAX_USD']) >= 0.7 + 0.45 + 0.6
+    assert j['shown']['spent_usd'] == pytest.approx(0.7)  # never as money spent
+    t = costs.batch([str(B / n) for n in names[1:]], limit=1.0)  # without the batch's folder: of these PDFs
+    assert t['not_known_usd'] == 0.4 and t['could_cost_usd'] == 1.0 and t['fits']['batch'] and t['fit_n'] == 1
 
 
 def test_the_summary_counts_every_ai_step_once(tmp_path):
@@ -781,8 +824,8 @@ def test_a_reply_read_again_stays_spent_through_batch_api(two, tmp_path):
     ), r.stdout + r.stderr
 
 
-def test_the_shown_figures_go_on_a_non_claude_send_and_stay_when_nothing_is_sent(two, tmp_path):
-    """review 06 L2: a later send with another model agreed to no ceiling; a send that reuses every reply agreed to nothing new."""
+def test_the_shown_figures_are_new_on_a_non_claude_send_and_stay_when_nothing_is_sent(two, tmp_path):
+    """A later send with another model counts toward the batch limit and has a ceiling of its own; a send that reuses every reply agreed to nothing new."""
     import subprocess
     from test_figure_requests_run import env, figures_pdf
     from test_decide_allowance import PAID_REPLY
@@ -829,7 +872,18 @@ def test_the_shown_figures_go_on_a_non_claude_send_and_stay_when_nothing_is_sent
         text=True,
         timeout=300,
     )
-    assert 'not counted against the limit' in r.stdout and not (B / '.shown.json').exists(), r.stdout + r.stderr
+    assert 'not counted against the limit' not in r.stdout and 'Batch Limit: $' in r.stdout, r.stdout + r.stderr
+    new = json.loads((B / '.shown.json').read_text())
+    assert 0 < new['ceiling_usd'] < 2 and new['spent_usd'] == 0.3 and new['expected_usd'] is None
+    r = subprocess.run(
+        ['bash', 'batch_api.sh', 'bx', str(lst)],
+        cwd=HERE,
+        env=env(RUNS_DIR=runs, AUTO=1, RETRY=1, INTAKE='off', MODEL='openai/gpt-x', BATCH_MAX_USD='0.5'),
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert r.returncode != 0 and 'more than the limit of $0.50 per batch' in r.stdout + r.stderr
 
 
 def test_a_pdf_moved_to_the_trash_twice_is_one_entry(two):
@@ -1239,6 +1293,20 @@ def test_the_batch_limit_and_the_credit_count_the_language_step(tmp_path):
         LANGUAGE_MAX_USD='60',
     )
     assert credit.returncode != 0 and 'more than the $50.00 of credit left' in credit.stdout + credit.stderr
+
+
+@pytest.mark.parametrize(
+    'cap, credit, goes', [(1.8, 50.0, False), (1.800147, 50.0, True), (9, 1.8, False), (9, 1.800147, True)]
+)
+def test_the_batch_adds_up_the_exact_amounts(tmp_path, cap, credit, goes):
+    """Three PDFs of $0.600049 are over $1.80, and just fit into $1.800147, whatever the four places shown add up to."""
+    exact = {'worst_case_exact_usd': 0.600049, 'credit_available_usd': credit}
+    r = estimate_step(tmp_path, {name: (0.6001, None) for name in 'abc'}, cap, exact)
+    assert (r.returncode == 0) == goes, r.stdout + r.stderr
+    assert goes or 'could cost up to $1.81, more than the' in r.stderr
+    if goes:
+        parts = json.loads((tmp_path / 'runs' / 'batches' / 'bx' / '.limits.json').read_text())
+        assert parts == {name: 0.600049 for name in 'abc'}
 
 
 def test_language_tags_off_leaves_the_maximum_as_before(tmp_path):

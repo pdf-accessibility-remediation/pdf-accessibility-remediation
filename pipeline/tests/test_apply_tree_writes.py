@@ -30,9 +30,15 @@ NAMES = {'K', 'P', 'Pg', 'Type', 'MCID', 'Stm'}
 KEYS = {'/' + n for n in NAMES}
 
 # #227: lib/tablereview.py build() makes a whole table in an open PDF and also serves callers with no kept index, so it writes the tree itself.
-# apply.py calls it in one place, with the kept index marked stale before and after: tests/test_approvals.py checks that call.
+# lib/tablespan.py does the same for a table over several pages.
+# apply.py calls them in one place, with the kept index marked stale before and after: tests/test_approvals.py checks that call.
 # lib/prepinput.py puts saved OCR text into a copy of its own, closed before apply.py opens that copy (test_the_prepared_copy_is_closed_before_apply_opens_it)
-BUILDERS = {('tablereview.py', 'build'), ('prepinput.py', '_set_children')}
+BUILDERS = {
+    ('tablereview.py', 'build'),
+    ('tablespan.py', 'build'),
+    ('tablespan.py', '_take_out'),
+    ('prepinput.py', '_set_children'),
+}
 
 
 def imported_libs():
@@ -201,6 +207,7 @@ OWN_READERS = {
     'prepinput.py': {'_kids', '_set_children'},
     'strays.py': {'_kids'},
     'tablereview.py': {'build'},
+    'tablespan.py': {'_kids', '_dress', '_take_out', 'build'},
     'tagdiff.py': {'_kids'},
 }
 

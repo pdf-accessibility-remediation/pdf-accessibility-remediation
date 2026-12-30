@@ -1719,14 +1719,11 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                     if not w.get('chars') or w.get('mcid') is not None or not w.get('cls'):
                         continue
                     why = next((R.unplaced_keys[id(c)] for c in w['chars'] if id(c) in R.unplaced_keys), None)
-                    if (
-                        why is None
-                        or why == 'cross_off'
-                        or not classify(w.get('form') or w['text'], w.get('italic', False), extra)
-                    ):
+                    said = (w.get('form') or w['text'], w.get('italic', False), extra)
+                    if why in (None, 'cross_off') or not classify(*said) or langjoin.index_locator(*said):
                         continue
                     ms = sorted({c['_m'] for c in w['chars'] if c.get('_m') is not None})
-                    unplaced.append({'page': pno, 'form': w.get('form') or w['text'], 'reason': why, 'mcids': ms})
+                    unplaced.append({'page': pno, 'form': said[0], 'reason': why, 'mcids': ms})
         for p in places:
             if grow and 'title' in p['class']:
                 p['source'] = sorted(set(p.get('source') or []) | {'grow'})

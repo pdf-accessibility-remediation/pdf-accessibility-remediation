@@ -4,6 +4,7 @@ can only change the passage's own words. The lines are made up for these tests f
 import json
 import pytest
 from lib import pagereads as G
+from lib import reportoutcomes
 import test_page_costs as T
 
 ENGLISH = [
@@ -167,8 +168,11 @@ def test_a_page_of_hawaiian_is_chosen_whole_as_before():
 )
 def test_the_report_names_a_page_with_a_passage_apart_from_a_hawaiian_page(listed, noun, says):
     assert G.listed_noun(listed) == noun
-    words = G.unread_words(listed, lambda ns: 'PDF ' + ', '.join(map(str, ns)))
+    pages = lambda ns: 'PDF ' + ', '.join(map(str, ns))
+    words = G.unread_words(listed, pages, reportoutcomes.NOT_READ)
     assert words.startswith(says) and 'or the step ended with an error' in words
+    again = G.unread_words(listed, pages, reportoutcomes.REUSED)
+    assert again.startswith(says) and '(reused saved reply)' in again and 'error' not in again
 
 
 def choice(lines, a, b):

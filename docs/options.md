@@ -35,8 +35,8 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | Before the command | Effect |
 |---|---|
 | `MODEL=openai/gpt-5` | Any OpenRouter model id for this run or batch (default: `DEFAULT_MODEL` in `decide.py`, `anthropic/claude-sonnet-5.6`; see [Models](models.md)) |
-| `MAX_USD=3` | The limit on what one AI request could cost, in dollars (default 2). Claude models only |
-| `BOOK_MAX_USD=60` | The limit on what all of a PDF's requests could cost together (default 50). Claude models only (see [The limit per PDF](#the-limit-per-pdf)) |
+| `MAX_USD=3` | The limit on what one AI request could cost, in dollars (default 2) |
+| `BOOK_MAX_USD=60` | The limit on what all of a PDF's requests could cost together (default 50; see [The limit per PDF](#the-limit-per-pdf)) |
 | `BATCH_MAX_USD=300` | Batches only: the limit on what the batch has already spent plus what it could still cost (default 250) |
 | `PAGE_READS=off` | No page readings: scanned Hawaiian pages, and scanned pages with Chinese, Japanese or Korean text, are not read whole by the AI (see [Page readings](#page-readings)) |
 | `PAGE_READS=all` | Page readings for every scanned page with text, not only mostly Hawaiian ones |
@@ -102,9 +102,24 @@ A request refused with "too many requests" (429) waits 60 s and is sent once mor
 
 ### Sending without asking
 
-With `AUTO=1` and a Claude model, the request is sent only if each request's Max Estimated Cost is within the $2 limit per AI request, the PDF's total is within the $5 limit per PDF, and both are within your credit.
+With `AUTO=1`, the request is sent only if each request's Max Estimated Cost is within the $2 limit per AI request, the PDF's total is within the $50 limit per PDF, and both are within your credit. This holds for every model (see [Costs with other models](models.md#costs-with-other-models)).
 
-For any other model the estimate is approximate and is not a limit. The line printed before sending says which case applies.
+### When the first request fails
+
+The work-order request is sent once more when the first try brought nothing that can be used (`lib/firstrequest.py`, #227). There are two tries at most.
+
+| The first try | Is it sent again? |
+|---|---|
+| It never went out | Yes. It cost nothing |
+| Too many requests (429) | Yes, after 60 seconds. The refused try cost nothing, unless its reply reports a charge: then the limits must have room for both tries |
+| A server error (5xx) | Yes, after 20 seconds, if the limits have room for both tries, because the first may have been charged |
+| No reply in time, a reply that broke off, or an answer without a readable work order | Yes, if the limit per PDF has room for both tries and all later requests. The first try may have been charged |
+| Refused for another reason: the key, the credit, the data policy, a bad request | No |
+| Cut off at its length | No: see [After a cut-off](#after-a-cut-off) |
+
+Max Estimated Cost counts one try, and the estimate says so. When it isn't known what a try cost, it counts toward the PDF's limit at its highest cost. When an error reply reports usage or a cost, that charge is counted, also for a try that OpenRouter refused. The report's cost line names such requests ("brought no usable reply").
+
+In a batch, each PDF's second tries are also held to its part of the batch limit and the credit. Second tries of the page readings and the language tags are also held to the credit, in a batch or not. So are those of the app's "Suggest language with AI" and of the AI's check of a hand edit. These steps count the smaller of what the key's limit and the account's balance leave.
 
 ### The limit per PDF
 
@@ -258,7 +273,7 @@ The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`,
 
 ## What a run may cost
 
-**The dollar limits are the only limits you set:** $2 per AI request, $25 for the language step, $25 for the page readings, $50 per PDF and $250 per batch. The app and the terminal use the same defaults. They apply to Claude models only.
+**The dollar limits are the only limits you set:** $2 per AI request, $25 for the language step, $25 for the page readings, $50 per PDF and $250 per batch. The app and the terminal use the same defaults. The limits per AI request, per PDF and per batch hold for every model.
 
 Before each AI request, the pipeline shows two figures:
 
@@ -285,10 +300,12 @@ Pages paid for count as the PDF's money at every stage: on the run and batch pag
 
 ### Max Estimated Cost
 
-Max Estimated Cost is the input estimate × 1.25 at the input price, plus the request's room for a reply at the output price:
+For a Claude model, Max Estimated Cost is the input estimate × 1.25 at the input price, plus the request's room for a reply at the output price:
 - 48,000 output tokens for a work order (more for a PDF with many OCR word forms: 16,000 plus 45 per form sent)
 - 32,000 for a figure request
 - 32,000 or more for an [additional request](digest.md#additional-requests), by the number of its items
+
+For any other model the input estimate is doubled instead, and the model's price for each request, each image or longer inputs is added ([Costs with other models](models.md#costs-with-other-models)).
 
 It is usually about 2.5 times the bill. If a limit can't afford that room, the run stops before spending: the room is never lowered to fit.
 
@@ -296,7 +313,7 @@ It is usually about 2.5 times the bill. If a limit can't afford that room, the r
 
 - **A work order:** the next attempt allows twice as much (see [If a run stops partway](#if-a-run-stops-partway)). When the model can't write twice as much, a long book's request asks about fewer items, and additional requests about the rest.
 - **An additional request:** sent once more like a figure request. If that can't be sent or is cut off again, its items go to a reviewer.
-- **A figure request:** sent once more, automatically, with twice the room (64,000 tokens, trimmed to the model's maximum), within your real limits ($2 and $5, not the estimate shown). If that can't be sent or is cut off again, its figures go to a reviewer and are listed on the review page.
+- **A figure request:** sent once more, automatically, with twice the room (64,000 tokens, trimmed to the model's maximum), within your real limits ($2 per AI request and $50 per PDF, not the estimate shown). If that can't be sent or is cut off again, its figures go to a reviewer and are listed on the review page.
 
 This second send can take the bill past the Max Estimated Cost shown, and the cost line then says so:
 

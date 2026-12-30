@@ -1,16 +1,15 @@
 {
  "model": "anthropic/claude-sonnet-5.6",
- "temperature": "omitted: OpenRouter lists this model as not accepting a temperature setting",
  "blank_pictures": {
   "proof": "autoclear.blank_picture 2",
   "pictures": []
  },
  "original_call": {
-  "cost_usd": 0.076034,
+  "cost_usd": 0.049188,
   "model": "anthropic/claude-sonnet-5.6",
-  "prompt_file": "workorder_v20.md",
-  "prompt_sha256": "b3362835e7fd0584",
-  "date": "2026-12-28T05:55:02"
+  "prompt_file": "workorder_v21.md",
+  "prompt_sha256": "708c76b1c913bb01",
+  "date": "2026-12-30T01:50:24"
  },
  "saved_steps": {
   "pixel_version": 2,
@@ -136,27 +135,27 @@
    "LANGUAGE_MAX_FORMS": ""
   },
   "language_mode": "off",
-  "page_mode": "1",
+  "page_mode": "off",
   "source": "c112e8577214c3babb3a7663b120861e7f62020db29b5aed2f67a585e64b73b3",
   "input": "78cb51e03750a907e2a70e93a77d8284c6f11b16b2a3148a3d3d1784a4f07c7d",
   "schema": "saved-steps/1",
-  "evidence": "6ce7f7a6af5dbfc328157d78666be54cb8d02a09a621f42d4da8f5ebc1b87efe",
+  "evidence": "6f6fb0e9dd8207468f390c1a6f9b455066bb80f8f9ccd64b12fe3083e897cb1c",
   "baseline": true,
   "outcomes": {
    "schema": "ai-outcome/1",
    "pages": {
-    "why": "done",
-    "at": "2026-12-28T05:55:23"
+    "why": "saved",
+    "at": "2026-12-30T01:50:36"
    },
    "language": {
     "why": "not_run",
-    "at": "2026-12-28T05:55:23"
+    "at": "2026-12-30T01:50:36"
    }
   },
   "files": {
-   "pages": "a1642a5b61ecf2ba881e08eb484a3c4c4209c4f0cadb656ddb0e7792d42f689c"
+   "pages": "9a3abbf784d47f51d012b2fc83529140a5b005f71f6af4ab6f0726381338eed2"
   },
-  "reply": "129f8c39b0fde2b1949df9f601d9d8c6cdeac30948896191d23509e4d249703f"
+  "reply": "ab934773a041393c71d0f01fbecd964070a35940f8b27c96a11bfab6f463557f"
  },
- "checksum": "e0776bf5e330997f99c56c476995bd6ee9d949ecc5f23de944654248fc32350a"
+ "checksum": "42f1e1a84d6ebbc05776a3fb05afbe3adbdbbab5ab5a9942ba1eb49e5428170d"
 }

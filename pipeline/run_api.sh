@@ -12,12 +12,12 @@
 # AUTO=1 bash run_api.sh …   no y/N question: sends if the estimate is within the dollar limits and your credit
 # ESTIMATE=1 bash run_api.sh …   audit + cost estimate only; a later run with the same label reuses the audit
 # OUT=clan.pdf bash run_api.sh …   names the result; by default it is <original file name>_remediated.pdf
-# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py; Claude models only)
+# MAX_USD=3 bash run_api.sh …   the limit on what one AI request could cost, in dollars (default 2, lib/costs.py)
 # A book with more images than one request takes (100) gets figure requests after the first one, each sending up to 100
 # of the figures the first could not take (issue #63; docs/files.md):
 # A book with more tables, lists, headings or OCR word forms than one request holds gets additional requests in the same way (#227;
 # docs/digest.md). Every request counts towards the PDF's limit:
-# BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py; Claude only)
+# BOOK_MAX_USD=60 bash run_api.sh …   the limit on what all of a PDF's requests could cost together, previous attempts included (default 50, lib/costs.py)
 # FIGURE_PASSES=off bash run_api.sh …   no figure requests: figures past 100 go to a person, as before
 # FIGURE_PROBE=20 bash run_api.sh …   test only: also re-send 20 figures the first request answered (recorded, never used)
 # MODEL=openai/gpt-5 bash run_api.sh …   any OpenRouter model id for this run (default: DEFAULT_MODEL in decide.py)
@@ -51,6 +51,10 @@ unset CDPATH                                                 # a cd below never 
 SRC=${1:?path to the original PDF}; NAME=${2:?short name, e.g. teika}; RUN=${3:-api-$(date +%Y%m%d-%H%M)}
 [[ -f $SRC ]] || { echo "no such PDF: $SRC"; exit 1; }
 SRC=$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")      # absolute, so it works from any folder
+for v in OUT OCR_LANG INTAKE_REUSE INTAKE MODEL LANGUAGE_MODEL BOOK_MAX_USD LANGUAGE_MAX_USD PAGE_READS_MAX_USD DICT_SCOPE DICT_LANG DICT_BRACKETS_AI; do
+  # what the review stop keeps (review_stop.json): "Apply" and AI_RETRY=1 refuse a value of two lines, so it is refused here, before anything is paid
+  [[ ${!v:-} != *[$'\n\r']* ]] || { echo "$v must be one line of text"; exit 1; }
+done
 BASE=$(basename "$SRC"); USER_OUT=${OUT:-}; OUT=${OUT:-${BASE%.*}_remediated.pdf}; [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf
 [[ $OUT != */* ]] || { echo "OUT is a file name, not a path: $OUT"; exit 1; }
 PAGE_READS=${PAGE_READS:-1}; [[ $PAGE_READS == 0 || $PAGE_READS == no ]] && PAGE_READS=off
@@ -113,10 +117,16 @@ if [[ -n ${REPLY:-} && -n ${AI_RETRY:-} ]]; then echo "refusing AI_RETRY with a 
 if [[ -n ${REPLAY_REQUIRED:-} && -z ${REPLY:-} ]]; then echo "missing saved reply"; exit 1; fi
 if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.json ]]; then
   replay_settings=$(python3 -m lib.replay settings "$REPLY" "$SRC" "$R")
-  while IFS='=' read -r k v; do
-    if [[ -n $k ]]; then
-      if [[ -n $v ]]; then export "$k=$v"; else unset "$k"; fi
-    fi
+  # One setting to a line, as below for a run's own: lib/replay.py refuses a value with a line break, and a name that isn't listed here is never set.
+  while IFS= read -r line; do
+    k=${line%%=*}; v=${line#*=}
+    [[ -n $line ]] || continue
+    [[ $line == *=* && $line != *$'\r'* ]] || k=
+    case $k in
+      PAGES_REPLY|LANG_REPLY|PAGE_READS|LANG_TAGS|LANG_GROW|LANG_GROUP|LANG_FILTER|LANG_READING_RULE|DICT_SCOPE|DICT_LANG|DICT_BRACKETS_AI|LANGUAGE_MAX_FORMS)
+        if [[ -n $v ]]; then export "$k=$v"; else unset "$k"; fi ;;
+      *) echo "refusing the saved reply: its settings hold a line that is none of them"; exit 1 ;;
+    esac
   done <<< "$replay_settings"
 fi
 
@@ -133,7 +143,7 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
     for c in run.get('passes') or []:                                # and those in flight, whose charges are not known
         att.append({'started': run.get('started'), 'pass': c['pass'], 'cost_usd': (c.get('usage') or {}).get('cost_usd') or 0,
                     'finish_reason': 'length' if any(x.get('finish_reason') == 'length' for x in c.get('calls') or []) else c.get('finish_reason') or (c.get('calls') or [{}])[-1].get('finish_reason'), 'usage': c.get('usage'),
-                    **({'worst_usd': round(sum(x.get('worst_usd') or 0 for x in c['calls']), 4)} if any(x.get('worst_usd') for x in c.get('calls') or []) else {}),   # timed out: charge not known
+                    **({'worst_usd': round(sum(x.get('worst_usd') or 0 for x in c['calls']), 6)} if any(x.get('worst_usd') for x in c.get('calls') or []) else {}),   # timed out: charge not known
                     'stopped': True, 'logged': now})
     fly = fp.get('in_flight')                                        # #135 (parallel requests): a list of the requests being sent,
     fly = (list(fly) if isinstance(fly, list) else [{'pass': fly, 'worst_usd': fp.get('in_flight_worst_usd'),   # or the older single
@@ -160,10 +170,14 @@ if fp.get('state') == 'calling' and not run.get('response_from'):   # stopped wh
     elif stopped:                                                    # from before 2026-12-27: it didn't record what each request asked
         print(f'  its answers so far are kept in {stopped}: this older run did not record what they answer, so the estimate below counts every request')
     sys.exit(0)
+def on_record(att):                                                  # sent twice (lib/firstrequest.py): this try's row can be there already,
+    tries = (run.get('first_request') or {}).get('attempt') or 1     # when the run stopped between writing it and run.json
+    return any(a.get('started') == run.get('started') and a.get('pass') == '1' and a.get('attempt') == tries for a in att)
 unknown = (run.get('charge_not_known') or {}).get('worst_usd')
-if unknown and not run.get('response_from'):                         # the first request, stopped or with no usable reply: decide.py counts it at its worst case
+if unknown and (not run.get('response_from') or run.get('own_reply')):   # the first request, stopped or with no usable reply: decide.py counts it at its worst case
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
-    att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
+    if not on_record(att):
+        att.append({'started': run.get('started'), 'pass': '1', 'cost_usd': None, 'worst_usd': unknown, 'stopped': True,
                 'note': (run.get('error') or {}).get('message') or 'in flight when the run stopped; any charge is not known', 'logged': now})
     resumepass.write_atomic(p, json.dumps(att, indent=1))
     os.remove(os.path.join(R, 'run.json'))
@@ -172,7 +186,8 @@ if unknown and not run.get('response_from'):                         # the first
 cost = (run.get('usage') or {}).get('cost_usd')
 if cost and (not run.get('response_from') or run.get('own_reply')):   # a paid call whose reply could not be used (a reply from elsewhere was not paid for here)
     p = os.path.join(R, 'attempts.json'); att = json.load(open(p)) if os.path.exists(p) else []
-    att.append({'started': run.get('started'), 'cost_usd': cost, 'finish_reason': run.get('finish_reason'),
+    if not on_record(att):
+        att.append({'started': run.get('started'), 'cost_usd': cost, 'finish_reason': run.get('finish_reason'),
                 'max_tokens': (run.get('estimate') or {}).get('max_tokens'), 'usage': run.get('usage'),
                 'logged': now})
     resumepass.write_atomic(p, json.dumps(att, indent=1))
@@ -212,15 +227,29 @@ print(part)' "$R" 2>&1) || { echo "${RETRY_PART:-refusing}"; exit 1; }
   # review 29 M1: the run's own settings, from its review stop, for each one this call didn't set (a terminal retry gives
   # none). The step and per-PDF limits are not taken from it: those figures are the first call's bounds, not limits
   # (review 29 M2); the current limits apply, and the app's Spend binds its job to the amount it showed.
-  python3 -m lib.aistatus keep-models "$R"       # 237c F6: also after a retry that was interrupted before its stop
-  while IFS='=' read -r k v; do
-    if [[ $k == OUT ]]; then                     # OUT has its default already (line 48): USER_OUT says whether the caller gave one
-      [[ -z $USER_OUT ]] && USER_OUT=$v && OUT=$v && { [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf; } && echo "  OUT=$v (from this run's review stop)"
-    elif [[ -n $k && -z ${!k:-} ]]; then export "$k=$v"; echo "  $k=$v (from this run's review stop)"; fi
-  done < <(python3 -c 'import json,sys
-e = (json.load(open(sys.argv[1])).get("env") or {}) if __import__("os").path.exists(sys.argv[1]) else {}
+  python3 -m lib.aistatus keep-models "$R" || exit 1     # 237c F6: also after a retry that was interrupted before its stop. Damaged settings end it here, before anything is sent
+  # One setting to a line: a record with a line break in a name or a value is refused as damaged (lib/applysource.py), and a name that isn't
+  # listed here is never set, whatever was read.
+  kept_settings=$(python3 -c 'import os,sys
+from lib import applysource
+try: env = applysource.stopped_for_retry(sys.argv[1]).get("env", {})
+except ValueError as e: sys.exit(print(e) or 1)
 for k in ("OCR_LANG", "INTAKE_REUSE", "INTAKE", "OUT", "MODEL", "LANGUAGE_MODEL", "DICT_SCOPE", "DICT_LANG", "DICT_BRACKETS_AI"):
-    if e.get(k): print(f"{k}={e[k]}")' "$R/review_stop.json")
+    if env.get(k): sys.stdout.buffer.write(os.fsencode(f"{k}={env[k]}\n"))' "$R") || { echo "${kept_settings:-refusing to ask the AI again: the settings of this run could not be read}"; exit 1; }
+  while IFS= read -r line; do
+    k=${line%%=*}; v=${line#*=}
+    case $k in
+      '') ;;                                     # it stopped with none
+      OUT)                                       # OUT has its default already (above): USER_OUT says whether the caller gave one
+        if [[ -z $USER_OUT ]]; then
+          USER_OUT=$v; OUT=$v; [[ $OUT == *.[pP][dD][fF] ]] || OUT=$OUT.pdf
+          echo "  OUT=$v (from this run's review stop)"
+        fi ;;
+      OCR_LANG|INTAKE_REUSE|INTAKE|MODEL|LANGUAGE_MODEL|DICT_SCOPE|DICT_LANG|DICT_BRACKETS_AI)
+        if [[ -z ${!k:-} ]]; then export "$k=$v"; echo "  $k=$v (from this run's review stop)"; fi ;;
+      *) echo "refusing to ask the AI again: the settings of this run hold a line that is none of them"; exit 1 ;;
+    esac
+  done <<< "$kept_settings"
   echo "▶ asking the AI again for the unfinished $( [[ $RETRY_PART == pages ]] && echo 'page readings' || echo 'language suggestions' ) (the work order is not decided again)"
 fi
 if [[ -n $RETRY ]]; then
@@ -385,12 +414,8 @@ else
   fi
   if [[ -n ${AUTO:-} ]]; then
     ok=y
-    if [[ $USE_MODEL == anthropic/* ]]; then
-      read -r L_CALL L_BOOK < <(python3 -c "from lib import costs as c; L = c.DEFAULT_LIMITS; print(f'{L[\"per_call_usd\"]:.2f} {L[\"per_book_usd\"]:.2f}')")
-      echo "AUTO=1: sending without asking (still refused over the \$${MAX_USD:-$L_CALL} limit per AI request, the \$${BOOK_MAX_USD:-$L_BOOK} limit per PDF, or your credit)"
-    else
-      echo "AUTO=1: sending without asking. The dollar limits apply to Claude models only: the $USE_MODEL estimate is approximate and not a limit; the OpenRouter bill is the real cost"
-    fi
+    read -r L_CALL L_BOOK < <(python3 -c "from lib import costs as c; L = c.DEFAULT_LIMITS; print(f'{L[\"per_call_usd\"]:.2f} {L[\"per_book_usd\"]:.2f}')")
+    echo "AUTO=1: sending without asking (still refused over the \$${MAX_USD:-$L_CALL} limit per AI request, the \$${BOOK_MAX_USD:-$L_BOOK} limit per PDF, or your credit)"
   else
     read -r -p "Send to OpenRouter now? [y/N] " ok
   fi
@@ -409,6 +434,13 @@ fi
 # first run (the app's "Try again" runs with PAGE_READS=off: they are listed for a person). A refusal (over the limit,
 # the credit, OpenRouter unreachable) or a "no" skips the step: the PDF goes on without readings and the report lists the
 # pages for a person.
+# The steps below count what this folder has spent, but not the work order's requests whose charge is not known: those come off their limit
+if [[ -z $REVIEWED ]]; then
+  later=$(python3 -m lib.requestbudget later "$R" "${BOOK_MAX_USD:-}") || later=0
+  if [[ -n $later ]]; then
+    export APP_BOOK_MAX_USD=${APP_BOOK_MAX_USD:-${BOOK_MAX_USD:-$(python3 -m lib.requestbudget default)}} BOOK_MAX_USD=$later
+  fi
+fi
 page_reads_step() {             # each of its failures is reported and skipped, never the end of the run
   python3 read_pages.py "$A" "$R" "$@" ${MODEL:+--model "$MODEL"} ${BOOK_MAX_USD:+--book-max-usd "$BOOK_MAX_USD"} || { echo "page readings not done (above): the PDF goes on without them"; return 0; }
 }

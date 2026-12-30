@@ -6,13 +6,15 @@ join_labels(run), label_joins(run, …)    the chapter labels that go into their
 op_unhidden_heads(run, …), op_missed_h1(run, …)    headings that no decision named
 op_drop_caps(run, …)             a paragraph's large first letter in a tag of its own
 settle_caption_levels(run)       captions with the level that other headings with their words have
+log_joined_headings(run)         the words of each joined heading as the finished PDF has them, and where two of them touch
 """
 
-import collections, re, statistics
+import collections, os, re, statistics, tempfile
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, replace
 from typing import Any
 
+import pdfplumber
 import pikepdf
 
 from lib import (
@@ -58,6 +60,7 @@ from lib.apply_tree import (
     S,
     _index_add,
     _index_drop,
+    _kids,
     all_elems,
     index_fresh,
     is_container,
@@ -92,6 +95,8 @@ def setup(run: ApplyRun) -> None:
     # headings that _make_text() made paragraphs: a new level for every P is not meant for them
     run.MADE_TEXT: set[tuple[int, int]] = set()
     run.JOINED: set[tuple[int, int]] = set()  # the tags that op_join folded into a heading
+    # heading -> the lines that became a part of it, as they are printed and in the order they are read
+    run.JOIN_LINES: dict[tuple[int, int], list[str]] = {}
     # the step runs for every book: chapter labels are joined to their titles also when the order names no join
     run.wo['join'] = run.wo.get('join') or []
     # headings that the order joins and makes text, by tag or by style: the join is refused, and the heading below
@@ -505,6 +510,7 @@ def op_join(run: ApplyRun, spec: list[dict]) -> None:
         if join.before and labeljoin.is_label(words[join.before[0]]) and not _said_in_other_words(run, head):
             run.LABEL_OF[join.into] = words[join.before[0]]
         for tag, first in _fold_join(run, join):
+            _remember_line(run, join.into, words[tag], first)
             run.log.setdefault('joined', []).append(
                 {
                     'page': run.eff_pg.get(join.into),
@@ -537,6 +543,11 @@ def _fold_join(run: ApplyRun, join: joinheads.Join) -> Iterator[tuple[tuple[int,
         fold(run, run.pdf.get_object(tag), head, first)
         run.JOINED.add(tag)
         yield tag, first
+
+
+def _remember_line(run: ApplyRun, heading: tuple[int, int], words: str, first: bool) -> None:
+    lines = run.JOIN_LINES.setdefault(heading, [])
+    lines.insert(0 if first else len(lines), words)
 
 
 # ------------------------------------------------------------------ chapter labels that no decision named (lib/labeljoin.py)
@@ -756,7 +767,8 @@ def join_labels(run: ApplyRun) -> None:
 def fold_label(run: ApplyRun, join: joinheads.Join, pair: labeljoin.Pair, source: str) -> None:
     """Carries out one of label_joins() and logs it."""
     run.LABEL_OF[join.into] = pair.label.text
-    for tag, _first in _fold_join(run, join):
+    for tag, first in _fold_join(run, join):
+        _remember_line(run, join.into, pair.label.text, first)
         run.log.setdefault('joined', []).append(labeljoin.joined_row(pair, source))
         ok(run, 'heading: a chapter label joined to its title automatically')
         bookmarks_follow(run, {tag: join.into})
@@ -1152,10 +1164,181 @@ def settle_caption_levels(run: ApplyRun) -> None:
 
 
 def other_types(run: ApplyRun) -> list[dict[str, str]]:
-    """The tags with a decision of their own (`retype`) that are in the finished tag tree with another type than the decision gave them."""
+    """The tags with a decision of their own (`retype`) that are in the finished tag tree with another type than the decision gave them. apply.py asks this
+    last, right before it saves, so the words of the joined headings are read here too."""
+    try:
+        log_joined_headings(run)
+    except Exception as e:
+        run.log['failed'].append({'op': 'joined_headings', 'error': f'{type(e).__name__}: {e}'[:300]})
     out = []
     for row in run.wo.get('retype') or []:
         el = obj(run, row['obj'])
         if el.objgen in run.parent_of and mapped(run, S(el)) != row['type']:
             out.append({'obj': row['obj'], 'type': row['type'], 'now': mapped(run, S(el))})
     return out
+
+
+# ------------------------------------------------------------------ what the joined headings say in the finished PDF
+JOINED_HEADINGS = 'joined_headings'  # the log's key
+Marked = tuple[int | None, int | None, int]  # (page, its form's index number (None: the page's own content), MCID)
+NO_SPACE_AFTER = re.compile(r'[-\u00ad\u2010-\u2015/(\[{\u201c\u2018\u00ab\u2039]$')
+NO_SPACE_BEFORE = re.compile(r'[-\u2010-\u2015/,.;:!?)\]}\u2026]')
+CJK_MARKS = re.compile(r'[\u3000-\u303f\uff00-\uffef]')
+
+
+@dataclass
+class _Said:
+    """A piece of a heading's text: one printed character, or a spoken text that is read in place of some."""
+
+    text: str
+    line_starts: bool  # a line that was joined to the heading begins here
+    char: int | None = None  # the place of its first printed character among all those of the heading
+
+
+def _form_number(pdf: pikepdf.Pdf, stream: int | None) -> int | None:
+    """A form's index number, which stays the same when the file is saved, unlike its object number."""
+    return None if stream is None else int(pdf.get_object(stream, 0).get('/StructParents', -1))
+
+
+class _FinishedWords:
+    """The words of tags in a saved copy of the PDF: only there does each piece of marked content that a step split or wrote have its own characters."""
+
+    def __init__(self, run: ApplyRun, pdf: pikepdf.Pdf, book: Any) -> None:
+        self.run, self.pdf, self.book = run, pdf, book
+        self.page_numbers = {page.obj.objgen: n for n, page in enumerate(pdf.pages, 1)}
+        self.pages: dict[int, list[dict[str, Any]]] = {}
+        self.runs: dict[Marked, list[dict[str, Any]]] = {}
+        self.line_starts = {
+            (page, _form_number(run.pdf, stream), mcid) for page, stream, mcid in run.JOIN_STARTS if page is not None
+        }
+
+    def _chars(self, page: int) -> list[dict[str, Any]]:
+        if page not in self.pages:
+            self.pages[page] = [{**c, 'pg': page} for c in self.book.pages[page - 1].chars]
+            for c in self.pages[page]:
+                if c.get('mcid') is not None and c.get('tag') != 'Artifact' and not isinstance(c.get('mcs'), str):
+                    self.runs.setdefault((page, _form_number(self.pdf, c.get('mcs')), c['mcid']), []).append(c)
+        return self.pages[page]
+
+    def _saved_tag(self, el: pikepdf.Dictionary) -> pikepdf.Dictionary:
+        """The same tag in the saved copy, found by its place in the tree: its object number may be another one there."""
+        steps = []
+        while el.objgen != self.run.st.objgen:
+            parent = self.run.parent_of[el.objgen]
+            steps.append(next(i for i, k in enumerate(kids(self.run, parent)) if same(k, el)))
+            el = parent
+        found = self.pdf.Root.StructTreeRoot
+        for i in reversed(steps):
+            found = _kids(found)[i]
+        return found
+
+    def _content(
+        self, tag: pikepdf.Dictionary, page: int | None, spoken: tuple | None = None
+    ) -> Iterator[tuple[Marked | None, tuple | None]]:
+        """(marked content, the spoken text that a tag around it gives it) in the order it is read. A spoken text without any content has None."""
+        page = self.page_numbers.get(tag.Pg.objgen) if '/Pg' in tag else page
+        if spoken is None and '/ActualText' in tag:
+            spoken = (('tag', tag.objgen), str(tag.ActualText))
+            yield None, spoken
+        for k in _kids(tag):
+            if isinstance(k, int):
+                yield (page, None, k), spoken
+            elif isinstance(k, pikepdf.Dictionary) and '/S' in k:
+                yield from self._content(k, page, spoken)
+            elif isinstance(k, pikepdf.Dictionary) and '/MCID' in k:
+                form = k.get('/Stm')
+                yield (
+                    (
+                        self.page_numbers.get(k.Pg.objgen) if '/Pg' in k else page,
+                        int(form.get('/StructParents', -1)) if isinstance(form, pikepdf.Stream) else None,
+                        int(k.MCID),
+                    ),
+                    spoken,
+                )
+
+    def _pieces(self, el: pikepdf.Dictionary) -> tuple[list[_Said], list[dict[str, Any]]]:
+        """(the pieces of a heading's text, its printed characters), both in the order they are read. A spoken text stands once for all that it replaces."""
+        said, printed, told, line_starts = [], [], set(), False
+        for marked, spoken in self._content(self._saved_tag(el), self.run.eff_pg.get(el.objgen)):
+            if marked is None:
+                told.add(spoken[0])
+                said.append(_Said(spoken[1], False))
+                continue
+            line_starts = line_starts or marked in self.line_starts
+            if marked[0] is None:
+                continue
+            self._chars(marked[0])
+            for c in self.runs.get(marked, ()):
+                printed.append(c)
+                own = c.get('spoken')
+                by = spoken or (own and (('mark', marked[0], own[0]), own[1]))
+                if by is None:
+                    said.append(_Said(c['text'], line_starts, len(printed) - 1))
+                elif by[0] not in told:
+                    told.add(by[0])
+                    said.append(_Said(by[1], line_starts, len(printed) - 1))
+                elif spoken and said[-1].char is None and said[-1].text == spoken[1]:
+                    # the first character under a tag with a spoken text
+                    said[-1].char, said[-1].line_starts = len(printed) - 1, line_starts
+                line_starts = False
+        return [piece for piece in said if piece.text], printed
+
+    def read(self, el: pikepdf.Dictionary) -> tuple[str, list[list[str]]]:
+        """(the heading's text, exactly as its tag has it, [[word, next word]] of every two that touch there and are printed on two lines, or in two
+        lines that were joined). A gap on one line is no such place: some books have no space characters at all, and every word of theirs is apart so."""
+        pieces, printed = self._pieces(el)
+        _printed, breaks = gaptext.breaks(printed, self._chars)
+        apart = [new and not gaptext._same_line(printed[i - 1], printed[i]) for i, new in enumerate(breaks)]
+        text, touch = '', []
+        for piece in pieces:
+            new_word = piece.line_starts or piece.char is not None and apart[piece.char]
+            if text and new_word and _needs_space(text[-1], piece.text[0]):
+                touch.append(len(text))
+            text += piece.text
+        ends = [0, *touch, len(text)]
+        return text.strip(), [
+            [text[ends[i - 1] : at].split()[-1], text[at : ends[i + 1]].split()[0]] for i, at in enumerate(touch, 1)
+        ]
+
+
+def _needs_space(before: str, after: str) -> bool:
+    """Whether two characters, the end of one word and the start of the next, touch where a space belongs. Chinese and Japanese are written without."""
+    return not (
+        before.isspace()
+        or after.isspace()
+        or NO_SPACE_AFTER.match(before)
+        or NO_SPACE_BEFORE.match(after)
+        or any(rx.match(c) for rx in (scripts.HAN, scripts.KANA, CJK_MARKS) for c in (before, after))
+    )
+
+
+def log_joined_headings(run: ApplyRun) -> None:
+    """One row for each heading that a label or a subtitle was joined to and that is still in the tag tree: its lines, its text as the finished PDF has it,
+    spoken texts included, and the words between which that text has no space. Nothing is changed."""
+    if not run.JOIN_LINES:
+        return
+    reindex(run)
+    heads = [el for el, _parent in all_elems(run) if el.objgen in run.JOIN_LINES]
+    rows: list[dict[str, Any]] = []
+    if not heads:
+        run.log[JOINED_HEADINGS] = rows
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'now.pdf')
+        run.pdf.save(path)
+        with pikepdf.open(path) as pdf, pdfplumber.open(path) as book:
+            words = _FinishedWords(run, pdf, book)
+            for el in heads:
+                text, touching = words.read(el)
+                pages_ = (page for page, _stream, _mcid in desc_runs(run, el, run.eff_pg.get(el.objgen)) if page)
+                rows.append(
+                    {
+                        'obj': f'{el.objgen[0]} {el.objgen[1]}',
+                        'page': next(pages_, run.eff_pg.get(el.objgen)),
+                        'lines': run.JOIN_LINES[el.objgen],
+                        'text': text,
+                        'touching': touching,
+                    }
+                )
+    # only when every heading was read: without it, report.py says that the text is not known
+    run.log[JOINED_HEADINGS] = rows

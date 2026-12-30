@@ -1929,9 +1929,10 @@ def _log_missed_orphans(run: ApplyRun, plan: _Plan):
                 if _in_band(run, plan, rule['band'], min(c['top'] for c in cs), pno) and m not in plan.targets:
                     missed.append((pno, excerpt(''.join(c['text'] for c in cs))))
         if missed:
+            plural, were = ('', 'was') if len(missed) == 1 else ('s', 'were')
             run.log['deferred'].append(
                 {
-                    'what': f'{len(missed)} orphan runs in the {rule["band"]} band were not matched by rule "{rule.get("label")}"',
+                    'what': f'{len(missed)} orphan run{plural} in the {rule["band"]} band {were} not matched by rule "{rule.get("label")}"',
                     'why': 'still unreachable: ' + '; '.join(f'{PG(run, p)} "{t}"' for p, t in missed),
                 }
             )

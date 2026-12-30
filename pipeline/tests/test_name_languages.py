@@ -1031,7 +1031,7 @@ def test_only_the_missing_requests_go_to_the_model_named_and_at_its_price(tmp_pa
     each = load(R / 'language_estimate.json')['worst_case_usd'] / 3
 
     def broken(b, n):
-        return {'error': {'code': 500, 'message': 'x'}} if items_of(b)[0]['form'] == 'mappō' else answer(items_of(b))
+        return {'error': {'code': 402, 'message': 'x'}} if items_of(b)[0]['form'] == 'mappō' else answer(items_of(b))
 
     run(src, A, R, monkeypatch, reply=broken)
     begun_with_another(R)

@@ -3,7 +3,7 @@
   "schema": "workorder/0.2",
   "sections": {"toc_pages": [7, 8]},
   "document": {
-    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
+    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations, Comparison of Pinyin and Wade-Giles Romanizations",
     "lang": "en-US",
     "display_doc_title": true,
     "remove_empty_acroform": true
@@ -61,10 +61,13 @@
       {"obj": "564 0", "type": "Layout", "label": "page scan"}
     ],
     "text_rules": [
-      {"label": "running head, book title", "pages": [12, 48], "regex": "\\d* ?Chinese Romanization Self-Study Guide ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, Yale and Pinyin", "pages": [11, 25], "regex": "\\d* ?Comparison of Yale and Pinyin Romanizations ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, Pinyin and Wade-Giles", "pages": [29, 49], "regex": "\\d* ?Comparison of Pinyin and Wade-Giles Romanizations ?\\d*", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, contents", "pages": [8, 8], "regex": "Contents", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Contents", "pages": [8, 8], "regex": "Contents", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Yale", "pages": [11, 11], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Yale", "pages": [13, 19], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head book title", "pages": [12, 12], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head book title", "pages": [14, 44], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Wade-Giles", "pages": [29, 29], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Wade-Giles", "pages": [31, 39], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
       {"label": "page number", "pages": [7, 7], "regex": "vi", "band": "any", "type": "Pagination", "subtype": "Footer"},
       {"label": "page number", "pages": [8, 8], "regex": "vii", "band": "any", "type": "Pagination", "subtype": "Footer"},
       {"label": "page number", "pages": [9, 9], "regex": "viii", "band": "any", "type": "Pagination", "subtype": "Footer"},
@@ -110,7 +113,17 @@
       {"label": "page number", "pages": [49, 49], "regex": "40", "band": "any", "type": "Pagination", "subtype": "Footer"}
     ]
   },
+  "alt": [
+    {"obj": "567 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "89 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "474 0", "alt": "hao⁴-ma³-erh"},
+    {"obj": "476 0", "alt": "shêng¹-êrh"}
+  ],
+  "actual_text": [
+    {"obj": "568 0", "text": "UNIVERSITY of"}
+  ],
   "retype": [
+    {"obj": "568 0", "type": "P"},
     {"obj": "76 0", "type": "P"},
     {"obj": "86 0", "type": "P"},
     {"obj": "92 0", "type": "P"},
@@ -119,7 +132,9 @@
     {"obj": "110 0", "type": "P"},
     {"obj": "112 0", "type": "P"},
     {"obj": "123 0", "type": "H2"},
-    {"obj": "130 0", "type": "P"},
+    {"obj": "129 0", "type": "H2"},
+    {"obj": "130 0", "type": "P", "why": "repeats the part title on the same page"},
+    {"obj": "132 0", "type": "H3"},
     {"obj": "143 0", "type": "H3"},
     {"obj": "179 0", "type": "H4"},
     {"obj": "181 0", "type": "P"},
@@ -127,7 +142,7 @@
     {"obj": "262 0", "type": "H3"},
     {"obj": "271 0", "type": "H3"},
     {"obj": "295 0", "type": "H2"},
-    {"obj": "296 0", "type": "P"},
+    {"obj": "296 0", "type": "P", "why": "repeats the part title on the same page"},
     {"obj": "298 0", "type": "H3"},
     {"obj": "300 0", "type": "H4"},
     {"obj": "302 0", "type": "H4"},
@@ -140,39 +155,18 @@
     {"obj": "506 0", "type": "H3"},
     {"obj": "523 0", "type": "H3"}
   ],
-  "headings_kept": ["73 0", "129 0", "132 0", "134 0", "136 0", "469 0"],
-  "actual_text": [
-    {"obj": "262 0", "text": "IV. OVERALL REVIEW EXERCISES‡"},
-    {"obj": "568 0", "text": "UNIVERSITY of"}
-  ],
+  "headings_kept": ["73 0", "134 0", "136 0", "469 0"],
   "flatten": [
-    {"obj": "2069 0", "why": "column of contents page numbers, not a list"},
-    {"obj": "144 0", "why": "subsection heading, not a list"},
-    {"obj": "314 0", "why": "subsection heading, not a list"},
-    {"obj": "330 0", "why": "subsection heading, not a list"},
-    {"obj": "385 0", "why": "subsection heading, not a list"},
-    {"obj": "155 0", "why": "syllable table rows"},
-    {"obj": "160 0", "why": "syllable table rows"},
-    {"obj": "167 0", "why": "syllable table rows"},
-    {"obj": "168 0", "why": "syllable table rows"},
-    {"obj": "177 0", "why": "syllable table rows"},
-    {"obj": "178 0", "why": "syllable table rows"},
-    {"obj": "484 0", "why": "syllable columns"},
-    {"obj": "2448 0", "why": "table cell contents, not a list"},
-    {"obj": "2450 0", "why": "table cell contents, not a list"},
-    {"obj": "2452 0", "why": "table cell contents, not a list"}
-  ],
-  "tables": [
-    {"obj": "324 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "325 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "326 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "327 0", "header_rows": 1, "header_cols": 1}
-  ],
-  "alt": [
-    {"obj": "567 0", "alt": "University of Hawaiʻi Press logo"},
-    {"obj": "89 0", "alt": "University of Hawaiʻi Press logo"},
-    {"obj": "474 0", "alt": "hao⁴-ma³-erh"},
-    {"obj": "476 0", "alt": "shêng¹-êrh"}
+    {"obj": "2069 0", "why": "contents page numbers, not a list"},
+    {"obj": "155 0", "why": "syllable table rows, not a list"},
+    {"obj": "160 0", "why": "syllable table rows, not a list"},
+    {"obj": "167 0", "why": "syllable table rows, not a list"},
+    {"obj": "168 0", "why": "syllable table rows, not a list"},
+    {"obj": "177 0", "why": "syllable table rows, not a list"},
+    {"obj": "178 0", "why": "syllable table rows, not a list"},
+    {"obj": "2448 0", "why": "table cell text, not a list"},
+    {"obj": "2450 0", "why": "table cell text, not a list"},
+    {"obj": "2452 0", "why": "table cell text, not a list"}
   ],
   "ocr_words": {
     "4": "HAWAIʻI",
@@ -192,16 +186,49 @@
   },
   "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Check the text layer against the page images. Tone marks, umlauts, raised tone numbers, apostrophes and syllables are often misread in the romanization examples and exercises.", "why": "The page images are hidden from screen readers, so only the recognized text is read. Errors change the meaning in a guide to romanization.", "topic": "OCR and Text", "page_range": [10, 49]},
-    {"what": "Check the forms printed as k’e and k’ê.", "why": "The same recognized form appears to stand for both spellings, so it was not corrected as a group.", "topic": "OCR and Text", "pages": [34, 40]},
-    {"what": "A Chinese character printed within the paragraph on the independent er and r-suffix needs to be checked and given a correct text reading.", "why": "The character is likely to be missing or garbled in the recognized text.", "topic": "OCR and Text", "pages": [40]},
-    {"what": "Stray characters recognized from the funder and license logos are read as text on the copyright page.", "why": "The logo artwork was interpreted as letters and symbols.", "topic": "OCR and Text", "pages": [6]},
-    {"what": "Subsection headings are tagged as list items or paragraphs, such as Finals, Terminal r-suffix, Identical Features, Comparison of Tones, Comparison of Initials and Comparison of Finals. They should be tagged as headings one level below their section.", "why": "They are not tagged as separate headings, or are joined with the text that follows, so they are missing from heading navigation.", "topic": "Headings and Contents", "pages": [11, 16, 28, 30, 33]},
-    {"what": "The contents pages need a proper contents structure, with each entry matched to its page number.", "why": "Entries are a mix of lists and paragraphs, and some page numbers are separated from their entries.", "topic": "Headings and Contents", "pages": [7, 8]},
-    {"what": "The four syllable tables need to be rebuilt with one cell for each syllable and checked for correct headers.", "why": "Whole rows and columns of syllables are merged into single cells, so headers cannot be matched to individual syllables.", "topic": "Tables and Lists", "pages": [29]},
-    {"what": "Check the lists in the exercises and examples. Items, answer rows and running text may be grouped or numbered wrongly.", "why": "The page layout uses columns and numbered rows that were not reliably recognized as lists.", "topic": "Tables and Lists", "page_range": [10, 49]},
-    {"what": "Footnotes are read as ordinary paragraphs and are not linked to their markers.", "why": "The footnotes are not tagged as notes.", "topic": "Tags and Structure", "pages": [12, 22, 28, 34, 37, 43]}
+    {
+      "what": "The text layer has many recognition errors. Tone marks, umlauts, superscript tone numbers and similar letters are often lost or misread in romanized syllables. The forms k'e and k'ê need to be checked place by place, and the footnote mark after the heading \"Overall Review Exercises\" on PDF 22 (printed 13) is read as stray letters. Proofread against the page images.",
+      "why": "The book teaches the differences between romanization systems, so a wrong or missing mark changes what a screen reader user learns.",
+      "topic": "OCR and Text",
+      "page_range": [10, 49]
+    },
+    {
+      "what": "A Chinese character printed within a sentence about the -r ending on PDF 40 (printed 31) may be missing or misread in the text layer. Check that it is read correctly.",
+      "why": "The page picture is hidden from screen readers, so the character is available only if the text layer carries it.",
+      "topic": "OCR and Text",
+      "pages": [40]
+    },
+    {
+      "what": "The logos and license badges on the open access page are only part of the page picture, and the text layer holds stray characters where they appear. Check that the funding and license statements read sensibly.",
+      "why": "Recognition of the graphics produced meaningless text.",
+      "topic": "OCR and Text",
+      "pages": [6]
+    },
+    {
+      "what": "The contents pages are tagged as irregular nested lists, with some entries and page numbers separated or misgrouped. Rebuild them as a table of contents and check the order.",
+      "why": "The existing grouping is too uneven to convert safely.",
+      "topic": "Headings and Contents",
+      "pages": [7, 8]
+    },
+    {
+      "what": "Some lettered section titles, such as Finals, Terminal r-suffix, Identical Features, Comparison of Tones, Comparison of Initials and Comparison of Finals, are tagged as list items instead of headings. Tag them as headings one level below the Roman-numbered sections.",
+      "why": "They are missing from heading navigation and bookmarks.",
+      "topic": "Headings and Contents",
+      "pages": [11, 16, 28, 30, 33]
+    },
+    {
+      "what": "The four syllable tables are tagged with only two rows and two columns each, with many printed cells run together. Retag them with one cell for each printed syllable, with the top row and left column as headers.",
+      "why": "The relation between each initial and final is lost when read aloud.",
+      "topic": "Tables and Lists",
+      "pages": [29]
+    },
+    {
+      "what": "Footnotes are not tagged as notes or linked to their marks. Check their tagging and where they are read.",
+      "why": "Readers may not be able to tell footnote text from body text.",
+      "topic": "Tags and Structure",
+      "pages": [12, 22, 28, 34, 37, 43]
+    }
   ],
-  "notes_for_reviewer": "Full-page scans, including the cover and the blank page, are hidden because the text layer carries their content. Running heads and printed page numbers are hidden. Two small images on PDF 40 (printed 31) show romanized words and were given those words as alt text. Check that they are not read twice."
+  "notes_for_reviewer": "Full-page scans, including the cover and the blank page, are hidden as page pictures. Running heads and page numbers are hidden. The repeated all-capitals part titles on PDF 10 and PDF 27 (printed 1 and 18) are plain paragraphs, so each part has one heading. Check that the two small text images on PDF 40 (printed 31) are not also read from the text layer."
 }
 ```

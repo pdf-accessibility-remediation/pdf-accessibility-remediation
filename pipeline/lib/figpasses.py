@@ -19,7 +19,7 @@ Figure requests are numbered after the first: request 2, 3, …; ids are strings
 
 import re, copy, http.client, json, time, hashlib, threading
 from collections.abc import Callable
-from lib import aisend, costs
+from lib import aisend, costs, requestbudget
 
 FORMAT = 'figure-passes/1'
 NOTE_VERSION = 'later-figures/1'
@@ -388,10 +388,12 @@ def text_of(choice):
 
 
 def add_usage(a, b):
+    """The two added up. The cost is in millionths of a dollar and never less than what was paid."""
     out = dict(a or {})
     for k in ('prompt_tokens', 'completion_tokens', 'reasoning_tokens', 'visible_tokens', 'cost_usd'):
         if (b or {}).get(k) is not None:
-            out[k] = round((out.get(k) or 0) + b[k], 6) if k == 'cost_usd' else (out.get(k) or 0) + b[k]
+            both = (out.get(k) or 0) + b[k]
+            out[k] = requestbudget.rounded_up(both) if k == 'cost_usd' else both
     return out
 
 
@@ -510,9 +512,9 @@ def one(send, req, budget, sleep, say):
                 'message': f'{why}; any charge is not known',
                 **({'cause': out['broke']} if out.get('broke') else {}),
             }
-            call['worst_usd'] = round(worst, 4)  # what a restart counts toward the book cap for it
+            call['worst_usd'] = aisend.rounded_up(worst)  # what a restart counts toward the book cap for it
             budget.charge(worst)
-            unknown += worst
+            unknown += call['worst_usd']  # as kept, so that the total is the sum of its calls
         elif resp is None or not resp.get('choices') or aisend.failed_reply(resp):
             er = aisend.failed_reply(resp) or (resp or {}).get('error') or {}
             if not isinstance(er, dict):
@@ -527,6 +529,7 @@ def one(send, req, budget, sleep, say):
             text = res['reply_text'] = text_of(ch)
             if req.get('on_call'):
                 req['on_call'](req, call)
+                unknown += call.get('worst_usd') or 0  # set when the answer names no cost (count_unpriced)
             if call['finish_reason'] == 'length':
                 why = f'cut off at {max_tokens:,} output tokens'
                 double = True

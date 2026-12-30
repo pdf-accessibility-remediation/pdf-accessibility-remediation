@@ -29,11 +29,13 @@ unreadable; and an entry whose resend was needed (`resend` set: its unreached fo
     python3 -m lib.aistatus refused RUN_DIR STEP ESTIMATE_FILE     a kept refusal in an estimate, recorded (exit 0 if one was)
     python3 -m lib.aistatus held RUN_DIR [AUDIT_DIR]               exit 0 when the review is held; prints why
     python3 -m lib.aistatus retry RUN_DIR [AUDIT_DIR]              prints "pages", "language" or nothing: what a retry sends
-    python3 -m lib.aistatus keep-models RUN_DIR                    the models of the finished parts, for the next retry
+    python3 -m lib.aistatus keep-models RUN_DIR                    the models of the finished parts, for the next retry (exit 1 when the run's settings can't be read)
     python3 -m lib.aistatus held-count ESTIMATE_FILE              prints how many word forms the estimate holds back (0 if none or unreadable)
 """
 
 import os, sys, json, time, tempfile
+
+from lib import applysource
 
 NAME = 'ai_outcome.json'
 OVERRIDE = 'ai_override.json'
@@ -446,12 +448,13 @@ def keep_models(R):
     """237c F6: a retry can name another model than its run had (MODEL=, LANGUAGE_MODEL=). The model of the last finished page reading and
     of the last finished language request goes into review_stop.json, where the next retry finds it; else that one takes the run's first model
     again. Written only when the next retry would take another model: a run that names none keeps none. CJK pages need nothing here
-    (read_pages.py goes on with the model of their last finished reading)."""
-    p = os.path.join(R, 'review_stop.json')
-    stop = _load(p)
-    if not isinstance(stop, dict):
+    (read_pages.py goes on with the model of their last finished reading). Raises ValueError for a damaged record: written again, it would
+    look whole with only a model in it, and the run's other settings would be lost unseen."""
+    p = os.path.join(R, applysource.STOP)
+    if not os.path.lexists(p):
         return
-    env = dict(stop.get('env') or {})
+    stop = applysource.stopped_for_retry(R)
+    env = dict(stop.get('env', {}))
     lang = language_model(_load(os.path.join(R, 'language_run.json')))
     page = page_model(_load(os.path.join(R, 'page_reads_run.json')))
     now = {
@@ -524,7 +527,11 @@ def _main(argv):
         print(retry_parts(s) or '')
         return 0
     if cmd == 'keep-models':
-        keep_models(argv[1])
+        try:
+            keep_models(argv[1])
+        except ValueError as e:
+            print(e)
+            return 1
         return 0
     if cmd == 'held-count':
         print(held_count(_load(argv[1])))

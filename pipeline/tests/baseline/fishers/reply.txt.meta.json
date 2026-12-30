@@ -1,16 +1,15 @@
 {
  "model": "anthropic/claude-sonnet-5.6",
- "temperature": "omitted: OpenRouter lists this model as not accepting a temperature setting",
  "blank_pictures": {
   "proof": "autoclear.blank_picture 2",
   "pictures": []
  },
  "original_call": {
-  "cost_usd": 0.23306,
+  "cost_usd": 0.237104,
   "model": "anthropic/claude-sonnet-5.6",
-  "prompt_file": "workorder_v20.md",
-  "prompt_sha256": "b3362835e7fd0584",
-  "date": "2026-12-28T06:12:46"
+  "prompt_file": "workorder_v21.md",
+  "prompt_sha256": "708c76b1c913bb01",
+  "date": "2026-12-30T04:43:28"
  },
  "saved_steps": {
   "pixel_version": 2,
@@ -32,7 +31,7 @@
      "item 3": "5a9a33e802f0",
      "item 4": "64908a6e453b",
      "item 5": "0b0587f4418c",
-     "item 6": "61830330194d"
+     "item 6": "631c2a94499f"
     },
     "styles": {
      "style Figure": "3f09208fc289",
@@ -41,7 +40,7 @@
      "style H1": "9e8668018457",
      "style Sect": "c09a63ecd047",
      "style Artifact": "31ca71722762",
-     "style Div": "0ba4bb4c99ff",
+     "style Div": "d9ed7c81ae23",
      "style Link": "91058bad1ab7",
      "style TOC": "346d9e914600",
      "style TOCI": "43925b3015ab",
@@ -49,15 +48,15 @@
      "style TOCI_Page": "3c3c0e17be25",
      "style TOCI_Label": "eb912e14aff9",
      "style HyphenSpan": "6cd1c6e63e9a",
-     "style ParagraphSpan": "66b5b16a2013",
+     "style ParagraphSpan": "5b5d0be28cdf",
      "style StyleSpan": "b4ebda54db91",
-     "style Note": "34adbf0ee177",
-     "style L": "b07edbdbf75c",
-     "style LI": "a0920c6d5ae9",
+     "style Note": "e56570be208b",
+     "style L": "cb197ff3ec72",
+     "style LI": "bf1aa400c9c3",
      "style Lbl": "ba8af0522940",
-     "style LBody": "4a0a389f8ca4",
+     "style LBody": "110a9d2a6bad",
      "style ExtraCharSpan": "60f3d6522af9",
-     "style Index": "8a20250420c2"
+     "style Index": "e363cb6b5c29"
     },
     "elements": {
      "9981 0": "0f61288cdea2",
@@ -687,7 +686,7 @@
     ]
    ],
    "candidates": "63883f9a6b22",
-   "fulltext": "678a7737417b"
+   "fulltext": "634a0c60bffb"
   },
   "figure_contexts": {},
   "dropped": [],
@@ -706,17 +705,17 @@
   "source": "1c38be01aed7b9911dad11083134c631d2f9192b3c99795cd69247b4c65d2f7e",
   "input": "1c38be01aed7b9911dad11083134c631d2f9192b3c99795cd69247b4c65d2f7e",
   "schema": "saved-steps/1",
-  "evidence": "aa64bcdd6fbb5233de9d415330ef9929805149f898549e1bb58354e038cbccce",
+  "evidence": "83bda63b66f5d460bcb5c10dab62a6c274e79ff8ff5333e096acdc4eac02cb82",
   "baseline": true,
   "outcomes": {
    "schema": "ai-outcome/1",
    "language": {
     "why": "not_run",
-    "at": "2026-12-28T06:14:08"
+    "at": "2026-12-30T04:44:52"
    }
   },
   "files": {},
-  "reply": "f51de116a25e1e8e7937c67ba319e54a68c4ccfadc4cf7cbb8f73959c5c59ae9"
+  "reply": "0dcfc894810c7dae904cd3fd3513cdc0a22f64406acaec5c7fa6525aadc6e749"
  },
- "checksum": "43fff98acab1268cd5108add88be0fc9a083d27cb139c7c1fe08c247db7dd257"
+ "checksum": "202d2d4585fbf19d881c2fffc882dc89b547bb50930878e45ea039a6e8212a0b"
 }

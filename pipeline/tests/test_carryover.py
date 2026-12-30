@@ -222,6 +222,29 @@ def test_a_figure_a_person_left_is_listed_with_its_page_and_name(tmp_path):
     assert 'Kim' not in c['not_carried'][0]['why']
 
 
+def test_a_figure_that_was_left_is_told_by_name_and_never_taken_over(tmp_path):
+    """The same book, a changed page, a page put in front: the choice is named with its page of the earlier version, once for each figure."""
+    order = {
+        'figures_stay': [
+            {'obj': '9 0', 'page': 4, 'name': 'Figure 2', 'by': 'Kim'},
+            {'obj': '11 0', 'page': 4, 'name': 'Figure 2', 'by': 'Kim'},
+            {'obj': '12 0', 'page': 6, 'by': 'Kim'},
+        ]
+    }
+    edits = (BOOK, [*BOOK[:3], 'Other notes', *BOOK[4:]], ['A new page', *BOOK])
+    for number, edited in enumerate(edits):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        wo, record = carryover.carry(order, *book_sides(folder, edited))
+        assert 'figures_stay' not in wo and 'figures_stay' not in record['keys'] and record['items'] == {}
+        told = [(x['page'], x['label']) for x in record['not_carried'] if x['key'] == 'figures_stay']
+        assert told == [
+            (4, 'Figure 2, left where it is read'),
+            (4, 'Figure 2, left where it is read'),
+            (6, 'a figure or table left where it is read'),
+        ]
+
+
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):
     b, e = book_sides(tmp_path, ['A new cover'] + BOOK)
     wo, c = carryover.carry(PAGE_WO, b, e)
@@ -920,3 +943,30 @@ def test_language_tags_follow_their_pages_when_a_page_was_removed(tmp_path, monk
     assert not carryover.same_language_tags(
         'b', 'c', {'before': 2, 'after': 2, 'removed': []}
     )  # a map that doesn't know the page
+
+
+def with_texts(path, texts, blocks=WORDS):
+    """page_pdf whose tags have these texts: {the tag's number: {key: text}}."""
+    import pikepdf
+
+    page_pdf(str(path) + '.0', blocks=blocks)
+    with pikepdf.open(str(path) + '.0') as pdf:
+        for number, entries in texts.items():
+            for key, text in entries.items():
+                pdf.Root.StructTreeRoot.K.K[number][key] = pikepdf.String(text)
+        pdf.save(path)
+    return str(path)
+
+
+def test_a_nul_that_the_publisher_left_at_the_end_of_a_text_is_no_change(tmp_path):
+    """The earlier result can still have it; apply.py takes it off the edited copy."""
+    same = {'before': 1, 'after': 1, 'removed': []}
+    now = {1: {'/ActualText': 'aloha kakou', '/E': 'aloha'}, 2: {'/Alt': 'The second'}}
+    old = {n: {key: text + '\0' for key, text in entries.items()} for n, entries in now.items()}
+    a, b = with_texts(tmp_path / 'a.pdf', old), with_texts(tmp_path / 'b.pdf', now)
+    assert carryover.same_language_tags(a, b, same) and carryover.same_language_tags(b, a, same)
+    for n, key in ((1, '/ActualText'), (1, '/E'), (2, '/Alt')):
+        for text in ('something else', now[n][key].replace('o', 'o\0', 1)):
+            changed = {**now, n: {**now[n], key: text}}
+            c = with_texts(tmp_path / 'c.pdf', changed)
+            assert not carryover.same_language_tags(a, c, same), (key, text)

@@ -1,10 +1,10 @@
-"""c2groups.py (#227, wave C2): "Suggested Groups", similar decisions of the AI that a person may look at and approve or reject together. Local code, no AI.
+"""c2groups.py (#227): "Suggested Groups", similar decisions of the AI that a person may look at and approve or reject together. Local code, no AI.
 
 Every card stays on the review page. A group only shows the same decisions side by side, each with what is needed to judge it, and one press decides those
 that were shown and stay selected. Nothing here changes the work order: each decision is the one that its own card would give.
 
     build(...)          the groups of a book, with the pictures they show: headings (lib/rankgroups.py), misread OCR words, running heads that repeat word
-                        for word, one picture in many places, phonetic spellings
+                        for word, hiding rules with nothing left to read in the finished PDF, one picture in many places, phonetic spellings
     kept(...)           the same, read once and kept in _audit until the PDF, the order or a rule here changes
     press(...)          one press, checked against the saved choices as a whole: every row of it is approved (or rejected), or none is (Refused)
     undo(...)           takes one press back, but for the rows a person decided by hand since
@@ -16,12 +16,12 @@ A press is believed for what a person saw (the rows shown in full, their picture
 is, whether it belongs to the group and what it would change are read here again. The list of presses is the server's own; a page can't send one.
 """
 
-import collections, contextlib, datetime, difflib, hashlib, json, os, re, secrets, shutil, subprocess, sys, unicodedata
+import collections, contextlib, datetime, difflib, hashlib, json, os, re, secrets, shutil, subprocess, sys, types, unicodedata
 from collections.abc import Callable
 from typing import Any
-from lib import autoclear, langtag, ocrwords, rankgroups
+from lib import autoclear, langtag, ocrwords, picidentity, rankgroups
 
-VERSION = 3  # of the rules below: a new number reads every book again
+VERSION = 5  # of the rules below: a new number reads every book again
 FILE, FOLDER = 'suggested_groups.json', 'suggested'
 MARK, KEY, PRESSES = (
     'suggested',
@@ -30,6 +30,8 @@ MARK, KEY, PRESSES = (
 )  # a decision's `bulk`; review.json's list; the draft's list of presses
 TEN = 10
 HEADINGS, WORDS, RUNNING, PICTURE, SPELLING = 'headings', 'ocr_words', 'running_heads', 'picture', 'spellings'
+CLEAN = 'clean_rules'
+CLEAN_PAGES = 3  # a rule of such a group hides lines on this many pages or more
 MOST_PLACES, LENGTH, ALIKE = (
     8,
     3,
@@ -41,6 +43,7 @@ DOT, CAPTION, ELSEWHERE, UNSURE = (
     'Not a Decoration Everywhere',
     'Something to Check',
 )
+APART = 'decided on its own'  # another place of a picture, also a decoration to the AI: it has its own card
 STALE = 'This list changed in another window, so nothing changed here. Check the rows again.'
 NOT_SEEN = (
     'Nothing changed, because some rows have not been shown in full yet. Scroll through the list, then try again.'
@@ -258,117 +261,205 @@ def running_groups(items, trial, taken, why):
     return out
 
 
-# ------------------------------------------------------------------ one picture in many places
-def _forms(pdf, page):
-    """[(picture, its box on the page, the MCID around it or None, whether a form draws it)] for every picture that the page draws, through its forms."""
+# ------------------------------------------------------------------ hiding rules with nothing left to read
+def rule_conflicts(log: dict[str, Any] | None) -> list[int]:
+    """The numbers, from 1, of the hiding rules that apply.py's log says anything against: a line refused, kept, hidden in part or still read."""
+    log = log if isinstance(log, dict) else {}
+    out = set()
+    for name, key in (
+        ('text_rule_guard', 'index'),
+        ('text_rules_refused', 'index'),
+        ('rules_kept', 'rule'),
+        ('rules_already_hidden', 'rule'),
+        ('hidden_odd', 'rule'),
+        ('deferred', 'rule'),
+    ):
+        out |= {x.get(key) for x in _l(log.get(name))}
+    for x in _l(log.get('deferred')):
+        out |= set(x.get('rules') or [])
+    out |= {x.get('rule') for x in _l(log.get('band_rules')) if x.get('part') or x.get('left')}
+    return sorted(n for n in out if type(n) is int)
+
+
+def _rule_lines(it: dict[str, Any], trial: dict[str, Any]) -> list[dict[str, Any]]:
+    """The lines that a rule hides in the trial run, or a ValueError with what is against them."""
+    rule = it['ai'] if isinstance(it.get('ai'), dict) else {}
+    lines = [x for x in _l(trial.get('hidden_lines')) if x.get('card') == it['loc'][2] + 1]
+    if not lines:
+        raise ValueError('the trial run hides no line of its own by it')
+    if not isinstance(rule.get('regex'), str) or rule.get('orphans') or not rule.get('pages'):
+        raise ValueError('it is no rule for whole lines')
+    if (it.get('context') or {}).get('notes'):
+        raise ValueError('there is something to check')
+    if any(
+        x.get('as') != 'text' or any(x.get(k) for k in ('part', 'untagged', 'added', 'kept', 'read')) for x in lines
+    ):
+        raise ValueError('a line is hidden in part, or has no tag')
+    odd = {(x.get('page'), x.get('edge'), _spaced(x.get('text'))) for x in _l(trial.get('hidden_odd'))}
+    if any((x.get('page'), x.get('edge'), _spaced(x.get('text'))) in odd for x in lines):
+        raise ValueError('one of its lines may be part of the text')
+    if len({x['page'] for x in lines}) < CLEAN_PAGES:
+        raise ValueError('its lines stand on fewer than three pages')
+    return lines
+
+
+def _spaced(text: Any) -> str:
+    return ' '.join(str(text or '').split())
+
+
+def _solid(text: Any) -> str:
+    return ''.join(str(text or '').split())
+
+
+def _names_a_heading(patterns: list, pages: set[int], digest: dict[str, Any], lines: dict[str, Any] | None) -> bool:
+    """Whether a rule's pattern takes a heading, or a line that may be one, on a page of the rule."""
+    listed = [x for k in ('headings', 'heading_candidates') for x in _l((digest or {}).get(k))]
+    texts = {str(x.get('text') or '') for x in [*listed, *_l((lines or {}).get('lines'))] if x.get('page') in pages}
+    return any(
+        p.fullmatch(t) for text in texts for t in {text.strip(), _spaced(text), _solid(text)} if t for p in patterns
+    )
+
+
+class _FinishedPage:
+    """One page of the finished PDF for the rules that name it: what is hidden there, and every text that a screen reader still reads. Read once for all."""
+
+    def __init__(self, chars: list[dict]) -> None:
+        self.chars = chars
+        self._gaps: dict[tuple[int, ...], str] = {}
+        self._still: set[str] | None = None
+        # letters that stand upright, too, without those turned along the margin, which can share the height of a line
+        upright = [c for c in chars if c.get('upright', True)]
+        self.views = [(cs, *self._lines(cs)) for cs in ([chars] if len(upright) == len(chars) else [chars, upright])]
+
+    @staticmethod
+    def _lines(chars: list[dict]) -> tuple[list[dict], list[dict]]:
+        """(the lines that are read, the hidden ones)"""
+        from lib import apply_bands
+
+        page = types.SimpleNamespace(chars=chars)
+        return apply_bands.band_lines_of(types.SimpleNamespace(PL=types.SimpleNamespace(pages=[page])), 1)
+
+    def gap_text(self, stretch: list[dict]) -> str:
+        from lib import gaptext
+
+        key = tuple(map(id, stretch))
+        if key not in self._gaps:
+            self._gaps[key] = gaptext.gap_text(stretch, page_chars=lambda _: self.chars)
+        return self._gaps[key]
+
+    def still(self, patterns: list) -> bool:
+        """rulemisses.still_read() for these patterns: it is asked once, with a pattern that takes nothing and notes each text it is shown."""
+        from lib import rulemisses
+
+        if self._still is None:
+            self._still = set()
+            notes = types.SimpleNamespace(fullmatch=self._still.add)
+            for chars, visible, _ in self.views:
+                rulemisses.still_read([notes], visible, chars, self.gap_text)
+        return any(p.fullmatch(text) for text in self._still for p in patterns)
+
+    def hidden(self, patterns: list, top_max: float) -> set[str]:
+        """The hidden lines, without spaces, where the rule names one of them as a whole."""
+        from lib import rulemisses
+
+        out = set()
+        for chars, _, lines in self.views:
+            if rulemisses.hidden_whole(patterns, lines, chars, top_max, self.gap_text):
+                out |= {_solid(''.join(c['text'] for c in sorted(x['chars'], key=lambda c: c['x0']))) for x in lines}
+        return out
+
+
+def _all_hidden(rule: dict, patterns: list, lines: list[dict], pages: set[int], read: dict[int, _FinishedPage]) -> bool:
+    """Whether each of these lines is decoration in the finished PDF, and no page of the rule has a line left that a screen reader reads and the rule
+    names. A line that isn't found there is not hidden."""
+    want = collections.defaultdict(set)
+    for x in lines:
+        want[x['page']].add(_solid(x['text']))
+    top_max = rule.get('top_max', 1e9)
+    return all(texts <= read[n].hidden(patterns, top_max) for n, texts in want.items()) and not any(
+        read[n].still(patterns) for n in sorted(pages)
+    )
+
+
+def clean_rule_groups(
+    items: list[dict],
+    trial: dict[str, Any] | None,
+    digest: dict[str, Any],
+    ai: dict[str, Any] | None,
+    finished: dict[str, Any] | None,
+    lines: dict[str, Any] | None,
+    grouped: set[str],
+    why: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Hiding rules that did all they say: every line they name is hidden in the finished PDF itself, and nothing that a screen reader reads there fits
+    them. finished: {path, sha256, rules, conflicts} of the result made with the AI's own rules, or None: then there is no such group. grouped: the
+    rules that stand in another group. Any doubt leaves a rule a card of its own."""
     import pikepdf
-    from lib import pikeloops  # noqa: F401
+    from lib import gaptext, workorder_check
 
-    out = []
-
-    def walk(stream, res, m, mcid, form, depth):
-        if depth > 12:
-            raise ValueError('forms in forms')
-        stack, cur, open_ = [], m, []
-        for ops, op in pikepdf.parse_content_stream(stream):
-            o = str(op)
-            if o == 'q':
-                stack.append(cur)
-            elif o == 'Q':
-                cur = stack.pop() if stack else cur
-            elif o == 'cm':
-                cur = pikepdf.Matrix(*map(float, ops)) @ cur
-            elif o in ('BDC', 'BMC'):
-                d = ops[1] if len(ops) > 1 else None
-                if isinstance(d, pikepdf.Name):
-                    d = (res.get('/Properties') or {}).get(str(d))
-                open_.append(
-                    int(d['/MCID'])
-                    if isinstance(d, pikepdf.Dictionary) and '/MCID' in d
-                    else 'art'
-                    if str(ops[0]) == '/Artifact'
-                    else None
-                )
-            elif o == 'EMC':
-                open_ and open_.pop()
-            elif o == 'Do':
-                x = res.XObject[str(ops[0])]
-                at = next((v for v in reversed(open_) if v is not None), mcid)
-                if str(x.get('/Subtype')) == '/Image':
-                    c = [cur.transform((a, b)) for a in (0, 1) for b in (0, 1)]
-                    xs, ys = zip(*c)
-                    out.append((x, (min(xs), min(ys), max(xs), max(ys)), at, form))
-                elif str(x.get('/Subtype')) == '/Form':
-                    inner = pikepdf.Matrix(*map(float, x.Matrix)) @ cur if '/Matrix' in x else cur
-                    walk(x, x.get('/Resources') or res, inner, at, True, depth + 1)
-            elif o in ('INLINE IMAGE', 'BI'):
-                out.append((None, None, None, form))
-
-    walk(page, page.get('/Resources') or {}, pikepdf.Matrix(), None, False, 0)
-    return out
-
-
-def _resources(page):
-    """Every picture that a page's resources name, through its forms."""
-    seen, todo = set(), [page.get('/Resources')]
-    while todo:
-        res = todo.pop()
-        for x in ((res or {}).get('/XObject') or {}).values():
-            if x.objgen in seen:
-                continue
-            seen.add(x.objgen)
-            if str(x.get('/Subtype')) == '/Image':
-                yield x
-            elif str(x.get('/Subtype')) == '/Form':
-                todo.append(x.get('/Resources'))
-
-
-class Pictures:
-    """Which picture is which: two objects with the same data, size and mask are one."""
-
-    def __init__(self):
-        self._of = {}
-
-    def quick(self, x):
-        return (
-            int(x.get('/Width', 0)),
-            int(x.get('/Height', 0)),
-            int(x.get('/Length', 0)) if isinstance(x.get('/Length'), int) else -1,
+    trial = trial or {}
+    rules = ((ai or {}).get('artifacts') or {}).get('text_rules') or []
+    if not finished or not rules or finished.get('rules') != rules:
+        return []
+    ready = []
+    for it in items:
+        if it.get('key') != 'artifacts' or it['loc'][1] != 'text_rules' or it['id'] in grouped:
+            continue
+        try:
+            found = _rule_lines(it, trial)
+            if it['loc'][2] + 1 in (finished.get('conflicts') or []):
+                raise ValueError('the result has something against it')
+            pages = set(workorder_check.pages_named(it['ai']['pages']))
+            patterns = gaptext.rule_patterns(it['ai']['regex'])
+            if not {x['page'] for x in found} <= pages:
+                raise ValueError('it hides a line on a page that it does not name')
+            if _names_a_heading(patterns, pages, digest, lines):
+                raise ValueError('it names a line that may be a heading')
+        except (ValueError, TypeError, re.error) as e:
+            why[it['id']] = str(e) if type(e) is ValueError else 'its pattern or its pages could not be read'
+            continue
+        ready.append((it, found, pages, patterns))
+    if len(ready) < 2:
+        return []
+    with pikepdf.open(finished['path']) as pdf:
+        ready = [r for r in ready if min(r[2]) >= 1 and max(r[2]) <= len(pdf.pages)]
+        got = autoclear._read(pdf, finished['path'], sorted(set().union(*(r[2] for r in ready)))) if ready else {}
+        read = {n: _FinishedPage(p.chars) for n, p in got.items()}
+    rows = []
+    for it, found, pages, patterns in ready:
+        if not _all_hidden(it['ai'], patterns, found, pages, read):
+            why[it['id']] = 'the finished PDF still reads a line that it names, or a line was not found there'
+            continue
+        rows.append(
+            {
+                'id': it['id'],
+                'page': found[0]['page'],
+                'band': it['ai'].get('band'),
+                'note': None,
+                'lines': [{'page': x['page'], 'text': x['text'], 'edge': x.get('edge')} for x in found],
+            }
         )
-
-    def key(self, x):
-        if x.objgen not in self._of or x.objgen == (0, 0):
-            h = hashlib.sha1(
-                repr(
-                    (
-                        int(x.Width),
-                        int(x.Height),
-                        str(x.get('/ColorSpace')) if not getattr(x.get('/ColorSpace'), 'is_indirect', False) else '',
-                        x.get('/ImageMask') is True,
-                    )
-                ).encode()
-            )
-            h.update(x.read_raw_bytes())
-            for k in ('/SMask', '/Mask'):
-                m = x.get(k)
-                h.update(
-                    m.read_raw_bytes()
-                    if m is not None
-                    and hasattr(m, 'read_raw_bytes')
-                    and str(getattr(m, 'type', '')) != ''
-                    and hasattr(m, 'stream_dict')
-                    else repr(m).encode()
-                    if m is not None
-                    else b''
-                )
-            self._of[x.objgen] = h.hexdigest()
-        return self._of[x.objgen]
+    if len(rows) < 2:
+        why.update({r['id']: 'the only rule of this kind' for r in rows})
+        return []
+    for r in rows:
+        why.pop(r['id'], None)
+    return [{'id': CLEAN, 'kind': CLEAN, 'ten': False, 'notes': [], 'rows': rows}]
 
 
+# ------------------------------------------------------------------ one picture in many places
 def _on(pg, box, way=1):
     """A box as lib/plpages.py measures it, from the top left of the visible page (way -1: back)."""
     l, t = pg.vis[0] * way, pg.vis[1] * way
     return [box[0] - l, box[1] - t, box[2] - l, box[3] - t]
+
+
+def _same(pics: picidentity.Pictures, x: Any, picture: str) -> bool:
+    """Whether this is the same picture. One that can't be compared is another one."""
+    try:
+        return pics.key(x) == picture
+    except ValueError:
+        return False
 
 
 def _captioned(x):
@@ -386,15 +477,16 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
     from lib import pikeloops  # noqa: F401
 
     figs = {f.get('obj'): f for f in _l((digest or {}).get('figures'))}
-    pics = Pictures()
+    pics = picidentity.Pictures()
     mine = {}
     drawn = {}
-    said = {r.get('obj') for k in ('alt', 'actual_text') for r in _l((ai or {}).get(k))}
+    listed = {r.get('obj') for r in _l(((ai or {}).get('artifacts') or {}).get('elements'))} - {None}
+    said = {r.get('obj') for k in ('alt', 'actual_text') for r in _l((ai or {}).get(k))} - {None}
     number = {p.obj.objgen: n for n, p in enumerate(pdf.pages, 1)}
 
     def draws(n):
         if n not in drawn:
-            drawn[n] = _forms(pdf, pdf.pages[n - 1])
+            drawn[n] = picidentity.drawn(pdf.pages[n - 1])
         return drawn[n]
 
     def one(it):
@@ -418,10 +510,13 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
         pg = n.get('/Pg') if isinstance(ks[0], int) or '/Pg' not in ks[0] else ks[0].Pg
         if pg is None or number.get(pg.objgen) != p:
             raise ValueError('it is on another page')
-        got = [d for d in draws(p) if d[2] == mcid]
-        if len(got) != 1 or got[0][0] is None:
-            raise ValueError('its tag draws more than one picture')
-        return p, mcid, got[0][0], pics.key(got[0][0])
+        got = [d for d in draws(p) if d.mark == (None, mcid)]
+        if len(got) != 1:
+            raise ValueError('its tag draws more than one picture, or none')
+        if got[0].refused:
+            raise ValueError(got[0].refused)
+        same = _sha([pics.key(got[0].picture), it['ai'].get('type'), str(n.get('/S'))])
+        return p, mcid, got[0].picture, same, got[0].look
 
     for it in items:
         if it.get('key') != 'artifacts' or it['loc'][1] != 'elements' or not isinstance(it.get('ai'), dict):
@@ -430,31 +525,41 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
             mine[it['id']] = (it, *one(it))
         except Exception as e:
             why[it['id']] = str(e) if type(e) is ValueError else f'could not be read ({type(e).__name__})'
-    sets = collections.defaultdict(list)
+    sets, decided = collections.defaultdict(list), {(v[1], (None, v[2])) for v in mine.values()}
     for v in mine.values():
-        sets[v[4]].append(v)
+        firsts = [k for k in sets if k[0] == v[4] and picidentity.alike(sets[k][0][5], v[5])]
+        sets[firsts[0] if firsts else (v[4], len(sets))].append(v)
+    sets = {_sha([same, vs[0][5].kind, vs[0][0]['id']]): vs for (same, _), vs in sets.items()}
+    # rows: the places that look the same and get the same decision. rest: every other place of the same picture, however it is drawn there
     out = []
     for key, vs in sorted(sets.items(), key=lambda s: (-len(s[1]), s[0])):
         if len(vs) < 2:
-            why.update({v[0]['id']: 'the only place of this picture' for v in vs})
+            why.update({v[0]['id']: 'the only place of this picture that looks like this' for v in vs})
             continue
         try:
-            like = pics.quick(vs[0][3])
+            like, picture = pics.quick(vs[0][3]), pics.key(vs[0][3])
             at = [
                 n
                 for n, p in enumerate(pdf.pages, 1)
-                if any(pics.quick(x) == like and pics.key(x) == key for x in _resources(p))
+                if any(pics.quick(x) == like and _same(pics, x, picture) for x in picidentity.named(p))
             ]
-            own = {(v[1], v[2]): v[0] for v in vs}
+            own = {(v[1], (None, v[2])): v[0] for v in vs}
             places = [
-                (n, box, mcid)
+                (n, d.box, d.mark)
                 for n in at
-                for x, box, mcid, _ in draws(n)
-                if x is not None and pics.quick(x) == like and pics.key(x) == key
+                for d in draws(n)
+                if d.picture is not None and pics.quick(d.picture) == like and _same(pics, d.picture, picture)
             ]
             if set(own) - {(n, m) for n, _, m in places}:
                 raise ValueError('a place was not found again')
             pages = pages_of(sorted({n for n, *_ in places}))
+            for n, box, mark in places:
+                letters = (_around([c]) for c in pages[n].chars if c['text'].strip())
+                if (n, mark) in own and picidentity.covered(_on(pages[n], _seen(pdf.pages[n - 1], box), -1), letters):
+                    why[own.pop((n, mark))['id']] = 'letters are printed on it'
+            if len(own) < 2:
+                why.update({it['id']: 'the only place of this picture that looks like this' for it in own.values()})
+                continue
         except Exception as e:
             why.update(
                 {
@@ -466,10 +571,11 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
             )
             continue
         rows, rest, words = [], [], False
-        for k, (n, box, mcid) in enumerate(places):
+        for k, (n, box, mark) in enumerate(places):
             pg = pages[n]
             box = _seen(pdf.pages[n - 1], box)
-            it = own.get((n, mcid))
+            it = own.get((n, mark))
+            stream, mcid = mark if isinstance(mark, tuple) else (None, None)
             f = figs.get(it['ai']['obj'], {}) if it else {}
             words = (
                 words
@@ -500,15 +606,17 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
             else:
                 o = None
                 with contextlib.suppress(Exception):
-                    t = tags.tag(n, None, mcid) if type(mcid) is int else None
+                    t = tags.tag(n, stream, mcid)
                     o = '%d %d' % t.objgen if t is not None else None
                 rest.append(
                     {
                         **row,
                         'state': 'described'
                         if o in said
+                        else APART
+                        if o in listed or (n, mark) in decided
                         else 'hidden already'
-                        if mcid in (None, 'art')
+                        if mcid is None
                         else 'left as it is',
                     }
                 )
@@ -516,7 +624,7 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
             why.update({r['id']: 'its tag also holds text' for r in rows})
             continue
         notes = []
-        n = sum(x['state'] not in ('hidden already',) for x in rest)
+        n = sum(x['state'] not in ('hidden already', APART) for x in rest)
         c = sum(bool(x['caption']) for x in rows + rest)
         if n:
             notes.append(
@@ -747,10 +855,12 @@ def contents(ai, pages_of, scan):
     }
 
 
-def build(path, items, digest, ai, trial, folder, contexts=None, lines=None, addable=(), taken=(), why=None):
+def build(
+    path, items, digest, ai, trial, folder, contexts=None, lines=None, addable=(), taken=(), why=None, finished=None
+):
     """{'groups': [...], 'outline': [...]}. path: the PDF the decisions were made on. trial: apply.py's trial run. folder: where the pictures go. contexts:
     {word form: the words around it}. lines: the audit's headgroups.FILE. addable: the tags whose level a person may set. taken: the cards applied
-    automatically. why: a dict that takes the reason for every card that stays alone."""
+    automatically. why: a dict that takes the reason for every card that stays alone. finished: the result of the AI's own order (clean_rule_groups())."""
     import pikepdf
     from lib import pikeloops  # noqa: F401
     from lib import flatgroups, pagework
@@ -814,6 +924,11 @@ def build(path, items, digest, ai, trial, folder, contexts=None, lines=None, add
         if words:
             groups += word_groups(items, *find_words(words, read, whole), why)
         groups += running_groups(items, trial, taken, why)
+        beside = {r['id'] for g in groups if g['kind'] == RUNNING for r in g['rows']}
+        try:
+            groups += clean_rule_groups(items, trial, digest, ai, finished, lines, beside, why)
+        except Exception as e:  # noqa: BLE001  a result that can't be read proves nothing: its rules stay cards
+            why[CLEAN] = f'the finished PDF could not be read ({type(e).__name__})'
         if deco:
             tags = None  # a PDF without the list from its runs to their tags: the other places are said to be left as they are
             with contextlib.suppress(Exception):
@@ -864,7 +979,7 @@ def build(path, items, digest, ai, trial, folder, contexts=None, lines=None, add
         for r in [*g['rows'], *g.get('more', ())]:
             r['sig'] = _sha({k: v for k, v in r.items() if k != 'sig'})
         out.append(g)
-    order = [HEADINGS, WORDS, PICTURE, RUNNING, SPELLING]
+    order = [HEADINGS, WORDS, PICTURE, RUNNING, CLEAN, SPELLING]
     out.sort(key=lambda g: order.index(g['kind']))
     return {
         'groups': [{**g, 'token': token(g)} for g in out],
@@ -874,7 +989,15 @@ def build(path, items, digest, ai, trial, folder, contexts=None, lines=None, add
     }
 
 
-def kept(folder, path, items, digest, ai, trial, contexts=None, lines=None, addable=(), taken=()):
+def _still_there(finished: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The finished PDF that the record names, or None when the file is gone or is another one by now."""
+    path = (finished or {}).get('path')
+    if not path or not os.path.isfile(path) or autoclear._file(path) != finished.get('sha256'):
+        return None
+    return finished
+
+
+def kept(folder, path, items, digest, ai, trial, contexts=None, lines=None, addable=(), taken=(), finished=None):
     """build(), made again only when something it read has changed. folder: the review's _audit."""
     at = os.path.join(folder, FILE)
     src = ((ai or {}).get('source') or {}).get('sha256')
@@ -890,9 +1013,11 @@ def kept(folder, path, items, digest, ai, trial, contexts=None, lines=None, adda
         }
         for it in items
     ]
+    finished = _still_there(finished)
     key = _sha(
         [
             VERSION,
+            {k: v for k, v in (finished or {}).items() if k != 'path'},
             src or autoclear._file(path),
             ai,
             (trial or {}).get('hidden_lines'),
@@ -917,7 +1042,9 @@ def kept(folder, path, items, digest, ai, trial, contexts=None, lines=None, adda
     got = {
         'key': key,
         'version': VERSION,
-        **build(path, items, digest, ai, trial, os.path.join(folder, FOLDER), contexts, lines, addable, taken, why),
+        **build(
+            path, items, digest, ai, trial, os.path.join(folder, FOLDER), contexts, lines, addable, taken, why, finished
+        ),
         'left': why,
     }
     with open(at + '.part', 'w', encoding='utf-8') as f:
@@ -1315,6 +1442,7 @@ NAMES = {
     HEADINGS: 'Heading Changes',
     WORDS: 'Misread OCR Words',
     RUNNING: 'Repeated Running Heads',
+    CLEAN: 'Hiding Rules with Every Line Hidden',
     PICTURE: 'One Picture in Many Places',
     SPELLING: 'Phonetic Spellings',
 }

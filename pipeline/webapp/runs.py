@@ -13,7 +13,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
-from lib import dates as D, release as REL, costs
+from lib import applysource, dates as D, release as REL, costs
 from . import config, failures, jobs, logs, books as BK
 
 
@@ -1597,7 +1597,7 @@ def first_original(s, R):
         sha, name = src.get('sha256'), src.get('file')
     if not sha:
         return None, "This run doesn't say which PDF it was made from, so its original PDF can't be found."
-    p = (load(os.path.join(R, 'review_stop.json')) or {}).get('src')
+    p = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
     if p and os.path.isfile(p) and S.sha_file(p) == sha:
         return p, None
     if own_sha(s, R) == sha:
@@ -1616,7 +1616,7 @@ def waiting_title(run, R):
     from . import books as BK
 
     return BK.shown_file(
-        o.get('file') or os.path.basename((load(os.path.join(R, 'review_stop.json')) or {}).get('src') or '') or run
+        o.get('file') or os.path.basename(applysource.source_of(load(os.path.join(R, 'review_stop.json')))) or run
     )
 
 
@@ -1952,16 +1952,11 @@ def start_first_apply(s, run, R):
     run), in this run's folder (RUN_DIR) with the settings it stopped with (review_stop.json)."""
     if not os.path.isfile(os.path.join(R, 'review.json')):
         raise ValueError('Finish the review first: "Open the review page", then "Finish review".')
+    stop = applysource.stopped(R)
     src, why = first_original(s, R)
     if why:
         raise ValueError(why)
-    stop = load(os.path.join(R, 'review_stop.json')) or {}
-    env = {
-        'RUN_DIR': R,
-        **{
-            k: v for k, v in (stop.get('env') or {}).items() if k in ('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT') and v
-        },
-    }
+    env = {'RUN_DIR': R, **applysource.settings(R, src, own_pdf(R))}
     name_, label_ = stop.get('name') or os.path.basename(os.path.dirname(R)), os.path.basename(R)
     p_ = run.split('/')
     if p_[0] == 'batches' and len(p_) == 3:
@@ -2213,8 +2208,7 @@ def start_ai_retry_estimate(s, run, R):
     if not st['held'] or not part:
         raise ValueError(SP.NOTHING_TO_RETRY)
     AS.keep_models(R)  # 237c F8: a terminal retry interrupted before its stop, as run_api.sh reads it
-    stop = load(os.path.join(R, 'review_stop.json')) or {}
-    se = stop.get('env') if isinstance(stop.get('env'), dict) else {}
+    se = applysource.stopped_for_retry(R).get('env', {})
     A, out = os.path.join(R, '_audit'), os.path.join(R, SP.RETRY_FILES[part])
     if part == 'pages':
         argv = [sys.executable, 'read_pages.py', A, R, '--dry-run', '--estimate-to', out]

@@ -177,16 +177,34 @@ def test_a_whole_style_made_text(tmp_path, style, rolemap):
     assert sorted(t[1] for t in taken(log)) == ['H2', 'P']
 
 
-def test_a_spoken_text_the_run_wrote_stays(tmp_path):
-    got, log = after(
+def read_as(pdf, _rm):
+    """{name: the spoken text of the tag itself, then its kids: a Span's spoken text, or 'printed' for words read as they are printed}"""
+    return {
+        str(e.T): (
+            str(e.ActualText) if '/ActualText' in e else None,
+            [str(k.ActualText) if isinstance(k, pikepdf.Dictionary) else 'printed' for k in e.K],
+        )
+        for e in elems(pdf.Root.StructTreeRoot)
+        if '/T' in e and str(e.T) == 'printed words'
+    }
+
+
+@pytest.mark.parametrize('spoken', [OLD, None])
+def test_a_spoken_text_the_run_wrote_stays(tmp_path, spoken):
+    """Only the word that differs gets a spoken text. What the figure said before goes and changes nothing about that."""
+    _, log, got = case(
         tmp_path,
-        [fig('printed words')],
+        [E('P', 'intro', at=(1, 60, 72)), fig('printed words', spoken=spoken)],
         lambda at: {
             'actual_text': [{'obj': at['printed words'], 'text': 'Printed words'}],
             **to(**{'printed words': 'H2'})(at),
         },
+        look=read_as,
     )
-    assert got['printed words'] == ('/H2', None, 'Printed words') and taken(log) == [(1, 'H2', OLD, None)]
+    assert got == {'printed words': (None, ['Printed', 'printed'])}
+    assert taken(log) == [(1, 'H2', OLD, None)] and not log['rejected']
+    item = log['spoken_text']['items'][0]
+    assert (item['outcome'], item.get('removed_text')) == ('narrowed', spoken)
 
 
 # ------------------------------------------------------------------ a figure with a new alt text

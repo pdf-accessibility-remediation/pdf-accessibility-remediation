@@ -1,7 +1,8 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"front matter page numbers\"": 2,
+   "artifact: \"front matter page number v\"": 1,
+   "artifact: \"front matter page number vi\"": 1,
    "contents: entries built from the printed lines": 12,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,

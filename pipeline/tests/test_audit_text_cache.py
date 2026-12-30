@@ -62,7 +62,7 @@ def test_cached_and_uncached_audits_write_the_same_files(tmp_path):
     plain = tmp_path / 'plain'
     plain.mkdir()
     (plain / 'audit.py').write_text(
-        CACHED.sub('_TEXT = {}\ndef text_of(e): return GT(_chars(e))\n', source()), encoding='utf-8'
+        CACHED.sub('_TEXT = {}\ndef text_of(e): return GT(chars_of(e))\n', source()), encoding='utf-8'
     )
     env = {**os.environ, 'VERAPDF': 'off', 'PYTHONPATH': PIPE}
     outs = {}
@@ -85,10 +85,10 @@ FINDER = "_lc = langcands.book(PL, doc_lang=str(pdf.Root.get('/Lang', '') or '')
 CLEAR = re.compile(r'_TEXT\.clear\(\)[^\n]*\n(?:[ ]+#[^\n]*\n)*')
 PROBE_BEFORE = """_x = next(x for x in elems if ' ' in text_of(x))        # test: text read (and cached) before the finder
 _x_before = text_of(_x)
-for _c in _chars(_x): _c['_join'] = True                   # what the finder does to a word it joins: no break before it
-assert GT(_chars(_x)) != _x_before
+for _c in chars_of(_x): _c['_join'] = True                   # what the finder does to a word it joins: no break before it
+assert GT(chars_of(_x)) != _x_before
 """
-PROBE_AFTER = """print('L1PROBE', text_of(_x) == GT(_chars(_x)) != _x_before)
+PROBE_AFTER = """print('L1PROBE', text_of(_x) == GT(chars_of(_x)) != _x_before)
 """
 
 

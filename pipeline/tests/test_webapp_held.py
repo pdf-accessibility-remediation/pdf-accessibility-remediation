@@ -15,7 +15,7 @@ import pytest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import aistatus as AS, costs  # noqa: E402
+from lib import aistatus as AS, applysource, costs  # noqa: E402
 from webapp import jobs, runs, spend as SP, home as HM, logs, failures  # noqa: E402
 from test_webapp import setup, settings, get, app, sha  # noqa: E402,F401  (fixtures)
 
@@ -891,3 +891,50 @@ def test_run_api_sh_says_held_back_forms_before_each_question():
             '(about $27.50 in all at most), raise the limit for this run: LANGUAGE_MAX_USD=…'
         )
         assert said({**hb, 'held_back': 0}, tmp) == '' and said({**hb, 'refused': {'why': 'book'}}, tmp) == ''
+
+
+@pytest.mark.parametrize('env', [[], False, None, '', {'MODEL': 5}], ids=str)
+def test_damaged_settings_refuse_ask_again_and_its_estimate(setup, credit, env):
+    """They were read as no settings: the AI was asked with others, and the record could be written again as if it were whole."""
+    s = settings(setup)
+    W, _ = held_run(setup, part='pages')
+    p, card = W / 'review_stop.json', SP.retry_fingerprint(str(W), 'pages')
+    (W / 'run.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.6'}))
+    p.write_text(json.dumps({**json.loads(p.read_text()), 'env': env}))
+    before = p.read_bytes()
+    with pytest.raises(SP.Refused) as refused:
+        SP.authorize(s, 'retry', 'book/rv', str(W), card)
+    with pytest.raises(ValueError) as no_estimate:
+        runs.start_ai_retry_estimate(s, 'book/rv', str(W))
+    assert str(refused.value) == str(no_estimate.value) == applysource.RETRY_DAMAGED
+    assert p.read_bytes() == before and not jobs.all_jobs(s['jobs'])
+
+
+@pytest.mark.parametrize('damaged', ['[1]', '"x"', '5', '{"src": 5}', '{"src": ["a.pdf"]}'])
+def test_a_damaged_record_of_the_stop_breaks_no_page(setup, damaged):
+    s = settings(setup)
+    W, _ = held_run(setup)
+    (W / '_intake' / 'intake.json').write_text('{}')
+    (W / 'review_stop.json').write_text(damaged)
+    assert runs.waiting_title('book/rv', str(W)) and HM.row_of(s, 'book/rv', str(W))
+    from webapp import newrun
+
+    assert newrun.folder_shas(str(W.parent), s)
+
+
+def test_a_retry_counts_charges_that_are_not_known(setup, credit):
+    """What the work order's request may have cost counts toward the limit per PDF, that of any PDF toward the batch's."""
+    B = setup / 'runs' / 'batches' / 'bb'
+    W, _ = held_run(setup, base=B, label='one')
+    run = 'batches/bb/one'
+    s = settings(setup, limits={'per_book_usd': 2.0, 'per_batch_usd': 3.0})
+    ask = lambda: SP.authorize(s, 'retry', run, str(W), SP.retry_fingerprint(str(W), 'language'))
+    assert ask()['env_set']['LANGUAGE_MAX_USD'] == '0.83'
+    (W / 'run.json').write_text(json.dumps({'charge_not_known': {'worst_usd': 1.5}}))
+    with pytest.raises(SP.Refused, match=r'up to \$1\.50 for earlier AI requests whose charge is not known, more than'):
+        ask()
+    (W / 'run.json').write_text('{}')
+    (B / 'two').mkdir()
+    (B / 'two' / 'attempts.json').write_text(json.dumps([{'cost_usd': None, 'worst_usd': 2.5}]))
+    with pytest.raises(SP.Refused, match=r"more than the \$0\.50 left within this batch's limit"):
+        ask()

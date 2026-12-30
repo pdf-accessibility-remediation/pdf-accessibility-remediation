@@ -310,6 +310,13 @@ def op_actual_text(run: ApplyRun, spec):
         run.SPOKEN_OF[o.objgen] = spoken
         run._SP_EL[it['obj']] = o
         how, why = spoken_phase1(run, o, spoken, cs)
+        older = (
+            str(o.ActualText) if '/ActualText' in o else None
+        )  # the tag's own from before, when it says something else
+        if older is not None and spokenwords.reads_as(older) == spokenwords.reads_as(spoken):
+            older = None
+        if how != 'whole' and older is not None:
+            del o['/ActualText']  # it would still be read instead of the words beneath
         item = {
             'obj': it['obj'],
             'page': page,
@@ -317,6 +324,7 @@ def op_actual_text(run: ApplyRun, spec):
             'printed': shown,
             'spoken': spoken,
             'outcome': how if how != 'narrow' else 'narrowed',
+            **({'removed_text': older} if older is not None else {}),  # report.py lists it for a person
         }
         if how == 'whole':
             set_attr(run, it, '/ActualText', pikepdf.String(spoken))

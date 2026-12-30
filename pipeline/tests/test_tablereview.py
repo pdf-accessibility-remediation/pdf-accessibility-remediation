@@ -154,13 +154,16 @@ def test_a_plain_table_is_offered_whole(tmp_path):
 def test_every_row_of_a_long_table_is_kept(tmp_path):
     (o,) = offer_of(sp.long(str(tmp_path / 'a.pdf')))['offers']
     assert len(o['rows']) == 35 and o['rows'][-1][0]['text'] == 'Well33' and any('title' in t for t in o['uncertain'])
-    (o,) = offer_of(
+
+
+def test_a_table_without_a_closing_line_is_listed_for_a_person(tmp_path):
+    got = offer_of(
         sp.pdf(
             str(tmp_path / 'b.pdf'),
             [([sp.words(30, *zip(sp.XS, sp.HEAD))] + sp.grid(48, sp.ROWS), sp.frame(30, 4)[:2])],
         )
-    )['offers']
-    assert any('No printed line closes this table' in t and 'Compare three places' in t for t in o['uncertain'])
+    )
+    assert got['offers'] == [] and [x['why'] for x in got['not_offered']] == ['no printed line closes it']
 
 
 def test_lines_of_one_row_are_joined_and_flagged(tmp_path):

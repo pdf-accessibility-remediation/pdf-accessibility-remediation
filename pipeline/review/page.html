@@ -286,15 +286,17 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 /* #227: tables read from a scan, one at a time beside the page; pages treated as text, as one group */
 #scan-tables > details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 8px 0; } #scan-tables > details > summary { cursor: pointer; font-weight: 600; }
 .st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin: 10px 0; align-items: start; } .st-two h3 { margin: 0 0 6px; font-size: 15px; }
-.st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; }
+.st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; } .st-pic p { margin: 0; padding: 8px; line-height: 1.4; }
 .st-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .22); pointer-events: none; }
 .st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--rule); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
 .st-cells th, .st-cells .hd { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
 .st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-acts [hidden] { display: none; }
 .st-acts button[aria-pressed="true"] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); } .st-acts button[aria-pressed="true"]::before { content: "✓ " / ""; }   /* #227: the choice that stands */
- .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
+ .st-lost { font-weight: 600; color: var(--reject); } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
 .tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; } .tp-grid .imgs img { max-height: 320px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.st-pics h4 { margin: 0; padding: 6px 8px; font-size: 14px; line-height: 1.4; background: var(--panel); } .st-pics .st-pic + h4 { border-top: 1px solid var(--line); }
+.st-notes { background: var(--flag); border-radius: 8px; padding: 8px 10px 8px 28px; margin: 8px 0; } .tp-note { background: var(--flag); border-radius: 6px; padding: 6px 8px; margin: 6px 0; text-align: left; font-size: 14px; } .st-notes li, .tp-note { overflow-wrap: anywhere; }
 .st-why:empty { display: none; } .st-checks ul { margin: 4px 0; padding-left: 20px; } .st-checks li li { margin: 0; } .st-checks button.aslink { min-height: 24px; text-align: left; }
 .ocrtext mark { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); }
 .tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li { text-align: center; } .tp-grid .imgs { margin: 0 0 6px; justify-content: center; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
@@ -312,6 +314,7 @@ section > h2, #ftBody > h2, #hgBody > h2 { font-size: 21px; line-height: 1.3; ma
 .hg-card input[type=text] { width: 5em; }
 .sg-acts input { width: auto; } .sg-list { margin: 6px 0; } .sg-scroll { max-height: min(70vh, max(320px, 100vh - var(--top, 0px) - 220px)); overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; } .sg-scroll:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } .sg-shot { display: block; max-width: 100%; height: auto; margin: 4px 0; border: 1px solid var(--line); background: #fff; }
 .sg-strip { display: flex; flex-wrap: wrap; gap: 8px 14px; } .sg-strip figure { margin: 0; } .sg-strip figcaption { font-size: 13px; } .sg-notes { background: var(--flag); border-radius: 8px; padding: 8px 10px 8px 28px; margin: 8px 0; } #sgBody h4 { margin: 10px 0 4px; font-size: 15px; } #sgBody li p { margin: 4px 0; }
+.sg-unfold::before { content: "▸" / ""; display: inline-block; margin-right: 8px; } .sg-unfold[aria-expanded=true]::before { content: "▾" / ""; } .sg-unfold { text-align: left; margin: 4px 0 8px; } .sg-lines li { overflow-wrap: anywhere; }
 #sgFold > summary { cursor: pointer; } #sgFold > summary h2 { display: inline; } #sgFold[open] > summary { margin-bottom: 8px; } .sg-mode { flex-basis: 100%; margin: 0; }
 /* a row's picture at its own size, its words beside it; where the words have no room there, they go below it */
 .sg-two { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: flex-start; } .sg-two > .sg-look { order: -1; max-width: 100%; } .sg-two > .sg-words { flex: 1 1 320px; min-width: 0; } .sg-two .sg-shot, .sg-two .imgs { margin: 2px 0; }
@@ -772,7 +775,6 @@ function fmtClock(v) {
   if (!p || p[3] === null) return fmtBlank(v) || p ? 'time not recorded' : String(v).trim();
   return ((p[3] % 12) || 12) + ':' + String(p[4]).padStart(2, '0') + ' ' + (p[3] < 12 ? 'AM' : 'PM');
 }
-function fmtWhen(v) { const p = fmtParse(v); return p && p[3] !== null ? fmtDay(v) + ', at ' + fmtClock(v) : fmtDay(v); }
 // ---- end of dates
 const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'by', 'from', 'with', 'as']);
 function tc(s) {
@@ -2535,7 +2537,7 @@ function explain(it) {
       ? 'Reads Japanese kana (hiragana and katakana) as Japanese. The pipeline always does this, because only Japanese uses kana, so the PDF is the same if you approve or reject this card.'
       : KEY_WORDS.language;
     case 'deferrals': return 'The AI did not decide this and left it to a person. Nothing is applied; mark it Seen once you have looked.';
-    case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. Nothing is applied; mark it Seen once you have read it.';
+    case 'notes_for_reviewer': return 'The AI\'s general note to the reviewer. The AI wrote it before its decisions were checked, so it may describe a change that was not made. Nothing is applied; mark it Seen once you have read it.';
   }
   return KEY_WORDS[it.key] || 'Another instruction to the pipeline. Approve or reject it as a whole.';
 }
@@ -3277,9 +3279,62 @@ const wasBy = (t, same) => t.earlier && same ? ' Approved in a previous session.
 const outdated = new Set(SCANT.concat(TEXTP, ADDABLE.move_text || []).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
 state.additions = state.additions.filter(a => !outdated.has(aid(a)));
 const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? ' It was approved ' + (t.earlier ? 'in a previous session' : 'before') + ', but what is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
+// a table over several pages is one offer with a picture of each page (offer.parts, in the order of the pages); every other offer has one picture.
+// What the offer covers says which of the two it is, never the pictures that are left: a page whose picture is missing keeps its place
+const stParts = o => (o.parts || []).map(p => p || {}).sort((a, b) => a.page - b.page), stMany = t => Math.max((t.offer.pages || []).length, (t.offer.parts || []).length) > 1;
+function stShots(t) {
+  if (!stMany(t)) return [{ page: t.page, crop: t.offer.crop, crop_box: t.offer.crop_box, label: t.page_label }];
+  const ps = stParts(t.offer), on = t.offer.pages || []; return on.length < ps.length ? ps : on.map(n => ps.find(p => p.page === n) || { page: n });
+}
+const stOk = p => !!p.crop && Array.isArray(p.crop_box) && p.crop_box.length === 4 && p.crop_box.every(Number.isFinite) && p.crop_box[2] > p.crop_box[0] && p.crop_box[3] > p.crop_box[1];
+const stTaken = new Set();                              // tables whose approval a missing picture took back
+const stSeen = {};                                      // table id → what became of each of its pictures: true (shown) or false (it could not be)
+const stLost = t => stShots(t).filter((p, i) => !stOk(p) || (stSeen[t.id] || [])[i] === false), stReady = t => !stLost(t).length && stShots(t).every((p, i) => (stSeen[t.id] || [])[i]);
+function stLostWhy(t) {                                 // why the table can't be built now: a page that can't be compared
+  const ps = stLost(t).map(p => p.page ? pageWords(p.page, p.label || PAGE_LABELS[p.page]) : 'one page'), many = ps.length > 1; if (!ps.length) return '';
+  return 'The ' + (many ? 'pictures' : 'picture') + ' of ' + ps.join(' and ') + ' can\'t be shown, so this table can\'t be compared with the page or built. Reload the page to try again, or select "' + (stMany(t) ? 'Not one table' : 'Leave as it is') + '".' + (stTaken.has(t.id) ? ' The approval was taken back.' : '');
+}
+function stPicture(t, i, shown) {                       // a picture has loaded or failed: an approval doesn't stand without every page it is for
+  (stSeen[t.id] || (stSeen[t.id] = []))[i] = shown;
+  if (!shown && !finished && added(t)) { drop(t.id); stTaken.add(t.id); persist(); nav(); progress(); renderScanTables(); }
+  stGate(t, document.getElementById('card-' + t.id).querySelector('.st-body'));
+}
+function stGate(t, body) {                              // "Build this table" works only while the picture of every page is shown; else the card says why not
+  const lost = body.querySelector('.st-lost'), said = finished ? '' : stLostWhy(t), build = body.querySelector('[data-st=build]'); lost.hidden = !said; if (lost.textContent !== said) lost.textContent = said;
+  if (!build) return; build.disabled = !stReady(t); if (said) build.setAttribute('aria-describedby', lost.id); else build.removeAttribute('aria-describedby');
+}
+for (const t of SCANT) if (added(t) && !stShots(t).every(stOk)) { state.additions = state.additions.filter(a => aid(a) !== t.id); stTaken.add(t.id); }
+// the later pages print the header rows again, so another number of them can't be built (tablereview.py's _plan refuses it)
+const stFixed = t => stMany(t) ? ' readonly aria-describedby="sthr-' + esc(t.target) + '"' : '';
+const stFixedWhy = o => 'The later pages print ' + (o.header_rows === 1 ? 'this header row' : 'these header rows') + ' again, so the number of header rows can\'t be changed here.';
+const stLeft = t => stMany(t) ? 'Not one table' : 'Left as ordinary text';
+function stName(t) {                                    // "PDF 30", or "Table on PDF 30–32", with the printed numbers where they differ
+  if (!stMany(t)) return pageWords(t.page, t.page_label);
+  const ps = stShots(t).map(p => p.page), at = p => String(printedNo(p, PAGE_LABELS[p]) || p), a = at(ps[0]), b = at(ps[ps.length - 1]);
+  return t.label + (a !== String(ps[0]) || b !== String(ps[ps.length - 1]) ? ' (printed ' + a + '–' + b + ')' : '');
+}
+function stPartOf(t, row) {                             // the place among the pictures of the page that a row stands on, or -1 when the parts don't say it for every row
+  const ps = stShots(t), n = t.offer.rows.length; if (!stMany(t)) return 0;
+  const rs = ps.map(p => p.rows || []), first = rs[0][0], last = rs[rs.length - 1][1]; if (first !== 0 && first !== 1) return -1;
+  const open = last === n + first ? 1 : last === n - 1 + first ? 0 : -1;      // whether the second number is the row after the last one
+  if (open < 0 || rs.some((r, i) => i && r[0] !== rs[i - 1][1] + 1 - open)) return -1;
+  return rs.findIndex(r => row + first >= r[0] && row + first <= r[1] - open);
+}
+// words of the offer as they are, never as HTML: a list of cautions, or one line
+function sayInto(box, words) {
+  if (!box) return; const said = (Array.isArray(words) ? words : [words]).filter(x => typeof x === 'string' && x.trim()); box.hidden = !said.length;
+  box.replaceChildren(...said.map(x => { const e = document.createElement(box.tagName === 'UL' ? 'li' : 'span'); e.textContent = x; return e; }));
+}
+function stShot(p, many, done) {                        // the printed table on one page, with the name of the page above it when there are several. done(shown): it has loaded or failed
+  const lab = p.label || PAGE_LABELS[p.page], at = pageWords(p.page, lab), alt = 'The printed table on ' + at, head = many ? [sgEl('h4', null, at)] : [];
+  if (!stOk(p)) return [...head, sgEl('div', { class: 'st-pic' }, sgEl('p', null, 'The picture of this page is missing.'), sgEl('i', { hidden: true }))];
+  const img = sgEl('img', { src: '/_audit/' + p.crop, 'data-page': p.page, 'data-lab': lab || null, 'data-part': p.crop_box.join(' '), alt, 'data-opens': true, role: 'button', tabindex: '0', title: 'Open larger', 'aria-label': alt + ': open larger' });
+  img.addEventListener('load', () => done(img.naturalWidth > 0)); img.addEventListener('error', () => done(false));
+  return [...head, sgEl('div', { class: 'st-pic' }, img, sgEl('i', { hidden: true }))];
+}
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
-  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : leftNow(t) ? 'Left as ordinary text.'
+  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : leftNow(t) ? (stMany(t) ? 'Not one table: these pages stay as ordinary text.' : 'Left as ordinary text.')
     : stBack.has(t.id) ? 'The headers changed, so the approval was taken back. Select "Build this table" to approve it again.' : 'Not decided yet: this table stays as ordinary text.' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this table'));
 }
 const stBack = new Set();                               // tables whose approval other headers took back: their status says so until the next choice
@@ -3298,28 +3353,32 @@ function renderScanTables() {
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' +
       notHere(no, 'area that looks like a printed table can\'t be built here. The report lists it under "Deferred", in "Tables and Lists". After the review, compare it with its page, and tag it by hand if it is a table.',
         'areas that look like printed tables can\'t be built here. The report lists them under "Deferred", in "Tables and Lists". After the review, compare each with its page, and tag it by hand if it is a table.') +
-      SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary>' + pdfPage(t.page, t.page_label) + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
+      SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary><span class="st-name"></span>' + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
         ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('');
   }
-  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? 'Left as ordinary text' : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
+  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-name').textContent = stName(t); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? stLeft(t) : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
 }
 function stDraw(t, d) {
-  const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1);
+  const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1), many = stMany(t);
   if (!body.firstChild) {
-    body.innerHTML = (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
-      '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + ' data-part="' + esc(o.crop_box.join(' ')) + '"' + opens('The printed table on ' + pdfPage(t.page, t.page_label)) + '><i hidden></i></div></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
+    body.innerHTML = '<ul class="st-notes" aria-label="Places to Check" hidden></ul>' + (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
+      '<div class="st-two"><div><h3>' + (many ? 'The Printed Pages' : 'The Printed Page') + '</h3><div class="st-scroll st-pics"></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
-      (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
-        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">Leave as it is</button>' + clearBtn('data-st="undo"', 'the table on PDF ' + esc(t.page)) + '</div>') + '<p class="st-status" role="status"></p>';
+      (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"' + stFixed(t) + '></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
+        '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">' + (many ? 'Not one table' : 'Leave as it is') + '</button>' + clearBtn('data-st="undo"', 'the table on ' + (many ? esc(String(t.label).replace(/^Table on /, '')) : 'PDF ' + esc(t.page))) + '</div>' +
+        (many ? '<p class="ctx" id="sthr-' + esc(t.target) + '">' + stFixedWhy(o) + '</p><p class="ctx">Select "Not one table" if these pages do not hold one table, or if any part of it is wrong. The pages then stay as ordinary text.</p>' : '')) + '<p class="st-status" role="status"></p>';
+    body.querySelector('.st-status').before(sgEl('p', { class: 'st-lost', role: 'status', id: 'stlost-' + t.target, hidden: true }));
+    sayInto(body.querySelector('.st-notes'), o.notes); body.querySelector('.st-pics').append(...stShots(t).flatMap((p, i) => stShot(p, many, shown => stPicture(t, i, shown))));
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
   body.querySelector('.st-cells').innerHTML = '<table aria-labelledby="sth-' + esc(t.target) + '">' + o.rows.map((r, j) => '<tr>' + r.map((c, i) => { const hd = j < rows || c.col < cols, th = hd && c.text;      // an empty cell is no header, as in the table that is built
     return '<' + (th ? 'th scope="' + (j < rows ? 'col' : 'row') + '"' : 'td') + ' data-r="' + j + '" data-i="' + i + '" tabindex="' + (j || i ? -1 : 0) + '"' + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : '') + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : '') +
       (c.uncertain || hd && !th ? ' class="' + (c.uncertain ? 'ask' : '') + (hd && !th ? ' hd' : '') + '"' : '') + (c.uncertain ? ' title="' + esc(c.uncertain) + '"' : '') + '>' + (c.text ? esc(c.text) : '<span class="ctx">(empty)</span>') + (c.uncertain ? ' <span class="ctx">(check)</span>' : '') + '</' + (th ? 'th' : 'td') + '>'; }).join('') + '</tr>').join('') + '</table>';
-  body.querySelector('.st-pic i').hidden = true;
+  body.querySelectorAll('.st-pic i').forEach(i => { i.hidden = true; });
   const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', decided(t));
   const is = { build: !!added(t), leave: !!leftNow(t) };
+  stGate(t, body);
   body.querySelectorAll('.st-acts button').forEach(b => { if (b.dataset.st === 'undo') b.hidden = !decided(t); else b.setAttribute('aria-pressed', is[b.dataset.st]); });
 }
 function stChecks(o) {                                  // every doubtful cell under its reason; a link goes to the cell
@@ -3328,12 +3387,15 @@ function stChecks(o) {                                  // every doubtful cell u
     '<li><button type="button" class="aslink" data-st="cell" data-to="' + j + ' ' + i + '">Row ' + (j + 1) + ', Column ' + (c.col + 1) + ': ' + esc(c.text || 'empty') + '</button></li>').join('') + '</ul></li>').join('') + '</ul></div>';
 }
 function stLight(el) {                                  // the cell, its row and column, its reason to be checked, and its place on the page
-  const d = el.closest('details'), o = addById[d.dataset.aid].offer, c = o.rows[+el.dataset.r][+el.dataset.i], m = d.querySelector('.st-pic i'), b = c.bbox, k = o.crop_box;
+  const d = el.closest('details'), t = addById[d.dataset.aid], o = t.offer, c = o.rows[+el.dataset.r][+el.dataset.i], ms = [...d.querySelectorAll('.st-pic i')], n = stPartOf(t, +el.dataset.r), m = ms[n], b = c.bbox, shot = stShots(t)[n], k = shot && stOk(shot) ? shot.crop_box : null;
   d.querySelectorAll('.st-cells [data-r]').forEach(x => { const y = o.rows[+x.dataset.r][+x.dataset.i];
     x.classList.toggle('lit', x !== el && (x.dataset.r === el.dataset.r || (y.col < c.col + c.colspan && c.col < y.col + y.colspan))); x.classList.toggle('here', x === el); x.tabIndex = x === el ? 0 : -1; });
   const why = d.querySelector('.st-why'), say = c.uncertain ? 'Row ' + (+el.dataset.r + 1) + ', Column ' + (c.col + 1) + ': ' + c.uncertain : ''; if (why.textContent !== say) why.textContent = say;
-  m.hidden = !b; if (!b) return;
+  ms.forEach(i => { i.hidden = !b || !k || i !== m; }); if (!b || !m || !k) return;
   const w = k[2] - k[0], h = k[3] - k[1]; Object.assign(m.style, { left: 100 * (b[0] - k[0]) / w + '%', top: 100 * (b[1] - k[1]) / h + '%', width: 100 * (b[2] - b[0]) / w + '%', height: 100 * (b[3] - b[1]) / h + '%' });
+  if (ms.length > 1 && el === document.activeElement) {      // the cell's page comes into the list of pictures: only the list scrolls
+    const pane = m.closest('.st-scroll'), z = pane.getBoundingClientRect(), y = m.getBoundingClientRect(); if (y.top < z.top || y.bottom > z.bottom) pane.scrollTop += y.top - z.top - pane.clientHeight / 3;
+  }
 }
 const stBox = document.getElementById('scan-tables'), drop = id => { state.additions = state.additions.filter(a => aid(a) !== id); };
 stBox.addEventListener('toggle', e => { const t = addById[e.target.dataset.aid]; if (t && e.target.open) { stDraw(t, e.target); if (marks[t.id]) markCard(e.target); } }, true);
@@ -3347,13 +3409,14 @@ stBox.addEventListener('click', e => {
   if (b.dataset.st !== 'undo' && !state.reviewer.trim()) return needName();      // a choice carries a name from the start
   stBack.delete(t.id);
   if (b.dataset.st === 'build') {
+    if (!stReady(t)) return msg(stLostWhy(t) || 'Wait until the picture of every page is shown.', true);
     const [rows, cols] = ['rows', 'cols'].map(k => { const v = d.querySelector('[data-st=' + k + ']').value.trim(); return /^\d+$/.test(v) ? Number(v) : NaN; });
     if (!(rows <= Math.min(5, o.rows.length - 1) && cols < o.cols.length)) return msg('Header Rows can be 0 to ' + Math.min(5, o.rows.length - 1) + ', and Header Columns 0 to ' + (o.cols.length - 1) + '.', true);
     if (!(rows + cols)) return msg('A table requires at least one header row or header column.', true);
     drop(t.id); state.additions.push({ kind: 'scan_table', target: t.target, value: { sha: t.sha, header_rows: rows, header_cols: cols }, by: state.reviewer.trim() }); delete headDraft[t.id];
   } else if (b.dataset.st === 'leave') leave(t);
   else { undoChoice(t); delete headDraft[t.id]; const h = headNow(t); d.querySelector('[data-st=rows]').value = h[0]; d.querySelector('[data-st=cols]').value = h[1]; }
-  persist(); renderScanTables(); nav(); progress(); if (b.hidden) d.querySelector('[data-st=build]').focus({ preventScroll: true });
+  persist(); renderScanTables(); nav(); progress(); if (b.hidden) d.querySelector('[data-st=' + (stReady(t) ? 'build' : 'leave') + ']').focus({ preventScroll: true });
 });
 stBox.addEventListener('input', e => {                  // other headers are another table: an approval given for the old ones is taken back
   const d = e.target.closest('details'); if (!e.target.dataset.st || !d) return; const t = addById[d.dataset.aid], n = k => Math.max(0, Number(d.querySelector('[data-st=' + k + ']').value) || 0);
@@ -3386,14 +3449,14 @@ function renderTextPages() {
     notHere(no, 'page that looks like plain text can\'t be treated as text here and stays a picture. The report lists it under "Deferred", in "Figures and Alt Text", with the reason.',
       'pages that look like plain text can\'t be treated as text here and stay pictures. The report lists them under "Deferred", in "Figures and Alt Text", each with its reason.') +
     tpPager() + '<ul class="tp-grid">' + tpShown().map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
-      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' +
+      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' data-page="' + esc(t.page) + '"' + (t.page_label ? ' data-lab="' + esc(t.page_label) + '"' : '') + opens(p + ', the page as scanned') + '></div>' + (t.offer.text_note ? '<p class="tp-note" id="tp-note-' + TEXTP.indexOf(t) + '" hidden></p>' : '') +
         (decided(t) ? '<b>' + p + '</b><div class="st-status yes">' + (a ? 'Treated as text.' + wasBy(t, e.sha === a.value.sha) : 'Kept as a picture.') + '</div>' + (finished ? '' : '<div class="st-acts">' + clearBtn('data-tp="undo"', 'PDF ' + esc(t.page)) + '</div>')
-           : finished ? '<b>' + p + '</b><div class="st-status">Not decided. It stays a picture.</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>' +
+           : finished ? '<b>' + p + '</b><div class="st-status">Not decided. It stays a picture.</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + (t.offer.text_note ? ' aria-describedby="tp-note-' + TEXTP.indexOf(t) + '"' : '') + '> ' + p + '</label>' +
              (leftOld(t) || changedSince(t, 'this page') ? '<div class="st-status">' + (leftOld(t) ? LEFT_CHANGED : changedSince(t, 'this page')).trim() + '</div>' : '') +
              '<button type="button" data-tp="keep" aria-label="Keep as a picture: PDF ' + esc(t.page) + '">Keep as a picture</button>') + '</li>'; }).join('') + '</ul>' + tpPager('b') +
     (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear selection</button><button type="button" data-tp="keepall">Keep selected pages as pictures</button>' +
       '<button type="button" class="primary" data-tp="ask">Treat selected pages as text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>'));
-  tpShown().forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
+  tpShown().forEach(t => { const li = document.getElementById('card-' + t.id); sayInto(li.querySelector('.tp-note'), t.offer.text_note); if (marks[t.id]) markCard(li); }); tpBar();
 }
 function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
   const count = document.getElementById('tpCount'), n = tpPicked.size; if (!n) tpAsking = false; if (!count) return;
@@ -4235,7 +4298,7 @@ hgPart.addEventListener('click', async e => {
   (card.querySelector({ make: '[data-hg=undo]', undo: '[data-hg=make]:not(:disabled)', leave: '[data-hg=unleave]', unleave: '[data-hg=leave]', all: '[data-hg=make], [data-hg=undo]', none: '[data-hg=all]' }[what]) || card).focus({ preventScroll: true });
 });
 if (!OCR_ONLY) hgLoad();
-// #227 (wave C2): "Suggested Groups" (GET /suggested-groups, lib/c2groups.py): the same decisions as the cards below, side by side. Opening them decides
+// #227: "Suggested Groups" (GET /suggested-groups, lib/c2groups.py): the same decisions as the cards below, side by side. Opening them decides
 // nothing. A press goes to the server with what was on the screen (POST /suggested); the server checks it as a whole and writes it, or says why not. The
 // answer brings the saved choices, which come in as those of another window do. The rows' own buttons write what their cards would.
 const SG = { state: OCR_ONLY ? 'none' : 'waiting', groups: [], outline: [], presses: [] }, SG_TEN = 10, sgPart = document.getElementById('suggested');
@@ -4254,7 +4317,7 @@ const sgKey = (g, r) => g.id + '\n' + (r.id || r.obj || r.shot);
 const sgNum = l => l ? Number(l[1]) : 0;
 const sgExtra = g => (g.more || []).filter(r => r.was !== sgLv(g) && !added(addById['add:retype:' + r.obj] || { id: 'add:retype:' + r.obj }) && !(state.left_as_is || {})['add:retype:' + r.obj]);      // lines printed alike that no decision of the AI names
 const sgPlus = r => r.note ? sgOn.has('+' + r.obj) : !sgOff.has('+' + r.obj);      // one of those lines, selected
-const SG_WORDS = { headings: ['heading change', 'heading changes'], ocr_words: ['reading', 'readings'], running_heads: ['hiding rule', 'hiding rules'], picture: ['decoration', 'decorations'], spellings: ['spelling', 'spellings'] };
+const SG_WORDS = { headings: ['heading change', 'heading changes'], ocr_words: ['reading', 'readings'], running_heads: ['hiding rule', 'hiding rules'], clean_rules: ['hiding rule', 'hiding rules'], picture: ['decoration', 'decorations'], spellings: ['spelling', 'spellings'] };
 const sgWord = (g, n) => SG_WORDS[g.kind][n === 1 ? 0 : 1], sgThese = (g, n) => n === 1 ? 'this ' + sgWord(g, 1) : 'these ' + fmtN(n) + ' ' + sgWord(g, n);
 function sgLabel(g) {                                   // what the group is, without its number
   if (g.kind === 'headings') {
@@ -4262,11 +4325,12 @@ function sgLabel(g) {                                   // what the group is, wi
     return 'Heading Changes: ' + (was.length === 1 ? was[0] + ' to ' : 'To ') + g.level;
   }
   if (g.kind === 'running_heads') return 'Running Heads: “' + g.words + '”';
-  return { ocr_words: 'Misread OCR Words', picture: 'One Picture as a Decoration' }[g.kind] || 'Phonetic Spellings';
+  return { ocr_words: 'Misread OCR Words', clean_rules: 'Hiding Rules with Every Line Hidden', picture: 'One Picture as a Decoration' }[g.kind] || 'Phonetic Spellings';
 }
 const sgTitle = g => sgLabel(g) + ' (' + fmtN(g.rows.length) + ')';
 const SG_KINDS = {                                      // [one, several], in the title of the whole part
   headings: ['Heading Change', 'Heading Changes'], ocr_words: ['Misread OCR Word', 'Misread OCR Words'], running_heads: ['Rule for Running Heads', 'Rules for Running Heads'],
+  clean_rules: ['Hiding Rule with Every Line Hidden', 'Hiding Rules with Every Line Hidden'],
   spellings: ['Phonetic Spelling', 'Phonetic Spellings'] };
 function sgWhole() {                                    // the title of the whole part: what is still to be decided
   const left = sgLeft(), n = left.reduce((k, g) => k + sgFree(g).length, 0);
@@ -4279,7 +4343,7 @@ function sgWhole() {                                    // the title of the whol
   }).join(', ');
 }
 function sgIntro() {
-  const kinds = sgLeft().length > 3 ? [...new Set(sgLeft().map(g => g.kind))].map(k => ({ headings: 'heading changes', ocr_words: 'misread OCR words', running_heads: 'running heads', picture: 'pictures', spellings: 'phonetic spellings' })[k]) : [];
+  const kinds = sgLeft().length > 3 ? [...new Set(sgLeft().map(g => g.kind))].map(k => ({ headings: 'heading changes', ocr_words: 'misread OCR words', running_heads: 'running heads', clean_rules: 'hiding rules', picture: 'pictures', spellings: 'phonetic spellings' })[k]) : [];
   const names = kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' + kinds[kinds.length - 1] : kinds[0];
   return (names ? 'The groups hold ' + names + '. ' : '') + (sgLeft().length ? 'Each group puts similar decisions side by side so they can be checked together. Opening a group decides nothing, and every decision keeps its own card below.' :
     'Every decision in these groups has been made.');
@@ -4288,6 +4352,7 @@ function sgAbout(g) {
   if (g.kind === 'headings') return (g.look ? 'The book prints all of these lines the same way: ' + g.look + '. Giving them one level keeps the outline consistent.' : 'The AI gave every one of these lines the same new level. The list shows ten at a time.') + ' Compare each line with the headings around it.';
   if (g.kind === 'ocr_words') return 'Each row shows every place where the scan prints the word. Approve a reading only if every picture shows it.';
   if (g.kind === 'running_heads') return 'These rules hide lines that repeat the same words from page to page. Screen readers skip hidden lines.';
+  if (g.kind === 'clean_rules') return 'In the finished PDF, every line that these rules name is hidden, so screen readers skip it. Open the list to check each line, then approve the rules together or decide them one by one.';
   if (g.kind === 'picture') return 'The same picture appears in all of these places. Screen readers skip a decoration, so approve only if the picture carries no meaning in any of them.';
   return 'The AI judged that these words spell out a pronunciation and belong to no language, so they get no language tag. Choose a language if that is wrong.';
 }
@@ -4324,7 +4389,7 @@ function sgBody(g, r, lv) {
   if (g.kind === 'picture') return '<p>' + sgWhere(r.page) + (r.label ? ' · AI\'s label: ' + esc(r.label) : '') + (r.state ? ' · Now: ' + esc(r.state) : '') + (r.caption ? ' · <b>A Caption May Belong to It</b>' : '') + '</p><p class="ctx">Before it: ' + (esc(r.before || '') || 'nothing') + ' · After it: ' + (esc(r.after || '') || 'nothing') + ' · Printed beside it: ' + (esc(r.near || '') || 'nothing') + '</p>';
   return '<p>' + (r.places === 1 ? '1 place' : fmtN(r.places) + ' places') + ': ' + (r.pages || []).map(p => sgWhere(p)).join(', ') + '</p><p class="ctx">' + sgMark(r.sentence, r.form) + '</p>' + (r.evidence ? '<p class="ctx">The AI\'s explanation: ' + esc(r.evidence) + '</p>' : '');
 }
-const sgName = (g, r) => g.kind === 'headings' ? r.text : g.kind === 'ocr_words' ? r.ocr + ' → ' + r.reads : g.kind === 'spellings' ? r.form : g.kind === 'running_heads' ? itemName(byId[r.id]) : 'PDF ' + r.page + (r.label ? ', ' + r.label : '');
+const sgName = (g, r) => g.kind === 'headings' ? r.text : g.kind === 'ocr_words' ? r.ocr + ' → ' + r.reads : g.kind === 'spellings' ? r.form : g.kind === 'clean_rules' ? 'Hiding Rule: “' + r.lines[0].text + '”' : g.kind === 'running_heads' ? itemName(byId[r.id]) : 'PDF ' + r.page + (r.label ? ', ' + r.label : '');
 const sgAct = (act, words, name) => '<button type="button" data-sg="' + act + '" aria-label="' + words + ': ' + name + '">' + words + '</button>';
 function sgDecide(r, name, card) {                      // the row's own buttons, or the choice it has
   const st = sgStatus(r.id), show = card ? '<button type="button" class="aslink" data-sg="card" aria-label="Show its card: ' + name + '">Show its card</button>' : '';
@@ -4340,6 +4405,42 @@ function sgRow(g, r, i, lv) {
     '<label><input type="checkbox" data-sg="tick"' + (sgTicked(g, r) ? ' checked' : '') + (r.note ? ' aria-describedby="sg-n-' + k + '"' : '') + '> <b>' + name + '</b></label>';
   const note = !r.note ? '' : '<p id="sg-n-' + k + '"><b>' + esc(r.note) + '</b>' + (r.note === 'Adds a Dot the Scan May Not Show' ? ': compare the letters n and m with the pictures. Books often print them without a dot.' : '') + '</p>';
   return '<li data-sg-row="' + esc(r.id) + '" tabindex="-1"' + (st ? ' class="yes"' : '') + '>' + sgTwo(sgLook(g, r), head + note + sgBody(g, r, lv) + sgDecide(r, name, !!byId[r.id])) + '</li>';
+}
+// The rules that hid every line they name stand in one fold: {group id: true} while a person has it open, so a list drawn again stays as it was. Its rows are
+// put together as elements, and the words of the PDF go in as text
+const sgUnfold = {}, sgFolds = g => g.kind === 'clean_rules', sgFoldId = g => 'sg-f-' + SG.groups.indexOf(g);
+const sgFoldWords = g => fmtN(g.rows.length) + (g.rows.length === 1 ? ' hiding rule hid every line it names' : ' hiding rules hid every line they name');
+function pageWords(n, lab = PAGE_LABELS[n]) { lab = printedNo(n, lab); return 'PDF ' + n + (lab && String(lab) !== String(n) ? ' (printed ' + lab + ')' : ''); }      // pdfPage() as plain text; hoisted: the table cards are drawn above
+const sgLineCount = n => n === 1 ? '1 line' : fmtN(n) + ' lines';
+function sgEl(tag, given, ...inside) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(given || {})) if (v === true) el.setAttribute(k, ''); else if (v !== false && v != null) el.setAttribute(k, v);
+  el.append(...inside.filter(x => x != null)); return el;
+}
+function sgFoldRow(g, r) {                              // a rule: its tick, every line it hid with its page, and its own buttons
+  const name = sgName(g, r), d = state.decisions[r.id] || {}, act = (w, words, more) => sgEl('button', { type: 'button', 'data-sg': w, 'aria-label': words + ': ' + name, ...more }, words);
+  const tick = sgEl('input', { type: 'checkbox', 'data-sg': 'tick', checked: sgTicked(g, r) });
+  const page = l => sgEl('button', { type: 'button', class: 'aslink', 'data-opens': l.page, 'data-lab': PAGE_LABELS[l.page] || null, title: 'Open this page' }, pageWords(l.page));
+  const acts = sgEl('div', { class: 'st-acts' });
+  if (d.status) acts.append(sgEl('span', { class: 'st-status yes' }, stateName(r.id) + (d.bulk === 'suggested' ? ' in this group' : '')));
+  else if (!finished) acts.append(act('approve', 'Approve'), act('reject', 'Reject'));
+  if (byId[r.id]) acts.append(act('card', 'Show its card', { class: 'aslink' }));
+  if (d.status && !finished) acts.append(act('clear', 'Clear choice', { class: 'clear' }));
+  return sgEl('li', { 'data-sg-row': r.id, tabindex: '-1', class: d.status ? 'yes' : null },
+    d.status || finished ? sgEl('b', null, name) : sgEl('label', null, tick, ' ', sgEl('b', null, name)),
+    sgEl('p', null, (BANDS[r.band] || 'On the page') + ' · ' + sgLineCount(r.lines.length)),
+    sgEl('ul', { class: 'sg-lines' }, ...r.lines.map(l => sgEl('li', null, page(l), ': “' + l.text + '”'))), acts);
+}
+function sgFill(g) {                                    // the fold of a group that was just drawn. A decided group keeps it, with "Clear choice" on each rule
+  const list = sgFolds(g) && sgBox(g) && sgBox(g).querySelector('.sg-list'); if (!list) return;
+  const open = !!sgUnfold[g.id], rows = sgEl('ul', { class: 'rh-list', 'aria-label': 'Hiding Rules' }, ...g.rows.map(r => sgFoldRow(g, r)));
+  list.replaceChildren(sgEl('button', { type: 'button', class: 'sg-unfold', 'data-sg': 'fold', 'aria-expanded': String(open), 'aria-controls': sgFoldId(g) }, sgFoldWords(g)),
+    sgEl('div', { id: sgFoldId(g), hidden: !open }, sgEl('div', { class: 'sg-scroll', tabindex: '0', role: 'region', 'aria-label': sgTitle(g) + '. Every line they hid is in this list.' }, rows)));
+}
+function sgOpenFold(g, open) {                          // in place, so the keyboard stays on the button
+  sgUnfold[g.id] = open; const box = sgBox(g), b = box && box.querySelector('[data-sg=fold]'); if (!b) return;
+  b.setAttribute('aria-expanded', String(open)); document.getElementById(sgFoldId(g)).hidden = !open;
+  const lines = g.rows.reduce((n, r) => n + r.lines.length, 0); sgLive.textContent = open ? 'List opened: ' + fmtN(g.rows.length) + ' ' + sgWord(g, g.rows.length) + ', ' + sgLineCount(lines) + '.' : 'List closed.';
 }
 function sgList(g) {
   const lv = g.kind === 'headings' ? sgLevels(g) : {}, rows = sgShown(g), at = sgPage(g) * SG_TEN, tall = !g.ten && rows.length > SG_TEN, name = tc(sgWord(g, 2));
@@ -4426,7 +4527,7 @@ function sgFollow() {
 function sgGroup(g, i) {
   sgDrawn[g.id] = sgChosen(g);
   return '<div class="hg-card" id="sg-' + i + '" data-sg-group="' + i + '" tabindex="-1" role="group" aria-label="' + esc(sgTitle(g)) + '"><h3>' + esc(sgTitle(g)) + '</h3><p>' + esc(sgAbout(g)) + '</p>' +
-    (sgNotes(g).length ? '<ul class="sg-notes">' + sgNotes(g).map(n => '<li><b>' + esc(n.title) + '</b>: ' + esc(n.say) + '</li>').join('') + '</ul>' : '') + '<div class="sg-list">' + (sgFree(g).length ? sgList(g) : '') + sgAlone(g) + '</div>' +
+    (sgNotes(g).length ? '<ul class="sg-notes">' + sgNotes(g).map(n => '<li><b>' + esc(n.title) + '</b>: ' + esc(n.say) + '</li>').join('') + '</ul>' : '') + '<div class="sg-list">' + (sgFree(g).length && !sgFolds(g) ? sgList(g) : '') + sgAlone(g) + '</div>' +
     '<div class="sg-said">' + (sgSaid[g.id] || '') + '</div><p class="st-status" id="sg-s-' + i + '">' + sgState(g) + '</p><div class="st-acts sg-acts">' + sgActs(g) + '</div></div>';
 }
 const sgNav = () => navOf(SG.groups.reduce((s, g) => s + g.rows.length - sgFree(g).length, 0), SG.groups.reduce((s, g) => s + g.rows.length, 0));
@@ -4446,7 +4547,7 @@ function renderSuggested() {
   if (sgPart.hidden) { body.replaceChildren(); return; }
   sgTop(); sgFold.open = sgOpen;
   const tops = [...body.querySelectorAll('.sg-scroll')].map(x => [x.closest('[data-sg-group]').id, x.scrollTop]);
-  body.innerHTML = sgOpen ? SG.groups.map(sgGroup).join('') : '';
+  body.innerHTML = sgOpen ? SG.groups.map(sgGroup).join('') : ''; SG.groups.forEach(sgFill);
   tops.forEach(([id, y]) => { const x = document.querySelector('#' + id + ' .sg-scroll'); if (x) x.scrollTop = y; });
   sgIn.clear(); if (sgEye) sgEye.disconnect();
   sgEye = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? sgIn.add(e.target) : sgIn.delete(e.target)); sgLookAt(); });
@@ -4482,6 +4583,7 @@ function sgAlso() {
 function sgGoTo(id) {
   const g = SG.groups.find(x => x.rows.some(r => r.id === id)); if (!g) return;
   if (g.ten) sgAt[g.id] = Math.floor(g.rows.findIndex(r => r.id === id) / SG_TEN);
+  if (sgFolds(g)) sgUnfold[g.id] = true;
   sgOpen = true; if (view !== 'priority') { setView('priority'); render(); } else renderSuggested();
   const box = sgBox(g), li = [...box.querySelectorAll('[data-sg-row]')].find(x => x.dataset.sgRow === id) || box;      // a decided group no longer lists its rows
   li.scrollIntoView({ block: 'center' }); li.focus({ preventScroll: true });
@@ -4510,7 +4612,7 @@ function sgBar(g) {                                     // the state and the but
 }
 function sgDraw(g) {                                    // one group anew, its list where it was
   const box = sgBox(g); if (!box) return; const i = SG.groups.indexOf(g), tops = [...box.querySelectorAll('.sg-scroll')].map(x => x.scrollTop), act = document.activeElement, rowId = li => li.dataset.sgRow || li.dataset.sgLeft, row = box.contains(act) && act.closest('[data-sg-row], [data-sg-left]'), at = box.contains(act) && [row && rowId(row), act.dataset.sg];
-  box.outerHTML = sgGroup(g, i); const now = sgBox(g); [...now.querySelectorAll('.sg-scroll')].forEach((x, k) => { x.scrollTop = tops[k] || 0; }); now.querySelectorAll('[data-sg-row]').forEach(sgWatch);
+  box.outerHTML = sgGroup(g, i); sgFill(g); const now = sgBox(g); [...now.querySelectorAll('.sg-scroll')].forEach((x, k) => { x.scrollTop = tops[k] || 0; }); now.querySelectorAll('[data-sg-row]').forEach(sgWatch);
   if (at) { const li = at[0] && [...now.querySelectorAll('[data-sg-row], [data-sg-left]')].find(x => rowId(x) === at[0]), in_ = li || now; (at[1] && in_.querySelector('[data-sg="' + at[1] + '"]:not(:disabled)') || li && li.querySelector('.st-acts button') || in_).focus({ preventScroll: true }); }
   const nl = document.getElementById('navSuggested'); if (nl) nl.innerHTML = sgNav();
 }
@@ -4557,6 +4659,7 @@ async function sgSend(g, undo, body) {
   return mine ? { ...sure, pressed: mine.id, count: mine.rows.length + (mine.more || []).length } : now;
 }
 function sgNextRows(g, box) {                           // one screen of rows further, less one row: the last row that was seen stays in sight above the next
+  if (sgFolds(g) && !sgUnfold[g.id]) sgOpenFold(g, true);
   const next = sgWait(g)[0], rows = [...box.querySelectorAll('[data-sg-row]')], i = next ? rows.findIndex(x => x.dataset.sgRow === (next.id || next.obj || next.shot)) : -1;
   if (i < 0) return;
   const li = rows[i], pane = li.closest('.sg-scroll'), top = parseFloat(document.documentElement.style.getPropertyValue('--top')) || 0;
@@ -4613,10 +4716,11 @@ sgPart.addEventListener('click', e => {
   const w = b.dataset.sg, box = b.closest('[data-sg-group]'); if (!w || !box) return; const g = SG.groups[box.dataset.sgGroup], li = b.closest('[data-sg-row], [data-sg-left]'), alone = !!li && !li.dataset.sgRow, id = li && (li.dataset.sgRow || li.dataset.sgLeft);
   if (w === 'card') return goCard('card-' + id);
   if (w === 'next') return sgTurn(g, sgPage(g) + 1); if (w === 'previous') return sgTurn(g, sgPage(g) - 1);
+  if (w === 'fold') return sgOpenFold(g, !sgUnfold[g.id]);
   if (w === 'unseen') return sgNextRows(g, box);
   if (finished) return;
   if (w === 'to-reject' || w === 'to-approve') {
-    if (w === 'to-reject') sgRej[g.id] = new Set(); else sgStopReject(g);
+    if (w === 'to-reject') { sgRej[g.id] = new Set(); if (sgFolds(g)) sgUnfold[g.id] = true; } else sgStopReject(g);
     sgSaid[g.id] = ''; sgDraw(g);
     return sgBox(g).querySelector('.sg-acts [data-sg=' + (w === 'to-reject' ? 'to-approve' : 'to-reject') + ']').focus({ preventScroll: true });
   }

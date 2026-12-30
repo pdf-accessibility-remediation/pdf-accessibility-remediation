@@ -6,6 +6,7 @@ where the words stand in rows and columns, so the AI and a person know that a ta
     page_words(chars, vis)        [x0, top, x1, bottom, text, runs] of a page's words, from the audit's characters
     find(words, w, h)             the regions of one page: kind "table", "unclear", or why it is none (contents, index, …)
     says_continued(regions, …)    marks a page's first table when a line "(continued)" stands right above it
+    hidden_headings(pages, found) the titles and column names beside found tables that the file hides from a reader; for the offers only
     book(pages)                   the digest's scan_tables: one entry a region, with its caption, what is unsure, what it may continue
 
 It only looks. Nothing is tagged, moved or hidden because of it, and a region is never called more than likely: rows, columns and headers
@@ -575,3 +576,112 @@ def book(pages):
             )
         before = [{'page': page, 'region': r, 'caption': r['caption'], 'h': h} for r in now]
     return out
+
+
+# ---- headings that the file hides from a screen reader, beside a table that was found without them
+REACH = 2.2  # row heights between a hidden line and the table, or the hidden line next to it
+TITLE_REACH = 3.2  # the same for a line that says it is a title: there may be space, or a printed line, under it
+RUNNING_HEAD = re.compile(
+    r'\W*(?:\d{1,3}|[ivxlc]{1,7})\W+\D+|\D+\W(?:\d{1,3}|[ivxlc]{1,7})\W*|\W*\d{1,4}\W*', re.I
+)  # with its page number
+
+
+def table_number(region, beside=None):
+    """The number in a table's title, the title it shows or the hidden one: "3.2" of "Table 3.2 Wells", in small letters. '' when it has none."""
+    for title in (region['caption'], (beside or {}).get('title')):
+        if m := NUMBER.match(title or ''):
+            return m.group(1).casefold()
+    return ''
+
+
+def _hidden_lines(page):
+    """The page's printed lines that the file hides from a screen reader. page: with its chars and vis (lib/plpages.py)."""
+    hidden = [c for c in page.chars if c.get('tag') == 'Artifact']
+    return lines_of(page_words(hidden, page.vis, hidden=True))[0] if hidden else []
+
+
+def _over_columns(line, region):
+    """How many columns the pieces of a line stand over, when it can hold column names: 0 for a running head beside its page number."""
+    cells = cells_of(line, region['H'], 1.5 * region['H'])
+    if len(cells) <= 2 and RUNNING_HEAD.fullmatch(text_of(line)):
+        return 0
+    over = set()
+    for c in cells:
+        over |= {k for k, (a, b) in enumerate(region['cols']) if min(b, c['x1']) > max(a, c['x0'])}
+    return len(over)
+
+
+def hidden_beside(region, page, lines=None):
+    """{'title', 'names', 'below'}: the hidden lines right above a region that hold its title or its column names, and the one right below it that
+    says the table goes on; only what is there. They say what the table is. They are never a row of it, and find() doesn't see them."""
+    if not region['ys']:
+        return {}
+    height, ys = region['H'], region['ys']
+    pitch = min(max(statistics.median([b - a for a, b in zip(ys, ys[1:])] or [0]), 1.2 * height), 3 * height)
+    x0, _, x1, _ = region['bbox']
+    lines = _hidden_lines(page) if lines is None else lines
+    near = [q for q in lines if q['w'][0][0] < x1 + height and max(w[2] for w in q['w']) > x0 - height]
+    out, names, at, passed = {}, [], ys[0], 0
+    for q in sorted((q for q in near if q['m'] < ys[0] - 0.5 * height), key=lambda q: -q['m']):
+        text, away = text_of(q), at - q['m']
+        titled = CAP.match(text) and not PROSE.match(text) or CONT.search(text) and len(text.split()) <= 12
+        if away > (TITLE_REACH if titled else REACH) * pitch:
+            break
+        if titled:
+            out['title'] = text
+        elif 'title' in out:
+            break
+        elif _over_columns(q, region) >= 2:
+            names.insert(0, text)
+        elif passed or len(text.split()) > 3 or re.search(r'\d', text):
+            break
+        else:
+            passed = 1  # one short piece over one column: "Males", or half of a name
+        at = q['m']
+    if names:
+        out['names'] = ' '.join(names)
+    for q in near:
+        if 0.5 * height < q['m'] - ys[-1] <= REACH * pitch and CONT.search(text_of(q)):
+            out['below'] = text_of(q)
+    return out
+
+
+def hidden_headings(pages, found):
+    """pages: the book's open pages. found: {page number: its regions}. -> ({page: [hidden_beside() of each region]}, {(page, page after)} that a
+    hidden line ties together, {page: region} of a page where find() sees a table only with the hidden lines). The last ones are looked for only
+    beside a table whose number, or the word "continued", the hidden line repeats."""
+    lines = {}
+
+    def hidden(n):
+        if n not in lines:
+            lines[n] = _hidden_lines(pages[n - 1]) if 1 <= n <= len(pages) else []
+        return lines[n]
+
+    beside = {n: [hidden_beside(r, pages[n - 1], hidden(n)) for r in regions] for n, regions in found.items()}
+    linked, second = set(), {}
+    for n, regions in found.items():
+        if not regions:
+            continue
+        numbers = [table_number(r, b) for r, b in zip(regions, beside[n])]
+        title = beside[n][0].get('title') or ''
+        before = found.get(n - 1) or []
+        if before and title:
+            old = table_number(before[-1], beside[n - 1][-1])
+            if CONT.search(title) and (not old or not numbers[0] or old == numbers[0]) or old and old == numbers[0]:
+                linked.add((n - 1, n))
+        if beside[n][-1].get('below'):
+            linked.add((n, n + 1))
+        for other, number in ((n - 1, numbers[0]), (n + 1, numbers[-1])):
+            if found.get(other) or other in second:
+                continue
+            for q in hidden(other):
+                m = NUMBER.match(text_of(q))
+                if m and m.group(1).casefold() == number or not m and other > n and ALONE.fullmatch(text_of(q)):
+                    page = pages[other - 1]
+                    words = page_words(page.chars, page.vis, hidden=True)
+                    seen = [r for r in find(words, page.width, page.height) if r['kind'] in ('table', 'unclear')]
+                    if seen:
+                        second[other] = seen[0] if other > n else seen[-1]
+                        linked.add((min(n, other), max(n, other)))
+                    break
+    return beside, linked, second

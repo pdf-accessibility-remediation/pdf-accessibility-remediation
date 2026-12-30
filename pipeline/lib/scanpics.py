@@ -2,6 +2,7 @@
 
 photos(im, words, w, h)     the separate photographs on the page, in reading order
 leftover(im, words, w, h)   the share of the page inked outside its lines of text: next to none = a page of text
+ink(im, words, w, h)        the page's ink, and its ink outside the lines of text, as two masks
 where(boxes, w, h)          each photograph's place in words ("top left")
 
 Boxes and words are in points from the page's top left. Nothing here changes a PDF: the audit tells the AI and a person
@@ -14,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageStat
 from lib import scantables
 
 WIDE = 500  # every page is measured at this width (pixels)
+DOTS = 60 / 72  # pixels a point: ink outside the words is measured at 60 dpi
 PALE = 9  # gray levels below the paper that count as printed: a pale sky belongs to its photograph
 REST = 0.004  # more ink than this outside the words and the photographs: something else is printed there
 TEXT_PAGE = (
@@ -68,20 +70,27 @@ def _prose(words):
     return out
 
 
-def leftover(im, words, w, h):
-    """Share of the page inked outside its lines of text (0 to 1). 1.0 for a page with color: it is never called text."""
-    s = 60 / 72
+def ink(im, words, w, h):
+    """(all ink of the page, its ink outside the lines of text), as two masks at DOTS pixels a point; None for a page with color."""
+    s = DOTS
     g = im.convert('RGB').resize((max(1, round(w * s)), max(1, round(h * s))), Image.BOX)
     if ImageStat.Stat(g.convert('HSV').getchannel('S').point(lambda v: 255 if v > 60 else 0)).mean[0] / 255 > 0.004:
-        return 1.0
-    m = g.convert('L').point(lambda v: 255 if v < 225 else 0)
+        return None
+    whole = g.convert('L').point(lambda v: 255 if v < 225 else 0)
+    m = whole.copy()
     d = ImageDraw.Draw(m)
     _frame(d, m.size, max(2, m.width // 50))
     for a, e, l, r in _prose(words):
         d.rectangle([l * s - 3, a * s, r * s + 3, e * s], fill=0)
     for z in words:
         d.rectangle([z[0] * s - 2, z[1] * s - 2, z[2] * s + 2, z[3] * s + 2], fill=0)
-    return round(ImageStat.Stat(m).mean[0] / 255, 4)
+    return whole, m
+
+
+def leftover(im, words, w, h):
+    """Share of the page inked outside its lines of text (0 to 1). 1.0 for a page with color: it is never called text."""
+    parted = ink(im, words, w, h)
+    return round(ImageStat.Stat(parted[1]).mean[0] / 255, 4) if parted else 1.0
 
 
 def _cut(m, box, depth=0):

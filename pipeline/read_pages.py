@@ -23,10 +23,11 @@ readings go into page_readings with kind "cjk"; apply.py matches them to the OCR
 
 Pages are read AI_PARALLEL at a time (lib/aisend.py, #135 (parallel requests)). A failure is sent once more after a pause
 (60 s after a 429, 20 s otherwise), and a page reading cut off is sent once more with twice the room (up to the model's
-output limit), each only when its worst case fits this step's limit and the PDF's; never more than two charged calls a
+output limit), each only when its worst case fits this step's limit, the PDF's and the credit; never more than two charged calls a
 page. page_reads_run.json keeps one finished entry per page, with both calls' costs in its cost_usd; the pages being read
 are listed in `in_flight` with their worst case, and an interruption (Ctrl+C) keeps them in `stopped_in_flight`, counted
-toward the PDF's limit (lib/costs.pages_paid), never as money spent.
+toward the PDF's limit (lib/costs.pages_paid), never as money spent. What such a page had paid for its first try (`paid_usd`) is
+money spent, and counts from there until the page is finished and `cost_usd` has it.
 A page already read from the same image, for the same kind of text, is kept, whichever model read it and with whichever version
 of the prompt, and never paid for again; only the rest is sent (#227). It goes to the model named (--model, --cjk-model), else
 to the one that read the last finished page of its kind, else to the default. When kept pages were read by another model,
@@ -41,7 +42,7 @@ import sys, os, re, json, time, base64, hashlib, argparse, urllib.request, urlli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import pagereads, costhistory, costs, aisend, cjkocr, settings
+from lib import pagereads, costhistory, costs, aisend, cjkocr, requestbudget, settings
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 CJK_MODEL = 'anthropic/claude-sonnet-5.6'  # CJK pages' own default, set apart from decide.py's DEFAULT_MODEL
@@ -446,7 +447,9 @@ rec = {
     'estimate': est,
     **({'models': {k: made(K) for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
     'pages': sorted(reused, key=lambda x: x['page']),
-    'cost_usd': round(max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or [])), 6),
+    'cost_usd': requestbudget.rounded_up(
+        max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or []))
+    ),
     **({'stopped_in_flight': _stopped} if _stopped else {}),
 }
 digest_file = os.path.join(args.audit_dir, 'digest.json')
@@ -471,16 +474,12 @@ if not todo:
     print('page readings: every page was read before, no cost')
 else:
     key = settings.get('OPENROUTER_API_KEY') or refuse('error', 'no OPENROUTER_API_KEY: put it in .env or export it')
-    try:
-        k = get('https://openrouter.ai/api/v1/key', key).get('data', {})
-        credit = k.get('limit_remaining')
-        if credit is not None and float(credit) < worst:
-            refuse(
-                'credit',
-                f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left',
-            )
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        pass
+    credit = aisend.credit_left(get, key)
+    if credit is not None and credit < worst:
+        refuse(
+            'credit',
+            f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
+        )
     started = time.strftime('%Y-%m-%dT%H:%M:%S')
     try:
         digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -489,7 +488,7 @@ else:
     R_ = aisend.Record(out_path, rec)
     R_.change()
     budget = aisend.Budget(
-        {'page readings': (args.max_usd, 0.0), 'per-PDF': (args.book_max_usd, _spent)},
+        {'page readings': (args.max_usd, 0.0), 'per-PDF': (args.book_max_usd, _spent), 'credit': (credit, 0.0)},
         {str(t['page']): t['worst'] for t in todo},
     )
     http = aisend.openrouter(key, 600)
@@ -523,13 +522,19 @@ else:
         }
         if t['kind'] == 'cjk' and 'reasoning' in (K['m'].get('supported_parameters') or []):
             body['reasoning'] = {'effort': 'low'}  # as measured (#119)
-        R_.change(lambda d: d.setdefault('in_flight', []).append({'page': page, 'worst_usd': round(t['worst'], 4)}))
+        R_.change(
+            lambda d: d.setdefault('in_flight', []).append({'page': page, 'worst_usd': aisend.rounded_up(t['worst'])})
+        )
 
         def on_retry(k, known, w, cut_off=False):
             def f(d):
                 e = flying(d, page)
                 if e is not None:
-                    e.update(paid_usd=round(known, 6), worst_usd=round(w, 4), **({'cut_off': True} if cut_off else {}))
+                    e.update(
+                        paid_usd=requestbudget.rounded_up(known),
+                        worst_usd=aisend.rounded_up(w),
+                        **({'cut_off': True} if cut_off else {}),
+                    )
 
             R_.change(f)
 
@@ -573,7 +578,8 @@ else:
                 for c in r2['calls']:
                     c.update(attempt=len(calls) + 1, doubled=True)
                     calls.append(c)
-                known, unknown, f_ = round(known + r2['cost_usd'], 6), round(unknown + r2['worst_usd'], 4), r2['final']
+                known, f_ = requestbudget.rounded_up(known + r2['cost_usd']), r2['final']
+                unknown = round(unknown + r2['worst_usd'], 6)  # both are rounded up already
                 doubled = {
                     'max_tokens': DOUBLED,
                     'cost_usd': r2['cost_usd'],
@@ -636,7 +642,7 @@ else:
             if not d['in_flight']:
                 d.pop('in_flight')
             d['pages'] = sorted([y for y in d['pages'] if y.get('page') != page] + [x], key=lambda y: y['page'])
-            d['cost_usd'] = round(d['cost_usd'] + (x['cost_usd'] or 0), 6)
+            d['cost_usd'] = requestbudget.rounded_up(d['cost_usd'] + (x['cost_usd'] or 0))
 
         R_.change(store)
         return x

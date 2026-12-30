@@ -22,10 +22,12 @@ OpenRouter sometimes sends an error inside a normal-looking reply (for example a
 | `OpenRouter error 402` | Not enough credit for the request | Add credit |
 | `OpenRouter error 413` | The request was too large | Report it: the figure images are already shrunk to fit |
 | `the reply held 2 JSON work orders and the last one … could not be read` / `could not parse a JSON work order` | The reply was paid for but holds no usable work order | Rerun the same command (batches: `RETRY=1`): the saved reply is read again first, then a new request is made if it still can't be used |
-| `refusing: …` (before sending) | The model check failed: unknown id, no image input, it can't write as long an answer as the request needs, or the request is too large for its context window | Choose another model; nothing was sent |
+| `work order request: …; sending it once more in N s` | The first try brought nothing that can be used, and the request is sent a second time | Nothing: see [When the first request fails](options.md#when-the-first-request-fails) |
+| `refusing: …` (before sending) | The model check failed: unknown id, no fixed price, no image input, it can't write as long an answer as the request needs, or the request is too large for its context window | Choose another model; nothing was sent |
 | `refusing: this request could cost up to $X, more than the limit of $2.00 per AI request` | One request's Max Estimated Cost passes `MAX_USD` | Run it with the value it names, e.g. `MAX_USD=3`; nothing was sent |
 | `refusing before any request: this PDF's N requests could cost up to $X, more than the limit of $50.00 per PDF` | A PDF's requests together, with what previous attempts in the folder spent, pass `BOOK_MAX_USD` (one-request PDFs too) | Run it with the value it names, e.g. `BOOK_MAX_USD=60`; nothing was sent |
 | `figure request K: OpenRouter 429; trying once more in 60 s` | A figure request failed without being charged | Nothing: it is sent once more. If it fails again its figures go to a reviewer ("Alt text for N figures") and the run goes on |
+| `figure request K: OpenRouter 502; trying once more in 20 s` | The AI service had an error of its own (any 5xx). The request may have been charged, so it counts toward this PDF's limit at the most it could cost | Nothing: it is sent once more if the limit has room for it. If not, or if it fails again, its figures go to a reviewer and the run goes on |
 | `figure request K: cut off at 32,000 output tokens; sending it once more with room for 64,000` | A figure request's answer ran out of room | Nothing: it is sent once more with twice the room, if your limits allow. If that can't be sent or is cut off again, its figures go to a reviewer ("Alt text for N figures") and the run goes on |
 | `additional request K: …` | The same for an additional request, which asks about what a long book's first request had no room for | Nothing: it is sent once more in the same way. If it fails again, its items are listed for a reviewer and the run goes on |
 | `the previous attempt was stopped while its figure requests were being sent` (or `its additional requests`) | A run was interrupted (Ctrl-C, a crash, the machine asleep) while its figure requests were being sent | Nothing: every cost it had is logged (`earlier_attempts`, and review.md's cost line), and after the y/N the run goes on from the answers that had arrived: "going on from the stopped run" says how many are used again, and only the missing requests are sent and paid for. Each request that was in flight is logged at its worst case, its charge unknown. To send nothing more, answer N and run with `REPLY=` and the file it names (`stopped-1.txt`), under a new run name |
@@ -50,7 +52,7 @@ holds the step, the exit code, the tool's own line, the record and the log. The 
 | Starting | the PDF's file can't be found; the app's tools are not set up; the run has already finished; it is waiting for a review; not the same file; a cost limit the run couldn't read | run_api.sh's first lines |
 | Intake | locked with a password; protected (it opens, but its settings restrict how it may be used); a draft from a review; a newer format (PDF 2.0, namespaced tags); tags that point to a page removed from the PDF (found by the audit); nothing to tag; the text doesn't match the pages; Chinese, Japanese or Korean text needs its OCR language; can't be opened; a tool is missing; a safety check (a step changed pages); recognition or tagging failed; an error | `_intake/intake.json` `summary` |
 | Estimate | the request couldn't be built; the model can't take this PDF; an error | decide.py's line |
-| AI request | the connection failed before anything was sent; the cost went over the limit after the estimate (nothing sent); not enough credit; no key; the service refused; busy (429); the connection was lost during the call (charge unknown); the answer was cut off (its cost kept); the answer couldn't be read; a new AI request is needed (a free rerun that would have called) | decide.py's line, `run.json` `error` |
+| AI request | the connection failed before anything was sent; the cost went over the limit after the estimate (nothing sent); not enough credit; no key; the service refused; busy (429); the service had an error of its own (5xx, charge unknown); the connection was lost during the call (charge unknown); the answer was cut off (its cost kept); the answer couldn't be read; a new AI request is needed (a free rerun that would have called) | decide.py's line, `run.json` `error` |
 | Review, apply | the review page couldn't be prepared; decisions made for another file; an error while applying, checking or writing the report | the step's log line |
 | Interrupted | stopped before it finished (nothing sent); stopped during the AI request (charge unknown); stopped after the reply (going on is free) | the job file |
 
@@ -75,6 +77,12 @@ same PDFs with the same words as intake:
 
 Nothing is written for the PDF, and the app shows the same card as at intake. `apply.py` does the same when it is run on
 such a file.
+
+**Tags that lead back to themselves.** In a damaged PDF, a tag can contain a tag that it stands in itself, so its tag tree has no
+end. The audit stops such a PDF before any AI request: exit 3, flagged for a reviewer, printed as `audit: stopped: the tags lead back
+to a tag that they stand in, …`. `apply.py` and `verify.py` stop as well when they are run on such a file by themselves. A person must repair the tag
+tree, for example in Adobe Acrobat's "Tags" panel, and the repaired PDF is then run as a new one.
+All three stop in the same way when an index of the tags (`/ParentTree`, or `/IDTree` for their IDs) leads back to itself: `audit: stopped: the index of the PDF's tags leads back to itself, …`.
 
 ## Not supported yet: PDF 2.0
 

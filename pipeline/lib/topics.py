@@ -387,7 +387,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^".+" could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^[Rr]unning heads were not hidden on '), 'Page Furniture'),
     (re.compile(r'^running heads could not be hidden on '), 'Page Furniture'),
-    (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
+    (re.compile(r'^\d+ orphan runs? in the .+ band (?:was|were) not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
     (re.compile(r'^\d+ runs? of text only in Han characters '), 'Languages'),
     (re.compile(r'^/Lang ".*" on .+ names .+, but '), 'Languages'),
@@ -429,18 +429,7 @@ def for_exec(what, strict=False):
     return None if strict else 'Checks'
 
 
-# ------------------------------------------------------------------ Glance's own keys / sentences (lib/glance.py)
-GLANCE_KEYS = {
-    'intake:ocr': 'OCR and Text',
-    'check:language': 'Languages',
-    'wcag:1.3.2-sections': 'Reading Order',
-    'wcag:1.3.2': 'Reading Order',
-    'wcag:1.3.2-across': 'Reading Order',
-    'fonts:no_tounicode': 'OCR and Text',
-    'fonts:not_embedded': 'OCR and Text',
-    'exec:han': 'Languages',
-}
-
+# ------------------------------------------------------------------ Glance's own sentences (lib/glance.py)
 GLANCE_SENTENCES = (
     (
         re.compile(
@@ -455,20 +444,6 @@ GLANCE_SENTENCES = (
     (re.compile(r'^(?:\d+|Some) figures without alt text, or with placeholder alt'), 'Figures and Alt Text'),
     (re.compile(r'^veraPDF: '), 'Checks'),
 )
-
-
-def for_glance_key(key, strict=False):
-    """Topic for a glance `add()` key (check:<name>, vera:<id>, exec:<what>, or a fixed key)."""
-    s = str(key or '')
-    if s in GLANCE_KEYS:
-        return GLANCE_KEYS[s]
-    if s.startswith('check:'):
-        return for_check(s[6:], strict=strict)
-    if s.startswith('vera:'):
-        return for_vera(s[5:], strict=strict)
-    if s.startswith('exec:'):
-        return for_exec(s[5:], strict=strict)
-    return None if strict else 'Checks'
 
 
 def topic_of(issue, strict=False):
@@ -557,7 +532,7 @@ _TEXT_RULE_HID = re.compile(
     r'^(?:(?:text rule|[Rr]unning (?:head|foot)) )?"(.+)" (?:hid nothing|could not be hidden|left visible) on (.+)$'
 )
 _TEXT_RULE_HID_EMPTY = re.compile(r'^[Rr]unning heads (?:could not be hidden|left visible) on (.+)$')
-_ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
+_ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs? in the (.+) band (?:was|were) not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
@@ -573,7 +548,7 @@ FOLD_TEMPLATES = (
             r'^(?:(?:(?:text rule|[Rr]unning (?:head|foot)) )?".+" (?:hid nothing|could not be hidden|left visible)|[Rr]unning heads (?:could not be hidden|left visible)) on '
         ),
     ),
-    ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
+    ('orphan_unmatched', re.compile(r'^\d+ orphan runs? in the .+ band (?:was|were) not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
     ('table_kids', re.compile(r'^\d+ tags? directly inside a table, but not a row or a caption')),
     ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*"(?: on .+)? names .+, but ')),
@@ -628,7 +603,7 @@ def short_item(tid, text):
     elif tid == 'orphan_unmatched':
         m = _ORPHAN_UNMATCHED.match(s)
         if m:
-            return f'"{m.group(3)}" ({m.group(1)} unmarked runs in the {m.group(2)} margin)'
+            return f'"{m.group(3)}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
     elif tid in ('lang_misfit', 'lang_bad'):
         s = re.sub(r'^/Lang ("[^"]*") on \S+ on ', r'Language tag \1 on ', s)
         s = re.sub(r'^/Lang ("[^"]*") on ', r'Language tag \1 on ', s)

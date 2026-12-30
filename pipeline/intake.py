@@ -71,6 +71,7 @@ from lib import (
     pagereads,
     colorder,
     hiddenlines,
+    layersample,
     plpages,
     formcopies,
     places,
@@ -305,7 +306,7 @@ PAGE_FIGURE_TREE, PAGE_FIGURE_TEXT = 0.5, 0.1
 #   PDFs processed at the same time share. Each on one thread (OMP_THREAD_LIMIT=1): the same words, byte for byte. TESSERACT_JOBS in
 #   the environment sets another number
 TESSERACT_JOBS = places.count()
-LAYER_CJK_SAMPLE = 3  # #121: existing Latin OCR layer: up to 3 sample page images probed for CJK
+LAYER_CJK_SAMPLE = 3  # #121: existing Latin OCR layer: up to 3 sample page images probed for CJK, and 3 near the end (lib/layersample.py)
 # #121 with #128 (review 04 H2): and up to 8 spread pages whose scan looks like a picture (more than SCAN_TEXT_INK ink outside the
 #   layer's text); both samples read in full (review 08 M2)
 LAYER_FIGURE_CJK_SAMPLE = 8
@@ -1315,9 +1316,10 @@ def cjk_page_strong(p):
     )
 
 
-def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, marks=None, layer=()):
+def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, marks=None, layer=(), length=0):
     """#121, #154: pages of an existing OCR layer whose image holds CJK text the layer lacks.
-    Up to LAYER_CJK_SAMPLE spread pages of pick (the layer test's sample) and, when pictures (a callable: the layer's pages
+    Up to LAYER_CJK_SAMPLE spread pages of pick (the layer test's sample), up to three pages of layer near the end of the PDF
+    (lib/layersample.py; length: how many pages it has) and, when pictures (a callable: the layer's pages
     whose scan looks like a picture; None with REOCR) is given, up to LAYER_FIGURE_CJK_SAMPLE spread pages of those: every
     one probed, so all hits are shown at once and one "Keep" covers what the check reads (review 08 M2; with REOCR, the
     sample stops at its first hit, which is all the redo needs). Pages in keep (KEEP_CJK_PAGES: kept by a person) are skipped.
@@ -1368,23 +1370,17 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
             val['d60'] >= max(CJK_NEAR_DISTINCT, least) or val['cn'] >= max(CJK_PROBE_MIN, least)
         )
 
-    def spread(pages, most):
-        return pages[:: max(1, len(pages) // most)][:most]
-
     t2 = time.time()
     hit, by_, poss, poss_by = {}, {}, {}, {}
     checked = 0
-    sample = [i for i in spread(pick, LAYER_CJK_SAMPLE) if i not in keep]
+    sample = layersample.sample(pick, LAYER_CJK_SAMPLE, layer, length, keep)
     # #227: every page of the four searches is read whatever the others find, so all go into one queue, each page once
     if pictures is not None:
         pics = pictures()
+        some = layersample.spread(pics, LAYER_FIGURE_CJK_SAMPLE)
         gl = glossary() if glossary is not None else []
         mk = marks() if marks is not None else []  # in this order: marks() uses what pictures() found
-        ahead.update(
-            many_(
-                [i for i in dict.fromkeys([*sample, *spread(pics, LAYER_FIGURE_CJK_SAMPLE), *gl, *mk]) if i not in keep]
-            )
-        )
+        ahead.update(many_([i for i in dict.fromkeys([*sample, *some, *gl, *mk]) if i not in keep]))
     with contextlib.closing(many(sample)) as each:
         for i, val in each:
             tier, pair = classify_probe(val, i)
@@ -1402,7 +1398,7 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
     if pictures is not None:
         t3 = time.time()
         checked = 0
-        for i, val in many([i for i in spread(pics, LAYER_FIGURE_CJK_SAMPLE) if i not in keep and i not in hit]):
+        for i, val in many([i for i in some if i not in keep and i not in hit]):
             tier, pair = classify_probe(val, i)
             checked += 1
             if tier == 'strong':
@@ -3527,7 +3523,7 @@ def judge_ocr_layer(job: IntakeRun, ol: dict[str, Any]) -> None:
 
 def find_missing_cjk(job: IntakeRun, ol: dict[str, Any], pick: list[int]) -> None:
     """#121: a Latin layer over CJK print reads as Latin noise on both sides, so the sample page images are also
-    probed for CJK, as before OCR (up to LAYER_CJK_SAMPLE pages, stopping at the first that holds CJK)."""
+    probed for CJK, as before OCR (up to LAYER_CJK_SAMPLE pages and three near the end of the PDF)."""
     doc, tmp, tv, kinds, flag = job.doc, job.tmp, job.tv, job.kinds, job.flag
     have = [l for l in CJK_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
     # review 06 H1: pages a person kept: never probed (the samples are drawn as before, then these skipped)
@@ -3585,6 +3581,7 @@ def find_missing_cjk(job: IntakeRun, ol: dict[str, Any], pick: list[int]) -> Non
             glossary=lambda: cjkpages.glossary_pages(job.visible_text, kinds['ocr-layer'], marks_of),
             marks=lambda: cjkpages.marks_pages(marks_of_text(), len(job.inv)),
             layer=kinds['ocr-layer'],
+            length=len(job.inv),
         )
         ol['cjk_probe']['langs'] = '+'.join(have)
         poss = ol['cjk_probe'].pop('possible', None)

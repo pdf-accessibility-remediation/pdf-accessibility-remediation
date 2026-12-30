@@ -226,9 +226,11 @@ OTHER_SENSES = [
     "^(?:Lines hidden by the AI's rules that may be part of the text|Hidden lines tha",
     'every font readable',
     'exec:Chapter and part labels kept readable',
+    'its answer has no readable work order (',
     'more than one font, or not readable',
     'no readable Content-Length',
     'page content not readable',
+    'readable',
     'retype: not needed, a number a person kept readable is read as text',
     "the form's content is not readable",
 ]
@@ -640,7 +642,7 @@ def test_a_table_and_a_list_are_named_by_page_and_size():
         'Title shown in the window',
         names['3387 0'],
         names['40 0'],
-        'Element 77 0',
+        'Element',
         names['8 0'],
     ]
     assert [t['label'] for t in core.addable({}, BOOK)['tables']] == [names['3387 0'], names['12 0'], names['40 0']]

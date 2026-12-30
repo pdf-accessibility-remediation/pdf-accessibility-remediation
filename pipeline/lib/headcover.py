@@ -22,7 +22,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from lib import rankgroups, resumepass, rulemisses, samewords
+from lib import aisend, rankgroups, resumepass, rulemisses, samewords
 
 MOST = 150  # headings one request asks about
 LEAST = 10  # fewer are asked about only when no more are left: a smaller request is hardly cheaper
@@ -249,7 +249,7 @@ def hold(folder: str, started: str, number: str, worst: float) -> None:
             'started': started,
             'pass': number,
             'cost_usd': None,
-            'worst_usd': round(worst, 4),
+            'worst_usd': aisend.rounded_up(worst),
             'stopped': True,
             'note': resumepass.IN_FLIGHT,
             'held': AGAIN,

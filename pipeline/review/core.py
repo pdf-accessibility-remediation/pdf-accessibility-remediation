@@ -173,6 +173,7 @@ from review.items import (  # noqa: E402, F401
     figure_notes,
     heading_notes,
     label_says,
+    label_scan_tables,
     low_ppi,
     order,
     page_images,
@@ -844,6 +845,7 @@ def prepare(R: str, pdf: str) -> dict[str, Any]:
         'reading_order': ro,
         'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']},  # #227
     }
+    label_scan_tables(data['addable'].get('scan_table') or [])
     trial = (ro or {}).get('dryrun') or {}
     # #227: whether every line that a rule hides is known
     data['hidden_lines'] = isinstance(trial.get('hidden_lines'), list)
@@ -935,6 +937,25 @@ def auto_rows(R: str, data: dict, ai: dict, digest: dict, run_dir: str | None = 
         return {}
 
 
+def finished_result(R: str) -> dict[str, Any] | None:
+    """The finished PDF of the run that the review in R belongs to, with the hiding rules it was made with and those that its record has something
+    against, for lib/c2groups.py. None when the run has no result yet."""
+    for folder in dict.fromkeys((os.path.normpath(R), os.path.dirname(os.path.normpath(R)))):
+        record = load(os.path.join(folder, 'record.json'))
+        if not isinstance(record, dict):
+            continue
+        document = record.get('document') or {}
+        if not document.get('output') or not document.get('output_sha256'):
+            return None
+        return {
+            'path': os.path.join(folder, document['output']),
+            'sha256': document['output_sha256'],
+            'rules': ((record.get('workorder') or {}).get('artifacts') or {}).get('text_rules') or [],
+            'conflicts': c2groups.rule_conflicts(record.get('apply')),
+        }
+    return None
+
+
 def suggested_job(R: str, data: dict, ai: dict, digest: dict, auto: Collection[str] = ()) -> dict[str, Any]:
     """What lib/c2groups.py kept() needs for "Suggested Groups". auto: the cards that are applied automatically, which stand in no group."""
     return {
@@ -948,6 +969,7 @@ def suggested_job(R: str, data: dict, ai: dict, digest: dict, auto: Collection[s
         'lines': group_lines(R),
         'addable': [t['target'] for t in (data.get('addable') or {}).get('retype') or []],
         'taken': sorted(auto),
+        'finished': finished_result(R),
     }
 
 

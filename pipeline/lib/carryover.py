@@ -36,7 +36,19 @@ import os, json, re, copy, collections, contextlib, functools, unicodedata
 from collections.abc import Callable
 from typing import Any
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, headgroups, labeljoin, labelplaces, tagdiff, pagemap, keeplines, latetext, morenumbers
+from lib import (
+    figuresleft,
+    handedit,
+    headgroups,
+    labeljoin,
+    labelplaces,
+    tagdiff,
+    pagemap,
+    keeplines,
+    latetext,
+    morenumbers,
+    tagnuls,
+)
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')  # lists of {'obj': …}
 STYLE_KEYS = (
@@ -585,7 +597,7 @@ def carry(parent_wo, base, child, pm=None):
             None,
             'a person chose it for the earlier version of this PDF only: untick the figure again under "Figures and Tables Moved" if it is listed there',
             page=it.get('page'),
-            label='a figure or table left where it is read',
+            label=figuresleft.kept_label(it),
             by=it.get('by'),
         )
     for it in (
@@ -850,8 +862,12 @@ def reading(path):
 def _tag_runs(pdf, eff):
     """What the tag tree says of each run and page: ({(page, form or None, MCID): (language, (tag number, spoken text) or None)}, {page: Counter of
     the other texts tags carry for a reader}, {tag number: (page, language, spoken text)}). A tag without a /Lang has its nearest ancestor's; the
-    outermost /ActualText is the one that is read."""
+    outermost /ActualText is the one that is read. NUL characters at the end of a text don't count: apply.py takes them off (lib/tagnuls.py), and a
+    PDF that was made before it did still has them."""
     import pikepdf
+
+    def read(text):
+        return str(text).rstrip(tagnuls.NUL)
 
     runs, said, spoke = {}, collections.defaultdict(collections.Counter), {}
     st = pdf.Root.get('/StructTreeRoot')
@@ -882,13 +898,13 @@ def _tag_runs(pdf, eff):
             lang = eff(e.Lang)
         for k in ('/E', '/Phoneme'):
             if k in e:
-                said[pg][(k, lang, str(e[k]))] += 1
+                said[pg][(k, lang, read(e[k]))] += 1
         if '/ActualText' in e and spoken is None:
-            spoken = (n, str(e.ActualText))
+            spoken = (n, read(e.ActualText))
             spoke[n] = (pg, lang, spoken[1])
         # alt text in the document's language is no part of the language review; on a tag that isn't a picture it is read in place of the text
         if '/Alt' in e and (lang or role(str(e.get('/S', ''))) not in ('/Figure', '/Formula')):
-            said[pg][('/Alt', lang, str(e.Alt))] += 1
+            said[pg][('/Alt', lang, read(e.Alt))] += 1
         for kid in reversed(handedit._kids(e)):
             if isinstance(kid, int):
                 runs.setdefault((pg, None, kid), (lang, spoken))

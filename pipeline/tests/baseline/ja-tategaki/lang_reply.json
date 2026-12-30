@@ -4,10 +4,10 @@
  "prompt_file": "language_v4.md",
  "prompt_sha256": "62046b46f9dc8291",
  "started": "2026-12-14T01:37:13",
- "response_from": "/Users/patri/Downloads/pdfrem/pipeline/tests/baseline/ja-tategaki/lang_reply.json",
+ "response_from": "lang_reply.json",
  "own_reply": false,
  "replay": {
-  "from": "/Users/patri/Downloads/pdfrem/pipeline/tests/baseline/ja-tategaki/lang_reply.json",
+  "from": "lang_reply.json",
   "used": 1,
   "vanished": [],
   "vanished_count": 0,
@@ -16,7 +16,7 @@
   "local_over_saved": 0,
   "saved_fingerprint": null,
   "fingerprint": "3b190b11e486205c",
-  "saved_targets_sha256": null
+  "saved_targets_sha256": "c0ba2458417a0cc487dcf36d57160a58167624de019e4032f13c5c72bc6439e8"
  },
  "decisions": {
   "latin|moss": {

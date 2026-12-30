@@ -7,6 +7,7 @@
 import hashlib
 import json
 
+import pikepdf
 import pytest
 
 from lib import figuresleft, handedit
@@ -71,6 +72,21 @@ def test_a_figure_proven_by_its_image_and_place_is_named_as_the_same(tmp_path):
         'In the earlier version of this PDF, a person left this figure where it was read: Figure 2 (PDF 1). '
         'It is selected to move here. Deselect it if it should stay.'
     )
+
+
+def test_a_page_added_in_front_is_followed_and_nothing_is_approved(tmp_path):
+    """The figure is found on its new page. The card keeps its selection, and nobody's name or approval comes with the note."""
+    book = Edited(tmp_path)
+    with pikepdf.open(book.pdf, allow_overwriting_input=True) as pdf:
+        pdf.pages.insert(
+            0, pikepdf.Page(pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576])))
+        )
+        pdf.save(book.pdf)
+    book.edit['page_map'] = {'before': 1, 'after': 2, 'added': [1], 'removed': [], 'place': []}
+    book.moves = [{'obj': o, 'page': 2, 'name': f'Figure {n}'} for n, o in enumerate(objects(book.pdf), 1)]
+    (note,) = book.notes()
+    assert 'left this figure where it was read: Figure 2 (PDF 2). It is selected to move here.' in note
+    assert 'Kim' not in note and not {'approved', 'decision', 'by'} & set(book.context)
 
 
 def test_a_card_with_nothing_selected_does_not_ask_to_deselect(tmp_path):

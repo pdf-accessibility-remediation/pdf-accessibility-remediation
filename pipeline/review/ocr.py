@@ -31,7 +31,7 @@ from collections.abc import Callable
 from typing import Any
 from . import core, editedocr, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import cjkocr, glance as G, intakerows, ocrfix, ocrpages as OP, ocrwords, prepinput
+from lib import cjkocr, glance as G, intakerows, lineendfont, ocrfix, ocrpages as OP, ocrwords, prepinput
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -1130,13 +1130,14 @@ def _chars(pdf, n):
     import pdfplumber
 
     with pdfplumber.open(pdf) as doc:
-        return doc.pages[n - 1].chars if 1 <= n <= len(doc.pages) else []
+        chars = doc.pages[n - 1].chars if 1 <= n <= len(doc.pages) else []
+    return lineendfont.mark_printed(pdf, n, chars)
 
 
 def finished_flow(pdf, n):
     """Page n's text in a finished PDF, in drawing order, spoken text included (lib/ocrfix.finished); '' for a page it hasn't."""
-    st = os.stat(pdf)
-    k = (pdf, st.st_mtime_ns, st.st_size, n)
+    os.stat(pdf)  # a PDF that isn't there is an error
+    k = (*lineendfont.state_of(pdf), n)
     if k not in _FLOWS:
         _FLOWS[k] = ocrfix.finished(_chars(pdf, n))
     return _FLOWS[k]
@@ -1947,7 +1948,7 @@ def finished_text(R, n):
         if not 1 <= n <= min(len(a), len(b)):
             return None
         x = a.page(n)
-        return x['show'] if x['all'] != b.page(n)['all'] else None
+        return None if ocrtext.same(x, b.page(n)) else x['show']
 
 
 def section(R, digest=None, wo=None):

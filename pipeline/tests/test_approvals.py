@@ -425,12 +425,25 @@ def test_only_one_call_builds_a_table_and_the_kept_index_is_stale_around_it():
         for f in ast.walk(pipesrc.parsed(text))
         if isinstance(f, ast.FunctionDef)
         for n in ast.walk(f)
-        if isinstance(n, ast.Call) and ast.unparse(n.func) == 'tablereview.build'
+        if isinstance(n, ast.Call) and ast.unparse(n.func) in ('tablereview.build', 'tablespan.build')
     ]
-    assert [f.name for f, _ in calls] == ['op_tables_from_scans']
+    # lib/tablespan.py builds a table over several pages part by part, and is called at the same place
+    calls = [(f, n) for f, n in calls if f.name != 'build']
+    checks = [(f, n) for f, n in calls if any(k.arg == 'only_check' and k.value.value is True for k in n.keywords)]
+    assert {f.name for f, _ in checks} == {'_refusal'}  # which changes nothing
+    calls = [x for x in calls if x not in checks]
+    assert [(f.name, ast.unparse(n.func)) for f, n in calls] == [
+        ('op_tables_from_scans', 'tablespan.build'),
+        ('op_tables_from_scans', 'tablereview.build'),
+    ]
     f = calls[0][0]
     t = next(n for n in ast.walk(f) if isinstance(n, ast.Try) and calls[0][1] in ast.walk(n))
+    assert calls[1][1] in ast.walk(t)
     assert [ast.unparse(x) for x in t.finalbody] == ['run.TREE_V += 1']
+    assert [ast.unparse(h.type) for h in t.handlers] == [
+        'Exception'
+    ]  # no error is an ordinary refusal once build() may have written
+    assert ast.unparse(t.handlers[0].body[0]).startswith('sys.exit(')
     (loop,) = [n for n in f.body if isinstance(n, ast.For)]
     assert ast.unparse(loop.body[loop.body.index(t) - 1]) == 'run.TREE_V += 1'
 
@@ -542,6 +555,20 @@ def test_the_offers_and_their_pictures_are_kept_for_another_review(table, tmp_pa
     kept = approvals.load(str(R / 'reviews'))
     assert list(kept['tables']) == ['t-1-1'] and not kept['stale']
     assert kept['tables'] == approvals.load(str(R))['tables']
+
+
+@pytest.mark.parametrize('kind, name', [('tables', 'table'), ('text_pages', 'page')])
+def test_the_offers_outlast_every_later_review(request, kind, name):
+    """The pictures of the figures are drawn again for each review. The one that an approval covers is not, so it stays when a review ends."""
+    R, path = request.getfixturevalue(name)[:2]
+    sessions.keep_audit(str(R), str(R / '_audit'), core.load(str(R / 'workorder.ai.json')), path)
+    first = approvals.load(str(R / 'reviews'))
+    assert first[kind] and not first['stale']
+    drawn = R / 'reviews' / '_audit' / 'figures' / 'p001_99.png'
+    for _review in range(2):
+        drawn.write_bytes(b'a figure of the open review')
+        sessions.tidy_open(str(R))
+        assert not drawn.exists() and approvals.load(str(R / 'reviews')) == first
 
 
 def test_the_name_of_an_approval_is_that_of_the_press(table):

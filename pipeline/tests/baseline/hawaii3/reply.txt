@@ -1,17 +1,13 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [6, 7, 8, 9, 10, 11]
-  },
-  "document": {
-    "title": "The Value of Hawaiʻi 3: Hulihia, the Turning",
-    "lang": "en-US",
-    "display_doc_title": true
-  },
+  "sections": {"toc_pages": [6, 7, 8, 9, 10, 11]},
+  "document": {"title": "The Value of Hawaiʻi 3: Hulihia, the Turning", "lang": "en-US", "display_doc_title": true},
+
   "headings_kept": ["6411 0"],
+
   "retype": [
-    {"obj": "6375 0", "type": "P", "why": "Title page repeats the book title; the half title stays as the single H1"},
+    {"obj": "6375 0", "type": "P", "why": "title page repeats the book title already given by the H1 on PDF 2"},
 
     {"obj": "6385 0", "type": "H2"},
     {"obj": "6121 0", "type": "H2"},
@@ -20,6 +16,7 @@
     {"obj": "5900 0", "type": "H2"},
     {"obj": "5942 0", "type": "H3"},
     {"obj": "2947 0", "type": "H2"},
+
     {"obj": "5166 0", "type": "H2"},
     {"obj": "4440 0", "type": "H2"},
     {"obj": "3580 0", "type": "H2"},
@@ -211,27 +208,23 @@
     {"obj": "3094 0", "type": "H4"},
     {"obj": "3028 0", "type": "H4"}
   ],
+
   "alt": [
-    {"obj": "2950 0", "alt": "Cover: The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro. A painting of a large drop shape filled with black lava-like fragments divided by glowing red and orange cracks, on a green ground with white swirls."},
-    {"obj": "6358 0", "alt": "Creative Commons license logo: CC BY-NC-ND (Attribution, NonCommercial, NoDerivatives)"},
-    {"obj": "5031 0", "alt": "Painting of a land division running from the mountains to the sea: forests and cultivated fields upland, a stream feeding irrigated taro patches, thatched houses and canoe sheds along the sandy shore, and people swimming and paddling canoes in the ocean."},
-    {"obj": "4755 0", "alt": "Word cloud in which “Indigenous” is largest, followed by “people,” “system,” “agriculture,” “family,” “food,” “land,” “practices,” “Hawaiian,” and “kalo.”"},
-    {"obj": "3468 0", "alt": "World map drawn from dots marking climate sensor data; the densest, darkest clusters trace the continents and coastlines, showing the extent of urbanism around the planet."},
-    {"obj": "3475 0", "alt": "Relief map of Oʻahu showing the original military land defenses, with Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy, and Diamond Head marked. Lines indicate the railway gun range, the Diamond Head fire range, and direct visibility from Diamond Head."},
-    {"obj": "3479 0", "alt": "Computer rendering comparing a long row of huge red underground fuel tanks at Red Hill with a matching row of Aloha Towers; each tank is taller and far wider than the tower."},
-    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side. One shows military training areas and bases in the territorial period; the other shows agricultural and urban land in 2020. The military areas correspond closely with later land use, especially bases with urban areas."},
-    {"obj": "3490 0", "alt": "Aerial diagram of a proposal to restore the water system of Waikīkī: Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Dam, Kālia Fens, and an oyster reef. Red arrows show stormwater flowing in, and blue arrows show clean water flowing out toward the sea."},
-    {"obj": "3279 0", "alt": "Chart: Ulu Kukui o Kaulike, Advancing Justice for Kānaka Maoli in One Generation Through Health Policy. Long description: A vision statement for health policy to advance equity for Native Hawaiians, and eliminate health disparities, within one generation. Seven stages are illustrated by the growth of a kukui plant from sprout to tree to nuts. 1, Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2, 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 3, 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 4, 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 5, 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 6, 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state, and local government is needed to uplift Native Hawaiians. 7, 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing."},
-    {"obj": "3022 0", "alt": "Illustrated vision map of a future Hāmākua as an ahupuaʻa from the mountains to the sea, with native trees, streams and waterfalls, gardens, people gathered at stone platforms and a thatched house, birds overhead, and fish and a whale in the ocean."}
+    {"obj": "2950 0", "alt": "Cover of The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. A painting of a large teardrop shape filled with black plates divided by glowing red and orange cracks, like cooling lava, surrounded by swirling green and white."},
+    {"obj": "6358 0", "alt": "Creative Commons CC BY-NC-ND 4.0 license logo"},
+    {"obj": "5031 0", "alt": "Painting of an ahupuaʻa, a land division running from the mountains to the sea. A stream flows down from forest and cultivated plots past rectangular irrigated fields to a shoreline village of thatched houses, with people swimming and paddling canoes in the ocean."},
+    {"obj": "4755 0", "alt": "Word cloud in which the words indigenous, agriculture, people, system, family, food, land, practices, and Hawaiian are among the most prominent."},
+    {"obj": "3468 0", "alt": "World map made of tiny dots from climate sensors. The dots cluster densely in some regions and along coastlines, showing the extent of urbanism across the planet."},
+    {"obj": "3475 0", "alt": "Relief map of Oʻahu marking in red the military sites of Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, and Fort DeRussy, with Diamond Head. Lines show the railway gun's reach, the Diamond Head fire range, and direct visibility from Diamond Head."},
+    {"obj": "3479 0", "alt": "Rendering of a long row of giant red underground fuel tanks, each with a copy of Aloha Tower in front of it for scale. Every tank is taller and far bulkier than the tower."},
+    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side: military land use in the territorial period, showing training areas and bases, and state land use in 2020, showing agricultural and urban land. Urban areas correspond closely with military bases."},
+    {"obj": "3490 0", "alt": "Aerial view of Waikīkī with proposed water features: Makiki Stream Park, Ala Wai Wetland Park, Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Kālia Fens, Kālia Dam, and an oyster reef. Red arrows show stormwater flowing in and blue arrows show clean water flowing out to the sea."},
+    {"obj": "3279 0", "alt": "Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision to advance equity and eliminate health disparities for Native Hawaiians within one generation. Seven stages are shown with drawings of a kukui plant growing from seedling to tree to nuts. Long description: Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state, and local government is needed to uplift Native Hawaiians. 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing."},
+    {"obj": "3022 0", "alt": "Illustrated vision map of an ahupuaʻa from the mountains to the sea, with clouds, flowing water, a large flowering tree, birds, gardens, stone platforms, a house with people gathered in it, a person at a waterfall, and fish and whales in the ocean."}
   ],
-  "deferrals": [
-    {
-      "what": "Check that the words of these titles are read aloud in the printed order, especially where Hawaiian words are part of the title.",
-      "why": "The tagged text of these titles gives the words in a different order from the contents page or bookmarks, for example with a Hawaiian word moved to the end.",
-      "topic": "Reading Order",
-      "pages": [4, 17, 96, 100, 125, 144, 211, 223, 262, 270, 278, 288, 295]
-    }
-  ],
-  "notes_for_reviewer": "Outline: the half title is the single H1. Front matter, the opening pieces and Parts I–IV are H2. Chapters within parts are H3, their sections (including Note and Works Cited) H4, and subsections H5. The publisher's figure descriptions were revised to remove stray null characters, correct 'DeRussey' to 'DeRussy', and add detail, including a long description of the chart on PDF 273. The line 'The future is koa.' on PDF 77 was left as body text."
+
+  "remove_empty_containers": true,
+  "deferrals": [],
+  "notes_for_reviewer": "Heading outline follows the printed contents and bookmarks: the half-title on PDF 2 is the single H1; front matter and Parts I–IV are H2; chapters within parts are H3; chapter sections are H4; subsections (PDF 167–169 and 224–226) are H5. The title-page title on PDF 4 is set to a paragraph so that no H2 comes before the H1. Figure alt text was rewritten, which also removes the stray null characters in the publisher's alt text."
 }
 ```

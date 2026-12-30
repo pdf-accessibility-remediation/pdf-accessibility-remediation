@@ -61,8 +61,8 @@ A batch works in three steps: estimate, run, summary.
 The batch runs intake for untagged PDFs (OCR and auto-tagging; free), audits every PDF and adds up what it could cost. A PDF with more than 100 images counts every one of its requests; its row says "in N requests" (see [Files](files.md)). Each PDF is also held to its own limit (`BOOK_MAX_USD`, $50) when it runs.
 
 It stops before any AI request if:
-- what the batch has already spent plus the Claude total is over `BATCH_MAX_USD` (default $250, from `lib/costs.py`), or
-- the Claude total is over your credit.
+- what the batch has already spent plus the total is over `BATCH_MAX_USD` (default $250, from `lib/costs.py`), or
+- the total is over your credit.
 
 The audits are kept, so a rerun with a higher limit reuses them.
 
@@ -79,20 +79,19 @@ A line under the PDF's row names each of these two steps that is left out for it
 
 It doesn't hold what runs later and is checked on its own: a `RETRY=1` send counts what the batch spent before it.
 
-Only Claude models count against the limit and the credit check (see [Choosing the model](models.md#choosing-the-model)), so the total lines depend on the model:
+The limit and the credit check hold for every model (see [Costs with other models](models.md#costs-with-other-models)). The estimate ends with these lines:
 
 ```
-# Claude batch
   book1                        Expected Cost: $0.31 (usually $0.22–$0.43) · Max Estimated Cost: $0.67  (75,927 input tokens, 25 images)
   book2                        Expected Cost: $1.54 (usually $1.04–$2.22) · Max Estimated Cost: $3.13  (418,351 input tokens, 543 images in 6 requests)
   Expected Cost: $1.85 for 2 PDFs
   Max Estimated Cost: $3.80 for 2 PDFs (7 AI requests) · Batch Limit: $250.00 · Credit: $11.46
-# non-Claude batch: one approximate line, no limit
-  Max Estimated Cost: about $0.75, approximate, not counted against the limit (the OpenRouter bill is the real cost) · Credit: $11.46
-# mixed (e.g. a RETRY with another model): the Claude lines are the part counted
-  Max Estimated Cost: $0.50 for 1 PDF · Batch Limit: $250.00 · Credit: $11.46
-  Non-Claude Models: about $0.25, approximate, not counted against the limit (the OpenRouter bill is the real cost)
+If the first AI request of a PDF fails, it can be sent once more. A second try can cost more than this estimate, but never more than the limit per PDF (BOOK_MAX_USD).
 ```
+
+The last line is about a failed request: see [When the first request fails](options.md#when-the-first-request-fails). In a batch, each PDF's second tries are also held to its part of the batch limit and the credit, so a batch with little room to spare sends fewer of them.
+
+A charge that isn't known counts toward the batch limit at the most it could be, never as money spent. That happens when a reply never came, broke off or didn't name its cost, and after a server error (5xx).
 
 A PDF with no figure yet reads "Expected Cost: Not Available Yet" on its row. The total then says how many PDFs it covers: "$0.31 for 1 of 2 PDFs (Not Available Yet for 1 PDF)".
 
@@ -234,7 +233,7 @@ These are set by the app's batches (#45). With none of them set, `batch_api.sh` 
 
 - **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
 - **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>` ("1" or "-", then two page lists or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6, #227). A row with fewer columns is read as before. The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
-- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v20.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
+- **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v21.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
 - **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 

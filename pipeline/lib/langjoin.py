@@ -33,10 +33,17 @@ The rules (`rules`, a set; lib/langcands.RULES):
 """
 
 import re, statistics, collections, unicodedata
+from collections.abc import Collection
+from typing import Any
+
 import pikepdf
 from lib import ocrwords, tagfix
 
 GAP, FRAG_GAP = 2.0, 0.15
+ON_LINE = (
+    1 / 3
+)  # characters whose heights share this much of the smaller one stand on one line; lines set close share less
+SCALE = 1.6  # letters this many times as large as the ones beside them are set in type of another scale; small capitals stay well under it
 NOTE_RISE = 0.1  # how far a note number sits above the character before it, in that character's size
 OPEN = set('‘“"([{«„‚\'')
 ENDS = set(',;:')
@@ -634,15 +641,51 @@ def one_letter(cs, ln, words, pos, drop, joins, allow):
         i = j
 
 
+LOCATOR = re.compile(r"([^\W\d_]+(?:[-‐‑'’][^\W\d_]+)*),\d{1,4}(?:[-–,]\d{1,4})*")
+
+
+def index_locator(form: str, italic: bool = False, extra: Collection[str] = ()) -> bool:
+    """An English word with the page numbers of an index drawn against it ("harvest,212"): no word of another language. False in italics and for a word
+    that is a candidate by itself (hōe)."""
+    from lib import langcands
+
+    m = LOCATOR.fullmatch(form)
+    return bool(m) and not italic and langcands.in_english(m[1]) and not langcands.classify(m[1], italic, extra)
+
+
 # ---------------------------------------------------------------- one page's reading
+def off_the_line(x: dict[str, Any], y: dict[str, Any]) -> bool:
+    """y stands beside x on its line, but lower (a subscript) or in type of another scale (a large initial, a display letter), so the two are no
+    piece of one title. Measured the same way from either side: their heights overlap, and their tops are half the smaller height apart, or one letter is SCALE times the other. False for a
+    new line, for the letters of one size on one line (italics, descenders, small capitals), and for a small raised mark (a note number)."""
+    small, large = sorted((x, y), key=lambda c: c['bottom'] - c['top'])
+    height, most = small['bottom'] - small['top'], large['bottom'] - large['top']
+    if height <= 0 or min(x['bottom'], y['bottom']) - max(x['top'], y['top']) < ON_LINE * height:
+        return False
+    if not (x['x0'] < y['x0'] and y['x0'] - x['x1'] <= most):
+        return False  # not beside it: the start of the next line
+    if x['text'].isalpha() and y['text'].isalpha() and most >= SCALE * height:
+        return True  # a large initial too, whose top is level with the text beside it
+    if height < 0.8 * most and small['top'] + small['bottom'] < large['top'] + large['bottom']:
+        return False
+    return abs(y['top'] - x['top']) >= 0.5 * height
+
+
+def _meeting(a_chars, b_chars):
+    """The last visible character of run a and the first one of run b, or None."""
+    x = next((c for c in reversed(a_chars) if c['text'].strip()), None)
+    y = next((c for c in b_chars if c['text'].strip()), None)
+    return None if x is None or y is None else (x, y)
+
+
 def run_break_ok(a_chars, b_chars):
     """Two runs, a before b in reading order, meet at a word break (H1 (a), review 24 §6.1): a new line, or on one line a
-    space at a's end or b's start. A run change inside a word on one line ("Griefi" | "ng", the fi ligature) is none."""
-    va = [c for c in a_chars if c['text'].strip()]
-    vb = [c for c in b_chars if c['text'].strip()]
-    if not va or not vb:
+    space at a's end or b's start. A run change inside a word on one line ("Griefi" | "ng", the fi ligature) is none, nor
+    is one to a lowered or much larger neighbor (off_the_line)."""
+    met = _meeting(a_chars, b_chars)
+    if met is None or off_the_line(*met):
         return False
-    x, y = va[-1], vb[0]
+    x, y = met
     if abs(y['top'] - x['top']) >= 0.5 * max(x['bottom'] - x['top'], 1):
         return True
     return a_chars[-1]['text'].isspace() or b_chars[0]['text'].isspace()
@@ -690,7 +733,7 @@ class Reading:
         between them, such as a run's leading space read as a stretch of its own, don't count), each break between them
         a line break on an OCR page ('line' only: a gap, a phrase end, a quote or a structure break stays) or a run
         change on another page, the two real runs at the break adjacent in one element (Structure.adjacent), and a word
-        break there (run_break_ok: a new line, or a space)."""
+        break there (run_break_ok: a new line, or a space), not a lowered or much larger neighbor (off_the_line)."""
         if struct is None or not struct.ok or sa is None or sb is None or sa == sb:
             return False
         lo, hi = min(sa, sb), max(sa, sb)
@@ -702,7 +745,13 @@ class Reading:
         a, b = self.ends(lo)[1], self.ends(hi)[0]
         if a is None or b is None or a == b or not struct.adjacent(self.pno, a, b):
             return False
-        return why == 'line' or run_break_ok(self.real_runs.get(a) or [], self.real_runs.get(b) or [])
+        ra, rb = self.real_runs.get(a) or [], self.real_runs.get(b) or []
+        if (
+            why == 'line'
+        ):  # read as a new line from the change of height alone (lines_of): a lowered or larger run changes it too
+            met = _meeting(ra, rb)
+            return met is None or not off_the_line(*met)
+        return run_break_ok(ra, rb)
 
     def can_map(self, segs, struct=None):
         """A place over these stretch segments maps to the PDF's runs (no real run twice), its pieces fill their runs

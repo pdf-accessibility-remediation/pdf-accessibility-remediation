@@ -675,6 +675,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'credit_usd': total['credit_usd'],
             **costs.credit_note(total['credit_usd']),
             'spent_usd': spent,
+            'not_known_usd': costs.up(total['not_known_usd']),
             'cost_words': cost_words,
             'books_to_send': len(Rs),
             'finished': finished,
@@ -797,7 +798,14 @@ def forget_books(s, label, names, moved):
         m['name'] for m in moved
     }  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
     d = [x for x in _load(tp) or [] if not (isinstance(x, dict) and x.get('name') in again)] + [
-        {'name': m['name'], 'cost_usd': m['cost_usd'], 'moved': datetime.datetime.now().isoformat(timespec='seconds')}
+        {
+            'name': m['name'],
+            'cost_usd': m['cost_usd'],
+            **(
+                {'not_known_usd': m['not_known_usd']} if m.get('not_known_usd') else {}
+            ),  # still counts toward the batch limit
+            'moved': datetime.datetime.now().isoformat(timespec='seconds'),
+        }
         for m in moved
     ]
     tmp = tp + '.tmp'

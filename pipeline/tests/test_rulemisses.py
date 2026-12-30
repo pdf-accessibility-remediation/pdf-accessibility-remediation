@@ -113,5 +113,71 @@ def test_a_line_that_a_grouped_rule_names_is_counted_once(tmp_path):
     deferred = added(('', 1, [1]), ('', 2, [2]))
     heads = [{'page': 1, 'text': 'Harbor Days', 'zone': 'top'}, {'page': 2, 'text': 'Island Days', 'zone': 'top'}]
     text, record = report(tmp_path, rules, {'deferred': deferred}, {'structure_rules': {'heads': heads}})
-    assert [d['what'] for d in record['apply']['deferred']] == ['running heads were not hidden on PDF 1, PDF 2']
+    assert [d['what'] for d in record['apply']['deferred']] == [
+        'running heads were not hidden on PDF 1, PDF 2, where the line is likely still read'
+    ]
     assert 'rules 1–2' in text
+
+
+# ------------------------------------------------------------------ the pages where the line is likely still read come first
+def looked(deferred, read, names=lambda line, n: line['rule'] == n):
+    rulemisses.look_first(deferred, [{'page': page, 'rule': rule} for page, rule in read], names, in_words)
+    return deferred
+
+
+def test_likely_pages_come_first_and_every_page_stays():
+    (entry,) = looked(added(('running head: title', 3, range(12, 19))), [(17, 3), (14, 3), (14, 3), (40, 3), (12, 8)])
+    assert entry['what'] == (
+        'running head "title" was not hidden on PDF 14, PDF 17, where the line is likely still read (check these 2 pages first); '
+        'the rule covers PDF 12, PDF 13, PDF 14, PDF 15, PDF 16, PDF 17, PDF 18, and the other 5 pages are uncertain'
+    )
+    assert entry['likely_read'] == [14, 17] and entry['pages'] == list(range(12, 19))
+    assert entry['why'] == rulemisses.ONE and rulemisses.missed([entry]) == {3}
+
+
+def test_several_rules_of_one_label_and_a_rule_without_a_label():
+    (several,) = looked(
+        added(('page number', 5, [4]), ('page number', 7, [9])),
+        [(9, 7), (4, 7)],
+        lambda x, n: x == {'page': 9, 'rule': n},
+    )
+    assert several['what'].endswith(
+        '(check this page first); the rules cover PDF 4, PDF 9, and the other page is uncertain'
+    )
+    assert rulemisses.missed([several]) == {5, 7}
+    (plain,) = looked(added(('', 1, [2, 3])), [(3, 1)])
+    assert plain['what'].startswith('running heads were not hidden on PDF 3, where the line')
+
+
+def test_all_pages_likely_none_likely_and_a_second_call():
+    (entry,) = looked(added(('marks', 2, [2, 4])), [(2, 2), (4, 2)])
+    assert entry['what'] == 'running head "marks" was not hidden on PDF 2, PDF 4, where the line is likely still read'
+    assert looked([dict(entry)], [(2, 2)]) == [entry]
+    before = added(('marks', 2, [2, 4]))
+    assert looked(added(('marks', 2, [2, 4])), []) == before and looked(added(('marks', 2, [2, 4])), [(9, 2)]) == before
+
+
+def test_other_entries_are_left_alone():
+    others = [
+        {
+            'what': 'running head "x" could not be hidden on PDF 2',
+            'why': 'matched text drawn inside a form',
+            'pages': [2],
+            'rule': 1,
+        },
+        {'what': 'running head "x" (rule 1) hid nothing on PDF 2', 'why': 'other text', 'pages': [2], 'rule': 1},
+        {'what': 'caption'},
+        {'why': rulemisses.ONE, 'rule': 1},
+    ]
+    assert looked([dict(x) for x in others], [(2, 1)]) == others
+    rulemisses.look_first(None, [], lambda *_: True, in_words)
+
+
+def test_the_page_reads_the_new_words_as_the_same_kind_of_entry():
+    (entry,) = looked(added(('title', 3, [1, 2, 3])), [(2, 3)])
+    assert topics.for_exec(entry['what'], strict=True) == 'Page Furniture'
+    assert glance._plain_exec(entry['what']).startswith(
+        'Running head "title" not found on PDF 2, where the line is likely still read'
+    )
+    assert topics.short_item('text_rule_none', entry['what']).startswith('"title" on PDF 2, where')
+    assert plainwhy.whys(entry['what'], [entry['why']], 3) == plainwhy.MISS

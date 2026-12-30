@@ -8,9 +8,9 @@ send to the AI service, and jobs.create() refuses one that did not come from her
 What a Spend checks, in this order, at the click:
   1. the estimate shown is the estimate on disk now: the fingerprint lib/costs.py made (the estimate without the credit,
      request.json, the digest, the model, the prompt);
-  2. decide.py's DEFAULT_MODEL and prompt are still the ones the estimate used, and the model is a Claude model (decide.py
-     checks its caps for Claude models only: 02 B6). The job then also gets MODEL=<that model>, so a change while it waits
-     in the queue cannot lift the cap;
+  2. decide.py's DEFAULT_MODEL and prompt are still the ones the estimate used, and the model is a Claude model (the
+     dollar limits hold for every model, but only Claude's token counts were compared with its bills). The job then also gets
+     MODEL=<that model>, so a change while it waits in the queue cannot change the cost;
   3. the estimate fits the limits and the credit (lib/costs.py `blocked`);
   4. the book's file is still the one the estimate was made from (its sha256); after a person moved it to the Trash and
      uploaded it again, under any name, the copy found by its content (uploaded_again, #93) is sent instead.
@@ -23,7 +23,7 @@ allowed, a missing saved reply is refused, never sent instead.
 """
 
 import os, re, sys, json, time, datetime
-from lib import costs
+from lib import applysource, costs, requestbudget
 from . import config, jobs, books as BK
 
 
@@ -562,6 +562,10 @@ def retry_refusal(R):
         return "A review of this run was started, so the AI can't be asked again."
     if os.path.isfile(os.path.join(R, 'ai_override.json')):
         return "The review was opened without the missing suggestions, so the AI can't be asked again."
+    try:
+        applysource.stopped_for_retry(R)
+    except ValueError as damaged:
+        return str(damaged)
     return None
 
 
@@ -571,12 +575,13 @@ def retry_check(s, run, R, worst, per_call):
     L = costs.limits_of(s)
     if per_call > L['per_call_usd']:
         raise Refused(costs.over_limit_words('per_call', per_call, L['per_call_usd']))
-    spent = costs.book_spent(R)
-    if spent + worst > L['per_book_usd']:
-        raise Refused(costs.over_limit_words('per_book', worst, L['per_book_usd'], spent))
+    spent, unknown = costs.book_spent(R), requestbudget.run_not_known(R)
+    if spent + unknown + worst > L['per_book_usd']:
+        raise Refused(costs.over_limit_words('per_book', worst, L['per_book_usd'], spent, unknown))
     p_ = run.split('/')
     if p_[0] == 'batches' and len(p_) == 3:  # a batch's PDF: what is left of the batch's limit
-        left = L['per_batch_usd'] - costs.batch_spent(os.path.dirname(R))['usd']
+        B = os.path.dirname(R)
+        left = L['per_batch_usd'] - costs.batch_spent(B)['usd'] - requestbudget.batch_not_known(B)
         if worst > left:
             raise Refused(
                 f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${max(0.0, int(left * 100) / 100):.2f} left '
@@ -637,8 +642,8 @@ def authorize_retry(s, run, R, fingerprint):
     src, why = RN.first_original(s, R)
     if why:
         raise Refused(why.replace('Applying the reviewed decisions requires', 'Asking the AI again requires'))
-    stop = _load(os.path.join(R, 'review_stop.json')) or {}
-    se = stop.get('env') if isinstance(stop.get('env'), dict) else {}
+    stop = applysource.stopped_for_retry(R)
+    se = stop.get('env', {})
     cap = f'{costs.round_up(worst):.2f}'
     env = {
         'RUN_DIR': R,

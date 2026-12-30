@@ -16,10 +16,10 @@ entry, so a level that a person approves or sets is never changed.
 
 It also keeps its decided level when the other one would skip a level, or skip more of them, at the heading before it or after it. This is judged twice:
 
-1. Before the order is carried out, from the digest. That gives the pages of a table, not the caption's place among the headings there, so the new level must
-   fit next to every heading that can be its neighbor: each one on those pages, the last one before them and the first one after them. Where the tags
-   aren't read in the order of the pages, nobody can say which those are, and the caption keeps its level too. So does the caption of a list whose last page
-   the digest doesn't give.
+1. Before the order is carried out, from the digest. That gives the caption's page (an older one only the pages of its table), not its place among the
+   headings there, so the new level must fit next to every heading that can be its neighbor: each one on those pages, the last one before them and the first
+   one after them. Where the tags aren't read in the order of the pages, nobody can say which those are, and the caption keeps its level too. So does the
+   caption of a list in an older digest, which doesn't give its last page.
 2. In the finished tag tree, which alone shows what is read before and after the caption once lines were joined, hidden or made contents entries.
 """
 
@@ -86,17 +86,29 @@ def _usual(levels: Counter[str]) -> str | None:
 
 
 # ------------------------------------------------------------------ the headings that can stand next to a caption
+def _own_page(group: dict[str, Any]) -> int | None:
+    """The page that prints the caption of a table or list. None in a digest from before workorder_v21, which doesn't give it."""
+    page = group['caption'].get('page')
+    return page if type(page) is int else None
+
+
 def _pages_of_captions(digest: dict[str, Any]) -> dict[str, tuple[int, int | None]]:
-    """{caption: (the first page, the last page) where it can stand}. The digest gives the first page of a list only, so there the last page is None."""
-    own = {str(row.get('obj')): row.get('page') for row in digest.get('elements') or []}
+    """{caption: (the first page, the last page) where it can stand}: its own page, when the digest gives it. An older digest gives the pages of the table,
+    and only the first page of a list, so there the last page is None."""
+    listed = {str(row.get('obj')): row.get('page') for row in digest.get('elements') or []}
     out = {}
     for key in ('tables', 'tables_not_shown', 'lists', 'lists_not_shown'):
         for group in digest.get(key) or []:
-            if not group.get('caption') or not isinstance(group.get('page'), int):
+            if not group.get('caption'):
                 continue
             obj = str(group['caption']['obj'])
-            if isinstance(own.get(obj), int):
-                out[obj] = (own[obj], own[obj])
+            own = _own_page(group)
+            if own is None and isinstance(listed.get(obj), int):
+                own = listed[obj]
+            if own is not None:
+                out[obj] = (own, own)
+            elif not isinstance(group.get('page'), int):
+                continue
             elif key.startswith('lists'):
                 out[obj] = (group['page'], None)
             else:
@@ -116,8 +128,13 @@ def _outline(
     another caption's neighbor up to the page of the next heading only. It can stand later, which the finished tag tree shows (taken_back)."""
     listed = {str(row.get('obj')) for row in digest.get('elements') or []}
     more = [
-        {'obj': obj, 'page': caption.get('page'), 'style': 'Caption', 'text': caption['caption'].get('text')}
-        for obj, caption in captions.items()
+        {
+            'obj': obj,
+            'page': _own_page(group) or group.get('page'),
+            'style': 'Caption',
+            'text': group['caption'].get('text'),
+        }
+        for obj, group in captions.items()
         if obj not in listed
     ]
     whole = {
@@ -249,7 +266,7 @@ def align(digest: dict[str, Any], wo: dict[str, Any], results: Iterable[dict[str
             changed.append(
                 {
                     'obj': obj,
-                    'page': captions[obj].get('page'),
+                    'page': _own_page(captions[obj]) or captions[obj].get('page'),
                     'text': text,
                     'was': given[obj],
                     'now': now,

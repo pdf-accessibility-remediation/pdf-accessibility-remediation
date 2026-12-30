@@ -35,7 +35,7 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageDraw
-from lib import inputrole, prepinput
+from lib import inputrole, prepinput, support
 
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
@@ -43,6 +43,32 @@ ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
 if len(_args) != 2:
     sys.exit('usage: verify.py INPUT.pdf RESULT.pdf [--role=original|intake|handedit]')
 A, B = _args
+LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
+
+
+def stop_at_loop(path: str) -> None:
+    """Exits when a tag of this PDF leads back to one that it stands in (a damaged file): no walk of the tags below would end. audit.py stops such
+    a file too, but a direct call and a run with a saved audit don't pass it. A tag that merely stands in two places is no loop. The same for the
+    index of the tags."""
+    with pikepdf.open(path) as pdf_:
+        prepinput.stop_at_index_loop(pdf_, 'verify')
+        stack_ = [(pdf_.Root.get('/StructTreeRoot'), frozenset())]
+        while stack_:
+            n, above = stack_.pop()  # above: the tags that it stands in
+            if not isinstance(n, (pikepdf.Dictionary, pikepdf.Array)):
+                continue
+            if n.is_indirect:  # every loop leads through an object with a number of its own
+                if n.objgen in above:
+                    support.stop('verify', LOOP)
+                above |= {n.objgen}
+            if isinstance(n, pikepdf.Array):
+                stack_ += [(k, above) for i in range(len(n)) if not isinstance(k := n[i], int)]
+            elif '/K' in n and ('/Type' not in n or str(n.Type) not in ('/MCR', '/OBJR')):
+                stack_.append((n.K, above))
+
+
+for _path in (A, B):
+    stop_at_loop(_path)  # before anything is started: the checks that run alongside would go on without this one
 out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)  # veraPDF on the result runs alongside these checks; collected in 7
 CON = contrast.start(B)  # and so does the contrast of its text (1.4.3), measured on the pages as they look
@@ -160,7 +186,10 @@ _SRPAGES = []  # 124b: every page's first and last lines and runs (lib/structrow
 with pdfplumber.open(AT) as pa:
     _np = len(pa.pages)
 # every page's characters, read by lib/verifypages.py in several processes; here the pages' results are put together, in page order
-_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES))
+# the line-end hyphens of scanned pages first: only those proven here are taken for the hyphen the page prints
+_SCAN = verifyhyphens.read_scan(AT, B, _alog.get('scan_hyphens') or {}, _np, REWRITES)
+_LINE_ENDS = _SCAN.line_ends() if _SCAN else {}
+_LOG = VP.Log(FONTMAP, REWRITES, REWRITE_AT, _SAID, dict(_SAID_AT), _BMP, _HYK, _SPK, dict(PLACES), _LINE_ENDS)
 for pno, r in enumerate(pagework.each(VP.characters, (AT, B, _LOG), range(_np)), 1):
     if r.places_wrong or not (
         r.same or r.rewritten
@@ -298,13 +327,12 @@ pages = list(pdf.pages)
 pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
 
 
-def nt_all(node, acc):
-    if '/Nums' in node:
-        a = node.Nums
-        for j in range(0, len(a), 2):
-            acc[int(a[j])] = a[j + 1]
-    for k in node.get('/Kids') or []:
-        nt_all(k, acc)
+def nt_all(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        if '/Nums' in node:
+            a = node.Nums
+            for j in range(0, len(a), 2):
+                acc[int(a[j])] = a[j + 1]
     return acc
 
 
@@ -492,12 +520,11 @@ out['figures'] = {
 }
 
 
-def _ids(node, acc):
-    if '/Names' in node:
-        nm = node.Names
-        acc += [bytes(nm[j]) for j in range(0, len(nm), 2)]
-    for k in node.get('/Kids') or []:
-        _ids(k, acc)
+def _ids(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        if '/Names' in node:
+            nm = node.Names
+            acc += [bytes(nm[j]) for j in range(0, len(nm), 2)]
     return acc
 
 
@@ -510,14 +537,12 @@ out['idtree'] = {
 
 
 # Note tags: every Note needs a unique /ID, and the IDTree must lead to it
-def _pairs(node, acc):
-    if '/Names' in node:
-        nm = node.Names
+def _pairs(top, acc):
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        nm = node.get('/Names') or []
         acc.update(
             {bytes(nm[j]): nm[j + 1].objgen for j in range(0, len(nm), 2) if isinstance(nm[j + 1], pikepdf.Dictionary)}
         )
-    for k in node.get('/Kids') or []:
-        _pairs(k, acc)
     return acc
 
 
@@ -1467,16 +1492,14 @@ for idk, og in idmap.items():
         dangling.append({'index': 'IDTree', 'id': idk.decode('latin-1'), 'page': None})
 
 
-def _id_nulls(node, acc):  # an ID that maps to nothing at all
-    if '/Names' in node:
-        nm = node.Names
+def _id_nulls(top, acc):  # an ID that maps to nothing at all
+    for node in prepinput.index_nodes_or_stop(top, 'verify'):
+        nm = node.get('/Names') or []
         acc += [
             bytes(nm[j]).decode('latin-1')
             for j in range(0, len(nm), 2)
             if not isinstance(nm[j + 1], pikepdf.Dictionary)
         ]
-    for k in node.get('/Kids') or []:
-        _id_nulls(k, acc)
     return acc
 
 
@@ -2338,11 +2361,11 @@ def _tag_over(pno, form, m):
     return pdf.get_object(og) if og else None
 
 
-_shy = verifyhyphens.scan_section(
-    AT, B, _alog.get('scan_hyphens') or {}, len(pages), _tag_over, (_spk or {}).get('under_spoken_text', 0)
-)
-if _shy is not None:
-    out['scan_hyphens'] = _shy
+if _SCAN:
+    out['scan_hyphens'] = verifyhyphens.scan_section(
+        AT, B, _SCAN.log, _np, _tag_over, (_spk or {}).get('under_spoken_text', 0), _SCAN
+    )
+    out['text_pages_changed'] = verifyhyphens.changed_text(tdiff, out['scan_hyphens'])
 
 
 def _mcids(n, pg=None, acc=None, d=0):

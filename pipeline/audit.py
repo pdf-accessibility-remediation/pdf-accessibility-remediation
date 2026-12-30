@@ -25,6 +25,7 @@ included as data for Claude to read, never as instructions.
 
 import sys, os, re, json, hashlib, collections, functools
 from collections.abc import Iterator
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vera
@@ -34,6 +35,7 @@ from lib import (
     gaptext,
     support,
     plpages,
+    prepinput,
     readorder,
     scripts,
     ocrwords,
@@ -58,6 +60,7 @@ from lib import (
     colorder,
     digestcover,
     digestfit,
+    digestrows,
     edgelines,
     hanreading,
     headfilter,
@@ -86,6 +89,7 @@ RARE = 30  # styles with at most this many elements are listed one by one
 pdf = support.open_or_stop(
     SRC, 'audit', new=os.environ.get('AUDIT_AGAIN') != '1'
 )  # locked or protected (3), unreadable (1), PDF 2.0 / namespaced tags (3): runs with INTAKE=off
+prepinput.stop_at_index_loop(pdf, 'audit')  # as apply.py and verify.py would: here, before any AI request
 os.makedirs(os.path.join(OUT, 'figures'), exist_ok=True)  # after the checks: a stopped book leaves no audit behind
 pages = list(pdf.pages)
 pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pages)}
@@ -180,53 +184,75 @@ def page_at(n):
     return pidx.get(n.Pg.objgen) or support.stop('audit', support.LOST_PAGE)
 
 
+LOOP = 'the tags lead back to a tag that they stand in, so they have no end; a person must repair the tag tree'
+
 # ---- walk the tree once
 elems = []  # dicts in reading order
 info = {}  # objgen -> dict
-stack = [(k, None, None, 0) for k in reversed(kids(st))]
+stack = [(k, None, None, 0, frozenset({st.objgen})) for k in reversed(kids(st))]  # the last: the tags that it stands in
 while stack:
-    n, par, pg, depth = stack.pop()
+    n, par, pg, depth, above = stack.pop()
     if not is_elem(n):
         continue
+    if n.is_indirect:  # every loop leads through a tag with an object number of its own
+        if n.objgen in above:
+            support.stop('audit', LOOP)  # here, before the AI is paid: apply.py and verify.py would never end either
+        above |= {n.objgen}
     pg = page_at(n) if '/Pg' in n else pg
-    ms = []
+    order = []  # its runs and, as None, the place of each tag inside it, as they stand in /K
     for k in kids(n):
         if isinstance(k, int):
-            ms.append((pg, None, k))  # each run (page, stream, MCID): the stream None for the page's
+            order.append((pg, None, k))  # each run (page, stream, MCID): the stream None for the page's
         elif (
             isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR'
         ):  #   content, the form's object number (#166)
-            ms.append(
+            order.append(
                 (
                     page_at(k) if '/Pg' in k else pg,
                     k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None,
                     int(k.MCID),
                 )
             )
-    e = {'el': n, 'par': par, 'style': S(n), 'page': pg, 'mcids': ms, 'depth': depth, 'kids': []}
+        elif is_elem(k):
+            order.append(None)
+    ms = [run for run in order if run is not None]
+    e = {'el': n, 'par': par, 'style': S(n), 'page': pg, 'mcids': ms, 'order': order, 'depth': depth, 'kids': []}
     elems.append(e)
     info[n.objgen] = e
     if par is not None:
         info[par.objgen]['kids'].append(e)
     for k in reversed(kids(n)):
-        stack.append((k, n, pg, depth + 1))
+        stack.append((k, n, pg, depth + 1, above))
 
 
-def _chars(e, depth=0):
-    out = [c for r in e['mcids'] for c in mc_chars.get(r, [])]
-    if depth < 40:
-        for k in e['kids']:
-            out += _chars(k, depth + 1)
+def pieces(e):
+    """What a tag holds, in the order of its /K: its own runs, each (page, stream, MCID), and the tags inside it."""
+    inside = iter(e['kids'])
+    for run in e['order']:
+        piece = next(inside, None) if run is None else run
+        if piece is not None:
+            yield piece
+    yield from inside
+
+
+def runs_of(e, depth=0):
+    """The runs of a tag and of the tags inside it, in reading order: a Span in the middle of a title is read in the middle."""
+    out = []
+    for piece in pieces(e):
+        if isinstance(piece, tuple):
+            out.append(piece)
+        elif depth < 40:
+            out += runs_of(piece, depth + 1)
     return out
 
 
-def raw_text(e, depth=0):
+def chars_of(e):
+    return [c for run in runs_of(e) for c in mc_chars.get(run, [])]
+
+
+def raw_text(e):
     """The characters as stored (no spaces where the file has none): used where the audit decides by length."""
-    if depth > 40:
-        return ''
-    return ''.join(c['text'] for r in e['mcids'] for c in mc_chars.get(r, [])) + ''.join(
-        raw_text(k, depth + 1) for k in e['kids']
-    )
+    return ''.join(c['text'] for c in chars_of(e))
 
 
 _TEXT = {}  # #220 (Decision 7b): one text per element; the tree, its runs and their
@@ -235,7 +261,7 @@ _TEXT = {}  # #220 (Decision 7b): one text per element; the tree, its runs and t
 def text_of(e):  # characters are fixed once read, and the element is kept with its text,
     h = _TEXT.get(id(e))  # so its id stays its own
     if h is None:
-        h = _TEXT[id(e)] = (e, GT(_chars(e)))
+        h = _TEXT[id(e)] = (e, GT(chars_of(e)))
     return h[1]  # what the digest shows: spaces from gaps (gaptext.py)
 
 
@@ -341,14 +367,6 @@ for e in elems:
 
 # the same order for the review page (fulltext.json, never sent): every container (lib/readorder.py), with its
 # parent container, the first page of each child (where move_section can put a section) and whether it is placed elsewhere
-def own_runs(e, acc, d=0):
-    acc.extend(e['mcids'])
-    if d < 40:
-        for k in e['kids']:
-            own_runs(k, acc, d + 1)
-    return acc
-
-
 def container_above(e):
     p = e['par']
     while p is not None and not readorder.is_container(S(p), mapped(S(p))):
@@ -424,9 +442,7 @@ for e in elems:
                 {k['style'] for k in e['kids']}
             ),  # the review page: a container of captions only is tied to its figure
             # a small one-page container's runs, so the review page can tell which of the AI's text rules would hide it
-            **(
-                {'runs': [mc_text(*r) for r in rs]} if ps and len(ps) == 1 and len(rs := own_runs(e, [])) <= 100 else {}
-            ),
+            **({'runs': [mc_text(*r) for r in rs]} if ps and len(ps) == 1 and len(rs := runs_of(e)) <= 100 else {}),
         }
     )
 
@@ -739,14 +755,6 @@ def is_bold(c):
 
 size_count = collections.Counter(round(c['size'] * 2) / 2 for cs in mc_chars.values() for c in cs)
 BODY = size_count.most_common(1)[0][0] if size_count else 10.0
-
-
-def chars_of(e, depth=0):
-    out = [c for r in e['mcids'] for c in mc_chars.get(r, [])]
-    if depth < 40:
-        for k in e['kids']:
-            out += chars_of(k, depth + 1)
-    return out
 
 
 def font_of(e):
@@ -1088,12 +1096,13 @@ def tagged_kids(e: dict) -> list[tuple[str, str, str]]:
     return [(ref(k['el']), mapped(k['style']), text_of(k)) for k in e['kids']]
 
 
-def caption_of(e: dict) -> dict[str, dict[str, str]]:
-    """The caption of a table or list e, for the digest. Its own page goes to fulltext.json: the digest gives the first page of the table or list."""
+def caption_of(e: dict) -> dict[str, dict[str, Any]]:
+    """The caption of a table or list e, for the digest, with its own page. Its whole text and its style go to fulltext.json."""
     given = captions.of_group(tagged_kids(e))
     for k in e['kids']:
         if given and ref(k['el']) == given['caption']['obj']:
             FULL[captionplaces.KEY][ref(k['el'])] = captionplaces.kept(first_page(k), full(text_of(k)), k['style'])
+            return digestrows.captioned(given, first_page(k))
     return given
 
 
@@ -1423,7 +1432,11 @@ if is_scan:
     table_boxes = auditrows.boxes(regions_by_page)
     tops_ = runheads.without_numbers(runheads.top_lines(page_words))
     running_heads = runheads.heads(tops_)
-    marks_ = runheads.mark(headings, tops_)
+    listed_ = {h['obj'] for h in headings}
+    heading_runs = {
+        obj: digestrows.printing_runs(e, mc_chars) for e in elems if (obj := ref(e['el'])) in listed_
+    }  # compared here only: the digest never holds them
+    marks_ = runheads.mark(headings, tops_, heading_runs)
     for h in headings:
         if h['obj'] in marks_:
             h['running_head'] = marks_[h['obj']]
@@ -2135,7 +2148,8 @@ repeatwords.keep_record(
 )  # a scan's repeated lines come from elsewhere
 # what a person may decide beside the page (#227): tables read from where a scan's words stand, page scans that look like plain text. Local files of
 # their own, never in the digest: the AI doesn't see them, and nothing is tagged or hidden without that person's decision
-ask_text = [f for f in figures if f.get('looks_like_text')]
+# the page pictures that may be pages of tables and forms are among them (lib/textclumps.py)
+ask_text = textpages.to_reach(figures)
 offered, offered_text = {}, {}
 if scan_tables:
     offered = auditrows.with_ids(scan_tables, table_boxes, tablereview.offers(SRC, digest, intake_, OUT, PL))
@@ -2158,6 +2172,7 @@ if ask_text:
         intake_,
         OUT,
         digest['source']['sha256'],
+        PL.pages,
     )
 print(
     f'digest: {len(styles)} styles · {len(headings)} headings + {len(candidates)} candidates · {len(lists)} lists · {len(tables)} tables · '

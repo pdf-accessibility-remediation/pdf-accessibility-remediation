@@ -59,6 +59,7 @@ from lib import (
     langfilter,
     ocrfix,
     ocrwords,
+    requestbudget,
 )
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
@@ -552,7 +553,7 @@ def carried(done, reuse_ok, answered):
     ]
     own = not done.get('response_from') or done.get('own_reply')
     paid = (done.get('earlier_cost_usd') or 0) + (0 if reuse_ok or not own else (done.get('cost_usd') or 0))
-    return st, round(paid, 6)
+    return st, requestbudget.rounded_up(paid)
 
 
 def send_live(
@@ -575,9 +576,10 @@ def send_live(
     max_usd,
     book_spent,
     book_max_usd,
+    credit,
 ):
     """The requests, LANGUAGE_PARALLEL at a time (aisend.language_cap: 32, above 16 only within 96 across BOOKS_AT_ONCE books;
-    AI_PARALLEL instead, as before, when only it is set; #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
+    AI_PARALLEL instead, as before, when only it is set; #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit, the PDF's and the credit (one locked step). A reply cut off or read only in
     pieces keeps the decisions it finished, and its undecided forms (`not_answered`: those it never reached) are sent once
     more as one smaller request (01 §4.3, §5); answers refused as echo, tag or invalid are never resent. language_run.json
     is changed only through one lock and written whole each time (each call stored as it comes back), and keeps the
@@ -586,7 +588,7 @@ def send_live(
     rec = aisend.Record(os.path.join(R, 'language_run.json'), rec_d)
     by_id = {f['id']: f for f in sent}
     budget = aisend.Budget(
-        {'language step': (max_usd, 0.0), 'per-PDF': (book_max_usd, book_spent)},
+        {'language step': (max_usd, 0.0), 'per-PDF': (book_max_usd, book_spent), 'credit': (credit, 0.0)},
         {str(t['n']): t['worst'] for t in send},
     )
     http = aisend.openrouter(key, 900)
@@ -651,13 +653,13 @@ def send_live(
         body['usage'] = {'include': True}
         json.dump(body, open(path(t['n'], t.get('resend_of')), 'w', encoding='utf-8'), ensure_ascii=False)
         tag = {'n': t['n'], **({'resend': True} if t.get('resend_of') else {})}
-        rec.change(lambda d: flying(d).append({**tag, 'worst_usd': round(worst, 4)}))
+        rec.change(lambda d: flying(d).append({**tag, 'worst_usd': aisend.rounded_up(worst)}))
 
         def on_retry(k, known, w):
             def f(d):
                 e = next((e for e in flying(d) if e['n'] == t['n'] and e.get('resend') == tag.get('resend')), None)
                 if e is not None:
-                    e.update(paid_usd=round(known, 6), worst_usd=round(w, 4))
+                    e.update(paid_usd=requestbudget.rounded_up(known), worst_usd=aisend.rounded_up(w))
 
             rec.change(f)
 
@@ -684,7 +686,7 @@ def send_live(
             if not d['in_flight']:
                 d.pop('in_flight')
             d['requests'] = sorted(d['requests'] + [x], key=lambda y: (y.get('n') or 0, 1 if y.get('resend_of') else 0))
-            d['cost_usd'] = round(d['cost_usd'] + (x['cost_usd'] or 0), 6)
+            d['cost_usd'] = requestbudget.rounded_up(d['cost_usd'] + (x['cost_usd'] or 0))
 
         rec.change(f)
 
@@ -1470,7 +1472,7 @@ def main():
         'decisions': {
             form_key(f): carry[f['id']] for f in fs if f['id'] in carry
         },  # from the start: a kill leaves them there
-        'cost_usd': round(done.get('cost_usd') or 0, 6) if can_reuse else 0,
+        'cost_usd': requestbudget.rounded_up(done.get('cost_usd') or 0) if can_reuse else 0,
         **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}),
         **({'stopped_in_flight': stopped_before} if stopped_before else {}),
     }
@@ -1543,15 +1545,12 @@ def main():
         key = os.environ.get('OPENROUTER_API_KEY') or refuse(
             'error', 'no OPENROUTER_API_KEY: put it in .env or export it'
         )
-        try:
-            credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
-            if credit is not None and float(credit) < worst:
-                refuse(
-                    'credit',
-                    f'refusing: the language step could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left',
-                )
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            pass
+        credit = aisend.credit_left(get, key)
+        if credit is not None and credit < worst:
+            refuse(
+                'credit',
+                f'refusing: the language step could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
+            )
         os.makedirs(os.path.join(R, 'language_requests'), exist_ok=True)
         try:
             digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -1585,6 +1584,7 @@ def main():
                 args.max_usd,
                 spent,
                 args.book_max_usd,
+                credit,
             )
         except (
             BaseException

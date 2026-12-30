@@ -42,7 +42,7 @@ first in the order); then the names lock, the uploads lock, a batch record's loc
 """
 
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
-from lib import runlock, costs, release as REL
+from lib import runlock, costs, requestbudget, release as REL
 from . import config, jobs, books as BK, names as NM, home as HM
 
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
@@ -248,11 +248,10 @@ VIEW_KINDS = {'runs': ('run', 'pdf'), 'batches': ('batch', 'batch-pdfs')}
 
 
 def count(s, view='runs'):
-    """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: every move not
-    put back, as listing() has them, without its per-item checks."""
+    """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: the moves that
+    listing() has, without its per-item checks."""
     groups, back = _groups(_load(_log_path(s)) or [])
-    kinds = VIEW_KINDS[view]
-    return sum(1 for mid, es in groups.items() if mid not in back and KIND.get(es[0].get('what')) in kinds)
+    return sum(1 for _ in _listed(groups, back, view))
 
 
 def pdfs_in_trash(s):
@@ -606,10 +605,12 @@ def _move_batch(s, label, names, mid, refresh):
             lines = BT.book_lines(s, label, picked)
             for n in have:
                 R = os.path.join(B, n)
-                cost = costs.actual(R)['usd'] or 0
+                cost, unknown = costs.actual(R)['usd'] or 0, requestbudget.not_known(R)
                 name = _rename(s, R, f'batch - {label} - {n}')
                 dst = os.path.join(trash_dir(s), name)
-                moved.append({'name': n, 'to': dst, 'cost_usd': round(cost, 6), 'ino': _ino(dst)})
+                moved.append(
+                    {'name': n, 'to': dst, 'cost_usd': round(cost, 6), 'not_known_usd': unknown, 'ino': _ino(dst)}
+                )
                 side = os.path.join(dst, '_batch-files')
                 os.makedirs(side, exist_ok=True)
                 for f in sorted(os.listdir(B)):  # its files in the batch folder go with it
@@ -932,12 +933,12 @@ def _with_ids(log_):
     then share the first one's (same batch, same second)."""
     out, first = [], {}
     for i, e in enumerate(log_):
-        if not isinstance(e, dict) or e.get('what') not in KIND:
+        if not isinstance(e, dict) or not isinstance(e.get('what'), str) or e['what'] not in KIND:
             continue
         mid = e.get('move')
         if not (isinstance(mid, str) and ID.fullmatch(mid)):
             mid = (
-                first.setdefault((e.get('label'), e.get('at')), f'log-{i}')
+                first.setdefault((str(e.get('label')), str(e.get('at'))), f'log-{i}')
                 if e.get('what') == 'batch-pdf'
                 else f'log-{i}'
             )
@@ -961,6 +962,24 @@ def _groups(log_):
     return g, _put_back_ids(log_)
 
 
+def _readable(e):
+    """Whether the view can show this entry of the log: a damaged one, with something else where a text or a list belongs, is left out (it stays in
+    the log)."""
+    texts = all(
+        e.get(k) is None or isinstance(e[k], str) for k in ('label', 'run', 'from', 'to', 'pdf', 'file', 'sha256')
+    )
+    return texts and isinstance(e.get('pdfs') or [], list)
+
+
+def _listed(groups, back, view=None):
+    """(the move's position, its id, its kind, its entries) for every move that the Trash lists: known, readable and not put back. The one rule for
+    count() and listing(), so that "Trash (N)" is the number of rows."""
+    for k, (mid, es) in enumerate(groups.items()):
+        what = KIND[es[0]['what']]
+        if mid not in back and (not view or what in VIEW_KINDS[view]) and all(_readable(e) for e in es):
+            yield k, mid, what, es
+
+
 def _norm(p):
     return os.path.normpath(p) if isinstance(p, str) and p else None
 
@@ -975,10 +994,16 @@ def _names(xs):
 
 def _folder_book(nm, R):
     """(book name, source file) from a run folder's own records (a run moved before #96 logged neither)."""
-    rec = _load(os.path.join(R, 'record.json')) or {}
-    doc = rec.get('document') or {} if isinstance(rec, dict) else {}
-    o = (_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-    f, sha = doc.get('file') or o.get('file') or '', doc.get('sha256') or o.get('sha256')
+    held = []
+    for path, key in (
+        (os.path.join(R, 'record.json'), 'document'),
+        (os.path.join(R, '_intake', 'intake.json'), 'original'),
+    ):
+        rec = _load(path)
+        part = rec.get(key) if isinstance(rec, dict) else None
+        held.append(part if isinstance(part, dict) else {})
+    f, sha = (next((x[k] for x in held if x.get(k) and isinstance(x[k], str)), None) for k in ('file', 'sha256'))
+    f = f or ''
     return (nm.book_name(sha, f) if sha or f else None), (BK.shown_file(f) if f else '')
 
 
@@ -1159,10 +1184,7 @@ def listing(s, nm=None, q='', view=None):
     nm = nm or NM.snapshot(s)
     groups, back = _groups(_load(_log_path(s)) or [])
     later, al, out = _later(groups), nm.jobs(), []
-    for k, (mid, es) in enumerate(groups.items()):
-        what = KIND.get(es[0].get('what'))
-        if mid in back or not what or (view and what not in VIEW_KINDS[view]):
-            continue
+    for k, mid, what, es in _listed(groups, back, view):
         try:
             it = {
                 'id': mid,

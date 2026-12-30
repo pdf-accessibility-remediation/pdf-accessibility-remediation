@@ -211,3 +211,15 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-29 · migrant · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. In review.md, the sentence above the list of links also names the third case in which an entry is used: no other words in the sentence
 
 - 2026-12-29 · northkorea · Python 3.13 · workorder_v20.md: the same saved v20 answers (no new request), changes in the code only. 13 more links say their own entry (PDF 208, 209, 214, 217 twice, 218, 219 twice, 221, 222 three times, 224). 11 said their address and the day it was read, and 2 the end of their entry with the address in it, which neither the naming nor the check counted as an address. Each name was read against its printed entry. "Taejun" in the second name of PDF 217 is a word that the file cuts with a soft hyphen at a line end: the book writes it that way 20 times, and "Tae-jun" 5 times. PDF 213's two links stay listed for a person
+
+- 2026-12-30 · hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano, romanization-ocr, ko-essay, ja-tategaki, ko-hanja-scan · Python 3.13 · workorder_v21.md: Refresh saved decisions for workorder v21 after deterministic veraPDF ordering, caption page numbers, and marked-content running-head checks
+
+- 2026-12-30 · hawaii3, globalasias, fishers, moralfoods, teika, migrant · Python 3.13 · workorder_v21.md: #227: the audit reads the words of a tag in their printed order, so the AI was shown other text for these 6 books and was asked again (paid, 2026-12-30, $1.49, workorder_v21). hawaii3's 13 headings no longer read as out of order, and the AI no longer asks for them to be checked. The report's wording is clearer in all of them
+
+- 2026-12-30 · northkorea, ilokano, romanization-ocr, ko-essay, ja-tategaki, ko-hanja-scan · Python 3.13 · workorder_v21.md: #227: clearer wording in review.md only: which rules the veraPDF line counts, a note under the AI's own note, and tags named with the type they already had. No record field changed; the saved answers are the same
+
+- 2026-12-30 · fishers · Python 3.13 · workorder_v21.md: #227: the publisher's line on PDF 4 is read as printed. The AI gave it the printed words, which need no spoken text, and the older spoken text of the tag ("Illustrations") stayed. It now goes, so the check no longer lists it. No record field changed
+
+- 2026-12-30 · teika, fishers, moralfoods, ilokano, globalasias, migrant · Python 3.13 · workorder_v21.md: Show final heading text, cleared spoken text, and validation-dropped count in reports (review.md only: the same saved answers, no new request, no record field changed)
+
+- 2026-12-30 · moralfoods, ilokano · Python 3.13 · workorder_v21.md: Escape control characters and clarify spacing notice in joined-heading reports (review.md only: the same saved answers, no new request, no record field changed)

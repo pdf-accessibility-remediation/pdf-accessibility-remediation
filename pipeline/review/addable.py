@@ -6,7 +6,7 @@ adds = addable(wo, digest, ro, scans, printed)     {kind: [target]}, only the ki
 import functools
 from collections.abc import Collection
 
-from lib import readorder, tablegroups, workorder_check
+from lib import readorder, tablegroups, tagnuls, workorder_check
 from review.basics import table_value
 from review.items import (
     ADD_KINDS,
@@ -117,7 +117,7 @@ def _add_figures(add, wo, digest, figs, scans):
                 o,
                 f'Figure {o} (page scan)',
                 page=f.get('page'),
-                before=f.get('alt'),
+                before=tagnuls.shown(f.get('alt')),
                 default='page scan',
                 edit='text',
                 figure=f.get('image'),
@@ -133,7 +133,7 @@ def _add_figures(add, wo, digest, figs, scans):
             o,
             f'Figure {o}',
             page=f.get('page'),
-            before=f.get('alt'),
+            before=tagnuls.shown(f.get('alt')),
             default='',
             edit='text',
             figure=f.get('image'),

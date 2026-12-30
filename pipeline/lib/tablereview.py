@@ -16,7 +16,7 @@ Doesn't import the report, the review page or the executor. Rows and columns are
 
 import collections, hashlib, json, os, re, statistics
 import pikepdf
-from lib import listrule, pikeloops, scantables, sideways, tablegrid  # noqa: F401
+from lib import listrule, pikeloops, scantables, sideways, tablechecks, tablegrid, tablelines  # noqa: F401
 
 VERSION, FILE = 1, 'table_offers.json'
 DPI, CROP_MAX, AROUND = (
@@ -111,8 +111,8 @@ def _pieces(words, H):
 
 
 def read(r, W, ruled, page_h):
-    """One region of scantables.find() as {'rows', 'header_rows', 'header_cols', 'lines', 'notes'}. ruled: rules() around it, or None when the page could
-    not be drawn. Raises _Not with the reason when the region can't be offered."""
+    """One region of scantables.find() as {'rows', 'header_rows', 'header_cols', 'lines', 'notes', 'end'}. ruled: rules() around it, or None when the page
+    could not be drawn. end: the printed line that closes it, or None. Raises _Not with the reason when the region can't be offered."""
     if r['kind'] != 'table' or not r['grid']:
         raise _Not('too little to tell its rows and columns')
     H, Y, C, n = r['H'], r['ys'], r['cols'], len(r['cols'])
@@ -132,11 +132,6 @@ def read(r, W, ruled, page_h):
     top = next((a[0] for a in reversed(full) if a[0] < Y[0]), None)
     if end is not None and end - Y[-1] > 6 * H:
         end = None
-    if end is None:
-        notes.append(
-            'No printed line closes this table, and tables like this one are wrong more often. Compare three places with the page: '
-            "the column names hold nothing from the title or the first row, the last row belongs to the table, and the table doesn't go on over the next page."
-        )
     cut = next(
         (i for i in range(1, min(HEAD_MAX, len(Y) - 1)) if any(Y[i - 1] < a[0] < Y[i] for a in full)), 0
     )  # a full printed line among its first lines, with another one under it: what stands over the first is the title
@@ -573,6 +568,7 @@ def read(r, W, ruled, page_h):
         'header_cols': 0 if 0 in num and not all(year(t) for t in cols[0]) else 1,
         'lines': lines_,
         'notes': notes,
+        'end': end,
     }
 
 
@@ -745,11 +741,129 @@ def _half(r, near):
     return False
 
 
+OPEN = (
+    'No printed line closes this table, and tables like this one are wrong more often. Compare three places with the page: '
+    "the column names hold nothing from the title or the first row, the last row belongs to the table, and the table doesn't go on over the next page."
+)
+
+
+HALF = 'it may be one half of a table over two facing pages'
+
+
+def _why_alone(entries, found, k, page):
+    """Why entry k of a page can't be a table of this page alone, or ''. entries: {page: its entries}. found: {page: (page, words, regions)}."""
+    here, regions = entries[page], found[page][2]
+    if len(regions) != len(here) or regions[k]['kind'] != here[k]['kind']:
+        return 'too little to tell its rows and columns'
+    if here[k].get('continues'):
+        return 'it may go on from the page before'
+    goes_on = any(x.get('continues', {}).get('page') == page for x in entries.get(page + 1, []))
+    if goes_on and k == len(here) - 1 or regions[k]['continued']:
+        return 'it may go on over another page'
+    if _half(regions[k], [q for z in (page - 1, page + 1) if z in found for q in found[z][2]]):
+        return HALF
+    return ''
+
+
+def _hidden_why(page, k, hidden):
+    """Why entry k of a page isn't offered because of the headings beside it that the file hides (scantables.hidden_headings()), or ''."""
+    beside, linked, _ = hidden
+    if beside[page][k:] and beside[page][k].get('names'):
+        return tablechecks.HIDDEN_NAMES
+    if k == 0 and (page - 1, page) in linked:
+        return 'it may go on from the page before'
+    if k == len(beside[page]) - 1 and (page, page + 1) in linked:
+        return 'it may go on over another page'
+    return ''
+
+
+def _hidden_rows(hidden):
+    """For table_offers.json: the hidden headings of each table, and the pages where only hidden lines show a table. A person is told, never the AI."""
+    beside, _, second = hidden
+    return [
+        {'page': n, 'table': k, **{f'hidden_{what}': text for what, text in b.items()}}
+        for n in sorted(beside)
+        for k, b in enumerate(beside[n])
+        if b
+    ] + [
+        {'page': n, 'rows': r['rows'], 'cols': len(r['cols']), 'found': 'with its hidden lines only'}
+        for n, r in sorted(second.items())
+    ]
+
+
+def _rules_around(im, pg, region, above):
+    """rules() around a region, in the page's own points. above: how many letter heights over it are looked at."""
+    left, top = pg.vis[0], pg.vis[1]
+    x0, y0, x1, y1 = region['bbox']
+    height = region['H']
+    box = (x0 - left, max(0, y0 - above * height - top), x1 - left, y1 + 40 * height - top)
+    return [(y + top, a + left, b + left) for y, a, b in rules(im, DPI / 72, box)]
+
+
+def _picture(page, pg, bbox, path):
+    """Saves the picture of a table over the page's full width: a column the OCR missed must show. -> its box on the page."""
+    vis = pg.vis
+    box = [vis[0], max(vis[1], bbox[1] - 2.4 * AROUND), vis[2], min(vis[3], bbox[3] + 1.6 * AROUND)]
+    scale = min(2.6, CROP_MAX / max(box[2] - box[0], box[3] - box[1]))
+    corner = (vis[0], vis[1], vis[0], vis[1])
+    pic = page.render(scale=scale).to_pil().convert('L')
+    pic = pic.crop(tuple(round(v * scale) for v in (a - b for a, b in zip(box, corner))))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    pic.save(path, optimize=True)
+    return [round(v, 1) for v in box]
+
+
+def _offer(source, page, n, region, got, caption, crop, crop_box):
+    """One table as it is offered. crop: its picture, as (path on disk, name in the offer)."""
+    with open(crop[0], 'rb') as f:
+        seen = hashlib.sha256(f.read()).hexdigest()
+    return {
+        'id': f't-{page}-{n}',
+        'page': page,
+        'source': source,
+        'bbox': region['bbox'],
+        'crop': crop[1],
+        'crop_sha256': seen,
+        'crop_box': crop_box,
+        'caption': caption,
+        'cols': [list(c) for c in region['cols']],
+        'lines': got['lines'],
+        'rows': got['rows'],
+        'header_rows': got['header_rows'],
+        'header_cols': got['header_cols'],
+        'uncertain': ([OPEN] if got['end'] is None else []) + got['notes'],
+        'confidence': 'passed the checks',
+        'left_out': [],
+    }
+
+
+def _once_more(offer, end, region, words, im, pg, before, told=''):
+    """The later look at a table that passed its reading (lib/tablechecks.py). -> (the offer, '') or (None, why it isn't offered).
+    before: the offers a person approved in this run: such a one stays as it was. told: a reason that is known already."""
+    import numpy as np
+
+    of = {id(w[5]): w for w in words}
+    lines = [[of[id(s)] for ids in row for s in ids if id(s) in of] for row in region['ids']]
+    worn = ()
+    if end is None:
+        page = tablelines.Page(np.asarray(im), DPI / 72, pg.vis)
+        end, worn, _ = tablelines.closing(page, region, offer['lines'], offer['header_rows'], lines, words)
+    look = tablechecks.Page(offer, region, words, _rules_around(im, pg, region, 8), im, DPI / 72, pg.vis, tuple(worn))
+    why = told or tablechecks.refusal(look, end is not None)
+    notes = tablechecks.ink_notes(look)
+    if before and sha(offer) in before:
+        return tablechecks.kept(offer, why, notes), ''
+    if why:
+        return None, why
+    later = {'uncertain': [t for t in offer['uncertain'] if t != OPEN]}
+    return {**offer, **later, **({'notes': notes} if notes else {})}, ''
+
+
 def offers(pdf_path, digest, intake, out_dir, pl=None):
     """Writes <out_dir>/table_offers.json and figures/table_p<page>_<n>.png, and returns the same data. Every entry of the digest's scan_tables is either
-    offered or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
+    offered, on its own or as a part of a table over several pages (lib/tablespan.py), or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
     import pypdfium2 as pdfium
-    from lib import pdfium_fix, plpages  # noqa: F401
+    from lib import pdfium_fix, plpages, tablespan  # noqa: F401
 
     pl = pl or plpages.Pages(pdf_path)
     entries = digest.get('scan_tables') or []
@@ -761,83 +875,45 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
         side = directions(intake)
         by = collections.defaultdict(list)
         doc = pdfium.PdfDocument(pdf_path)
+        before = tablechecks.approved(out_dir)
         found, tags = {}, None
         for e in entries:
             by[e['page']].append(e)
         for p in by:
             pg = pl.pages[p - 1]
             W = scantables.page_words(pg.chars, pg.vis)
-            found[p] = (
-                pg,
-                W,
-                [r for r in scantables.find(W, pg.width, pg.height) if r['kind'] in ('table', 'unclear')],
-            )
+            regions = [r for r in scantables.find(W, pg.width, pg.height) if r['kind'] in ('table', 'unclear')]
+            found[p] = (pg, W, regions)
+        hidden = scantables.hidden_headings(pl.pages, {p: v[2] for p, v in found.items()})
+        if rows := _hidden_rows(hidden):
+            out['hidden'] = rows
         for p, es in by.items():
             pg, W, R = found[p]
             im = None
+            n = 1  # a table that only the later look stops keeps its number, so the ones after it keep theirs
             for k, e in enumerate(es):
+                told = _hidden_why(p, k, hidden)
                 try:
                     if side is None:
                         raise _Not('the direction of its print was not checked')
                     if p in side:
                         raise _Not(side[p])
-                    if len(R) != len(es) or R[k]['kind'] != e['kind']:
-                        raise _Not('too little to tell its rows and columns')
-                    if e.get('continues'):
-                        raise _Not('it may go on from the page before')
-                    if (
-                        any(x.get('continues', {}).get('page') == p for x in by.get(p + 1, []))
-                        and k == len(es) - 1
-                        or R[k]['continued']
-                    ):
-                        raise _Not('it may go on over another page')
-                    if _half(R[k], [q for z in (p - 1, p + 1) if z in found for q in found[z][2]]):
-                        raise _Not('it may be one half of a table over two facing pages')
+                    if alone := _why_alone(by, found, k, p):
+                        raise _Not(told if told and alone == HALF else alone)  # what the page says comes first
                     if im is None:
                         im = doc[p - 1].render(scale=DPI / 72).to_pil().convert('L')
-                    vx, vt = pg.vis[0], pg.vis[1]
-                    x0, y0, x1, y1 = R[k]['bbox']
-                    H = R[k]['H']
-                    box = (x0 - vx, max(0, y0 - 5 * H - vt), x1 - vx, y1 + 40 * H - vt)
-                    ruled = [(y + vt, a + vx, b + vx) for y, a, b in rules(im, DPI / 72, box)]
-                    got = read(R[k], W, ruled, pg.height)
+                    try:
+                        got = read(R[k], W, _rules_around(im, pg, R[k], 5), pg.height)
+                    except _Not as why:
+                        raise _Not(told or str(why)) from None
                 except _Not as why:
                     out['not_offered'].append({'page': p, 'why': str(why)})
                     continue
-                n = 1 + sum(o['page'] == p for o in out['offers'])
-                name = f'table_p{p:03d}_{n}.png'
-                cb = [pg.vis[0], max(pg.vis[1], y0 - 2.4 * AROUND), pg.vis[2], min(pg.vis[3], y1 + 1.6 * AROUND)]
-                s = min(
-                    2.6, CROP_MAX / max(cb[2] - cb[0], cb[3] - cb[1])
-                )  # the page's full width: a column the OCR missed must show
-                pic = (
-                    doc[p - 1]
-                    .render(scale=s)
-                    .to_pil()
-                    .convert('L')
-                    .crop(tuple(round(v * s) for v in (cb[0] - vx, cb[1] - vt, cb[2] - vx, cb[3] - vt)))
+                name = f'figures/table_p{p:03d}_{n}.png'
+                f = os.path.join(out_dir, name)
+                o = _offer(
+                    sha_, p, n, R[k], got, e.get('caption'), (f, name), _picture(doc[p - 1], pg, R[k]['bbox'], f)
                 )
-                os.makedirs(os.path.join(out_dir, 'figures'), exist_ok=True)
-                f = os.path.join(out_dir, 'figures', name)
-                pic.save(f, optimize=True)
-                o = {
-                    'id': f't-{p}-{n}',
-                    'page': p,
-                    'source': sha_,
-                    'bbox': R[k]['bbox'],
-                    'crop': 'figures/' + name,
-                    'crop_sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(),
-                    'crop_box': [round(v, 1) for v in cb],
-                    'caption': e.get('caption'),
-                    'cols': [list(c) for c in R[k]['cols']],
-                    'lines': got['lines'],
-                    'rows': got['rows'],
-                    'header_rows': got['header_rows'],
-                    'header_cols': got['header_cols'],
-                    'uncertain': got['notes'],
-                    'confidence': 'passed the checks',
-                    'left_out': [],
-                }
                 if tags is None:
                     tags = pikepdf.open(pdf_path)
                 why = (
@@ -847,11 +923,19 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                     if buildable(tags, o)
                     else "its words can't be taken out of the text around them without changing the reading order"
                 )
+                if not why:
+                    n += 1
+                    o, why = _once_more(o, got['end'], R[k], W, im, pg, before, told)
                 if why:
                     out['not_offered'].append({'page': p, 'why': why})
                     os.remove(f)
                 else:
                     out['offers'].append(o)
+        if side is not None:
+            tags = tags or pikepdf.open(pdf_path)
+            tablespan.add_offers(
+                out, tablespan.Book(pl.pages, doc, tags, by, found, hidden, side, before, sha_, out_dir)
+            )
         doc.close()
         if tags is not None:
             tags.close()
@@ -861,10 +945,20 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
 
 # ---- the person's choice
 def sha(offer):
-    """sha256 over the whole offer: the file it was read from, page, boxes, picture, words, rows, columns, spans, proposed headers and every caution shown."""
+    """sha256 over the whole offer: the file it was read from, page, boxes, picture, words, rows, columns, spans, proposed headers and every caution shown.
+    An offer that a person approved before a later check was there keeps its fingerprint: what that check added stands apart."""
+    later = {'approved_before', 'notes'} if offer.get('approved_before') else set()
+    shown = {k: v for k, v in offer.items() if k not in later}
     return hashlib.sha256(
-        json.dumps(offer, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+        json.dumps(shown, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
     ).hexdigest()
+
+
+def row_pages(offer: dict) -> list[int]:
+    """The page of each row: an offer over several pages names its rows part by part (lib/tablespan.py)."""
+    if not offer.get('parts'):
+        return [offer['page']] * len(offer['rows'])
+    return [part['page'] for part in offer['parts'] for _ in range(*part['rows'])]
 
 
 def _plan(offer, header_rows, header_cols):
@@ -880,12 +974,15 @@ def _plan(offer, header_rows, header_cols):
         raise Refused(f'This table can have from 0 to {len(offer["cols"]) - 1} header columns.')
     if not header_rows and not header_cols:
         raise Refused('A table requires at least one header row or header column.')
+    if offer.get('parts') and header_rows != offer['header_rows']:
+        n = offer['header_rows']
+        raise Refused(f'The later pages print {n} header row{"s" if n > 1 else ""} again, so this table needs {n}.')
     low = [j for j, row in enumerate(rows) if any(c['colspan'] > 1 for c in row) and j >= header_rows]
     if low:
         raise Refused(f'Row {low[0] + 1} holds a heading over several columns, so it must be one of the header rows.')
     if header_rows and not any(c['text'] for c in rows[header_rows - 1]):
         raise Refused(f"Row {header_rows} is empty, so it can't be a header row.")
-    seen = collections.Counter(tuple(m) for row in rows for c in row for m in c['runs'])
+    seen = collections.Counter((p, *m) for p, row in zip(row_pages(offer), rows) for c in row for m in c['runs'])
     if any(v > 1 for v in seen.values()):
         raise Refused("A piece of text belongs to two cells, so this table can't be built.")
     for row in rows:

@@ -4,9 +4,10 @@ read, for the text it was given for, and never decides Ready to ship. An invente
     python -m pytest tests/test_hawaiian_box.py -q
 """
 
-import json, os
+import json, os, shutil
 import pytest
 from scanbook import Book, G, O, core, layer, quiet
+import test_lineend_matrix as LM
 from review import hawaiian as HW, server
 
 WORDS = [
@@ -162,6 +163,64 @@ def test_a_result_whose_pages_read_differently_ends_it(b, tmp_path):
     rv = json.loads(json.dumps(review(b)))
     HW.settle(rv, str(tmp_path / 'none.pdf'), 'now')
     assert rv[G.HAW_HISTORY][-1]['why'] == 'unreadable'
+
+
+@pytest.fixture(scope='module')
+def soft(tmp_path_factory):
+    """Three pages with a word broken at a line end: as printed, and the result whose hyphens are hidden soft hyphens, which verify.py proved."""
+    folder = tmp_path_factory.mktemp('soft')
+    src = LM.scan(folder / 'src.pdf', LM.TWO, LM.TWO_P)
+    with pytest.MonkeyPatch.context() as m:
+        log, out = LM.apply(folder, src, m)
+    printed, result = (LM.pages_of(x, folder / f'{n}.pdf', 3) for n, x in (('printed', src), ('result', out)))
+    rows_ = [{**r, 'page': p} for p in (1, 2, 3) for r in log['scan_hyphens']['written']]
+    LM.say(result, LM.look(printed, result, {**log['scan_hyphens'], 'marked': 6, 'written': rows_}, 3)[1])
+    assert LM.lineendfont.proven(result)
+    return printed, result
+
+
+def ends(b, pdf):
+    """Why the tick ends when this PDF is the new result, or None: it stands."""
+    rv = json.loads(json.dumps(review(b)))
+    HW.settle(rv, pdf, 'now')
+    return None if G.HAW_OK in rv else rv[G.HAW_HISTORY][-1]['why']
+
+
+def put_there(b, monkeypatch, pdf):
+    """The finished PDF of the run is this one, with what verify.py says of it."""
+    out = os.path.join(b.R, 'soft.pdf')
+    shutil.copyfile(pdf, out)
+    if os.path.exists(out + '.verify.json'):
+        os.remove(out + '.verify.json')
+    if os.path.exists(pdf + '.verify.json'):
+        shutil.copyfile(pdf + '.verify.json', out + '.verify.json')
+    monkeypatch.setattr(HW.ocrcover, '_result', lambda R, rec: out)
+
+
+@pytest.mark.parametrize('given', ['the printed hyphen', 'the soft hyphen'])
+def test_a_verified_soft_hyphen_keeps_the_tick_and_a_damaged_one_ends_it(b, soft, tmp_path, monkeypatch, given):
+    printed, result = soft
+    put_there(b, monkeypatch, printed if given == 'the printed hyphen' else result)
+    assert 'adminis-' in HW.section(b.R)['pages'][0]['text']
+    tick(b)
+    assert ends(b, result) is None and ends(b, printed) is None
+    assert ends(b, LM.saved(result, tmp_path / 'unverified.pdf')) == 'changed'
+    for i, change in enumerate((LM.glyphs(b'\0\0' * 0x102), LM.meaning(b'<0058>'), lambda pdf: LM.visible(pdf, 0))):
+        damaged = LM.saved(result, tmp_path / f'{i}.pdf', change)
+        assert ends(b, damaged) == 'changed'
+        section = json.load(open(result + '.verify.json', encoding='utf-8'))['scan_hyphens']
+        LM.say(damaged, {**section, 'pdf_sha256': LM.lineendfont.sha256_file(damaged)})
+        assert LM.lineendfont.proven(damaged) and ends(b, damaged) == 'changed', 'whatever the record says of it'
+
+
+def test_a_tick_given_before_the_check_stands_after_it(b, soft, tmp_path, monkeypatch):
+    """As lib/ocrtext.same has it: the same characters, proven since."""
+    _printed, result = soft
+    copy = LM.saved(result, tmp_path / 'unverified.pdf')
+    put_there(b, monkeypatch, copy)
+    tick(b)
+    assert ends(b, copy) is None and ends(b, result) is None
+    assert ends(b, LM.saved(copy, tmp_path / 'damaged.pdf', LM.meaning(b'<0058>'))) == 'changed'
 
 
 def test_it_works_when_no_ocr_approval_is_needed(b):

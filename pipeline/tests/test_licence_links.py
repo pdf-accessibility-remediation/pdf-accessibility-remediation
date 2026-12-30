@@ -7,7 +7,7 @@ import pikepdf
 import pytest
 
 import hyphenpdf, pipesrc
-from lib import apply_run, licencelinks as L, linkalts
+from lib import apply_run, licencelinks as L, linkalts, tagnuls
 from test_hyphens import apply_verify, run
 from test_link_names import add_links, contents, find, read, web
 
@@ -300,6 +300,7 @@ def test_the_placeholder_step_never_puts_the_address_back(said, then):
         'pikepdf': pikepdf,
         'unicodedata': unicodedata,
         'licencelinks': L,
+        'tagnuls': tagnuls,
         'live_types': lambda run: str,
         'all_elems': lambda run: [(tag, None)],
         'S': lambda e: str(e.S)[1:],
@@ -311,7 +312,7 @@ def test_the_placeholder_step_never_puts_the_address_back(said, then):
         'ok': lambda *a: None,
         'dest_page': lambda run, a: None,
     }
-    pipesrc.load(['name_links', 'link_target', 'own_entry'], 'apply.py', ns)
+    pipesrc.load(['_description', 'name_links', 'link_target', 'own_entry'], 'apply.py', ns)
     ns['name_links'](run)
     assert str(area.Contents) == str(tag.Alt) == then
 

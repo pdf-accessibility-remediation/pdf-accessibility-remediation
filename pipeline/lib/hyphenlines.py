@@ -8,6 +8,9 @@
     scan_check(number, checks, pg)   the section for a person, when the check after the run found a problem with those marks
     other_spoken_texts(checks)       spoken texts in the page content that are not such marks
 
+A scanned page's hyphen is a soft hyphen in a hidden font now (lib/lineendfont.py). In the results of an older run it kept its character and got a
+mark with a spoken text: `in_font` tells the two apart.
+
 `checked` is what verify.py found (lib/verifyhyphens.py), `checks` all of verify.py's results. Each line comes with the empty line
 before it; nothing is said, not even that line, when there is nothing to say.
 """
@@ -165,6 +168,17 @@ def split_line(h, vh):
     return ['', line]
 
 
+def _marked(in_font: bool, count: int) -> str:
+    """What was done to the hyphens of scanned pages, and what was not."""
+    if in_font:
+        one = count == 1
+        return (
+            f'hidden {"hyphen replaced by a soft hyphen" if one else "hyphens replaced by soft hyphens"} at the same place, which means that '
+            f'{"it is" if one else "they are"} there only because the line ends (the picture of the page and every other character stay as they were)'
+        )
+    return 'hyphen marked as a soft hyphen, which means that it is there only because the line ends (the OCR text itself is not changed)'
+
+
 def hyphen_line(h: dict[str, Any], vh: dict[str, Any], scan: dict[str, Any] | None = None) -> list[str]:
     """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
     A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check").
@@ -176,6 +190,7 @@ def hyphen_line(h: dict[str, Any], vh: dict[str, Any], scan: dict[str, Any] | No
     scan = scan or {}
     marked, counted = scan.get('verified') or 0, scan.get('counted_as_left') or {}
     words, joined = (vh.get('line_end_words') or 0) + marked - sum(counted.values()), vh.get('joined')
+    in_font = bool(scan.get('in_font'))
     problems = scan.get('mismatches') or 0
     if not words:  # with problems, "Marks for Broken Words" and the row in "Automated Checks" name them
         return []
@@ -195,8 +210,7 @@ def hyphen_line(h: dict[str, Any], vh: dict[str, Any], scan: dict[str, Any] | No
         f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
         f'spoken text, so a screen reader reads them whole'
         + (
-            f'; {marked:,} on scanned pages {"has its" if marked == 1 else "have their"} hyphen marked as a soft hyphen, which means that '
-            'it is there only because the line ends (the OCR text itself is not changed)'
+            f'; {marked:,} on scanned pages {"has its" if marked == 1 else "have their"} {_marked(in_font, marked)}'
             if marked
             else ''
         )
@@ -278,7 +292,10 @@ def scan_check(number: int, checks: dict[str, Any], pg: Callable[[Any], str], to
 
 
 def other_spoken_texts(checks: dict[str, Any]) -> int:
-    """Spoken texts in the page content, without the soft hyphens marked on scanned pages: those say nothing about OCR words."""
-    marks = (checks.get('scan_hyphens') or {}).get('soft_hyphens') or {}
+    """Spoken texts in the page content, without the soft hyphens marked on scanned pages: those say nothing about OCR words. A soft hyphen of
+    the hidden font is no spoken text, so it isn't taken off."""
+    checked = checks.get('scan_hyphens') or {}
+    marks, in_font = checked.get('soft_hyphens') or {}, checked.get('in_font') or {}
     added = (marks.get('result') or 0) - (marks.get('original') or 0)
+    added -= (in_font.get('result') or 0) - (in_font.get('original') or 0)
     return max(0, ((checks.get('actual_text_spans') or {}).get('result') or 0) - added)

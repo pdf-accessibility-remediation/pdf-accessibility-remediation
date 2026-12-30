@@ -102,7 +102,7 @@ def test_a_restart_hides_no_picture_that_lost_its_blank_proof(book, tmp_path, re
     R = stopped_folder(book, tmp_path, 'merged')
     first, second, seen = [f for f in book[2]['figures'] if f.get('single_run')][:3]
     run = json.loads((R / 'run.json').read_text())
-    run['prompt_file'] = 'workorder_v20.md'
+    run['prompt_file'] = 'workorder_v21.md'
     if recorded:
         run[blankpics.RECORD] = {'proof': 'p', 'pictures': [[f['obj'], f['page'], 1, 1] for f in (first, second)]}
     (R / 'run.json').write_text(json.dumps(run))
@@ -126,7 +126,9 @@ def test_a_restart_hides_no_picture_that_lost_its_blank_proof(book, tmp_path, re
     assert '2 pictures once found blank' in (R / 'review.md').read_text()
 
 
-@pytest.mark.parametrize('prompt, blank', [('workorder_v19.md', False), ('workorder_v20.md', True)])
+@pytest.mark.parametrize(
+    'prompt, blank', [('workorder_v19.md', False), ('workorder_v20.md', True), ('workorder_v21.md', True)]
+)
 def test_an_order_with_nothing_to_withdraw_is_not_written_again(tmp_path, prompt, blank):
     """An older prompt sent every image, and a proof that still holds keeps its decision. A second look changes nothing either."""
     figure = {'obj': '7 0', 'page': 1, 'w': 1, 'h': 1, 'image': 'a.png', **({'blank': True} if blank else {})}

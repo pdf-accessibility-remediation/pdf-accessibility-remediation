@@ -1,30 +1,37 @@
 """apply_scanhyphens.py: words broken by a hyphen at a line's end in the hidden text of scanned pages (sponsor checklist 3.1 to 3.3).
 
-    mark_scan_hyphens(run)     the last step before the save: finds the words, marks their hyphens, reads the pages again
+    mark_scan_hyphens(run)     the last step before the save: finds the words, replaces their hyphens, reads the pages again
 
-The hyphen that breaks "anthol-" | "ogy" is put, alone, into marked content whose spoken text is a soft hyphen (U+00AD):
+The hyphen that breaks "anthol-" | "ogy" is drawn, alone, in a hidden font that says soft hyphen (U+00AD) and is exactly as wide and as high
+as the hyphen it replaces (lib/lineendfont.py):
 
-    (anthol) Tj  /Span <</ActualText <FEFF00AD>>> BDC  [0 (-)] TJ  EMC
+    (anthol) Tj  /HL0 10 Tf  [0 <0101>] TJ  /F1 10 Tf
 
-which is how publishers' programs mark a line-end hyphen themselves. No character, font, tag or MCID changes, so the page's text, its OCR
-approval and its corrections stay what they were. Words in visible text are op_hyphens' (lib/apply_spoken.py), which leaves these alone.
+so the text itself says that the hyphen is there only because the line ends. The picture of the page, every other character, the tags and the MCIDs stay
+as they were, and so do the letter spacing, the word spacing and the width of the text. This is no correction of the OCR text: it is never
+listed in ocr_text_rewritten, and the approval of the OCR text holds (lib/ocrtext.py reads the hyphen the page prints). Words in visible text are
+op_hyphens' (lib/apply_spoken.py), which leaves these alone.
 
 - Only text that is drawn invisibly (text mode 3) over a picture of the page counts as scanned text. The words are found with the rules
   of lib/hyphens.py, on the text as every other step left it: the PDF is written to a temporary file and its pages are read from there, so
   no position is carried over from an earlier step.
+- Only the hyphen-minus is replaced. A word broken with another hyphen character stays as it is.
 - The two halves have to be read one after the other in the tag tree. What is not proven is left as it is, with its reason.
 - Splitting an operator moves nothing: see split_show(). Each page changed is read again, and one whose characters or word boundaries
-  are not exactly as before gets its old content back.
+  are not exactly as before gets its old content and its old fonts back.
 
-run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, char, at, a, b, hyphen, counted}]}
+run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, char, at, a, b, hyphen, counted,
+                                                                         way, font, code, width, was_font}]}
     found      the broken words the rules would join, in scanned text; found = marked + what is left
     stream     'page', or the form's object number in the PDF that apply.py has open ('12 0')
-    op_index   which of the soft-hyphen marks of that (page, stream, mcid) it is, from 0, in drawing order. Marks that were there before
-               count too
+    op_index   which of the soft-hyphen marks of that (page, stream, mcid) it is, from 0, in drawing order: the characters of the hidden font
+               and the spoken texts that say soft hyphen. Those that were there before count too
     char       which character of that marked content the hyphen is, from 0, in drawing order; at: where it stands, [x0, top]. They tell
                two breaks of the same word on one page apart (lib/verifyhyphens.py)
-    a, b      the letters of the two halves as they are drawn, without the hyphen
+    a, b, hyphen  the letters of the two halves as they are drawn, without the hyphen; the hyphen that was replaced
     counted    why op_hyphens left the word as printed (a reason of log['hyphens']['left']), None when it didn't see it
+    way        'soft_hyphen_font'. Older records have none: their hyphens got a mark with a spoken text, /Span <</ActualText U+00AD>>
+    font, code, width  the hidden font's name, the character's code in it, and its width (1/1000 em); was_font: the replaced hyphen's font
 """
 
 import collections
@@ -33,13 +40,13 @@ import functools
 import os
 import re
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from typing import Any, NamedTuple
 
 import pikepdf
 import pypdfium2 as pdfium
 
-from lib import affixes, hyphens, langtag, ocrtext, ocrwords, pagework, plpages, tagfix
+from lib import affixes, hidfont, hyphens, langtag, lineendfont, ocrtext, ocrwords, pagework, plpages, tagfix
 from lib import pdfium_fix  # noqa: F401  a helper process has nobody else to import it: PDFium's pages close in their own thread
 from lib.apply_run import ApplyRun, ok
 from lib.apply_tree import (
@@ -59,7 +66,9 @@ from lib.apply_tree import (
 )
 
 SOFT_HYPHEN = '\u00ad'
-SOFT_HYPHEN_BYTES = b'\xfe\xff\x00\xad'  # UTF-16BE with its byte order mark: PDFDocEncoding has no code for it
+WAY = 'soft_hyphen_font'
+REPLACED = '-'  # the only hyphen character that is replaced
+SPACE = 32  # a code that gets the word spacing on top of its width
 HIDDEN = 3  # the text mode that draws nothing. Mode 7 clips what is drawn after it, so it is never touched
 NONBREAKING = '\u2011'
 HIDDEN_RX = re.compile(rb'(?<![\d.])3(?:\.0*)?\s+Tr\b')  # a content stream that may draw hidden text
@@ -68,7 +77,7 @@ MOVED = 0.001  # points: a character's edge may not differ by more
 SAME_PLACE = 1.5  # points: a hyphen that op_hyphens saw is the same one when it stands this near, also after the OCR text was corrected
 # PDFium reads a hyphen that breaks a word as U+FFFE and goes on with the next line; one it doesn't see as such stays a hyphen, with a
 # line break. Drawn by an operator of its own it is sometimes seen where it wasn't: the text is the same
-BROKEN_LINE = re.compile('[-\u2010]\r?\n')
+BROKEN_LINE = re.compile('[-\u2010\u00ad]\r?\n')
 
 # Running text: a double-spaced line is looked for only here, never in a note, a caption, a table, a heading or an index
 RUNNING = {'P', 'LBody', 'LI', 'BlockQuote'}
@@ -96,11 +105,15 @@ class Show(NamedTuple):
     artifact: bool
     spoken: str | None  # the spoken text around it, '' when that is an /Alt or an /E
     lang: str | None  # the /Lang of the marks around it
+    set_by: (
+        tuple[Any, Any] | None
+    )  # the operands of the Tf that set its font in the stream it stands in; None: set outside it
 
 
 class Stream(NamedTuple):
     owner: Any  # the page or the form
     instructions: list[Any]
+    resources: Any  # those its names are looked up in, its own or the ones it takes over
 
 
 class PageContent:
@@ -109,7 +122,7 @@ class PageContent:
     def __init__(self) -> None:
         self.streams: dict[tuple[str, ...], Stream] = {}
         self.shows: dict[Run, list[Show]] = collections.defaultdict(list)
-        # the soft-hyphen marks: the stream each stands in and the place of its BDC there
+        # the soft-hyphen marks: the stream each stands in and its place there, of the BDC or of the operator that draws it in the hidden font
         self.marks: dict[Run, list[tuple[tuple[str, ...], int]]] = collections.defaultdict(list)
 
 
@@ -125,13 +138,14 @@ class Mark(NamedTuple):
 
 
 class Site(NamedTuple):
-    """A hyphen to mark: the operator that draws it and its place among that operator's codes."""
+    """A hyphen to replace: the operator that draws it and its place among that operator's codes."""
 
     run: Run
     show: Show
     code: int
     pair: dict[str, Any]
     char: int  # its place among all the characters of its marked content
+    width: float  # how wide its font draws it, in 1/1000 em
 
 
 class Left(Exception):
@@ -195,10 +209,11 @@ def _read_stream(
     around: list[Mark],
 ) -> None:
     font, mode = state
+    set_by = None
     fonts, objects = resources.get('/Font') or {}, resources.get('/XObject') or {}
     marks, saved = list(around), []
     instructions = _parsed(run, owner)
-    found.streams[path] = Stream(owner, instructions)
+    found.streams[path] = Stream(owner, instructions, resources)
     for i, instruction in enumerate(instructions):
         op, operands = str(instruction.operator), instruction.operands
         if op == 'BDC':
@@ -211,12 +226,15 @@ def _read_stream(
             if len(marks) > len(around):
                 marks.pop()
         elif op == 'q':
-            saved.append((font, mode))
+            saved.append((font, mode, set_by))
         elif op == 'Q':
             if saved:
-                font, mode = saved.pop()
+                font, mode, set_by = saved.pop()
         elif op == 'Tf':
-            font = fonts.get(operands[0])
+            font, set_by = fonts.get(operands[0]), (operands[0], operands[1])
+        elif op == 'gs':
+            if '/Font' in ((resources.get('/ExtGState') or {}).get(operands[0]) or {}):
+                font = set_by = None  # a font set this way isn't followed
         elif op == 'Tr':
             mode = int(operands[0])
         elif op == 'Do':
@@ -243,8 +261,11 @@ def _read_stream(
                     artifact=any(m.artifact for m in marks),
                     spoken=next((m.spoken for m in marks if m.spoken is not None), None),
                     lang=next((m.lang for m in reversed(marks) if m.lang is not None), None),
+                    set_by=set_by,
                 )
             )
+            if lineendfont.in_family(font.get('/BaseFont')):
+                found.marks[key] += [(path, i)] * found.shows[key][-1].codes
 
 
 @contextlib.contextmanager
@@ -479,7 +500,7 @@ def _language(value: str | None) -> str | None:
     return None if value is None else langtag.norm(value)
 
 
-# ================================================================== one word: may its hyphen be marked?
+# ================================================================== one word: may its hyphen be replaced?
 class ScannedPage:
     """One page as it stands now: its characters, the operators that draw them and the tags over them."""
 
@@ -512,7 +533,7 @@ class ScannedPage:
         return any(show.mode == HIDDEN for show in self.content.shows.get(_run_key(c), ()))
 
     def site(self, pair: dict[str, Any]) -> Site:
-        """Where to mark the pair's hyphen. Raises Left with the reason when the pair is not one to mark."""
+        """Where the pair's hyphen is drawn. Raises Left with the reason when it is not one to replace."""
         hyphen, letters = pair['hy'], pair['first'] + pair['second']
         key = _run_key(hyphen)
         if any(c.get('tag') == 'Artifact' for c in letters):
@@ -532,13 +553,14 @@ class ScannedPage:
             raise Left('marked_before')
         if any(s.spoken is not None for s, _code in shows):
             raise Left('spoken')
-        if not show.own_stream or not self._draws(show, code, hyphen['text']):
+        if hyphen['text'] != REPLACED or not show.own_stream or not self._draws(show, code, hyphen['text']):
             raise Left('not_placeable')
+        width = self._width(show, code)
         if show.path and not self.forms().once(self.content.streams[show.path].owner):
             raise Left('shared_form')
         self._read_together(letters)
         self._one_language(letters, [s for s, _code in shows])
-        return Site(key, show, code, pair, next(i for i, c in enumerate(self.chars[key]) if c is hyphen))
+        return Site(key, show, code, pair, next(i for i, c in enumerate(self.chars[key]) if c is hyphen), width)
 
     def _scanned_text(self, pair: dict[str, Any], letters: list[Char], shows: list[Show]) -> None:
         for key in {_run_key(c) for c in letters}:
@@ -558,8 +580,25 @@ class ScannedPage:
         instruction = self.content.streams[show.path].instructions[show.index]
         if str(instruction.operator) not in ('Tj', 'TJ'):
             return False
-        shown = b''.join(_strings(instruction))[code * show.width : (code + 1) * show.width]
-        return ocrtext.decoder(show.font)(shown) == hyphen
+        return ocrtext.decoder(show.font)(self._code(show, code)) == hyphen
+
+    def _code(self, show: Show, code: int) -> bytes:
+        instruction = self.content.streams[show.path].instructions[show.index]
+        return b''.join(_strings(instruction))[code * show.width : (code + 1) * show.width]
+
+    def _width(self, show: Show, code: int) -> float:
+        """How wide the hyphen's font draws it. Raises Left when that, or the font to go back to afterwards, isn't certain."""
+        known, value = hidfont.widths(show.font), int.from_bytes(self._code(show, code), 'big')
+        if known is None or known[0] != show.width or known[2] or value == SPACE or show.set_by is None:
+            raise Left('not_placeable')
+        width = float(known[1](value))
+        try:
+            lineendfont.heights_of(show.font)
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            raise Left('not_placeable') from None
+        if not 0 < width <= lineendfont.HIGHEST:
+            raise Left('not_placeable')
+        return width
 
     def _read_together(self, letters: list[Char]) -> None:
         """The runs of the word follow each other in the tag tree, with nothing read between them, in one tag or in two that go on."""
@@ -618,23 +657,18 @@ def _run_key(c: Char) -> Run:
     return (None, None) if c.get('mcid') is None else (c.get('mcs'), c['mcid'])
 
 
-# ================================================================== the mark
+# ================================================================== the replacement
 def _instruction(operands: list[Any], operator: str) -> Any:
     return pikepdf.ContentStreamInstruction(operands, pikepdf.Operator(operator))
 
 
-def split_show(instruction: Any, code: int, width: int) -> tuple[list[Any], int]:
-    """(the instructions that draw what this Tj or TJ draws, with its code number `code` alone in a soft-hyphen mark, the place of the
-    mark's BDC among them).
+def split_show(instruction: Any, code: int, width: int, new: bytes, begin: Any, end: Any) -> tuple[list[Any], int]:
+    """(the instructions that draw what this Tj or TJ draws, with the code `new` in the place of its code number `code`, alone between the
+    instructions begin and end, the place of the one that draws it among them).
 
     Consecutive operators keep the pen, so nothing moves in a PDF viewer. pdfminer adds the letter spacing (Tc) between two codes of one
     operator only, never between two operators: an operator that goes on after a code therefore begins with the adjustment 0, which
     makes pdfminer add it and moves nothing anywhere. Every adjustment of the original stays, in its order."""
-    text = pikepdf.String(SOFT_HYPHEN)
-    if bytes(text) != SOFT_HYPHEN_BYTES:
-        raise ValueError('the soft hyphen is not written as UTF-16BE')
-    begin = _instruction([pikepdf.Name.Span, pikepdf.Dictionary(ActualText=text)], 'BDC')
-    end = _instruction([], 'EMC')
     array = str(instruction.operator) == 'TJ'
     entries = list(instruction.operands[0]) if array else [instruction.operands[0]]
     at, start = 0, code * width
@@ -645,21 +679,18 @@ def split_show(instruction: Any, code: int, width: int) -> tuple[list[Any], int]
             start -= len(bytes(entry))
     else:
         raise ValueError('the operator has no such code')
-    whole = bytes(entries[at])
+    whole, hidden = bytes(entries[at]), [pikepdf.String(new)]
     before = [*entries[:at], *([pikepdf.String(whole[:start])] if start else [])]
     after = [*([pikepdf.String(whole[start + width :])] if start + width < len(whole) else []), *entries[at + 1 :]]
     drawn_before, drawn_after = (any(_draws_codes(x) for x in part) for part in (before, after))
-    if not drawn_before and not drawn_after:
-        return [begin, instruction, end], 0
-    hyphen = pikepdf.String(whole[start : start + width])
     out = []
     if drawn_before:
         out.append(_show(before, array))
-        marked = _instruction([pikepdf.Array([0, hyphen])], 'TJ')
-    else:
-        marked = _show([*before, hyphen], array)
-    place = len(out)
-    out += [begin, marked, end]
+        before = [0]
+    elif not drawn_after:
+        hidden, after = [*hidden, *after], []
+    out += [begin, _instruction([pikepdf.Array([*before, *hidden])], 'TJ'), end]
+    place = len(out) - 2
     if after:
         goes_on = isinstance(after[0], pikepdf.String)
         out.append(_instruction([pikepdf.Array([0, *after] if goes_on else after)], 'TJ'))
@@ -677,57 +708,82 @@ def _show(entries: list[Any], array: bool) -> Any:
 
 
 class PageEdit:
-    """The marks of one page, written into its streams all together or not at all."""
+    """The hyphens of one page, replaced in its streams all together or not at all. Each stream that changes gets resources of its own, so that
+    the fonts named there show nowhere else and go again with it."""
 
-    def __init__(self, run: ApplyRun, content: PageContent, sites: list[Site]) -> None:
-        self.run, self.kept = run, {}
-        # a site's number -> its stream and the place of its BDC there
+    def __init__(
+        self, run: ApplyRun, pno: int, content: PageContent, sites: list[Site], fonts: lineendfont.LineEndFonts
+    ) -> None:
+        self.run, self.pno, self.fonts = run, pno, fonts
+        self.kept: list[Callable[[], None]] = []
+        # a site's number -> its stream and the place of the operator that draws the hidden character there
         self.at: dict[int, tuple[tuple[str, ...], int]] = {}
+        self.hidden: dict[int, lineendfont.HiddenHyphen] = {}
         by_stream: dict[tuple[str, ...], dict[int, tuple[int, Site]]] = collections.defaultdict(dict)
         for number, site in enumerate(sites):
             if site.show.index in by_stream[site.show.path]:
                 raise ValueError('two marks in one operator')
             by_stream[site.show.path][site.show.index] = (number, site)
-        new = {}
-        for path, wanted in by_stream.items():
-            out: list[Any] = []
-            for i, instruction in enumerate(content.streams[path].instructions):
-                if i not in wanted:
-                    out.append(instruction)
-                    continue
-                number, site = wanted[i]
-                parts, place = split_show(instruction, site.code, site.show.width)
-                self.at[number] = (path, len(out) + place)
-                out += parts
-            new[path] = (content.streams[path].owner, pikepdf.unparse_content_stream(out))
         try:
-            for path, (owner, data) in new.items():
-                self._write(path, owner, data)
+            for path, wanted in by_stream.items():
+                self._change(path, content.streams[path], wanted)
         except Exception:
             self.undo()
             raise
 
-    def _write(self, path: tuple[str, ...], owner: Any, data: bytes) -> None:
-        if path:
-            self.kept[path] = (owner, owner.read_raw_bytes(), owner.get('/Filter'), owner.get('/DecodeParms'))
+    def _change(self, path: tuple[str, ...], stream: Stream, wanted: dict[int, tuple[int, Site]]) -> None:
+        resources = pikepdf.Dictionary({k: v for k, v in stream.resources.items()})
+        named = resources.Font = pikepdf.Dictionary({k: v for k, v in stream.resources.Font.items()})
+        out: list[Any] = []
+        for i, instruction in enumerate(stream.instructions):
+            if i not in wanted:
+                out.append(instruction)
+                continue
+            number, site = wanted[i]
+            hidden = self.fonts.hidden_hyphen(site.show.font, site.pair['hy']['text'], site.width, self.pno)
+            name, size = site.show.set_by
+            begin = _instruction([lineendfont.add_to(named, hidden.font), size], 'Tf')
+            back = _instruction([name, size], 'Tf')
+            code = hidden.code.to_bytes(2, 'big')
+            parts, place = split_show(instruction, site.code, site.show.width, code, begin, back)
+            self.at[number], self.hidden[number] = (path, len(out) + place), hidden
+            out += parts
+        self._write(stream.owner, pikepdf.unparse_content_stream(out), resources)
+
+    def _write(self, owner: Any, data: bytes, resources: Any) -> None:
+        if isinstance(owner, pikepdf.Stream):
+            old = owner.read_raw_bytes(), owner.get('/Filter'), owner.get('/DecodeParms')
+            self.kept.append(functools.partial(_write_back, owner, *old))
+            holder = owner
             owner.write(data)
         else:
-            self.kept[path] = (owner, owner.obj.Contents, None, None)
-            owner.obj.Contents = self.run.pdf.make_stream(data)
+            holder = owner.obj
+            self.kept.append(functools.partial(_put, holder, '/Contents', holder.get('/Contents')))
+            holder.Contents = self.run.pdf.make_stream(data)
+        self.kept.append(functools.partial(_put, holder, '/Resources', holder.get('/Resources')))
+        holder.Resources = resources
 
     def undo(self) -> None:
-        """The page's streams as they were, byte for byte."""
-        for path, (owner, content, filters, parameters) in self.kept.items():
-            if path:
-                owner.write(content, filter=filters, decode_parms=parameters)
-            else:
-                owner.obj.Contents = content
-        self.kept = {}
+        """The page's streams as they were, byte for byte, and their resources."""
+        while self.kept:
+            self.kept.pop()()
+        self.fonts.release(self.pno)
+
+
+def _write_back(stream: Any, content: bytes, filters: Any, parameters: Any) -> None:
+    stream.write(content, filter=filters, decode_parms=parameters)
+
+
+def _put(holder: Any, key: str, value: Any) -> None:
+    if value is None:
+        del holder[key]
+    else:
+        holder[key] = value
 
 
 # ================================================================== the step
 def mark_scan_hyphens(run: ApplyRun) -> None:
-    """Every word broken at a line's end in scanned text gets its mark, or a reason in the log. APPLY_HYPHENS=off turns it off."""
+    """Every word broken at a line's end in scanned text gets its hyphen replaced, or a reason in the log. APPLY_HYPHENS=off turns it off."""
     if not run.HY_STEP:
         return
     log = run.log['scan_hyphens'] = {'found': 0, 'marked': 0, 'left': {}, 'written': []}
@@ -758,7 +814,7 @@ def mark_scan_hyphens(run: ApplyRun) -> None:
 def _find(
     run: ApplyRun, wanted: list[int], now: dict[int, tuple[plpages.Page, str]], left: collections.Counter[str]
 ) -> tuple[dict[int, ScannedPage], dict[int, list[Site]]]:
-    """The words to mark, page by page, and in `left` the reasons of the others."""
+    """The words to change, page by page, and in `left` the reasons of the others."""
     words = {
         pno: hyphens.words(now[pno][0].chars if pno in now else page.chars) for pno, page in enumerate(run.PL.pages, 1)
     }
@@ -799,20 +855,22 @@ def _write_checked(
     before: dict[int, tuple[plpages.Page, str]],
     left: collections.Counter[str],
 ) -> dict[int, tuple[PageEdit, list[Site]]]:
-    """Writes the marks and reads the pages again. A page that reads differently is tried once more with only the hyphens that have an
+    """Replaces the hyphens and reads the pages again. A page that reads differently is tried once more with only the hyphens that have an
     operator of their own, which need no split; when that differs too, it stays as it was."""
     done: dict[int, tuple[PageEdit, list[Site]]] = {}
     todo = {pno: list(found) for pno, found in sites.items() if found}
+    fonts = lineendfont.LineEndFonts(run.pdf)
     try:
         for attempt in ('all', 'alone'):
             for pno, found in todo.items():
-                done[pno] = (PageEdit(run, pages[pno].content, found), found)
+                done[pno] = (PageEdit(run, pno, pages[pno].content, found, fonts), found)
             if not todo:
                 break
+            fonts.finish()
             after = Snapshot(run, folder, f'{attempt}.pdf').pages(run, sorted(todo))
             again = {}
             for pno, found in todo.items():
-                if _reads_the_same(before[pno], after[pno]):
+                if _reads_the_same(before[pno], after[pno], {id(site.pair['hy']) for site in found}):
                     continue
                 done.pop(pno)[0].undo()
                 alone = [s for s in found if s.show.codes == 1] if attempt == 'all' else []
@@ -820,6 +878,7 @@ def _write_checked(
                 if alone:
                     again[pno] = alone
             todo = again
+        fonts.finish()  # without the characters of a page that got its old content back
     except Exception:
         for edit, _found in done.values():
             edit.undo()
@@ -827,27 +886,34 @@ def _write_checked(
     return done
 
 
-def _reads_the_same(before: tuple[plpages.Page, str], after: tuple[plpages.Page, str]) -> bool:
-    """The same characters at the same places in the same runs, and the same words for PDFium."""
+def _reads_the_same(
+    before: tuple[plpages.Page, str], after: tuple[plpages.Page, str], replaced: Collection[int] = ()
+) -> bool:
+    """The same characters at the same places in the same runs, and the same words for PDFium. replaced: the hyphens (id() of the characters
+    before) that are a soft hyphen of the hidden font now, at exactly the same place."""
     (page_a, text_a), (page_b, text_b) = before, after
     if BROKEN_LINE.sub('\ufffe', text_a) != BROKEN_LINE.sub('\ufffe', text_b) or len(page_a.chars) != len(page_b.chars):
         return False
     edges = ('x0', 'x1', 'top', 'bottom', 'size')
-    same = ('text', 'fontname', 'mcid', 'mcs', 'upright')
-    return all(
-        all(a[k] == b[k] for k in same) and all(abs(a[k] - b[k]) <= MOVED for k in edges)
-        for a, b in zip(page_a.chars, page_b.chars)
-    )
+    for a, b in zip(page_a.chars, page_b.chars):
+        if any(a[k] != b[k] for k in ('mcid', 'mcs', 'upright')) or any(abs(a[k] - b[k]) > MOVED for k in edges):
+            return False
+        if id(a) in replaced:
+            if b['text'] != SOFT_HYPHEN or not lineendfont.in_family(b['fontname']):
+                return False
+        elif a['text'] != b['text'] or a['fontname'] != b['fontname']:
+            return False
+    return True
 
 
 def _records(run: ApplyRun, edits: dict[int, tuple[PageEdit, list[Site]]]) -> list[dict[str, Any]]:
-    """The log's record of each mark, numbered on the page as it stands now."""
+    """The log's record of each replaced hyphen, numbered on the page as it stands now."""
     out = []
     for pno, (edit, sites) in sorted(edits.items()):
         content = read_content(run, pno)
         for number, site in enumerate(sites):
             first, second = site.pair['first'], site.pair['second']
-            path = site.show.path
+            path, hidden = site.show.path, edit.hidden[number]
             out.append(
                 {
                     'page': pno,
@@ -860,6 +926,11 @@ def _records(run: ApplyRun, edits: dict[int, tuple[PageEdit, list[Site]]]) -> li
                     'b': ''.join(c['text'] for c in second),
                     'hyphen': site.pair['hy']['text'],
                     'counted': _first_reason(run, pno, site.pair['hy']),
+                    'way': WAY,
+                    'font': hidden.basefont,
+                    'code': hidden.code,
+                    'width': site.width,
+                    'was_font': str(site.show.font.get('/BaseFont')).lstrip('/'),
                 }
             )
     return out

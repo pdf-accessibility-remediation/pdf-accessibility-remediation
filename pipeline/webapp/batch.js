@@ -105,6 +105,7 @@ function facts(s) {
       usd(x.usd) + ' for ' + (x.books === x.of ? '' : x.books + ' of ') + x.of + ' PDF' + plural(x.of) + (x.books === x.of ? '' : ' (Not Available Yet for ' + (x.of - x.books) + ' PDF' + plural(x.of - x.books) + ')') + (x.earlier_model ? '. ' + EARLIER_NOTE : '')]);
     F.push(['Max Estimated Cost', usd(T.ceiling_usd) + ' for ' + T.books_to_send + ' PDF' + plural(T.books_to_send) + (T.requests > T.books_to_send ? ' (' + T.requests + ' AI requests)' : '')], limit);
     if (T.spent_usd) F.push(['Already Spent in This Batch', usd(T.spent_usd)]);
+    if (T.not_known_usd) F.push(['Charges Not Known', 'Up to ' + usd(T.not_known_usd)]);   // earlier AI requests that may have been charged; as batch_api.sh
     F.push(['Credit', T.credit_usd != null ? credit(T.credit_usd, T) : 'Not Checked']);
   } else if (T.spent_usd || s.phase === 'running' || s.phase === 'finished' || (s.trashed && s.trashed.n))
     F.push(['Total Cost', T.cost_words]);                        // one wording with the run page and the terminal (lib/costs.py)

@@ -155,6 +155,8 @@ the language of any word inside it. The executor puts it only on the words that 
 
   A whole fallback takes back the language tags, pairs and split words placed under the element, each listed with
   today's reason, so the records count exactly what was tagged;
+- an older spoken text that the publisher's file already had on the element is removed when it says something else, also
+  when no new one is needed. A reader would still speak it instead of the printed words;
 - bookmark titles built from headings take the accepted spoken text, whatever the outcome.
 
 `verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the
@@ -181,6 +183,9 @@ reviewer's approval is needed.
 - **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
   ("Anglo-Saxon"). Then the PDF's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
   inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
+- **A half may be drawn in several runs** ("Dic" "-" | "t" "é" "e"), as an accented letter or a ligature often is (#227). All runs of the word, the
+  hyphen's own included, number at most six, and those between the first and the last hold nothing but the word. It is left as printed when other
+  text, another tag, a link, spoken text or a language of its own stands in or between them.
 - **An affix the book cites** ("the prefix ma-", "ma-, then the verb") keeps its hyphen at a line end too, and isn't joined to the next word: "ma-" |
   "in the infinitive" is not "main" (`lib/affixes.py`, #227). Two signs have to agree: the affix stands by itself with its hyphen inside a line (the next word within 1 em) at
   two places or more, and a small word such as "in", "and" or "is" follows. Before any other word it is joined as before, since the same letters
@@ -212,19 +217,26 @@ reviewer's approval is needed.
 
 ### Broken words on scanned pages
 
-A scanned page's hidden OCR text keeps every character: only a mark is put around the hyphen of a word broken at a line end, with a
-soft hyphen as its spoken text (`/Span <</ActualText <FEFF00AD>>>`). Publishers' programs mark such a hyphen the same way. It means
-that the hyphen is there only because the line ends. This is the last step before the PDF is saved (`lib/apply_scanhyphens.py`).
+In a scanned page's hidden OCR text, the hyphen of a word broken at a line end is replaced by a soft hyphen (U+00AD). It says that the
+hyphen is there only because the line ends. Every other character stays. This is the last step before the PDF is saved
+(`lib/apply_scanhyphens.py`).
+
+The soft hyphen is drawn in a small hidden font named HiddenLineEnd (`lib/lineendfont.py`). It draws nothing, and it has the width, the
+ascent and the descent of the hyphen it replaces, so nothing around it moves. The font also keeps which hyphen the page prints.
 
 - **Which words:** the ones the rules above would join, in invisible text over a picture of the page. The second line may stand as far
   below as the lines of a double-spaced page do, in running text only.
-- **Nothing else changes:** not the text, the fonts, the tags or the drawing. An approval of the OCR text still holds. Each page is read
-  again after the change, and one that reads differently gets its old content back.
+- **Only the ordinary hyphen (U+002D) is replaced.** A word broken with another hyphen character stays as it is.
+- **Nothing else changes:** not the other text, the tags or the picture of the page. Each page is read again after the change, and one whose
+  characters or positions differ in any other way gets its old content back.
+- **It is no correction of the OCR text.** It is never listed as one, and an approval of the OCR text still holds. That is true only for the
+  exact file in which `verify.py` found every one of these characters right.
+- **Older results** have a mark with a spoken text around the hyphen instead (`/Span <</ActualText <FEFF00AD>>>`). They are still read and checked.
 - **Left as printed, with the reason:** halves that aren't read one after the other, a heading and a paragraph, a link, a tag with its
   own spoken text, rotated text, a web address, and text in a form that is drawn more than once.
-- `verify.py` finds every mark again in the finished PDF: one hyphen, hidden, at its line end, between the two halves that the log
+- `verify.py` finds every one of these hyphens again in the finished PDF: one soft hyphen, hidden, in a font built as it should be, at its line end, between the two halves that the log
   names, and the very hyphen that the log names. Each record has the hyphen's number in its marked content (`char`) and its place on
-  the page (`at`), so a mark that moved to the same word on another line is a problem too. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
+  the page (`at`), so one that moved to the same word on another line is a problem too. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
   in "Automated Checks".
 - The line on line-end hyphens in `review.md` counts these words by themselves: they are neither joined nor left as printed. It says
   what is in the PDF, not how a screen reader says it: no listening test has been done yet.
@@ -451,7 +463,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
   "1969d.", "trans. (1967)") starts an entry and counts as lined up; so does an indented line that opens with the lost
-  dash's period ('. "The Dynamics of …"', at any step; an ellipsis doesn't count). In a hanging-indent list with two indent steps
+  dash's period ('. "The Dynamics of …"', at any step; an ellipsis doesn't count). Two underscores count as the repeated author's dash only
+  before a period, a comma or a colon ("__ .", #227), since two underscores alone can be a blank to fill in. In a hanging-indent list with two indent steps
   where more lines sit at the second (the turnovers, with a list set less deeply in elsewhere in the section), the
   second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
@@ -897,7 +910,8 @@ under "Deferred by the Pipeline":
   counted row as the rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the
   executor matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was
   not hidden on PDF …"); a line it names is counted there, not again in this row (135c). Rules with one label, such as a "page
-  number" rule for each page, share one item that names all their pages and the rules' numbers (`lib/rulemisses.py`). One that hid some of its lines but not
+  number" rule for each page, share one item that names all their pages and the rules' numbers (`lib/rulemisses.py`). The item starts with the pages where the finished PDF likely still has the line (`likely_read`), so that they are
+  checked first, and calls its other pages uncertain. One that hid some of its lines but not
   these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
 - **"Possible running heads still read aloud"** (topic "Page Furniture"), one row a book (#227): lines the row above can't count as
@@ -1192,6 +1206,12 @@ The executor (`apply.py`):
 
 `verify.py` accepts a non-empty `/ActualText` on a Figure as addressing it and checks both `/Alt` and `/ActualText` for NUL bytes.
 
+### NUL characters at the end of a text
+
+Some publishers' files end the text of a tag with a NUL character (U+0000), as in "figure 1.1" and a NUL. It isn't printed and says nothing, but a program that reads the text may show or speak something for it. On every PDF, the NUL characters at the very end of an alt text, a spoken text, an expansion or a tag's title are taken away (`lib/tagnuls.py`, #227). A space before them, a NUL inside the text and every other character stay.
+
+The step runs again after the names of links are written, since a name can be taken from such a text. The log counts the texts ("the publisher's NUL character at its end removed"). `review.md` and the review page show the old alt texts without these characters too.
+
 ### Links that say "link object"
 
 Some publishing programs give every link the alt text "link object". A screen reader then says those two words instead of the printed text, such as each page number in an index (#227). On every PDF, this alt text is taken away from a link that has readable printed text: at least one letter, digit or note mark such as "*". `review.md` gives the number and the pages, only when it happened.
@@ -1352,13 +1372,13 @@ The log's `joined` marks these pairs with `auto`. `label_joins` lists the pairs 
 On a scan the auto-tagger can tag a running head as a heading. When the AI writes a rule to hide it and the rule hides nothing, the line would stay a heading and break the outline (#227). It becomes a paragraph instead (`lib/unhiddenheads.py`), only when all of this is true:
 
 - **The rule is for a header or footer,** covers the page, and hid nothing. Its pattern takes the whole line, and doesn't take just any line. A rule for the top or bottom of the page counts only for a line that stands there.
-- **The audit's own test calls the line a likely running head** (`running_head` "likely" in the digest). That test runs on scans only. It compares words, so the heading must also be the page's top line itself: a title further down with the same words stays a heading.
+- **The audit's own test calls the line a likely running head** (`running_head` "likely" in the digest). That test runs on scans only. It marks a heading only when the heading's own marked text prints the repeated line. The heading must also be the page's top line itself: a title further down with the same words stays a heading.
 - **Nothing names the line itself:** it isn't in `headings_kept`, `retype` or `join`, and no person kept it or gave it a level.
 - **The outline doesn't need it:** it isn't the book's only H1, and no heading after it would skip a level. This is judged after `merges`, which can fold the book's other H1 into a lower heading.
 
 The line stays a paragraph when the same order gives every `P` another type (`rolemap`).
 
-The line is still read aloud, so "running head … was not hidden" stays in the list for a person. `review.md` also lists the line under "Headings the pipeline made ordinary text", with the rule's number.
+The line is still read aloud, so "running head … was not hidden" stays in the list for a person. The entry names the pages where the line is likely still read first. `review.md` also lists the line under "Headings the pipeline made ordinary text", with the rule's number.
 
 **A rule with nothing left to hide** is not on that list. When the line that a rule names was marked as decoration in the PDF already, on every page of the rule, screen readers skip it and nobody has to check the rule. It is recorded in the log's `rules_already_hidden` (the rule's number, its label and its pages). When one of these pages has no such line, or still has text that fits the rule and is read, the rule stays on the list. Such a rule still counts as one that hid nothing, so the test above looks at its running heads too.
 

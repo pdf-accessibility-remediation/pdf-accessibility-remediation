@@ -27,6 +27,8 @@ import os
 import uuid
 from typing import Any
 
+from lib import requestbudget
+
 FORMAT = 'resume/1'
 COMPLETE, EXHAUSTED, PENDING, UNKNOWN = 'complete', 'exhausted', 'pending', 'unknown'
 SETTLED = (COMPLETE, EXHAUSTED)  # not sent again
@@ -163,7 +165,7 @@ def attempt_rows(run: dict[str, Any], logged: str) -> list[dict[str, Any]]:
                 'cost_usd': (entry.get('usage') or {}).get('cost_usd') or 0,
                 'finish_reason': _finish_reason(entry),
                 'usage': entry.get('usage'),
-                **({'worst_usd': round(sum(unknown), 4)} if unknown else {}),
+                **({'worst_usd': round(sum(unknown), 6)} if unknown else {}),
                 'stopped': True,
                 'logged': logged,
             }
@@ -292,7 +294,7 @@ def _kept_requests(
             row.update(
                 state=request_state(entries.get(number), number in flying),
                 attempts=[line['id'] for line in paid],
-                cost_usd=round(sum(line.get('cost_usd') or 0 for line in paid), 6),
+                cost_usd=requestbudget.rounded_up(sum(line.get('cost_usd') or 0 for line in paid)),
                 worst_usd=round(sum(line.get('worst_usd') or 0 for line in paid), 6),
             )
         out[number] = row
@@ -458,7 +460,7 @@ def _back(
         'complete': [number for number, row in kept.items() if row['state'] == COMPLETE],
         'exhausted': [number for number, row in kept.items() if row['state'] == EXHAUSTED],
         'unknown': sum(row['state'] == UNKNOWN for row in requests.values()),
-        'cost_usd': round(sum(row['cost_usd'] for row in kept.values()), 6),
+        'cost_usd': requestbudget.rounded_up(sum(row['cost_usd'] for row in kept.values())),
     }
 
 

@@ -63,6 +63,10 @@ from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
+from lib import (
+    reportoutcomes,
+)  # why pages were not read by the AI, and where a line that a rule missed is likely still read
+from lib import tagnuls  # an old alt text without the NUL characters at its end
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import hyphenlines  # words broken at a line end or split inside a line, in words
 from lib import headgroups  # #227: who made lines that look alike headings, in words
@@ -234,24 +238,17 @@ cost_ocr_lang = _ol.total(ocr_lang_ai)
 wo_ai = (
     load('workorder.ai.json') if rv else None
 )  # the AI's version: kept in record.json for every reviewed run          # earlier paid calls in this folder whose reply couldn't be used
-cost_this = (run.get('usage') or {}).get('cost_usd') or 0
-cost_earlier = round(sum(a.get('cost_usd') or 0 for a in attempts), 6)
+cost_this = costs._run_paid(run)  # each charge as it was: run.usage is rounded up
+cost_earlier = sum(a.get('cost_usd') or 0 for a in attempts)
 # whole-page AI readings of Hawaiian pages (read_pages.py, issue #49): their own paid step; a re-apply has them in the earlier record
 pr_run = load('page_reads_run.json') or ((prev or {}).get('page_reads') if prev is not None else None)
-cost_pages = round(
-    (pr_run or {}).get('cost_usd') or 0, 6
-)  # a re-apply repeats the whole sum from the earlier record, so these stay in it, once
+# a re-apply repeats the whole sum from the earlier record, so these stay in it, once
+cost_pages = costs._page_money(pr_run)[0]
 pr_listed = (load('page_reads.json', base=A) or {}).get('pages') or []
 # the language step (name_languages.py, #118): its own paid step; a saved reply from elsewhere costs nothing here
 lr_run = load('language_run.json') or ((prev or {}).get('language_run') if prev is not None else None)
-cost_lang = (
-    0
-    if not lr_run or (lr_run.get('response_from') and not lr_run.get('own_reply'))
-    else round(lr_run.get('cost_usd') or 0, 6)
-)
-cost_lang = round(
-    cost_lang + ((lr_run or {}).get('earlier_cost_usd') or 0), 6
-)  # paid by an earlier attempt here (#135)
+cost_lang = costs._language_money(lr_run)[0]  # with what an earlier attempt here paid (#135)
+# both with what a request that never finished had paid when its second try went out, as every limit counts it (lib/costs.py)
 # charges not known (#135 (parallel requests)): requests in flight when a step was interrupted, or with no reply in time;
 # kept apart from the money above, at their worst case (review 02 M2)
 cost_unknown = round(costs.not_known(lr_run) + costs.not_known(pr_run, 'pages'), 6)
@@ -696,6 +693,7 @@ record = {
                 'heading_groups',
                 'text_moves',
                 'made_text',
+                'joined_headings',
                 captionlevels.LOG,
                 captionlevels.OTHER_TYPES,
                 restoreline.LOG,
@@ -862,7 +860,9 @@ record = {
     **({'raw_reply_passes': passes} if passes else {}),
     'environment': log.get('environment'),
     'earlier_attempts': attempts,
-    'cost_total_usd': round(cost_this + cost_earlier + cost_pages + cost_lang + cost_check + cost_ocr_lang, 6),
+    'cost_total_usd': round(  # every place of the charges; past twelve there is only what adding floats leaves behind
+        cost_this + cost_earlier + cost_pages + cost_lang + cost_check + cost_ocr_lang, 12
+    ),
     **({'ocr_lang_ai': ocr_lang_ai} if ocr_lang_ai else {}),
     **(
         {
@@ -972,9 +972,23 @@ def pgs(ns):
     )
 
 
+CONTROLS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')  # not a tab or a line break, which are spaces in a table
+
+
+def show_controls(text: object) -> str:
+    """The text with a mark such as "[control U+0007]" for each control character: nothing prints one, and a program may show or speak it anyhow.
+    Before anything that takes white space together, since Python counts some of them as white space."""
+    return CONTROLS.sub(lambda m: f'[control U+{ord(m[0]):04X}]', str(text or ''))
+
+
+def exact_cell(text: object) -> str:
+    """All of a text of the PDF for a cell of a table, with its "|" and its control characters; only a link is taken apart, as in cell()."""
+    return in_cell(re.sub(r'\s+', ' ', show_controls(text)).strip()).replace('](', '] (')
+
+
 def cell(t, n=400):
     return (
-        excerpt(t, n=n).replace('|', '/').replace('](', '] (')
+        excerpt(show_controls(t), n=n).replace('|', '/').replace('](', '] (')
     )  # a book's or a person's text in a table: '|' would end the cell, '](' make a link
 
 
@@ -1300,6 +1314,102 @@ def page_ranges(ns):
         else:
             runs.append([n, n])
     return ', '.join(pgr(a, b) for a, b in runs)
+
+
+reportoutcomes.pages_to_look_first(log, ver, wo, page_ranges)
+
+
+def pages_in_log() -> dict[str, int]:
+    """{tag: its page} from apply.py's log, which finds the page of a tag that names none from the tags around it and inside it."""
+    checked = log.get('actual_text_checked') or {}
+    rows = [
+        *((log.get('spoken_text') or {}).get('items') or []),
+        *(checked.get('accepted_different') or []),
+        *(checked.get('rejected') or []),
+    ]
+    found = {str(row.get('obj')): row.get('page') for row in rows}
+    for row in log.get('rejected') or []:
+        if named := re.fullmatch(r'\w+ (\d+ \d+)', str(row.get('op'))):
+            found.setdefault(named.group(1), row.get('page'))
+    return {obj: page for obj, page in found.items() if page}
+
+
+LOG_PAGES = pages_in_log()
+
+
+def tag_page(obj: str) -> int | None:
+    return elems.get(obj, {}).get('page') or LOG_PAGES.get(obj) or figs.get(obj, {}).get('page')
+
+
+def few_spaces(intake: dict | None) -> bool:
+    """Whether the book's text layer, as intake counted it, marks fewer than one word break in ten with a space character. False when it wasn't
+    counted: a PDF that came with tags has no intake."""
+    counted = (intake or {}).get('word_breaks') or {}
+    spaces, gaps = counted.get('space_characters') or 0, counted.get('gaps_only') or 0
+    return spaces * 9 < gaps
+
+
+def joined_headings(log: dict, intake: dict | None = None) -> list[str]:
+    """The headings that a label or a subtitle was joined to, each once, with the text that the finished PDF has. A log from before apply.py read
+    that text (`joined_headings`) names the lines and their titles only."""
+    joined, rows = log.get('joined') or [], log.get('joined_headings')
+    if not joined or rows == []:
+        return []
+    if rows is None:
+        return [
+            "Labels and subtitles joined to their chapter's title. How each heading reads now was not recorded:",
+            '',
+            '| Page | Text | Joined to |',
+            '|---|---|---|',
+            *(f'| {pg(row.get("page"))} | {exact_cell(row["text"])} | {exact_cell(row["into"])} |' for row in joined),
+            '',
+        ]
+    few = few_spaces(intake)
+    # a page that was read by OCR since has a new text, which the count is not about
+    read_since = set(((intake or {}).get('ocr') or {}).get('pages_with_ocr_text') or [])
+
+    def whole(row: dict) -> bool:
+        return few and row.get('page') not in read_since
+
+    def check(row: dict) -> str:
+        named = [f'"{exact_cell(a)}" and "{exact_cell(b)}"' for a, b in row['touching']]
+        more = f', and in {len(named) - 5} more places' if len(named) > 5 else ''
+        places = ', '.join(named[:5]) + more
+        if whole(row):
+            return (
+                f'**CHECK** the whole heading. Its lines meet at {places}' if named else 'A space where its lines meet'
+            )
+        return f'**CHECK**: no space between {places}' if named else 'OK'
+
+    out = [
+        "Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:",
+        '',
+        '| Page | Lines joined | Heading in the PDF | Spaces between words |',
+        '|---|---|---|---|',
+        *(
+            f'| {pg(row.get("page"))} | {exact_cell(" · ".join(row["lines"]))} | {exact_cell(row["text"])} | {check(row)} |'
+            for row in rows
+        ),
+        '',
+    ]
+    touching = [whole(row) for row in rows if row['touching']]
+    if count := touching.count(False):
+        out[:0] = [
+            f'**Check the spaces in {count} joined heading{"" if count == 1 else "s"}.** Some words touch in the PDF, so a screen reader may read two words as one. '
+            "Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.",
+            '',
+        ]
+    if count := touching.count(True):
+        out[:0] = [
+            f"**Check how {count} joined heading{' reads' if count == 1 else 's read'} aloud.** Words in this book's text layer rarely have spaces between them; "
+            'check how the whole heading reads aloud. One space added where its lines meet may not be enough.',
+            '',
+        ]
+    return out
+
+
+def orphan_runs(count: int | None) -> str:
+    return f'{nc(count)} orphan run{"" if count == 1 else "s"}'
 
 
 def on_pg(n):
@@ -2036,7 +2146,9 @@ checks = [
                     if prd
                     else f'{len(pr_read)} of {len(pr_listed)} {pagereads_.listed_noun(pr_listed)} {"was read and paid for, but its reading was" if len(pr_read) == 1 else "were read and paid for, but their readings were"} not applied: see the run log'
                     if pr_read
-                    else pagereads_.unread_words(pr_listed, pgs)
+                    else pagereads_.unread_words(
+                        pr_listed, pgs, reportoutcomes.not_read(pr_listed, run, ai_out, pr_run)
+                    )
                 )
                 + (
                     f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)'
@@ -2071,7 +2183,7 @@ checks = [
                         'none was attached'
                         if prd_cjk
                         else ('it was' if len(pr_listed_cjk) == 1 else 'they were')
-                        + ' not read by the AI (turned off, declined, refused over the limit or the credit, or the step ended with an error: see the run log)'
+                        + f' not read by the AI ({reportoutcomes.not_read(pr_listed_cjk, run, ai_out, pr_run)})'
                     )
                 )
                 + (
@@ -2371,7 +2483,7 @@ checks = [
     (
         'All marked text reachable from the tag tree',
         ok(t.get('content_mcids_not_in_tree') == 0),
-        f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs',
+        orphan_runs(t.get('content_mcids_not_in_tree')),
     ),
     (
         'One Document root',
@@ -2497,11 +2609,13 @@ checks = [
     ),
     (
         'The pipeline applied every decision',
-        ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
+        ok(not log.get('rejected') and not log.get('failed') and not val.get('dropped') and not lang_refused),
         (
             f'{lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
-            if lang_refused and not log.get('rejected') and not log.get('failed')
-            else f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions Not Applied")'
+            if lang_refused and not log.get('rejected') and not log.get('failed') and not val.get('dropped')
+            else f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed'
+            + (f' · {len(val["dropped"])} dropped by validation' if val.get('dropped') else '')
+            + ' (listed under "Decisions Not Applied")'
             + (
                 f' · {lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
                 if lang_refused
@@ -2514,9 +2628,11 @@ checks = [
             (
                 'Language tags hold their words',
                 ok(ver_lang.get('all_match', True)),
-                f'{ver_lang.get("spans_written", 0) + (ver_lang.get("haw_elements") or 0):,} tags checked'
+                (lambda n: f'{n:,} tag{"" if n == 1 else "s"} checked')(
+                    ver_lang.get('spans_written', 0) + (ver_lang.get('haw_elements') or 0)
+                )
                 + (
-                    f' ({ver_lang["haw_elements"]:,} Hawaiian lines on pages read by the AI)'
+                    f' ({ver_lang["haw_elements"]:,} Hawaiian line{"" if ver_lang["haw_elements"] == 1 else "s"} on pages read by the AI)'
                     if ver_lang.get('haw_elements')
                     else ''
                 )
@@ -2705,7 +2821,7 @@ checks = [
         'veraPDF: no rule newly failing or failing more often',
         ok(v_both and not v_new and not v_worse),
         (
-            f'{len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing'
+            f'WCAG and PDF/UA rules: {len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing'
             + (f' · {len(v_worse)} failing more often' if v_worse else '')
             + (' (' + ', '.join(v_new + v_worse) + ')' if v_new or v_worse else '')
         )
@@ -2960,19 +3076,7 @@ L = [
         if a_bad
         else ''
     )
-    + (
-        f' · plus ${sum(a.get("cost_usd") or 0 for a in a_stop):.3f} for {len([a for a in a_stop if a.get("cost_usd") is not None])} AI request(s) from a run '
-        'that was stopped before it finished'
-        + (
-            (lambda k: f' ({k} more {"was" if k == 1 else "were"} in flight: any charge is not known)')(
-                sum(1 for a in a_stop if a.get('cost_usd') is None)
-            )
-            if any(a.get('cost_usd') is None for a in a_stop)
-            else ''
-        )
-        if a_stop
-        else ''
-    )
+    + reportoutcomes.earlier_requests(a_stop)
     + (
         f' · up to ${cost_unknown:.3f} more for {n_unknown} AI request(s) of the language step or the page readings whose charge is not known '
         '(in flight when the step was interrupted, no reply in time, or a reply that broke off or could not be read)'
@@ -3649,7 +3753,7 @@ if alt_set:
     ]
     for a in by_page(alt_set, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} | {in_cell(a["alt"])} |')
     L.append('')
     own = (
         []
@@ -3681,7 +3785,7 @@ if alt_not:
     ]
     for a in by_page(alt_not, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} | {in_cell(a["alt"])} |')
     L.append('')
 fig_hidden = {e['obj']: e.get('label', 'element') for e in wo.get('artifacts', {}).get('elements', [])}
 fig_unhid = {
@@ -3772,7 +3876,7 @@ if kept:
         '| Page | Alt text |',
         '|---|---|',
     ]
-    L += [f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} |' for f in by_page(kept)]
+    L += [f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
 if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
@@ -3809,14 +3913,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
             + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']),
             '',
         ]
-    if log.get('joined'):
-        L += [
-            "Labels and subtitles read as part of their chapter's title:",
-            '',
-            '| Page | Text | Heading as read now |',
-            '|---|---|---|',
-        ]
-        L += [f'| {pg(j.get("page"))} | {cell(j["text"])} | {cell(j["reads"])} |' for j in log['joined']] + ['']
+    L += joined_headings(log, intake)
     if log.get('made_text'):
         L += [
             'Headings the pipeline made ordinary text. Check that none of them is a heading:',
@@ -3837,21 +3934,24 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
         corr_ = {
             x['obj'] for x in sp_ if x.get('outcome') == 'removed'
         }  # #215: its words were corrected by a person; not under "Decisions Not Applied"
+        unneeded_ = {x['obj'] for x in sp_ if x.get('outcome') == 'not_needed'}
         ats_ = [
             (
-                elems.get(a['obj'], {}).get('page'),
+                tag_page(a['obj']),
                 a,
                 'corrected'
                 if a['obj'] in corr_
+                else 'not needed'
+                if a['obj'] in unneeded_
                 else 'refused'
                 if f'actual_text {a["obj"]}' in no_ or 'actual_text' in no_ and a['obj'] not in tried_
                 else 'set',
             )
             for a in ats
         ]
-        set_, not_, left_ = (
+        set_, not_, left_, same_ = (
             [(p_, a) for p_, a, how_ in by_page(ats_, key=lambda x: x[0]) if how_ == h_]
-            for h_ in ('set', 'refused', 'corrected')
+            for h_ in ('set', 'refused', 'corrected', 'not needed')
         )
         if set_:
             L += (
@@ -3871,28 +3971,54 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
                 + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in left_),
                 '',
             ]
+        if same_:
+            L += [
+                'Spoken text left out because the words already read this way: '
+                + '; '.join(f'{pg(p_)}, "{a["text"]}"' for p_, a in same_),
+                '',
+            ]
+        if gone_ := [x for x in sp_ if 'removed_text' in x]:
+            L += [
+                'Earlier spoken text removed from these tags, because it said something else than the text that is read now. Check that nothing is missing:',
+                '',
+                '| Page | Removed | Read now |',
+                '|---|---|---|',
+            ]
+            L += [
+                f'| {pg(x.get("page"))} | {cell(tagnuls.shown(x["removed_text"])) or "(empty)"} | {cell(x["spoken"])} |'
+                for x in by_page(gone_)
+            ] + ['']
 rt = wo.get('retype', [])
+types_ = captionlevels.final_types(rt, log)
+at_ = {**captionplaces.found(digest, fulltext, log), **elems}  # the digest doesn't list every caption by itself
+had_type = [r for r in rt if at_.get(r['obj'], {}).get('style') == types_[str(r['obj'])]]  # nothing changed
+rt_changed = [r for r in rt if r not in had_type]
 if rt:
     n += 1
+    L += [f'### {n}. Elements retyped {BY_AI} ({len(rt_changed)})', '']
+if rt_changed:
     L += [
-        f'### {n}. Elements retyped {BY_AI} ({len(rt)})',
-        '',
         'Check each one is (or is not) a heading as decided.',
         '',
         '| Page | Text | Before | After |',
         '|---|---|---|---|',
     ]
-    types_ = captionlevels.final_types(rt, log)
-    at_ = {**captionplaces.found(digest, fulltext, log), **elems}  # the digest doesn't list every caption by itself
-    for r in by_page(rt, key=lambda r: at_.get(r['obj'], {}).get('page')):
+    for r in by_page(rt_changed, key=lambda r: at_.get(r['obj'], {}).get('page') or tag_page(r['obj'])):
         e = at_.get(r['obj'], {})
         t_ = (fulltext.get('elements') or {}).get(r['obj']) or e.get('text')
         L.append(
             xl(
-                lambda X: f'| {pg(e.get("page"))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or "(no style)"} | {types_[str(r["obj"])]} |'
+                lambda X: f'| {pg(e.get("page") or tag_page(r["obj"]))} | {X(t_) if t_ else "(no text)"} | {e.get("level") or e.get("style") or ("Figure" if r["obj"] in figs else "(no style)")} | {types_[str(r["obj"])]} |'
             )
         )
     L.append('')
+if rt:
+    if had_type:
+        L += [
+            f'{len(had_type)} more {"was" if len(had_type) == 1 else "were"} named with the type {"it" if len(had_type) == 1 else "they"} already had, '
+            'so nothing changed there.',
+            '',
+        ]
     if same_ := captionlevels.still_set(
         mpr.get('caption_levels') or [], rt, log
     ):  # without a caption that a person gave another level since
@@ -4654,10 +4780,11 @@ if uc:
     L += [
         f'### {n}. Text a screen reader could not reach (before this run)',
         '',
-        f'{len(uc)} pages had text outside the tag tree: {tot.get("orphan", 0)} orphan runs (marked, but no tag owns them) and '
-        f'{tot.get("untagged", 0)} untagged runs. Running heads and page numbers among them can be hidden as decoration; real content '
+        f'{len(uc)} page{"" if len(uc) == 1 else "s"} had text outside the tag tree: {orphan_runs(tot.get("orphan", 0))} '
+        f'(marked, but no tag owns {"it" if tot.get("orphan") == 1 else "them"}) and '
+        f'{tot.get("untagged", 0)} untagged run{"" if tot.get("untagged") == 1 else "s"}. Running heads and page numbers among them can be hidden as decoration; real content '
         f'must be added to the tag tree by a person. After this run: {nc(ver.get("untagged_chars"))} untagged characters, '
-        f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs remain'
+        f'{orphan_runs(t.get("content_mcids_not_in_tree"))} remain{"s" if t.get("content_mcids_not_in_tree") == 1 else ""}'
         + {
             'input': f': not met by {UWHO}; nothing was damaged.',
             'failed': f': failed ({UWHY}).',
@@ -5290,9 +5417,17 @@ if atc.get('accepted_different') or atc.get('rejected'):
         'Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.',
         '',
     ]
+
+    def only_spacing(x: dict) -> bool:
+        """The two texts look the same here, where a line break of the print shows as a space: only a space in the PDF's own text differs."""
+        shown, spoken = (str(x.get(k) or '').split() for k in ('printed', 'spoken'))
+        return shown == spoken and ''.join(str(x.get('raw') or x['printed']).split()) == ''.join(spoken)
+
     L += [
         xl(
-            lambda X: f'- Accepted, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.'
+            lambda X: f'- Accepted, {pg(x["page"])}: only the spacing changes in "{X(x["spoken"])}". {spokenwords_.placed_words(x)}.'
+            if only_spacing(x)
+            else f'- Accepted, {pg(x["page"])}: the text in the PDF reads "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.'
         )
         for x in by_page(atc.get('accepted_different') or [])
     ]  # #180: where it went
@@ -6386,6 +6521,8 @@ if contrast_.has_section(con):
     n += 1
     L += [f'### {n}. {contrast_.SECTION}', ''] + contrast_.section(con, page_ranges, line)
 d_ai = wo.get('deferrals', [])
+d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
+bad = log.get('rejected', []) + log.get('failed', []) + val.get('dropped', [])
 if d_ai or wo.get('notes_for_reviewer'):
     n += 1
     L += [f'### {n}. Deferred by the AI', '']
@@ -6430,8 +6567,14 @@ if d_ai or wo.get('notes_for_reviewer'):
         )
     if wo.get('notes_for_reviewer'):
         L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
+        undone = [f'"{name}"' for name, rows in ((G0.LEFT_NAME, d_ex), ('Decisions Not Applied', bad)) if rows]
+        if undone:
+            L += [
+                '',
+                'The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. '
+                f'What was not done is listed under {" and ".join(undone)}.',
+            ]
     L.append('')
-d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
 if han_shown or d_ex:
     n += 1
     L += [f'### {n}. {G0.LEFT_TITLE}', '']
@@ -6456,7 +6599,6 @@ if han_shown or d_ex:
         for d in d_ex
     ]
     L.append('')
-bad = log.get('rejected', []) + log.get('failed', []) + val.get('dropped', [])
 if bad:
     n += 1
     L += [
@@ -6610,12 +6752,6 @@ if (
             '',
         ]
     if _excl and _excl.get('total'):  # #162 (L1): local exclusions before AI
-        _ex_names = {
-            'scientific': 'Scientific names',
-            'fragments': 'OCR fragments and garbles',
-            'respellings': 'Pronunciation respellings',
-            'web': 'Web addresses and file names',
-        }
         L += [
             line(
                 f'**Excluded before the AI request ({_excl["total"]:,} word form{"" if _excl["total"] == 1 else "s"}):** '
@@ -6628,7 +6764,7 @@ if (
             _ex_txt = ' · '.join(f'"{excerpt(x["form"])}"' for x in _es[:20])
             L += [
                 line(
-                    f'- {_ex_names.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
+                    f'- {reportoutcomes.EXCLUDED.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
                     + (f': {_ex_txt}' if _ex_txt else ''),
                     entry=False,
                 )

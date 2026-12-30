@@ -1,12 +1,12 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"page number, front matter\"": 1,
-   "artifact: \"page numbers\"": 3,
-   "artifact: \"running head, authors\"": 3,
-   "artifact: \"running head, contents\"": 5,
-   "artifact: \"running head, index\"": 4,
-   "artifact: \"running head, introduction\"": 2,
+   "artifact: \"contents running head\"": 5,
+   "artifact: \"front matter page number\"": 1,
+   "artifact: \"index running head\"": 4,
+   "artifact: \"introduction running head\"": 2,
+   "artifact: \"introduction running head, recto\"": 3,
+   "artifact: \"page number\"": 3,
    "artifact: untagged path with no content (rule, border, line)": 12,
    "back matter: bibliography entry tagged BibEntry": 664,
    "back matter: index wrapped in Index": 1,

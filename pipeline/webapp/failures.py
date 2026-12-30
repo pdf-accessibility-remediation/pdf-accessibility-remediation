@@ -651,6 +651,18 @@ ROWS = [
         None,
     ),
     (
+        'F7s',
+        'call',
+        lambda c: (c['run'].get('error') or {}).get('code') == 'timeout'
+        and ', a server error' in str(c['run']['error'].get('message')),
+        ('lib/firstrequest.py', "return f'OpenRouter {code}, a server error'"),
+        'The AI service had an error of its own during the request.',
+        "It isn't known whether the request was charged. The most it could cost counts toward this PDF's limit.",
+        'Wait a few minutes, then select "Get a new estimate" and "Start remediation" again.',
+        ['estimate'],
+        None,
+    ),
+    (
         'F7c',
         'call',
         lambda c: (c['run'].get('error') or {}).get('code') == 'timeout',

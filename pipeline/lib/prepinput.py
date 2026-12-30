@@ -7,13 +7,15 @@ intake.pdf, and a person decides page by page (lib/ocrpages.py) whether the page
     chosen(intake)                         {page: its decision} of the pages whose text a person asked for
     prepare(src)                           apply.py and verify.py: src with that text back on its pages, in a temporary file; None: nothing to put back
     lines(path, page)                      the saved words of a page with their places
+    index_nodes(top)                       the nodes of an index of the tags (/ParentTree, /IDTree), read here, in apply.py and in verify.py; one without an end is refused
+    stop_at_index_loop(pdf, step)          audit.py, apply.py and verify.py, first: such an index ends the program
 
 The prepared file is src itself with the changed objects written after its end (an incremental update, ISO 32000-1 7.5.6), so every object keeps its
 number: the work order names tags by them. src is never written. The page looks the same: the text is invisible, and that is checked pixel by pixel.
 A page whose text can't be put back safely is left as it is, with the reason in `refused`."""
 
 import atexit, collections, contextlib, hashlib, json, os, re, tempfile, zlib
-from lib import pikeloops, plumb_fix, orphans, keptscans  # noqa: F401  (pikeloops: loops over a PDF's own lists; plumb_fix before pdfplumber: each character then carries the number of its marked content)
+from lib import pikeloops, plumb_fix, orphans, keptscans, support  # noqa: F401  (pikeloops: loops over a PDF's own lists; plumb_fix before pdfplumber: each character then carries the number of its marked content)
 import pdfplumber, pikepdf
 
 VERSION, FILE, BOXES = 1, 'no_text_kept.pdf', 'no_text_kept.json'
@@ -25,10 +27,57 @@ LONG_HEADING = f'its text has more than {PLAIN_WORDS} words, too many for one he
 UNSAVED = 'its text could not be saved with its place on the page when this PDF was prepared'
 CONTAINERS = {'Document', 'Part', 'Art', 'Sect', 'Div', 'NonStruct', 'DocumentFragment', 'Aside'}
 DPI = 72
+INDEX_LOOP = "the index of the PDF's tags leads back to itself, so it has no end"
 
 
 class Refused(Exception):
     pass
+
+
+def index_nodes(top):
+    """Each node of an index of the tags (the number tree /ParentTree, the name tree /IDTree) once, a node before those under it, in their order. One that leads back to a
+    node that it stands under has no end: Refused. A node that merely stands in two places is no loop. A list of /Kids can have an object number of
+    its own, and a loop can lead through it alone, so it is followed as a node is."""
+    above, done, todo = set(), set(), [(top, False)]  # above: what the object read now stands under
+    while todo:
+        o, finished = todo.pop()
+        if finished:  # all that is under it was read
+            above.remove(o.objgen)
+            done.add(o.objgen)
+            continue
+        if not isinstance(o, (pikepdf.Dictionary, pikepdf.Array)):
+            continue
+        if o.is_indirect:
+            if o.objgen in above:
+                raise Refused(INDEX_LOOP)
+            if o.objgen in done:
+                continue
+            above.add(o.objgen)
+            todo.append((o, True))
+        if isinstance(o, pikepdf.Array):
+            todo += [(o[i], False) for i in reversed(range(len(o)))]
+        else:
+            yield o
+            if '/Kids' in o:
+                todo.append((o.Kids, False))
+
+
+def index_nodes_or_stop(top, step: str):
+    """index_nodes() for a step that can't go on without the index: a loop ends the program with the reason (exit 3)."""
+    try:
+        yield from index_nodes(top)
+    except Refused as e:
+        support.stop(step, f'{e}; a person must repair the tag tree')
+
+
+def stop_at_index_loop(pdf, step: str) -> None:
+    """Reads both indexes whole, that of the page's text and that of the tags' IDs, before a step does anything with the PDF. No tags, or no index:
+    nothing to read."""
+    root = pdf.Root.get('/StructTreeRoot')
+    if isinstance(root, pikepdf.Dictionary):
+        for key in ('/ParentTree', '/IDTree'):
+            for _ in index_nodes_or_stop(root.get(key), step):
+                pass
 
 
 def _sha(path):
@@ -335,7 +384,8 @@ def _tag(e):
 
 def _places(pdf, wanted):
     """{page: (parent, how many of its children come first, the page's own picture or None)}: beside the page's picture, else after the last text or
-    picture of the pages before it. The tree is walked once."""
+    picture of the pages before it. The tree is walked once; one whose tags lead back to themselves has no end, so no text is put back on it, and
+    apply.py stops with the reason when it reads the tags (lib/apply_tree.py)."""
     st = pdf.Root.get('/StructTreeRoot')
     if st is None:
         raise Refused('the PDF has no tags')
@@ -350,10 +400,14 @@ def _places(pdf, wanted):
         return t[1:]
 
     last, figure, order = {}, {}, 0  # {page: (order, parent, child)} by content
-    stack = [(k, st, i, None, None, None) for i, k in reversed(list(enumerate(_kids(st)))) if _tag(k)]
-    # block: (parent, place) of the nearest tag above, or this one, that stands in a container
+    stack = [(k, st, i, None, None, frozenset()) for i, k in reversed(list(enumerate(_kids(st)))) if _tag(k)]
+    # block: (parent, place) of the nearest tag above, or this one, that stands in a container; above: the tags that it stands in
     while stack:
-        e, par, i, pg, block, _ = stack.pop()
+        e, par, i, pg, block, above = stack.pop()
+        if e.is_indirect:  # every loop leads through a tag with an object number of its own
+            if e.objgen in above:
+                raise Refused('the tags lead back to a tag that they stand in, so they have no end')
+            above |= {e.objgen}
         pg = num.get(e.Pg.objgen) if '/Pg' in e else pg
         if par.objgen == st.objgen or kind(par) in CONTAINERS and (block is None or block[2]):
             block = (par, i, kind(e) in CONTAINERS)
@@ -371,7 +425,7 @@ def _places(pdf, wanted):
             last[q] = (order, block, e)
             if q in wanted and kind(e) == 'Figure':
                 figure.setdefault(q, []).append((block, e))
-        stack += [(k, e, j, pg, block, None) for j, k in reversed(list(enumerate(_kids(e)))) if _tag(k)]
+        stack += [(k, e, j, pg, block, above) for j, k in reversed(list(enumerate(_kids(e)))) if _tag(k)]
     out, doc = {}, next((k for k in _kids(st) if _tag(k)), None)
     if doc is None:
         raise Refused('the PDF has no tags')
@@ -387,7 +441,8 @@ def _places(pdf, wanted):
 
 
 def _leaf(node):
-    """The number tree's last leaf, and the nodes above it."""
+    """The number tree's last leaf, and the nodes above it. Refused when any part of the tree leads back to itself."""
+    collections.deque(index_nodes(node), maxlen=0)  # read to its end
     way = [node]
     while '/Nums' not in way[-1] and len(way[-1].get('/Kids') or []):
         way.append(way[-1].Kids[-1])
@@ -396,12 +451,9 @@ def _leaf(node):
 
 def _next_key(st):
     top = -1
-    todo = [st.ParentTree]
-    while todo:
-        n = todo.pop()
+    for n in index_nodes(st.ParentTree):
         a = n.get('/Nums') or []
         top = max([top] + [int(a[i]) for i in range(0, len(a) - 1, 2)])
-        todo += list(n.get('/Kids') or [])
     return max(top + 1, int(st.get('/ParentTreeNextKey', 0)))
 
 
@@ -413,6 +465,7 @@ def put_back(pdf, kept_path, wanted, folder):
     if '/ParentTree' not in st:
         raise Refused('the PDF has no index of its tags')
     rows, new_kids, key = [], collections.defaultdict(list), _next_key(st)
+    way = _leaf(st.ParentTree)  # the new entries go at its end
     with pikepdf.open(kept_path) as k:
         for n in sorted(wanted):
             pg, r, (paras, words) = pdf.pages[n - 1], wanted[n], grouped[n]
@@ -455,7 +508,6 @@ def put_back(pdf, kept_path, wanted, folder):
                 els.append(e)
                 for i, m in ms:
                     arrays[i][stms[i][1][m]] = e
-            way = _leaf(st.ParentTree)
             for i in sorted(arrays):
                 if '/Nums' not in way[-1]:
                     way[-1].Nums = pikepdf.Array()

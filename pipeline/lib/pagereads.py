@@ -445,8 +445,9 @@ def listed_noun(listed):
     )
 
 
-def unread_words(listed, pgs):
-    """review.md's words for listed pages when none was read. pgs: page numbers -> how the report cites them."""
+def unread_words(listed, pgs, why):
+    """review.md's words for listed pages when none was read. pgs: page numbers -> how the report cites them. why: the reason, in the words of
+    lib/reportoutcomes.py not_read()."""
     whole = [x.get('page') for x in listed if 'passages' not in x]
     part = [x.get('page') for x in listed if 'passages' in x]
     one = len(listed) == 1
@@ -461,8 +462,7 @@ def unread_words(listed, pgs):
     )
     return (
         ' and '.join(says)
-        + f'; {"its" if one else "their"} OCR has no ʻokina or kahakō, and {"it was" if one else "they were"} not read by the AI '
-        '(turned off, declined, refused over the limit or the credit, or the step ended with an error: see the run log)'
+        + f'; {"its" if one else "their"} OCR has no ʻokina or kahakō, and {"it was" if one else "they were"} not read by the AI ({why})'
     )
 
 

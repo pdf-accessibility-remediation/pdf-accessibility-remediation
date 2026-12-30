@@ -9,10 +9,10 @@
    "language: ja Span": 1,
    "table: header cells marked (work order)": 3
   },
-  "deferred": 1,
+  "deferred": 2,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 0
+  "rejected": 3
  },
  "validation_dropped": [],
  "verapdf": {

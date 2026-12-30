@@ -1,33 +1,24 @@
 ```json
 {
   "schema": "workorder/0.2",
+
   "sections": {
     "toc_pages": [6, 7, 8],
     "index_from": 348
   },
+
   "document": {
     "title": "Moral Foods: The Construction of Nutrition and Health in Modern Asia",
     "lang": "en-US",
     "display_doc_title": true
   },
-  "artifacts": {
-    "text_rules": [
-      {"label": "running head, contents", "pages": [7, 7], "regex": "vi ?Contents|vi|Contents", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, contents", "pages": [8, 8], "regex": "Contents ?vii|Contents|vii", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, introduction", "pages": [15, 15], "regex": "2 ?Introduction|2|Introduction", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, authors", "pages": [16, 16], "regex": "Caldwell and Leung ?3|Caldwell and Leung|3", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, index", "pages": [349, 349], "regex": "336 ?Index|336|Index", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, index", "pages": [350, 350], "regex": "Index ?337|Index|337", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "page number, front matter", "pages": [6, 6], "regex": "v", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "page numbers", "pages": [14, 348], "regex": "\\d{1,3}", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
-    ]
-  },
+
   "join": [
-    {"obj": "12408 0", "into": "12407 0"},
-    {"obj": "7600 0", "into": "7601 0"},
+    {"obj": "12408 0", "into": "12407 0", "why": "book subtitle"},
+    {"obj": "7600 0", "into": "7601 0", "why": "part label into part title"},
     {"obj": "8060 0", "into": "8061 0"},
     {"obj": "8573 0", "into": "8574 0"},
-    {"obj": "7510 0", "into": "7509 0"},
+    {"obj": "7510 0", "into": "7509 0", "why": "chapter subtitle"},
     {"obj": "7604 0", "into": "7603 0"},
     {"obj": "7740 0", "into": "7739 0"},
     {"obj": "7842 0", "into": "7841 0"},
@@ -41,10 +32,12 @@
     {"obj": "8792 0", "into": "8791 0"},
     {"obj": "8900 0", "into": "8899 0"}
   ],
+
   "headings_kept": ["12407 0"],
+
   "retype": [
-    {"obj": "12404 0", "type": "P"},
-    {"obj": "12402 0", "type": "P"},
+    {"obj": "12404 0", "type": "P", "why": "half title"},
+    {"obj": "12402 0", "type": "P", "why": "half title"},
     {"obj": "12430 0", "type": "H2"},
     {"obj": "12465 0", "type": "H2"},
     {"obj": "7509 0", "type": "H2"},
@@ -156,39 +149,52 @@
     {"obj": "7454 0", "type": "H2"},
     {"obj": "12563 0", "type": "H2"}
   ],
+
+  "artifacts": {
+    "text_rules": [
+      {"label": "contents running head", "pages": [7, 8], "regex": "(vi ?)?Contents( ?vii)?|vi|vii", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "introduction running head", "pages": [15, 15], "regex": "(2 ?)?Introduction|2", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "introduction running head, recto", "pages": [16, 16], "regex": "Caldwell and Leung( ?3)?|3", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "index running head", "pages": [349, 350], "regex": "(336 ?)?Index( ?337)?|336|337", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "front matter page number", "pages": [6, 6], "regex": "v", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
+      {"label": "page number", "pages": [14, 348], "regex": "\\d{1,3}", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+    ]
+  },
+
   "actual_text": [
     {"obj": "12431 0", "text": "Acknowledgments ix"}
   ],
-  "alt": [
-    {"obj": "7439 0", "alt": "Map of China in the 1940s. Japanese-occupied areas, shaded gray, cover much of the north and east, including Rehe, Liaoning, Hebei, Shandong, Shanxi, Jiangsu and Anhui, with smaller pockets along the southeastern coast. Shanghai, on the east coast, lies within the occupied zone. Chongqing, in Sichuan in the southwest, lies in territory under Chinese rule. Korea and Taiwan are marked as Japanese colonies. The map also shows railroads, great walls, lakes, rivers and neighboring territories."},
-    {"obj": "7441 0", "alt": "Line chart of annual per capita consumption of rice, wheat and barley in South Korea. Long description: Rice starts at 136.4, dips to about 120, recovers to about 135, then declines steadily to 71.2. Wheat starts at 26.1, reaches 30.5 early on, and stays fairly level, ending at 35.0. Barley starts at 37.3, falls sharply through 18.1 and 9.5 to 2.7, and ends at 1.3. A note below the chart reads “*(13.8 in 1965)”."},
-    {"obj": "7443 0", "alt": "Mounted black-and-white photograph lettered “City of Victoria Hong Kong, Central Market 1895” and “Shops, Upper Floor.” A long, empty central aisle runs beneath an open iron-trussed roof, lined on both sides with rows of partitioned stalls and wooden benches."},
-    {"obj": "7445 0", "alt": "Mounted black-and-white photograph lettered “Cattle Slaughter House (Interior).” An empty hall with a wet floor, timber roof beams and posts, overhead rails with hanging chains, and wheeled winches in the middle of the room."},
-    {"obj": "7447 0", "alt": "Chinese Food Pagoda, 2016, labeled in Chinese: a five-tiered pagoda of foods, narrowing toward the top. From the bottom: grains, tubers and legumes; vegetables and fruits; meat, fish and eggs; dairy products on the left of the second-highest tier, with beans and nuts beside them; and a small top tier with a measuring cup and spoon for seasonings and fats. Beside the pagoda are a running figure, a glass of water and a recommendation of 6,000 steps of activity a day."},
-    {"obj": "7449 0", "alt": "United States Department of Agriculture Food Guide Pyramid, a guide to daily food choices. Long description: From the base upward: bread, cereal, rice and pasta group, 6–11 servings; vegetable group, 3–5 servings, and fruit group, 2–4 servings; milk, yogurt and cheese group, 2–3 servings, on the left, and meat, poultry, fish, dry beans, eggs and nuts group, 2–3 servings, on the right; at the tip, fats, oils and sweets, to be used sparingly. A key marks naturally occurring and added fat and added sugars. Text below advises starting with plenty of breads, cereals, rice, pasta, vegetables and fruits, adding two to three servings each from the milk and meat groups, and going easy on the foods in the tip."},
-    {"obj": "7451 0", "alt": "Chinese Balanced Diet Plate, 2016, labeled in Chinese. A round plate is divided by curving lines into four parts: larger sections for grains and tubers and for vegetables, and smaller sections for fish, meat, eggs and soy foods and for fruit. A cup marked “milk” in Chinese stands beside the plate, with chopsticks and a spoon."}
-  ],
-  "page_figures": [
-    {"page": 1, "alt": "Book cover: Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs on a dark background show green ears of rice in a field and a dark bowl of cooked white rice sprinkled with seeds."}
-  ],
-  "captions": {"style": "CAP"},
+
   "toc": {"item_styles": ["CFMHF", "CCT", "CCA", "CPT", "CCT1", "CBMH"], "pages": [6, 8]},
+
   "notes": {"styles": ["NTX_Single", "NTX"], "id_prefix": "note-"},
-  "links": {
-    "toc_text_fixes": [
-      ["Acknowl edgments", "Acknowledgments"],
-      ["5 Glossary 28\\b", "Glossary 285"],
-      ["3 Bibliography 29\\b", "Bibliography 293"],
-      ["335 Index", "Index 335"]
-    ]
-  },
-  "remove_empty_containers": true,
-  "deferrals": [
-    {"what": "The copyright page, including the publication and Library of Congress cataloging information, has no tags, so a screen reader may skip it. It needs to be tagged by hand.", "why": "This is real content, so it cannot be hidden as decoration.", "topic": "Tags and Structure", "pages": [5]},
-    {"what": "On the last contents page, the entries for Glossary, Bibliography and Index may be read with their page numbers, or parts of them, in the wrong order. The reading of these lines should be checked and corrected.", "why": "The text in the file is stored in a different order from the printed line.", "topic": "Headings and Contents", "pages": [8]},
-    {"what": "Each of these figures also carries replacement text that repeats its caption. A screen reader may speak it instead of the figure description, so the replacement text should be removed from the figures.", "why": "The new descriptions may not be heard while the replacement text remains, and the caption may be read twice.", "topic": "Figures and Alt Text", "pages": [106, 155, 202, 204, 276, 286, 293]},
-    {"what": "The large opening initial of each chapter may be read apart from the rest of its word, or out of place. Each chapter opening should be checked with a screen reader.", "why": "The first paragraph of these chapters is stored without its first letter.", "topic": "OCR and Text", "pages": [14, 36, 60, 79, 102, 124, 143, 163, 186, 214, 234, 254, 275]}
+
+  "captions": {"style": "CAP"},
+
+  "alt": [
+    {"obj": "7439 0", "alt": "Map of China in the 1940s with Japanese-occupied areas shaded gray. Long description: The occupied areas cover much of the north and east, including Rehe, Liaoning, Hebei, Shandong, Shanxi, Jiangsu and Anhui, extend into parts of neighboring provinces and Zhejiang, and include pockets along the southeast coast and in Guangdong. Shanghai, on the east coast, lies in the occupied zone. Chongqing, in Sichuan in the southwest, lies in territory under Chinese rule. Korea and Taiwan are marked as Japanese colonies; India, Burma, Indochina and Outer Mongolia are shaded as territories under western powers. Railroads, great walls, lakes and rivers are also shown."},
+    {"obj": "7441 0", "alt": "Line chart of annual per capita consumption of rice, wheat and barley in South Korea. Long description: Rice starts at 136.4, dips, recovers, then declines steadily to 71.2. Wheat starts at 26.1, is about 30.5 early in the period, and stays fairly level, ending at 35.0. Barley starts at 37.3, falls to 18.1, 9.5 and then 2.7, and ends at 1.3. A note under the chart reads: (13.8 in 1965)."},
+    {"obj": "7443 0", "alt": "Black-and-white photograph of the interior of Central Market, Hong Kong, 1895: a long, empty central aisle lined on both sides with partitioned wooden stalls and benches, under a high pitched roof with exposed trusses. The mounted print is labeled “City of Victoria Hong Kong, Central Market 1895” and “Shops, Upper Floor.”"},
+    {"obj": "7445 0", "alt": "Black-and-white photograph of the interior of a cattle slaughterhouse in Hong Kong, 1894: a large, empty hall with a wet floor, timber posts and roof beams, overhead rails with hanging chains, and wheeled winches."},
+    {"obj": "7447 0", "alt": "The 2016 Chinese Food Pagoda, a five-tier food guide with Chinese labels. Long description: From the base upward, the tiers picture grains and other staple foods; vegetables and fruits; meat, fish and eggs; dairy and soy products; and, at the top, oil and seasoning. Beside the pagoda are a glass of water and a running figure, with a caption in Chinese recommending 6,000 steps of activity a day."},
+    {"obj": "7449 0", "alt": "The United States Department of Agriculture Food Guide Pyramid, 1992, subtitled “A Guide to Daily Food Choices.” Long description: From the base upward: bread, cereal, rice and pasta group, 6–11 servings; vegetable group, 3–5 servings, beside fruit group, 2–4 servings; milk, yogurt and cheese group, 2–3 servings, on the left, beside meat, poultry, fish, dry beans, eggs and nuts group, 2–3 servings; and at the tip, fats, oils and sweets, to be used sparingly."},
+    {"obj": "7451 0", "alt": "The 2016 Balanced Diet Plate for Chinese, with Chinese labels. A round plate is divided by an S-shaped curve into four sections: grains and tubers, and vegetables, are the two large portions; fish, meat, eggs and beans, and fruit, are the two smaller ones. A cup labeled milk stands beside the plate, with chopsticks and a spoon."}
   ],
-  "notes_for_reviewer": "Headings are nested as: book title, then parts and front and back matter, then chapters, sections and subsections. Sections and the Notes heading of the Introduction sit one level higher than those in the numbered chapters. The lettering on the photograph at PDF 202 (printed 189) reads “Shops, Upper Floor”, while the book's caption says “Ground Floor”. The figure description follows the photograph, and the published caption is unchanged, so the editors may wish to know of the difference."
+
+  "page_figures": [
+    {"page": 1, "alt": "Book cover: Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs show green rice stalks in a field and a dark bowl of cooked white rice sprinkled with seeds."}
+  ],
+
+  "links": {"toc_text_fixes": [["Acknowl edgments", "Acknowledgments"], ["\\b2 85\\b", "285"]]},
+
+  "remove_empty_containers": true,
+
+  "deferrals": [
+    {"what": "The copyright page has no tags, so its text, including the cataloging data, is not reliably available to screen readers. It needs to be tagged by hand.", "why": "This is real content and cannot be hidden as decoration.", "topic": "Tags and Structure", "pages": [5]},
+    {"what": "Check the opening paragraph of these chapters for a large first letter separated from the rest of its word (for example “W ar” or “T ea”), and correct the spoken text.", "why": "A screen reader may read the first letter and the rest of the word separately.", "topic": "OCR and Text", "pages": [102, 124, 163, 186, 214]},
+    {"what": "Check that screen readers announce the new figure descriptions. The figures also carry replacement text that repeats their captions, which may need to be removed.", "why": "Replacement text on a figure can be read instead of its description.", "topic": "Figures and Alt Text", "pages": [106, 155, 202, 204, 276, 286, 293]}
+  ],
+
+  "notes_for_reviewer": "Headings nest as title (H1); front matter, Introduction, parts and back matter (H2); chapters and Introduction sections (H3); chapter sections (H4); subsections (H5). This follows the contents page and bookmarks. Published-book inconsistencies that were left unchanged: the Figure 8.1 caption says Ground Floor, but the photograph is labeled Upper Floor. The consumption chart has 42 numbered points, while its caption gives 1970–2016."
 }
 ```

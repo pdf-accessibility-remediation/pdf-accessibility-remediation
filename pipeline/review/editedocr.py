@@ -384,8 +384,11 @@ def _differ(a, b, to, edited, pictures):
     def work():
         try:
             with ocrtext.Reader(a) as old, ocrtext.Reader(b) as new:
+                # as the approval compares them: a hyphen that the hidden soft-hyphen font replaced is the printed one (lib/lineendfont.py)
                 got = {
-                    q for p, q in to.items() if p > len(old) or q > len(new) or old.page(p)['all'] != new.page(q)['all']
+                    q
+                    for p, q in to.items()
+                    if p > len(old) or q > len(new) or not ocrtext.same(old.page(p), new.page(q))
                 }
             with pikepdf.open(a) as old, pikepdf.open(edited) as new:
                 x, y = _spoken(old), _spoken(new)

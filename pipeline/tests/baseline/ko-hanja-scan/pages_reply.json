@@ -1,34 +1,5 @@
 {
- "schema": "page-reads/1",
  "model": "anthropic/claude-sonnet-5.6",
- "prompt_file": "page_reading_cjk_v1.md",
- "prompt_sha256": "49af1bac6187758b",
- "estimate": {
-  "pages": 2,
-  "to_read": 2,
-  "reused": 0,
-  "worst_case_usd": 0.1807,
-  "per_page_worst_usd": 0.0903,
-  "cap_usd": 0.25,
-  "price_per_million": [
-   2.0,
-   10.0
-  ],
-  "models": {
-   "cjk": "anthropic/claude-sonnet-5.6"
-  },
-  "cjk_pages": 2,
-  "cjk_to_read": 2,
-  "expected": {
-   "usd": 0.0281,
-   "low": 0.0212,
-   "high": 0.0509,
-   "basis": {
-    "calls": 18,
-    "books": 9
-   }
-  }
- },
  "models": {
   "cjk": {
    "model": "anthropic/claude-sonnet-5.6",
@@ -36,38 +7,29 @@
    "prompt_sha256": "49af1bac6187758b"
   }
  },
- "cost_usd": 0.022866,
+ "prompt_file": "page_reading_cjk_v1.md",
+ "prompt_sha256": "49af1bac6187758b",
+ "schema": "page-reads/1",
  "input_sha256": "78cb51e03750a907e2a70e93a77d8284c6f11b16b2a3148a3d3d1784a4f07c7d",
+ "cost_usd": 0,
+ "response_from": "pages_reply.json",
+ "original_cost_usd": 0.022866,
  "pages": [
   {
    "page": 1,
-   "label": "1",
    "finish": "stop",
    "model": "anthropic/claude-sonnet-5.6",
    "prompt_sha256": "49af1bac6187758b",
    "image_sha256": "80a592453e7c7911",
-   "input_tokens": 3944,
-   "output_tokens": 293,
-   "cost_usd": 0.010818,
-   "seconds": 2.9,
-   "sent_at": 1798473319.856,
-   "finished_at": 1798473322.707,
    "kind": "cjk",
    "text": "韓紙의 歷史\n韓紙는 닥나무의 껍질을 原料로 하여 만든 우리 固有의 종이이\n다. 三國時代에 이미 종이를 만드는 技術이 있었으며, 高麗時代\n에는 그 品質이 뛰어나 中國에까지 이름이 알려졌다. 朝鮮時代\n에는 造紙署라는 官廳을 두어 나라에서 쓰는 종이를 만들게 하\n였다.\n韓紙의 特徵은 질기고 오래 간다는 데 있다. 닥나무 纖維가 길고\n서로 단단히 얽혀 있어서, 잘 만든 종이는 千年이 지나도 쉽게\n傷하지 않는다. 그래서 옛 書冊과 文書가 오늘날까지 傳해질 수\n있었다."
   },
   {
    "page": 2,
-   "label": "2",
    "finish": "stop",
    "model": "anthropic/claude-sonnet-5.6",
    "prompt_sha256": "49af1bac6187758b",
    "image_sha256": "ce21c7c356ba0454",
-   "input_tokens": 3944,
-   "output_tokens": 416,
-   "cost_usd": 0.012048,
-   "seconds": 3.7,
-   "sent_at": 1798473319.858,
-   "finished_at": 1798473323.527,
    "kind": "cjk",
    "text": "製造 過程\n닥나무를 베어 쪄서 껍질을 벗긴 뒤, 잿물에 삶아 부드럽게 한\n다. 이것을 방망이로 두드려 纖維를 풀고, 물에 풀어 발로 한 장\n씩 떠낸다. 떠낸 종이는 여러 장을 겹쳐 눌러 물기를 빼고, 볕이\n좋은 날 말린다.\n마지막으로 말린 종이를 방망이로 다시 두드려 表面을 고르게\n한다. 이 過程을 搗砧이라고 하는데, 종이가 더욱 단단해지고 붓\n이 잘 나가게 된다. 地方마다 原料와 方法이 조금씩 달라서, 全\n州와 原州의 韓紙는 오늘날에도 그 이름이 널리 알려져 있다.\n오늘날의 韓紙\n近來에는 韓紙가 美術品의 保存과 修理에도 쓰인다. 外國의 博\n物館에서도 오래된 그림을 고칠 때 韓紙를 찾는 일이 늘고 있다.\n이 글은 試驗을 위하여 새로 쓴 것이다."
   }

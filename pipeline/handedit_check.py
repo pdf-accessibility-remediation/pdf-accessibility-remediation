@@ -213,14 +213,9 @@ def main(argv=None):
     pin, pout = float(m['pricing']['prompt']), float(m['pricing']['completion'])
     est = hecheck.estimate(p, pin, pout, max_usd)
     worst = est['worst_case_usd']
-    credit = None
-    if key:
-        try:
-            credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            credit = None
-    if isinstance(credit, (int, float)) and not isinstance(credit, bool):
-        est['credit_available_usd'] = round(float(credit), 4)
+    credit = aisend.credit_left(get, key) if key else None  # what the key's limit and the account's balance leave
+    if credit is not None:
+        est['credit_available_usd'] = round(credit, 4)
     est_path = os.path.join(R, hecheck.ASK_ESTIMATE if asks else hecheck.ESTIMATE)
     with open(est_path, 'w', encoding='utf-8') as f:
         json.dump(est, f, indent=1)
@@ -244,8 +239,8 @@ def main(argv=None):
         sys.exit(
             'refused: no OPENROUTER_API_KEY: put it in a .env file in pipeline/ or a folder above it, or export it'
         )
-    if credit is not None and float(credit) < worst:
-        sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${float(credit):.2f} of credit left')
+    if credit is not None and credit < worst:
+        sys.exit(f'refused: the check could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left')
     if not (os.environ.get('AUTO') or args.yes):
         try:
             ok = input(f'Send this to the AI now (up to ${worst:.2f})? [y/N] ')
@@ -258,7 +253,8 @@ def main(argv=None):
         key, 600
     )  # the other AI steps' sender: its one retry rule, a timeout counted at its worst case
     try:
-        out = hecheck.execute(R, p, send, worst=worst, limits={'check': (max_usd, 0.0), 'per-PDF': (book_max, spent)})
+        limits = {'check': (max_usd, 0.0), 'per-PDF': (book_max, spent), 'credit': (credit, 0.0)}
+        out = hecheck.execute(R, p, send, worst=worst, limits=limits)
     except hecheck.Stop as e:
         sys.exit(f'failed: {e}')
     if asks:

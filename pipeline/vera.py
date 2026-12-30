@@ -329,6 +329,7 @@ def summarize(rep, pdf, seconds):
             r['scope'] != 'wcag',
             SEVERITY.index(r['severity']) if r['severity'] in SEVERITY else 9,
             -r['failed'],
+            r['id'],  # veraPDF doesn't list rules in a fixed order: two with the same count always stand in this one
         )
     )
     w = [r for r in rules if r['scope'] == 'wcag']
