@@ -221,3 +221,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-30 · fishers · Python 3.13 · workorder_v21.md: #227: the publisher's line on PDF 4 is read as printed. The AI gave it the printed words, which need no spoken text, and the older spoken text of the tag ("Illustrations") stayed. It now goes, so the check no longer lists it. No record field changed
 
 - 2026-12-30 · teika, fishers, moralfoods, ilokano, globalasias, migrant · Python 3.13 · workorder_v21.md: Show final heading text, cleared spoken text, and validation-dropped count in reports (review.md only: the same saved answers, no new request, no record field changed)
+
+- 2026-12-30 · moralfoods, ilokano · Python 3.13 · workorder_v21.md: Escape control characters and clarify spacing notice in joined-heading reports (review.md only: the same saved answers, no new request, no record field changed)

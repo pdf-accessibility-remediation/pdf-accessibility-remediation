@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.222 ($0.0006 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 30, 2026, at 8:46 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.222 ($0.0006 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.6s · audit 99.6s · reuse saved reply 1.6s · apply 133.9s · verify 44.1s · total 280.8s
+Time: intake 1.1s · audit 102.2s · reuse saved reply 1.8s · apply 169.8s · verify 58.9s · total 333.8s
 
 ## Overview
 
@@ -130,19 +130,19 @@ Labels and subtitles read as part of their chapter's title. The heading is shown
 | PDF 4 (printed iii) | THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | Moral FoodsTHE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | **CHECK**: no space between "Foods" and "THE" |
 | PDF 14 (printed 1) | Food and Health: Fortification and Modern Asian State Making | IntroductionFood and Health: Fortification and Modern Asian State Making | **CHECK**: no space between "Introduction" and "Food" |
 | PDF 34 (printed 21) | Part I | Part IGOOD FOODS | **CHECK**: no space between "I" and "GOOD" |
-| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 Health, Wealth, and SolidarityRice as Self in Japan and Malaysia | **CHECK**: no space between "Solidarity" and "Rice" |
+| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 [control U+0007]Health, Wealth, and SolidarityRice as Self in Japan and Malaysia | **CHECK**: no space between "Solidarity" and "Rice" |
 | PDF 60 (printed 47) | Soybean Milk and the Fashioning of a Chinese Dairy Alternative | 2 Confronting the CowSoybean Milk and the Fashioning of a Chinese Dairy Alternative | **CHECK**: no space between "Cow" and "Soybean" |
-| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 Moral Responsibility for Nutritional MilkMotherhood and Breastfeeding in Modern Japan | **CHECK**: no space between "Milk" and "Motherhood" |
-| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 Eating Well for SurvivalChinese Nutrition Experiments during World War II | **CHECK**: no space between "Survival" and "Chinese" |
+| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 [control U+0007]Moral Responsibility for Nutritional MilkMotherhood and Breastfeeding in Modern Japan | **CHECK**: no space between "Milk" and "Motherhood" |
+| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 [control U+0007]Eating Well for SurvivalChinese Nutrition Experiments during World War II | **CHECK**: no space between "Survival" and "Chinese" |
 | PDF 122 (printed 109) | Part II | Part IIBAD FOODS | **CHECK**: no space between "II" and "BAD" |
-| PDF 124 (printed 111) | Moral Foods in British India | 5 The Good, the Bad, and the ToxicMoral Foods in British India | **CHECK**: no space between "Toxic" and "Moral" |
-| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 The Good, the Bad, and the ForeignTrajectories of Three Grains in Modern South Korea | **CHECK**: no space between "Foreign" and "Trajectories" |
-| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 Snacking, Health, ModernityMoralizing Confections in Japan, 1890–1930 | **CHECK**: no space between "Modernity" and "Moralizing" |
+| PDF 124 (printed 111) | Moral Foods in British India | 5 [control U+0007]The Good, the Bad, and the ToxicMoral Foods in British India | **CHECK**: no space between "Toxic" and "Moral" |
+| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 [control U+0007]The Good, the Bad, and the ForeignTrajectories of Three Grains in Modern South Korea | **CHECK**: no space between "Foreign" and "Trajectories" |
+| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 [control U+0007]Snacking, Health, ModernityMoralizing Confections in Japan, 1890–1930 | **CHECK**: no space between "Modernity" and "Moralizing" |
 | PDF 186 (printed 173) | Food and the Medicine of Modern Hygiene in Colonial Hong Kong | 8 Bad MeatFood and the Medicine of Modern Hygiene in Colonial Hong Kong | **CHECK**: no space between "Meat" and "Food" |
 | PDF 212 (printed 199) | Part III | Part IIIMORAL FOODS | **CHECK**: no space between "III" and "MORAL" |
 | PDF 214 (printed 201) | Changing Perception of Tea’s Effects on the Body | 9 Becoming HealthyChanging Perception of Tea’s Effects on the Body | **CHECK**: no space between "Healthy" and "Changing" |
-| PDF 234 (printed 221) | Two Republican Projects | 10 To Build or to Transform Vegetarian ChinaTwo Republican Projects | **CHECK**: no space between "China" and "Two" |
-| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine DieteticsChanging Perceptions of Foods in Chinese Medicine | **CHECK**: no space between "Dietetics" and "Changing" |
+| PDF 234 (printed 221) | Two Republican Projects | 10 [control U+0007]To Build or to Transform Vegetarian ChinaTwo Republican Projects | **CHECK**: no space between "China" and "Two" |
+| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 [control U+0007]From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine DieteticsChanging Perceptions of Foods in Chinese Medicine | **CHECK**: no space between "Dietetics" and "Changing" |
 | PDF 275 (printed 262) | Lactose Intolerance and the Rise of Milk Culture in China | 12 Good Food, Bad BodiesLactose Intolerance and the Rise of Milk Culture in China | **CHECK**: no space between "Bodies" and "Lactose" |
 
 Spoken text set by the AI (should match what is printed):
