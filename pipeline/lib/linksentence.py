@@ -4,6 +4,7 @@
     around(before, after, addresses)  a text with OWN in it, without the addresses that other links lead to
     without_others(text, addresses)   the text without the addresses that other links lead to
     plain(text)                       the text without the characters that stand for something here
+    sentences(text)                   a text, cut into its sentences
     sentence(text, whole)             the sentence around OWN, or with whole=True (a caption) all of the text
 
 An address that is taken out must not make a sentence end where the book has none: in "Harbor Studies 3 (1999): 5–9. https://… (part 1)" the
@@ -19,7 +20,7 @@ OWN = '\x00'
 OTHER = '\uffff'  # a character that no text has
 
 # Where a sentence ends: also before the number of a note. The period after one capital letter is an initial's ("John T. Woolley", "Ā. Smith"), unless the
-# number of the next note follows it: _sentences() asks that.
+# number of the next note follows it: sentences() asks that.
 ENDS = re.compile(r'(?<=[.!?])\s+(?:(?=[A-Z\u00C0-\u024F\u201c"(\[])|(?P<note>(?=\d{1,3}\.\s)))')
 # one letter alone, also with an ʻokina in front of it or with its marks as characters of their own, and its period
 ONE_LETTER = re.compile(r'(?<!\w)\u02bb?([^\W\d_])[\u0300-\u036f]*\.$')
@@ -71,7 +72,7 @@ def _inside_a_title(text: str, begin: int, end: int) -> bool:
     return closes >= 0 and not 0 <= opens < closes
 
 
-def _sentences(text: str) -> list[str]:
+def sentences(text: str) -> list[str]:
     out, begin = [], 0
     for end in ENDS.finditer(text):
         if end['note'] is None and _after_an_initial(text[begin : end.start()]):
@@ -89,5 +90,5 @@ def sentence(text: str, whole: bool = False) -> str:
     text = re.sub(r'\s+', ' ', text).strip()
     if not whole:
         text = SEE.sub(CUT, QUOTED.sub(rf'\1{CUT}', text))
-        text = next(part for piece in text.split(CUT) for part in _sentences(piece) if OWN in part)
+        text = next(part for piece in text.split(CUT) for part in sentences(piece) if OWN in part)
     return text.replace(OTHER, '')

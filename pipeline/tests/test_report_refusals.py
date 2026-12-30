@@ -4,7 +4,10 @@ that was refused while its pages have contents tags, and a line a rule matched b
     python -m pytest tests/test_report_refusals.py -q
 """
 
-import os, sys
+import os, re, sys
+
+import report_html
+from lib.sections import cells
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_band_rules import HEAD  # noqa: E402
@@ -26,6 +29,29 @@ def spoken(tmp_path, **log):
 
 def refused(o):
     return {'op': f'actual_text {o}', 'why': 'the spoken text adds or changes words or punctuation (sponsor rule 1)'}
+
+
+def test_a_vertical_bar_in_a_link_or_a_book_takes_no_cell_of_its_own(tmp_path):
+    """The same number of cells as the table's head in both reports, and the text as the book has it on the page."""
+    uri, said, spoken_ = 'https://one.org/a|b', 'Harbor | Tides, 2020.', 'Boats | Nets'
+    rows = [
+        {'page': 1, 'url': uri, 'description': said, 'how': 'entry'},
+        {'page': 2, 'url': uri, 'description': None, 'why': 'the sentence around the URL only points to it'},
+    ]
+    order = {'actual_text': [{'obj': '5 0', 'text': spoken_}]}
+    md, _ = report(tmp_path, [], {'link_descriptions': rows}, order=order, digest=ELEMS)
+    lines = md.splitlines()
+    tables = [ln for ln in lines if ln.startswith('| PDF ') and ('one.org' in ln or 'Boats' in ln)]
+    assert len(tables) == 3 and all('one.org/a\\|b' in ln for ln in tables if 'one.org' in ln)
+    assert [cells(ln)[1:] for ln in tables if 'one.org' in ln] == [
+        [uri, said],
+        [uri, '**still the URL: the sentence around the URL only points to it**'],
+    ]
+    page, _listed = report_html.md_html(lines)
+    drawn = [re.findall(r'<td[^>]*>(.*?)</td>', row) for row in re.findall(r'<tr[^>]*>(.*?)</tr>', page)]
+    for text, cells_ in ((said, 3), (spoken_, 2)):
+        assert [len(row) for row in drawn if text in row] == [cells_], text
+    assert 'the description is the rest of the same entry in the list or note.' in md
 
 
 def test_a_refused_spoken_text_is_not_listed_as_set(tmp_path):

@@ -2023,7 +2023,8 @@ def _hide_in_stream(run: ApplyRun, plan: _Plan, pg, sk, ms, leave_par):
 def _log_hidden_elements(run: ApplyRun, plan: _Plan) -> None:
     """log['artifact_elements']: the tags named one by one that are hidden now. log['hidden_pictures']: where each of their pictures stands, on
     pages without any text, for lib/autoclear.py to look at in the finished PDF: its objects have other numbers, and a hidden picture has no MCID.
-    A picture on a page with text is no blank picture of autoclear's, and reading a scanned book's pages again would cost verify.py minutes."""
+    A picture on a page with text is no blank picture of autoclear's, and reading a scanned book's pages again would cost verify.py minutes. The list
+    is there when it is empty too: autoclear tells a result that has it from an older one."""
     named = {obj(run, x['obj']).objgen: x['obj'] for x in plan.spec['elements']}
     hidden, pictures = set(), []
     for key in plan.done:
@@ -2040,8 +2041,7 @@ def _log_hidden_elements(run: ApplyRun, plan: _Plan) -> None:
         ]
     # the step may run again for one more picture: the first list stays
     run.log['artifact_elements'] = sorted({*(run.log.get('artifact_elements') or ()), *hidden})
-    if pictures:
-        run.log['hidden_pictures'] = [*(run.log.get('hidden_pictures') or ()), *pictures]
+    run.log['hidden_pictures'] = [*(run.log.get('hidden_pictures') or ()), *pictures]
 
 
 def op_artifacts(run: ApplyRun, spec):

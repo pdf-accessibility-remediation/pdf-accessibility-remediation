@@ -93,6 +93,21 @@ def test_spaces_without_a_mark_are_not_called_marked():
     ) in line
 
 
+def test_a_word_with_a_space_of_each_kind_counts_among_the_marked_ones():
+    """Fewer marked words than the publisher marked would be a false count."""
+    line = split_line({}, {'words': 8, 'joined': 8, 'words_unmarked': 3, 'words_both': 1})[1]
+    assert (
+        '(6 with a space that the publisher marked, 1 of them also with one that takes no room on the page, 2 with only such a space)'
+    ) in line
+    line = split_line({}, {'words': 1, 'joined': 1, 'words_unmarked': 1, 'words_both': 1})[1]
+    assert '(1 with a space that the publisher marked, 1 of them also with one that takes no room on the page) ' in line
+
+
+def test_a_word_whose_first_letter_stands_apart_has_its_own_reason():
+    line = split_line({}, {'words': 3, 'joined': 1, 'words_unmarked': 3, 'left_by_reason': {'cut_off': 2}})[1]
+    assert '2 are left as printed (2 have a first letter that stands apart from the rest)' in line
+
+
 def written(text, spoken, **more):
     return {'page': 1, 'text': text, 'spoken': spoken, **more}
 

@@ -60,6 +60,11 @@ These steps are mechanical, so they never wait for the AI.
 - An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
 - A sentence never goes on past the next note, heading, caption, list, table or section.
 - A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
+- Where the sentence only points to the address or gives a date, the entry before it can name the link: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: https://… (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
+  - The entry is one tag of the PDF, at most 300 characters long, and holds one address only.
+  - It has one date of publication as a sentence of its own ("2004."), with an author or a title beside it. Or it is a numbered note that ends with the place and the year ("(London: Macmillan, 1869)").
+  - No other note's number stands in it, and no other sentence but its last ends with a year.
+  - The words right before the address say that this is the work itself ("Online:", "Text available at") or give the day it was read. "See" and "For details, see" lead to something else.
 
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
@@ -216,7 +221,8 @@ that the hyphen is there only because the line ends. This is the last step befor
 - **Left as printed, with the reason:** halves that aren't read one after the other, a heading and a paragraph, a link, a tag with its
   own spoken text, rotated text, a web address, and text in a form that is drawn more than once.
 - `verify.py` finds every mark again in the finished PDF: one hyphen, hidden, at its line end, between the two halves that the log
-  names. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
+  names, and the very hyphen that the log names. Each record has the hyphen's number in its marked content (`char`) and its place on
+  the page (`at`), so a mark that moved to the same word on another line is a problem too. A problem is listed under "Marks for Broken Words" and fails the row "Soft hyphens on scanned pages: each one at its line end"
   in "Automated Checks".
 - The line on line-end hyphens in `review.md` counts these words by themselves: they are neither joined nor left as printed. It says
   what is in the PDF, not how a screen reader says it: no listening test has been done yet.
@@ -237,9 +243,19 @@ so no reviewer's approval is needed.
     (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run into its
     neighbour.
 - A space without a mark is inside a word too when it takes no room on the page ("specifi c", `lib/noroomwords.py`). All of this has to
-  hold: the letters beside it stand less than 0.045 em apart and no further apart than the word's other letters do, and the line's other
-  spaces are wide ones. So two words on a line set tight ("See also") stay two. OCR text isn't looked at: the places of its characters are
-  the OCR program's guess. `review.md` says how many of the words had such a space.
+  hold: the letters beside it stand less than 0.045 em apart, and at most 0.045 em further apart than the word's other letters do. The
+  line's other spaces are wide ones, so two words on a line set tight ("See also") stay two. A capital after a small letter ("and Japan")
+  begins a word, unless it stands no further away than the word's other letters do (0.005 em). `review.md` says how many of the words had
+  such a space, and how many had one of each kind.
+  - Two words in small letters with less than 0.045 em between them, on a line whose other spaces are wide, look the same as one word:
+    nothing on the page tells them apart.
+  - A word also ends where the next one stands 0.12 em or more further on, or is drawn further back, without a space character (another
+    column, a page number). One publisher's program puts the room of each justified space after the first letter of the next word
+    ("E nglish"). That ends no word when at least two other words of the line have such room there too. After one letter that stands
+    apart in any other way nothing proves where the word begins, and it is left as printed.
+  - Hidden text isn't looked at: the places of its characters are the OCR program's guess. A form takes over the text mode of the page
+    that draws it (`lib/textmodes.py`), so its text can be hidden without a mode of its own.
+  - A piece of a printed web address is joined only when its link leads to an address with that piece in it.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after

@@ -15,8 +15,10 @@ How a place in the log (log['scan_hyphens']['written']) is read:
 - `stream`: 'page' for the page's own content, else "N G", the number that the form had in the PDF apply.py read. Saving gives the
   objects new numbers, so the number is looked up on that page of the input, and the form drawn under the same names is taken.
 - `op_index`: which soft-hyphen mark of that marked content it is, counted from 0 in the order they are drawn, with those the input had.
-- `a`, `b`, `hyphen`: the letters before the hyphen, the start of the next word, and the character itself. They tell a mark on the
-  right hyphen from one on another hyphen of the same marked content.
+- `char`: which character of that marked content the hyphen is, counted from 0 in the order they are drawn, with every space and every
+  letter. `at`: where it stands on the page [x0, top]. A page can break the same word twice, so only these two tell which hyphen is meant.
+- `a`, `b`, `hyphen`: the letters before the hyphen, the start of the next word, and the character itself.
+A record without `char` or `at` proves nothing: its mark is a problem.
 """
 
 import collections
@@ -119,6 +121,9 @@ def split_section(log: dict[str, Any], mismatches: Callable[[list], list]) -> di
         'marks': dict(log.get('marks') or {}),
         'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}},
         **({'words_unmarked': log['found_unmarked']} if log.get('found_unmarked') else {}),
+        **(
+            {'words_both': log['found_both']} if log.get('found_both') else {}
+        ),  # among words_unmarked, with a marked space too
         **({'may_be_real_spaces': may_be_real} if may_be_real else {}),
         'off': bool(log.get('off')),
     }
@@ -339,7 +344,18 @@ def mark_problem(mark: Mark, own: list[dict[str, Any]], chars: list[dict[str, An
     first, second = _plain(str(row.get('a') or '')), hyphens.LEAD.sub('', _plain(str(row.get('b') or '')))
     if not first or not second or not before.endswith(first) or not after.startswith(second):
         return 'the marked hyphen stands between other words than those recorded'
+    if not _is_the_recorded_one(hyphen, chars, row):
+        return 'the marked hyphen is another one than the one recorded'
     return None
+
+
+def _is_the_recorded_one(hyphen: dict[str, Any], chars: list[dict[str, Any]], row: dict[str, Any]) -> bool:
+    """Whether it is the character that the log names, by its place among those of its marked content and by where it stands."""
+    run = [c for c in chars if (c.get('mcs'), c.get('mcid')) == (hyphen.get('mcs'), hyphen.get('mcid'))]
+    place, at = next(i for i, c in enumerate(run) if c is hyphen), row.get('at')
+    if type(row.get('char')) is not int or not isinstance(at, list) or len(at) != 2:
+        return False
+    return place == row['char'] and all(abs(was - hyphen[edge]) <= NEAR for was, edge in zip(at, ('x0', 'top')))
 
 
 # ------------------------------------------------------------------ one page

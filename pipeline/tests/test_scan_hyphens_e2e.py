@@ -78,6 +78,41 @@ def test_the_marks_are_written_found_again_and_counted_once(tmp_path: Path, monk
     assert 'Marks for Broken Words' not in md and not [x for x in rec['glance']['issues'] if x['src'] == f'check:{ROW}']
 
 
+@pytest.mark.parametrize('forms', [0, 1], ids=['the page itself', 'a form'])
+def test_a_mark_moved_to_the_same_word_further_on_reaches_the_person(
+    tmp_path: Path, monkeypatch: Any, forms: int
+) -> None:
+    """The same word is broken twice, and only the first break can be marked: its second half stands right below, the other's far away."""
+    shows = '(This is the adminis) Tj (-) Tj 0 -13 Td (tration today.) Tj 0 -13 Td (This is the adminis) Tj (-) Tj 0 -71 Td (tration today.) Tj'
+    src = scan(tmp_path / 'src.pdf', line(0, shows, 680), [('P', 1, [0])], forms=forms)
+    log, out = apply(tmp_path, src, monkeypatch)
+    (row,) = log['scan_hyphens']['written']
+    assert row['char'] == len('This is the adminis') and verify(src, out)['scan_hyphens']['all_match']
+    with pikepdf.open(out, allow_overwriting_input=True) as pdf:
+        page = pdf.pages[0]
+        owner = page.Resources.XObject.Fm0 if forms else page
+        parts = list(pikepdf.parse_content_stream(owner))
+        first, second = (i for i, x in enumerate(parts) if str(x.operator) == 'Tj' and bytes(x.operands[0]) == b'-')
+        begin, end = parts[first - 1], parts[first + 1]
+        assert (str(begin.operator), str(end.operator)) == ('BDC', 'EMC')
+        between = parts[first + 2 : second]
+        moved = [*parts[: first - 1], parts[first], *between, begin, parts[second], end, *parts[second + 1 :]]
+        data = pikepdf.unparse_content_stream(moved)
+        if forms:
+            owner.write(data)
+        else:
+            page.obj.Contents = pdf.make_stream(data)
+        pdf.save(out)
+    checks = verify(src, out)
+    found = checks['scan_hyphens']
+    assert (found['all_match'], found['verified'], len(marks(out))) == (False, 0, 1)
+    assert [p['why'] for p in found['problems']] == ['the marked hyphen is another one than the one recorded']
+    md, rec = reported(tmp_path / 'moved', log, checks)
+    assert 'soft hyphens marked on scanned pages.**' in md and 'Marks for Broken Words' in md
+    (finding,) = [x for x in rec['glance']['issues'] if x['src'] == f'check:{ROW}']
+    assert finding['pages'] == [1] and finding['topic'] == 'OCR and Text'
+
+
 def test_a_mark_that_is_lost_afterwards_reaches_the_person(tmp_path: Path, monkeypatch: Any) -> None:
     src = scan(tmp_path / 'src.pdf', CONTENT, TREE, forms=1)
     log, out = apply(tmp_path, src, monkeypatch)

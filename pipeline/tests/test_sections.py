@@ -3,7 +3,19 @@
 python -m pytest tests/test_sections.py -q
 """
 
-from lib.sections import line, pdfua, nolink, to_sections, render_md, text_wcag, parts_wcag, by_key, excerpt
+from lib.sections import (
+    by_key,
+    cells,
+    excerpt,
+    in_cell,
+    line,
+    nolink,
+    parts_wcag,
+    pdfua,
+    render_md,
+    text_wcag,
+    to_sections,
+)
 
 
 def lines():
@@ -59,6 +71,13 @@ def test_wcag_view():
 
 def test_by_key():
     assert set(by_key(to_sections(lines()))) == {'fonts:not_embedded', 'chars'}
+
+
+def test_a_vertical_bar_in_a_books_text_stays_in_its_cell():
+    for text in ('Kamau | Wright', '|', '| a', 'b |', 'c || d', 'e \\ f', 'plain', ''):
+        assert cells(f'| PDF 1 | {in_cell(text)} | last |') == ['PDF 1', text, 'last'], text
+    assert in_cell('Kamau | Wright') == 'Kamau \\| Wright' and in_cell(3) == '3'
+    assert cells('|---|---|') == ['---|---'], 'a row without spaces is no row of cells'
 
 
 def test_excerpt():

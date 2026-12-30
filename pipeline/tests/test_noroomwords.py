@@ -13,7 +13,7 @@ import pikepdf
 import pytest
 
 import hyphenpdf
-from lib import apply_spoken, noroomwords
+from lib import apply_spoken, hyphenlines, noroomwords
 from test_heading_spoken import _tampered
 from test_hyphens import PIPE, apply_verify, run, spans
 from test_licence_links import NAME, ND
@@ -129,6 +129,66 @@ def test_a_gap_that_is_a_limit_exactly_is_not_under_it():
     """A space after a closing quotation mark often takes 0.12 of the type size: a real one, whatever the last digit of the sum."""
     chars = drawn('The', 0.12, 'Japa', 0.0, 'nese', 0.12, 'here', size=11.3, x=72.1)
     assert said(chars) == (['Japa nese'], [])
+
+
+def put(chars, more):
+    """These characters, drawn right after those without a space character between them."""
+    return [*chars, *more]
+
+
+@pytest.mark.parametrize(
+    'at, more',
+    [(3.0, 'Other'), (0.3, 'Other'), (0.12, 'case'), (6.0, '12'), (-30.0, 'Points'), (-2.0, 'and')],
+    ids=['another column', 'a wide space', 'the least room', 'a page number', 'drawn further back', 'a little back'],
+)
+def test_a_word_ends_where_the_next_one_is_placed_apart(at, more):
+    """The page shows room there and the file has no space character: only the word itself is joined."""
+    line = drawn('The', REAL, 'specifi', 0.0, 'c')
+    assert said(put(line, drawn(more, x=line[-1]['x1'] + at * 10))) == (['specifi c'], [])
+
+
+@pytest.mark.parametrize('back', [-0.1, -0.14])
+def test_kerned_letters_do_not_end_a_word(back):
+    line = drawn('The', REAL, 'specifi', 0.0, 'c')
+    assert said(put(line, drawn('ity', REAL, 'here', x=line[-1]['x1'] + back * 10))) == (['specifi city'], [])
+
+
+def test_an_accent_drawn_over_its_letter_does_not_end_a_word():
+    line = drawn('The', REAL, 'Japa', 0.0, 'n')
+    letter = line[-1]
+    accent = {**letter, 'text': '\u0304', 'x0': letter['x0'] + 1, 'x1': letter['x1'] - 1}
+    after = drawn('ese', REAL, 'here', x=letter['x1'])
+    assert said([*line, accent, *after]) == (['Japa n\u0304ese'], [])
+
+
+def justified(*parts, share=0.2, size=10.0):
+    """drawn(), with the room of a justified space after the first letter of each word, as one publisher's program writes it."""
+    chars, moved = drawn(*parts, size=size), 0.0
+    for at, char in enumerate(chars):
+        if at > 1 and not chars[at - 2]['text'].strip() and char['text'].strip():
+            moved += share * size
+        chars[at] = {**char, 'x0': char['x0'] + moved, 'x1': char['x1'] + moved}
+    return chars
+
+
+def test_room_after_every_first_letter_of_a_line_ends_no_word():
+    line = justified('The', REAL, 'poets', REAL, 'wrote', REAL, 'specifi', 0.0, 'city', REAL, 'here')
+    assert said(line) == (['specifi city'], [])
+
+
+def test_after_one_letter_that_stands_apart_nothing_proves_where_the_word_begins():
+    apart = drawn('The', REAL, 'poets', REAL, 'E')
+    line = put(apart, drawn('specifi', 0.0, 'c', REAL, 'here', x=apart[-1]['x1'] + 2.0))
+    assert said(line) == ([], [('specifi c', LETTER)])
+
+
+@pytest.mark.parametrize(
+    'room, joined', [(0.0, True), (0.004, True), (0.019, False), (0.04, False)], ids=['none', 'a trace', 'some', 'more']
+)
+def test_a_capital_after_a_small_letter_begins_a_word_unless_nothing_is_there(room, joined):
+    """ "and Japan" in a line of wide spaces, 0.019 of the size apart, is two words."""
+    words_, left = said(drawn('The', REAL, 'and', room, 'Japan', REAL, 'here'))
+    assert words_ == ['and Japan'] * joined and left == ([] if joined else [('and Japan', LETTER)])
 
 
 def test_a_word_stops_at_a_line_change_and_at_turned_text():
@@ -249,6 +309,10 @@ def test_marked_and_unmarked_words_on_one_page(tmp_path):
     check(log, ver, 3, words=3)
     assert [rec.get('unmarked') for rec in log['split_words']['written']] == [True, None, True]
     assert log['split_words']['marks'] == {'inside_word': 2} and log['split_words']['found_unmarked'] == 2
+    assert log['split_words']['found_both'] == ver['split_words']['words_both'] == 1
+    assert (
+        '(2 with a space that the publisher marked, 1 of them also with one that takes no room on the page, 1 with only such a space)'
+    ) in hyphenlines.split_line(log['split_words'], ver['split_words'])[1]
 
 
 def test_a_marked_word_is_joined_even_if_the_piece_after_it_can_not_be(tmp_path):

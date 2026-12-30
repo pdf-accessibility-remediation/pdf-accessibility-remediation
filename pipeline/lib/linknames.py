@@ -6,6 +6,8 @@
     linknames.without_silent_soft_hyphens(chars)   # each soft hyphen inside a line as what the page shows there
     linknames.without_soft_hyphens(text, keeps)    # the words whole that a soft hyphen cuts at the end of a line
     linknames.closed(text)                  # a printed piece of a web address as the address has it
+    linknames.like_an_address(text)         # whether a text without spaces is a web address or a piece of one
+    linknames.leads_there(piece, address)   # whether a link's address has this printed piece of an address
     linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
     linknames.address_in(address)           # a pattern that finds a web address in a text, however its lines break
     linknames.spaced_as(now, spoken)        # the accepted spoken text of a link's heading, where only its spaces differ from the name
@@ -17,7 +19,8 @@
     linknames.only_addresses(links)         # verify.py: the links that say nothing but a web address
 
 The first description of a link comes from the words under its area on the page. Areas are often taller than their line, so they
-take in words or the page number of the line above, and the longest entries lose their second line. The entry's own tag has the
+take in words or the page number of the line above, and the longest entries lose their second line. Whether a narrow space is inside a word is
+best told by its whole line, of which a link has only a part: noroomwords.say_which() notes it on the characters first (`inside`). The entry's own tag has the
 words in order, whatever the area covers. It is used only where the entry proves itself: its words end in one page number, no
 other page number stands between them, and the link leads to the page that prints that number. A name that the PDF had already
 stays, unless it says nothing or another page.
@@ -25,6 +28,7 @@ stays, unless it says nothing or another page.
 
 import bisect
 import re
+import urllib.parse
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
@@ -35,6 +39,11 @@ CJK = re.compile(
     '[\u2e80-\u2fdf\u3000-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0003ffff]'
 )
 ADDRESS = re.compile(r'https?://|www\.', re.I)
+# what a printed web address has, or a piece of one on the next line, and the words of a book don't
+ADDRESS_LIKE = re.compile(
+    r'https?:|www\.|\w\.\w+/|%[0-9A-F]{2}|\w=\w|&\w+=|\w\.(?:html?|php|pdf|cfm|aspx?|com|org|net|edu|gov)\b', re.I
+)
+AROUND_ADDRESS = '.,;:()<>[]"\'\u2018\u2019\u201c\u201d'
 ONLY_ADDRESS = re.compile(r'\s*(?:https?://|www\.)(?P<rest>\S*)\s*')
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
@@ -111,8 +120,46 @@ def _silent(chars: list[dict[str, Any]], before: int, after: int) -> bool:
         return False
     if any(noroomwords.says_nothing(space) for space in chars[before + 1 : after]):
         return True
-    unspaced = CJK.match(chars[before]['text'][-1]) and CJK.match(chars[after]['text'])
-    return bool(unspaced) or noroomwords.inside_a_word(chars, before, after)
+    if CJK.match(chars[before]['text'][-1]) and CJK.match(chars[after]['text']):
+        return True
+    notes = [space['inside'] for space in chars[before + 1 : after] if 'inside' in space]
+    if _in_an_address(chars, before, after):
+        return noroomwords.inside_a_word(chars, before, after)
+    if notes:
+        return all(notes)
+    return noroomwords.inside_a_word(chars, before, after) and not noroomwords.set_tight(chars, before)
+
+
+def _in_an_address(chars: list[dict[str, Any]], before: int, after: int) -> bool:
+    """Whether the characters at `before` and `after` are part of a printed web address, read across the spaces in it that take no room."""
+    first, last = before, after
+    while first and before - first < 300:
+        to = first - 1
+        while to and not chars[to]['text'].strip():
+            to -= 1
+        if first - to > 1 and not _no_room(chars, to, first):
+            break
+        first = to
+    while last + 1 < len(chars) and last - after < 300:
+        to = last + 1
+        while to + 1 < len(chars) and not chars[to]['text'].strip():
+            to += 1
+        if to - last > 1 and not _no_room(chars, last, to):
+            break
+        last = to
+    return like_an_address(''.join(char['text'] for char in chars[first : last + 1] if char['text'].strip()))
+
+
+def like_an_address(text: str) -> bool:
+    """Whether a text without spaces is a web address or a piece of one: "captains/owners", "suffers.36" and "1.66-meter" are none."""
+    return bool(ADDRESS_LIKE.search(text))
+
+
+def leads_there(piece: str, address: str) -> bool:
+    """Whether a link's web address has this printed piece of an address, however its hyphens and letters are printed."""
+    printed = re.sub(r'^https?://', '', closed(piece).strip(AROUND_ADDRESS), flags=re.I).lower()
+    targets = {closed(address), closed(urllib.parse.unquote(address))}
+    return bool(printed) and any(printed in target.lower() for target in targets)
 
 
 def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:

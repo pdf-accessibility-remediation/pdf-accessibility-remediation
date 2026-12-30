@@ -73,12 +73,22 @@ def build(path, text, form=False, later=False, draw='q /Fm0 Do Q', spoken=None):
     return str(path)
 
 
-def row(stream='page', mcid=0, op_index=0, a='remedi', b='ation', page=1, hyphen='-'):
-    return dict(page=page, stream=stream, mcid=mcid, op_index=op_index, a=a, b=b, hyphen=hyphen)
+# each hyphen of TEXT: its place among the characters of its marked content, and where it stands (Helvetica's own widths)
+SPOTS = {
+    'first': (30, [224.85, 83.28]),
+    'second': (51, [164.95, 97.28]),
+    'inside': (73, [170.42, 111.28]),
+    'third': (30, [226.69, 143.28]),
+}
 
 
-FIRST, SECOND = row(), row(op_index=1, a='con', b='versation')
-THIRD = row(mcid=1, a='har', b='bor')
+def row(stream='page', mcid=0, op_index=0, a='remedi', b='ation', page=1, hyphen='-', spot='first'):
+    char, at = SPOTS[spot]
+    return dict(page=page, stream=stream, mcid=mcid, op_index=op_index, char=char, at=at, a=a, b=b, hyphen=hyphen)
+
+
+FIRST, SECOND = row(), row(op_index=1, a='con', b='versation', spot='second')
+THIRD = row(mcid=1, a='har', b='bor', spot='third')
 
 
 def log_of(*rows, **more):
@@ -220,7 +230,7 @@ def test_a_mark_with_another_place_in_the_order_is_found(tmp_path):
 
 
 def test_a_hyphen_inside_a_line_is_not_a_line_end(tmp_path):
-    s = check(tmp_path, [row(a='well', b='known')], now=content(inside=marked()))
+    s = check(tmp_path, [row(a='well', b='known', spot='inside')], now=content(inside=marked()))
     assert reasons(s) == ['the marked hyphen is not at the end of a line']
 
 
@@ -245,6 +255,41 @@ def test_another_hyphen_character_or_word_than_the_recorded_one_is_found(tmp_pat
         assert reasons(check(tmp_path, [wrong], now=now)) == [
             'the marked hyphen stands between other words than those recorded'
         ]
+
+
+@pytest.mark.parametrize('form', [False, True])
+def test_a_mark_moved_to_another_break_of_the_same_word_is_found(tmp_path, form):
+    """The same word broken twice in one marked content: only its place tells which hyphen the record means."""
+
+    def twice(**hyphens):
+        return content(**hyphens).replace('of the old con)', 'of the remedi)').replace('(versation with', '(ation with')
+
+    stream = 'form' if form else 'page'
+    kind = dict(form=form, later=form)
+    record = {**FIRST, 'stream': stream}
+    assert check(tmp_path, [record], was=twice(), now=twice(first=marked()), **kind)['all_match']
+    moved = check(tmp_path, [record], was=twice(), now=twice(second=marked()), **kind)
+    assert reasons(moved) == ['the marked hyphen is another one than the one recorded'] and moved['verified'] == 0
+    assert moved['soft_hyphens']['result'] == moved['soft_hyphens']['expected'], 'the count alone would not show it'
+
+
+@pytest.mark.parametrize(
+    'wrong',
+    [
+        {'char': 31},
+        {'char': None},
+        {'char': '30'},
+        {'at': [224.85, 97.28]},
+        {'at': [230, 83.28]},
+        {'at': None},
+        {'at': []},
+    ],
+)
+def test_a_record_with_another_place_or_none_proves_nothing(tmp_path, wrong):
+    s = check(tmp_path, [{**FIRST, **wrong}], now=content(first=marked()))
+    assert reasons(s) == ['the marked hyphen is another one than the one recorded'] and s['verified'] == 0
+    without = {k: v for k, v in FIRST.items() if k not in wrong}
+    assert not check(tmp_path, [without], now=content(first=marked()))['all_match']
 
 
 def test_punctuation_before_the_second_half_is_no_other_word(tmp_path):

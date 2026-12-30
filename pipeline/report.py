@@ -29,7 +29,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
 """
 
 import sys, os, re, json, shutil, datetime, collections, itertools
-from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
+from lib.sections import line, pdfua, nolink, excerpt, in_cell, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
 from lib.workorder_check import pages_named
 from lib import glance as G0
@@ -1168,7 +1168,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | {x.get("moved") or 0} | "{excerpt(x.get("text"), n=80) or "no text"}" |'
+            f'| {pg(x.get("page"))} | {x.get("moved") or 0} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" |'
             for x in op
         ]
     tb = he.get('tables') or []
@@ -1211,7 +1211,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | '
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | '
             + (
                 {
                     'level': f'{x.get("before")} → {x.get("after")}',
@@ -1238,7 +1238,7 @@ def hand_edit_tags(he):
             '|---|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{excerpt(x.get("text"), n=80)}" | '
+            f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{in_cell(excerpt(x.get("text"), n=80))}" | '
             + ('marked as decoration' if x.get('now') == 'artifact' else 'in no tag')
             + ' |'
             for x in tr
@@ -1258,7 +1258,7 @@ def hand_edit_tags(he):
             '|---|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |'
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |'
             for x in rl
         ]
     ls = he.get('lists') or []
@@ -1276,7 +1276,7 @@ def hand_edit_tags(he):
             '|---|---|---|',
         ]
         out += [
-            f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |'
+            f'| {pg(x.get("page"))} | "{in_cell(excerpt(x.get("text"), n=80)) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |'
             for x in ls
         ]
     return out
@@ -1284,9 +1284,10 @@ def hand_edit_tags(he):
 
 def xl(build, **kw):
     """A line built by build(X), where X(text) is an excerpt of book text (about 100 characters, at a word boundary);
-    each excerpt's whole text goes with the line, for review.html's \"show full text\"."""
+    each excerpt's whole text goes with the line, for review.html's \"show full text\". In a table row it stays in its cell."""
     f = []
-    return line(build(lambda t: excerpt(t, f)), full=f, **kw)
+    in_row = build(str).startswith('|')
+    return line(build(lambda t: in_cell(excerpt(t, f)) if in_row else excerpt(t, f)), full=f, **kw)
 
 
 def page_ranges(ns):
@@ -3070,7 +3071,7 @@ if intake and intake.get('status') == 'done':
             f'| {pg(r["page"])} | '
             + (f'{r["cer"]:.1%}' if 'cer' in r else '—')
             + f' | {r["verdict"]}'
-            + (f': {r["reason"]}' if r.get('reason') else '')
+            + (f': {in_cell(r["reason"])}' if r.get('reason') else '')
             + (f' (replaced by {pg(r["replaced_by"])})' if r.get('replaced_by') is not None else '')
             + ' |'
             for r in tt['pages']
@@ -3244,10 +3245,12 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         ]
         L += [
             f'| {pg(f.get("page"))} | '
-            + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none')
+            + (f'"{in_cell(excerpt(f["alt"], n=120))}"' if f.get('alt') else 'none')
             + ' | '
             + (
-                '; '.join(f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}' for a in new_alt.get(f.get('page'), []))
+                '; '.join(
+                    f'"{in_cell(excerpt(a.get("alt"), n=120))}"{drafted(a)}' for a in new_alt.get(f.get('page'), [])
+                )
                 or not_written(f, 'none written: write it')
             )
             + ' |'
@@ -3301,11 +3304,11 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         ]
         L += [
             f'| {pg(f.get("page"))} | '
-            + (f'"{excerpt(f["alt"], n=120)}"' if f.get('alt') else 'none')
+            + (f'"{in_cell(excerpt(f["alt"], n=120))}"' if f.get('alt') else 'none')
             + ' | '
             + (
                 '; '.join(
-                    f'"{excerpt(a.get("alt"), n=120)}"{drafted(a)}'
+                    f'"{in_cell(excerpt(a.get("alt"), n=120))}"{drafted(a)}'
                     for a in on_page.get(f.get('page'), [])
                     if a.get('alt')
                 )
@@ -3360,7 +3363,7 @@ if he:  # handedit.py import: what the person changed, and what it needs now
         if tv:
             L += ['', '| Page | What the AI said about the changed text | Why |', '|---|---|---|']
             L += [
-                f'| {pg(t["page"])} | {({"correction": "a correction", "damage": "damage", "unsure": "not sure"}).get(t["verdict"], t["verdict"])} | {excerpt(t["why"], n=160)} |'
+                f'| {pg(t["page"])} | {({"correction": "a correction", "damage": "damage", "unsure": "not sure"}).get(t["verdict"], t["verdict"])} | {in_cell(excerpt(t["why"], n=160))} |'
                 for t in tv
             ]
             L += ['', 'These readings are suggestions: compare each page with the print.']
@@ -3418,7 +3421,7 @@ if rv:
         )
 
     def _v(x):
-        return (
+        return in_cell(
             json.dumps(x, ensure_ascii=False)
             if isinstance(x, (dict, list))
             else f'"{x}"'
@@ -3646,7 +3649,7 @@ if alt_set:
     ]
     for a in by_page(alt_set, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
     L.append('')
     own = (
         []
@@ -3678,7 +3681,7 @@ if alt_not:
     ]
     for a in by_page(alt_not, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {f.get("alt") or "—"} | {a["alt"]} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
     L.append('')
 fig_hidden = {e['obj']: e.get('label', 'element') for e in wo.get('artifacts', {}).get('elements', [])}
 fig_unhid = {
@@ -3769,7 +3772,7 @@ if kept:
         '| Page | Alt text |',
         '|---|---|',
     ]
-    L += [f'| {pg(f.get("page"))} | {f.get("alt") or "—"} |' for f in by_page(kept)]
+    L += [f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
 if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
@@ -3789,7 +3792,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
             }
         L += ['Heading levels by style (as applied):', '', '| Style | Level | How | Elements |', '|---|---|---|---:|']
         L += [
-            f'| {k} | {d["to"]} | {d["how"]} | {d["elements"] if d.get("elements") is not None else "not counted"} |'
+            f'| {in_cell(k)} | {d["to"]} | {d["how"]} | {d["elements"] if d.get("elements") is not None else "not counted"} |'
             for k, d in done.items()
         ]
         not_done = [k for k in wo['rolemap'] if k not in done]
@@ -3853,7 +3856,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
         if set_:
             L += (
                 ['Spoken text set by the AI (should match what is printed):', '', '| Page | Text |', '|---|---|']
-                + [f'| {pg(p_)} | {a["text"]} |' for p_, a in set_]
+                + [f'| {pg(p_)} | {in_cell(a["text"])} |' for p_, a in set_]
                 + ['']
             )
         if not_:
@@ -4241,7 +4244,7 @@ if ow_forms or digest.get('ocr_words'):
     if ow_forms:
         L += ['| OCR text | Printed | Read by | Places | First pages |', '|---|---|---|---:|---|']
         L += [
-            f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | {okinaplaces.table_cell(x, ow)}'
+            f'| {in_cell(x["text"])} | {in_cell(x["reads"])} | {ow_by(x)} | {okinaplaces.table_cell(x, ow)}'
             + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |'
             for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))
         ]
@@ -4525,7 +4528,7 @@ if prd_cjk:  # #119: the lines the AI read on CJK pages, and the drafts left for
         )
         + f' | {x.get("changed", 0)} | '
         + (not_placed(x) + ' | ' if counted else '')
-        + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6])
+        + in_cell(', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]))
         + more_words(x)
         + ' |'
         for x in prd_cjk
@@ -5851,6 +5854,11 @@ if ld or la:
         "The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. "
         'No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.'
         + (
+            ' Where that sentence only points to the address or gives a date, the description is the rest of the same entry in the list or note.'
+            if any(x.get('how') == 'entry' for x in ld)
+            else ''
+        )
+        + (
             " A link to a Creative Commons licence says the licence's name, as the page prints it, both in its description and in the alt text of its tag."
             if any(x.get('how') == 'licence' for x in ld)
             else ''
@@ -5860,12 +5868,8 @@ if ld or la:
     if ld:
         L += ['| Page | URL | Description now |', '|---|---|---|']
         L += [
-            f'| {pg(x["page"])} | {x["url"]} | '
-            + (
-                x['description']
-                if x.get('description')
-                else f'**still the URL: {x.get("why") or "(no reason recorded)"}**'
-            )
+            f'| {pg(x["page"])} | {in_cell(x["url"])} | '
+            + in_cell(x.get('description') or f'**still the URL: {x.get("why") or "(no reason recorded)"}**')
             + ' |'
             for x in by_page(ld)
         ] + ['']

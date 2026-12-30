@@ -548,6 +548,10 @@ def _v(x):
         return str(x)
     if isinstance(x, pikepdf.Dictionary):
         return 'dict'
+    if isinstance(x, pikepdf.PdfInlineImage):
+        return (
+            x.unparse()
+        )  # its settings and its data: its repr() has its place in memory, another one every time a file is opened
     return repr(x)
 
 

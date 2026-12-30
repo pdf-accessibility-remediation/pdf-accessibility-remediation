@@ -74,6 +74,11 @@ SW_GROUPS = (
         ('different_elements', 'runs', 'halves_runs', 'streams', 'not_next', 'text_between', 'not_placeable'),
     ),
     (
+        'cut_off',
+        ('have a first letter that stands apart from the rest', 'has a first letter that stands apart from the rest'),
+        ('cut_off',),
+    ),
+    (
         'form',
         ('are in a form the page draws more than once', 'is in a form the page draws more than once'),
         ('form_twice',),
@@ -85,17 +90,20 @@ SW_JOINED_MARKS = ('inside_word', 'after_hyphen')
 LISTED = 30  # problems listed in review.md; the record holds them all
 
 
-def _drawn_with(words: int, unmarked: int) -> str:
-    """How the words split inside a line were drawn: with a space that the publisher marked, or with one that only takes no room."""
+def _drawn_with(words: int, unmarked: int, both: int) -> str:
+    """How the words split inside a line were drawn: with a space that the publisher marked, or with one that only takes no room. both: the words
+    with a space of each kind, which count among the marked ones, so that the marked words are never fewer than the publisher marked."""
     if not unmarked:
         return 'the publisher drew with a marked space inside them'
-    if unmarked >= words:
+    if unmarked >= words and not both:
         return 'drawn with a space inside them that takes no room on the page'
-    marked = words - unmarked
-    return (
-        f'drawn with a space inside them ({marked:,} with a space that the publisher marked, {unmarked:,} with one that takes no '
-        'room on the page)'
-    )
+    marked, alone = words - unmarked + both, unmarked - both
+    said = [f'{marked:,} with a space that the publisher marked']
+    if both:
+        said.append(f'{both:,} of them also with one that takes no room on the page')
+    if alone:
+        said.append(f'{alone:,} with {"only such a space" if both else "one that takes no room on the page"}')
+    return f'drawn with a space inside them ({", ".join(said)})'
 
 
 def split_line(h, vh):
@@ -121,8 +129,8 @@ def split_line(h, vh):
     left = words - (joined or 0)
     comp = vh.get('compounds') or 0
     line = (
-        f'Words split inside a line: {joined or 0:,} of {words:,} words {_drawn_with(words, vh.get("words_unmarked") or 0)} '
-        f'are given their whole spelling as spoken text, so a screen reader reads them whole'
+        f'Words split inside a line: {joined or 0:,} of {words:,} words '
+        f'{_drawn_with(words, vh.get("words_unmarked") or 0, vh.get("words_both") or 0)} are given their whole spelling as spoken text, so a screen reader reads them whole'
         + (
             f' ({comp:,} {"is a hyphenated compound" if comp == 1 else "are hyphenated compounds"} such as "thirty- one", read with the hyphen)'
             if comp

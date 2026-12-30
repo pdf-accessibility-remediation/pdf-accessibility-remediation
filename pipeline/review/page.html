@@ -3791,7 +3791,7 @@ document.getElementById('joined-labels').addEventListener('click', e => {
 // The headings that the pipeline made ordinary text (DATA.made_text, review/madetext.py). Nothing has to be decided, so nothing counts as open. "Make it a
 // heading again" adds the same "Heading or tag change" that "Add a decision" would, and this row is its only card (cardAdds).
 const MT_LIST = 'made-text-lines', mtPick = {}, mtValue = r => (added({ kind: 'retype', target: r.obj }) || {}).value || '';
-const mtLevel = r => isHeading(mtValue(r)) ? mtValue(r) : mtPick[r.id] || r.was, mtChosen = () => MADET.filter(r => isHeading(mtValue(r))).length;
+const mtLevel = r => isHeading(mtValue(r)) ? mtValue(r) : mtPick[r.id] || r.level, mtChosen = () => MADET.filter(r => isHeading(mtValue(r))).length;
 const mtNote = r => (added({ kind: 'retype', target: r.obj }) || {}).note || '';      // written in the "Add a decision" form of an earlier session
 function mtStatus(r) {
   const v = mtValue(r);
@@ -3830,7 +3830,7 @@ document.getElementById('made-text').addEventListener('change', e => {      // a
 });
 document.getElementById('made-text').addEventListener('click', e => {
   const b = e.target.closest('button[data-mt]'); if (!b || finished) return; const r = MADET.find(x => x.id === b.closest('[data-aid]').dataset.aid);
-  mtSet(r, b.dataset.mt === 'make' ? mtPick[r.id] || r.was : '').focus({ preventScroll: true });
+  mtSet(r, b.dataset.mt === 'make' ? mtLevel(r) : '').focus({ preventScroll: true });
 });
 // end of the headings made ordinary text
 // #227: a long list on a card (LONG: its rows and how one is drawn): a fold, ten rows at a time, drawn only while it is open

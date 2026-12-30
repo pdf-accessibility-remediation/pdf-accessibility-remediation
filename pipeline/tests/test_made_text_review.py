@@ -318,8 +318,29 @@ def test_make_it_a_heading_again_and_clear_choice(show):
     assert add_entries(order := {}, sent, data['addable'], 'Kim') == [] and levels(order) == {'31 0': 'H3'}
 
 
-def test_without_another_level_a_line_gets_the_one_it_had(show):
-    sent = show(shown(SUB), '(pressOn(MADET[0], "make"), state.additions)')
+@pytest.mark.parametrize(
+    'line, level',
+    [
+        (HEAD, 'H2'),  # the one it had
+        (SUB, 'H2'),  # a part of the book's title: the title itself is the one heading at level 1
+        ({**SUB, 'was': 'H3'}, 'H3'),
+        ({**HEAD, 'was': 'H1'}, 'H1'),
+    ],
+    ids=['a running head', 'a part of the title', 'such a part at level 3', 'a running head at level 1'],
+)
+def test_without_another_level_a_line_gets_the_one_offered(show, line, level):
+    data = shown(line)
+    assert [row['level'] for row in data[madetext.KEY]] == [level]
+    menu, sent = show(
+        data,
+        '[document.getElementById("made-text").innerHTML.match(/<option value="(H\\d)" selected/)[1], '
+        '(pressOn(MADET[0], "make"), state.additions)]',
+    )
+    assert menu == level and sent == [{'kind': 'retype', 'target': line['obj'], 'value': level}]
+
+
+def test_level_1_can_still_be_chosen_for_a_part_of_the_title(show):
+    sent = show(shown(SUB), '(levelOf(MADET[0], "H1"), pressOn(MADET[0], "make"), state.additions)')
     assert sent == [{'kind': 'retype', 'target': '30 0', 'value': 'H1'}]
 
 

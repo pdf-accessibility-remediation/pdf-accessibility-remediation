@@ -385,27 +385,3 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None, spaced=None):
             )
         )
     return out
-
-
-def invisible_mcids(ins, res=None):
-    """{MCID} of the marked content in a content stream drawn with an invisible text mode (Tr 3 or 7): an OCR layer."""
-    from lib import mcsplit
-
-    out, stack, gs, tr = set(), [], [], 0
-    for x in ins:
-        op = str(x.operator)
-        if op == 'q':
-            gs.append(tr)
-        elif op == 'Q' and gs:
-            tr = gs.pop()
-        elif op == 'Tr' and x.operands:
-            tr = int(x.operands[0])
-        elif op in ('BDC', 'BMC'):
-            stack.append(mcsplit._mcid(x, res) if op == 'BDC' else None)
-        elif op == 'EMC' and stack:
-            stack.pop()
-        elif op in ('Tj', 'TJ', "'", '"') and tr in (3, 7):
-            m = next((v for v in reversed(stack) if v is not None), None)
-            if m is not None:
-                out.add(m)
-    return out

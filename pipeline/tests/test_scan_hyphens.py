@@ -326,6 +326,8 @@ def test_the_hyphen_is_marked_and_the_page_stays_the_same(
                 'stream': 'page',
                 'mcid': 0,
                 'op_index': 0,
+                'char': len('The government and its adminis'),
+                'at': log['scan_hyphens']['written'][0]['at'],
                 'a': 'adminis',
                 'b': 'tration',
                 'hyphen': '-',

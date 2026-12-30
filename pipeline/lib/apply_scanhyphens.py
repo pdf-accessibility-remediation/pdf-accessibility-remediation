@@ -16,12 +16,14 @@ approval and its corrections stay what they were. Words in visible text are op_h
 - Splitting an operator moves nothing: see split_show(). Each page changed is read again, and one whose characters or word boundaries
   are not exactly as before gets its old content back.
 
-run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, a, b, hyphen, counted}]}
+run.log['scan_hyphens'] = {found, marked, left: {reason: count}, written: [{page, stream, mcid, op_index, char, at, a, b, hyphen, counted}]}
     found      the broken words the rules would join, in scanned text; found = marked + what is left
     stream     'page', or the form's object number in the PDF that apply.py has open ('12 0')
     op_index   which of the soft-hyphen marks of that (page, stream, mcid) it is, from 0, in drawing order. Marks that were there before
                count too
-    a, b       the letters of the two halves as they are drawn, without the hyphen
+    char       which character of that marked content the hyphen is, from 0, in drawing order; at: where it stands, [x0, top]. They tell
+               two breaks of the same word on one page apart (lib/verifyhyphens.py)
+    a, b      the letters of the two halves as they are drawn, without the hyphen
     counted    why op_hyphens left the word as printed (a reason of log['hyphens']['left']), None when it didn't see it
 """
 
@@ -129,6 +131,7 @@ class Site(NamedTuple):
     show: Show
     code: int
     pair: dict[str, Any]
+    char: int  # its place among all the characters of its marked content
 
 
 class Left(Exception):
@@ -535,7 +538,7 @@ class ScannedPage:
             raise Left('shared_form')
         self._read_together(letters)
         self._one_language(letters, [s for s, _code in shows])
-        return Site(key, show, code, pair)
+        return Site(key, show, code, pair, next(i for i, c in enumerate(self.chars[key]) if c is hyphen))
 
     def _scanned_text(self, pair: dict[str, Any], letters: list[Char], shows: list[Show]) -> None:
         for key in {_run_key(c) for c in letters}:
@@ -851,6 +854,8 @@ def _records(run: ApplyRun, edits: dict[int, tuple[PageEdit, list[Site]]]) -> li
                     'stream': '{} {}'.format(*content.streams[path].owner.objgen) if path else 'page',
                     'mcid': site.run[1],
                     'op_index': content.marks[site.run].index(edit.at[number]),
+                    'char': site.char,
+                    'at': [round(float(site.pair['hy'][edge]), 2) for edge in ('x0', 'top')],
                     'a': ''.join(c['text'] for c in first if c is not site.pair['hy']),
                     'b': ''.join(c['text'] for c in second),
                     'hyphen': site.pair['hy']['text'],

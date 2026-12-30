@@ -57,6 +57,12 @@ def reason(row: dict[str, Any]) -> str:
     return 'No reason was recorded.'
 
 
+def offered_level(row: dict[str, Any]) -> str:
+    """The level that the page offers first: the one that the line had. A part of the book's title gets level 2, since the title itself is the book's one
+    heading at level 1. A person can still choose level 1."""
+    return 'H2' if row.get('how') == 'title' and row['was'] == 'H1' else row['was']
+
+
 def _cause(row: dict[str, Any]) -> str | None:
     """The card of the AI's decision behind it: when that one is rejected, the line stays a heading."""
     if row.get('how') == 'title':
@@ -102,7 +108,7 @@ def show(
         obj = row['obj']
         text, page = row.get('text') or '', row.get('page')
         if obj in known and obj not in offered:
-            add(obj, text or obj, page=page, before=row['was'], default=row['was'])
+            add(obj, text or obj, page=page, before=row['was'], default=offered_level(row))
             offered.add(obj)
         shut = ON_CARD if obj in decided else None if obj in known else FIXED
         shown.append(
@@ -113,6 +119,7 @@ def show(
                 'page_label': labels.get(page),
                 'text': text,
                 'was': row['was'],
+                'level': offered_level(row),
                 'why': reason(row),
                 **({'cause': _cause(row)} if _cause(row) else {}),
                 **({'shut': shut} if shut else {}),
