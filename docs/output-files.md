@@ -447,14 +447,15 @@ A run made from a PDF edited by hand (`handedit.py import`) keeps in `_handedit/
 
 ### `record.json` figure requests (PDFs with more than 100 images)
 
-Only when the run made figure requests ("Figure requests" in [Files](files.md)). A single-request run has none of these keys, and its records are as before.
+Only when the run made figure requests ("Figure requests" in [Files](files.md)). A single-request run has none of these keys, except where a row says so.
 
 | Field | What it is |
 |---|---|
 | `run.usage`, `cost_total_usd` | The sum of every request: the first, the figure requests and their retries |
 | `run.passes` | One entry per request (see [run.passes](#runpasses)) |
 | `run.figure_passes` | The figure requests as a whole (see [run.figure_passes](#runfigure_passes)) |
-| `run.estimate.passes` | Each request's images, input tokens and worst case. `worst_case_total_usd` is their sum: the "Max Estimated Cost" shown, which a retry after a cut-off doesn't change. `book_cap_usd` is the limit per PDF |
+| `run.estimate.passes` | Each request's images, input tokens and worst case. `worst_case_total_usd` is the most they can cost together, rounded up to four decimal places: the "Max Estimated Cost" shown, which a retry after a cut-off doesn't change. `book_cap_usd` is the limit per PDF |
+| `run.estimate.worst_case_exact_usd` | In every paid run, also one with a single request (never `FROM=` or `REPLY=`): the same amount in millionths of a dollar, before it is rounded up for `worst_case_total_usd`. The limit per PDF, the batch limit and the credit are checked against this one. An estimate from before this field was kept has only `worst_case_total_usd`, which is then used instead |
 | `run.estimate.expected` | A paid run only (never `FROM=` or `REPLY=`): the "Expected Cost" shown before sending (`usd`, `low`, `high`, `basis` with `calls` and `books`), or `none` with the reason. Left out of the estimate's fingerprint, like the credit |
 | `raw_reply_passes` | The saved form of the figure requests (see [raw_reply_passes](#raw_reply_passes)) |
 | `ai_call.calls`, `ai_call.figure_prompt_file` | How many requests the cost covers, and the figure requests' prompt (`lib/origin.py`) |
