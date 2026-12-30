@@ -320,6 +320,18 @@ def test_a_record_that_cannot_be_right_is_found(tmp_path):
     assert reasons(s) == ['the record counts more or fewer marks than it lists']
 
 
+def test_a_wrong_mark_of_an_older_run_is_no_changed_text(tmp_path):
+    """The hyphen is still there under the mark, and the page's text is compared with it: only a record whose total is wrong is one of every page."""
+    now = content(first=marked(), third=marked())
+    s = check(tmp_path, [FIRST], now=now)
+    assert reasons(s) and 'unproven_pages' not in s and verifyhyphens.changed_text([], s) == []
+    s = check(tmp_path, [row(hyphen='x')], now=content(first=marked()))
+    assert reasons(s) and verifyhyphens.changed_text([], s) == [] and verifyhyphens.changed_text([4], s) == [4]
+    s = check(tmp_path, [], now=now, log={**log_of(FIRST, THIRD), 'marked': 4})
+    assert reasons(s) == ['the record counts more or fewer marks than it lists']
+    assert verifyhyphens.changed_text([], s) == [1]
+
+
 def test_nothing_is_said_when_there_was_nothing_to_mark(tmp_path):
     pdf = build(tmp_path / 'plain.pdf', content())
     for log in ({}, {'found': 0, 'marked': 0, 'left': {}, 'written': []}):

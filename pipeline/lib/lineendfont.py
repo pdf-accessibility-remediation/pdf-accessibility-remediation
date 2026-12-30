@@ -2,9 +2,10 @@
 
     LineEndFonts(pdf)            the fonts of a PDF that is being written (lib/apply_scanhyphens.py)
     in_family(name)              whether a font's name is one of theirs
+    family_font(font)            whether a font has such a name anywhere
     hyphen_of(code)              the hyphen that a code stands for on the page
-    codes_drawn(page)            the codes of these fonts that a page draws, in drawing order
-    font_problem(font, …)        what is wrong with such a font in a finished PDF (lib/verifyhyphens.py), or None
+    drawn(page)                  the characters of these fonts that a page draws, in drawing order: each one's font and code
+    font_problem(font, …)        what is wrong with such a font in a finished PDF (lib/verifyhyphens.py, lib/ocrtext.py), or None
     proven(path)                 whether verify.py found every one of these characters right in this very file
     mark_printed(path, page, …)  gives each of these characters of a proven file its printed hyphen
 
@@ -56,6 +57,21 @@ NO_FONT = 'its hidden font is not built as it should be'
 def in_family(name: object) -> bool:
     """name: a font's name, with or without its slash and the letters of a subset."""
     return SUBSET.sub('', str(name or '').lstrip('/')).startswith(FAMILY)
+
+
+def family_font(font: Any) -> bool:
+    """A font of the family by any of its names: pikepdf's readers see the first, pdfplumber takes the one in the descriptor."""
+    if not isinstance(font, Dictionary):
+        return False
+    parts = [font, *(font.get('/DescendantFonts') or ())]
+    names = [part.get('/BaseFont') for part in parts]
+    names += [(part.get('/FontDescriptor') or {}).get('/FontName') for part in parts]
+    return any(map(in_family, names))
+
+
+def glyph_for(width: float) -> int:
+    """The blank glyph for a character this wide: hidfont's font has one for every STEP, up to a full em."""
+    return min(max(round(width / hidfont.STEP), 1), 1000 // hidfont.STEP)
 
 
 def hyphen_of(code: int) -> str | None:
@@ -129,8 +145,7 @@ class _Font:
         codes = {code: width for (hyphen, width), code in self.codes.items() if self.used[hyphen, width]}
         glyphs, widths = bytearray(2 * (max(codes, default=0) + 1)), Array()
         for code, width in sorted(codes.items()):
-            glyph = min(max(round(width / hidfont.STEP), 1), 1000 // hidfont.STEP)
-            glyphs[2 * code : 2 * code + 2] = glyph.to_bytes(2, 'big')
+            glyphs[2 * code : 2 * code + 2] = glyph_for(width).to_bytes(2, 'big')
             widths.append(code)
             widths.append(Array([int(width) if width == int(width) else width]))
         descendant = self.font.DescendantFonts[0]
@@ -206,35 +221,47 @@ def add_to(fonts: pikepdf.Object, font: pikepdf.Object) -> Name:
 
 
 # ------------------------------------------------------------------ reading a finished PDF
-def fonts_near(resources: pikepdf.Object | None, seen: set[Any], depth: int = 0) -> bool:
-    """These resources, or those of a form in them, name a font of the family. seen: forms and dictionaries that are known not to."""
-    if resources is None or (resources.objgen != (0, 0) and resources.objgen in seen):
-        return False
-    seen.add(resources.objgen)
-    if any(in_family(font.get('/BaseFont')) for font in (resources.get('/Font') or {}).values()):
-        return True
-    for form in tagfix.xforms(resources).values():
-        if form.objgen in seen or depth >= FORMS_DEEP:
-            continue
-        if fonts_near(form.get('/Resources'), seen, depth + 1):
+def fonts_near(resources: pikepdf.Object | None, without: set[Any]) -> bool:
+    """These resources, or those of a form in them at any depth, name a font of the family. without: the resources and forms that are known not
+    to, by object number. They get there only after everything below them was looked at, so asking twice gives the same answer."""
+    visited: set[Any] = set()
+
+    def is_new(thing: pikepdf.Object) -> bool:
+        if thing.objgen == (0, 0):  # written in place, without a number: the form that holds it has one
             return True
-        seen.add(form.objgen)
+        if thing.objgen in without or thing.objgen in visited:
+            return False
+        visited.add(thing.objgen)
+        return True
+
+    todo = [resources]
+    while todo:
+        here = todo.pop()
+        if here is None or not is_new(here):
+            continue
+        if any(map(family_font, (here.get('/Font') or {}).values())):
+            return True
+        todo += [form.get('/Resources') for form in tagfix.xforms(here).values() if is_new(form)]
+    without |= visited
     return False
 
 
 def used_in(path: str) -> bool:
-    """A page of the PDF, or a form it can draw, names a font of the family."""
+    """A page of the PDF, or a form it can draw, names a font of the family. A page whose resources can't be read may have one."""
     with pikepdf.open(path) as pdf:
-        seen: set[Any] = set()
-        return any(fonts_near(tagfix.inherited(page, '/Resources'), seen) for page in pdf.pages)
+        without: set[Any] = set()
+        try:
+            return any(fonts_near(tagfix.inherited(page, '/Resources'), without) for page in pdf.pages)
+        except (AttributeError, TypeError, ValueError, pikepdf.PdfError):
+            return True
 
 
-def codes_drawn(page: pikepdf.Page) -> list[int]:
-    """The page's codes in fonts of the family, forms included, in drawing order: pdfplumber gives one character for each."""
-    return list(_codes(page, tagfix.inherited(page, '/Resources'), None, 0))
+def drawn(page: pikepdf.Page) -> list[tuple[pikepdf.Object, int]]:
+    """The page's characters in fonts of the family, forms included, in drawing order: (font, code). pdfplumber gives one character for each."""
+    return list(_drawn(page, tagfix.inherited(page, '/Resources'), None, 0))
 
 
-def _codes(stream: Any, resources: Any, font: Any, depth: int) -> Iterator[int]:
+def _drawn(stream: Any, resources: Any, font: Any, depth: int) -> Iterator[tuple[pikepdf.Object, int]]:
     fonts, forms = (resources or {}).get('/Font') or {}, tagfix.xforms(resources or {})
     saved = []
     for operands, operator in pikepdf.parse_content_stream(stream, contentops.FILTER):
@@ -245,11 +272,11 @@ def _codes(stream: Any, resources: Any, font: Any, depth: int) -> Iterator[int]:
             font = saved.pop() if saved else font
         elif op == 'Tf':
             font = fonts.get(operands[0])
-        elif op in contentops.SHOW and font is not None and in_family(font.get('/BaseFont')):
-            yield from codes_shown(operands, op)
+        elif op in contentops.SHOW and family_font(font):
+            yield from ((font, code) for code in codes_shown(operands, op))
         elif op == 'Do' and str(operands[0]) in forms and depth < FORMS_DEEP:
             form = forms[str(operands[0])]
-            yield from _codes(form, form.get('/Resources') or resources, font, depth + 1)
+            yield from _drawn(form, form.get('/Resources') or resources, font, depth + 1)
 
 
 def codes_shown(operands: Any, operator: str) -> list[int]:
@@ -259,12 +286,15 @@ def codes_shown(operands: Any, operator: str) -> list[int]:
     return [int.from_bytes(data[k : k + 2], 'big') for k in range(0, len(data), 2)]
 
 
-def font_problem(font: pikepdf.Object, code: int, width: float) -> str | None:
-    """What is wrong with a font of the family, for the character with this code, which should be this wide; None when nothing is."""
-    try:
-        facts = _facts(font)
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError, pikepdf.PdfError):
-        return NO_FONT
+Facts = tuple[bytes, int, dict[int, str], dict[int, float]]
+
+
+def font_problem(
+    font: pikepdf.Object, code: int, width: float | None = None, known: dict[Any, Facts | None] | None = None
+) -> str | None:
+    """What is wrong with a font of the family, for the character with this code; None when nothing is. width: how wide the replaced hyphen
+    was, when a record says so. known: what the fonts of this PDF hold, by object number, kept from one character to the next."""
+    facts = facts_of(font, known)
     if facts is None:
         return NO_FONT
     glyphs, count, meanings, widths = facts
@@ -273,14 +303,29 @@ def font_problem(font: pikepdf.Object, code: int, width: float) -> str | None:
         return 'its hidden character has no glyph of its own'
     if meanings.get(code) != SOFT:
         return 'its hidden character does not say soft hyphen'
-    if code not in widths or abs(widths[code] - width) > CLOSE:
+    own = widths.get(code, 0.0)
+    if own <= 0 or (width is not None and abs(own - width) > CLOSE):
         return 'its hidden character is not as wide as the hyphen it replaced'
+    if glyph not in (glyph_for(own - CLOSE), glyph_for(own + CLOSE)):
+        return 'its hidden character is not as wide as its glyph'
     return None
 
 
-def _facts(font: pikepdf.Object) -> tuple[bytes, int, dict[int, str], dict[int, float]] | None:
-    """(the glyph of each code, two bytes each, how many glyphs the program has, each code's meaning, its width), or None: another kind of font."""
-    from fontTools.ttLib import TTFont, TTLibError
+def facts_of(font: pikepdf.Object, known: dict[Any, Facts | None] | None = None) -> Facts | None:
+    """_facts, or None for a font that can't be read, whatever it is that stops the reading."""
+    known = {} if known is None or font.objgen == (0, 0) else known
+    if font.objgen not in known:
+        try:
+            known[font.objgen] = _facts(font)
+        except Exception:  # a damaged font program or map can fail in any way, and none of them is a good font
+            known[font.objgen] = None
+    return known[font.objgen]
+
+
+def _facts(font: pikepdf.Object) -> Facts | None:
+    """(the glyph of each code, two bytes each, how many glyphs the program has, each code's meaning, its width), or None: another kind of font,
+    or one that says two things of a code."""
+    from fontTools.ttLib import TTFont
 
     descendant = font.DescendantFonts[0]
     descriptor, info = descendant.FontDescriptor, descendant.CIDSystemInfo
@@ -289,20 +334,24 @@ def _facts(font: pikepdf.Object) -> tuple[bytes, int, dict[int, str], dict[int, 
         return None
     if len({str(x) for x in (font.BaseFont, descendant.BaseFont, descriptor.FontName)}) != 1:
         return None
-    try:
-        count = TTFont(io.BytesIO(descriptor.FontFile2.read_bytes()), lazy=True)['maxp'].numGlyphs
-    except TTLibError:
-        return None
+    count = TTFont(io.BytesIO(descriptor.FontFile2.read_bytes()), lazy=True)['maxp'].numGlyphs
     said = font.ToUnicode.read_bytes()
     if CODESPACE.findall(said) != [(b'0000', b'FFFF')] or b'beginbfrange' in said:
         return None
-    meanings: dict[int, str] = {}
-    for block in re.findall(rb'beginbfchar(.*?)endbfchar', said, re.S):
-        for code, text in MAPPED.findall(block):
-            meanings[int(code, 16)] = bytes.fromhex(text.decode()).decode('utf-16-be')
-    listed, widths = list(descendant.W), {}
-    for first, wide in zip(listed[::2], listed[1::2], strict=True):
-        widths.update({int(first) + k: float(w) for k, w in enumerate(wide)})
+    says = [
+        (int(code, 16), bytes.fromhex(text.decode()).decode('utf-16-be'))
+        for block in re.findall(rb'beginbfchar(.*?)endbfchar', said, re.S)
+        for code, text in MAPPED.findall(block)
+    ]
+    listed = list(descendant.W)
+    wide = [
+        (int(first) + k, float(width))
+        for first, each in zip(listed[::2], listed[1::2], strict=True)
+        for k, width in enumerate(each)
+    ]
+    meanings, widths = dict(says), dict(wide)
+    if len(meanings) != len(says) or len(widths) != len(wide):
+        return None
     return descendant.CIDToGIDMap.read_bytes(), count, meanings, widths
 
 
@@ -343,11 +392,25 @@ def _proven(state: tuple[Any, ...]) -> bool:
             with open(other[0], encoding='utf-8') as f:
                 said = json.load(f)
             said = (said.get('verify') or {}) if inside else said
-            sections.append(said.get(CHECKED) or {})
+            sections.append(dict(said.get(CHECKED) or {}))
         except (TypeError, AttributeError, OSError, ValueError):
             continue  # none, or one that can't be read
-    good = {s.get('pdf_sha256') for s in sections if s.get('mismatches') == 0 and s.get('pdf_sha256')}
-    return bool(good) and sha256_file(pdf[0]) in good
+    named = [s for s in sections if s.get('pdf_sha256')]
+    if not named:
+        return False
+    sha = sha256_file(pdf[0])
+    speaking = [s for s in named if s['pdf_sha256'] == sha]
+    return bool(speaking) and all(map(_right, speaking))
+
+
+def _right(section: dict[str, Any]) -> bool:
+    """verify.py found nothing wrong there, and its numbers fit each other."""
+    return (
+        section.get('all_match') is True
+        and section.get('mismatches') == 0
+        and not section.get('problems')
+        and section.get('verified') == section.get('marked')
+    )
 
 
 PRINTED = 'printed'
@@ -355,12 +418,16 @@ PRINTED = 'printed'
 
 def mark_printed(path: str, number: int, chars: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The characters of a page as pdfplumber reads them, each hidden soft hyphen with the hyphen that the page prints (PRINTED): only in a file that
-    verify.py proved (proven), and only when the page's codes and characters fit."""
+    verify.py proved (proven), and only when the page's codes and characters fit and each of them says soft hyphen."""
     hidden = [c for c in chars if in_family(c.get('fontname'))]
-    if not hidden or not proven(path):
+    if not hidden or not proven(path) or any(c['text'] != SOFT for c in hidden):
         return chars
+    known: dict[Any, Facts | None] = {}
     with pikepdf.open(path) as pdf:
-        hyphens = [hyphen_of(code) for code in codes_drawn(pdf.pages[number - 1])]
+        found = drawn(pdf.pages[number - 1])
+        if any(font_problem(font, code, known=known) for font, code in found):
+            return chars
+    hyphens = [hyphen_of(code) for _font, code in found]
     if len(hyphens) != len(hidden) or None in hyphens:
         return chars
     printed = {id(c): hyphen for c, hyphen in zip(hidden, hyphens)}

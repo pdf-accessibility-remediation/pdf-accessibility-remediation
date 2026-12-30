@@ -32,6 +32,14 @@ def _sha(x):
     return ocrcover.text_sha(x['all'])
 
 
+def _reads_as(x, sha):
+    """The page x reads as the one with this fingerprint did, as lib/ocrtext.same tells it: a page with a hidden soft hyphen that isn't as it should be
+    never does, and one that verify.py proved since reads as it did before."""
+    if x.get('unsure'):
+        return False
+    return sha in (_sha(x), ocrcover.text_sha(x.get('drawn') or x['all']))
+
+
 UNREADABLE = 'The finished PDF could not be read, so these pages cannot be checked here. Ask the person who looks after this app to check the file.'
 APP_ERROR = 'These pages cannot be shown because of an error in the app. The finished PDF itself may be sound. Ask the person who looks after this app to look at its log.'
 
@@ -141,10 +149,12 @@ def settle(rv, pdf, when, **by):
     v = rv.get(G.HAW_OK)
     if not isinstance(v, dict):
         return
+    was = v.get('pages') or {}
     try:
-        now = {str(p): _sha(x) for p, x in _texts(pdf, [int(p) for p in v.get('pages') or {}]).items()}
+        now = _texts(pdf, [int(p) for p in was])
     except Exception as e:
-        now = None
         _why(e, 'compared')
-    if now != (v.get('pages') or {}):
-        end(rv, 'changed' if now is not None else 'unreadable', when, **by)
+        end(rv, 'unreadable', when, **by)
+        return
+    if len(now) != len(was) or not all(_reads_as(x, was[str(p)]) for p, x in now.items()):
+        end(rv, 'changed', when, **by)

@@ -2341,12 +2341,11 @@ def _tag_over(pno, form, m):
     return pdf.get_object(og) if og else None
 
 
-_shy = verifyhyphens.scan_section(
-    AT, B, _alog.get('scan_hyphens') or {}, len(pages), _tag_over, (_spk or {}).get('under_spoken_text', 0), _SCAN
-)
-if _shy is not None:
-    out['scan_hyphens'] = _shy
-    out['text_pages_changed'] = verifyhyphens.changed_text(tdiff, _shy)
+if _SCAN:
+    out['scan_hyphens'] = verifyhyphens.scan_section(
+        AT, B, _SCAN.log, _np, _tag_over, (_spk or {}).get('under_spoken_text', 0), _SCAN
+    )
+    out['text_pages_changed'] = verifyhyphens.changed_text(tdiff, out['scan_hyphens'])
 
 
 def _mcids(n, pg=None, acc=None, d=0):

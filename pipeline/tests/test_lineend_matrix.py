@@ -286,14 +286,38 @@ def test_only_the_very_file_that_was_verified_is_read_as_printed(tmp_path: Any, 
     assert not lineendfont.proven(out) and not lineendfont.proven(str(tmp_path / 'none.pdf'))
 
 
-def test_an_unrelated_finding_keeps_the_proof(tmp_path: Any, monkeypatch: Any) -> None:
-    """Tags under other spoken text are a finding of the same section, and none about a hyphen."""
+def test_a_section_with_any_finding_proves_nothing(tmp_path: Any, monkeypatch: Any) -> None:
+    """Tags under other spoken text are a finding of the same section: nothing in it may be open."""
     src = scan(tmp_path / 'src.pdf', page(RIGHT), ONE_P)
     log, out = apply(tmp_path, src, monkeypatch)
     section = verifyhyphens.scan_section(src, out, log['scan_hyphens'], 1, lambda *_: D(), under_spoken_text=3)
-    with open(out + '.verify.json', 'w', encoding='utf-8') as f:
+    say(out, section)
+    assert not section['all_match'] and not lineendfont.proven(out) and not same_approval(src, out)
+
+
+def say(path: str, section: dict[str, Any], record: dict[str, Any] | None = None) -> None:
+    """What verify.py says of the file, and what the record beside it says."""
+    with open(path + '.verify.json', 'w', encoding='utf-8') as f:
         json.dump({'scan_hyphens': section}, f)
-    assert not section['all_match'] and same_approval(src, out)
+    if record is not None:
+        with open(os.path.join(os.path.dirname(path), 'record.json'), 'w', encoding='utf-8') as f:
+            json.dump({'verify': {'scan_hyphens': record}}, f)
+
+
+def test_two_answers_on_one_file_have_to_agree(tmp_path: Any, monkeypatch: Any) -> None:
+    src = scan(tmp_path / 'src.pdf', page(RIGHT), ONE_P)
+    log, out = apply(tmp_path, src, monkeypatch)
+    good = prove(src, out, log)
+    say(out, good, good)
+    assert lineendfont.proven(out)
+    say(out, good, {**good, 'pdf_sha256': '0' * 64, 'mismatches': 4})
+    assert lineendfont.proven(out), 'the record is about an earlier file'
+    wrong = ({'all_match': False}, {'all_match': None}, {'mismatches': 1}, {'verified': 0}, {'problems': [{'page': 1}]})
+    for change in wrong:
+        say(out, good, {**good, **change})
+        assert not lineendfont.proven(out), change
+        say(out, {**good, **change}, good)
+        assert not lineendfont.proven(out), change
 
 
 def test_the_same_unproven_text_is_the_same(tmp_path: Any, monkeypatch: Any) -> None:
@@ -311,6 +335,7 @@ def test_the_same_unproven_text_is_the_same(tmp_path: Any, monkeypatch: Any) -> 
         assert a.page(1)['all'] != b.page(1)['all'] and ocrtext.same(a.page(1), b.page(1))
         assert not ocrtext.same(a.page(1), c.page(1)) and not ocrtext.same(b.page(1), c.page(1))
         assert 'remedi' + SOFT in b.page(1)['show']
+        assert 'unsure' not in a.page(1) and 'unsure' not in b.page(1)
 
 
 def test_a_hyphen_that_is_not_proven_is_not_nothing(tmp_path: Any, monkeypatch: Any) -> None:
@@ -494,24 +519,6 @@ TAMPERED = {
 }
 
 
-# what verify.py alone can find: the characters are the good result's, and the font, the place or the mode is wrong
-SAME_TEXT = {
-    'another width',
-    'no width',
-    'the glyph .notdef',
-    'no glyph',
-    'a glyph the font does not have',
-    'visible',
-    'visible, with its font around',
-    'clipping',
-    'its font stays',
-    'another size afterwards',
-    'another size',
-    'a font with two names',
-    'a font that cannot be read',
-}
-
-
 def visible(pdf: pikepdf.Pdf, mode: int) -> None:
     parts, at = hidden_shows(pdf)
     parts[at[0] : at[0] + 3] = [*ins(pdf, f'{mode} Tr'), *parts[at[0] : at[0] + 3], *ins(pdf, '3 Tr')]
@@ -558,12 +565,46 @@ def test_a_pdf_that_was_tampered_with_fails_every_check(tmp_path: Any, written: 
     assert not section['all_match'] and changed == [1]
     assert not lineendfont.proven(out)
     assert not approved(src, out)
-    # against the good result, which an approval can have been given for: only its place or its look can be wrong while the text is the same
-    assert approved(good, out) == (case in SAME_TEXT)
+    # nor against the good result, which an approval can have been given for, nor as a copy of it that was edited by hand
+    assert not approved(good, out)
+    assert editedocr._differ(good, out, {1: 1}, out, False) == {1}
 
 
 def marks_in(path: str) -> bool:
     return any(lineendfont.in_family(c['fontname']) for c in chars(path))
+
+
+def larger(pdf: pikepdf.Pdf) -> None:
+    """The first soft hyphen is one point larger than the text around it."""
+    parts, at = hidden_shows(pdf)
+    name, size = parts[at[0]].operands
+    parts[at[0]] = pikepdf.ContentStreamInstruction([name, float(size) + 1], pikepdf.Operator('Tf'))
+    put(pdf, parts)
+
+
+@pytest.mark.parametrize(
+    ('change', 'why'),
+    [
+        (larger, verifyhyphens.OTHER_SIZE),
+        (glyphs(b'\0\0' * 0x102), 'its hidden character has no glyph of its own'),
+        (meaning(b'<0058>'), 'its hidden character does not say soft hyphen'),
+        (lambda pdf: visible(pdf, 0), 'the marked hyphen is not hidden OCR text'),
+    ],
+    ids=['another size', 'no glyph', 'it says X', 'visible'],
+)
+def test_a_damaged_character_on_a_page_with_corrected_words(
+    tmp_path: Any, monkeypatch: Any, change: Callable[[pikepdf.Pdf], None], why: str
+) -> None:
+    """The input's words stand elsewhere there, so nothing is held against the hyphen that it had."""
+    words, order = CORRECTIONS['first half']
+    src = scan(tmp_path / 'src.pdf', page(words), ONE_P)
+    log, good = apply(tmp_path, src, monkeypatch, **order)
+    assert prove(src, good, log, [1])['all_match'] and lineendfont.proven(good)
+    out = saved(good, tmp_path / 'damaged.pdf', change)
+    section = prove(src, out, log, [1])
+    assert why in [p['why'] for p in section['problems']], section['problems']
+    assert verifyhyphens.changed_text([], section) == [1] and not lineendfont.proven(out)
+    assert not approved(good, out)
 
 
 def rows(log: dict[str, Any], *changes: dict[str, Any]) -> dict[str, Any]:
@@ -653,6 +694,267 @@ def test_a_pdf_that_comes_back_keeps_its_soft_hyphens(tmp_path: Any, monkeypatch
     section, changed = judged(back, out, log)
     assert 'a soft hyphen that the original has in the hidden font is gone' in [p['why'] for p in section['problems']]
     assert changed == [1]
+
+
+def saved(pdf_path: str, path: Any, change: Callable[[pikepdf.Pdf], None] = lambda pdf: None) -> str:
+    with pikepdf.open(pdf_path) as pdf:
+        change(pdf)
+        pdf.save(path)
+    return str(path)
+
+
+def test_a_copy_that_was_only_saved_again_keeps_the_approval(tmp_path: Any, written: Any) -> None:
+    """The copy isn't proven. Its characters are those of the proven result, and nothing is wrong with any of them."""
+    _src, _log, good = written
+    copy = saved(good, tmp_path / 'copy.pdf')
+    assert lineendfont.proven(good) and not lineendfont.proven(copy)
+    assert approved(good, copy) and approved(copy, good) and approved(copy, saved(copy, tmp_path / 'again.pdf'))
+    assert editedocr._differ(good, copy, {1: 1}, copy, False) == set()
+
+
+def test_a_damaged_font_is_no_match_even_for_itself(tmp_path: Any, written: Any) -> None:
+    _src, _log, good = written
+    out = saved(good, tmp_path / 'out.pdf', glyphs(b'\0\0' * 0x102))
+    assert not approved(out, shutil.copyfile(out, str(tmp_path / 'copy.pdf')))
+    with ocrtext.Reader(out) as r:
+        assert r.page(1)['unsure'] and 'administration' not in r.page(1)['all'], 'the hyphen is not simply gone'
+
+
+# a PDF that comes back, damaged before it did: the input and the result hold the same. These leave a character that is right by itself, or none
+NO_TRACE = {
+    'the hyphen is back',
+    'nothing stands there',
+    'a font of another name',
+    'another hyphen than the page prints',
+    'another code',
+}
+
+
+@pytest.mark.parametrize('case', [k for k in TAMPERED if k not in NO_TRACE])
+def test_a_damaged_character_that_comes_back_gets_no_proof(tmp_path: Any, written: Any, case: str) -> None:
+    _src, _log, good = written
+    back = saved(good, tmp_path / 'back.pdf', TAMPERED[case][0])
+    out = saved(back, tmp_path / 'out.pdf')
+    section, changed = judged(back, out, {})
+    assert not section['all_match'] and changed == section['unproven_pages'] == [1], section
+    assert not lineendfont.proven(out) and not approved(good, out)
+
+
+def test_verify_itself_looks_at_what_the_input_had(tmp_path: Any, written: Any) -> None:
+    src, _log, good = written
+    out = saved(good, tmp_path / 'out.pdf')
+    checks = verify(good, out)
+    assert checks['scan_hyphens']['all_match'] and checks['text_pages_changed'] == [] and same_approval(src, out)
+    back = saved(good, tmp_path / 'back.pdf', meaning(b'<0058>'))
+    checks = verify(back, shutil.copyfile(back, out))
+    assert checks['scan_hyphens']['mismatches'] == 2 and checks['text_pages_changed'] == [1]
+    assert 'ocr_text_rewritten' not in checks and not lineendfont.proven(out)
+
+
+def test_a_font_that_says_another_letter_is_never_read_as_the_hyphen(tmp_path: Any, written: Any) -> None:
+    """Its map says X now. The input and the result agree on that, and a record that calls the file proven doesn't make a hyphen of it."""
+    _src, _log, good = written
+    back = saved(good, tmp_path / 'back.pdf', meaning(b'<0058>'))
+    section, changed = judged(back, back, {})
+    assert {p['why'] for p in section['problems']} == {'its hidden character does not say soft hyphen'}
+    assert (section['mismatches'], section['in_font'], changed) == (2, {'original': 2, 'result': 2}, [1])
+    forged = {'all_match': True, 'mismatches': 0, 'marked': 0, 'verified': 0, 'pdf_sha256': section['pdf_sha256']}
+    say(back, forged)
+    assert lineendfont.proven(back)
+    page_chars = chars(back)
+    assert lineendfont.mark_printed(back, 1, page_chars) is page_chars
+    assert 'adminisX' in ocr.finished_flow(back, 1)
+    with ocrtext.Reader(back) as r:
+        assert 'adminisX' in r.page(1)['show'] and r.page(1)['unsure']
+    assert not approved(good, back)
+
+
+def test_a_clean_pdf_that_comes_back_is_proven_again(tmp_path: Any, written: Any) -> None:
+    src, _log, good = written
+    out = saved(good, tmp_path / 'out.pdf')
+    section, changed = judged(good, out, {})
+    assert section['all_match'] and changed == [] and 'unproven_pages' not in section
+    assert (section['marked'], section['in_font']) == (0, {'original': 2, 'result': 2})
+    assert lineendfont.proven(out) and same_approval(src, out)
+
+
+@pytest.mark.parametrize(
+    ('tag', 'why'),
+    [
+        (None, 'its text is not in the tag tree'),
+        (D(S=N.P, ActualText='x'), 'a tag around it has spoken text or alt text of its own'),
+    ],
+)
+def test_the_tag_over_a_character_that_came_back_counts_too(written: Any, tag: Any, why: str) -> None:
+    _src, _log, good = written
+    section = verifyhyphens.scan_section(good, good, {}, 1, lambda *_: tag)
+    assert [p['why'] for p in section['problems']] == [why] * 2 and verifyhyphens.changed_text([], section) == [1]
+
+
+def test_every_character_gone_without_a_record(tmp_path: Any, written: Any) -> None:
+    """The input had two, the result has none and not even the font, and the log says nothing."""
+    _src, _log, good = written
+
+    def gone(pdf: pikepdf.Pdf) -> None:
+        replace_first('[0 (-)] TJ')(pdf)
+        replace_first('[0 (-)] TJ')(pdf)
+        fonts = pdf.pages[0].obj.Resources.Font
+        for name in [k for k, font in fonts.items() if lineendfont.family_font(font)]:
+            del fonts[name]
+
+    out = saved(good, tmp_path / 'out.pdf', gone)
+    assert not lineendfont.used_in(out) and lineendfont.used_in(good)
+    for log in ({}, {'found': 0, 'marked': 0, 'left': {}, 'written': []}):
+        section = verifyhyphens.scan_section(good, out, log, 1, lambda *_: D())
+        assert [p['why'] for p in section['problems']] == [verifyhyphens.GONE['hidden']] * 2
+        assert verifyhyphens.changed_text([], section) == [1]
+    with open(out + '.log.json', 'w', encoding='utf-8') as f:
+        json.dump({}, f)
+    checks = verify(good, out)
+    assert checks['scan_hyphens']['mismatches'] == 2 and checks['text_pages_changed'] == [1]
+
+
+# ------------------------------------------------------------------ every page is looked at, and a check that failed says so
+def pages_of(path: str, out: Any, count: int, change: Callable[[pikepdf.Pdf], None] = lambda pdf: None) -> str:
+    """The page as often as wanted, all with the same resources, which have a number of their own."""
+    with pikepdf.open(path) as pdf:
+        first = pdf.pages[0].obj
+        first.Resources = pdf.make_indirect(first.Resources)
+        for _ in range(count - 1):
+            other = D(Type=N.Page, MediaBox=first.MediaBox, Resources=first.Resources, Contents=first.Contents)
+            pdf.pages.append(pikepdf.Page(pdf.make_indirect(other)))
+        change(pdf)
+        pdf.save(out)
+    return str(out)
+
+
+def look(src: str, out: str, log: dict[str, Any], pages: int) -> tuple[verifyhyphens.Scan, dict[str, Any], list[int]]:
+    found = verifyhyphens.read_scan(src, out, log, pages)
+    section = verifyhyphens.scan_section(src, out, log, pages, lambda *_: D(), scan=found)
+    return found, section, verifyhyphens.changed_text([], section)
+
+
+def test_resources_are_asked_as_often_as_wanted() -> None:
+    """Shared by pages and by forms, in a circle, and further down than anything draws: the answer stays the same."""
+    with pikepdf.new() as pdf:
+        named = pdf.make_indirect(D(Font=D(HL0=D(Type=N.Font, BaseFont=N.HiddenLineEnd))))
+        without: set[Any] = set()
+        assert [lineendfont.fonts_near(named, without) for _ in range(3)] == [True] * 3 and not without
+
+        def form(resources: Any) -> Any:
+            return pdf.make_stream(b'', Type=N.XObject, Subtype=N.Form, BBox=[0, 0, 1, 1], Resources=resources)
+
+        deep = named
+        for _ in range(12):
+            deep = pdf.make_indirect(D(XObject=D(Fm=form(deep))))
+        first, second = pdf.make_indirect(D(XObject=D())), pdf.make_indirect(D(XObject=D()))
+        first.XObject.Fm, second.XObject.Fm = form(second), form(first)
+        empty = pdf.make_indirect(D(Font=D(F1=D(Type=N.Font, BaseFont=N.Helvetica)), XObject=D(Fm=form(first))))
+        assert [lineendfont.fonts_near(x, without) for x in (deep, first, empty, deep, None)] == [
+            True,
+            False,
+            False,
+            True,
+            False,
+        ]
+        assert {first.objgen, second.objgen, empty.objgen} <= without and deep.objgen not in without
+        without.clear()
+        first.XObject.Named = form(named)
+        assert [lineendfont.fonts_near(x, without) for x in (second, first, second, empty)] == [True] * 4
+        # a form that draws itself, with resources that are written in place and have no number
+        itself = form(D())
+        itself.Resources = D(XObject=D(Fm=itself))
+        assert [lineendfont.fonts_near(D(XObject=D(Fm=itself)), without) for _ in range(2)] == [False] * 2
+        itself.Resources.XObject.Named = form(named)
+        without.clear()
+        assert [lineendfont.fonts_near(D(XObject=D(Fm=itself)), without) for _ in range(2)] == [True] * 2
+
+
+@pytest.mark.parametrize('forms', [0, 2])
+def test_an_unlogged_character_on_a_later_page_with_the_same_resources(
+    tmp_path: Any, monkeypatch: Any, forms: int
+) -> None:
+    """The log names page 1. Pages 2 and 3 share its resources, or its forms' own, and nobody recorded theirs."""
+    src = scan(tmp_path / 'src.pdf', GOOD, ONE_P, forms=forms)
+    log, out = apply(tmp_path, src, monkeypatch)
+    log = log['scan_hyphens']
+    before, after = (pages_of(x, tmp_path / f'{i}.pdf', 3) for i, x in enumerate((src, out)))
+    _found, section, changed = look(before, after, log, 3)
+    named = {p['page'] for p in section['problems'] if p['why'] == verifyhyphens.NEW['hidden']}
+    assert named >= {2, 3} and set(changed) >= {2, 3}
+    assert look(before, after, {}, 3)[2] == [1, 2, 3]
+
+
+def test_a_total_that_is_wrong_leaves_no_page_proven(tmp_path: Any, written: Any) -> None:
+    """It names no page, so it can be any."""
+    src, log, good = written
+    before, after = (pages_of(x, tmp_path / f'{i}.pdf', 3) for i, x in enumerate((src, good)))
+    rows_ = [{**row, 'page': page} for page in (1, 2, 3) for row in log['scan_hyphens']['written']]
+    right = {**log['scan_hyphens'], 'marked': 6, 'written': rows_}
+    found, section, changed = look(before, after, right, 3)
+    assert section['all_match'] and changed == [] and sorted(found.line_ends()) == [1, 2, 3]
+    for total in (5, 7, 0, None):
+        found, section, changed = look(before, after, {**right, 'marked': total}, 3)
+        (problem,) = section['problems']
+        assert problem['page'] is None and 'way' not in problem
+        assert changed == [1, 2, 3] and found.line_ends() == {}
+    for page_ in (0, 4, -1, '2', None, True):
+        found, section, changed = look(
+            before, after, {**right, 'written': [{**rows_[0], 'page': page_}, *rows_[1:]]}, 3
+        )
+        assert changed == [1, 2, 3] and found.line_ends() == {}, page_
+
+
+def test_a_page_that_cannot_be_read_has_no_proof(tmp_path: Any, written: Any) -> None:
+    """Nobody recorded anything there, and what stands there is not known. The other pages keep their proof."""
+    src, log, good = written
+
+    def broken(pdf: pikepdf.Pdf) -> None:
+        pdf.pages[1].obj.Contents = pdf.make_stream(b'BT /HL0 Tf [0 <0101>] TJ ET')
+
+    before, after = pages_of(src, tmp_path / 'a.pdf', 2), pages_of(good, tmp_path / 'b.pdf', 2, broken)
+    found, section, changed = look(before, after, log['scan_hyphens'], 2)
+    assert [(p['page'], p['why']) for p in section['problems']] == [(2, verifyhyphens.UNREADABLE)]
+    assert changed == [2] and list(found.line_ends()) == [1]
+
+
+def test_another_number_of_pages_is_no_proof(tmp_path: Any, written: Any) -> None:
+    src, log, good = written
+    after = pages_of(good, tmp_path / 'b.pdf', 2)
+    found, section, changed = look(src, after, log['scan_hyphens'], 1)
+    assert [p['why'] for p in section['problems']] == ['the PDF has more or fewer pages than the original']
+    assert changed == [1] and found.line_ends() == {}
+
+
+def test_two_readings_of_a_page_that_do_not_fit_are_no_proof(tmp_path: Any, written: Any) -> None:
+    """The input and the result are the same file: the characters that only one reader finds are missed in both."""
+    _src, _log, good = written
+
+    def half(pdf: pikepdf.Pdf) -> None:
+        hidden_font(pdf).DescendantFonts[0].FontDescriptor.FontName = N('/Another')
+
+    back = saved(good, tmp_path / 'back.pdf', half)
+    _found, section, changed = look(back, back, {}, 1)
+    assert [p['why'] for p in section['problems']] == [verifyhyphens.APART] and changed == [1]
+
+
+@pytest.mark.parametrize('part', ['ToUnicode', 'W'])
+def test_a_font_that_says_two_things_of_a_code(tmp_path: Any, written: Any, part: str) -> None:
+    """Which of them a reader takes is not known."""
+    _src, _log, good = written
+
+    def twice(pdf: pikepdf.Pdf) -> None:
+        font = hidden_font(pdf)
+        if part == 'W':
+            font.DescendantFonts[0].W = A([*font.DescendantFonts[0].W, 0x0101, A([333])])
+        else:
+            said = font.ToUnicode.read_bytes()
+            font.ToUnicode.write(said.replace(b'<0101> <00AD>', b'<0101> <0058>\n<0101> <00AD>'))
+
+    back = saved(good, tmp_path / 'back.pdf', twice)
+    _found, section, changed = look(back, back, {}, 1)
+    assert {p['why'] for p in section['problems']} == {lineendfont.NO_FONT} and changed == [1]
+    assert not approved(good, back)
 
 
 # ------------------------------------------------------------------ what is written
