@@ -518,7 +518,10 @@ def scanned_pair(tmp_path, monkeypatch, name, image=None, invisible=False, split
         pg = p.pages[0].obj
         b = pg.Contents.read_bytes()
         if split:
-            b = b.replace(b'its adminis-) Tj', b'its ad) Tj EMC /Span <</MCID 2>> BDC (minis-) Tj')
+            b = b.replace(
+                b'its adminis-) Tj',
+                b'its ad) Tj ET EMC /Span <</MCID 2>> BDC BT /F1 10 Tf 190.95 600 Td (minis-) Tj',
+            )
             st = p.Root.StructTreeRoot
             e = st.K[0].K[0]
             e.K = pikepdf.Array([0, 2, 1])
@@ -551,7 +554,7 @@ PAGE = '612 0 0 792 0 0'
     'name, kw, joined, left',
     [
         ('plain', {}, 1, {}),
-        ('plain_split', {'split': True}, 0, {'halves_runs': 1}),
+        ('plain_split', {'split': True}, 1, {}),
         ('scan_ocr', {'image': PAGE, 'invisible': True}, 0, {'ocr_invisible': 1}),
         ('scan_ocr_split', {'image': PAGE, 'invisible': True, 'split': True}, 0, {'ocr_invisible': 1}),
         ('scan_visible', {'image': PAGE}, 0, {'over_picture': 1}),

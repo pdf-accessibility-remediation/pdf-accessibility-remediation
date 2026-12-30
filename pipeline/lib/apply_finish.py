@@ -9,7 +9,7 @@ import pikepdf
 from lib import plumb_fix  # noqa: F401  before pdfplumber reads a page: it patches pdfplumber
 import pdfplumber
 
-from lib import hiddenlines, keptscans, labeljoin, listkids, restoreline
+from lib import hiddenlines, keptscans, labeljoin, listkids, restoreline, tagnuls
 from lib.apply_back import _bm_refresh_parents
 from lib.apply_forms import run_spoken
 from lib.apply_headings import LabelReading, fold_label, hidden_by_order, label_joins
@@ -22,6 +22,7 @@ from lib.apply_parts import (
     _ids_named,
     _reference_map,
     _rm,
+    alt_goes,
     containers,
     form_slot_set,
     goes_in_a_circle,
@@ -133,11 +134,27 @@ def fix_list_kids(run: ApplyRun) -> None:
         rule_fix(run, '7.2-19', 1, f'{role(tag)} on {PG(run, page)}' if page else role(tag))
     for _list, count in done.changed:
         ok(run, 'list: tag that stood directly in it given a list item', count)
+    drop_end_nuls(run)
     if done.left:
         pages_left = [min(pages_of(run, tag, run.eff_pg.get(tag.objgen)) - {None}, default=None) for tag in done.left]
         run.log['lists_left'] = [{'page': page} for page in pages_left]
     if done.changed:
         reindex(run)
+
+
+def drop_end_nuls(run: ApplyRun) -> None:
+    """The NUL characters that the publisher's file has at the end of a tag's text (alt text, spoken text, title) are taken off, after the
+    steps that compare such texts with the work order. An alt text that is to go at the end of the run is known by its words (alt_goes),
+    so its record follows the tag; it isn't counted, since the whole text goes."""
+    going = {og for og, (link, _alt, _why) in run.ALT_GOES.items() if alt_goes(run, link)}
+    tags = [tag for tag, _parent in all_elems(run)]
+    changed = tagnuls.clean(tag for tag in tags if tag.objgen not in going)
+    tagnuls.clean(run.ALT_GOES[og][0] for og in going)
+    for og in going:
+        link, _alt, why = run.ALT_GOES[og]
+        run.ALT_GOES[og] = (link, str(link.Alt), why)
+    if changed:
+        ok(run, "tag text: the publisher's NUL character at its end removed", changed)
 
 
 def op_remove_empty_containers(run: ApplyRun, _spec):
