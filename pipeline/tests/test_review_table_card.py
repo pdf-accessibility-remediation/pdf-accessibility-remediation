@@ -11,7 +11,7 @@ def run(tmp_path, body):
     part = PAGE[PAGE.index('const stParts = ') : PAGE.index('function stStatus(')]
     stubs = """
 const P = typeof print === 'function' ? print : console.log, esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), PAGE_LABELS = {}, printedNo = (n, l) => l;
-const pdfPage = (n, l) => 'PDF ' + n + (l && l !== String(n) ? ' (printed ' + l + ')' : '');
+const pageWords = (n, l) => 'PDF ' + n + (l && l !== String(n) ? ' (printed ' + l + ')' : '');
 const row = p => [{ text: 'x', bbox: [0, 0, 1, 1], page: p }], crop = (p, rows) => ({ page: p, crop: 'p' + p + '.png', crop_box: [0, 0, 9, 9], ...(rows ? { rows } : {}) });
 const old = { page: 30, page_label: '30', offer: { page: 30, crop: 'a.png', crop_box: [0, 0, 9, 9], rows: [row(), row(), row()] } };
 const many = rows => ({ page: 30, page_label: '30', label: 'Table on PDF 30–32', offer: { page: 30, pages: [30, 31, 32], crop: 'p30.png', crop_box: [0, 0, 9, 9], rows: [0, 1, 2, 3, 4].map(() => row()), parts: rows.map((r, i) => crop(30 + i, r)) } });
@@ -52,3 +52,11 @@ def test_the_words_of_a_note_go_in_as_text():
     assert PAGE.count("sayInto(li.querySelector('.tp-note'), t.offer.text_note)") == 1
     assert PAGE.index('id="scan-tables"') < PAGE.index('id="text-pages"')  # the table is offered first
     assert 'fmtWhen' not in PAGE
+
+
+def test_the_pictures_and_the_name_are_elements_and_text():
+    part = cut('function stShot(p, many) {') + cut('function stName(t) {')
+    assert "sgEl('img'" in part and 'innerHTML' not in part and "'<" not in part
+    for name in ('data-opens', 'data-page', 'data-lab', 'data-part', 'aria-label', 'tabindex', 'title', 'role'):
+        assert name in part, name  # what opens the picture larger, and what the keyboard needs
+    assert "d.querySelector('.st-name').textContent = stName(t)" in PAGE

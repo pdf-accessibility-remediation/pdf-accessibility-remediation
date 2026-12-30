@@ -3284,9 +3284,9 @@ const stParts = o => (o.parts || []).filter(p => p && p.crop && p.crop_box).sort
 const stShots = t => stMany(t) ? stParts(t.offer) : [{ page: t.page, crop: t.offer.crop, crop_box: t.offer.crop_box, label: t.page_label }];
 const stLeft = t => stMany(t) ? 'Not one table' : 'Left as ordinary text';
 function stName(t) {                                    // "PDF 30", or "Table on PDF 30–32", with the printed numbers where they differ
-  if (!stMany(t)) return pdfPage(t.page, t.page_label);
+  if (!stMany(t)) return pageWords(t.page, t.page_label);
   const ps = stParts(t.offer).map(p => p.page), at = p => String(printedNo(p, PAGE_LABELS[p]) || p), a = at(ps[0]), b = at(ps[ps.length - 1]);
-  return esc(t.label) + (a !== String(ps[0]) || b !== String(ps[ps.length - 1]) ? ' (printed ' + esc(a) + '–' + esc(b) + ')' : '');
+  return t.label + (a !== String(ps[0]) || b !== String(ps[ps.length - 1]) ? ' (printed ' + a + '–' + b + ')' : '');
 }
 function stPartOf(t, row) {                             // the place among the pictures of the page that a row stands on, or -1 when the parts don't say it for every row
   const ps = stParts(t.offer), n = t.offer.rows.length; if (!stMany(t)) return 0;
@@ -3299,6 +3299,11 @@ function stPartOf(t, row) {                             // the place among the p
 function sayInto(box, words) {
   if (!box) return; const said = (Array.isArray(words) ? words : [words]).filter(x => typeof x === 'string' && x.trim()); box.hidden = !said.length;
   box.replaceChildren(...said.map(x => { const e = document.createElement(box.tagName === 'UL' ? 'li' : 'span'); e.textContent = x; return e; }));
+}
+function stShot(p, many) {                              // the printed table on one page, with the name of the page above it when there are several
+  const lab = p.label || PAGE_LABELS[p.page], at = pageWords(p.page, lab), alt = 'The printed table on ' + at;
+  const img = sgEl('img', { src: '/_audit/' + p.crop, 'data-page': p.page, 'data-lab': lab || null, 'data-part': p.crop_box.join(' '), alt, 'data-opens': true, role: 'button', tabindex: '0', title: 'Open larger', 'aria-label': alt + ': open larger' });
+  return [...(many ? [sgEl('h4', null, at)] : []), sgEl('div', { class: 'st-pic' }, img, sgEl('i', { hidden: true }))];
 }
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
@@ -3321,23 +3326,21 @@ function renderScanTables() {
       '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.</p>' +
       notHere(no, 'area that looks like a printed table can\'t be built here. The report lists it under "Deferred", in "Tables and Lists". After the review, compare it with its page, and tag it by hand if it is a table.',
         'areas that look like printed tables can\'t be built here. The report lists them under "Deferred", in "Tables and Lists". After the review, compare each with its page, and tag it by hand if it is a table.') +
-      SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary>' + stName(t) + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
+      SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary><span class="st-name"></span>' + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
         ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('');
   }
-  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? stLeft(t) : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
+  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-name').textContent = stName(t); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : leftNow(t) ? stLeft(t) : 'Not decided yet' + (leftOld(t) ? ' (changed since it was left as it is)' : changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
 }
 function stDraw(t, d) {
   const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1), many = stMany(t);
-  const shot = p => { const lab = p.label || PAGE_LABELS[p.page], at = pdfPage(p.page, lab);
-    return (many ? '<h4></h4>' : '') + '<div class="st-pic"><img src="/_audit/' + esc(p.crop) + '" data-page="' + esc(p.page) + '"' + (lab ? ' data-lab="' + esc(lab) + '"' : '') + ' data-part="' + esc(p.crop_box.join(' ')) + '"' + opens('The printed table on ' + at) + '><i hidden></i></div>'; };
   if (!body.firstChild) {
     body.innerHTML = '<ul class="st-notes" aria-label="Places to Check" hidden></ul>' + (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
-      '<div class="st-two"><div><h3>' + (many ? 'The Printed Pages' : 'The Printed Page') + '</h3><div class="st-scroll st-pics">' + stShots(t).map(shot).join('') + '</div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
+      '<div class="st-two"><div><h3>' + (many ? 'The Printed Pages' : 'The Printed Page') + '</h3><div class="st-scroll st-pics"></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
         '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">' + (many ? 'Not one table' : 'Leave as it is') + '</button>' + clearBtn('data-st="undo"', 'the table on ' + (many ? esc(String(t.label).replace(/^Table on /, '')) : 'PDF ' + esc(t.page))) + '</div>' +
         (many ? '<p class="ctx">Select "Not one table" if these pages do not hold one table, or if any part of it is wrong. The pages then stay as ordinary text.</p>' : '')) + '<p class="st-status" role="status"></p>';
-    sayInto(body.querySelector('.st-notes'), o.notes); body.querySelectorAll('.st-pics h4').forEach((h, i) => { h.textContent = pageWords(stShots(t)[i].page); });
+    sayInto(body.querySelector('.st-notes'), o.notes); body.querySelector('.st-pics').append(...stShots(t).flatMap(p => stShot(p, many)));
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
@@ -4377,7 +4380,7 @@ function sgRow(g, r, i, lv) {
 // put together as elements, and the words of the PDF go in as text
 const sgUnfold = {}, sgFolds = g => g.kind === 'clean_rules', sgFoldId = g => 'sg-f-' + SG.groups.indexOf(g);
 const sgFoldWords = g => fmtN(g.rows.length) + (g.rows.length === 1 ? ' hiding rule hid every line it names' : ' hiding rules hid every line they name');
-function pageWords(n) { const lab = printedNo(n, PAGE_LABELS[n]); return 'PDF ' + n + (lab && String(lab) !== String(n) ? ' (printed ' + lab + ')' : ''); }      // pdfPage() as plain text; hoisted: the table cards are drawn above
+function pageWords(n, lab = PAGE_LABELS[n]) { lab = printedNo(n, lab); return 'PDF ' + n + (lab && String(lab) !== String(n) ? ' (printed ' + lab + ')' : ''); }      // pdfPage() as plain text; hoisted: the table cards are drawn above
 const sgLineCount = n => n === 1 ? '1 line' : fmtN(n) + ' lines';
 function sgEl(tag, given, ...inside) {
   const el = document.createElement(tag);
