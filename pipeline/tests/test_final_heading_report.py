@@ -5,6 +5,11 @@ log_joined_headings), each heading once, and every place where two words touch. 
     python -m pytest tests/test_final_heading_report.py -q
 """
 
+import json
+import os
+import subprocess
+import sys
+
 import pikepdf
 import pytest
 from test_band_rules import apply
@@ -217,6 +222,99 @@ def test_an_older_log_gets_no_made_up_text(tmp_path):
     md, _record = report(tmp_path, [], {'joined': [row]})
     assert 'How each heading reads now was not recorded' in md and f'| PDF 2 | {LABEL} | {TITLE} |' in md
     assert f'{LABEL} {TITLE}' not in md
+
+
+# ------------------------------------------------------------------ the text in the table, and what a person is told to do
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COUNTED = {'space_characters': 64, 'gaps_only': 9337}  # ilokano: words are set apart by gaps alone
+ORDINARY = {'space_characters': 78200, 'gaps_only': 398}
+WHOLE = "Words in this book's text layer rarely have spaces between them; check how the whole heading reads aloud."
+
+
+def joined(text, touching=(), lines=('Chapter 1',), page=2):
+    """The log of a run with one joined heading."""
+    row = {'obj': '5 0', 'page': page, 'lines': list(lines), 'text': text, 'touching': [list(two) for two in touching]}
+    return {'joined': [{'page': page, 'text': lines[0], 'into': 'x'}], apply_headings.JOINED_HEADINGS: [row]}
+
+
+def written(tmp_path, log, intake=None):
+    """(review.md, review.html with its own marks read, record.json) of a run with this log and this intake."""
+    md, record = report(tmp_path, [], log)
+    run = tmp_path / 'run'
+    if intake is not None:
+        (run / '_intake').mkdir()
+        (run / '_intake' / 'intake.json').write_text(json.dumps(intake), encoding='utf-8')
+        command = [sys.executable, os.path.join(PIPE, 'report.py'), str(run), str(tmp_path / 'audit'), '--keep']
+        subprocess.run(command, check=True, capture_output=True)
+        md = (run / 'review.md').read_text(encoding='utf-8')
+        record = json.loads((run / 'record.json').read_text(encoding='utf-8'))
+    page = (run / 'review.html').read_text(encoding='utf-8')
+    return md, page.replace('&quot;', '"').replace('&#x27;', "'"), record
+
+
+@pytest.mark.parametrize('code', [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x0E, 0x1C, 0x1F, 0x7F], ids=hex)
+def test_a_control_character_has_a_mark(tmp_path, code):
+    """moralfoods has a BEL after each chapter number. Python takes some of the others for white space, so they would go without a word."""
+    raw = f'1 {chr(code)}Health and Milk'
+    log = joined(f'{raw}Rice', [[f'{chr(code)}Milk', 'Rice']], lines=[raw])
+    md, page, record = written(tmp_path, log)
+    mark = f'[control U+{code:04X}]'
+    row = f'| PDF 2 | 1 {mark}Health and Milk | 1 {mark}Health and MilkRice | {CHECK}"{mark}Milk" and "Rice" |'
+    assert row in md.splitlines()
+    assert f'1 {mark}Health and MilkRice' in page and f'"{mark}Milk" and "Rice"' in page
+    assert chr(code) not in md and chr(code) not in page
+    assert record['apply'][apply_headings.JOINED_HEADINGS] == log[apply_headings.JOINED_HEADINGS]
+
+
+def test_a_heading_is_shown_with_its_own_signs_and_whole(tmp_path):
+    text = 'Tea | Rice\t|| Milk \x07(1900) [a](b) ' + 'and more ' * 60 + 'end'
+    md, page, _record = written(tmp_path, joined(text))
+    shown = 'Tea | Rice || Milk [control U+0007] (1900) [a] (b) ' + 'and more ' * 60 + 'end'
+    (row,) = [x for x in md.splitlines() if x.startswith('| PDF 2 | Chapter 1 |')]
+    assert row == f'| PDF 2 | Chapter 1 | {shown.replace("|", chr(92) + "|")} | OK |'
+    assert f'<td>{shown}</td>' in page
+
+
+def test_an_older_logs_lines_are_shown_the_same_way(tmp_path):
+    md, page, _record = written(tmp_path, {'joined': [{'page': 2, 'text': '1 \x07', 'into': 'Tea | Rice'}]})
+    assert '| PDF 2 | 1 [control U+0007] | Tea \\| Rice |' in md and '<td>Tea | Rice</td>' in page
+
+
+@pytest.mark.parametrize('count', [1, 2])
+def test_a_book_almost_without_spaces_asks_for_the_whole_heading(tmp_path, count):
+    log = joined('CHAPTER1LookingBack', [['CHAPTER1', 'LookingBack']])
+    log[apply_headings.JOINED_HEADINGS] *= count
+    md, page, _record = written(tmp_path, log, {'word_breaks': COUNTED})
+    said = 'Check how 1 joined heading reads aloud.' if count == 1 else 'Check how 2 joined headings read aloud.'
+    assert f'**{said}** {WHOLE} ' in md and said in page and WHOLE in page
+    places = 'the whole heading. Its lines meet at "CHAPTER1" and "LookingBack"'
+    assert md.count(f'| **CHECK** {places} |') == count and places in page
+    for text in (md, page):
+        assert 'add the missing space' not in text and 'no space between "CHAPTER1"' not in text
+
+
+def test_a_space_where_the_lines_meet_says_nothing_of_the_other_words(tmp_path):
+    md, _page, _record = written(tmp_path, joined('CHAPTER1 LookingBack'), {'word_breaks': COUNTED})
+    assert '| CHAPTER1 LookingBack | A space where its lines meet |' in md and WHOLE not in md
+
+
+@pytest.mark.parametrize(
+    'intake',
+    [
+        None,
+        {'word_breaks': ORDINARY},
+        {'word_breaks': {'space_characters': 0, 'gaps_only': 0}},
+        {'word_breaks': {'space_characters': 1000, 'gaps_only': 9000}},
+        {'word_breaks': None},
+        {'schema': 1},
+        {'word_breaks': COUNTED, 'ocr': {'mode': 'redo', 'pages_with_ocr_text': [2]}},
+    ],
+    ids=['no intake', 'ordinary', 'no text', 'one in ten', 'empty', 'not counted', 'read by OCR since'],
+)
+def test_any_other_book_asks_for_the_missing_space(tmp_path, intake):
+    md, _page, _record = written(tmp_path, joined('Chapter 1Looking Back', [['1Looking', 'Back']]), intake)
+    assert '**Check the spaces in 1 joined heading.**' in md and 'add the missing space' in md
+    assert f'{CHECK}"1Looking" and "Back" |' in md and WHOLE not in md
 
 
 # ------------------------------------------------------------------ an older spoken text that went

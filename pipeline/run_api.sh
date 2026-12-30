@@ -117,10 +117,16 @@ if [[ -n ${REPLY:-} && -n ${AI_RETRY:-} ]]; then echo "refusing AI_RETRY with a 
 if [[ -n ${REPLAY_REQUIRED:-} && -z ${REPLY:-} ]]; then echo "missing saved reply"; exit 1; fi
 if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.json ]]; then
   replay_settings=$(python3 -m lib.replay settings "$REPLY" "$SRC" "$R")
-  while IFS='=' read -r k v; do
-    if [[ -n $k ]]; then
-      if [[ -n $v ]]; then export "$k=$v"; else unset "$k"; fi
-    fi
+  # One setting to a line, as below for a run's own: lib/replay.py refuses a value with a line break, and a name that isn't listed here is never set.
+  while IFS= read -r line; do
+    k=${line%%=*}; v=${line#*=}
+    [[ -n $line ]] || continue
+    [[ $line == *=* && $line != *$'\r'* ]] || k=
+    case $k in
+      PAGES_REPLY|LANG_REPLY|PAGE_READS|LANG_TAGS|LANG_GROW|LANG_GROUP|LANG_FILTER|LANG_READING_RULE|DICT_SCOPE|DICT_LANG|DICT_BRACKETS_AI|LANGUAGE_MAX_FORMS)
+        if [[ -n $v ]]; then export "$k=$v"; else unset "$k"; fi ;;
+      *) echo "refusing the saved reply: its settings hold a line that is none of them"; exit 1 ;;
+    esac
   done <<< "$replay_settings"
 fi
 

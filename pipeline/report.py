@@ -970,9 +970,23 @@ def pgs(ns):
     )
 
 
+CONTROLS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')  # not a tab or a line break, which are spaces in a table
+
+
+def show_controls(text: object) -> str:
+    """The text with a mark such as "[control U+0007]" for each control character: nothing prints one, and a program may show or speak it anyhow.
+    Before anything that takes white space together, since Python counts some of them as white space."""
+    return CONTROLS.sub(lambda m: f'[control U+{ord(m[0]):04X}]', str(text or ''))
+
+
+def exact_cell(text: object) -> str:
+    """All of a text of the PDF for a cell of a table, with its "|" and its control characters; only a link is taken apart, as in cell()."""
+    return in_cell(re.sub(r'\s+', ' ', show_controls(text)).strip()).replace('](', '] (')
+
+
 def cell(t, n=400):
     return (
-        excerpt(t, n=n).replace('|', '/').replace('](', '] (')
+        excerpt(show_controls(t), n=n).replace('|', '/').replace('](', '] (')
     )  # a book's or a person's text in a table: '|' would end the cell, '](' make a link
 
 
@@ -1325,7 +1339,15 @@ def tag_page(obj: str) -> int | None:
     return elems.get(obj, {}).get('page') or LOG_PAGES.get(obj) or figs.get(obj, {}).get('page')
 
 
-def joined_headings(log: dict) -> list[str]:
+def few_spaces(intake: dict | None) -> bool:
+    """Whether the book's text layer, as intake counted it, marks fewer than one word break in ten with a space character. False when it wasn't
+    counted: a PDF that came with tags has no intake."""
+    counted = (intake or {}).get('word_breaks') or {}
+    spaces, gaps = counted.get('space_characters') or 0, counted.get('gaps_only') or 0
+    return spaces * 9 < gaps
+
+
+def joined_headings(log: dict, intake: dict | None = None) -> list[str]:
     """The headings that a label or a subtitle was joined to, each once, with the text that the finished PDF has. A log from before apply.py read
     that text (`joined_headings`) names the lines and their titles only."""
     joined, rows = log.get('joined') or [], log.get('joined_headings')
@@ -1337,14 +1359,25 @@ def joined_headings(log: dict) -> list[str]:
             '',
             '| Page | Text | Joined to |',
             '|---|---|---|',
-            *(f'| {pg(row.get("page"))} | {cell(row["text"])} | {cell(row["into"])} |' for row in joined),
+            *(f'| {pg(row.get("page"))} | {exact_cell(row["text"])} | {exact_cell(row["into"])} |' for row in joined),
             '',
         ]
+    few = few_spaces(intake)
+    # a page that was read by OCR since has a new text, which the count is not about
+    read_since = set(((intake or {}).get('ocr') or {}).get('pages_with_ocr_text') or [])
+
+    def whole(row: dict) -> bool:
+        return few and row.get('page') not in read_since
 
     def check(row: dict) -> str:
-        named = [f'"{cell(a)}" and "{cell(b)}"' for a, b in row['touching']]
+        named = [f'"{exact_cell(a)}" and "{exact_cell(b)}"' for a, b in row['touching']]
         more = f', and in {len(named) - 5} more places' if len(named) > 5 else ''
-        return f'**CHECK**: no space between {", ".join(named[:5])}{more}' if named else 'OK'
+        places = ', '.join(named[:5]) + more
+        if whole(row):
+            return (
+                f'**CHECK** the whole heading. Its lines meet at {places}' if named else 'A space where its lines meet'
+            )
+        return f'**CHECK**: no space between {places}' if named else 'OK'
 
     out = [
         "Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:",
@@ -1352,15 +1385,22 @@ def joined_headings(log: dict) -> list[str]:
         '| Page | Lines joined | Heading in the PDF | Spaces between words |',
         '|---|---|---|---|',
         *(
-            f'| {pg(row.get("page"))} | {cell(" · ".join(row["lines"]))} | {cell(row["text"])} | {check(row)} |'
+            f'| {pg(row.get("page"))} | {exact_cell(" · ".join(row["lines"]))} | {exact_cell(row["text"])} | {check(row)} |'
             for row in rows
         ),
         '',
     ]
-    if count := sum(bool(row['touching']) for row in rows):
+    touching = [whole(row) for row in rows if row['touching']]
+    if count := touching.count(False):
         out[:0] = [
             f'**Check the spaces in {count} joined heading{"" if count == 1 else "s"}.** Some words touch in the PDF, so a screen reader may read two words as one. '
             "Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.",
+            '',
+        ]
+    if count := touching.count(True):
+        out[:0] = [
+            f"**Check how {count} joined heading{' reads' if count == 1 else 's read'} aloud.** Words in this book's text layer rarely have spaces between them; "
+            'check how the whole heading reads aloud. One space added where its lines meet may not be enough.',
             '',
         ]
     return out
@@ -3871,7 +3911,7 @@ if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):
             + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']),
             '',
         ]
-    L += joined_headings(log)
+    L += joined_headings(log, intake)
     if log.get('made_text'):
         L += [
             'Headings the pipeline made ordinary text. Check that none of them is a heading:',

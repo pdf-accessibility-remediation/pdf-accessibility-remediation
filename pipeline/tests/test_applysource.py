@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from lib import applysource
+from lib import applysource, replay
 from test_webapp import settings, setup  # noqa: F401  (a fixture)
 from webapp import runs
 
@@ -258,3 +258,93 @@ def test_whole_settings_arrive_as_they_are(tmp_path):
 @pytest.mark.parametrize('env', [None, {}, {'OUT': ''}])
 def test_a_run_that_kept_no_settings_goes_on(tmp_path, env):
     assert receive(tmp_path, env) == (0, '', {'OUT': 'book_remediated.pdf'})
+
+
+# ------------------------------------------------------------------ the settings of a saved reply in run_api.sh, one to a line
+REPLAY_NAMES = ('PAGES_REPLY', 'LANG_REPLY', 'PAGE_READS', 'LANG_TAGS', *replay.OPTIONS)
+REFUSED = 'refusing the saved reply: its settings hold a line that is none of them'
+
+
+def replay_part():
+    """The part of run_api.sh that takes over a saved reply's settings."""
+    with open(os.path.join(PIPE, 'run_api.sh'), encoding='utf-8') as f:
+        return re.search(r'^  replay_settings=.*?^  done <<< "\$replay_settings"$', f.read(), re.S | re.M).group(0)
+
+
+def receive_replay(folder, given, own=None, code=0):
+    """That part by itself, with a reader that gives these bytes: (exit code, what it says, the settings after it)."""
+    (folder / 'lines').write_bytes(given)
+    reader = folder / 'reader'
+    reader.write_text(f'#!/bin/sh\ncat "{folder}/lines"\nexit {code}\n')
+    reader.chmod(0o755)
+    names = (*REPLAY_NAMES, 'MAX_USD', 'BOOK_MAX_USD', 'MODEL')
+    part = replay_part().replace('$(python3 -m lib.replay ', f'$("{reader}" ')
+    script = f"""set -euo pipefail
+REPLY=x; SRC=x; R=x
+{part}
+for v in {' '.join(names)}; do [[ -z ${{!v+set}} ]] || printf '%s\\0' "after $v=${{!v}}"; done"""
+    clean = {k: v for k, v in os.environ.items() if k not in names} | (own or {})
+    r = subprocess.run(['bash', '-c', script], cwd=PIPE, env=clean, capture_output=True, timeout=60)
+    after = dict(x.split('=', 1) for x in re.findall(r'after ([^\0]*)\0', os.fsdecode(r.stdout)))
+    return r.returncode, os.fsdecode(r.stdout).split('after ')[0].strip(), after
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        b'MAX_USD=999',
+        b'BOOK_MAX_USD=999',
+        b'MODEL=other/model',
+        b'PATH=/nowhere',
+        b'=x',
+        b'more',
+        b'LANG_TAGS',
+        b'LANG_TAGS =on',
+        b'DICT_LANG=haw\r',
+        b'DICT_LANG=haw\rMAX_USD=999',
+    ],
+)
+def test_a_line_that_is_no_setting_of_a_saved_reply_is_refused(tmp_path, line):
+    assert receive_replay(tmp_path, b'LANG_TAGS=on\n' + line + b'\nLANG_GROW=on\n') == (1, REFUSED, {})
+
+
+def test_a_saved_replys_settings_replace_the_callers_and_arrive_as_they_are(tmp_path):
+    name = '/a b/Kūlana "c" $HOME `d` = x='
+    given = f'LANG_REPLY={name}\nDICT_LANG=\nPAGE_READS=off\n'.encode()
+    own = {'DICT_LANG': 'haw', 'PAGE_READS': 'all', 'MAX_USD': '3'}
+    assert receive_replay(tmp_path, given, own) == (0, '', {'LANG_REPLY': name, 'PAGE_READS': 'off', 'MAX_USD': '3'})
+    assert receive_replay(tmp_path, b'', own) == (0, '', own)  # a reply saved without any
+    assert receive_replay(tmp_path, b'LANG_TAGS=on\n', own, code=1) == (1, '', {})  # lib/replay.py refused the reply
+
+
+def test_run_api_takes_every_setting_that_a_saved_reply_gives(tmp_path):
+    """The names are written in run_api.sh too: one that lib/replay.py adds would stop every saved reply."""
+    (names,) = re.findall(r'^      (PAGES_REPLY\|[A-Z_|]+)\)$', replay_part(), re.M)
+    assert sorted(names.split('|')) == sorted(REPLAY_NAMES)
+    given = {name: f'{name.lower()} 1' for name in REPLAY_NAMES}
+    lines = ''.join(f'{k}={v}\n' for k, v in given.items()).encode()
+    assert receive_replay(tmp_path, lines) == (0, '', given)
+
+
+@pytest.mark.parametrize('end', ['\n', '\r', '\r\n'])
+def test_a_saved_reply_with_a_setting_of_two_lines_starts_nothing(tmp_path, end):
+    """Also when the second line has a name that is listed: lib/replay.py refuses the value before it gives the line."""
+    reply, source = tmp_path / 'saved.txt', tmp_path / 'book.pdf'
+    source.write_bytes(ORIGINAL)
+    digest = hashlib.sha256(ORIGINAL).hexdigest()
+    audit = tmp_path / 'audit'
+    audit.mkdir()
+    (audit / 'digest.json').write_text(json.dumps({'source': {'file': 'book.pdf', 'sha256': digest}}))
+    record = {
+        'raw_reply': '{}',
+        'document': {'file': 'book.pdf', 'sha256': digest},
+        'run': {'model': 'x', 'source': {'sha256': digest}},
+        'workorder': {},
+        'validation_dropped': [],
+    }
+    record['saved_steps'] = replay.seal(record, str(audit))
+    record['saved_steps']['options'] = {'DICT_LANG': f'haw{end}LANG_TAGS=off'}
+    replay.export(record, reply)
+    r = run_api(tmp_path, REPLY=str(reply), AUTO='1')
+    assert r.returncode == 1 and 'refusing settings: saved replies: invalid setting' in r.stderr, r.stdout + r.stderr
+    assert not (tmp_path / 'run' / '_audit').exists() and not (tmp_path / 'run' / 'workorder.ai.json').exists()
