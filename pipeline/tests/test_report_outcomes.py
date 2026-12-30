@@ -13,7 +13,7 @@ import sys
 import pytest
 
 import test_ai_retry as retry
-from lib import reportoutcomes, rulemisses
+from lib import reportoutcomes, resumepass, rulemisses
 from test_band_whole_lines import report
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,7 +43,47 @@ def ended(*ends):
 )
 def test_the_saved_reply_is_the_reason_only_when_there_is_no_other(run, why, page_reads, words):
     outcomes = {'pages': {'why': why}} if why else {}
-    assert reportoutcomes.cjk_not_read(LISTED, run, outcomes, page_reads) == words
+    assert reportoutcomes.not_read(LISTED, run, outcomes, page_reads) == words
+
+
+def test_the_report_gives_the_same_reason_for_hawaiian_pages():
+    listed = [{'page': 1, 'kind': 'haw'}]
+    assert reportoutcomes.not_read(listed, SAVED, {}, None) == reportoutcomes.REUSED
+    assert reportoutcomes.not_read(listed, {}, {}, None) == reportoutcomes.NOT_READ
+
+
+STOPPED = {'attempt': 1, 'cost_usd': None, 'worst_usd': 0.4, 'stopped': True, 'note': resumepass.IN_FLIGHT}
+OLDER = {'attempt': 1, 'cost_usd': None, 'worst_usd': 0.4, 'stopped': True}  # written before rows had a note
+KNOWN = {'attempt': 1, 'cost_usd': 0.25, 'stopped': True, 'note': 'in flight when the run stopped'}
+LOST = {
+    'attempt': 1,
+    'cost_usd': None,
+    'worst_usd': 0.61,
+    'stopped': True,
+    'note': 'no reply in time; any charge is not known',
+}
+FROM_A_STOP = ' · plus ${} for {} AI request(s) from a run that was stopped before it finished'
+NO_REPLY = (
+    ' · up to $0.610 more for 1 AI request(s) that brought no usable reply (none in time, or one that broke off): '
+    'any charge is not known'
+)
+
+
+@pytest.mark.parametrize(
+    'rows, words',
+    [
+        ([], ''),
+        ([KNOWN], FROM_A_STOP.format('0.250', 1)),
+        ([STOPPED], FROM_A_STOP.format('0.000', 0) + ' (1 more was in flight: any charge is not known)'),
+        ([OLDER, KNOWN], FROM_A_STOP.format('0.250', 1) + ' (1 more was in flight: any charge is not known)'),
+        ([STOPPED, OLDER], FROM_A_STOP.format('0.000', 0) + ' (2 more were in flight: any charge is not known)'),
+        ([LOST], NO_REPLY),  # the run did not stop: the request was sent again
+        ([KNOWN, LOST], FROM_A_STOP.format('0.250', 1) + NO_REPLY),
+    ],
+    ids=['none', 'a known cost', 'in flight', 'an older row', 'two in flight', 'no reply', 'both'],
+)
+def test_a_request_without_a_reply_is_not_called_a_stopped_run(rows, words):
+    assert reportoutcomes.earlier_requests(rows) == words
 
 
 @pytest.mark.parametrize(

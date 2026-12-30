@@ -2142,7 +2142,8 @@ repeatwords.keep_record(
 )  # a scan's repeated lines come from elsewhere
 # what a person may decide beside the page (#227): tables read from where a scan's words stand, page scans that look like plain text. Local files of
 # their own, never in the digest: the AI doesn't see them, and nothing is tagged or hidden without that person's decision
-ask_text = [f for f in figures if f.get('looks_like_text')]
+# the page pictures that may be pages of tables and forms are among them (lib/textclumps.py)
+ask_text = textpages.to_reach(figures)
 offered, offered_text = {}, {}
 if scan_tables:
     offered = auditrows.with_ids(scan_tables, table_boxes, tablereview.offers(SRC, digest, intake_, OUT, PL))
@@ -2165,6 +2166,7 @@ if ask_text:
         intake_,
         OUT,
         digest['source']['sha256'],
+        PL.pages,
     )
 print(
     f'digest: {len(styles)} styles · {len(headings)} headings + {len(candidates)} candidates · {len(lists)} lists · {len(tables)} tables · '

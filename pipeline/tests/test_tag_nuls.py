@@ -9,7 +9,13 @@ import pytest
 
 import hyphenpdf
 from lib import tagnuls
+from test_band_whole_lines import report
 from test_hyphens import apply_verify
+from test_link_names import page
+from test_linknames import contents
+
+
+N = pikepdf.Name
 
 
 def utf16(text: str) -> bytes:
@@ -106,3 +112,74 @@ def test_the_finished_pdf_has_none(tmp_path):
     twice, log, _ver = apply_verify(again, out)
     assert finished(twice) == finished(out)
     assert not any('NUL' in line for line in log['applied'])
+
+
+@pytest.mark.parametrize(
+    'digest, seen',
+    [
+        ('A map\\x00', 'A map'),  # audit.py writes the NUL as four characters
+        ('A map\\x00\\x00', 'A map'),
+        ('A map\0', 'A map'),
+        ('A\\x00 map', 'A\\x00 map'),  # one inside stays
+        ('A map', 'A map'),
+        ('\\x00', ''),
+        ('', ''),
+        (None, None),
+    ],
+)
+def test_a_person_is_shown_the_text_without_the_nuls_at_its_end(digest, seen):
+    assert tagnuls.shown(digest) == seen
+
+
+def test_the_report_shows_the_old_alt_text_without_them(tmp_path):
+    figures = [{'obj': '5 0', 'page': 1, 'alt': 'Old map\\x00'}, {'obj': '6 0', 'page': 2, 'alt': 'Kept chart\\x00'}]
+    order = {'alt': [{'obj': '5 0', 'alt': 'A map of the harbour'}]}
+    text, _record = report(tmp_path, [], {'ok': {'alt': ['5 0']}}, order=order, digest={'figures': figures})
+    assert '| Old map | A map of the harbour |' in text and '| Kept chart |' in text and '\\x00' not in text
+
+
+def texts_of_tags(pdf):
+    return [
+        str(o[k])
+        for o in pdf.objects
+        if isinstance(o, pikepdf.Dictionary) and '/S' in o
+        for k in tagnuls.KEYS
+        if k in o
+    ]
+
+
+def link_of(tmp_path, link, change=None, **kw):
+    """(the link's description, its alt text) after a run on a PDF edited by hand, which keeps the descriptions it has."""
+    says, log = contents(tmp_path, [link], change=change, role='handedit', **kw)
+    with pikepdf.open(tmp_path / 'out.pdf') as pdf:
+        (alt,) = [
+            str(o.Alt)
+            for o in pdf.objects
+            if isinstance(o, pikepdf.Dictionary) and o.get('/S') == N.Link and '/Alt' in o
+        ]
+        assert not any('\0' in text for text in texts_of_tags(pdf))
+    return says[0], alt, log
+
+
+def away(pdf):
+    pdf.pages[0].Annots[0].Rect = [300, 20, 320, 40]  # no printed words near it
+
+
+def test_a_link_named_by_its_description_gets_no_nul(tmp_path):
+    """The name is written after the publisher's texts were cleaned."""
+    link = {'over': [3], 'into': (2,), 'to': page(3), 'says': 'The third chapter\0'}
+    _says, alt, log = link_of(tmp_path, link, away, parents={'Q': {'S': 'P'}, 'R': {'S': 'P'}}, wo={'alt': []})
+    assert alt == 'The third chapter' and log['links_named'][0]['name'] == alt
+
+
+def test_a_name_from_a_contents_entry_goes_into_both_places(tmp_path):
+    """The alt text was made from the description, which still ends with the NUL: they count as equal."""
+    link = {'over': [3], 'into': (2,), 'to': page(3), 'says': 'The third chapter\0'}
+    says, alt, log = link_of(tmp_path, link, away)
+    assert says == alt == 'The Letters, page 3' == log['links_named'][0]['name']
+
+
+def test_a_name_kept_from_the_edited_pdf_loses_its_nul_in_the_tag(tmp_path):
+    link = {'over': [3], 'into': (2,), 'to': page(3), 'says': 'Read the letters\0', 'alt': 'Read the letters\0'}
+    says, alt, log = link_of(tmp_path, link)
+    assert says.rstrip('\0') == alt == 'Read the letters' and 'links_by_entry' not in log

@@ -19,7 +19,7 @@ from test_approvals import NAME, a_run, choice, core, data_of, execute, finish, 
 from test_tablereview import offer_of, state, table_of, texts
 
 from lib import auditrows, plpages, scantables, tablereview, tablespan
-from review import approvals
+from review import approvals, sessions
 
 MORE = [
     ('Hilo', '130', '15', '3.1'),
@@ -426,9 +426,27 @@ def test_a_changed_picture_or_a_part_out_of_place_is_never_shown(run):
     file.write_text(json.dumps(changed))
     assert approvals.load(str(R)) == {**approvals.load(str(R)), 'tables': {}, 'stale': 1}
     file.write_text(json.dumps(saved))
-    crop = R / '_audit' / saved['offers'][0]['parts'][2]['crop']
-    crop.write_bytes(crop.read_bytes() + b'x')
-    assert approvals.load(str(R))['tables'] == {} and approvals.load(str(R))['stale'] == 1
+    for part_of_it in saved['offers'][0]['parts']:
+        crop = R / '_audit' / part_of_it['crop']
+        good = crop.read_bytes()
+        crop.write_bytes(good + b'x')
+        assert approvals.load(str(R))['tables'] == {} and approvals.load(str(R))['stale'] == 1
+        crop.unlink()
+        assert approvals.load(str(R))['tables'] == {} and approvals.load(str(R))['stale'] == 1
+        crop.write_bytes(good)
+    assert approvals.load(str(R))['stale'] == 0
+
+
+def test_another_review_has_the_picture_of_every_page(run):
+    """The audit is cleared away after the report: the review that opens later shows the table from the copies."""
+    R, path = run
+    sessions.keep_audit(str(R), str(R / '_audit'), core.load(str(R / 'workorder.ai.json')), path)
+    first, kept = approvals.load(str(R)), approvals.load(str(R / 'reviews'))
+    assert kept['stale'] == 0 and kept['tables'] == first['tables'] and len(kept['tables']) == 1
+    (offer,) = kept['tables'].values()
+    for one in offer['parts']:
+        copy_of_it = R / 'reviews' / '_audit' / one['crop']
+        assert hashlib.sha256(copy_of_it.read_bytes()).hexdigest() == one['crop_sha256']
 
 
 def test_not_one_table_leaves_every_page_as_text_and_on_the_list(run):

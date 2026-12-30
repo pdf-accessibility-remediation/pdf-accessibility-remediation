@@ -1,18 +1,18 @@
-"""apply_tables.py: tables: those a person approved beside the page, a table's own children, header cells and their direction.
+"""apply_tables.py: tables: a table's own children, header cells and their direction, and whether an approval still holds.
 
-op_tables_from_scans(run, spec)  a scanned table built from the reading a person approved (lib/tablereview.py)
+approval_why(run, it, sha)       why what a person approved can't be used, or None (lib/apply_scantables.py, lib/apply_artifacts.py)
 settle_tables(run, step)         a caption that is a heading or a paragraph now leaves its table and is read beside it
 op_tables(run, spec)             header cells, spans, title and note rows, as the work order says
 fix_th_scope(run)                every header cell says what it heads
 """
 
-import hashlib, sys
+import hashlib
 
 import pikepdf
 
-from lib import apply_hiding, tablecells, tablegrid, tablereview, tablespan
+from lib import tablecells, tablegrid
 from lib.apply_parts import TABLE_PARTS, detach_from, live_types, moved_kids, point_at, stm_refusal
-from lib.apply_run import PG, ApplyRun, obj, ok, reject, rule_fix
+from lib.apply_run import ApplyRun, obj, ok, reject, rule_fix
 from lib.apply_text import box_of, box_of_all, desc_runs, elem_gaptext, pages_of
 from lib.apply_tree import (
     S,
@@ -67,82 +67,6 @@ def refuse_offer(run: ApplyRun, res: dict[str, list], what: str, pno: int | None
     """An approved offer that can't be carried out: a refusal of the work order, and one in the step's own result."""
     reject(run, what, why)
     res['refused'].append({'page': pno, 'why': why})
-
-
-def _spoken_later(run: ApplyRun, runs: set[tuple]) -> bool:
-    """Whether a tag that gets its spoken text later (op_spoken_words) holds one of these runs: build() can't see it."""
-    return any(
-        (p, sk or 0, m) in runs
-        for og, P in run._SP_PENDING.items()
-        for p, sk, m in desc_runs(run, P['el'], run.eff_pg.get(og))
-    )
-
-
-def _hide_again(run: ApplyRun, runs: list[tuple]) -> None:
-    """The column names and the title that the later pages of a table print again are decoration: build() has taken their tags already."""
-    plan = apply_hiding._Plan({'elements': []})
-    plan.released = {}
-    layout = pikepdf.Dictionary(Type=pikepdf.Name.Layout)
-    label = 'column names or title of a table, printed again on its next page'
-    plan.targets = {(page, form or None, mcid): (None, None, layout, label) for page, form, mcid in runs}
-    apply_hiding._write_streams(run, plan)
-    if len(plan.done) != len(runs):
-        raise RuntimeError('what its later pages print again could not be marked as decoration')
-
-
-def op_tables_from_scans(run: ApplyRun, spec):
-    """Tables a person approved, one by one, beside the scan (lib/tablereview.py). Runs after every step that hides text or gives a word its spoken text
-    and before the steps that read paragraphs, lists and headings. build() refuses before its first change, so a table is built whole or left as it was."""
-    res = run.log['tables_from_scans'] = {'built': [], 'refused': []}
-    for it in spec:
-        o = it.get('offer') if isinstance(it, dict) else None
-        pno = o.get('page') if isinstance(o, dict) else None
-        what = f'table approved on {PG(run, pno)}'
-
-        why = approval_why(run, it, tablereview.sha)
-        if why:
-            refuse_offer(run, res, what, pno, why)
-            continue
-        reindex(run)
-        if not tablespan.whole(o):
-            refuse_offer(run, res, what, pno, "its pages don't fit together")
-            continue
-        pages = o.get('pages') or [pno]
-        had = {g for g, p in run.eff_pg.items() if p in pages}
-        if _spoken_later(run, tablespan.runs(o)):
-            why = 'a line of this table was given its own spoken text, which would be lost in the table'
-            refuse_offer(run, res, what, pno, why)
-            continue
-        run.TREE_V += 1  # build() writes the tag tree itself: the kept index is stale from here,
-        try:
-            if o.get('parts'):
-                r = tablespan.build(run.pdf, o, it.get('header_rows'), it.get('header_cols'))
-                _hide_again(run, r.pop('again'))
-            else:
-                r = tablereview.build(run.pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
-        except tablereview.Refused as e:
-            refuse_offer(run, res, what, pno, str(e).rstrip('.'))
-            continue
-        except Exception as e:  # not a refusal: part of the tags may be written, so no PDF is
-            sys.exit(
-                f'apply.py stopped: the table approved on {PG(run, pno)} could not be built ({type(e).__name__}: {e}). Nothing was written. Take that approval back on the review page and run again.'
-            )
-        finally:
-            run.TREE_V += 1  #   and after it, however it ended
-        reindex(run)
-        run.IN_TABLE.update(had - run.eff_pg.keys())
-        res['built'].append(
-            {
-                'page': pno,
-                'id': o['id'],
-                'caption': o.get('caption'),
-                'header_rows': it['header_rows'],
-                'header_cols': it['header_cols'],
-                **r,
-                **it['approved'],
-            }
-        )
-        ok(run, 'table built from a scan, approved by a person')
 
 
 # A table holds rows, groups of rows and a caption (PDF/UA 7.2-3). When a decision makes its caption something else (a heading, a

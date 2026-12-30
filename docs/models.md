@@ -49,18 +49,24 @@ Before anything is sent, `decide.py` looks the model up on OpenRouter and refuse
 - it cannot take images (the figure crops are part of every request)
 - it can't write as long an answer as the request needs
 - the request (input estimate + its room for a reply) does not fit its context window
+- OpenRouter lists no price for it, or none that is fixed, so that no limit could be checked
 
 ## Costs with other models
 
-The cost estimate uses Claude's token math (calibrated on Sonnet bills), so for any non-Claude model it is marked approximate. The dollar limits and the credit check are not applied to it: the estimate is printed and the request is sent.
+The dollar limits and the credit check hold for every model (`lib/requestbudget.py`, #227). The app itself sends only with Claude models.
 
-If your credit is too low, OpenRouter refuses the request (HTTP 402) and nothing is charged. The OpenRouter bill, shown in the review and the summary, is the real cost. An Expected Cost appears for such a model only once it has 12 finished calls from 6 PDFs. Before sending, the terminal prints:
+The cost estimate uses Claude's token math, which was compared with real bills. Other models count text and images in their own way, so three things are different for them:
+
+- **More room:** the input is counted twice, instead of 1.25 times, and a price for each request, each image or longer inputs is added. This is a margin that nobody has measured yet.
+- **A highest price:** each request tells OpenRouter the highest price that it may be charged, so no dearer provider gets it.
+- **No Expected Cost at first:** it appears once the model has 12 finished calls from 6 PDFs.
+
+The OpenRouter bill, shown in the review and the summary, is the real cost. Before sending, the terminal prints lines like these:
 
 ```
 Expected Cost: Not Available Yet (1 past request of this kind, from 1 PDF; needs 12 from 6)
-Max Estimated Cost: about $0.27, approximate and not a limit: the dollar limits apply to Claude models only. The OpenRouter bill is the real cost
+Max Estimated Cost: $0.39 · Limits: $2.00 per AI request, $50.00 per PDF · Credit: $11.46
 AUTO=1: sending without asking (still refused over the $2.00 limit per AI request, the $50.00 limit per PDF, or your credit)
-AUTO=1: sending without asking. The dollar limits apply to Claude models only: the openai/gpt-5 estimate is approximate and not a limit; the OpenRouter bill is the real cost
 ```
 
 ## Where the model is recorded
@@ -85,4 +91,4 @@ Until December 2026, some requests had temperature `0`: those of page readings a
 - at most 48,000 output tokens: more for a PDF with many OCR word forms, and twice as much after a cut-off
 - a 30-minute wait for the reply
 - the output tokens split into reasoning and visible (`run.usage.reasoning_tokens`, `visible_tokens`), when OpenRouter reports the split
-- the dollar limits in [What a run may cost](options.md#what-a-run-may-cost) (Claude models)
+- the dollar limits in [What a run may cost](options.md#what-a-run-may-cost)

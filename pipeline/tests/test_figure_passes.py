@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-with open(os.path.join(PROMPTS, 'workorder_v20.md'), encoding='utf-8') as _f:
+with open(os.path.join(PROMPTS, 'workorder_v21.md'), encoding='utf-8') as _f:
     V10 = _f.read()  # the current work-order prompt (name kept from v10)
 # a blank picture is never in a figure request (lib/blankpics.py), so figures_v5.md says nothing about one
 for _blank in (
@@ -204,6 +204,13 @@ def field_text(name):
             return line[i:k]
 
 
+HEADING_MARK = (
+    ", and in a scanned book `running_head` when the heading's own text is a line that comes back at the top of nearby pages: "
+    '`likely` is a running head and no heading of the text, `unclear` may be the real heading that the running head repeats; '
+    'other text on the page with the same words is not marked'
+)
+
+
 def test_copied_rules_match_v10_word_for_word():
     fig_lines = FIG.split('\n')
     for p in COPIED_LINES:
@@ -219,7 +226,13 @@ def test_copied_rules_match_v10_word_for_word():
             assert l in fig_lines, l
     fields = '\n'.join(fig_lines)
     for name in FIELDS:
-        assert field_text(name) in fields, name
+        assert field_text(name).replace(HEADING_MARK, '') in fields, name
+    # the mark on a heading that looks like a running head is about headings, and no figure request carries it
+    assert HEADING_MARK in field_text('headings') and 'running_head' not in fields
+    digest = {'headings': [{'obj': '5 0', 'level': 1, 'page': 1, 'text': 'A', 'running_head': 'likely'}]}
+    assert 'running_head' in json.dumps(digest) and 'running_head' not in json.dumps(
+        F.context({**digest, 'source': {}}, {}, [fig(1, page=1)], {}, None)
+    )
 
 
 # backticked names in the copied lines that are not digest fields a figure request must carry, each with its reason

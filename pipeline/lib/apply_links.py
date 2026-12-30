@@ -27,6 +27,7 @@ from lib import (
     linksentence,
     listrule,
     noroomwords,
+    tagnuls,
 )
 from lib.apply_back import _bm_type
 from lib.apply_figures import readable
@@ -262,6 +263,11 @@ def own_entry(said, entry):
     return said[at:] if at < len(m[1] if m else said) else said
 
 
+def _description(area: pikepdf.Object) -> str:
+    """A link area's description, without the NUL characters that a publisher's file can have at its end: a link's name is made from it."""
+    return str(area.get('/Contents', '')).rstrip(tagnuls.NUL)
+
+
 def name_links(run: ApplyRun):
     """#227, levels 2 and 3: a link that still says "link object" has no printed words. A picture in it with an alt text of its own names
     it; else its description does, where the link leads somewhere that can be read. A web link whose description doesn't hold its
@@ -296,7 +302,7 @@ def name_links(run: ApplyRun):
         if to is None:
             unnamed.append({'page': p})
             continue
-        said = list(dict.fromkeys(re.sub(r'\s+', ' ', str(a.get('/Contents', ''))).strip() for a in on))
+        said = list(dict.fromkeys(re.sub(r'\s+', ' ', _description(a)).strip() for a in on))
         name = ' '.join(said)
         # a line change cuts an address: each area says the whole of it or a piece
         pieces = isinstance(to, str) and len(said) > 1 and all(part in to for part in said)
@@ -449,14 +455,14 @@ def name_contents_links(run: ApplyRun) -> None:
             kept.append({'page': run.eff_pg.get(entry.objgen), 'entry': words, 'why': 'several'})
             continue
         for tag, area in areas:
-            was = str(area.get('/Contents', ''))
+            was = _description(area)
             if area.objgen not in ours and linknames.stays(was, printed):
                 continue
             name = linknames.with_own_words(was, new)
             if name == was:
                 continue
             area.Contents = pikepdf.String(name)
-            if '/Alt' in tag and str(tag.Alt) == was:  # name_links() gave it the same words
+            if '/Alt' in tag and str(tag.Alt).rstrip(tagnuls.NUL) == was:  # name_links() gave it the same words
                 tag.Alt = pikepdf.String(name)
                 if tag.objgen in run.NAMED_LINKS:
                     run.NAMED_LINKS[tag.objgen][1]['name'] = name

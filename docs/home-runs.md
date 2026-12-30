@@ -200,7 +200,7 @@ The card says "Stopped:" with the reason in plain words, or the step and the rea
 
 `webapp/spend.py` is the one gate every "Start remediation" goes through, at the click:
 - The estimate fingerprint covers the estimate (without the credit), the request, the digest, the model and the prompt.
-- `decide.py`'s model and prompt are read from decide.py's source, never by importing it. decide.py checks its dollar caps for Claude models only, so the model must be a Claude model.
+- `decide.py`'s model and prompt are read from decide.py's source, never by importing it. decide.py's dollar limits hold for every model, but the app sends only with a Claude model, whose estimates were compared with real bills.
 
 The spend job is then `AUTO=1 MAX_USD=<bound> MODEL=<the estimate's model> REVIEW=1 [OCR_LANG] bash run_api.sh …`. Its settings are copied from the estimate's own job, so intake and the audit are reused. It is marked paid, with the fingerprint in its job file.
 

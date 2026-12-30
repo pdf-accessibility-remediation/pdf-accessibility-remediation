@@ -47,6 +47,7 @@ from lib import (
     keeplines,
     latetext,
     morenumbers,
+    tagnuls,
 )
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')  # lists of {'obj': …}
@@ -861,8 +862,12 @@ def reading(path):
 def _tag_runs(pdf, eff):
     """What the tag tree says of each run and page: ({(page, form or None, MCID): (language, (tag number, spoken text) or None)}, {page: Counter of
     the other texts tags carry for a reader}, {tag number: (page, language, spoken text)}). A tag without a /Lang has its nearest ancestor's; the
-    outermost /ActualText is the one that is read."""
+    outermost /ActualText is the one that is read. NUL characters at the end of a text don't count: apply.py takes them off (lib/tagnuls.py), and a
+    PDF that was made before it did still has them."""
     import pikepdf
+
+    def read(text):
+        return str(text).rstrip(tagnuls.NUL)
 
     runs, said, spoke = {}, collections.defaultdict(collections.Counter), {}
     st = pdf.Root.get('/StructTreeRoot')
@@ -893,13 +898,13 @@ def _tag_runs(pdf, eff):
             lang = eff(e.Lang)
         for k in ('/E', '/Phoneme'):
             if k in e:
-                said[pg][(k, lang, str(e[k]))] += 1
+                said[pg][(k, lang, read(e[k]))] += 1
         if '/ActualText' in e and spoken is None:
-            spoken = (n, str(e.ActualText))
+            spoken = (n, read(e.ActualText))
             spoke[n] = (pg, lang, spoken[1])
         # alt text in the document's language is no part of the language review; on a tag that isn't a picture it is read in place of the text
         if '/Alt' in e and (lang or role(str(e.get('/S', ''))) not in ('/Figure', '/Formula')):
-            said[pg][('/Alt', lang, str(e.Alt))] += 1
+            said[pg][('/Alt', lang, read(e.Alt))] += 1
         for kid in reversed(handedit._kids(e)):
             if isinstance(kid, int):
                 runs.setdefault((pg, None, kid), (lang, spoken))

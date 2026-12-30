@@ -332,7 +332,8 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 **`run.user_sha256`** (#227, 130b) is the first sixteen hex digits of the hash of the whole first work-order request without its system prompt: the digest text, every figure image and OCR word sheet as sent, and the words around them. It is written by a dry run too. Two runs of the same PDF from the same audit have the same `user_sha256` whatever their prompt (`run.prompt_file` and `run.prompt_sha256` tell the prompts apart), so a paired prompt test can check before paying that only the prompt differs.
 
 **Other keys added since #22** (`report.py`):
-- `apply.scan_hyphens`: the line-end hyphens marked as soft hyphens on scanned pages, each with its place; `verify.scan_hyphens` is their check
+- `apply.scan_hyphens`: the line-end hyphens replaced by soft hyphens in the hidden text of scanned pages. `written` lists each with its place, the hidden font and the font it had before; `way` is `soft_hyphen_font`, and absent in older records, whose hyphens have a mark instead ([Broken words on scanned pages](work-order.md#broken-words-on-scanned-pages)). `verify.scan_hyphens` is their check
+- `likely_read`, on an entry of `apply.deferred` about a hiding rule that hid nothing: the pages where the finished PDF likely still has the line
 - `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters (complete lists, with no limit, since #227); `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
 - `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each text style with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `pages.printed_only` lists the measured pages that are mostly pictures; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
 - `apply.page_numbers` (#227): the page numbers that a page-number rule missed and the book confirms: which were hidden, who approved them, and which were left and why, and the numbers no rule names, each with its `group` ([the keys](work-order.md#text-rules)). `review.md` lists them by page beside the hiding rules
@@ -462,6 +463,14 @@ Only when the run made figure requests ("Figure requests" in [Files](files.md)).
 | `run.saved_form` | `work order` when the saved reply was a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)); absent otherwise |
 | `run.saved_source` | Only with `run.saved_form`: `this PDF` when that work order named this PDF (`source.sha256`), `not named` when it named none, so nothing could be checked. The record's `workorder.source` then has `named_by_saved_file: false` |
 
+#### run.first_request
+
+Only when the work-order request was sent twice, because the first try brought nothing that can be used ([When the first request fails](options.md#when-the-first-request-fails)). Any run can have it, also one with a single request.
+- `attempt`: 2
+- `tries`: one entry for each try, with `attempt`, `outcome` (`done`, `reply`, `lost`, `unsent` or `refused`), `seconds`, `why`, the error's `code`, and `cost_usd` or `worst_usd` when it was or may have been charged
+
+The try that isn't the run's reply stands in `earlier_attempts` when it was or may have been charged, so each charge counts once.
+
 #### run.passes
 
 One entry per request:
@@ -505,6 +514,8 @@ Only when the run made [additional requests](digest.md#additional-requests) (#22
 The saved form (format `figure-passes/1`): the first request's figures and sheets, the note, and each figure request's figures, fingerprint, answer and call. Additional requests stand under `more`, each with a fingerprint of every item, so an item that changed counts as not answered. A replay uses it as recorded. `FROM=`, `regression.py --seed` and `--replay-to` write it beside the reply as `reply.txt.passes.json`, with `figure_passes` in the reply's meta.
 
 #### earlier_attempts
+
+For a work-order request that was sent twice: the other try, when it was or may have been charged.
 
 For a run stopped while its figure requests were being sent: each request's cost, and the one in flight with `cost_usd: null`, because its charge is not known.
 

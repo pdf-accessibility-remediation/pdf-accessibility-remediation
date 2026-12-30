@@ -23,7 +23,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import apply_scanhyphens as M  # noqa: E402
 from lib import lineendfont, ocrtext, verifyhyphens, verifypages  # noqa: E402
-from review import ocr, ocrcover  # noqa: E402
+from review import editedocr, ocr, ocrcover  # noqa: E402
 from test_scan_hyphens import (  # noqa: E402
     A,
     D,
@@ -257,6 +257,16 @@ def test_a_language_tag_over_the_word_still_holds_the_logged_text(tmp_path: Any,
 
 def test_the_codes_of_the_program_that_reads_ocr_are_part_of_the_fingerprint() -> None:
     assert 'lib/lineendfont.py' in ocrcover.CODE_FILES
+
+
+def test_a_copy_edited_by_hand_differs_only_where_its_words_do(tmp_path: Any, monkeypatch: Any) -> None:
+    """The hyphens are replaced in the copy or already in the earlier result: neither is a change of the page's text. Another word is one."""
+    src = scan(tmp_path / 'src.pdf', page(RIGHT), ONE_P)
+    log, out = apply(tmp_path, src, monkeypatch)
+    prove(src, out, log)
+    other = scan(tmp_path / 'other.pdf', page([RIGHT[0], RIGHT[1].replace('harbour', 'garbour')]), ONE_P)
+    for earlier, copy, pages in ((src, out, set()), (out, src, set()), (out, out, set()), (out, other, {1})):
+        assert editedocr._differ(earlier, copy, {1: 1}, copy, False) == pages, (earlier, copy)
 
 
 # ------------------------------------------------------------------ who may say that a file is proven

@@ -53,7 +53,7 @@ Lines that are most likely not headings (`unlikely`, below) are left out on purp
 
 ### Headings the answer leaves out
 
-From `workorder_v20.md` the AI names every heading once: with a new level (`retype`), as right as it is (`headings_kept`), in a `join`, or under its style. An answer that left headings out used to look like one that found them right (#227). Now `lib/headcover.py` compares the checked answer with the list.
+Since `workorder_v20.md` the AI names every heading once: with a new level (`retype`), as right as it is (`headings_kept`), in a `join`, or under its style. An answer that left headings out used to look like one that found them right (#227). Now `lib/headcover.py` compares the checked answer with the list.
 
 - **The answer is checked first,** so a decision that can't be used (a level that doesn't exist) doesn't count as one. A style in `merges` covers a heading only when the tag right before it (`prev`) or right after it (`next`) has a style it can be folded into. The audit records those neighbors in `heading_siblings`, which is never sent.
 - **A heading left to a person counts as covered** when a deferral names it in `objs`. The check drops an `obj` that the audit doesn't know, and a heading on another page than the deferral names. A deferral with only the page and the words covers nothing.
@@ -177,7 +177,7 @@ Real headings can look the same, for example one printed over two lines. So the 
 On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
 
 - A page number is taken off a line only when at least two nearby pages are numbered in step with it. "Chapter 7" keeps its 7, and so does "Part II".
-- A heading marked `running_head: "likely"` is a line that comes back on at least two other pages within 16 pages, at the same height and in the same size. Lines are compared without their spaces, because OCR splits letter-spaced capitals ("T H E  O L D  T O W N") on one page and not on the next. A number must still be the same number.
+- A heading marked `running_head: "likely"` is a line that comes back on at least two other pages within 16 pages, at the same height and in the same size. Lines are compared without their spaces, because OCR splits letter-spaced capitals ("T H E  O L D  T O W N") on one page and not on the next. A number must still be the same number. The mark is set only when the heading's own marked text prints that line: the same page, content stream and marked-content number. Other text with the same words gets no mark.
 - `"unclear"` means the first page that shows the line, a word that names a section ("Notes", "Index") with no page number beside it, a title that says "continued", a page with almost nothing else on it, or a line with few repeats and no page number.
 - Not marked at all: a label alone ("Chapter 7"), a line printed larger or lower than the running heads around it, a line larger than the book's text, and the same words on pages far apart ("Notes" at the end of each chapter).
 
@@ -235,19 +235,41 @@ For some of these tables `lib/tablereview.py` reads the cells too, and the audit
 A table is offered only when:
 
 - intake recorded that the direction of the page's print was checked, and found nothing wrong with it;
-- it stands whole on one page, isn't likely to be half of a table over two facing pages, and no more rows seem to follow below it;
+- it stands whole on one page, or can be joined over its pages ([Tables over several pages](#tables-over-several-pages)), and isn't likely to be half of a table over two facing pages;
+- a printed line closes it under the last row. When the first look finds none, `lib/tablelines.py` levels the scan by the tilt of the table's own words and looks once more;
 - every word in it belongs to exactly one cell, and no word beside or under it is left over;
 - no line is drawn between the words of a row, as in a diagram;
 - no value or heading stands over several columns or between two of them, except a heading whose reach is shown by a printed line under it;
 - the page shows where the title ends and the column names begin, and where the column names end: by a printed line, a wider space or the first row of numbers;
 - every column has a name and values, and every row has a name;
+- a second check (`lib/tablechecks.py`) finds no header that may hold a row of the table, no words above the columns that are in no cell, no brace that joins two rows, no row name over two lines, and no value between two rows;
 - its words can be moved into a table without changing the reading order of the text around them.
 
-All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. The report prints that reason beside the table; the review page says only how many there are. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
+All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. The report prints that reason beside the table; the review page says only how many there are. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only. A cell without text in which something is printed gets a sentence of its own, with its row and column.
 
 Numbers written differently from most others in their column are marked too (`odd_numbers()`): a lost decimal point, a missing or misplaced comma, a hyphen, colon, gap or letter inside. The mark compares ways of writing only. It needs at least three other numbers in the column, leaves legitimate mixtures alone (year ranges, zero, rows or values in another unit), and names a column whose numbers show no usual way. The value is never changed, and a wrong digit in the usual form isn't found: on invented scans drawn for this test, about one wrong number in six was left unmarked (26 of 163), and 3 of 2,218 right ones were marked.
 
 An approval holds for one version. `tablereview.sha()` covers the file, page, picture, words, rows, columns, headers and every caution, so any change in them needs a new look. Building moves the words' tags from their paragraphs into cells. The text, the page and the reading order of everything else stay as they are. When one check fails, that table is left exactly as it was.
+
+A page picture that holds only text, tables and forms can be offered as text on the review page ("Treat as Text"), although its ruled lines are ink outside the words. `lib/textclumps.py` leaves the ruled lines out, and what remains must be thin and scattered. A drawing, a chart, a signature or a mark that OCR didn't read stands in clumps, so such a page stays a picture. Nothing of this is in the digest.
+
+### Tables over several pages
+
+A printed table that goes on over the next pages is offered as one table (`lib/tablespan.py`, #227). It is joined only when the pages themselves say so:
+
+- The columns stand in the same places and have the same names, compared cell by cell.
+- The later page repeats the table's number or says "continued", or the column names are ones that no other table would have.
+- Between the parts stand only notes, page numbers, running heads and the title said again.
+- A printed line closes the last part, and every part passes every check of a table on one page.
+- It covers at most five pages.
+
+The offer holds the rows of all parts, and the column names once. These fields say how it was put together:
+
+- `pages`: the PDF pages it covers.
+- `parts`: one entry for each page. `rows` gives its first row and the row after its last one, counted from 0. `header` and `again` name what the page prints again. Each part has its own picture and that picture's sha256.
+- `not_joined`, beside the offers: the tables that looked as if they go on, each with the reason why it isn't offered as one.
+
+An approval covers the pictures of all parts. The table is then built as one Table over all its pages, or not at all. Column names and titles that a later page prints again are marked as decoration, so that they are read once. A table that can't be joined with certainty stays in `not_offered`, because half a table is never built.
 
 ## Page breaks in tagged tables
 
@@ -297,7 +319,7 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 
 ## Captions of tables and lists
 
-A table or list with one tag for its caption carries `caption`, with the caption's `obj` and `text` (#227). When the AI has the table taken apart, the caption can't stay one, so the AI is asked to decide what it is. See [Captions of tables and lists taken apart](work-order.md#captions-of-tables-and-lists-taken-apart).
+A table or list with one tag for its caption carries `caption`, with the caption's `obj` and `text` and the `page` that prints it, which can be another page than the first one of the table (#227). When the AI has the table taken apart, the caption can't stay one, so the AI is asked to decide what it is. See [Captions of tables and lists taken apart](work-order.md#captions-of-tables-and-lists-taken-apart).
 
 ## Blank pictures
 

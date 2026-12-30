@@ -550,6 +550,20 @@ def test_the_offers_and_their_pictures_are_kept_for_another_review(table, tmp_pa
     assert kept['tables'] == approvals.load(str(R))['tables']
 
 
+@pytest.mark.parametrize('kind, name', [('tables', 'table'), ('text_pages', 'page')])
+def test_the_offers_outlast_every_later_review(request, kind, name):
+    """The pictures of the figures are drawn again for each review. The one that an approval covers is not, so it stays when a review ends."""
+    R, path = request.getfixturevalue(name)[:2]
+    sessions.keep_audit(str(R), str(R / '_audit'), core.load(str(R / 'workorder.ai.json')), path)
+    first = approvals.load(str(R / 'reviews'))
+    assert first[kind] and not first['stale']
+    drawn = R / 'reviews' / '_audit' / 'figures' / 'p001_99.png'
+    for _review in range(2):
+        drawn.write_bytes(b'a figure of the open review')
+        sessions.tidy_open(str(R))
+        assert not drawn.exists() and approvals.load(str(R / 'reviews')) == first
+
+
 def test_the_name_of_an_approval_is_that_of_the_press(table):
     R, _ = table
     press = {**choice(target(R, 'scan_table'), header_rows=1, header_cols=1), 'by': 'Kim'}

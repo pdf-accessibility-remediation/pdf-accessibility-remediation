@@ -56,6 +56,7 @@ from lib import (
     apply_paths,
     apply_run,
     apply_scanhyphens,
+    apply_scantables,
     apply_speech,
     apply_spoken,
     apply_tables,
@@ -180,7 +181,7 @@ STEPS = [
     ('actual_text', apply_speech.op_actual_text),
     ('page_readings', apply_ocr.op_page_readings),
     ('ocr_words', apply_ocrwords.op_ocr_words),
-    ('tables_from_scans', apply_tables.op_tables_from_scans),
+    ('tables_from_scans', apply_scantables.op_tables_from_scans),
     ('text_pages', apply_artifacts.op_text_pages),
     ('rolemap', apply_headings.op_rolemap_standard),
     ('retype', apply_headings.op_retype),
@@ -318,6 +319,7 @@ attempt('finish_outline', apply_outline.finish_outline)
 attempt('drop_link_alts', apply_links.drop_link_alts)
 attempt('name_links', apply_links.name_links)
 attempt('name_contents_links', apply_links.name_contents_links)
+attempt('drop_late_end_nuls', apply_finish.drop_late_end_nuls)
 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
 if run.TREE_CHECK and run.BM_KEPT:
     kept = ', '.join(f'{k} {v}' for k, v in sorted(run.BM_KEPT.items()))

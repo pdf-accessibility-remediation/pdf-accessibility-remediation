@@ -732,6 +732,7 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
         ('v17', 'workorder_v17.md', 1),
         ('v19', 'workorder_v19.md', 1),
         ('v20', 'workorder_v20.md', 1),
+        ('v21', 'workorder_v21.md', 1),
     ):
         rf = tmp_path / f'{tag}_reply.json'
         rf.write_text(json.dumps(reply), encoding='utf-8')

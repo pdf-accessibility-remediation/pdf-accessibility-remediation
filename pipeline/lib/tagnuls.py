@@ -2,12 +2,14 @@
 
     without_end_nuls(string)   the PDF string without them, or None when it ends with none
     clean(tags)                takes them off /Alt, /ActualText, /E and /T of these tags; the number of strings changed
+    shown(text)                a text of digest.json without them, for the report and the review page
 
 A NUL is not printed and says nothing, but a program that reads the text may show or speak something for it. Only the NULs at the very
 end go: a space before them, a NUL inside the text and every other character stay. In a UTF-16 string every second byte of plain
 English text is zero, so what a string ends with is asked of its characters, never of its bytes.
 """
 
+import re
 from collections.abc import Iterable
 
 import pikepdf
@@ -29,6 +31,12 @@ def without_end_nuls(string: pikepdf.String) -> pikepdf.String | None:
     width = 2 if raw.startswith(UTF16_MARKS) else 1
     kept = pikepdf.String(raw[: len(raw) - width * (len(text) - len(wanted))])
     return kept if str(kept) == wanted else pikepdf.String(wanted)
+
+
+def shown(text: str | None) -> str | None:
+    """A tag's text from digest.json as a person is shown it. audit.py writes each NUL there as the four characters \\x00; those at the end go,
+    as they do from the finished PDF. None when the tag has no such text."""
+    return None if text is None else re.sub(r'(?:\\x00|\x00)+\Z', '', text)
 
 
 def clean(tags: Iterable[pikepdf.Dictionary]) -> int:

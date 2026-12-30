@@ -3282,6 +3282,9 @@ const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.s
 // a table over several pages is one offer with a picture of each page (offer.parts, in the order of the pages); every other offer has one picture
 const stParts = o => (o.parts || []).filter(p => p && p.crop && p.crop_box).sort((a, b) => a.page - b.page), stMany = t => stParts(t.offer).length > 1;
 const stShots = t => stMany(t) ? stParts(t.offer) : [{ page: t.page, crop: t.offer.crop, crop_box: t.offer.crop_box, label: t.page_label }];
+// the later pages print the header rows again, so another number of them can't be built (tablereview.py's _plan refuses it)
+const stFixed = t => stMany(t) ? ' readonly aria-describedby="sthr-' + esc(t.target) + '"' : '';
+const stFixedWhy = o => 'The later pages print ' + (o.header_rows === 1 ? 'this header row' : 'these header rows') + ' again, so the number of header rows can\'t be changed here.';
 const stLeft = t => stMany(t) ? 'Not one table' : 'Left as ordinary text';
 function stName(t) {                                    // "PDF 30", or "Table on PDF 30–32", with the printed numbers where they differ
   if (!stMany(t)) return pageWords(t.page, t.page_label);
@@ -3337,9 +3340,9 @@ function stDraw(t, d) {
     body.innerHTML = '<ul class="st-notes" aria-label="Places to Check" hidden></ul>' + (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
       '<div class="st-two"><div><h3>' + (many ? 'The Printed Pages' : 'The Printed Page') + '</h3><div class="st-scroll st-pics"></div></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
-      (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
+      (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"' + stFixed(t) + '></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
         '<button type="button" class="primary" data-st="build">Build this table</button><button type="button" data-st="leave">' + (many ? 'Not one table' : 'Leave as it is') + '</button>' + clearBtn('data-st="undo"', 'the table on ' + (many ? esc(String(t.label).replace(/^Table on /, '')) : 'PDF ' + esc(t.page))) + '</div>' +
-        (many ? '<p class="ctx">Select "Not one table" if these pages do not hold one table, or if any part of it is wrong. The pages then stay as ordinary text.</p>' : '')) + '<p class="st-status" role="status"></p>';
+        (many ? '<p class="ctx" id="sthr-' + esc(t.target) + '">' + stFixedWhy(o) + '</p><p class="ctx">Select "Not one table" if these pages do not hold one table, or if any part of it is wrong. The pages then stay as ordinary text.</p>' : '')) + '<p class="st-status" role="status"></p>';
     sayInto(body.querySelector('.st-notes'), o.notes); body.querySelector('.st-pics').append(...stShots(t).flatMap(p => stShot(p, many)));
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }

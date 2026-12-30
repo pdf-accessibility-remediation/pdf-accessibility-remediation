@@ -45,6 +45,20 @@ def test_a_read_row_is_marked_on_its_own_page_or_nowhere(tmp_path):
     assert r[0] == r[1] == [0, 0, 1, 2, 2] and set(r[2]) == {-1} and set(r[3]) == {-1}
 
 
+def test_the_header_rows_of_a_joined_table_are_fixed(tmp_path):
+    """The later pages repeat them. Another number would be refused when the review is finished."""
+    r = run(
+        tmp_path,
+        """const t = { ...many([[0, 2], [2, 4], [4, 5]]), target: 't-30-1' }; P(JSON.stringify([stFixed(old), stFixed(t), stFixedWhy({ header_rows: 1 }), stFixedWhy({ header_rows: 2 })]));""",
+    )
+    assert r[:2] == ['', ' readonly aria-describedby="sthr-t-30-1"']
+    assert r[2:] == [
+        "The later pages print this header row again, so the number of header rows can't be changed here.",
+        "The later pages print these header rows again, so the number of header rows can't be changed here.",
+    ]
+    assert PAGE.count('stFixed(t)') == 1 and PAGE.count('stFixedWhy(o)') == 1
+
+
 def test_the_words_of_a_note_go_in_as_text():
     part = cut('function sayInto(box, words) {')
     assert 'textContent' in part and 'innerHTML' not in part and 'insertAdjacentHTML' not in part

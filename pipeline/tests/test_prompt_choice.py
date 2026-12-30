@@ -7,7 +7,7 @@ synthetic second prompt (the default's text with one line added), nothing sent (
 import json, os, subprocess
 from test_figure_requests_run import book, decide, small_audit, env, HERE  # noqa: F401  (book is a fixture)
 
-CURRENT = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v20.md')  # the default
+CURRENT = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v21.md')  # the default
 
 
 def other_prompt(tmp_path):
@@ -29,15 +29,15 @@ def dry(A, R, *args):
 def test_the_same_input_gives_the_same_user_hash_whatever_the_prompt(book, tmp_path):
     A = small_audit(book, tmp_path, 12)
     r0, s0 = dry(A, tmp_path / 'default')
-    r20, s20 = dry(A, tmp_path / 'v20', '--prompt', CURRENT)
+    r21, s21 = dry(A, tmp_path / 'v21', '--prompt', CURRENT)
     r90, s90 = dry(A, tmp_path / 'v90', '--prompt', other_prompt(tmp_path))
     assert (
-        r0['prompt_file'] == 'workorder_v20.md'
+        r0['prompt_file'] == 'workorder_v21.md'
         and r90['prompt_file'] == 'workorder_v90.md'
         and r0['prompt_sha256'] != r90['prompt_sha256']
     )
-    assert r0['user_sha256'] == r20['user_sha256'] == r90['user_sha256'] and len(r0['user_sha256']) == 16
-    assert s0 == s20 and s0 != s90  # 129r N5: the default request is v20's, byte for byte; another prompt differs
+    assert r0['user_sha256'] == r21['user_sha256'] == r90['user_sha256'] and len(r0['user_sha256']) == 16
+    assert s0 == s21 and s0 != s90  # 129r N5: the default request is v21's, byte for byte; another prompt differs
 
 
 def test_a_different_input_changes_the_user_hash(book, tmp_path):
@@ -56,7 +56,7 @@ def test_a_missing_prompt_is_named_as_asked(book, tmp_path):
     assert (
         r.returncode != 0
         and f'prompt not found: {gone}' in r.stdout + r.stderr
-        and 'workorder_v20.md' not in r.stdout + r.stderr
+        and 'workorder_v21.md' not in r.stdout + r.stderr
     )
 
 

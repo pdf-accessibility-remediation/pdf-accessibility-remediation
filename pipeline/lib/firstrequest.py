@@ -1,9 +1,10 @@
 """lib/firstrequest.py: sends the work order request, once more when the first try brought nothing that can be used, and reads its answer (decide.py).
 
-A try that never went out costs nothing and is sent again. A try that may have been charged (no reply in time, a reply that broke off, an answer
-without a readable work order) is sent again only when the PDF's limit has room for both tries and for every request after them. What OpenRouter
-refused (the key, the credit, the data policy, a bad request, too many requests) and an answer that was cut off at its length are not sent again.
-There are two tries at most.
+A try that never went out costs nothing and is sent again. So is one that OpenRouter turned down for now (too many requests, 429, or a server
+error, 5xx), after the same pause as the later requests (lib/aisend.py). A try that may have been charged (no reply in time, a reply that broke
+off, an answer without a readable work order, an error with a cost) is sent again only when the PDF's limit has room for both tries and for every
+request after them. Any other refusal (the key, the credit, the data policy, a bad request) and an answer that was cut off at its length are not
+sent again. There are two tries at most.
 
 The costs, so that each charge counts once also when the run stops in between:
 - run.json has the reply that response.json holds, and while a try is on the way, its worst case (charge_not_known).
@@ -31,11 +32,14 @@ NEVER_AGAIN = (
     'content_filter',
     'error',
 )  # how an answer ended when the same request would end so again, or gave its own reason
+# said with every estimate, by decide.py and batch_api.sh: "Max Estimated Cost" counts one try
+TWICE_NOTE = 'If the first AI request of a PDF fails, it can be sent once more. A second try can cost more than this estimate, but never more than the limit per PDF (BOOK_MAX_USD).'
 
 
 @dataclass
 class Try:
-    """One try. kind: REPLY (resp is there; why: what is wrong with it), LOST (sent, its charge is not known), UNSENT, or REFUSED (code, error_text)."""
+    """One try. kind: REPLY (resp is there; why: what is wrong with it), LOST (sent, its charge is not known), UNSENT, or REFUSED (code, error_text;
+    why: only when it may go through a little later)."""
 
     kind: str
     why: str | None = None
@@ -140,6 +144,19 @@ def read_order(reply: str) -> tuple[dict[str, Any] | None, str | None, dict[str,
 
 
 # ------------------------------------------------------------------ one try
+def _for_now(code: Any) -> str | None:
+    """Why OpenRouter turned a request down, when the same request may go through a little later; None for every other code."""
+    if str(code) == '429':
+        return 'OpenRouter 429, too many requests'
+    return f'OpenRouter {code}, a server error' if re.fullmatch(r'5\d\d', str(code)) else None
+
+
+def _error_reply(resp: dict[str, Any], error: dict[str, Any]) -> Try:
+    """An error that OpenRouter sent inside a normal response."""
+    why = _for_now(error.get('code'))
+    return Try(REPLY, why, resp, code=int(error['code']) if why else None)
+
+
 def _judged(resp: dict[str, Any]) -> Try:
     """A reply that arrived whole: what is wrong with it, if anything."""
     choices = resp.get('choices')
@@ -147,11 +164,13 @@ def _judged(resp: dict[str, Any]) -> Try:
     if not isinstance(first, dict) or not isinstance(first.get('message'), dict):
         resp.pop('choices', None)
         if resp.get('error'):  # OpenRouter can send an error (e.g. 429) inside a normal response
-            return Try(REPLY, resp=resp)
+            return _error_reply(resp, resp['error'] if isinstance(resp['error'], dict) else {})
         if Try(REPLY, resp=resp).usage['cost_usd'] is None:
             return Try(LOST, 'the reply broke off or could not be read (it holds no answer)')
         return Try(REPLY, 'the reply holds no answer', resp)
-    if aisend.failed_reply(resp) or first.get('finish_reason') in NEVER_AGAIN:
+    if failed := aisend.failed_reply(resp):
+        return _error_reply(resp, failed)
+    if first.get('finish_reason') in NEVER_AGAIN:
         return Try(REPLY, resp=resp)
     order, error, _ = read_order(figpasses.text_of(first))
     return Try(REPLY, None if order is not None else f'its answer has no readable work order ({error})', resp)
@@ -168,7 +187,7 @@ def _post(request: urllib.request.Request, timeout: float) -> Try:
             text = error.read().decode('utf-8', 'replace')
         except (OSError, http.client.HTTPException):
             text = ''
-        return Try(REFUSED, code=error.code, error_text=text)
+        return Try(REFUSED, _for_now(error.code), code=error.code, error_text=text)
     except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:
         reason = getattr(error, 'reason', error)
         if isinstance(reason, TimeoutError):
@@ -290,18 +309,18 @@ def send(
     run.json keeps charge_not_known only when the try that counts was LOST; the caller writes the rest of that try's outcome."""
     first = _try(request, timeout, folder, run, worst, 1)
     _arrived(run, first)
-    if first.kind == REFUSED or not first.why:
-        return Sent(first)
-    if first.kind != UNSENT and not room:
-        say(f"  work order request: {first.why}; not sent again: the PDF's limit has no room for another try")
+    if not first.why:
         return Sent(first)
     row = _row(run, first, worst)
+    if row and not room:  # a try that cost nothing leaves the room that decide.py found for one
+        say(f"  work order request: {first.why}; not sent again: the PDF's limit has no room for another try")
+        return Sent(first)
     if row:
         _write(folder, 'attempts.json', [*_rows(folder), row])
     run.pop('charge_not_known', None)
     run['first_request'] = {'attempt': 2, 'tries': [_outcome(first, row)]}
     _write(folder, 'run.json', run)
-    wait = aisend.pause(None)
+    wait = aisend.pause(first.code)
     say(f'  work order request: {first.why}; sending it once more in {wait} s')
     time.sleep(wait)
     second = _try(request, timeout, folder, run, worst, 2)

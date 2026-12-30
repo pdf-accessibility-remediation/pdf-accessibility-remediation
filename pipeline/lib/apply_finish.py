@@ -142,6 +142,9 @@ def fix_list_kids(run: ApplyRun) -> None:
         reindex(run)
 
 
+NULS_REMOVED = "tag text: the publisher's NUL character at its end removed"
+
+
 def drop_end_nuls(run: ApplyRun) -> None:
     """The NUL characters that the publisher's file has at the end of a tag's text (alt text, spoken text, title) are taken off, after the
     steps that compare such texts with the work order. An alt text that is to go at the end of the run is known by its words (alt_goes),
@@ -154,7 +157,15 @@ def drop_end_nuls(run: ApplyRun) -> None:
         link, _alt, why = run.ALT_GOES[og]
         run.ALT_GOES[og] = (link, str(link.Alt), why)
     if changed:
-        ok(run, "tag text: the publisher's NUL character at its end removed", changed)
+        ok(run, NULS_REMOVED, changed)
+
+
+def drop_late_end_nuls(run: ApplyRun) -> None:
+    """The same once more after the last step that writes a tag's text: a link's name is made from what the publisher's file says of it. The alt
+    texts that were to go are gone by then."""
+    changed = tagnuls.clean(tag for tag, _parent in all_elems(run))
+    if changed:
+        ok(run, NULS_REMOVED, changed)
 
 
 def op_remove_empty_containers(run: ApplyRun, _spec):

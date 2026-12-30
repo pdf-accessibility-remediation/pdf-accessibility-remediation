@@ -16,7 +16,7 @@
 #   BATCH_MAX_USD=400 refuse to start if what the batch has spent plus what it could cost is higher (default: lib/costs.py)
 #   KEEP=1           keep each run's working files and every log
 #   MODEL=<id>       any OpenRouter model id for every book in this batch (default: DEFAULT_MODEL in decide.py).
-#                    The batch cap only counts Claude models: for others the estimate is approximate and not capped
+#                    The limits per AI request, per PDF and per batch hold for every model. One without a fixed price is refused
 #   RETRY=1          reuse a label that already ran: only the books without a finished result run again (give the
 #                    same folders/lists as the first time), then summary.md is rewritten for the whole batch. A reply
 #                    that was cut off stays on record with its cost (the next attempt allows twice as much); a complete reply
@@ -383,9 +383,9 @@ echo; echo "1/3 audit + cost estimate for every book (no model)"
 STEP=estimate each
 python3 - "$B/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
 import sys, json, os, math
-from lib import costs, costhistory
+from lib import costs, costhistory, firstrequest
 books, runs, label, cap = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
-total, credit, rows, bad, approx, capped_n, flagged = 0.0, None, [], [], 0.0, 0, []; limit_only = False
+total, credit, rows, bad, capped_n, flagged = 0.0, None, [], [], 0, []; limit_only = False
 exp_usd, exp_n, exp_of, exp_seen, requests, earlier = 0.0, 0, 0, False, 0, False
 def expected_words(x):
     if not isinstance(x, dict): return ''
@@ -405,7 +405,7 @@ for line in open(books):
     if not os.path.exists(p): bad.append(name); continue
     e = json.load(open(p))['estimate']
     # 240: the optional steps left out of this PDF's run, by its limit or their own, said before "Send" (both are off in a batch unless set)
-    out = costs.left_out_lines(R, e.get('spent_before_usd') or 0, e['worst_case_total_usd'], None if e.get('approximate') else float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
+    out = costs.left_out_lines(R, e.get('spent_before_usd') or 0, e['worst_case_total_usd'], float(os.environ.get('BOOK_MAX_USD') or costs.DEFAULT_LIMITS['per_book_usd']),
                                {'PAGE_READS': 'off', 'LANG_TAGS': 'off', **os.environ})
     pr = costs.page_estimate(R) if os.environ.get('PAGE_READS', 'off') != 'off' else None   # page readings still to come (#49): part of what this PDF could cost
     if pr: e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + pr['worst_case_usd'], 4), 'requests': (e.get('requests') or 1) + pr['to_read']}
@@ -417,33 +417,28 @@ for line in open(books):
         if lb:
             le = json.load(open(lf, encoding='utf-8'))
             e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + lb, 4), 'requests': (e.get('requests') or 1) + int(le.get('to_send') or 0)}
-    if e.get('approximate'): approx += e['worst_case_total_usd']        # not a Claude model: not counted against the limit
-    else:
-        total += e['worst_case_total_usd']; capped_n += 1; requests += e.get('requests') or 1
-        e = {**e, 'expected': costhistory.with_language(costhistory.with_pages(e.get('expected'), pr), le)}
-        x = e.get('expected'); exp_of += 1
-        if isinstance(x, dict): exp_seen = True
-        if isinstance(x, dict) and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1; earlier = earlier or bool(x.get('earlier_model'))
+    total += e['worst_case_total_usd']; capped_n += 1; requests += e.get('requests') or 1
+    e = {**e, 'expected': costhistory.with_language(costhistory.with_pages(e.get('expected'), pr), le)}
+    x = e.get('expected'); exp_of += 1
+    if isinstance(x, dict): exp_seen = True
+    if isinstance(x, dict) and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1; earlier = earlier or bool(x.get('earlier_model'))
     limit_only = limit_only or bool(e.get('credit_is_key_limit'))
     if e.get('credit_available_usd') is not None: credit = e['credit_available_usd'] if credit is None else min(credit, e['credit_available_usd'])
     size = (f'({e["input_tokens"]:,} input tokens, {e["images"]} images' + (f' in {e["requests"]} requests' if (e.get('requests') or 1) > 1 else '')
             + (f'; language tags up to ${lb:.2f}' if lb else '') + ')')
-    rows.append(f'  {name:28} about ${e["worst_case_total_usd"]:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost)  {size}' if e.get('approximate')
-                else f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${e["worst_case_total_usd"]:.2f}  {size}')
+    rows.append(f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${e["worst_case_total_usd"]:.2f}  {size}')
     rows += ['  ' + x for x in out]
 print('\n'.join(rows))
 sp = costs.batch_spent(os.path.join(runs, 'batches', label))
 spent, could = sp['usd'], sp['usd'] + total
 cr = ' · Credit: Not Checked' if credit is None else f' · Credit: Up to ${credit:.2f} ({costs.KEY_LIMIT_NOTE})' if limit_only else f' · Credit: ${credit:.2f}'
 already = f' · Already Spent in This Batch: ${spent:.2f}' if spent else ''
-if capped_n:                                     # at least one Claude book counts toward the limit
+if capped_n:                                     # at least one book sends something
     if exp_seen:
         print('  Expected Cost: ' + ('Not Available Yet' if not exp_n else f'${exp_usd:.2f} for ' + (f'{exp_of} PDF{"" if exp_of == 1 else "s"}' if exp_n == exp_of else
               f'{exp_n} of {exp_of} PDFs (Not Available Yet for {exp_of - exp_n} PDF{"" if exp_of - exp_n == 1 else "s"})')) + (f'. {costhistory.EARLIER_NOTE}' if earlier else ''))
     print(f'  Max Estimated Cost: ${total:.2f} for {capped_n} PDF{"" if capped_n == 1 else "s"}' + (f' ({requests} AI requests)' if requests > capped_n else '') + f' · Batch Limit: ${cap:.2f}{already}{cr}')
-    if approx: print(f'  Non-Claude Models: about ${approx:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost)')
-elif approx:                                     # every book is non-Claude: no limit to show
-    print(f'  Max Estimated Cost: about ${approx:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost){cr}')
+    print(f'  {firstrequest.TWICE_NOTE}')
 else: print(f'  Max Estimated Cost: $0.00 (nothing new to send){already}{cr}')
 if bad: sys.exit(f'stopped: no estimate for {", ".join(bad)} (see their .estimate.log)')
 if flagged:                                      # not run: drop them from the to-do list (summary.md lists them)
@@ -453,11 +448,9 @@ if flagged:                                      # not run: drop them from the t
 if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${costs.up(could):.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')
 if credit is not None and total > credit: sys.exit(f'stopped: this batch could cost up to ${costs.up(total):.2f}, more than the ${credit:.2f} of credit left. Add credit or run fewer PDFs')
-if capped_n and not approx:                      # what was agreed before sending: the running total and summary.md read it, once
+if capped_n:                                     # what was agreed before sending: the running total and summary.md read it, once
     json.dump({'ceiling_usd': round(total, 4), 'expected_usd': round(exp_usd, 4) if exp_n and exp_n == exp_of else None, 'spent_usd': spent, 'retry_usd': sp['retry_usd']},
               open(os.path.join(runs, 'batches', label, '.shown.json'), 'w'))
-elif approx and os.path.exists(os.path.join(runs, 'batches', label, '.shown.json')):   # a later non-Claude send agreed to no ceiling: an earlier send's must not stand for it
-    os.remove(os.path.join(runs, 'batches', label, '.shown.json'))
 PY
 
 fi

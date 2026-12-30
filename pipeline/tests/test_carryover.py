@@ -943,3 +943,30 @@ def test_language_tags_follow_their_pages_when_a_page_was_removed(tmp_path, monk
     assert not carryover.same_language_tags(
         'b', 'c', {'before': 2, 'after': 2, 'removed': []}
     )  # a map that doesn't know the page
+
+
+def with_texts(path, texts, blocks=WORDS):
+    """page_pdf whose tags have these texts: {the tag's number: {key: text}}."""
+    import pikepdf
+
+    page_pdf(str(path) + '.0', blocks=blocks)
+    with pikepdf.open(str(path) + '.0') as pdf:
+        for number, entries in texts.items():
+            for key, text in entries.items():
+                pdf.Root.StructTreeRoot.K.K[number][key] = pikepdf.String(text)
+        pdf.save(path)
+    return str(path)
+
+
+def test_a_nul_that_the_publisher_left_at_the_end_of_a_text_is_no_change(tmp_path):
+    """The earlier result can still have it; apply.py takes it off the edited copy."""
+    same = {'before': 1, 'after': 1, 'removed': []}
+    now = {1: {'/ActualText': 'aloha kakou', '/E': 'aloha'}, 2: {'/Alt': 'The second'}}
+    old = {n: {key: text + '\0' for key, text in entries.items()} for n, entries in now.items()}
+    a, b = with_texts(tmp_path / 'a.pdf', old), with_texts(tmp_path / 'b.pdf', now)
+    assert carryover.same_language_tags(a, b, same) and carryover.same_language_tags(b, a, same)
+    for n, key in ((1, '/ActualText'), (1, '/E'), (2, '/Alt')):
+        for text in ('something else', now[n][key].replace('o', 'o\0', 1)):
+            changed = {**now, n: {**now[n], key: text}}
+            c = with_texts(tmp_path / 'c.pdf', changed)
+            assert not carryover.same_language_tags(a, c, same), (key, text)

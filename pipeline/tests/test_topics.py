@@ -253,6 +253,7 @@ def test_workorder_v14_and_later_list_all_topics_in_order_and_p5_rule():
         'workorder_v17.md',
         'workorder_v19.md',
         'workorder_v20.md',
+        'workorder_v21.md',
     ):
         assert TP.expects_topic(name) is True
         txt = _read(os.path.join(PROMPTS, name))

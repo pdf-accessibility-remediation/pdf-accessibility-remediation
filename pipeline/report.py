@@ -66,6 +66,7 @@ from lib import plainwhy  # #227: why saved readings were not used, in words
 from lib import (
     reportoutcomes,
 )  # why pages were not read by the AI, and where a line that a rule missed is likely still read
+from lib import tagnuls  # an old alt text without the NUL characters at its end
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import hyphenlines  # words broken at a line end or split inside a line, in words
 from lib import headgroups  # #227: who made lines that look alike headings, in words
@@ -2042,7 +2043,9 @@ checks = [
                     if prd
                     else f'{len(pr_read)} of {len(pr_listed)} {pagereads_.listed_noun(pr_listed)} {"was read and paid for, but its reading was" if len(pr_read) == 1 else "were read and paid for, but their readings were"} not applied: see the run log'
                     if pr_read
-                    else pagereads_.unread_words(pr_listed, pgs)
+                    else pagereads_.unread_words(
+                        pr_listed, pgs, reportoutcomes.not_read(pr_listed, run, ai_out, pr_run)
+                    )
                 )
                 + (
                     f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)'
@@ -2077,7 +2080,7 @@ checks = [
                         'none was attached'
                         if prd_cjk
                         else ('it was' if len(pr_listed_cjk) == 1 else 'they were')
-                        + f' not read by the AI ({reportoutcomes.cjk_not_read(pr_listed_cjk, run, ai_out, pr_run)})'
+                        + f' not read by the AI ({reportoutcomes.not_read(pr_listed_cjk, run, ai_out, pr_run)})'
                     )
                 )
                 + (
@@ -2966,19 +2969,7 @@ L = [
         if a_bad
         else ''
     )
-    + (
-        f' · plus ${sum(a.get("cost_usd") or 0 for a in a_stop):.3f} for {len([a for a in a_stop if a.get("cost_usd") is not None])} AI request(s) from a run '
-        'that was stopped before it finished'
-        + (
-            (lambda k: f' ({k} more {"was" if k == 1 else "were"} in flight: any charge is not known)')(
-                sum(1 for a in a_stop if a.get('cost_usd') is None)
-            )
-            if any(a.get('cost_usd') is None for a in a_stop)
-            else ''
-        )
-        if a_stop
-        else ''
-    )
+    + reportoutcomes.earlier_requests(a_stop)
     + (
         f' · up to ${cost_unknown:.3f} more for {n_unknown} AI request(s) of the language step or the page readings whose charge is not known '
         '(in flight when the step was interrupted, no reply in time, or a reply that broke off or could not be read)'
@@ -3655,7 +3646,7 @@ if alt_set:
     ]
     for a in by_page(alt_set, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} | {in_cell(a["alt"])} |')
     L.append('')
     own = (
         []
@@ -3687,7 +3678,7 @@ if alt_not:
     ]
     for a in by_page(alt_not, key=lambda a: figs.get(a['obj'], {}).get('page')):
         f = figs.get(a['obj'], {})
-        L.append(f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} | {in_cell(a["alt"])} |')
+        L.append(f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} | {in_cell(a["alt"])} |')
     L.append('')
 fig_hidden = {e['obj']: e.get('label', 'element') for e in wo.get('artifacts', {}).get('elements', [])}
 fig_unhid = {
@@ -3778,7 +3769,7 @@ if kept:
         '| Page | Alt text |',
         '|---|---|',
     ]
-    L += [f'| {pg(f.get("page"))} | {in_cell(f.get("alt") or "—")} |' for f in by_page(kept)]
+    L += [f'| {pg(f.get("page"))} | {in_cell(tagnuls.shown(f.get("alt")) or "—")} |' for f in by_page(kept)]
     L.append('')
 ats = wo.get('actual_text', [])
 if ats or wo.get('rolemap') or log.get('joined') or log.get('made_text'):

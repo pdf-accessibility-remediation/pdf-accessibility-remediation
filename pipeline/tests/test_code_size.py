@@ -17,12 +17,15 @@ names, or that is gone, fails until it is taken off here too.
 
 import ast
 import functools
+import graphlib
 import os
 import tomllib
 from collections.abc import Collection
 from typing import Any
 
 import pytest
+
+import pipesrc
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(PIPE)
@@ -235,6 +238,24 @@ def test_a_function_stays_within_its_limits(path):
 def test_no_other_file_is_let_off_the_loop_rule():
     there = [path for path in LOOP_FILES if os.path.isfile(os.path.join(ROOT, path))]
     assert loop_problems(lint_settings(), there) == []
+
+
+def _imports_of(text: str, names: set[str]) -> set[str]:
+    """The modules of lib/ that a module loads while it is loaded itself: those named at its top level."""
+    out = set()
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.ImportFrom) and node.module == 'lib':
+            out |= {x.name for x in node.names} & names
+        elif isinstance(node, ast.ImportFrom) and (node.module or '').startswith('lib.'):
+            out.add(node.module.split('.')[1])
+    return out
+
+
+def test_no_module_of_lib_loads_itself_through_others():
+    """In a circle of imports, whether a module can be loaded depends on which one is loaded first."""
+    texts = {name[4:-3]: text for name, text in pipesrc.under('lib').items() if name.count('/') == 1}
+    order = graphlib.TopologicalSorter({name: _imports_of(text, set(texts)) for name, text in texts.items()})
+    order.prepare()  # raises CycleError, which names the circle
 
 
 def test_the_lists_name_real_files_and_none_that_was_split():

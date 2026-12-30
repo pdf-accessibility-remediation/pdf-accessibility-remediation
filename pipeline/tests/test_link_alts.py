@@ -237,7 +237,8 @@ def test_the_complete_speech_and_every_area_are_compared(tmp_path, monkeypatch):
 @pytest.mark.parametrize('how', ['direct', 'twice'])
 def test_a_link_that_cannot_be_told_from_another_keeps_its_alt_text(tmp_path, how, alt):
     """A tag stored inside its parent has no number of its own, so all of them would share one answer; one in two places has two owners. The
-    finished PDF agrees with the review page: the alt text is still there, and the words under it got no language tag."""
+    finished PDF agrees with the review page: the alt text is still there, without the publisher's NUL character at its end, and the words under
+    it got no language tag."""
     src = str(tmp_path / 'b.pdf')
     tk.make(
         src,
@@ -266,7 +267,7 @@ def test_a_link_that_cannot_be_told_from_another_keeps_its_alt_text(tmp_path, ho
             for tag in elems(pdf.Root.StructTreeRoot)
             if '/T' in tag and tag.S == '/Link'
         }
-    assert got == {'Map of the World': alt, 'The hall': None}
+    assert got == {'Map of the World': alt.rstrip('\0'), 'The hall': None}
     assert [x['mcid'] for x in log['language_parts']['refused_places']] == [1] and [
         x['mcid'] for x in log['language_parts']['spans']
     ] == [2]
@@ -419,7 +420,7 @@ def test_nothing_is_written_under_a_link_that_gets_another_name(tmp_path):
     assert set(after) == {(1, 3), (1, 4)} and {why for why, _heading in after.values()} == {langreq.SPOKEN_WHY}
 
 
-@pytest.mark.parametrize('alt, stays', [('http\0', 'http\0'), ('link object', HALL)])
+@pytest.mark.parametrize('alt, stays', [('http\0', 'http'), ('link object', HALL)])
 def test_everything_planned_under_an_alt_text_that_stays_is_taken_back(tmp_path, alt, stays):
     """Words joined at a line's end and inside a line, a language tag on part of a line and one on a whole line, which is written early. A link that
     still says "link object" at the end is named by where it leads (name_links)."""

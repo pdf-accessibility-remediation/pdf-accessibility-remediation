@@ -99,6 +99,78 @@ def test_an_answer_that_cannot_be_read_is_asked_for_again(small, tmp_path, monke
     assert costs.book_spent(str(R)) == pytest.approx(0.32)
 
 
+def inside(code, cost=None, choices=None):
+    """An error that OpenRouter sends inside a normal response."""
+    return {
+        'error': {'code': code, 'message': 'busy'},
+        **({'choices': choices} if choices else {}),
+        **({'usage': {'cost': cost}} if cost else {}),
+    }
+
+
+HALF = [
+    {'message': {'content': 'so far'}, 'finish_reason': 'error'}
+]  # a provider that failed in the middle of its answer
+BUSY = [
+    (lambda: refused(429), 429, 60),
+    (lambda: refused(500), 500, 20),
+    (lambda: refused(503), 503, 20),
+    (lambda: inside(429), 429, 60),
+    (lambda: inside('502'), 502, 20),
+]
+
+
+@pytest.mark.parametrize('busy, code, wait', BUSY, ids=['429', '500', '503', '429 inside', '502 inside'])
+def test_a_request_turned_down_for_now_is_sent_again_at_no_cost(small, tmp_path, monkeypatch, busy, code, wait):
+    """After the same pause as the later requests. The limit holds one try, which is enough: the refused one cost nothing."""
+    worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
+    R, waits, pause = tmp_path / 'r', [], firstrequest.aisend.pause
+
+    def noted(code_given):
+        waits.append(pause(code_given))
+        return waits[-1]
+
+    monkeypatch.setattr(firstrequest.aisend, 'pause', noted)
+    calls, said = live(small, R, monkeypatch, '--book-max-usd', worst + 0.0002, reply=turns(busy(), None))
+    assert said is None and len(calls) == 2 and calls[0] == calls[1]
+    run = run_of(R)
+    first, second = run['first_request']['tries']
+    assert (
+        (first['code'], second['outcome']) == (code, 'done') and str(code) in first['why'] and 'cost_usd' not in first
+    )
+    assert rows_of(R) == [] and 'charge_not_known' not in run and 'error' not in run
+    assert costs.book_spent(str(R)) == run['usage']['cost_usd'] == 0.02
+    assert waits == [wait]
+
+
+@pytest.mark.parametrize('code, hint', [(429, 'OpenRouter error 429'), (503, 'OpenRouter error 503')])
+def test_a_request_turned_down_twice_stops_the_run_at_no_cost(small, tmp_path, monkeypatch, code, hint):
+    R = tmp_path / 'r'
+    calls, said = live(small, R, monkeypatch, reply=lambda body, n: refused(code))
+    assert len(calls) == 2 and hint in said and 'first try' not in said
+    assert rows_of(R) == [] and 'charge_not_known' not in run_of(R) and costs.book_spent(str(R)) == 0
+
+
+@pytest.mark.parametrize('over, sends', [(-0.0002, 1), (0.31, 2)])
+@pytest.mark.parametrize('choices', [None, HALF], ids=['no answer', 'half an answer'])
+def test_an_error_with_a_cost_needs_room_for_both(small, tmp_path, monkeypatch, over, sends, choices):
+    worst = run_of_estimate(small, tmp_path / 'e', monkeypatch)['worst']
+    R = tmp_path / 'r'
+    first = inside(503, cost=0.3, choices=choices)
+    limit = 2 * worst + over
+    calls, _ = live(small, R, monkeypatch, '--book-max-usd', limit, reply=turns(first, None))
+    assert len(calls) == sends
+    if sends == 2:
+        assert amounts(R) == [(1, 0.3, None)] and costs.book_spent(str(R)) == pytest.approx(0.32)
+
+
+def test_the_estimate_says_that_a_request_can_be_sent_twice(small, tmp_path, monkeypatch, capsys):
+    live(small, tmp_path / 'r', monkeypatch, '--dry-run')
+    said = capsys.readouterr().out
+    assert said.count(firstrequest.TWICE_NOTE) == 1
+    assert said.index('Max Estimated Cost') < said.index(firstrequest.TWICE_NOTE)
+
+
 @pytest.mark.parametrize('choices', [[], None, ['x'], [{}], [{'message': None}]])
 @pytest.mark.parametrize('cost', [0.3, None])
 def test_a_reply_without_its_answer_is_asked_for_again(small, tmp_path, monkeypatch, choices, cost):
@@ -238,7 +310,7 @@ def test_what_was_spent_before_counts(small, tmp_path, monkeypatch, spent, sends
     assert len(calls) == sends
 
 
-@pytest.mark.parametrize('code', [400, 401, 402, 403, 404, 429, 500, 503])
+@pytest.mark.parametrize('code', [400, 401, 402, 403, 404])
 def test_a_refused_request_is_not_sent_again(small, tmp_path, monkeypatch, code):
     R = tmp_path / 'r'
     calls, said = live(small, R, monkeypatch, reply=turns(refused(code), None))

@@ -170,7 +170,7 @@ ap.add_argument(
     default=DEFAULT_MODEL,
     help=f'OpenRouter model id (default {DEFAULT_MODEL}); auto:sonnet / auto:opus / auto:haiku pick the newest Claude of that family',
 )
-PROMPT_NAME = 'workorder_v20.md'
+PROMPT_NAME = 'workorder_v21.md'
 DEFAULT_PROMPT = next(
     (
         p
@@ -1499,6 +1499,8 @@ if not args.response_file:  # the lines a person reads first, then the one the l
             else f' · Credit: ${credit:.2f}'
         )
     )
+    if n_send and not back:
+        print(firstrequest.TWICE_NOTE)
     if more_reqs:
         print(
             f'If requests are cut off, each is sent once more with twice the room, as long as the limits allow it: ${est_["worst_case_with_second_attempts_usd"] + _pr_usd + _le_usd:.2f} at most then'

@@ -148,8 +148,9 @@ Many decisions of a book are alike: headings printed in one look, words the scan
 |---|---|---|
 | **Heading Changes** | the changes from one heading level to another of lines that the book prints alike: same font, size, bold or italic, capitals. One level is chosen for all of them. Where the print can't be read (a scan, or a file that doesn't name its fonts), the changes stand ten at a time instead | titles, level 1, parts, chapters and appendixes, a change to or from ordinary text or a caption, a line in more than one font, a level that the PDF's bookmarks or the book's own contents pages contradict, a skipped level, a line that another decision is about |
 | **Misread OCR Words** | words read wrongly in one to eight places, ten at a time, each with a picture of every place | words in nine places or more, with a digit, with a reading that differs a lot, not found in as many places as counted, or also part of a longer word |
-| **One Picture as a Decoration** | one picture that the AI calls a decoration in several places. All of its places are listed, with the text before, after and beside each, and those where the AI decided otherwise | a picture whose tag also holds text |
+| **One Picture as a Decoration** | one picture that the AI calls a decoration in several places. All of its places are listed, with the text before, after and beside each, and those where the AI decided otherwise | a picture whose tag also holds text, and a place that doesn't look exactly the same (`lib/picidentity.py`): the pixels, colors and masks, and the size, turn and cut of the picture there. A place that is covered, lies on a layer that can be switched off or can't be read with certainty stays out too |
 | **Running Heads** | hiding rules whose every line repeats the same words, with every line | a rule with any other line |
+| **Hiding Rules with Every Line Hidden** | hiding rules with nothing left to read: in the finished PDF, every line that they name is hidden, on three pages or more. Only when a finished run is reviewed again, and only for rules that the AI wrote | a rule with a line refused, kept, hidden in part or still read, one that names a heading or a line that may be one, and one with something to check |
 | **Phonetic Spellings** | words that the AI is sure belong to no language and that mix Latin with Greek or Cyrillic letters, each with its sentence. "Choose a language" tags them instead | words with only one of the two signs, listed under "Not in This Group" |
 
 - **Selected beforehand** are only rows and groups without a note. A row with a note, such as "Adds a Dot the Scan May Not Show" or "Looks Like a Sentence", is selected on its own, never together with others. A group with a note above it, such as "Different Printed Look" (the level also holds headings printed differently), starts with nothing selected. The note belongs to the level: when another level is chosen, its own note shows and needs a new confirmation.
@@ -852,6 +853,7 @@ In six sections nothing changes in the PDF until a person chooses something: "Ta
 | Section | The button | The status afterwards |
 |---|---|---|
 | Tables on Scanned Pages | "Leave as it is" | Left as ordinary text. |
+| Tables on Scanned Pages, a table over several pages | "Not one table" | Not one table: these pages stay as ordinary text. |
 | Pages That Look Like Plain Text | "Keep as a picture" | Kept as a picture. |
 | Lines That Look Like Headings | "Leave these lines as text", or "… as they are" | Left as text., or Left as they are. |
 | Text Read Late | "Leave it where it is" | Left where it is read now. |
@@ -880,6 +882,8 @@ no button approves more than one.
 - **A lost minus sign is never marked** (4.2 for -4.2). Compare the sign of every number with the page.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back, and the card says so. A choice to leave the table stays.
 - **Leave as it is** is a choice too, and counts as one ([Leaving an item as it is](#leaving-an-item-as-it-is)). **Clear choice** takes either choice back.
+- **A table over several pages** is offered as one (#227). **The Printed Pages** shows the pages below each other, each with its part of the table, and one approval covers all of them. When the later pages print the header rows again, the number of header rows can't be changed, and the card says why. Those repeated rows are read once. **Not one table** leaves all of its pages as ordinary text. Select it when the pages don't hold one table, or when any part is wrong. How pages are joined: [Tables over several pages](digest.md#tables-over-several-pages).
+- **Something printed in an empty cell** gets a note with the row and the column. The OCR didn't read it, so compare that cell with the page.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
 - One sentence at the head of the section says how many other areas that look like printed tables can't be built on the page. The report lists them under "Deferred", in "Tables and Lists", each with its reason. After the review a person compares each with its page, and tags the real tables in a PDF editor. In a PDF where no table can be built, the section isn't shown.
 
@@ -894,6 +898,8 @@ above the buttons says how many of the selected pages are on other pages of the 
 formulas and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat selected pages as text",
 and confirms once for the pages named there. "Keep selected pages as pictures" records the other choice for them. No button selects all of the pages.
 Each page has its own "Keep as a picture" and, once chosen, "Clear choice" ([Leaving an item as it is](#leaving-an-item-as-it-is)).
+Pages that hold only text, tables and forms are offered too, although their ruled lines are drawn (#227). Such a page with a table says that, as text,
+the table is read as running text until the table is built as well.
 A page on which two or more lines look like formulas isn't offered and stays a picture: formulas go to a person. A single or badly
 read formula isn't noticed this way, so each page still has to be looked at.
 

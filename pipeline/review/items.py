@@ -27,6 +27,7 @@ from lib import (
     ocrwords,
     readorder,
     tablegroups,
+    tagnuls,
     workorder_check,
 )
 from review.basics import load, table_value
@@ -541,7 +542,7 @@ def _alt_cards(add: Callable, wo: dict, known: _Known) -> None:
             it.get('alt'),
             f'Figure {it.get("obj")}',
             page=f.get('page'),
-            before=f.get('alt'),
+            before=tagnuls.shown(f.get('alt')),
             edit='text',
             field='alt',
             figure=f.get('image'),
