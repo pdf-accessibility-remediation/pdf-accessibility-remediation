@@ -1349,10 +1349,29 @@ class UrlLink:
     tag: Any
     own: set[int]  # its printed characters, each by its id()
 
+    @property
+    def address(self) -> str:
+        """The description, or only the web address in it where the rest is the day it was read."""
+        return linknames.address_alone(self.said).strip()
+
     def says_address(self) -> bool:
-        """Whether the description is a web address and nothing else."""
+        """Whether the description is a web address and nothing else but the day it was read."""
         marks = ' .,;:()'
-        return bool(URL_ONLY.fullmatch(self.said)) or bool(self.uri) and self.said.strip(marks) == self.uri.strip(marks)
+        return (
+            bool(URL_ONLY.fullmatch(self.address))
+            or bool(self.uri)
+            and self.address.strip(marks) == self.uri.strip(marks)
+        )
+
+    def says_part_of_entry(self) -> bool:
+        """Whether the description is the end of an entry with the link's own address in it ("Harbor Press. Online: https://…"): its area also covers
+        the words before the address."""
+        found = (
+            re.search(linknames.address_in(_trimmed(self.uri)), self.said)
+            if linknames.ADDRESS.match(self.uri)
+            else None
+        )
+        return found is not None and linkentry.ends_with_a_pointer(self.said[: found.start()])
 
     def says(self, text: str) -> None:
         self.area.Contents = pikepdf.String(text)
@@ -1376,7 +1395,7 @@ class UrlName:
 def _url_link(run: ApplyRun, pno: int, area: pikepdf.Dictionary) -> UrlLink | None:
     uri = str(area.A.get('/URI', '')) if _leads_to_web(area) else ''
     said = str(area.get('/Contents', ''))
-    if not uri and not URL_ONLY.fullmatch(said):
+    if not uri and not URL_ONLY.fullmatch(linknames.address_alone(said)):
         return None
     found = nt_find(run, run.st.ParentTree, int(area.StructParent)) if '/StructParent' in area else None
     tag = found[0].Nums[found[1]] if found else None
@@ -1449,7 +1468,7 @@ def _address_end(block: Block, end: int, linked: set[int]) -> int:
 def _find_address(block: Block, link: UrlLink, linked: set[int]) -> tuple[tuple[int, int] | None, bool]:
     """(where the block's text has the link's address, whether that is the place under the link): a list can print one address many times. A link that
     says something else than an address is asked about the one that it leads to alone: its words are no address."""
-    addresses = {_trimmed(link.uri)} | ({_trimmed(link.said.strip())} if link.says_address() else set())
+    addresses = {_trimmed(link.uri)} | ({_trimmed(link.address)} if link.says_address() else set())
     first = None
     for address in sorted(addresses - {''}, key=len, reverse=True):
         # the printed URL may break across lines
@@ -1477,7 +1496,7 @@ def _sentence_around(run: ApplyRun, name: UrlName, before: str, after: str) -> t
     pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()  # point to it ("For details, see <url>."): no words
     ends = not re.search(r'[^\W_]', post)
     # 07: every word only points; "LC record available at", "TRaNS: … DOI:" name where the link goes
-    points = re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I) and all(
+    points = re.search(r'(?:\b(?:see|at|visit|from|via|here|on)|:)$', pre.rstrip(' ([<'), re.I) and all(
         w.lower() in linkentry.POINTING_ONLY for w in re.findall(r'[^\W\d_]+', pre)
     )
     if ends and points or (ends or only_a_date(post)) and linkentry.only_points(pre):
@@ -1499,11 +1518,17 @@ def _sentence_around(run: ApplyRun, name: UrlName, before: str, after: str) -> t
 ENTRY = {'P', 'LBody', 'LI', 'Note', 'BibEntry'}  # the tags that hold one entry of a list of works, or one note
 
 
+def _destination(address: str) -> tuple[str, str, str]:
+    """The place that a web address leads to: its site, whose letters can be small or large, and the way on it, whose letters count (/A is not /a).
+    With http or https, and with or without a slash at the end of the way."""
+    found = re.fullmatch(r'(?:https?://)?([^/?#]*)([^?#]*)(.*)', re.sub(r'\s+', '', address), re.I)
+    return found[1].lower(), found[2].rstrip('/'), found[3]
+
+
 def _one_destination(run: ApplyRun, name: UrlName) -> bool:
     """Whether all web links in the text around an address lead to one place."""
     here = {id(char) for _text, char in name.block.pieces if char is not None}
-    leads = {link.uri or link.said.strip() for link in run.WEB_LINKS if link.own & here}
-    return len({re.sub(r'^https?://', '', linknames.closed(uri), flags=re.I).rstrip('/').lower() for uri in leads}) == 1
+    return len({_destination(link.uri or link.address) for link in run.WEB_LINKS if link.own & here}) == 1
 
 
 def _name_from_text(run: ApplyRun, name: UrlName, before: str, after: str) -> dict[str, Any]:
@@ -1545,7 +1570,8 @@ def describe_url_links(run: ApplyRun, live: list[tuple[int, pikepdf.Dictionary]]
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. Where that sentence only points to the address, gives a date or has no other words, the rest of the
     entry that the address belongs to is used, if the text proves that it is one entry with one address (lib/linkentry.py). Else the
-    description stays and the link is listed for a person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed.
+    description stays and the link is listed for a person. The day that the address was read, and the end of the entry before it, can stand in the
+    description too, where the link's area covers them. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed.
     A link to a Creative Commons licence takes the licence's name as the page prints it (licence_name).
     An address that a line change cuts can have a link area on each line. They are one address: one row in review.md, and the same sentence."""
     out = run.log.setdefault('link_descriptions', [])
@@ -1559,8 +1585,8 @@ def describe_url_links(run: ApplyRun, live: list[tuple[int, pikepdf.Dictionary]]
     blocks: dict[tuple, Block] = {}
     names: dict[tuple, UrlName] = {}
     for link in links:
-        whole = link.says_address()
-        if not whole and not (linknames.ADDRESS.match(link.uri) and re.fullmatch(r'\S+', link.said.strip())):
+        whole = link.says_address() or link.says_part_of_entry()
+        if not whole and not (linknames.ADDRESS.match(link.uri) and re.fullmatch(r'\S+', link.address)):
             continue  # it says words, or an e-mail address
         key = link.tag.objgen if isinstance(link.tag, pikepdf.Dictionary) else link.area.objgen
         if key not in blocks:
@@ -1568,12 +1594,12 @@ def describe_url_links(run: ApplyRun, live: list[tuple[int, pikepdf.Dictionary]]
         block = blocks[key]
         span, own = _find_address(block, link, linked[link.uri])
         if not whole:  # a piece of an address, or one word that leads to it
-            piece = linknames.closed(link.said).strip('.,;:()')
+            piece = linknames.closed(link.address).strip('.,;:()')
             if not own or not piece or piece not in linknames.closed(block.text[slice(*span)]):
                 continue
         place = (link.uri, id(block.char(span[0]))) if own else link.area.objgen
         if place not in names:
-            row = {'page': link.page, 'url': link.uri or link.said.strip(), 'description': None}
+            row = {'page': link.page, 'url': link.uri or link.address, 'description': None}
             names[place] = UrlName(row, block, span, others=_addresses_near(run, link.page))
         names[place].links.append(link)
         run.SENTENCE_OF[link.area.objgen] = names[place]

@@ -5,6 +5,7 @@
     without_others(text, addresses)   the text without the addresses that other links lead to
     plain(text)                       the text without the characters that stand for something here
     sentences(text)                   a text, cut into its sentences
+    after_an_initial(text)            whether a text ends with the initial of a name
     sentence(text, whole)             the sentence around OWN, or with whole=True (a caption) all of the text
 
 An address that is taken out must not make a sentence end where the book has none: in "Harbor Studies 3 (1999): 5–9. https://… (part 1)" the
@@ -57,7 +58,7 @@ def without_others(text: str, addresses: Iterable[str]) -> str:
     return text
 
 
-def _after_an_initial(text: str) -> bool:
+def after_an_initial(text: str) -> bool:
     """Whether a text ends with the initial of a name: a capital letter of any alphabet, alone, and a period."""
     found = ONE_LETTER.search(text)
     return bool(found) and found[1].isupper()
@@ -75,7 +76,7 @@ def _inside_a_title(text: str, begin: int, end: int) -> bool:
 def sentences(text: str) -> list[str]:
     out, begin = [], 0
     for end in ENDS.finditer(text):
-        if end['note'] is None and _after_an_initial(text[begin : end.start()]):
+        if end['note'] is None and after_an_initial(text[begin : end.start()]):
             continue
         if _inside_a_title(text, begin, end.start()):
             continue

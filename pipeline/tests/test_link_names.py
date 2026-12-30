@@ -6,7 +6,7 @@ import pikepdf
 import pytest
 
 import hyphenpdf, scanpages
-from lib import headlist
+from lib import headlist, linknames
 from test_heading_spoken import lang_rows
 from test_hyphens import apply_verify, run
 from test_tablereview import offer_of
@@ -605,3 +605,89 @@ def test_the_report_lists_every_link_with_its_page_and_name(tmp_path):
         and '- PDF 1: This link has no name, because its target could not be read.' in part
     )
     assert 'links given a name 2' in md
+
+
+# ------------------------------------------------------------------ web addresses
+@pytest.mark.parametrize(
+    'printed, to, leads',
+    [
+        ('https://example.org/licence', 'https://example.org/licence', True),
+        ('http://EXAMPLE.org/licence', 'https://example.org/licence', True),
+        ('https://example.org/licence.', 'https://example.org/licence/', True),
+        ('https://example.org/licence', 'https://example.org/licence?from=book', True),
+        ('https://example.org/licence', 'https://example.org/licence#top', True),
+        ('https://example.org/licence', 'https://example.org/licen%20ce', True),
+        ('https://example.org/licence', 'https://anotherexample.org/licence', False),
+        ('https://example.org/licence', 'https://my.example.org/licence', False),
+        ('https://example.org/licence', 'https://example.org.net/licence', False),
+        ('https://example.org/licence', 'https://example.org/licences', False),
+        ('https://example.org/licence', 'https://example.org/licence.html', False),
+        ('https://example.org/licence', 'https://example.org/old/licence', False),
+        ('https://example.org/licence', 'https://two.org/?to=https://example.org/licence', False),
+        ('example.org/licence', 'https://example.org/licence', True),
+        ('example.org/licence', 'https://www.example.org/licence', True),
+        ('example.org/licence', 'https://anotherexample.org/licence', False),
+        ('example.org/licence', 'https://example.org/licences', False),
+        ('www.example.org/licence', 'https://www.example.org/licence', True),
+        ('www.example.org/licence', 'https://www.anotherexample.org/licence', False),
+        ('https://example.org/a?id=12', 'https://example.org/a?id=123', False),
+        ('https://example.org/a?id=12', 'https://example.org/a?id=12&from=book', True),
+        ('https://example.org', 'https://example.organic/a', False),
+        ('https://', 'https://example.org', False),
+    ],
+)
+def test_a_printed_address_is_the_one_that_its_link_leads_to(printed, to, leads):
+    assert linknames.leads_there(printed, to) is leads
+
+
+@pytest.mark.parametrize(
+    'piece, to, leads',
+    [
+        ('https://example.org/poets/ito-a-b', 'https://example.org/poets/ito-a-b-banjo/the-tide', True),
+        ('https://example.org/start/1?q_field', 'https://example.org/start/1?q_field=Ito', True),
+        ('www.example.org/a.cfm?pid=6185D122-38CD', 'http://www.example.org/a.cfm?pid=6185D122-38CDEFD7429165A7', True),
+        ('-A8DE-482B&pgid=61AF0DB6\u20130A5F', 'http://example.org/a?pid=6-A8DE-482B&pgid=61AF0DB6-0A5F-9010', True),
+        ('.example.org/a/', 'http://www.example.org/a/b', True),
+        ('.example.org/a/', 'http://www.anotherexample.org/a/b', False),
+        ('index.php/ta/article', 'https://example.org/index.php/ta/article/view', True),
+        ('/ta/article', 'https://example.org/index.php/ta/article/view', True),
+        ('/ta/other', 'https://example.org/index.php/ta/article/view', False),
+    ],
+)
+def test_a_piece_of_an_address_that_a_line_change_cuts(piece, to, leads):
+    assert linknames.leads_there(piece, to) is leads
+
+
+@pytest.mark.parametrize(
+    'text, address',
+    [
+        ('https://two.org/a (accessed May 16, 2018).', 'https://two.org/a'),
+        ('https://two.org/a(retrieved February 22, 2019).', 'https://two.org/a'),
+        ('www.two.org/a, last accessed 16 Octo-ber 2018', 'www.two.org/a,'),
+        ('Accessed May 16, 2018. https://two.org/a', 'https://two.org/a'),
+        ('tables.html (accessed May 16, 2018).', 'tables.html'),
+        ('https://two.org/a (accessed at the harbor).', None),
+        ('Water Almanac, https://two.org/a (accessed May 16, 2018).', None),
+        ('https://two.org/a (May 16, 2018).', None),
+        ('https://two.org/a', None),
+        ('', None),
+    ],
+)
+def test_the_address_beside_the_day_it_was_read(text, address):
+    assert linknames.address_alone(text) == (text if address is None else address)
+
+
+def test_an_address_and_its_day_count_as_an_address():
+    """verify.py lists them with the links that say nothing but a web address, with all that they say."""
+
+    def area(says):
+        return pikepdf.Dictionary(
+            Contents=pikepdf.String(says), A=pikepdf.Dictionary(URI=pikepdf.String('https://two.org/a'))
+        )
+
+    dated = 'https://two.org/a (accessed May 16, 2018).'
+    areas = [(1, area(dated)), (2, area('https://two.org/a')), (3, area(f'Water Almanac, {dated}'))]
+    assert linknames.only_addresses(areas) == [
+        {'page': 1, 'contents': dated},
+        {'page': 2, 'contents': 'https://two.org/a'},
+    ]

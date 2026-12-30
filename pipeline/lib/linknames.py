@@ -7,7 +7,9 @@
     linknames.without_soft_hyphens(text, keeps)    # the words whole that a soft hyphen cuts at the end of a line
     linknames.closed(text)                  # a printed piece of a web address as the address has it
     linknames.like_an_address(text)         # whether a text without spaces is a web address or a piece of one
-    linknames.leads_there(piece, address)   # whether a link's address has this printed piece of an address
+    linknames.leads_there(piece, address)   # whether a link's address is this printed one, or has this printed piece of one
+    linknames.words_in(text)                # its words, in small letters
+    linknames.address_alone(text)           # the web address in a text that says nothing else but the day it was read
     linknames.own_address(text, address)    # a printed piece of the link's own web address, without spaces
     linknames.address_in(address)           # a pattern that finds a web address in a text, however its lines break
     linknames.spaced_as(now, spoken)        # the accepted spoken text of a link's heading, where only its spaces differ from the name
@@ -16,7 +18,7 @@
     linknames.links_of(entry, ...)          # the links inside one entry, without those of an entry inside it
     linknames.several(words, numbers)       # whether the tag seems to hold more than one entry
     linknames.stays(now, printed)           # whether a name that this run didn't make is left as it is
-    linknames.only_addresses(links)         # verify.py: the links that say nothing but a web address
+    linknames.only_addresses(links)         # verify.py: the links that say nothing but a web address, or that and the day it was read
 
 The first description of a link comes from the words under its area on the page. Areas are often taller than their line, so they
 take in words or the page number of the line above, and the longest entries lose their second line. Whether a narrow space is inside a word is
@@ -45,6 +47,21 @@ ADDRESS_LIKE = re.compile(
 )
 AROUND_ADDRESS = '.,;:()<>[]"\'\u2018\u2019\u201c\u201d'
 ONLY_ADDRESS = re.compile(r'\s*(?:https?://|www\.)(?P<rest>\S*)\s*')
+# The words of a date, and of the day an address was read or changed: "Accessed October 3, 2023.", "Last modified May 5, 2021."
+CHANGED = {'updated', 'modified', 'revised'}  # inside quotation marks each of these can be a title
+LOOKED_AT = {'accessed', 'retrieved', 'visited', 'viewed', 'consulted', 'checked', *CHANGED}
+MONTHS = 'january february march april may june july august september october november december'.split()
+DATE_WORDS = {*LOOKED_AT, *MONTHS, *'jan feb mar apr jun jul aug sep sept oct nov dec'.split()}
+DATE_FILL = {'last', 'in', 'as', 'of', 'by', 'st', 'nd', 'rd', 'th', 'archived'}
+# an address in a text, also with the day right behind it: "https://two.org/a(accessed May 5, 2021)"
+WITH_A_DAY = re.compile(rf'(?:https?://|www\.)\S*?(?=[(\[](?:last\s)?(?:{"|".join(sorted(LOOKED_AT))})\b|\s|$)', re.I)
+FIRST_PIECE = re.compile(r'(?<!\S)\S+')
+# The site that a printed address without http begins with: "example.org/a", and not "index.php/a" or "363_1022.html".
+SITE = re.compile(
+    r'(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?!(?:php|cfm|asp|jsp|htm|pdf|xml|txt|css|cgi)\b)(?:com|org|net|edu|gov|int|mil|info|[a-z]{2})(?::\d+)?(?=[/?#]|$)',
+    re.I,
+)
+LONG_CODE = 12  # characters: "38CDEFD7429165A7"
 # A space leaves less than this part of the type size between its neighbours: it takes no room. Measured on 9 books: the spaces inside words
 # leave 0.05 at most, the narrowest real ones, on lines set tight, 0.062 (so gaptext.GAP_EM, 0.10, would join whole words). A space that the
 # publisher didn't mark has to be narrower (noroomwords.inside_a_word): "See also" stands at 0.049.
@@ -155,11 +172,64 @@ def like_an_address(text: str) -> bool:
     return bool(ADDRESS_LIKE.search(text))
 
 
+def words_in(text: str) -> set[str]:
+    """Its words in small letters. A month that a line change cut ("Octo-ber") is one word."""
+    whole = re.sub(r'(?<=[^\W\d_])[-\u00ad]\s?(?=[a-z])', '', text)
+    return {word.lower() for word in re.findall(r'[^\W\d_]+', whole)}
+
+
+def address_alone(text: str) -> str:
+    """The web address, or the piece of one at the beginning, in a text that says nothing else but the day it was read ("https://two.org/a (accessed
+    May 5, 2021)."). Any other text as it is."""
+    found = WITH_A_DAY.search(text) or FIRST_PIECE.search(text)
+    if found is None:
+        return text
+    words = words_in(f'{text[: found.start()]} {text[found.end() :]}')
+    return found[0] if words & LOOKED_AT and words <= DATE_WORDS | DATE_FILL else text
+
+
+def _site_and_rest(address: str) -> tuple[str, str]:
+    """The site of a web address, in small letters, and what follows it. An address without http has its site first."""
+    rest = re.sub(r'^(?:https?:)?//', '', address, flags=re.I)
+    end = re.search(r'[/?#]|$', rest).start()
+    site = rest[:end].rpartition('@')[2].lower()
+    return re.sub(r':(?:80|443)$', '', site).rstrip('.'), rest[end:]
+
+
+def _ends_there(printed: str, target: str) -> bool:
+    """Whether `target`, which begins with `printed`, has the end of a part there, so that no other word is meant: /licence and /licence?from=book, and
+    not /licences. A line of the page can end inside an address, at a hyphen or inside its question ("?id" of "?id=7", or a part of a long code)."""
+    more = target[len(printed) :]
+    if not more or not printed or not printed[-1].isalnum() or more[0] in '/?#-':
+        return True
+    if '?' not in printed:
+        return False
+    code = re.search(r'[^\W_]*$', printed)[0] + re.match(r'[^\W_]*', more)[0]
+    a_code = len(code) >= LONG_CODE and re.search(r'\d', code) and re.search(r'[^\W\d_]', code)
+    return not more[0].isalnum() or bool(a_code)
+
+
 def leads_there(piece: str, address: str) -> bool:
-    """Whether a link's web address has this printed piece of an address, however its hyphens and letters are printed."""
-    printed = re.sub(r'^https?://', '', closed(piece).strip(AROUND_ADDRESS), flags=re.I).lower()
-    targets = {closed(address), closed(urllib.parse.unquote(address))}
-    return bool(printed) and any(printed in target.lower() for target in targets)
+    """Whether a link's web address is this printed one, or has this printed piece of one, however its hyphens and letters are printed. A piece that
+    begins with http, with www. or with a site has to name the link's own site, whole, and then the same way on it: https://example.org/licence is not
+    https://anotherexample.org/licence and not https://example.org/licences. Only a piece without a site, from a later line, can stand anywhere."""
+    whole = closed(piece)
+    printed = re.sub(r'^https?://', '', whole.strip(AROUND_ADDRESS), flags=re.I).lower()
+    if not printed:
+        return False
+    goes_on = whole.startswith('.')  # "www" ends the line above: ".example.org/a"
+    begins = bool(ADDRESS.match(whole.lstrip(AROUND_ADDRESS)))
+    for target in (closed(address), closed(urllib.parse.unquote(address))):
+        site, rest = _site_and_rest(target)
+        if not begins and not SITE.match(printed):
+            if printed in (site + rest).lower():
+                return True
+            continue
+        own, way = _site_and_rest(printed)
+        same = own == site or not begins and (site.endswith(f'.{own}') if goes_on else site == f'www.{own}')
+        if same and rest.lower().startswith(way) and _ends_there(way, rest):
+            return True
+    return False
 
 
 def without_silent_spaces(chars: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -350,13 +420,13 @@ def with_own_words(now: str, new: str) -> str:
 
 
 def only_addresses(links: Iterable[tuple[int, Any]]) -> list[dict[str, Any]]:
-    """[{'page', 'contents'}] for each link area that says nothing but a web address. links: (page, the annotation). Where a line change comes
-    right after "https://", the first area says only that and the next one the rest, which doesn't look like an address: the first counts, unless
-    another area of the same address on the page does."""
+    """[{'page', 'contents'}] for each link area that says nothing but a web address, or that and the day it was read. links: (page, the
+    annotation). Where a line change comes right after "https://", the first area says only that and the next one the rest, which doesn't look like
+    an address: the first counts, unless another area of the same address on the page does."""
     found = []
     for page, area in links:
         says = str(area.get('/Contents', ''))
-        if begins := ONLY_ADDRESS.fullmatch(says):
+        if begins := ONLY_ADDRESS.fullmatch(address_alone(says)):
             action = area.get('/A')
             found.append((page, says, str(action.get('/URI', '')) if hasattr(action, 'get') else '', begins['rest']))
     whole = {(page, leads) for page, _says, leads, rest in found if rest}
