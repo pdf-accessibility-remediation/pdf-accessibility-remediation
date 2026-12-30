@@ -60,13 +60,13 @@ These steps are mechanical, so they never wait for the AI.
 - An address on two lines is one address: both link areas say the same sentence, and `review.md` lists it once.
 - A sentence never goes on past the next note, heading, caption, list, table or section.
 - A sentence like "The full worksheet is available at" is listed for a reviewer, and so is the date of an update ("Updated February 24, 2023.").
-- Where the sentence only points to the address, gives a date or has no other words, the entry before it can name the link, also one without printed words in its own tag: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: https://… (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
+- Where the sentence only points to the address, gives a date or has no other words, the entry before it can name the link, also one without printed words in its own tag: "Ito, Ann. 2004. “A History of Tides.” The Harbor Project. Online: `https://…` (retrieved February 22, 2019)." says "Ito, Ann. 2004. “A History of Tides.” The Harbor Project." (`lib/linkentry.py`). Only when all of this holds; any other such link stays listed for a reviewer:
   - The entry is one tag of the PDF, at most 300 characters long, and holds one address only. All web links in it lead to one place: `/A` and `/a` are two.
   - It has one date of publication as a sentence of its own ("2004."), with an author or a title beside it. Or it is a numbered note that ends with the place and the year ("(London: Macmillan, 1869)").
   - Nothing in it shows a second work: no second author, title in quotation marks, note number or year of another work, and nothing but a place after its publisher. Every quotation mark and bracket that closes in it was opened in it.
   - The words right before the address say that this is the work itself ("Online:", "Text available at") or give the day it was read. "See", "For details, see" and "Read more at" can lead to something else.
   - These signs come from the punctuation and the wording alone. Two works in one tag that show none of them ("Ito, Ann. 2004. Tides. More Waves.") look like one, so `review.md` lists every name given this way.
-- A description that holds only the address and the day it was read ("https://… (accessed May 16, 2018).") counts as one that is only a URL, here and in the check of the finished PDF. A description that is the end of the entry with the address ("Harbor Press. Online: https://…") gets a name in the same way.
+- A description that holds only the address and the day it was read ("`https://…` (accessed May 16, 2018).") counts as one that is only a URL, here and in the check of the finished PDF. A description that is the end of the entry with the address ("Harbor Press. Online: `https://…`") gets a name in the same way.
 
 **A link to a Creative Commons licence** whose description is only the address says the licence's name as its page prints it, such as "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)", in its description and in the alt text of its Link tag (`lib/licencelinks.py`). Only when all of this holds:
 - the address is exactly `https://creativecommons.org/licenses/<code>/4.0/` (no http, "legalcode", "deed", language or other version)
@@ -270,8 +270,8 @@ so no reviewer's approval is needed.
       `https://example.org/licence` is borne out by `/licence`, `/licence/old` and `/licence?from=book` on that site, and not by
       `/licences` or by another site. After a question mark a line can also end inside a long code of letters and digits.
     - The address is put together from what the page prints before and after the piece, and compared then: a line can end inside the site
-      ("https://exam", "ple.org/a"). A space inside the site is read over only beside a dot ("www . example . org") or a hyphen
-      ("https://another- example.design" is `another-example.design`). "another example.design" is a word and an address, and the full stop
+      (`https://exam`, `ple.org/a`). A space inside the site is read over only beside a dot ("www . example . org") or a hyphen
+      (`https://another- example.design` is `another-example.design`). "another example.design" is a word and an address, and the full stop
       that ends a sentence joins nothing. After a question mark a space is read over where the link's address goes on with the next word and
       that word looks like a piece of an address ("%7ctx NU%7ctxTR").
     - Where the page goes on with the address, on the same line or the next, all of that has to be the same, up to the end of its last
@@ -283,7 +283,7 @@ so no reviewer's approval is needed.
       one: `/licence/` and `/licence/old` bear out "licence/" before " old", and `/licence/older` doesn't. A next line that begins with "-",
       "/" or another sign of an address before a word ("+older") where the link's address has ended is refused too. One that begins with a
       plain word there counts as the sentence going on.
-    - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in "https://another-") is compared
+    - A piece from a later line ("licence", "index.php/a", or "example.design/a" under a line that ends in `https://another-`) is compared
       together with the address that the page prints before it. Where none is printed there, only a piece that begins with a sign of an
       address ("/", "-", "?", "#", "&", "=", "%", "_") can be joined: it has to stand somewhere behind the link's site, up to the end of a
       part.
