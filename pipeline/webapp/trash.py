@@ -248,11 +248,10 @@ VIEW_KINDS = {'runs': ('run', 'pdf'), 'batches': ('batch', 'batch-pdfs')}
 
 
 def count(s, view='runs'):
-    """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: every move not
-    put back, as listing() has them, without its per-item checks."""
+    """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: the moves that
+    listing() has, without its per-item checks."""
     groups, back = _groups(_load(_log_path(s)) or [])
-    kinds = VIEW_KINDS[view]
-    return sum(1 for mid, es in groups.items() if mid not in back and KIND.get(es[0].get('what')) in kinds)
+    return sum(1 for _ in _listed(groups, back, view))
 
 
 def pdfs_in_trash(s):
@@ -932,12 +931,12 @@ def _with_ids(log_):
     then share the first one's (same batch, same second)."""
     out, first = [], {}
     for i, e in enumerate(log_):
-        if not isinstance(e, dict) or e.get('what') not in KIND:
+        if not isinstance(e, dict) or not isinstance(e.get('what'), str) or e['what'] not in KIND:
             continue
         mid = e.get('move')
         if not (isinstance(mid, str) and ID.fullmatch(mid)):
             mid = (
-                first.setdefault((e.get('label'), e.get('at')), f'log-{i}')
+                first.setdefault((str(e.get('label')), str(e.get('at'))), f'log-{i}')
                 if e.get('what') == 'batch-pdf'
                 else f'log-{i}'
             )
@@ -961,6 +960,24 @@ def _groups(log_):
     return g, _put_back_ids(log_)
 
 
+def _readable(e):
+    """Whether the view can show this entry of the log: a damaged one, with something else where a text or a list belongs, is left out (it stays in
+    the log)."""
+    texts = all(
+        e.get(k) is None or isinstance(e[k], str) for k in ('label', 'run', 'from', 'to', 'pdf', 'file', 'sha256')
+    )
+    return texts and isinstance(e.get('pdfs') or [], list)
+
+
+def _listed(groups, back, view=None):
+    """(the move's position, its id, its kind, its entries) for every move that the Trash lists: known, readable and not put back. The one rule for
+    count() and listing(), so that "Trash (N)" is the number of rows."""
+    for k, (mid, es) in enumerate(groups.items()):
+        what = KIND[es[0]['what']]
+        if mid not in back and (not view or what in VIEW_KINDS[view]) and all(_readable(e) for e in es):
+            yield k, mid, what, es
+
+
 def _norm(p):
     return os.path.normpath(p) if isinstance(p, str) and p else None
 
@@ -975,10 +992,16 @@ def _names(xs):
 
 def _folder_book(nm, R):
     """(book name, source file) from a run folder's own records (a run moved before #96 logged neither)."""
-    rec = _load(os.path.join(R, 'record.json')) or {}
-    doc = rec.get('document') or {} if isinstance(rec, dict) else {}
-    o = (_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-    f, sha = doc.get('file') or o.get('file') or '', doc.get('sha256') or o.get('sha256')
+    held = []
+    for path, key in (
+        (os.path.join(R, 'record.json'), 'document'),
+        (os.path.join(R, '_intake', 'intake.json'), 'original'),
+    ):
+        rec = _load(path)
+        part = rec.get(key) if isinstance(rec, dict) else None
+        held.append(part if isinstance(part, dict) else {})
+    f, sha = (next((x[k] for x in held if x.get(k) and isinstance(x[k], str)), None) for k in ('file', 'sha256'))
+    f = f or ''
     return (nm.book_name(sha, f) if sha or f else None), (BK.shown_file(f) if f else '')
 
 
@@ -1159,10 +1182,7 @@ def listing(s, nm=None, q='', view=None):
     nm = nm or NM.snapshot(s)
     groups, back = _groups(_load(_log_path(s)) or [])
     later, al, out = _later(groups), nm.jobs(), []
-    for k, (mid, es) in enumerate(groups.items()):
-        what = KIND.get(es[0].get('what'))
-        if mid in back or not what or (view and what not in VIEW_KINDS[view]):
-            continue
+    for k, mid, what, es in _listed(groups, back, view):
         try:
             it = {
                 'id': mid,

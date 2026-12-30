@@ -36,7 +36,18 @@ import os, json, re, copy, collections, contextlib, functools, unicodedata
 from collections.abc import Callable
 from typing import Any
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, headgroups, labeljoin, labelplaces, tagdiff, pagemap, keeplines, latetext, morenumbers
+from lib import (
+    figuresleft,
+    handedit,
+    headgroups,
+    labeljoin,
+    labelplaces,
+    tagdiff,
+    pagemap,
+    keeplines,
+    latetext,
+    morenumbers,
+)
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')  # lists of {'obj': …}
 STYLE_KEYS = (
@@ -585,7 +596,7 @@ def carry(parent_wo, base, child, pm=None):
             None,
             'a person chose it for the earlier version of this PDF only: untick the figure again under "Figures and Tables Moved" if it is listed there',
             page=it.get('page'),
-            label='a figure or table left where it is read',
+            label=figuresleft.kept_label(it),
             by=it.get('by'),
         )
     for it in (

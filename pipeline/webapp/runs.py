@@ -13,7 +13,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
-from lib import dates as D, release as REL, costs
+from lib import applysource, dates as D, release as REL, costs
 from . import config, failures, jobs, logs, books as BK
 
 
@@ -1956,12 +1956,7 @@ def start_first_apply(s, run, R):
     if why:
         raise ValueError(why)
     stop = load(os.path.join(R, 'review_stop.json')) or {}
-    env = {
-        'RUN_DIR': R,
-        **{
-            k: v for k, v in (stop.get('env') or {}).items() if k in ('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT') and v
-        },
-    }
+    env = {'RUN_DIR': R, **applysource.settings(R, src, own_pdf(R))}
     name_, label_ = stop.get('name') or os.path.basename(os.path.dirname(R)), os.path.basename(R)
     p_ = run.split('/')
     if p_[0] == 'batches' and len(p_) == 3:

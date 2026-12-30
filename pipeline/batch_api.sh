@@ -449,7 +449,7 @@ if bad: sys.exit(f'stopped: no estimate for {", ".join(bad)} (see their .estimat
 if flagged:                                      # not run: drop them from the to-do list (summary.md lists them)
     keep = [l for l in open(books) if l.split('\t')[0] not in flagged]
     open(books, 'w').writelines(keep)
-    if not keep: sys.exit(f'stopped: every book was flagged at intake or needs a language ({", ".join(flagged)}); see summary.md')
+    if not keep: sys.exit(f'stopped: every book was flagged at intake or needs a language ({", ".join(flagged)})')
 if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${costs.up(could):.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')
 if credit is not None and total > credit: sys.exit(f'stopped: this batch could cost up to ${costs.up(total):.2f}, more than the ${credit:.2f} of credit left. Add credit or run fewer PDFs')

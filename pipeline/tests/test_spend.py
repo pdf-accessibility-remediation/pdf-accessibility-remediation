@@ -5,7 +5,7 @@ every run.json here is synthetic, and no job here may send.
     python -m pytest tests/test_spend.py -q
 """
 
-import ast, os, sys, json, time, hashlib, subprocess
+import ast, os, sys, json, time, hashlib, shutil, subprocess
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -851,6 +851,35 @@ def test_replay_is_a_free_two_step_job(setup):
     (R / 'release' / 'cleared.json').write_text(json.dumps({'state': 'done'}))
     with pytest.raises(ValueError, match='cleared'):
         NR.start_replay(s, 'bk/old', str(R), 'again2')
+
+
+@pytest.mark.parametrize('linked', [False, True])
+def test_a_replay_is_found_as_its_own_twin_when_the_runs_folder_is_a_link(setup, linked):
+    """The jobs name a run by the path the app uses. The new run's path stays in those words, so the name of a queued one is taken there too."""
+    s = settings(setup)
+    if linked:
+        os.rename(setup / 'runs', setup / 'elsewhere')
+        os.symlink(setup / 'elsewhere', setup / 'runs')
+    src = setup / 'samples' / 'bk.pdf'
+    src.write_bytes(b'%PDF-1.4 book')
+    R = setup / 'runs' / 'bk' / 'old'
+    R.mkdir(parents=True)
+    document = {'file': 'bk.pdf', 'sha256': hashlib.sha256(src.read_bytes()).hexdigest()}
+    (R / 'record.json').write_text(json.dumps({'raw_reply': '{}', 'document': document}))
+    D = setup / 'runs' / 'bk' / 'again'
+    job = NR.start_replay(s, 'bk/old', str(R), 'again')
+    assert job['argv'][-1] == str(D) == job['then']['env_set']['RUN_DIR']
+    shutil.rmtree(D)  # queued, its folder gone: the job still has the name
+    with pytest.raises(ValueError, match='already exists'):
+        NR.start_replay(s, 'bk/old', str(R), 'again')
+    os.symlink(setup / 'nowhere', D.with_name('dangling'))
+    with pytest.raises(ValueError, match='already exists|A Run Name'):
+        NR.start_replay(s, 'bk/old', str(R), 'dangling')
+    (setup / 'outside').mkdir()
+    os.symlink(setup / 'outside', D.with_name('leads-out'))
+    with pytest.raises(ValueError, match='A Run Name'):
+        NR.start_replay(s, 'bk/old', str(R), 'leads-out')
+    assert not (setup / 'nowhere').exists() and not list((setup / 'outside').iterdir())
 
 
 def test_a_run_made_outside_the_app_offers_no_buttons(setup):

@@ -530,14 +530,16 @@ def start_replay(s, run, R, label):
         else os.path.join(s['runs'], short_name(s, {'path': src, 'key': doc.get('sha256')}))
     )  # 05 L2
     name = os.path.basename(parent)
-    D_ = os.path.realpath(
-        os.path.join(parent, label)
-    )  # the Run Name passed RUN_NAME above; checked inside the book's folder too
-    if not D_.startswith(os.path.realpath(parent) + os.sep):
+    # the path as the jobs name it, so that a queued twin is found also when the runs folder is a link; where it leads is checked apart
+    D_ = os.path.abspath(os.path.join(parent, label))
+    real = os.path.realpath(D_)
+    if not real.startswith(
+        os.path.realpath(parent) + os.sep
+    ):  # the Run Name passed RUN_NAME above: inside the book's folder too
         raise ValueError(
             'A Run Name starts with a letter or digit and uses only letters, digits, "-" and "_" (at most 64).'
         )
-    if run_taken(s, D_) or os.path.exists(D_.rstrip(os.sep) + '.reply.txt'):
+    if os.path.lexists(D_) or run_taken(s, D_) or run_taken(s, real) or os.path.lexists(D_ + '.reply.txt'):
         raise ValueError(f'A run named "{label}" already exists for this book. Choose another Run Name.')
     os.makedirs(D_)
     try:
@@ -549,7 +551,7 @@ def start_replay(s, run, R, label):
 
         shutil.rmtree(D_, ignore_errors=True)
         raise ValueError(e.words)
-    reply = D_.rstrip(os.sep) + '.reply.txt'
+    reply = D_ + '.reply.txt'
     env = {'INTAKE_REUSE': '1', 'REPLY': reply, 'REVIEW': '1', 'RUN_DIR': D_}
     nxt = {
         'kind': 'replay',

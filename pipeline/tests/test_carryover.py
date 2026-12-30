@@ -222,6 +222,29 @@ def test_a_figure_a_person_left_is_listed_with_its_page_and_name(tmp_path):
     assert 'Kim' not in c['not_carried'][0]['why']
 
 
+def test_a_figure_that_was_left_is_told_by_name_and_never_taken_over(tmp_path):
+    """The same book, a changed page, a page put in front: the choice is named with its page of the earlier version, once for each figure."""
+    order = {
+        'figures_stay': [
+            {'obj': '9 0', 'page': 4, 'name': 'Figure 2', 'by': 'Kim'},
+            {'obj': '11 0', 'page': 4, 'name': 'Figure 2', 'by': 'Kim'},
+            {'obj': '12 0', 'page': 6, 'by': 'Kim'},
+        ]
+    }
+    edits = (BOOK, [*BOOK[:3], 'Other notes', *BOOK[4:]], ['A new page', *BOOK])
+    for number, edited in enumerate(edits):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        wo, record = carryover.carry(order, *book_sides(folder, edited))
+        assert 'figures_stay' not in wo and 'figures_stay' not in record['keys'] and record['items'] == {}
+        told = [(x['page'], x['label']) for x in record['not_carried'] if x['key'] == 'figures_stay']
+        assert told == [
+            (4, 'Figure 2, left where it is read'),
+            (4, 'Figure 2, left where it is read'),
+            (6, 'a figure or table left where it is read'),
+        ]
+
+
 def test_a_cover_page_added_shifts_every_page_key_by_one_and_keeps_sections_and_links_quiet(tmp_path):
     b, e = book_sides(tmp_path, ['A new cover'] + BOOK)
     wo, c = carryover.carry(PAGE_WO, b, e)

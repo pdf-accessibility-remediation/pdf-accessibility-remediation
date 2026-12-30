@@ -1,6 +1,7 @@
 """lib/figuresleft.py: the figures a person left far from their page in the earlier version of a PDF that was edited by hand (#227).
 
     add_note(items, edit, digest, pdf_path)   the note on the "Figures and Tables Moved" card of the edited PDF's review
+    kept_label(row)                           the words for one of these choices in the list of what was not carried over
 
 A PDF edited by hand starts a new review, where every figure that is read late is selected to move again. The note says which ones a
 person left where they are read. The selections stay as they are: the edit may have changed the reason.
@@ -51,6 +52,12 @@ def _is_file(path: Any, sha256: Any) -> bool:
 
 def _name(row: dict[str, Any]) -> str:
     return ' '.join(str(row.get('name') or '').split())
+
+
+def kept_label(row: dict[str, Any]) -> str:
+    """What lib/carryover.py lists such a choice under: it is told to a person, never taken over."""
+    name = _name(row)
+    return f'{name}, left where it is read' if name else 'a figure or table left where it is read'
 
 
 def left_rows(record: dict[str, Any]) -> list[dict[str, Any]]:

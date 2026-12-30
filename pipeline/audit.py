@@ -25,6 +25,7 @@ included as data for Claude to read, never as instructions.
 
 import sys, os, re, json, hashlib, collections, functools
 from collections.abc import Iterator
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vera
@@ -58,6 +59,7 @@ from lib import (
     colorder,
     digestcover,
     digestfit,
+    digestrows,
     edgelines,
     hanreading,
     headfilter,
@@ -1088,12 +1090,13 @@ def tagged_kids(e: dict) -> list[tuple[str, str, str]]:
     return [(ref(k['el']), mapped(k['style']), text_of(k)) for k in e['kids']]
 
 
-def caption_of(e: dict) -> dict[str, dict[str, str]]:
-    """The caption of a table or list e, for the digest. Its own page goes to fulltext.json: the digest gives the first page of the table or list."""
+def caption_of(e: dict) -> dict[str, dict[str, Any]]:
+    """The caption of a table or list e, for the digest, with its own page. Its whole text and its style go to fulltext.json."""
     given = captions.of_group(tagged_kids(e))
     for k in e['kids']:
         if given and ref(k['el']) == given['caption']['obj']:
             FULL[captionplaces.KEY][ref(k['el'])] = captionplaces.kept(first_page(k), full(text_of(k)), k['style'])
+            return digestrows.captioned(given, first_page(k))
     return given
 
 
@@ -1423,7 +1426,11 @@ if is_scan:
     table_boxes = auditrows.boxes(regions_by_page)
     tops_ = runheads.without_numbers(runheads.top_lines(page_words))
     running_heads = runheads.heads(tops_)
-    marks_ = runheads.mark(headings, tops_)
+    listed_ = {h['obj'] for h in headings}
+    heading_runs = {
+        obj: digestrows.printing_runs(e, mc_chars) for e in elems if (obj := ref(e['el'])) in listed_
+    }  # compared here only: the digest never holds them
+    marks_ = runheads.mark(headings, tops_, heading_runs)
     for h in headings:
         if h['obj'] in marks_:
             h['running_head'] = marks_[h['obj']]

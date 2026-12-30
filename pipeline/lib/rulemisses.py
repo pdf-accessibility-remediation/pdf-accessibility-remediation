@@ -6,6 +6,7 @@ one label are one entry, with all their pages and their numbers.
     add(deferred, label, rule, pages, single, pages_text)     one more rule that hid nothing: an entry of its own, or part of the entry of its label
     missed(deferred, already)                                 the numbers of the rules that hid nothing
     inactive(log)                                             the same, read from apply.py's log
+    look_first(deferred, lines, names, pages_text)            report.py: each entry starts with the pages where its line is likely still read
     hidden_whole(patterns, lines, chars, top_max, gap_text)   whether a line that the rule names was decoration already on a page
     still_read(patterns, lines, chars, gap_text)              whether screen readers still read anything there that the rule names
 
@@ -14,6 +15,10 @@ band_outcomes()), and its entry has other words. missed() reads both.
 
 A rule whose lines were decoration in the PDF as it came in has nothing left to hide, and nobody needs to check it: apply.py lists it under
 log['rules_already_hidden'] instead ({rule, label, pages}). It hid nothing all the same, so whoever asks which rules did must ask inactive().
+
+A rule can cover many pages while its line is still read on a few of them. verify.py lists the lines of the finished PDF that look like running heads and are
+still read, so an entry names their pages first. That list can miss a line. So every page of the rule stays in the entry, the others are called uncertain, and
+an entry without such a page stays as it was.
 """
 
 import re
@@ -98,6 +103,43 @@ def inactive(log: dict[str, Any] | None) -> set[int]:
     if not isinstance(log, dict):
         return set()
     return missed(log.get('deferred'), log.get('rules_already_hidden'))
+
+
+# ------------------------------------------------------------------ the pages to look at first
+_WHERE = re.compile(r'^(.* (?:was|were) not hidden on )(.+)$', re.S)
+LIKELY = 'likely_read'  # in an entry: the pages where verify.py still found the rule's line
+
+
+def _first_words(
+    opening: str, every: str, likely: list[int], others: int, rules: int, pages_text: Callable[[Iterable[int]], str]
+) -> str:
+    """every: all pages of the entry, in words. others: how many of them are not among the likely ones."""
+    if not others:
+        return f'{opening}{every}, where the line is likely still read'
+    look = 'this page' if len(likely) == 1 else f'these {len(likely)} pages'
+    cover = 'rule covers' if rules == 1 else 'rules cover'
+    rest = 'the other page is' if others == 1 else f'the other {others} pages are'
+    return f'{opening}{pages_text(likely)}, where the line is likely still read (check {look} first); the {cover} {every}, and {rest} uncertain'
+
+
+def look_first(
+    deferred: Iterable[dict[str, Any]] | None,
+    lines: Iterable[dict[str, Any]],
+    names: Callable[[dict[str, Any], int], bool],
+    pages_text: Callable[[Iterable[int]], str],
+) -> None:
+    """Changes the words of the entries in place. lines: the lines of the finished PDF that are still read ({page, text, …}, lib/structrows.py). names(line, n):
+    whether rule n names the line, on its page. The reason, the pages and the rules' numbers of an entry stay as they are: other steps read them."""
+    lines = list(lines)
+    for entry in deferred or []:
+        where = _WHERE.match(str(entry.get('what') or ''))
+        if not where or not _says_nothing_hidden(entry) or LIKELY in entry:
+            continue
+        pages, rules = set(entry.get('pages') or []), _rules(entry)
+        likely = sorted({x['page'] for x in lines if x['page'] in pages and any(names(x, n) for n in rules)})
+        if likely:
+            entry[LIKELY] = likely
+            entry['what'] = _first_words(where[1], where[2], likely, len(pages) - len(likely), len(rules), pages_text)
 
 
 # ------------------------------------------------------------------ lines that were decoration already

@@ -63,6 +63,9 @@ from lib import structrows  # 124b: the structure checks' counted items
 from lib import contents  # #227: why a contents page was not built, in words
 from lib import notelines  # #227: the same for the endnotes
 from lib import plainwhy  # #227: why saved readings were not used, in words
+from lib import (
+    reportoutcomes,
+)  # why pages were not read by the AI, and where a line that a rule missed is likely still read
 from lib import topics  # 124b: a band rule's label as staff read it
 from lib import hyphenlines  # words broken at a line end or split inside a line, in words
 from lib import headgroups  # #227: who made lines that look alike headings, in words
@@ -1302,6 +1305,9 @@ def page_ranges(ns):
     return ', '.join(pgr(a, b) for a, b in runs)
 
 
+reportoutcomes.pages_to_look_first(log, ver, wo, page_ranges)
+
+
 def on_pg(n):
     return f'on {pg(n)}' if n is not None else f'({NO_PAGE})'
 
@@ -2071,7 +2077,7 @@ checks = [
                         'none was attached'
                         if prd_cjk
                         else ('it was' if len(pr_listed_cjk) == 1 else 'they were')
-                        + ' not read by the AI (turned off, declined, refused over the limit or the credit, or the step ended with an error: see the run log)'
+                        + f' not read by the AI ({reportoutcomes.cjk_not_read(pr_listed_cjk, run, ai_out, pr_run)})'
                     )
                 )
                 + (
@@ -6610,12 +6616,6 @@ if (
             '',
         ]
     if _excl and _excl.get('total'):  # #162 (L1): local exclusions before AI
-        _ex_names = {
-            'scientific': 'Scientific names',
-            'fragments': 'OCR fragments and garbles',
-            'respellings': 'Pronunciation respellings',
-            'web': 'Web addresses and file names',
-        }
         L += [
             line(
                 f'**Excluded before the AI request ({_excl["total"]:,} word form{"" if _excl["total"] == 1 else "s"}):** '
@@ -6628,7 +6628,7 @@ if (
             _ex_txt = ' · '.join(f'"{excerpt(x["form"])}"' for x in _es[:20])
             L += [
                 line(
-                    f'- {_ex_names.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
+                    f'- {reportoutcomes.EXCLUDED.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
                     + (f': {_ex_txt}' if _ex_txt else ''),
                     entry=False,
                 )

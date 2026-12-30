@@ -429,18 +429,7 @@ def for_exec(what, strict=False):
     return None if strict else 'Checks'
 
 
-# ------------------------------------------------------------------ Glance's own keys / sentences (lib/glance.py)
-GLANCE_KEYS = {
-    'intake:ocr': 'OCR and Text',
-    'check:language': 'Languages',
-    'wcag:1.3.2-sections': 'Reading Order',
-    'wcag:1.3.2': 'Reading Order',
-    'wcag:1.3.2-across': 'Reading Order',
-    'fonts:no_tounicode': 'OCR and Text',
-    'fonts:not_embedded': 'OCR and Text',
-    'exec:han': 'Languages',
-}
-
+# ------------------------------------------------------------------ Glance's own sentences (lib/glance.py)
 GLANCE_SENTENCES = (
     (
         re.compile(
@@ -455,20 +444,6 @@ GLANCE_SENTENCES = (
     (re.compile(r'^(?:\d+|Some) figures without alt text, or with placeholder alt'), 'Figures and Alt Text'),
     (re.compile(r'^veraPDF: '), 'Checks'),
 )
-
-
-def for_glance_key(key, strict=False):
-    """Topic for a glance `add()` key (check:<name>, vera:<id>, exec:<what>, or a fixed key)."""
-    s = str(key or '')
-    if s in GLANCE_KEYS:
-        return GLANCE_KEYS[s]
-    if s.startswith('check:'):
-        return for_check(s[6:], strict=strict)
-    if s.startswith('vera:'):
-        return for_vera(s[5:], strict=strict)
-    if s.startswith('exec:'):
-        return for_exec(s[5:], strict=strict)
-    return None if strict else 'Checks'
 
 
 def topic_of(issue, strict=False):

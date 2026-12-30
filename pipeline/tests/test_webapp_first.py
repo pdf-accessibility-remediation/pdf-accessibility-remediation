@@ -165,6 +165,7 @@ def test_the_doctype_is_found_with_plain_string_steps():
         '<!DOCTYPEhtml>x',
         ' <!doctype x>y',
         '<!-- c --><!doctype html>',
+        '\ufeff<!doctype html>x',  # a byte order mark is no space to either: no doctype is found after it
     ):
         m = old.match(c)
         assert W.doctype_end(c) == (m.end() if m else 0), c

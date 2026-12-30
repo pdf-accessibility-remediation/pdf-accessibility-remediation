@@ -5,7 +5,7 @@ audit's repeated_lines shows single words. This puts the words back into lines a
 
     top_lines(pages)           {page: the first line with letters near the top of the page, its size and place}
     without_numbers(tops)      the same, each line with its own page number taken off (only a number the pages around it confirm)
-    mark(headings, tops)       {obj: 'likely' | 'unclear'}; a heading that isn't in it has nothing that speaks against it
+    mark(headings, tops, runs) {obj: 'likely' | 'unclear'}; a heading that isn't in it has nothing that speaks against it
     heads(tops)                the running heads themselves, with their pages, for the digest
 
 pages: {page: (words, height)}, words as lib/scantables.page_words gives them. It only marks: no heading is dropped, retyped or hidden
@@ -13,9 +13,14 @@ because of it. Kept without a mark: a label alone ("Chapter 7"), a line larger o
 the book's body text (a half title, a part title), a repeat on pages far apart (a "Notes" that closes each chapter). "unclear": the first
 page that shows the line, words that name a section, a "(continued)" title, a page with almost nothing below the line, and a line with few
 repeats and no page number beside it.
+
+The same words can stand twice on a page: in its running head and in the text below. So a heading is marked only when the marked runs that print it
+belong to the top line itself.
 """
 
 import difflib, re, statistics
+from collections.abc import Collection, Mapping
+from typing import Any
 from . import scantables
 
 NEAR = 16  # pages each way that count as near: a chapter's running head comes back within them
@@ -123,7 +128,19 @@ def near(p, key, tops):
     return [q for q in range(p - NEAR, p + NEAR + 1) if q != p and q in tops and same(key, tops[q]['key'])]
 
 
-def mark(headings, tops):
+def prints(runs: Collection[tuple[int | None, int | None, int]], page: int, top: Mapping[str, Any]) -> bool:
+    """Whether these runs, (page, stream, MCID) each, are a part of the page's top line. A page and a form number their runs apart, so a run is the same
+    one only on the same page and in the same stream. Without runs nothing is certain, so the answer is False."""
+    return bool(runs) and all(at == page and (stream or 0, mcid) in top['runs'] for at, stream, mcid in runs)
+
+
+def mark(
+    headings: list[dict[str, Any]],
+    tops: Mapping[int, dict[str, Any]],
+    runs: Mapping[str, Collection[tuple[int | None, int | None, int]]] | None = None,
+) -> dict[str, str]:
+    """tops: without_numbers(). runs: {obj: the runs that print the heading}; a heading whose runs aren't all in the top line gets no mark. None: the
+    caller has compared the runs itself (lib/unhiddenheads.py)."""
     out = {}
     body = statistics.median(t['letter'] for t in tops.values()) if tops else 0  # letter height of the book's text
     for h in headings:
@@ -133,6 +150,8 @@ def mark(headings, tops):
             continue
         if _joined(text) not in (_joined(t['key']), _joined(_key(' '.join(t['tokens'])))):
             continue  # the heading isn't the page's top line
+        if runs is not None and not prints(runs.get(h['obj']) or (), h['page'], t):
+            continue  # the same words, printed somewhere else on the page
         others = near(h['page'], t['key'], tops)
         if len(others) < 2:
             continue

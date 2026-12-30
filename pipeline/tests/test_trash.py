@@ -1281,3 +1281,41 @@ def test_new_run_of_this_pdf_is_offered_only_when_its_pdf_can_be_found(setup):
         encoding='utf-8',
     ).read()
     assert "(r.new_run === false ? '' :" in js  # the batch dashboard's menu: the same check
+
+
+# ------------------------------------------------------------------ a damaged log
+DAMAGE = (None, '', 'x', 7, True, [], [1], ['x'], {}, {'x': 1}, [{'file': 3}])
+FIELDS = 'what move at label run from to pdf pdfs file name sha256 saved kind cost_usd ino key items'.split()
+
+
+def test_the_number_is_that_of_the_rows_whatever_the_log_holds(setup):
+    """ "Trash (N)" counts what the Trash lists: a damaged entry is in neither, stays in the log, and hides no other one."""
+    s = S(setup)
+    for label in ('one', 'two'):
+        finished_run(setup, label=label)
+        TR.move_run(s, f'bk/{label}')
+    batch(setup, s)
+    TR.move_batch(s, 'Spring', ['b'])
+    path = os.path.join(s['jobs'], 'trash-log.json')
+    good = the_log(s)
+
+    def write(entries):
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(entries, f)
+        with open(path, 'rb') as f:
+            return f.read()
+
+    fields = sorted({*FIELDS, *(k for e in good for k in e)})
+    for i, entry in enumerate(good):
+        for field in fields:
+            for bad in DAMAGE:
+                kept = write([*good[:i], {**entry, field: bad}, *good[i + 1 :]])
+                rows = {view: TR.listing(s, view=view) for view in ('runs', 'batches')}
+                case = i, field, bad
+                assert {v: TR.count(s, v) for v in rows} == {v: len(x) for v, x in rows.items()}, case
+                assert sum(map(len, rows.values())) >= len(good) - 1, case
+                with open(path, 'rb') as f:
+                    assert f.read() == kept, case
+    for bad in DAMAGE:
+        write([*good, bad])
+        assert (TR.count(s, 'runs'), TR.count(s, 'batches')) == (2, 1) and len(TR.listing(s)) == 3
