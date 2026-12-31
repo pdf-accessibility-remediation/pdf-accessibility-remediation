@@ -112,6 +112,7 @@ USE_MODEL=${MODEL:-$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = 
 # SAVED_REPLY_ONLY=1: this run is finished from its own saved reply, or refused before anything is written (lib/savedreply.py). Every branch below that
 # makes a request is closed; beyond that, no step has a key that can be charged, or a way to OpenRouter
 SAVED_ONLY=
+KNOWN=; if [[ ${INTAKE:-auto} == off && ! -d $R/_handedit ]]; then KNOWN=$SRC; fi   # the file the steps will work on; else it is known after intake
 if [[ -n ${SAVED_REPLY_ONLY:-} ]]; then
   [[ $SAVED_REPLY_ONLY == 1 ]] || { echo "SAVED_REPLY_ONLY is 1 or unset: $SAVED_REPLY_ONLY"; exit 1; }
   for v in REPLY PAGES_REPLY LANG_REPLY AI_RETRY ESTIMATE DECIDE REPLAY_REQUIRED; do
@@ -120,16 +121,20 @@ if [[ -n ${SAVED_REPLY_ONLY:-} ]]; then
   SAVED_ONLY=1; PAGE_READS=off; unset AUTO
   export OPENROUTER_API_KEY=none NO_PROXY= no_proxy=
   for v in HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy; do export "$v=http://127.0.0.1:9"; done   # nothing listens there
-  python3 -m lib.savedreply start "$R" || exit 1
+  python3 -m lib.savedreply start "$R" "$SRC" "$KNOWN" || exit 1
 fi
-NEW=; [[ -d $R ]] || NEW=1
-mkdir -p "$R"
+NEW=; [[ -d $R ]] || NEW=1                      # the folder is made once every check of this start has passed (below)
 export PAGE_READS LANG_TAGS
 if [[ -n ${REPLAY_REQUIRED:-} && ( -f $R/workorder.ai.json || ${REPLY:-} -ef $R/response.json ) ]]; then
   echo "a managed replay requires a fresh destination"; exit 1
 fi
 if [[ -n ${REPLY:-} && -n ${AI_RETRY:-} ]]; then echo "refusing AI_RETRY with a saved reply"; exit 1; fi
 if [[ -n ${REPLAY_REQUIRED:-} && -z ${REPLY:-} ]]; then echo "missing saved reply"; exit 1; fi
+if [[ ! -f $R/workorder.ai.json ]]; then        # applying a review uses none of them
+  for v in REPLY PAGES_REPLY LANG_REPLY; do
+    [[ -z ${!v:-} || -f ${!v} ]] || { echo "no such file: $v=${!v}"; exit 1; }
+  done
+fi
 if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.json ]]; then
   replay_settings=$(python3 -m lib.replay settings "$REPLY" "$SRC" "$R")
   # One setting to a line, as below for a run's own: lib/replay.py refuses a value with a line break, and a name that isn't listed here is never set.
@@ -148,6 +153,11 @@ fi
 # a previous attempt in this folder that did not finish. What it has cost must be readable before anything of it is written over, an estimate
 # or a saved reply included. Applying a review sends nothing and goes on, and SAVED_REPLY_ONLY=1 has kept the damaged files above
 if [[ -z $SAVED_ONLY && ( -n ${AI_RETRY:-} || ! -f $R/workorder.ai.json || ! -f $R/review.json ) ]]; then python3 -m lib.costread check "$R" || exit 1; fi
+# the answers saved in the folder are for one PDF: another one is refused here, whichever way below would use them (SAVED_REPLY_ONLY=1 has asked above)
+if [[ -z $SAVED_ONLY ]]; then
+  python3 -m lib.savedreply pdf "$R" "$SRC" "${REPLY:-}" || exit 1
+  [[ -z $KNOWN ]] || python3 -m lib.savedreply input "$R" "$KNOWN" "${REPLY:-}" || exit 1
+fi
 log_attempt() {                # a paid call whose reply could not be used: keep its cost on record, then a new call is made
   python3 - "$R" <<'PY2'
 import sys, os, json, datetime
@@ -298,6 +308,7 @@ elif [[ -f $R/run.json ]]; then
   fi
 fi
 
+mkdir -p "$R"
 now() { python3 -c 'import time; print(f"{time.time():.2f}")'; }
 fmt() { python3 -c "s=float('$1'); print(f'{s:.1f}s' if s < 60 else f'{int(s//60)}m {s%60:04.1f}s')"; }
 TIMES=(); PEAKS=()
@@ -341,7 +352,11 @@ if [[ ${INTAKE:-auto} != off ]]; then
         echo "stopped: pages need OCR, their language matters and no OCR language was given (see $R/_intake/languages.json)"; summary; exit 4
       fi
     fi
-    stage "0/5 intake (local, no model)" python3 intake.py "$SRC" "$R/_intake"
+    reuse=${INTAKE_REUSE:-}                      # the folder's own answers are for the copy that intake made then: other OCR settings would make another one
+    if [[ -f $R/_intake/intake.json && ( -n $MERGED || -n $SAVED || ${REPLY:-} -ef $R/response.json ) ]]; then
+      reuse=1; echo "  the saved answers are used with the OCR and tagging they were made for, whatever the OCR settings of this start"
+    fi
+    stage "0/5 intake (local, no model)" env INTAKE_REUSE="$reuse" python3 intake.py "$SRC" "$R/_intake"
   fi
   if [[ -f $R/_intake/intake.pdf ]]; then PSRC=$R/_intake/intake.pdf; ROLE=intake; fi
 fi
@@ -352,6 +367,8 @@ if [[ $PSRC == "$SRC" && -d $R/_handedit && $(cd "$(dirname "$SRC")" && pwd -P) 
   ROLE=handedit
   if [[ -f $R/_handedit/input.pdf ]]; then PSRC=$R/_handedit/input.pdf; fi
 fi
+# the same original isn't enough: with INTAKE=off, or a prepared copy that was lost, the steps would work on another file than the answers are for
+if [[ -z $NEW ]]; then python3 -m lib.savedreply input "$R" "$PSRC" "${REPLY:-}" || exit 1; fi
 same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
 if same_source && { [[ -n $REVIEWED || -n $RETRY ]] || python3 -m lib.replay cache "$A"; }; then
   echo "▶ 1/5 audit: reusing the audit already in $A"
@@ -552,7 +569,7 @@ elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:
   elif [[ -n ${LANG_REPLY:-} ]]; then
     echo "missing saved language file: $LANG_REPLY"; exit 1
   elif [[ -n ${REPLY:-} || -n $MERGED ]]; then
-    if [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
+    if [[ -f $R/language_run.json && ( ${REPLY:-} == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
     else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; outcome language not_run; fi
   else
     lt_ok=n

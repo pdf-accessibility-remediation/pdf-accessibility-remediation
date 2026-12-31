@@ -93,7 +93,8 @@ if [[ -n ${SUMMARY_ONLY:-} ]]; then [[ -d $B ]] || { echo "no batch $LABEL in $R
 elif [[ -z ${RETRY:-} ]] && { [[ -f $B/summary.md ]] || compgen -G "$B/*/record.json" > /dev/null; }; then
   echo "$B already holds a batch: choose another run label, or add RETRY=1 to rerun only the books that did not finish"; exit 1
 fi
-mkdir -p "$B"
+[[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "JOBS must be a whole number from 1: $JOBS"; exit 1; }
+[[ $MAX =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "BATCH_MAX_USD must be a number of dollars: $MAX"; exit 1; }
 now() { python3 -c 'import time; print(f"{time.time():.2f}")'; }
 T0=$(now); STARTED=$(date '+%Y-%m-%d %H:%M')
 DEFAULT_MODEL=$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = '([^']+)'\", open('decide.py').read(), re.M).group(1))")
@@ -113,7 +114,7 @@ write_summary() {
   local WALL CREDIT
   WALL=$(python3 -c "print($(now)-$T0)"); CREDIT=
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
-python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
+python3 - "$LISTS/books.tsv" "$LISTS/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
 from lib import origin, costread, costs, verarules       # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
@@ -233,29 +234,36 @@ finish() {
   if [[ $rc != 0 ]]; then echo; echo "batch stopped (exit $rc)${FAILED_AT:+ at $FAILED_AT}" >&2; fi
   if [[ -n $RUNNING && -z $SUMMARY_DONE ]]; then echo "writing summary.md for what did finish"; write_summary || true; fi
   [[ -z $RUNNING ]] || tidy
+  [[ -z $NEW_LISTS ]] || rm -rf "$NEW_LISTS"
   exit $rc
 }
+# LISTS: where books.tsv, todo.tsv and the replies of a FROM= start are. A folder of this start's own until every check has passed, so that a start
+# that is refused leaves the batch's files as they were; then the batch's folder
+NEW_LISTS=
 trap finish EXIT
 trap 'FAILED_AT="line $LINENO: $BASH_COMMAND"' ERR
 trap 'exit 130' INT TERM
+NEW_LISTS=$(mktemp -d "${TMPDIR:-/tmp}/batch-lists.XXXXXX"); LISTS=$NEW_LISTS
+keep_lists() {
+  mkdir -p "$B"; cp "$NEW_LISTS/books.tsv" "$NEW_LISTS/todo.tsv" "$B/"; LISTS=$B
+}
 
 if [[ -n ${SUMMARY_ONLY:-} ]]; then             # no run, no cost: summary.md and summary.html from the book folders (#45)
-  KEEP=1; MADE=
-  if [[ ! -f $B/books.tsv ]]; then
-    MADE=1
+  KEEP=1
+  if [[ -s $B/books.tsv ]]; then cp "$B/books.tsv" "$LISTS/books.tsv"   # an empty one was left by a start that was refused, before 2026-12-31
+  else
     for d in "$B"/*/; do
       d=${d%/}; n=$(basename "$d")
       if [[ -f $d/record.json || -f $d/run.json || -f $d/workorder.ai.json || -f $d/_intake/intake.json || -f $d/_intake/languages.json ]]; then printf '%s\t-\t-\n' "$n"; fi
-    done > "$B/books.tsv"
+    done > "$LISTS/books.tsv"
   fi
-  : > "$B/todo.tsv"
+  : > "$LISTS/todo.tsv"
   RUNNING=1; write_summary > /dev/null
-  rm -f "$B/todo.tsv"; [[ -z $MADE ]] || rm -f "$B/books.tsv"
   echo "summary written again: $B/summary.md"; exit 0
 fi
 
 # ---- the book list → books.tsv (name <TAB> absolute path <TAB> result name, or - for the default)
-python3 - "$START_DIR" "$HERE/../samples" "$LIST_SHA" ${SOURCES[@]+"${SOURCES[@]}"} > "$B/books.tsv" <<'PY'
+python3 - "$START_DIR" "$HERE/../samples" "$LIST_SHA" ${SOURCES[@]+"${SOURCES[@]}"} > "$LISTS/books.tsv" <<'PY'
 import sys, os, re
 sys.path.insert(0, os.getcwd())
 from lib import booklist
@@ -289,24 +297,24 @@ if missing: sys.exit('no such PDF: ' + '; '.join(missing))
 if not books: sys.exit('no PDFs found in: ' + ', '.join(sources))
 for n, p, o in books: print(f'{n}\t{p}\t{o}')
 PY
-N=$(wc -l < "$B/books.tsv" | tr -d ' ')
-: > "$B/todo.tsv"                               # the books still to run (all of them, unless RETRY=1 finds finished ones)
+N=$(wc -l < "$LISTS/books.tsv" | tr -d ' ')
+: > "$LISTS/todo.tsv"                              # the books still to run (all of them, unless RETRY=1 finds finished ones)
 while IFS=$'\t' read -r name rest; do
   if [[ -f $B/$name/record.json ]]; then echo "  · $name: already finished, skipped"
   elif [[ -f $B/$name/workorder.ai.json ]]; then echo "  · $name: waiting for review, skipped (\"Finish review\" applies it)"   # REVIEW=1: never run again
-  else printf '%s\t%s\n' "$name" "$rest" >> "$B/todo.tsv"; fi
-done < "$B/books.tsv"
-TODO=$(wc -l < "$B/todo.tsv" | tr -d ' ')
+  else printf '%s\t%s\n' "$name" "$rest" >> "$LISTS/todo.tsv"; fi
+done < "$LISTS/books.tsv"
+TODO=$(wc -l < "$LISTS/todo.tsv" | tr -d ' ')
 if [[ $TODO == 0 ]]; then
   echo "every book in batch $LABEL has already finished: nothing to run; summary.md is rewritten"
-  RUNNING=1; echo; echo "summary"; write_summary; exit 0
+  keep_lists; RUNNING=1; echo; echo "summary"; write_summary; exit 0
 fi
 echo "Batch $LABEL: $TODO of $N books to run, $JOBS at a time, model $( [[ -n ${FROM:-} ]] && echo "as recorded under $FROM" || echo "${MODEL:-$DEFAULT_MODEL}") → $B/"
-cut -f1 "$B/todo.tsv" | sed 's/^/  · /'
+cut -f1 "$LISTS/todo.tsv" | sed 's/^/  · /'
 
 # run one step for every book, JOBS at a time; each book's output goes to its own log
 each() {   # each <step: estimate|run>
-  tr '\t' '\0' < "$B/todo.tsv" | tr '\n' '\0' | xargs -0 -n 3 -P "$JOBS" bash -c '
+  tr '\t' '\0' < "$LISTS/todo.tsv" | tr '\n' '\0' | xargs -0 -n 3 -P "$JOBS" bash -c '
     name=$1; pdf=$2; s=$(date +%s)
     if [[ $3 == - ]]; then unset OUT; else export OUT=$3; fi
     if [[ -f $B/ocr_langs.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n l r k p; do     # its own OCR language; review 08 C6: REOCR, kept pages; #227: the pages read again
@@ -356,7 +364,7 @@ each() {   # each <step: estimate|run>
 }
 FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP
 if [[ -f $B/prompts.tsv ]]; then                  # #227 (130b): checked before any estimate or request; nothing runs on a mismatch
-  python3 - "$B/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
+  python3 - "$LISTS/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
 import sys, os, re
 names = [l.split('\t')[0] for l in open(sys.argv[1], encoding='utf-8') if l.strip()]; bad = []; listed = set()
 for i, l in enumerate(open(sys.argv[2], encoding='utf-8'), 1):
@@ -372,12 +380,11 @@ PY
 fi
 
 if [[ -n ${FROM:-} ]]; then
-  rm -f "$B/.shown.json" "$B/.limits.json"        # .shown.json: kept for summary.md rewrites of a paid batch; a FROM= rerun agreed to no cost
 echo; echo "1/3 reusing the replies saved under run label $FROM (no AI requests, no cost; each record keeps its original model)"
-  python3 - "$B/todo.tsv" "$RUNS_DIR" "$FROM" "$B" <<'PY' || exit 1
+  python3 - "$LISTS/todo.tsv" "$RUNS_DIR" "$FROM" "$B" "$LISTS" <<'PY' || exit 1
 import sys, json, os, math
 from lib import replay
-books, runs, src, B = sys.argv[1:5]; bad = []
+books, runs, src, B, new = sys.argv[1:6]; bad = []; found = []      # new: the replies wait there until every PDF has one
 for line in open(books):
     name = line.split('\t')[0]
     try:
@@ -389,13 +396,17 @@ for line in open(books):
     if os.path.exists(os.path.join(os.path.dirname(p), 'release', 'cleared.json')):   # #45: its working files were cleared
         bad.append(f'{name} (cleared after shipping: its saved reply can\'t be reused)'); continue
     try:
-        replay.export(r, os.path.join(B, name + '.reply.txt'))
-        replay.copy_intake(os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake'))
+        replay.export(r, os.path.join(new, name + '.reply.txt'))
+        intakes = os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake')
+        replay.intake_to_copy(*intakes); found.append((name, intakes))
     except (ValueError, KeyError, OSError, TypeError) as exc:
         sys.exit(f'stopped: {name}: {replay.reason(exc)}')
 if bad: sys.exit(f'stopped: no saved reply under {src} for {", ".join(bad)}')
+for name, intakes in found:
+    replay.move_reply(name + '.reply.txt', new, B); replay.copy_intake(*intakes)
 print('  saved replies found for every book')
 PY
+  rm -f "$B/.shown.json" "$B/.limits.json"        # .shown.json: kept for summary.md rewrites of a paid batch; a FROM= rerun agreed to no cost
 else
 # before any PDF's files are written: what this batch has cost must be known (lib/costread.py). A FROM= rerun sends nothing
 python3 - "$B" <<'PY' || exit 1
@@ -405,8 +416,9 @@ B = sys.argv[1]
 if costs.batch_unreadable(B): sys.exit(f'stopped: {costs.BATCH_REFUSED} {costs.batch_unread_help(B)}')
 PY
 echo; echo "1/3 audit + cost estimate for every book (no model)"
+mkdir -p "$B"
 STEP=estimate each
-python3 - "$B/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
+python3 - "$LISTS/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
 import sys, json, os, math
 from lib import costs, costhistory, firstrequest, requestbudget
 books, runs, label, cap = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
@@ -490,6 +502,7 @@ PY
 fi
 echo; echo "2/3 $( [[ -n ${FROM:-} ]] && echo 'saved replies' || echo "${MODEL:-$DEFAULT_MODEL} via OpenRouter"), apply, verify, report: $JOBS books at a time"
 SPENT_BEFORE=$(python3 -c "from lib import costs; import sys; print(costs.batch_spent(sys.argv[1])['usd'])" "$B")     # for "Credit left"
+keep_lists
 RUNNING=1
 STEP=run each
 
