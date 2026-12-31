@@ -648,7 +648,7 @@ def test_two_windows_remove_and_retry(tmp_path, monkeypatch):
     put = O.put_json
     monkeypatch.setattr(O, 'put_json', lambda *a: (_ for _ in ()).throw(OSError('full')))
     s, r = go(remove=True, mark=two)
-    assert s == 500 and 'not removed' in r['error'] and len(review(b)[O.CORRECTIONS]) == 1
+    assert s == 500 and "couldn't be removed" in r['error'] and len(review(b)[O.CORRECTIONS]) == 1
     s, r = go(text=base.replace('公園', '公事'))
     assert s == 500 and '公式' in review(b)[O.CORRECTIONS][0]['text']
     monkeypatch.setattr(O, 'put_json', put)
