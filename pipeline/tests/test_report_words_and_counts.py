@@ -415,3 +415,14 @@ def test_no_inner_names_in_the_words_for_staff(file):
     ):
         assert words not in text, words
     assert re.search(r'def |import ', text)  # the file was read
+
+
+@pytest.mark.parametrize(
+    'error', ["TypeError: 'NoneType' object is not iterable", 'KeyError', 'PdfError: x', 'UserWarning: y']
+)
+def test_an_unexpected_error_promises_nothing_about_the_pdf(error):
+    """A step may fail after it changed a part of the tag tree: only a look at the PDF tells."""
+    said = plainwhy.refused(error)
+    assert said == 'the step stopped with an unexpected error, so a person inspects the PDF and the run log'
+    listed = plainwhy.refused_counts([{'op': 'join_spaces', 'error': error}])
+    assert said in listed and not re.search(r'changed nothing|nothing changed|no change|unchanged', listed)

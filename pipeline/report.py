@@ -707,6 +707,9 @@ record = {
             )
             if log.get(k)
         },  # #227: what a person approved, done or refused
+        # what tells an entry of the tag-tree index apart, which the report itself leaves out (lib/tagnotes.py)
+        **({'index_cleanup': log['index_cleanup']} if any((log.get('index_cleanup') or {}).values()) else {}),
+        **({'empty_tags_kept': log['empty_tags']['kept']} if (log.get('empty_tags') or {}).get('kept') else {}),
         **(
             {'link_alts': log['link_alts']} if log.get('link_alts') else {}
         ),  # each alt text taken from a link: page, text, reason
@@ -1631,7 +1634,7 @@ def intake_rows():
                 'doubtful': f'doubtful: {G0.differ_words(med)} on a typical page (5 to 15 is doubtful): compare a few pages by eye'
                 if med is not None
                 else 'doubtful',
-                'unusable': f'unusable ({G0.differ_words(med)} on a typical page): FORCE_OCR=1 replaced it with OCR text over page images'
+                'unusable': f'unusable ({G0.differ_words(med)} on a typical page): it was replaced with OCR text over page images'
                 if med is not None
                 else 'unusable',
                 'not scored': 'not scored (too little text, or mostly CJK, on the sample pages)',
@@ -1851,7 +1854,7 @@ def places_not_told_words(verified: dict) -> str:
     )
 
 
-from lib import auditrows, intakerows, tablereview, textpages
+from lib import auditrows, intakenotes, intakerows, tablereview, tagnotes, textpages
 
 t_kept = auditrows.title_kept(wo, wo_ai, doc.get('title'))
 from review import leftasis
@@ -2298,22 +2301,7 @@ checks = [
     (
         'Tag-tree index points only into the tree',
         ok(idx is not None and idx['dangling'] == 0),
-        (
-            f'{idx["dangling"]} dangling entries'
-            + (
-                ' ('
-                + ', '.join(
-                    f'{d["index"]} ' + (f'key {d["key"]}' if 'key' in d else f'"{d.get("id")}"')
-                    for d in idx['dangling_examples']
-                )
-                + ')'
-                if idx['dangling']
-                else ''
-            )
-            + f' · {idx["stale_entries"]} stale entries (marked content no longer drawn)'
-        )
-        if idx
-        else 'not checked',
+        tagnotes.dangling_words(idx, pgs) if idx else 'not checked',
     ),
     (
         'No empty tables',
@@ -3161,7 +3149,7 @@ if intake and intake.get('status') == 'done':
         L.append(
             line(
                 f'- **{f["what"]}**: ',
-                nolink(f['why']),
+                nolink(intakenotes.plain_why(f)),
                 f' ({pgs(f["pages"])})' if f.get('pages') else '',
                 pages=f.get('pages'),
             )
@@ -6061,49 +6049,12 @@ if et.get('removed') or et.get('kept'):
             '- Empty ' + ', '.join(f'{x["tag"]} {on_pg(x["page"])}' for x in nt_) + ' removed (no content under them)'
         )
     for k in by_page(et.get('kept') or []):
-        L.append(f'- **Kept, empty: {k["tag"]} {on_pg(k["page"])}**, because ' + '; '.join(k['why']) + '.')
+        L.append(tagnotes.kept_line(k, on_pg))
     L.append('')
 ic = log.get('index_cleanup') or {}
 if ic.get('parenttree') or ic.get('idtree'):
     n += 1
-    L += [
-        f'### {n}. Tag-tree index entries cleared ({len(ic.get("parenttree") or []) + len(ic.get("idtree") or [])})',
-        '',
-        'Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). '
-        'Nothing reads such a tag; no page, text or reachable tag changed.',
-        '',
-    ]
-    pt_ = ic.get('parenttree') or []
-    if pt_:
-        on_pages = [x for x in pt_ if x.get('page')]
-        other = [x for x in pt_ if not x.get('page')]
-        by_pg = collections.defaultdict(list)
-        for x in on_pages:
-            by_pg[x['page']].append(x)
-        L += [
-            line(
-                f'- ParentTree, {pg(p)}: ' + ', '.join(f'MCID {x["mcid"]} ({x["tag"]})' for x in xs), n_entries=len(xs)
-            )
-            for p, xs in sorted(by_pg.items())
-        ]
-        if other:
-            L.append(
-                line(
-                    '- ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): '
-                    + ', '.join(
-                        f'key {x["key"]}' + (f' MCID {x["mcid"]}' if 'mcid' in x else '') + f' ({x["tag"]})'
-                        for x in other
-                    ),
-                    n_entries=len(other),
-                )
-            )
-    if ic.get('idtree'):
-        L.append(
-            line(
-                '- IDTree: ' + ', '.join(f'"{x["id"]}" ({x["tag"]})' for x in ic['idtree']), n_entries=len(ic['idtree'])
-            )
-        )
-    L.append('')
+    L += tagnotes.index_section(ic, n, pg)
 fk = log.get('form_keys_removed') or []
 if fk:
     n += 1
@@ -7177,7 +7128,7 @@ if n == 0:
     L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [
-    f'| {topics.changed_row(k)} | {v} |' for k, v in (log.get('applied') or {}).items()
+    f'| {tagnotes.changed_row(k)} | {v} |' for k, v in (log.get('applied') or {}).items()
 ]
 # #176 (line-end hyphens, checklist 3.3), those marked on scanned pages, and #177 (words split inside a line)
 L += hyphenlines.hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {}, ver.get('scan_hyphens') or {})

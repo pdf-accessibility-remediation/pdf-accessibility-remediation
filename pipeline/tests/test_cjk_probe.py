@@ -312,7 +312,10 @@ def test_one_page_that_reads_vertically_says_nothing_about_the_others(tmp_path, 
     assert list(probe['script_counts']) == ['1'] and sum(probe['script_counts']['1'].values()) == 41
     assert (trial['pages'], trial['better'], trial['vertical_pages']) == ([1, 2, 3], [1], [])
     reasons = ' '.join(row['why'] for row in rec['flags'])
-    assert 'Only the _vert packs read the text on page 1' in reasons and 'There may be some on pages 2-3 too' in reasons
+    assert (
+        'Only the OCR packs for vertical text read the text on page 1' in reasons
+        and 'There may be some on pages 2-3 too' in reasons
+    )
 
 
 @pytest.mark.parametrize(

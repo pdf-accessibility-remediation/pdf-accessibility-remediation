@@ -975,7 +975,7 @@ def test_what_apply_py_refused_is_counted_by_kind_with_its_pages(tmp_path):
     )
     assert x['pages'] == [4, 6, 9]
     assert (
-        "2 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) · 1 alt text (it repeats the page's own text) · 1 change of tag type (the step ended with an error and changed nothing)"
+        "2 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) · 1 alt text (it repeats the page's own text) · 1 change of tag type (the step stopped with an unexpected error, so a person inspects the PDF and the run log)"
         in x['text']
     )
 

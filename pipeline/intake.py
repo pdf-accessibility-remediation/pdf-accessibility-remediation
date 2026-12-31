@@ -79,6 +79,7 @@ from lib import (
     prepinput,
 )
 from lib.glance import differ_words
+from lib.intakenotes import PACK, languages
 from lib.intake_language import (  # noqa: F401  for the tests, by intake's name: other_letters, scan_sample_order, suggest_language
     OSD_SCRIPTS,
     VIET_LETTERS,
@@ -3049,7 +3050,7 @@ def flag_language(job: IntakeRun, pages: list[int]) -> None:
         job.flag(
             'OCR language',
             f'Chinese, Japanese or Korean text was found, and the OCR language ({job.ocr_lang}) has no CJK pack. '
-            'Set OCR_LANG to an installed CJK pack (e.g. chi_tra+eng, jpn+eng or kor+eng) and run again, or a person reads the '
+            'Run the book again with Chinese, Japanese or Korean as the OCR language, or a person reads the '
             "CJK text on the OCR'd pages",
             pages,
         )
@@ -3493,7 +3494,7 @@ def judge_ocr_layer(job: IntakeRun, ol: dict[str, Any]) -> None:
                 f'the page images show diacritics the existing OCR layer lacks ({mv_ocr} marked vowels '
                 f'read on {n_lat} sample pages, {mv_layer} in the layer: e.g. ŏ/ŭ lost as o/u). The OCR model reads the marks '
                 "only roughly, so a person compares the pages; the layer is not changed. A re-OCR in the book's language is "
-                'suggested (REOCR=1 with OCR_LANG; in the app, choose the language under "Language of the Scanned Pages")',
+                'suggested (in the app, choose the language under "Language of the Scanned Pages")',
                 mark_pages[:20] or None,
             )
         # #227: single pages in a book whose other pages have few marks: named only (no new OCR is suggested, and the
@@ -3620,7 +3621,7 @@ def find_missing_cjk(job: IntakeRun, ol: dict[str, Any], pick: list[int]) -> Non
             flag(
                 'OCR layer: CJK missing',
                 'The page images show Chinese, Japanese or Korean text that the existing OCR text lacks, so these pages would reach the AI as '
-                'pictures of text. The text was read again (REOCR=1)'
+                'pictures of text. The text was read again'
                 if job.settings['REOCR']
                 else cjk_stop_words(hit, ol['cjk_probe'], not reread.whole_only(ol))[0],
                 sorted(hit),
@@ -3786,12 +3787,12 @@ def make_plan(job: IntakeRun) -> int | None:
         plan['ocr_pages'] = list(range(1, len(inv) + 1))
         flag(
             'Force OCR',
-            'FORCE_OCR=1: every page is now a page image with OCR text over it; the original text layer '
+            'Every page is now a page image with OCR text over it; the original text layer '
             'was replaced. OCR text is machine output: a person should check it before it ships',
         )
     elif scan_pages and not job.settings['REOCR']:
         if job.settings['OCR'] == 'off':
-            flag('OCR off', 'OCR=off: these image-only pages have no text for a screen reader', scan_pages)
+            flag('OCR off', 'OCR was turned off. These image-only pages have no text for a screen reader', scan_pages)
         else:
             plan['ocr_mode'] = 'skip'
             plan['ocr_pages'] = scan_pages
@@ -3803,11 +3804,11 @@ def make_plan(job: IntakeRun) -> int | None:
         if not rp['reocr']:
             flag(
                 'Re-OCR',
-                'REOCR=1, but no page has an existing OCR layer'
+                'The existing OCR text was to be read again, but no page has an existing OCR layer'
                 + (" that isn't kept by a person" if kept_ else '')
                 + ': nothing was read again'
                 if job.settings['REOCR']
-                else 'REOCR_PAGES names only pages with no text at all, which OCR reads anyway: no existing text was replaced',
+                else 'The pages chosen to be read again are all pages with no text at all, which OCR reads anyway: no existing text was replaced',
                 check=False,
             )
             if rp['image']:
@@ -3977,15 +3978,14 @@ def say_cjk(job: IntakeRun, mode: str, unsure: list[int], vert: list[int], only_
     part = f' ({checked} of {of} pages to OCR checked)' if checked < of else ''
     vhint = (
         (
-            f' Vertical text is likely (on {len(vert)} of the trial pages, the _vert packs read {VERT_GAIN}x or more of the '
-            'CJK characters): add the matching _vert pack, e.g. OCR_LANG=jpn_vert+jpn+eng, kor_vert+kor+eng or '
-            'chi_tra_vert+chi_tra+eng'
+            f' Vertical text is likely (on {len(vert)} of the trial pages, the OCR packs for vertical text read {VERT_GAIN}x or '
+            'more of the CJK characters): read them again with the OCR pack for vertical text of their language'
         )
         if vert
         else ''
     )
     if only_vert:  # no reason to call the whole PDF vertical, but the other packs would miss these
-        vhint = f' Only the _vert packs read the text on {page_words(only_vert)}: look whether it is vertical there, and add the matching _vert pack if so.'
+        vhint = f' Only the OCR packs for vertical text read the text on {page_words(only_vert)}: look whether it is vertical there, and read it again with that pack if so.'
     if unsure:
         vhint += (
             '.' if vert else ''
@@ -4009,19 +4009,15 @@ def say_cjk(job: IntakeRun, mode: str, unsure: list[int], vert: list[int], only_
             ),
             3,
         )
-    if vert:
-        flag(
-            'Vertical text likely',
-            f'OCR_LANG={ocr_lang} has no _vert pack, but these pages read better with one.' + vhint,
-            vert,
-        )
-    elif only_vert:
-        flag('Vertical text likely', f'OCR_LANG={ocr_lang} has no _vert pack.' + vhint, only_vert)
+    if vert or only_vert:
+        but = 'but they read better with' if vert else 'without'
+        reads = f'OCR reads these pages in {languages(ocr_lang)}, {but} {PACK}.'
+        flag('Vertical text likely', reads + vhint, vert or only_vert)
     # a full run with a sample: listed from the OCR text
     if cjk_pages and not (mode == 'sample' and not job.plan_only):
         flag(
             'CJK OCR: needs a person',
-            f"these pages hold CJK text{part}, OCR'd with OCR_LANG={ocr_lang}: CJK OCR is often wrong "
+            f"these pages hold CJK text{part}, OCR'd in {languages(ocr_lang)}: CJK OCR is often wrong "
             'and multi-column CJK lists may be read across the columns; a person '
             'checks the text and its reading order' + ('.' + vhint if vhint and not vert and not only_vert else ''),
             cjk_pages,
@@ -4265,15 +4261,15 @@ def compare_with_old_layer(job: IntakeRun) -> None:
         flag(
             'OCR text read again: little or no text',
             'on these pages the new OCR reading found less than half the text the '
-            'old layer had (the old text is kept in old_ocr_layer.json.gz): a person compares each with its page image, or the '
+            "old layer had (the old text is kept with the run's files): a person compares each with its page image, or the "
             'book is run again with its existing text',
             thin[:20],
         )
     flag(
         'OCR text read again',
-        f'{"REOCR_PAGES" if only_ else "REOCR=1"}: the existing OCR text on {len(plan["reocr_pages"])} page{"s" if len(plan["reocr_pages"]) != 1 else ""} '
-        f'was replaced by a new OCR reading ({ocr_lang}); the page images are unchanged (checked pixel for pixel). The old '
-        'text is kept in old_ocr_layer.json.gz. The new text is machine output: a person compares it with the page images '
+        f'The existing OCR text on {len(plan["reocr_pages"])} page{"s" if len(plan["reocr_pages"]) != 1 else ""} '
+        f'was replaced by a new OCR reading in {languages(ocr_lang)}; the page images are unchanged (checked pixel for pixel). The old '
+        "text is kept with the run's files. The new text is machine output: a person compares it with the page images "
         'and approves it before the book ships' + (f'. {rr["unchecked"]}' if rr.get('unchecked') else ''),
         plan['reocr_pages'] if only_ else plan['reocr_pages'][:20],
     )
@@ -4353,7 +4349,7 @@ def flag_ocr_characters(job: IntakeRun) -> None:
         if cp['cjk_pages_from_ocr']:
             flag(
                 'CJK OCR: needs a person',
-                f"these pages hold CJK text (from the OCR text), OCR'd with OCR_LANG={ocr_lang}: CJK OCR "
+                f"these pages hold CJK text (from the OCR text), OCR'd in {languages(ocr_lang)}: CJK OCR "
                 'is often wrong and multi-column CJK lists may be read across the columns; a person checks the text and its '
                 'reading order',
                 cp['cjk_pages_from_ocr'],

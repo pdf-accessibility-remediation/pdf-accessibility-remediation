@@ -9,12 +9,38 @@ joined_check_count(apply_log)     how many those are
 notice_target(sections, key)      where a section of the report begins, for a link to it
 """
 
+import re
 from collections.abc import Callable
 from typing import Any
 
 from lib.report_helpers import exact_cell
 
 PLACES_SHOWN = 5  # of one heading, in its cell of the table
+# every control character (Unicode's "Cc") but the tab and the line breaks, which are spaces in a table
+INVISIBLE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]')
+
+
+def _has_invisible(*texts: object) -> bool:
+    return any(INVISIBLE.search(str(text or '')) for text in texts)
+
+
+def _visible_cell(text: object) -> str:
+    """A text of the PDF for a cell of these tables, without its control characters: a chapter number may have a BEL after it, which nothing
+    prints. No space takes the place of one, since the tables say where a space is missing. The log and the record keep the text as it is, and
+    everything else that quotes the PDF has a mark for each (lib/report_helpers.py exact_cell)."""
+    shown = exact_cell(INVISIBLE.sub('', str(text or '')))
+    return shown if shown or not _has_invisible(text) else '(no visible text)'
+
+
+def _omitted_note(count: int) -> list[str]:
+    """What the reader is told when `count` rows of a table are shown without their control characters."""
+    if not count:
+        return []
+    return [
+        f'Invisible control characters are left out of {count} row{"" if count == 1 else "s"} here so that the text can be read. '
+        'This changes only the table, not the PDF.',
+        '',
+    ]
 
 
 def _count(value: object) -> int | None:
@@ -43,7 +69,7 @@ def few_spaces(intake: dict[str, Any] | None) -> bool:
 
 def _spaces_cell(row: dict[str, Any], whole: bool) -> str:
     """What the table says of the spaces in one heading. `whole`: the book has few spaces, so all of the heading is to be checked."""
-    named = [f'"{exact_cell(a)}" and "{exact_cell(b)}"' for a, b in row['touching']]
+    named = [f'"{_visible_cell(a)}" and "{_visible_cell(b)}"' for a, b in row['touching']]
     more = f', and in {len(named) - PLACES_SHOWN} more places' if len(named) > PLACES_SHOWN else ''
     places = ', '.join(named[:PLACES_SHOWN]) + more
     if whole:
@@ -63,23 +89,36 @@ def joined_headings(log: dict[str, Any], intake: dict[str, Any] | None, pg: Call
             '',
             '| Page | Text | Joined to |',
             '|---|---|---|',
-            *(f'| {pg(row.get("page"))} | {exact_cell(row["text"])} | {exact_cell(row["into"])} |' for row in joined),
+            *(
+                f'| {pg(row.get("page"))} | {_visible_cell(row["text"])} | {_visible_cell(row["into"])} |'
+                for row in joined
+            ),
             '',
+            *_omitted_note(sum(_has_invisible(row['text'], row['into']) for row in joined)),
         ]
     few = few_spaces(intake)
     # a page that was read by OCR since has a new text, which the count is not about
     read_since = set(((intake or {}).get('ocr') or {}).get('pages_with_ocr_text') or [])
     checked = [(row, few and row.get('page') not in read_since) for row in rows]
+    omitted = sum(
+        _has_invisible(row['text'], *row['lines'], *(x for pair in row['touching'] for x in pair)) for row in rows
+    )
+    exactly = (
+        'as its text stands in the PDF, without invisible control characters'
+        if omitted
+        else 'exactly as its text stands in the PDF'
+    )
     out = [
-        "Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:",
+        f"Labels and subtitles read as part of their chapter's title. The heading is shown {exactly}:",
         '',
         '| Page | Lines joined | Heading in the PDF | Spaces between words |',
         '|---|---|---|---|',
         *(
-            f'| {pg(row.get("page"))} | {exact_cell(" · ".join(row["lines"]))} | {exact_cell(row["text"])} | {_spaces_cell(row, whole)} |'
+            f'| {pg(row.get("page"))} | {_visible_cell(" · ".join(row["lines"]))} | {_visible_cell(row["text"])} | {_spaces_cell(row, whole)} |'
             for row, whole in checked
         ),
         '',
+        *_omitted_note(omitted),
     ]
     touching = [whole for row, whole in checked if row['touching']]
     if count := touching.count(False):

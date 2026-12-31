@@ -21,9 +21,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = re.compile(r'\bPDF (\d+)(?:–(\d+))?')
 
 # a place that can be found without a page
+EMPTY_TAGS = 'a group of tags, each with a page or a text of its own under "Empty Tags"'
 PLACES = (
     (r"^Elements outside the document's main container: [\d,]+ elements? ", 'the top of the tag tree'),
-    (r'listed under "Empty Tags"', 'a group of tags, each named in its own section'),
+    (r'listed under "Empty Tags"', EMPTY_TAGS),
 )
 # rows about the whole book: no page would say more
 WHOLE_BOOK = {
@@ -52,8 +53,20 @@ def in_bounds(text: str, count: int) -> bool:
     return bool(named) and all(1 <= n <= count for n in named)
 
 
-def place(row: Row, count: int) -> str | None:
-    """What tells a person where to look: "page", a kind of place, an exception, or None."""
+def empty_tags_found(text: str, count: int, md: str) -> bool:
+    """Whether the section "Empty Tags" of review.md names as many kept tags as the row says, each by a page that the PDF has or, for a tag without
+    a page, by a text that can be looked for in the tag tree."""
+    kept = re.search(r'\b([\d,]+) (?:empty tags? )?kept\b', text)
+    section = re.search(r'^### \d+\. Empty Tags\b.*\n((?:(?!#).*\n?)*)', md, re.M)
+    if not kept or not section:
+        return False
+    listed = re.findall(r'^- \*\*Kept, empty: (.*)$', section[1], re.M)
+    usable = [x for x in listed if (in_bounds(x, count) if PAGES.search(x) else re.search(r'"[^"]*\w[^"]*"', x))]
+    return len(usable) == len(listed) == int(kept[1].replace(',', '')) > 0
+
+
+def place(row: Row, count: int, md: str = '') -> str | None:
+    """What tells a person where to look: "page", a kind of place, an exception, or None. md: the whole review.md, for a row that sends to a section."""
     if in_bounds(f'{row.text} {row.pages}', count):
         return 'page'
     if PAGES.search(f'{row.text} {row.pages}'):
@@ -62,7 +75,7 @@ def place(row: Row, count: int) -> str | None:
         return row.step if row.step in WHOLE_BOOK_STEPS else None
     for pattern, name in PLACES:
         if re.search(pattern, row.text):
-            return name
+            return name if name != EMPTY_TAGS or empty_tags_found(row.text, count, md) else None
     return next((name for name, pattern in WHOLE_BOOK.items() if re.search(pattern, row.text)), None)
 
 
@@ -103,8 +116,8 @@ def overview(md: str) -> list[Row]:
 
 
 # ------------------------------------------------------------------ review.html
-def book(tmp_path, **checks):
-    """A report on a book of two pages with many kinds of findings."""
+def book(tmp_path, **checks) -> tuple[list[Row], str]:
+    """(the rows of review.html, review.md) of a book of two pages with many kinds of findings."""
     tree = {
         'root_children': {'Document': 1, 'P': 3},
         'parenttree_missing': 1,
@@ -151,13 +164,16 @@ def book(tmp_path, **checks):
     log = {
         'rejected': [{'op': 'move_section', 'why': 'the place to move this section to was not found'}],
         'deferred': [{'what': 'A figure left where it is', 'why': 'x', 'page': 1}],
+        'empty_tags': {
+            'kept': [{'tag': 'P', 'type': 'P', 'page': None, 'why': ['carries /ActualText "Copyright Page"']}]
+        },
     }
     index = {'dangling': 0, 'dangling_examples': [], 'stale_entries': 0}
     why = 'not a single-run figure listed in the digest'
     dropped = [
         {'where': 'artifacts.elements', 'item': {'obj': '10 0', 'type': 'Layout', 'label': 'ornament'}, 'why': why}
     ]
-    report(
+    md, _record = report(
         tmp_path,
         [],
         log,
@@ -166,7 +182,7 @@ def book(tmp_path, **checks):
         dropped=dropped,
         digest={'elements': [{'obj': '10 0', 'page': 2}]},
     )
-    return rows_of((tmp_path / 'run' / 'review.html').read_text(encoding='utf-8'))
+    return rows_of((tmp_path / 'run' / 'review.html').read_text(encoding='utf-8')), md
 
 
 def baselines() -> list[str]:
@@ -175,18 +191,18 @@ def baselines() -> list[str]:
     )
 
 
-def baseline(name: str) -> tuple[list[Row], int]:
+def baseline(name: str) -> tuple[list[Row], int, str]:
     with open(os.path.join(HERE, 'baseline', name, 'review.md'), encoding='utf-8') as file:
         md = file.read()
     count = re.search(r'^([\d,]+) pages? · ', md, re.M)
     assert count, f'{name}: no page count'
-    return overview(md), int(count[1].replace(',', ''))
+    return overview(md), int(count[1].replace(',', '')), md
 
 
 def test_every_row_of_the_page_says_where(tmp_path):
-    rows = book(tmp_path)
+    rows, md = book(tmp_path)
     assert len(rows) >= 14 and any(row.step for row in rows)
-    assert [row for row in rows if place(row, 2) is None] == []
+    assert [row for row in rows if place(row, 2, md) is None] == []
     texts = ' '.join(row.text for row in rows)
     for kind in (
         'Nested links',
@@ -195,6 +211,7 @@ def test_every_row_of_the_page_says_where(tmp_path):
         'section move',
         'decision by the AI was not used',
         'Check the map',
+        'listed under "Empty Tags"',
     ):
         assert kind in texts, kind
     assert not re.search(r'\b\d+ 0\b|\bobj\b', texts)
@@ -202,19 +219,20 @@ def test_every_row_of_the_page_says_where(tmp_path):
 
 @pytest.mark.parametrize('name', baselines())
 def test_every_row_of_a_saved_overview_says_where(name):
-    rows, count = baseline(name)
-    assert [row.text for row in rows if place(row, count) is None] == []
+    rows, count, md = baseline(name)
+    assert [row.text for row in rows if place(row, count, md) is None] == []
 
 
 def test_every_exception_is_needed(tmp_path):
     """An exception that no row uses would hide the next row that is written like it."""
     (tmp_path / 'a').mkdir()
     (tmp_path / 'b').mkdir()
-    found = [(row, 2) for row in [*book(tmp_path / 'a'), *book(tmp_path / 'b', wcag=None)]]
+    used = set()
+    for rows, md in (book(tmp_path / 'a'), book(tmp_path / 'b', wcag=None)):
+        used |= {place(row, 2, md) for row in rows}
     for name in baselines():
-        rows, count = baseline(name)
-        found += [(row, count) for row in rows]
-    used = {place(row, count) for row, count in found}
+        rows, count, md = baseline(name)
+        used |= {place(row, count, md) for row in rows}
     assert {*WHOLE_BOOK, *WHOLE_BOOK_STEPS, *(name for _pattern, name in PLACES)} <= used
     assert len(WHOLE_BOOK) + len(WHOLE_BOOK_STEPS) + len(PLACES) <= 12
 
@@ -237,6 +255,47 @@ def test_every_exception_is_needed(tmp_path):
 )
 def test_a_row_without_a_place_is_found(text, pages):
     assert place(Row(text, pages), 8) is None
+
+
+KEPT_ROW = Row('2 empty tags kept (13 removed): something refers to them (listed under "Empty Tags")', 'see §7')
+BY_TEXT = '- **Kept, empty: P (page: not on this tag)**, because it carries the spoken text "Copyright Page".\n'
+BY_PAGE = '- **Kept, empty: Span on PDF 8 (printed 2)**, because a bookmark refers to it.\n'
+NOWHERE = '- **Kept, empty: Span (page: not on this tag)**, because a bookmark refers to it.\n'
+
+
+def kept_tags(*lines: str, title: str = '### 7. Empty Tags (13 removed, 2 kept)') -> str:
+    return f'# Review\n\n{title}\n\nWhy a tag is kept.\n\n- Removed: 13 P\n{"".join(lines)}\n### 8. Links\n\n{BY_TEXT}'
+
+
+def test_a_group_of_empty_tags_is_a_place_when_each_can_be_found():
+    assert place(KEPT_ROW, 8, kept_tags(BY_TEXT, BY_PAGE)) == EMPTY_TAGS
+
+
+@pytest.mark.parametrize(
+    'md',
+    [
+        '',
+        kept_tags(BY_TEXT, BY_PAGE, title='### 7. Tags'),
+        kept_tags(),
+        kept_tags(BY_TEXT),
+        kept_tags(BY_TEXT, NOWHERE),
+        kept_tags(BY_TEXT, BY_TEXT.replace('Copyright Page', ' ')),
+        kept_tags(BY_TEXT, BY_PAGE.replace('PDF 8', 'PDF 9')),
+        kept_tags(BY_TEXT, BY_PAGE, NOWHERE),
+    ],
+    ids=[
+        'no report',
+        'no such section',
+        'no tag listed',
+        'one of two listed',
+        'neither a page nor a text',
+        'an empty text',
+        'a page that the PDF does not have',
+        'more tags than the row says',
+    ],
+)
+def test_a_group_of_empty_tags_without_its_details_is_no_place(md):
+    assert place(KEPT_ROW, 8, md) is None
 
 
 @pytest.mark.parametrize('step', ['none', 'safety:damage', 'ocr:finish'])
