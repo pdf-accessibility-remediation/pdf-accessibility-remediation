@@ -37,11 +37,12 @@ from lib import aisend, aistatus, costread, costs, hecheck, requestbudget, resum
 from test_before_sending import calls_of, sha  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_decide_allowance import Resp, live, stop  # noqa: E402
-from test_figure_requests_run import book, decide  # noqa: E402,F401  (book: a fixture)
+from test_figure_requests_run import book, figures_pdf  # noqa: E402,F401  (book: a fixture)
 from test_headcover import first_three, heads_audit  # noqa: E402
 from test_hecheck import waiting  # noqa: E402,F401  (a fixture)
 from test_more_requests import answers, table_audit  # noqa: E402
 from test_saved_reply_only import go, paid_run, stopped  # noqa: E402,F401  (paid_run, stopped: fixtures)
+from test_saved_reply_pdf import NEEDS_JAVA, untagged  # noqa: E402
 
 SIBLING = '{"usage": {"cost_usd": 1.25}}'
 EARLIER = [
@@ -291,6 +292,28 @@ def test_nothing_is_sent_once_a_file_breaks(tmp_path, monkeypatch, request, caps
         assert not costs.batch_unreadable(str(broken.R.parent))
 
 
+@pytest.mark.parametrize('sender', [work_order, pages, languages, hand_edit, reviewers_requests, ocr_language])
+def test_a_file_that_breaks_right_before_the_first_request(tmp_path, monkeypatch, request, capsys, sender):
+    """After the script asked for the first time, and before its first request asks. Nothing went out, so nothing more counts than before."""
+    batch = Batch(tmp_path, monkeypatch, [])
+    batch.begin()
+    batch.two.write_text('{')
+    monkeypatch.setattr(sendcheck.Gate, 'first', lambda gate: None)
+    code = sender(batch, request)
+    assert batch.posts == 0 and capsys.readouterr().out.count(sendcheck.NO_MORE) == 1
+    assert json.loads((batch.R / 'attempts.json').read_text()) == EARLIER and in_flight(batch) == []
+    if sender is reviewers_requests:
+        assert json.loads((batch.R / hecheck.SAVED).read_text()) == batch.before
+        assert money(batch) == (pytest.approx(batch.before['cost_usd']), pytest.approx(0.02))
+    else:
+        assert money(batch) == (0, pytest.approx(0.02))
+    if sender in (work_order, hand_edit, reviewers_requests):  # nothing to go on with
+        assert 'the AI request was not sent: a saved cost record is damaged' in code
+    if sender is work_order:
+        run = json.loads((batch.R / 'run.json').read_text())
+        assert 'charge_not_known' not in run and 'error' not in run and not (batch.R / 'response.json').exists()
+
+
 def test_the_answers_that_came_are_kept(tmp_path, monkeypatch, request):
     act = BREAKS['a cost'][0]
     batch = Batch(tmp_path / 'figures', monkeypatch, [usual], act)
@@ -529,6 +552,8 @@ def found_in(path):
                     found.append(('opens', inside))
                 if name == 'own_limits':
                     found.append(('free', inside))
+                if name == '_gate' or name == 'arm' and getattr(getattr(child, 'value', None), 'id', '') != 'sendcheck':
+                    found.append(('arms', inside))
             if isinstance(child, (ast.Import, ast.ImportFrom)):
                 names = [alias.name for alias in child.names] + [getattr(child, 'module', None) or '']
                 if {name.split('.')[0] for name in names} & {
@@ -559,6 +584,8 @@ def test_a_new_sender_has_to_go_through_the_gate():
         for what, where in found_in(path):
             if what == 'free':
                 assert name in OWN_LIMITS or name == 'lib/aisend.py', name
+            elif what == 'arms':
+                assert name in ('lib/aisend.py', 'lib/sendcheck.py'), f'{name}, {where}: set it up with sendcheck.arm()'
             elif name.startswith('tools/') and name in OWN_LIMITS:
                 continue
             elif what == 'opens':
@@ -570,7 +597,8 @@ def test_a_new_sender_has_to_go_through_the_gate():
     assert opens == OPENS, 'a request that costs money goes through aisend.post(); a free one belongs in the list above'
     for path in Path(HERE).rglob('*.sh'):
         if '.venv' not in path.parts and path.parent.name != 'verapdf':  # veraPDF's installer downloads it
-            assert not re.search(r'\b(?:curl|wget)\b', path.read_text(encoding='utf-8')), path
+            opened = r'\b(?:curl|wget|urlopen|urllib\.request|http\.client|aisend\.(?:arm|own_limits|_gate))\b'
+            assert not re.search(opened, path.read_text(encoding='utf-8')), path
 
 
 # ------------------------------------------------------------------ the scripts, as run_api.sh and a person start them
@@ -592,6 +620,42 @@ def test_a_run_goes_on_without_the_suggestions_that_were_not_sent(tmp_path):
     done, _, calls = SCRIPT.run(tmp_path, src, RUN_DIR=str(R), AI_RETRY='1', AUTO='1', PAGE_READS='off')
     assert done.returncode == 0 and [call['kind'] for call in calls] == ['language'] * 2, done.stdout[-3000:]
     assert not aistatus.status(str(R))['held']
+
+
+def test_a_review_is_held_for_figures_that_were_not_sent(tmp_path):
+    """The file breaks while the first request of a PDF with many figures is out: its answer is used, and the review says that figures are missing."""
+    R = tmp_path / 'batches' / 'bx' / 'one'
+    two = R.with_name('two') / 'run.json'
+    put(str(two.parent), 'run.json', SIBLING)
+    fake = {'meanwhile': {'kind': 'workorder', 'n': 1, 'write': str(two), 'text': '{'}}
+    more = {'RUN_DIR': str(R), 'REVIEW': '1', 'AUTO': '1', 'PAGE_READS': 'off', 'LANG_TAGS': 'off'}
+    done, _, calls = SCRIPT.run(tmp_path, str(figures_pdf(tmp_path / 'figs.pdf')), fake=fake, **more)
+    said = done.stdout + done.stderr
+    assert done.returncode == 0 and len(calls) == 1 and said.count(sendcheck.NO_MORE) == 1, said[-3000:]
+    status = aistatus.status(str(R))
+    assert status['held'] and status['figures']['count'] == 1 and (R / 'workorder.ai.json').exists()
+
+
+@NEEDS_JAVA
+@pytest.mark.parametrize('named', [True, False], ids=['with its SHA-256', 'by its path alone'])
+def test_the_copy_made_for_an_untagged_pdf_can_be_asked_about_again(tmp_path, named):
+    """The AI reads the copy that intake prepared, and the PDF of the start is another file."""
+    src = untagged(tmp_path)
+    R = tmp_path / 'batches' / 'bx' / 'one'
+    more = {'RUN_DIR': str(R), 'AUTO': '1', 'PAGE_READS': 'off', 'INTAKE': None, 'REVIEW': '1'}
+    kinds = []
+    for fake, extra in (({'fail_language': [1, 2]}, {}), ({}, {'AI_RETRY': '1', 'REVIEW': None})):
+        env = {**SCRIPT.fake_env(tmp_path, **fake), **more, **extra}
+        done = subprocess.run(
+            ['bash', 'run_api.sh', src, 'book', 'r1', *([f'--pdf-sha256={sha(src)}'] if named else [])],
+            cwd=HERE,
+            env={key: value for key, value in env.items() if value is not None},
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 0 and sendcheck.NO_MORE not in done.stdout, (done.stdout + done.stderr)[-3000:]
+        kinds.append(calls_of(tmp_path))
+    assert kinds == [['workorder', 'language', 'language'], ['language']] and not aistatus.status(str(R))['held']
 
 
 def in_flight_of(R):
