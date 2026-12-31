@@ -121,6 +121,38 @@ def test_a_link_needs_one_section_with_an_anchor(sections, anchor):
     assert joinedheads.notice_target(sections, 'headings') == anchor
 
 
+# ------------------------------------------------------------------ the report's table
+def table(*rows, intake=None):
+    log = {'joined': [{'page': 2, 'text': 'x', 'into': 'y'}], 'joined_headings': list(rows)}
+    return '\n'.join(joinedheads.joined_headings(log, intake, lambda page: f'PDF {page}'))
+
+
+CONTROLS = [chr(code) for code in (*range(0x20), *range(0x7F, 0xA0)) if chr(code) not in '\t\n\r\x85']
+
+
+@pytest.mark.parametrize('mark', CONTROLS, ids=lambda mark: f'{ord(mark):02x}')
+def test_no_control_character_is_shown_and_none_becomes_a_space(mark):
+    """A space in its place would hide that the two words touch."""
+    row = heading([f'One{mark}', f'{mark}Tea'], text=f'{mark}One{mark}Tea', lines=[f'One{mark}'])
+    said = table(row)
+    assert '| PDF 2 | One | OneTea | **CHECK**: no space between "One" and "Tea" |' in said
+    assert mark not in said and 'control U+' not in said and 'left out of 1 row here' in said
+    assert row['text'] == f'{mark}One{mark}Tea' and row['touching'] == [[f'One{mark}', f'{mark}Tea']]
+
+
+@pytest.mark.parametrize('gap', ['\t', '\n', '\r', '\x85', '\u2028', ' \t\n '], ids=ascii)
+def test_a_tab_or_a_line_break_is_a_space_and_not_left_out(gap):
+    said = table(heading(text=f'One{gap}Tea'))
+    assert (
+        '| One Tea | OK |' in said and 'left out' not in said and 'shown exactly as its text stands in the PDF:' in said
+    )
+
+
+def test_the_book_with_few_spaces_has_no_mark_either():
+    said = table(heading(['1\x07', 'Tea'], text='1\x07Tea'), intake=counted(0, 9))
+    assert 'the whole heading. Its lines meet at "1" and "Tea"' in said and '\x07' not in said
+
+
 # ------------------------------------------------------------------ the shared wordings
 def test_a_control_character_gets_a_mark_and_a_tab_does_not():
     assert report_helpers.show_controls('1 \x07Milk\x7f') == '1 [control U+0007]Milk[control U+007F]'

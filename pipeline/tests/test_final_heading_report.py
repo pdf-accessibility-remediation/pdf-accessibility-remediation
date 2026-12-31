@@ -259,32 +259,51 @@ def written(tmp_path, log, intake=None):
     return md, page.replace('&quot;', '"').replace('&#x27;', "'"), record
 
 
-@pytest.mark.parametrize('code', [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x0E, 0x1C, 0x1F, 0x7F], ids=hex)
-def test_a_control_character_has_a_mark(tmp_path, code):
-    """moralfoods has a BEL after each chapter number. Python takes some of the others for white space, so they would go without a word."""
+LEFT_OUT = 'Invisible control characters are left out of 1 row here so that the text can be read. This changes only the table, not the PDF.'
+EXACTLY = 'shown exactly as its text stands in the PDF:'
+
+
+@pytest.mark.parametrize('code', [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x0E, 0x1C, 0x1F, 0x7F, 0x80, 0x9F], ids=hex)
+def test_a_control_character_is_left_out_and_the_record_keeps_it(tmp_path, code):
+    """moralfoods has a BEL after each chapter number. Python takes some of the others for white space, which would show a space that isn't there."""
     raw = f'1 {chr(code)}Health and Milk'
     log = joined(f'{raw}Rice', [[f'{chr(code)}Milk', 'Rice']], lines=[raw])
     md, page, record = written(tmp_path, log)
-    mark = f'[control U+{code:04X}]'
-    row = f'| PDF 2 | 1 {mark}Health and Milk | 1 {mark}Health and MilkRice | {CHECK}"{mark}Milk" and "Rice" |'
-    assert row in md.splitlines()
-    assert f'1 {mark}Health and MilkRice' in page and f'"{mark}Milk" and "Rice"' in page
-    assert chr(code) not in md and chr(code) not in page
+    assert f'| PDF 2 | 1 Health and Milk | 1 Health and MilkRice | {CHECK}"Milk" and "Rice" |' in md.splitlines()
+    assert '<td>1 Health and MilkRice</td>' in page and '"Milk" and "Rice"' in page
+    for text in (md, page):
+        assert chr(code) not in text and 'control U+' not in text
+        assert LEFT_OUT in text and EXACTLY not in text and 'without invisible control characters:' in text
     assert record['apply'][apply_headings.JOINED_HEADINGS] == log[apply_headings.JOINED_HEADINGS]
 
 
 def test_a_heading_is_shown_with_its_own_signs_and_whole(tmp_path):
-    text = 'Tea | Rice\t|| Milk \x07(1900) [a](b) ' + 'and more ' * 60 + 'end'
+    text = 'Tea | Rice\t|| Milk (1900) [a](b) ' + 'and more ' * 60 + 'end'
     md, page, _record = written(tmp_path, joined(text))
-    shown = 'Tea | Rice || Milk [control U+0007] (1900) [a] (b) ' + 'and more ' * 60 + 'end'
+    shown = 'Tea | Rice || Milk (1900) [a] (b) ' + 'and more ' * 60 + 'end'
     (row,) = [x for x in md.splitlines() if x.startswith('| PDF 2 | Chapter 1 |')]
     assert row == f'| PDF 2 | Chapter 1 | {shown.replace("|", chr(92) + "|")} | OK |'
     assert f'<td>{shown}</td>' in page
+    assert EXACTLY in md and 'control character' not in md and 'control character' not in page
+
+
+def test_the_note_counts_the_rows_with_an_invisible_character(tmp_path):
+    """A row counts once, wherever its characters are: in the text, in a line that was joined, or in a place where words touch."""
+    log = joined('1 \x07Tea\x07', lines=['\x071'])
+    fine = joined('Rice')[apply_headings.JOINED_HEADINGS]
+    only_line = joined('Milk', lines=['\x07'])[apply_headings.JOINED_HEADINGS]
+    log[apply_headings.JOINED_HEADINGS] += fine + only_line
+    md, page, record = written(tmp_path, log)
+    assert LEFT_OUT.replace('1 row ', '2 rows ') in md and LEFT_OUT.replace('1 row ', '2 rows ') in page
+    assert '| PDF 2 | 1 | 1 Tea | OK |' in md and '| PDF 2 | (no visible text) | Milk | OK |' in md
+    assert [row['text'] for row in record['apply'][apply_headings.JOINED_HEADINGS]] == ['1 \x07Tea\x07', 'Rice', 'Milk']
 
 
 def test_an_older_logs_lines_are_shown_the_same_way(tmp_path):
     md, page, _record = written(tmp_path, {'joined': [{'page': 2, 'text': '1 \x07', 'into': 'Tea | Rice'}]})
-    assert '| PDF 2 | 1 [control U+0007] | Tea \\| Rice |' in md and '<td>Tea | Rice</td>' in page
+    assert '| PDF 2 | 1 | Tea \\| Rice |' in md and '<td>Tea | Rice</td>' in page
+    for text in (md, page):
+        assert 'control U+' not in text and '\x07' not in text and LEFT_OUT in text
 
 
 @pytest.mark.parametrize('count', [1, 2])

@@ -260,7 +260,10 @@ REFUSED = [
         (r'^kind is haw', 'the pipeline does not read this kind of page'),
         (r'^run \(MCID\) not', 'it does not say which text it is for'),
         (r'^standard tag style', 'it does not say which pages it is for'),
-        (r'^[A-Z]\w*(?:Error|Exception|Warning)\b', 'the step ended with an error and changed nothing'),
+        (
+            r'^[A-Z]\w*(?:Error|Exception|Warning)\b',
+            'the step stopped with an unexpected error, so a person inspects the PDF and the run log',
+        ),
         (r'^the figure to leave where it is was not found', 'the figure or table was not found on that page'),
         (
             r'^\S+ has no place inside a table',
