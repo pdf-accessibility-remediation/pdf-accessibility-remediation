@@ -3099,7 +3099,7 @@ def look_at_text_layer(job: IntakeRun) -> None:
             'Narrow word gaps',
             f'{rate:.1f} narrow word breaks per text page on average ({L["narrow_total"]} in all): gaps '
             f'narrower than {NARROW_GAP:.0%} of the type size with no space character (checklist 3.4), where readers such as '
-            'Acrobat may run words together (e.g. "concernedwithChinese" on bringing PDF 86). '
+            'Acrobat may run words together (e.g. "concernedwithChinese"). '
             + (
                 f'At or above {NARROW_BOOK_RATE} per page: a CHECK. The 20 pages with the most are listed'
                 if rate >= NARROW_BOOK_RATE
@@ -4022,7 +4022,7 @@ def say_cjk(job: IntakeRun, mode: str, unsure: list[int], vert: list[int], only_
         flag(
             'CJK OCR: needs a person',
             f"these pages hold CJK text{part}, OCR'd with OCR_LANG={ocr_lang}: CJK OCR is often wrong "
-            "(on an earlier test book's glossary, many entries were junk) and multi-column CJK lists may be read across the columns; a person "
+            'and multi-column CJK lists may be read across the columns; a person '
             'checks the text and its reading order' + ('.' + vhint if vhint and not vert and not only_vert else ''),
             cjk_pages,
         )

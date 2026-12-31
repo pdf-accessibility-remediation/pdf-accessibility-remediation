@@ -477,8 +477,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
             )
             if judged and again:
                 brief, text = (
-                    f"{n_of(rest, 'line')} left out by today's checks, which take {them}",
-                    f"{total}, {rest:,} of them left out by today's checks{where}",
+                    f'{n_of(rest, "line")} left out by the current checks, which take {them}',
+                    f'{total}, {rest:,} of them left out by the current checks{where}',
                 )
             elif judged:
                 brief, text = (
@@ -488,8 +488,8 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
                 )
             elif again:
                 brief, text = (
-                    f"{total}, {rest:,} over today's limit",
-                    f"{total}, {rest:,} of them over today's limit{where}{_unlikely(v.get('unlikely'), rest, digest, pages)}",
+                    f'{total}, {rest:,} over the current limit',
+                    f'{total}, {rest:,} of them over the current limit{where}{_unlikely(v.get("unlikely"), rest, digest, pages)}',
                 )
             else:
                 brief, text = (
@@ -516,7 +516,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
             and one.get('at_page_edge') == one['total'] - one['shown'] - (asked.get('heading_candidates') or 0)
         )
         saved = (
-            " This run used an answer that was saved earlier. The numbers are today's, and the AI may have been shown another selection then."
+            ' This run used an answer that was saved earlier. The numbers are the current ones, and the AI may have been shown another selection then.'
             if again
             else ''
         )
@@ -536,7 +536,7 @@ def findings(digest, wo, log, pages, full=None, hidden=None, run=None, left=None
                 if heads
                 else f'the automated checks take these lines for no headings: {headfilter.they(judged)}. They keep the tags they had.'
                 if judged
-                else "by today's limits, not all of these would be shown to the AI. Check them on these pages."
+                else 'by the current limits, not all of these would be shown to the AI. Check them on these pages.'
                 if again
                 else 'the AI did not see all of these, so nothing was decided about the rest. They keep the tags they had; check them on these pages.'
             )

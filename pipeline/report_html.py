@@ -39,7 +39,7 @@ _BASE = """
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); }
 .replaced, .edits { border: 2px solid var(--change); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--panel); }
-.linked { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--panel); }   /* made from a hand edit of … (#98) */
+.linked, .advisory-note { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--panel); }   /* made from a hand edit of … (#98); what a person may look at (lib/report_html_helpers.py) */
 .edits ul { margin: 4px 0 0; padding-left: 20px; } .edits p { margin: 0; }   /* this PDF's edited copies (#98) */
 .card-review { margin: 0 0 16px; } .card-review pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-x: auto; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -133,7 +133,7 @@ button.ftb { font: inherit; font-size: 13px; color: var(--accent); background: n
              display: inline-block; min-height: 24px; min-width: 24px; line-height: 24px; vertical-align: baseline; }   /* WCAG 2.5.8 target size */
 button.ftb .tri::before { content: "▸"; display: inline-block; width: 1em; }      /* closed */
 button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }                    /* open */
-.hit, .hit:focus { outline: 2px solid var(--accent); outline-offset: 1px; }   /* where a Details link landed: kept while it has focus */
+.hit { scroll-margin-top: 8px; } .hit, .hit:focus { outline: 2px solid var(--accent); outline-offset: 1px; }   /* where a Details link landed: kept while it has focus */
 @media (max-width: 640px) { main { padding: 10px; } .chart { grid-template-columns: 1fr; } }
 /* the accessibility evaluation: a summary per part, its full results in the notes box (print: in place) */
 .mc .mcpart { margin: 8px 0 12px; } .mc .mcpart > p { margin: 4px 0; } .mc ul.mcfail { margin: 4px 0; }
@@ -2061,7 +2061,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 f'<td>{cell}</td><td><span class="tag">{E(TP.display(r["topic"]))}</span>'
                 + ''.join(f'<span class="src {k}">{E(KIND[k])}</span>' for k in srcs)
                 + '</td>'
-                f'<td>{page_links(E(ptxt)) or "see the details"}{all_pages(ps, "" if r["folded"] else r["first"].get("more_places", ""), page_lists(r["text"]) if not r["folded"] and counted[0][1] else ())}</td><td class="nw">{lnk}</td></tr>'
+                f'<td>{page_links(E(ptxt)) or H.no_pages(r["first"])}{all_pages(ps, "" if r["folded"] else r["first"].get("more_places", ""), page_lists(r["text"]) if not r["folded"] and counted[0][1] else ())}</td><td class="nw">{lnk}</td></tr>'
             )
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else:
@@ -2087,7 +2087,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     several = samerows.several_text(n_([x for x in rest if len(samerows.sources(x)) > 1]))
     by_src = [
         f'{d_ai:,} deferred by the AI',
-        f'{d_exec:,} deferred by the pipeline{H.unplaced_note(rest)}',
+        f'{d_exec:,} deferred by the pipeline{H.pipeline_note(rest)}',
         f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}',
     ]
     also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else ''] if x]
@@ -2230,9 +2230,9 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
   // one highlight at a time: a Details or page link marks where it landed; the next click elsewhere clears it
   function clearHit() { var h = document.querySelector('.hit'); if (h) h.classList.remove('hit'); }
   function land(el) {
-    clearHit();
+    clearHit(); el.setAttribute('tabindex', '-1'); el.classList.add('hit');   // centred, unless it is about as tall as the window: its heading would be above the top
     for (var d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
-    el.setAttribute('tabindex', '-1'); el.classList.add('hit'); el.scrollIntoView({block: 'center'}); el.focus({preventScroll: true});
+    el.scrollIntoView({block: el.getBoundingClientRect().height > window.innerHeight * 0.7 ? 'start' : 'center'}); el.focus({preventScroll: true});
   }
   // a table's box scrolls sideways on a narrow screen; only then is it a Tab stop (and named), so it can be scrolled by keyboard
   function tableName(w) {               // the box's name: its section's heading (numbered when the section has several tables)
@@ -2563,7 +2563,7 @@ def summary_rows(Bdir, build=False):
                     'ready': g['ready'],
                     'needs': g['needs_person']['total'],
                     'np': g['needs_person'],
-                    'ai': g['ai_decisions']['count'],
+                    'ai': G.ai_count(g['ai_decisions']),
                     'reviewed': g['ship'][0]['ok'],
                     'safety': safety_state(g),
                     'status': (g.get('status') or {}).get('text') or ('Ready' if g['ready'] else 'Not Ready'),

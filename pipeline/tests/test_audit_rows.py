@@ -108,11 +108,12 @@ def test_symbols_are_grouped_by_drawing_and_counted_until_a_person_gives_the_tex
 
 
 def test_a_reused_answers_run_does_not_say_what_the_ai_did_not_see():
-    """#227: the lists are cut by today's limits, and the answer was written to another list."""
+    """#227: the lists are cut by the current limits, and the answer was written to another list."""
     d = {'left_out': {'lists': {'total': 900, 'shown': 700}}}
     (f,) = A.findings(d, {}, {}, pages, run={'answer_saved': True})
+    assert "today's" not in str(f) and '200 of them over the current limit' in str(f)
     assert (
-        f['intro'].startswith("by today's limits, not all of these would be shown to the AI. ")
+        f['intro'].startswith('by the current limits, not all of these would be shown to the AI. ')
         and 'may have been shown another selection then' in f['intro']
         and 'did not see' not in f['intro']
     )

@@ -3,7 +3,10 @@ validator name a decision by its operation and by the number of a tag ("artifact
 the record keeps those words. Here each decision has its kind, what the AI wrote for it, its page and the reason.
 
 located(refused, moves, page_of)     the refused decisions, each with the page it is for
+with_text(decisions, elements, …)    the decisions on hiding a tag, each with the tag's text
 lines(decisions, …)                  the section's lines under its heading
+hiding_refused(log)                  the texts that a rule was to hide and that stayed, with their pages
+rule_note(text, log, cite)           what to say beside a sentence of the AI's on such a rule
 """
 
 import collections
@@ -11,7 +14,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from lib import plainwhy
+from lib import plainwhy, topics
 from lib.sections import in_cell, line
 
 MANY = 10  # with more, a table of what they have in common comes first
@@ -93,6 +96,26 @@ def located(
     return out
 
 
+def with_text(
+    decisions: list[Any], elements: dict[str, dict[str, Any]], fulltext: dict[str, Any] | None = None
+) -> list[Any]:
+    """The decisions, with the text of its tag (`tag_text`) for each that was to hide a tag: a copy, kept in the record, since nothing can tell it
+    once the audit's files are gone. elements: the audit's tags by number; fulltext: its fulltext.json, the texts that the digest shortens."""
+    whole = (fulltext or {}).get('elements') or {}
+    out = []
+    for row in decisions:
+        tag = None
+        if isinstance(row, dict) and not row.get('tag_text'):
+            item, op = row.get('item'), str(row.get('op') or '')
+            if op.startswith('artifact ') and (named := TAG.search(op)):
+                tag = f'{named[1]} {named[2]}'
+            elif str(row.get('where') or '').startswith('artifacts.elements'):
+                tag = item.get('obj') if isinstance(item, dict) else item
+        text = (whole.get(tag) or (elements.get(tag) or {}).get('text')) if isinstance(tag, str) else None
+        out.append({**row, 'tag_text': _short(text)} if isinstance(text, str) and text.strip() else row)
+    return out
+
+
 def _short(text: object) -> str:
     said = ' '.join(str(text).split())
     return said if len(said) <= SHOWN else said[:SHOWN].rsplit(' ', 1)[0].rstrip(' ,;:.') + '…'
@@ -165,8 +188,8 @@ def lines(
     count: int | None,
     built: Callable[[dict[str, Any]], str],
 ) -> list[str]:
-    """One line for each decision, and with more than MANY a table that counts those alike first. cite: words for a list of pages; count: the PDF's
-    pages; built: what became of a contents page all the same."""
+    """One line for each decision, those that would read the same as one line with their number, and with more than MANY a table that counts those
+    alike first. cite: words for a list of pages; count: the PDF's pages; built: what became of a contents page all the same."""
     out = []
     if len(decisions) > MANY:
         alike = collections.Counter((_name(row), _reason(row, count, quotes=False)) for row in decisions)
@@ -176,9 +199,95 @@ def lines(
             for (name, why), number in alike.most_common()
         ]
         out += ['', 'Each one:', '']
+    same: dict[tuple[str, str, tuple[int, ...]], int] = collections.Counter()
     for row in decisions:
         pages = _pages(row, count)
         on = f' on {cite(pages)}' if pages else ''
+        text = f', the text "{row["tag_text"]}"' if row.get('tag_text') else ''
         why = f'{_reason(row, count)}{built(row)}'
-        out.append(line(f'- **{_name(row)}**{on}: {why}{"" if why.endswith((".", "…")) else "."}', pages=pages))
+        same[f'- **{_name(row)}**{on}{text}', why, tuple(pages)] += 1
+    for (start, why, on_pages), number in same.items():
+        places = f' ({number:,} places)' if number > 1 else ''
+        end = '' if why.endswith(('.', '…')) else '.'
+        out.append(line(f'{start}{places}: {why}{end}', pages=on_pages, n_entries=number if number > 1 else None))
+    return out
+
+
+# a sentence of the AI's on a rule that hides text, and one on text that is there twice
+RULE = re.compile(r'\brules?\b', re.I)
+HIDES = re.compile(r'\b(?:hid(?:e|es|den|ing)|decorations?|decorative|artifact(?:s|ed)?)\b', re.I)
+NOT_HIDDEN = re.compile(
+    r"(?:\b(?:no|not|never|cannot|without)|n't)\s+(?:\w+\s+){0,2}?(?:rules?|hid\w*|decorati\w+|artifact\w*)\b", re.I
+)
+TWICE = re.compile(r'\b(?:repeat\w*|twice|again|duplicate\w*|both printings)\b', re.I)
+PDF_PAGES = re.compile(r'\bPDF (\d+)(?:\s*(?:[-–]|to)\s*(?:PDF )?(\d+))?')
+SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[^\sa-z])')
+# what kind of text a sentence or a rule's label names: two that name different kinds are not about the same rule
+TEXT_KINDS = {
+    'number': re.compile(r'\bpage numbers?\b|\bfolios?\b', re.I),
+    'head': re.compile(r'\brunning (?:head|foot|title|feet)\w*|\bpage (?:header|footer)s?\b', re.I),
+    'table': re.compile(r'\btables?\b|\bcolumns?\b|\bheader rows?\b', re.I),
+}
+LEFT_VISIBLE = re.compile(
+    r'^(?:running (?:head|foot) )?"(.+?)" (?:\(rule \d+\) )?(?:left visible|could not be hidden) on ', re.I | re.S
+)
+
+
+def label_key(text: object) -> str:
+    """The label of a hiding rule in the one form that the refused tags and the pipeline's own rows are compared in."""
+    return topics.clean_rh_label(text).casefold()
+
+
+def hiding_refused(log: dict[str, Any] | None, left: bool = True) -> dict[str, set[int]]:
+    """{the label of a hiding rule: the pages where its text was not hidden}. left: with the pipeline's own rows on a rule, not only the refused tags."""
+    found: dict[str, set[int]] = {}
+    for row in [*((log or {}).get('rejected') or []), *((log or {}).get('failed') or [])]:
+        if isinstance(row, dict) and (named := NAMED[0].match(str(row.get('op') or ''))) and _number(row.get('page')):
+            found.setdefault(label_key(named[1]), set()).add(row['page'])
+    for row in ((log or {}).get('deferred') or []) if left else []:
+        if isinstance(row, dict) and (named := LEFT_VISIBLE.match(str(row.get('what') or ''))):
+            found.setdefault(label_key(named[1]), set()).update(p for p in row.get('pages') or [] if _number(p))
+    return found
+
+
+def _kinds(text: str) -> set[str]:
+    return {kind for kind, pattern in TEXT_KINDS.items() if pattern.search(text)}
+
+
+def rule_note(text: object, log: dict[str, Any] | None, cite: Callable[[list[int]], str]) -> str:
+    """What to say after the AI's words on text that a rule hides, where that rule was not carried out on the page they name: the AI wrote them before
+    that was known, and they stay as written. '' when nothing contradicts them. cite: words for a list of pages."""
+    refused = hiding_refused(log)
+    said: dict[tuple[bool, bool], set[int]] = {}
+    for sentence in SENTENCE.split(str(text or '')) if refused else []:
+        rule = bool(RULE.search(sentence))
+        if not (rule or HIDES.search(sentence)) or NOT_HIDDEN.search(sentence):
+            continue
+        spans = [(int(m[1]), int(m[2] or m[1])) for m in PDF_PAGES.finditer(sentence)]
+        about = _kinds(sentence)
+        for label, pages in refused.items():
+            on = {page for page in pages if any(first <= page <= last for first, last in spans)}
+            of_label = _kinds(label)
+            if on and not (about and of_label and not about & of_label):
+                twice = bool(TWICE.search(sentence) or TWICE.search(label))
+                said.setdefault((rule, twice), set()).update(on)
+    return ' '.join(
+        f'The pipeline could not {"apply this rule" if rule else "hide this text"} on {cite(sorted(pages))}, '
+        f'so {"the text" if rule else "it"} may still be read {"twice" if twice else "aloud"}.'
+        for (rule, twice), pages in said.items()
+    )
+
+
+def reviewer_note(
+    text: object, log: dict[str, Any] | None, cite: Callable[[list[int]], str], undone: list[str]
+) -> list[str]:
+    """The AI's note for the reviewer, word for word, with what was not carried out of it. undone: the names of the sections that list such things."""
+    beside = rule_note(text, log, cite)
+    out = ['', f'Reviewer note from the AI: {text}', *(['', beside] if beside else [])]
+    if undone:
+        out += [
+            '',
+            'The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. '
+            f'What was not done is listed under {" and ".join(undone)}.',
+        ]
     return out

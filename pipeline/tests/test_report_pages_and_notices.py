@@ -5,6 +5,7 @@ lib/plainwhy.py), and the notices of review.html that count nowhere (lib/report_
 """
 
 import copy
+import html
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import sys
 
 import pikepdf
 import pytest
+from lxml import html as lxml_html
 from pikepdf import Array, Dictionary, Name
 from test_band_rules import apply
 from test_band_whole_lines import report
@@ -335,10 +337,10 @@ def test_a_decision_that_was_not_used_names_its_page(tmp_path, listed):
     md, record = report(tmp_path, [], {}, dropped=[hidden(tag)], digest=digest)
     issue = finding(record, 'dropped:artifacts.elements')
     assert issue['pages'] == [page] and 'Look at each on its page' in issue['note']
-    assert 'Only a figure drawn as one image can be hidden as decoration.' in issue['note']
+    assert 'The reason: only a figure drawn as one image can be hidden as decoration.' in issue['note']
     listed_rows = section(md, 'Decisions Not Applied (1)')
     assert (
-        f'- **Item to hide as decoration: "title page ornament"** on PDF {page}: Only a figure drawn as one image can be hidden as decoration.'
+        f'- **Item to hide as decoration: "title page ornament"** on PDF {page}: only a figure drawn as one image can be hidden as decoration.'
         in listed_rows
     )
     overview = md.split('## Automated Checks')[0]
@@ -431,7 +433,8 @@ def test_every_kind_of_decision_is_named_in_words(row, starts):
     assert said.startswith(f'- **{starts}') and not RAW.search(said), said
     many = notapplied.lines([row] * 11, cite, 9, lambda _row: '')
     assert many[0] == '| What | Why | Count |' and many[2].endswith('| 11 |')
-    assert len(many) == 3 + 3 + 11 and not any(RAW.search(line) for line in many)
+    assert len(many) == 3 + 3 + 1 and ' (11 places): ' in many[-1] and many[-1].n_entries == 11
+    assert not any(RAW.search(line) for line in many)
 
 
 def test_text_of_the_book_stays_as_it_is_in_the_table():
@@ -527,7 +530,7 @@ def folder(tmp_path, name):
 
 
 def without_notices(page):
-    return re.sub(r'<p class="linked">.*?</p>', '', page)
+    return re.sub(r'<p class="advisory-note">.*?</p>', '', page)
 
 
 @pytest.mark.parametrize('count, words', [(1, 'Listen to 1 joined heading'), (3, 'Listen to 3 joined headings')])
@@ -536,10 +539,10 @@ def test_one_link_leads_to_the_joined_headings(tmp_path, count, words):
     (anchor,) = [s['anchor'] for s in record['sections'] if s['key'] == 'headings']
     assert (
         page.count('joined heading</a>') + page.count('joined headings</a>') == 1
-        and f'<p class="linked"><a href="#{anchor}">{words}</a></p>' in page
+        and f'<p class="advisory-note"><a href="#{anchor}">{words}</a></p>' in page
     )
     assert re.search(rf'<details[^>]* id="{anchor}"', page)
-    assert page.index('</section><p class="linked">') < page.index(words) < page.index('id="iss-h"')
+    assert page.index('</section><p class="advisory-note">') < page.index(words) < page.index('id="iss-h"')
 
 
 def test_the_links_change_nothing_that_is_counted(tmp_path):
@@ -552,9 +555,112 @@ def test_the_links_change_nothing_that_is_counted(tmp_path):
     for key in ('needs_person', 'ship', 'safety', 'page_level', 'status', 'ready', 'answered', 'joined'):
         assert noted['glance'].get(key) == plain['glance'].get(key), key
     assert [i['src'] for i in noted['glance']['issues']] == [i['src'] for i in plain['glance']['issues']]
-    assert page_noted.count('class="linked"') == 2 and 'class="linked"' not in page_plain
+    assert page_noted.count('class="advisory-note"') == 2 and 'class="advisory-note"' not in page_plain
     badge = re.compile(r'<p class="bysource">.*?</p>|<p class="tally.*?</p>|class="cell[^"]*"')
     assert badge.findall(page_noted) == badge.findall(page_plain)
+
+
+HIDES = re.compile(r'(?:display\s*:\s*none|visibility\s*:\s*hidden)\b')
+
+
+def split_outside_brackets(text, where):
+    """The text cut at each character that `where` matches outside round and square brackets."""
+    parts, depth = [''], 0
+    for letter in text:
+        depth += (letter in '([') - (letter in ')]')
+        if depth == 0 and re.match(where, letter):
+            parts.append('')
+        else:
+            parts[-1] += letter
+    return [part.strip() for part in parts if part.strip()]
+
+
+def hiding_selectors(css):
+    """Every selector of a stylesheet, those inside @media too, whose rule takes its element off the page."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    rules = re.findall(r'([^{};]+)\{([^{}]*)\}', css)
+    return [one for selector, body in rules if HIDES.search(body) for one in split_outside_brackets(selector, ',')]
+
+
+def hidden_by(element, selectors):
+    """The selectors that take this element or one around it off the page. Only the last part of each is compared, and a condition on an attribute
+    or a state counts as met, so that a selector is rather named once too often."""
+    found = []
+    for selector in selectors:
+        last = split_outside_brackets(selector, r'[\s>+~]')[-1]
+        bare = re.sub(r'\[[^\]]*\]|::?[\w-]+(?:\([^)]*\))?', '', last)
+        tag = re.match(r'[a-z][\w-]*', bare)
+        if bare in ('', '*') or '::' in last:
+            continue
+        for one in (element, *element.iterancestors()):
+            names = (one.get('class') or '').split()
+            if (
+                (not tag or tag[0] == one.tag)
+                and set(re.findall(r'\.([\w-]+)', bare)) <= set(names)
+                and set(re.findall(r'#([\w-]+)', bare)) <= {one.get('id')}
+            ):
+                found.append(selector)
+                break
+    return found
+
+
+def test_no_stylesheet_hides_a_notice(tmp_path):
+    """The app adds webapp/panel.css to the page of a run and of a previous result. A rule there hides the links that the run's panel repeats, and a
+    notice is no such link."""
+    captions = [{'obj': '9 0', 'page': 2, 'figures': ['8 0'], 'text': 'Preface', 'label': '2'}]
+    _md, _record, page = headings_report(tmp_path, joined([['1', 'Title']]), decorative_captions=captions)
+    with open(os.path.join(PIPE, 'webapp', 'panel.css'), encoding='utf-8') as sheet:
+        panel = hiding_selectors(sheet.read())
+    assert 'body:has(#pdfrem-panel) .linked' in panel and len(panel) > 10
+    own = hiding_selectors('\n'.join(re.findall(r'<style[^>]*>(.*?)</style>', page, re.S)))
+    tree = lxml_html.fromstring(page)
+    notices = [link.getparent() for link in tree.xpath('//p/a') if re.match('Listen to|See the', link.text_content())]
+    assert len(notices) == 2
+    for notice in notices:
+        assert notice.get('class') == report_html_helpers.NOTICE_CLASS
+        assert hidden_by(notice, panel) == [] == hidden_by(notice, own)
+    notices[0].set('class', 'linked')  # the class it had: the check finds it
+    assert hidden_by(notices[0], panel) == ['body:has(#pdfrem-panel) .linked']
+    assert f'.{report_html_helpers.NOTICE_CLASS} {{ border: ' in page  # its own look, in the page itself
+
+
+@pytest.mark.parametrize(
+    'css, found',
+    [
+        ('.a, .b > p { color: red; display:none }', ['.a', '.b > p']),
+        ('@media (max-width: 9em) { .c:not(.d, .e) { display: none !important; } }', ['.c:not(.d, .e)']),
+        ('/* .f { display: none } */ .g { display: block }', []),
+    ],
+)
+def test_the_rules_that_hide_are_found(css, found):
+    assert hiding_selectors(css) == found
+
+
+@pytest.mark.skipif(js_runner() is None, reason='no JavaScript engine (node or jsc) runs here')
+@pytest.mark.parametrize(
+    'window, height, block',
+    [(640, 3000, 'start'), (800, 561, 'start'), (640, 449, 'start'), (640, 448, 'center'), (800, 40, 'center')],
+)
+def test_a_link_shows_the_heading_of_a_tall_section(tmp_path, window, height, block):
+    """The section is closed when the link is followed, so its height counts only once it is open."""
+    _md, _record, page = headings_report(tmp_path, joined([['a', 'b']]))
+    (land,) = re.findall(r'\n  (function land\(el\) \{\n.*?\n  \})\n', page, re.S)
+    program = f"""
+var log = [], section = {{open: false, parentElement: null}};
+var window = {{innerHeight: {window}}};
+function clearHit() {{ log.push('clear'); }}
+var el = {{
+  closest: function () {{ return section; }}, setAttribute: function (k, v) {{ log.push(k + v); }},
+  classList: {{add: function (c) {{ log.push(c); }}}},
+  getBoundingClientRect: function () {{ return {{height: section.open ? {height} : 20}}; }},
+  scrollIntoView: function (o) {{ log.push(o.block); }}, focus: function (o) {{ log.push(o.preventScroll); }}
+}};
+{land}
+land(el);
+(typeof print === 'function' ? print : console.log)(JSON.stringify(log));
+"""
+    done = subprocess.run(js_file_cmd(program, tmp_path), capture_output=True, text=True, timeout=30)
+    assert json.loads(done.stdout) == ['clear', 'tabindex-1', 'hit', block, True], done.stderr
 
 
 @pytest.mark.parametrize(
@@ -677,8 +783,14 @@ def test_captions_of_hidden_pictures_are_listed_once(tmp_path, count):
     for row in rows:
         assert f'| PDF {row["page"]} | {row["text"].replace("|", chr(92) + "|")} |' in texts
     assert record['apply']['decorative_captions'] == rows
-    (notice,) = re.findall(r'<p class="linked">.*?</p>', page)
-    assert sentence in notice and f'href="#{listed["anchor"]}"' in notice and 'PDF 1' in notice
+    (notice,) = re.findall(r'<p class="advisory-note">.*?</p>', page)
+    notice = html.unescape(notice)
+    assert (
+        sentence in notice
+        and (' It is on ' if count == 1 else ' They are on ') in notice
+        and f'href="#{listed["anchor"]}"' in notice
+        and 'PDF 1' in notice
+    )
     assert ('PDF 2' in notice) == (count > 1)
     assert not [issue for issue in record['glance']['issues'] if 'caption' in issue['text'].lower()]
 
