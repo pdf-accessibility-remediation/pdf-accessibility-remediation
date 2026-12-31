@@ -775,7 +775,7 @@ def tick(J, s):
                     j['then_job'] = 'refused'
                     save(J, j)
                     continue
-                if t.get('paid') or _sends(t):
+                if SF.altered(j) or t.get('paid') or _sends(t):  # a new file would vouch for what an altered one says
                     j['then_job'] = 'refused'
                     save(J, j)
                     continue

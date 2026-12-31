@@ -131,6 +131,21 @@ def test_an_altered_job_that_waits_is_never_started(setup, monkeypatch):  # noqa
     batch.ask('b', 0.9)
 
 
+@pytest.mark.parametrize('field', ['then', 'run', 'dir', 'note'])
+def test_what_follows_an_altered_job_is_never_queued(setup, monkeypatch, field):  # noqa: F811
+    s = settings(setup)
+    J, R = s['jobs'], setup / 'runs' / 'a' / 'r'
+    R.mkdir(parents=True)
+    then = {'kind': 'apply', 'argv': ['true'], 'env': {}}
+    job = jobs.create(J, 'rerun', 'a/r', ['true'], {}, R=str(R), then=then)
+    jobs.update(J, job['id'], status='done', exit=0, ended=jobs.now())
+    change(J, job['id'], **{field: {**then, 'argv': ['rm', '-r', 'x']} if field == 'then' else 'x/r'})
+    for _ in range(2):
+        jobs.tick(J, s)
+    (left,) = jobs.all_jobs(J)
+    assert left['then_job'] == 'refused' and raw(J, job['id'])[SF.CHECKSUM] is False
+
+
 @pytest.mark.parametrize('values', [{'run': 'bb/a'}, {'run': 'x/r'}, {'status': 'done'}, {'status': 'needs-spend'}])
 def test_the_run_of_an_altered_job_is_held_while_its_wrapper_runs(running, monkeypatch, values):
     J, jid = running.J, running.job['id']
