@@ -72,7 +72,7 @@ def allowance(kind, forms=0, rows=0):
 def _load(p):
     try:
         return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
@@ -1312,16 +1312,68 @@ def after_line(R):
     return 'AI Cost: none (a saved reply was used)' if a['reused'] else 'AI Cost: ' + cost_words(a)
 
 
-def still_trashed(B):
+TRASH_COSTS = 'trashed.json'  # in the batch's folder: its PDFs in the Trash and what each has cost
+UNREADABLE = '.unreadable-'  # after its name: a damaged one the app kept when it wrote a new one
+MOST_COST = 1e9  # no PDF has cost this much, so an amount past it is damage (and adding up such amounts could overflow)
+TRASH_REFUSED = "What this batch's PDFs in the Trash have cost can't be read, so the batch limit can't be checked and nothing was sent."
+TRASH_NOT_COUNTED = "not including PDFs in the Trash, because their cost can't be read"
+
+
+def amount(value: Any) -> int | float | None:
+    """A sum of money: a number that is one. True is not, and neither are the "Infinity" and "NaN" that Python's JSON reader takes."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return value if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
+def _is_cost(value: Any) -> bool:
+    return amount(value) is not None and 0 <= value < MOST_COST
+
+
+def _trash_entry(row: Any) -> bool:
+    """Whether an entry of trashed.json says which PDF it is and what it has cost."""
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get('name'), str)
+        and _is_cost(row.get('cost_usd'))
+        and _is_cost(row.get('not_known_usd', 0))
+    )
+
+
+def trash_file_damaged(B: str) -> bool:
+    """Whether the batch has a trashed.json that can't be read, or with an entry that can't."""
+    path = os.path.join(B, TRASH_COSTS)
+    if not os.path.lexists(path):
+        return False
+    data = _load(path)
+    return not isinstance(data, list) or not all(_trash_entry(row) for row in data)
+
+
+def trash_costs_damaged(B: str) -> bool:
+    """Whether what the batch's PDFs in the Trash have cost can't be read, now or before (a damaged file kept beside the new one). It counts toward
+    the batch limit, so nothing of the batch is sent then."""
+    try:
+        kept = any(name.startswith(TRASH_COSTS + UNREADABLE) for name in os.listdir(B))
+    except (FileNotFoundError, NotADirectoryError):  # no folder yet
+        return False
+    except OSError:
+        return True
+    return kept or trash_file_damaged(B)
+
+
+def still_trashed(B: str) -> list[dict[str, Any]]:
     """The entries of a batch's trashed.json whose PDF is still in the Trash. One dragged back has its folder here again, and that
-    folder counts it. The one filter behind the batch's spent money, its page and summary.md."""
+    folder counts it. The one filter behind the batch's spent money, its page and summary.md. An entry that can't be read is left out: whoever
+    adds these up also asks trash_costs_damaged(), so what is missing is never taken for $0."""
     try:
         here = {e.name for e in os.scandir(B) if e.is_dir()}
     except OSError:
         here = set()
-    return [
-        x for x in _load(os.path.join(B, 'trashed.json')) or [] if isinstance(x, dict) and x.get('name') not in here
-    ]
+    data = _load(os.path.join(B, TRASH_COSTS))
+    return [x for x in data if _trash_entry(x) and x['name'] not in here] if isinstance(data, list) else []
 
 
 def batch_spent(B, rd=None):
@@ -1329,7 +1381,7 @@ def batch_spent(B, rd=None):
     the PDFs moved to the Trash (their folders are gone; trashed.json keeps their cost). The one definition behind the batch
     limit, the page's "Total Cost" and batch_api.sh's check. {usd, earlier_usd, retry_usd, trashed_usd}. usd is rounded up
     once, after adding up what was paid, so nothing is lost for each PDF. rd: a page's JSON reader (path → data or None), so each record is
-    read once per page (#93)."""
+    read once per page (#93). trash_damaged is there, and True, when the Trash has cost more than can be read: usd is then only the least it was."""
     usd = earlier = retry = 0.0
     try:
         dirs = sorted(e.path for e in os.scandir(B) if e.is_dir() and not e.name.startswith('.'))
@@ -1346,6 +1398,7 @@ def batch_spent(B, rd=None):
         'earlier_usd': round(earlier, 6),
         'retry_usd': round(retry, 6),
         'trashed_usd': round(trashed, 6),
+        **({'trash_damaged': True} if trash_costs_damaged(B) else {}),
     }
 
 
@@ -1353,7 +1406,7 @@ def shown_words(B, shown, so_far=False, rd=None):
     """The batch's total, in the page's words. shown: what was agreed before this send ({ceiling_usd, expected_usd, spent_usd, retry_usd}).
     rd: as batch_spent()."""
     sp = batch_spent(B, rd)
-    return cost_words(
+    words = cost_words(
         {
             'usd': sp['usd'],
             'earlier_usd': shown.get('spent_usd') or 0,
@@ -1363,6 +1416,7 @@ def shown_words(B, shown, so_far=False, rd=None):
         },
         so_far=so_far,
     )
+    return f'{words}, {TRASH_NOT_COUNTED}' if sp.get('trash_damaged') else words
 
 
 def progress_words(B, name):
@@ -1396,7 +1450,9 @@ def batch_advice(fit_n):
 
 def batch_over_words(total):
     """Why a batch over its limit is refused: the most it could cost (with what it already spent, and what earlier requests may
-    have cost), the limit named, and the amount to set (over_limit_words)."""
+    have cost), the limit named, and the amount to set (over_limit_words). Or that what it has spent can't be read."""
+    if total.get('trash_damaged'):
+        return TRASH_REFUSED
     return over_limit_words(
         'per_batch', total['ceiling_usd'], total['limit_usd'], total['spent_usd'], total['not_known_usd']
     )
@@ -1406,7 +1462,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
     """The books of a batch added up: the worst case of every book still to send (one with a complete saved reply adds
     nothing), what was spent so far, and whether spent + worst case fits the batch limit, and the worst case the credit.
     not_known_usd: what earlier requests may have cost beside that. It counts toward the batch limit, as in batch_api.sh's own
-    check, and never as money spent.
+    check, and never as money spent. When what its PDFs in the Trash have cost can't be read, it never fits (trash_damaged says so).
     folder: the batch's folder, so "spent" is the whole batch's (batch_spent), not only these books'. rd: as batch_spent()."""
     from lib import requestbudget  # here, because it reads the costs from this file
 
@@ -1478,6 +1534,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             break
         room -= c
         fit_n += 1
+    trash_damaged = bool(sp.get('trash_damaged'))
     return {
         'schema': SCHEMA,
         'books': books,
@@ -1500,12 +1557,13 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         'not_known_usd': unknown,
         'retry_usd': sp['retry_usd'],
         'could_cost_usd': could,
-        'fit_n': fit_n,
+        'fit_n': 0 if trash_damaged else fit_n,
+        **({'trash_damaged': True} if trash_damaged else {}),
         'credit_usd': credit,
         **credit_note(credit),
         'limit_usd': lim,
         'language_local': local,
-        'fits': {'batch': could <= lim, 'credit': None if credit is None else ceiling <= credit},
+        'fits': {'batch': could <= lim and not trash_damaged, 'credit': None if credit is None else ceiling <= credit},
         'blocked': blocked,
         'bounds': {
             'MAX_USD': bound(per_call, L['per_call_usd']) if per_call else None,

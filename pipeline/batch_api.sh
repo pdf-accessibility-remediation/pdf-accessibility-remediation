@@ -197,6 +197,7 @@ elif only: L.append('Credit left: not checked (the summary was written again wit
 else: L.append('Credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)')
 tr = costs.still_trashed(B)                               # PDFs a person moved to the Trash from the app (#45 D8): their spend stays shown
 if tr: L.append(f'{len(tr)} PDF{"" if len(tr) == 1 else "s"} moved to the Trash (AI cost ${sum(x.get("cost_usd") or 0 for x in tr):.3f}), {"counted" if shown else "not counted"} above')
+if costs.trash_costs_damaged(B): L.append("The cost of some PDFs in the Trash can't be read, so it is not counted above")
 L.append('')
 if failed:
     jobs = 'JOBS=1 ' if rate_limited else ''
@@ -461,6 +462,7 @@ if flagged:                                      # not run: drop them from the t
     keep = [l for l in open(books) if l.split('\t')[0] not in flagged]
     open(books, 'w').writelines(keep)
     if not keep: sys.exit(f'stopped: every book was flagged at intake or needs a language ({", ".join(flagged)})')
+if total and sp.get('trash_damaged'): sys.exit(f'stopped: {costs.TRASH_REFUSED} Start a new batch, or check trashed.json in {B}')
 if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${costs.up(could):.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
                                    + (f', including up to ${costs.up(unknown):.2f} for earlier AI requests whose charge is not known' if unknown else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')

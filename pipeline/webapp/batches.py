@@ -649,7 +649,7 @@ def state(s, label, nm=None, with_dashboard=True):
             RM.BATCH_RECORD_REFUSED
             if SF.batch_damaged(meta_path(s, label))
             else RM.BATCH_COSTS_REFUSED
-            if SF.trash_costs_damaged(B)
+            if costs.trash_costs_damaged(B)
             else RM.batch_refusal(damaged)
         )
         code = 'damaged' if why else None
@@ -735,7 +735,7 @@ def _spend(s, label, body):
     from . import spend as SP
 
     meta = record_for_work(s, label)
-    if SF.trash_costs_damaged(folder(s, label)):
+    if costs.trash_costs_damaged(folder(s, label)):
         raise ValueError(RM.BATCH_COSTS_REFUSED)
     st = state(s, label)
     if st['phase'] != 'ready':
@@ -985,7 +985,7 @@ def restore_books(s, label, saved):
     tp = os.path.join(B, 'trashed.json')
     d = RM.load(tp)
     if isinstance(d, list):  # one that can't be read stays as it is
-        d = [x for x in d if not (isinstance(x, dict) and x.get('name') in names)]
+        d = [x for x in d if not (isinstance(x, dict) and RM.text(x.get('name')) in names)]
         if d:
             tmp = tp + '.tmp'
             json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1)

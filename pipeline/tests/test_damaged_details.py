@@ -14,7 +14,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs  # noqa: E402
+from lib import costs, requestbudget  # noqa: E402
 from test_batches import body as card, ready_batch, refill  # noqa: E402
 from test_spend import run_folder  # noqa: E402
 from test_webapp import app, free_port, get, settings, setup, unver, wait  # noqa: E402,F401  (fixtures)
@@ -861,6 +861,73 @@ def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypa
     assert len(jobs.all_jobs(s['jobs'])) == made
 
 
+TRASH_ROWS = [
+    {'name': 'x', 'cost_usd': x}
+    for x in (None, True, False, '1', '', [1], {}, -1, 1e308, 10**400, float('nan'), float('inf'))
+]
+TRASH_ROWS += [
+    {'name': 'x', 'cost_usd': 1, 'not_known_usd': x} for x in ('x', '', None, False, [], {}, -1, float('nan'))
+]
+TRASH_ROWS += [{'cost_usd': 1}, {'name': 3, 'cost_usd': 1}, {'name': ['x'], 'cost_usd': 1}, {'name': 'x'}, {}, 3, None]
+TRASH_DAMAGE = ['', '{', 'null', '{}', '{"a": 1}', '3', 'true', 'false', '0', '"x"', '[' * 200_000]
+TRASH_DAMAGE += [json.dumps([row]) for row in TRASH_ROWS]
+
+
+def test_damaged_costs_in_the_trash_are_never_counted_as_nothing(tmp_path):
+    """lib/costs.py, which the pages and batch_api.sh both ask: the money that can be read still counts, and the batch never fits its limit."""
+    B = str(tmp_path / 'bb')
+    os.makedirs(B)
+    good = {'name': 'gone', 'cost_usd': 0.25, 'not_known_usd': 0.5}
+    put(B, 'trashed.json', json.dumps([good]))
+    whole, total = costs.batch_spent(B), costs.batch([], limit=1000, folder=B)
+    assert not costs.trash_costs_damaged(B) and 'trash_damaged' not in {**whole, **total} and total['fits']['batch']
+    assert costs.shown_words(B, {}) == '$0.25'
+    mixed = [json.dumps([good, row]) for row in TRASH_ROWS]
+    for text in TRASH_DAMAGE + mixed:
+        put(B, 'trashed.json', text)
+        known = [good] if text in mixed else []
+        assert costs.still_trashed(B) == known, text[:80]
+        spent, total = costs.batch_spent(B), costs.batch([], limit=1000, folder=B)
+        assert spent['trash_damaged'] is True and spent['usd'] == (0.25 if known else 0), text[:80]
+        assert requestbudget.batch_not_known(B) == (0.5 if known else 0), text[:80]
+        assert total['fits']['batch'] is False and total['fit_n'] == 0 and total['trash_damaged'] is True, text[:80]
+        assert costs.batch_over_words(total) == costs.TRASH_REFUSED
+        assert costs.shown_words(B, {}).endswith(costs.TRASH_NOT_COUNTED)
+    os.remove(os.path.join(B, 'trashed.json'))
+    assert not costs.trash_costs_damaged(B) and not costs.trash_costs_damaged(B + '-none')
+    os.makedirs(os.path.join(B, 'trashed.json'))  # not a file at all
+    assert costs.trash_costs_damaged(B) and costs.still_trashed(B) == []
+    os.rmdir(os.path.join(B, 'trashed.json'))
+    put(B, 'trashed.json', json.dumps([good]))
+    put(B, 'trashed.json.unreadable-20261230-101010-1', '{')  # a whole one written after a damaged one
+    assert costs.trash_costs_damaged(B) and costs.batch_spent(B)['usd'] == 0.25
+    assert costs.batch([], limit=1000, folder=B)['fits']['batch'] is False
+
+
+def test_a_paid_batch_is_refused_for_its_damaged_costs_and_not_for_its_limit(setup, monkeypatch):
+    """With no test batch set: every other check of a paid batch would pass, or would name another reason."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    refill(setup)
+    s = settings(setup)
+    ready_batch(setup, s)
+    B = BT.folder(s, 'bb')
+    put(B, 'trashed.json', '3')
+    assert BT.state(s, 'bb')['spend'] == {'ok': False, 'why': RM.BATCH_COSTS_REFUSED, 'code': 'damaged'}
+    monkeypatch.setattr(SP, 'current_model_and_prompt', lambda: ('anthropic/x', 'p'))
+    total = costs.batch([], limit=1000, folder=B)
+    with pytest.raises(SP.Refused, match="batch limit can't be checked"):
+        SP.authorize_batch(s, 'bb', 'books.txt', total, 'f')
+
+
+def test_a_put_back_pdf_leaves_the_damaged_entries_of_others(setup):
+    s = settings(setup)
+    B = BT.folder(s, 'bb')
+    odd = [3, {'name': ['x'], 'cost_usd': 1}, {'name': 'other', 'cost_usd': '1'}]
+    put(B, 'trashed.json', json.dumps([{'name': 'back', 'cost_usd': 0.1}, *odd]))
+    BT.restore_books(s, 'bb', {'back': {}})
+    assert json.load(open(os.path.join(B, 'trashed.json'), encoding='utf-8')) == odd and costs.trash_costs_damaged(B)
+
+
 def test_a_batch_whose_costs_in_the_trash_are_damaged_is_never_sent(setup, monkeypatch):
     """They count toward the batch limit, so a list that reads as empty must not leave more room for it."""
     monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
@@ -869,11 +936,13 @@ def test_a_batch_whose_costs_in_the_trash_are_damaged_is_never_sent(setup, monke
     ready_batch(setup, s)
     before = BT.state(s, 'bb')
     B, name = BT.folder(s, 'bb'), before['books'][0]['name']
-    rows = [{'name': 'x', 'cost_usd': x} for x in (None, True, '1', [1], -1, float('nan'), float('inf'))]
-    rows += [{'cost_usd': 1}, {'name': 3, 'cost_usd': 1}, {'name': 'x', 'cost_usd': 1, 'not_known_usd': 'x'}, 3]
-    for text in ['{', 'null', '{}', '3', '"x"', *(json.dumps([row]) for row in rows)]:
+    for text in TRASH_DAMAGE:
         put(B, 'trashed.json', text)
-        assert SF.trash_costs_damaged(B), text
+        assert costs.trash_costs_damaged(B), text
+        shown = BT.state(s, 'bb')
+        assert shown['spend']['ok'] is False and shown['spend']['why'] == RM.BATCH_COSTS_REFUSED, text
+        assert shown['totals']['cost_words'].endswith(costs.TRASH_NOT_COUNTED), text
+        assert "batch limit can't be checked" in BT.page(s, 'bb'), text
         with pytest.raises(ValueError, match="batch limit can't be checked"):
             BT.spend(s, 'bb', {'fingerprint': before['fingerprint']})
         with pytest.raises(SP.Refused, match="batch limit can't be checked"):

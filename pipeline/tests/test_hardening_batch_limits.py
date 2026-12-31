@@ -120,6 +120,22 @@ def test_a_lost_request_is_not_sent_again_past_the_batch_limit(batch):
     assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst, abs=1e-9), said
 
 
+@pytest.mark.parametrize(
+    'text', ['{', '3', '{}', '[{"name": "gone", "cost_usd": "1"}]', '[{"name": "gone", "cost_usd": null}]']
+)
+def test_nothing_is_sent_when_the_costs_in_the_trash_cannot_be_read(batch, text):
+    """The script's own check: a batch may be started by hand, or wait in the app's list while the file is damaged."""
+    b = batch(1)
+    b.folder.mkdir(parents=True)
+    trashed = b.folder / 'trashed.json'
+    trashed.write_text(text)
+    said, sent = b.start(200)
+    assert sent == 0 and f'stopped: {costs.TRASH_REFUSED}' in said and 'Traceback' not in said, said
+    trashed.write_text('[{"name": "gone", "cost_usd": 0.1}]')
+    said, sent = b.start(200, RETRY=1)
+    assert sent == 2 and 'Already Spent in This Batch: $0.10' in said, said  # the request and its second try
+
+
 def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch):
     """The app sets BATCH_MAX_USD to what it showed (costs.batch()), and batch_api.sh checks it with the lost request counted."""
     b = batch(2)

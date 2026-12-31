@@ -22,6 +22,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
+from lib.costs import TRASH_REFUSED
 from lib.titles import title_case
 from . import books as BK
 
@@ -39,8 +40,7 @@ BATCH_RECORD_REFUSED = (
     'the app to check it.'
 )
 BATCH_COSTS_REFUSED = (
-    "What this batch's PDFs in the Trash have cost can't be read, so the batch limit can't be checked and nothing was sent. Start a new batch from the "
-    'home page, or ask whoever looks after the app to check it.'
+    TRASH_REFUSED + ' Start a new batch from the home page, or ask whoever looks after the app to check it.'
 )
 FREE = (
     'stop',
