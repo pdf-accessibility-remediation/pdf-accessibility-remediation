@@ -305,7 +305,7 @@ def test_the_notice_of_a_real_result_leads_to_its_section(tmp_path, monkeypatch,
     (section,) = page.xpath('//*[@id=$id]', id=note['anchor'])
     text = section.text_content()
     assert ('PrefaceBoats' if key == notices.JOINED else GROUP[1][1][1]) in text
-    assert [a.get('href') for a in page.xpath('//p[@class="linked"]/a') if a.text_content() == link] == [
+    assert [a.get('href') for a in page.xpath('//p[@class="advisory-note"]/a') if a.text_content() == link] == [
         f'#{note["anchor"]}'
     ]
 

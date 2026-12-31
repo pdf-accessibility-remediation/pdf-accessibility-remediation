@@ -444,7 +444,7 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(
         log.setdefault('deferred', []).append(
             {
                 'what': f'Possible page numbers still read as text: {len(PN_LINES)} line{"" if len(PN_LINES) == 1 else "s"} on {len(_ps)} page{"" if len(_ps) == 1 else "s"}',
-                'why': '; '.join(f'{len(v)} {_pagenums.WORDS[g]}' for g, v in _by.items() if v)
+                'why': '; '.join(_pagenums.counted(g, len(v)) for g, v in _by.items() if v)
                 + '. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number'
                 + (
                     f'. {_n} of them can be hidden under "{morenumbers.PLACE}" in "Review again"'
@@ -473,8 +473,9 @@ lists_ = {
 }  # #227: a saved answer may name a list not shown now
 tables_ = {x['obj']: x for x in tablegroups.all_tables(digest)}
 src = digest.get('source', run.get('source', {}))
-# a copy, with the page of each while the audit's files are there to tell it: a later report has only the record
-val = {**val, 'dropped': plainwhy.with_pages(val.get('dropped') or [], digest, src.get('pages'))}
+# a copy, with the page and text of each while the audit's files are there to tell them: a later report has only the record
+_dropped = plainwhy.with_pages(val.get('dropped') or [], digest, src.get('pages'))
+val = {**val, 'dropped': notapplied.with_text(_dropped, elems, fulltext)}
 intake = load(
     'intake.json', base=INTAKE_DIR or os.path.join(R, '_intake')
 )  # intake.py: OCR and auto-tagging of an untagged original
@@ -1331,7 +1332,9 @@ def tag_page(obj: str) -> int | None:
 
 for _k in ('rejected', 'failed'):
     if log.get(_k):
-        record['apply'][_k] = notapplied.located(log[_k], RO0_.moves(wo), tag_page)
+        record['apply'][_k] = notapplied.with_text(
+            notapplied.located(log[_k], RO0_.moves(wo), tag_page), elems, fulltext
+        )
 
 
 def on_pg(n):
@@ -2635,12 +2638,12 @@ checks = [
         else line(
             pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))
         ),
-        f'{len(log.get("deferred") or [])} deferred (listed under "{G0.LEFT_NAME}")'
+        f'{reportlocal.deferred_count(log.get("deferred"))} (listed under "{G0.LEFT_NAME}")'
         if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or [])
         else line(
             pdfua(
-                f'{len(log.get("deferred") or [])} deferred (listed under "{G0.LEFT_NAME}")',
-                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} deferred'
+                f'{reportlocal.deferred_count(log["deferred"])} (listed under "{G0.LEFT_NAME}")',
+                reportlocal.deferred_count(d_ for d_ in log['deferred'] if d_.get('scope') != 'pdfua')
                 + (
                     f' (listed under "{G0.LEFT_NAME}")'
                     if any(d.get('scope') != 'pdfua' for d in log['deferred'])
@@ -4323,7 +4326,7 @@ if ow_forms or digest.get('ocr_words'):
                     if dropped_n
                     else f'{ow_stale_why[:1].upper()}{ow_stale_why[1:]}. '
                 )
-                + f"None of today's {checked} forms counts as read by the AI: a person checks them against the scan, or a new AI request reads them.",
+                + f'None of the current {checked} forms counts as read by the AI: a person checks them against the scan, or a new AI request reads them.',
                 entry=False,
             )
         )
@@ -4737,7 +4740,7 @@ if (
     L += [f'### {n}. Hidden from screen readers (artifacts)', '']
     if art.get('elements'):
         art_labels = ', '.join(
-            sorted({chr(34) + str(e.get('label') or '(no label given)') + chr(34) for e in art['elements']})
+            sorted({f'"{topics.staff_label(e.get("label")) or "(no label given)"}"' for e in art['elements']})
         )  # the AI's own labels, quoted
         L.append(
             f'- {len(art["elements"])} decorative elements ({art_labels}) on '
@@ -4751,7 +4754,7 @@ if (
     br_ = {b['rule']: b for b in log.get('band_rules') or []}  # 70c A-report: what each top or bottom band rule did
     for i_, r in enumerate(art.get('text_rules', []), 1):
         L.append(
-            f'- Rule {i_}, "{r.get("label") or "(no label given)"}": '
+            f'- Rule {i_}, "{topics.staff_label(r.get("label")) or "(no label given)"}": '
             + (
                 f'text matching `{r["regex"]}`'
                 if r.get('regex')
@@ -5512,7 +5515,7 @@ if PN_LINES:  # 70c B-report: every page, by group (counted once, under "Deferre
         xs = [x for x in PN_LINES if x['group'] == g]
         if not xs:
             continue
-        L.append(f'- **{len(xs)} {_pagenums.WORDS[g]}**:')
+        L.append(f'- **{_pagenums.counted(g, len(xs))}**:')
         L += [
             f'  - {pg(x["page"])}: "{x["text"]}"'
             + (f' (page label "{x["label"]}")' if x.get('label') and g in ('mismatch', 'probable') else '')
@@ -5859,7 +5862,7 @@ if lr.get('flattened') or lr.get('opened') or lr.get('kept') or lr.get('skipped'
         f'### {n}. One-item lists turned into paragraphs by rule ({len(fl) + len(op)})',
         '',
         "A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) "
-        'was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.',
+        "was made one paragraph, label and text together. Listen to a few. If one is a real list, tag it as a list again in the PDF's tags.",
         '',
     ]
     if op:
@@ -6375,7 +6378,7 @@ if wc and (
                 + ('is' if len(late) == 1 else 'are')
                 + f' read more than {readorder.LATE_PAGES} pages after {"its" if len(late) == 1 else "their"} printed page, after a longer section that covers {"it" if len(late) == 1 else "them"}'
                 + (f' ({nf} holding figures)' if nf else '')
-                + '. Not a failure (long stories overlap in InDesign books), but a screen reader '
+                + '. This is common where long passages overlap and is not a failure, but a screen reader '
                 'hears them far from where they are printed: '
                 + '; '.join(f'{pg(x["page"])} read after {pg(x["after"])}' for x in by_page(late)[:12])
                 + (f' and {len(late) - 12} more' if len(late) > 12 else ''),
@@ -6398,7 +6401,7 @@ if wc and (
             line(
                 f'- 1.3.2 {len(fs)} section{"" if one else "s"} read away from {"its" if one else "their"} printed place, '
                 + WHY[state].format(it='it' if one else 'them')
-                + '. Listen through each where it is read, or move it with move_section:',
+                + '. Listen through each where it is read, or move it to its printed place in "Review again" or in the PDF\'s tags:',
                 key='wcag:1.3.2-sections' + tail,
                 pages=[x['page'] for x in fs],
             )
@@ -6498,14 +6501,8 @@ if d_ai or wo.get('notes_for_reviewer'):
             )
         )
     if wo.get('notes_for_reviewer'):
-        L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
         undone = [f'"{name}"' for name, rows in ((G0.LEFT_NAME, d_ex), ('Decisions Not Applied', bad)) if rows]
-        if undone:
-            L += [
-                '',
-                'The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. '
-                f'What was not done is listed under {" and ".join(undone)}.',
-            ]
+        L += notapplied.reviewer_note(wo['notes_for_reviewer'], record['apply'], page_ranges, undone)
     L.append('')
 if han_shown or d_ex:
     n += 1
@@ -6521,7 +6518,7 @@ if han_shown or d_ex:
         )
     L += [
         line(
-            f'- {d.get("what") or "(not described)"}'
+            f'- {topics.rule_row(d.get("what")) or "(not described)"}'
             + (f' ({pg(d["page"])})' if 'page' in d else '')
             + (f': {d["why"]}' if 'why' in d else ''),
             key=f'exec:{d.get("what") or "not described"}',

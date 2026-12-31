@@ -265,7 +265,7 @@ def test_a_long_books_digest(tmp_path):
         if f['name'] == auditrows.LISTS
     )
     assert (
-        again['detail'] == "95 lines left out by today's checks, which take them for no headings"
+        again['detail'] == '95 lines left out by the current checks, which take them for no headings'
         and 'an answer that was saved earlier' in again['intro']
         and '200' not in again['lines'][0][0]
     )

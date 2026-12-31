@@ -1650,10 +1650,9 @@ def test_in_page_link_targets_take_focus():
         '<main id="main" tabindex="-1">' in src('report_html.py')
         and src('report_html.py').count('<main id="main" tabindex="-1">') == 2
     )
-    assert (
-        "el.setAttribute('tabindex', '-1'); el.classList.add('hit'); el.scrollIntoView({block: 'center'}); el.focus({preventScroll: true});"
-        in src('report_html.py')
-    )
+    assert "clearHit(); el.setAttribute('tabindex', '-1'); el.classList.add('hit');" in src(
+        'report_html.py'
+    ) and "? 'start' : 'center'}); el.focus({preventScroll: true});" in src('report_html.py')
     js, page, srv = src('webapp/panel.js'), src('review/page.html'), src('webapp/server.py')
     assert (
         "if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');\n  t.scrollIntoView(); t.focus({ preventScroll: true });"

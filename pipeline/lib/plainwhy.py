@@ -6,7 +6,7 @@ import re, collections
 from collections.abc import Callable
 from typing import Any
 from lib import ocrpages as OP
-from lib import verarules
+from lib import topics, verarules
 
 KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head or page number as decoration in the PDF.'
 MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
@@ -222,7 +222,7 @@ REFUSED = [
         (r'^no place between two whole paragraphs', 'there is no place between two whole paragraphs at its page'),
         (
             r'^not a single-run figure listed in the digest',
-            'Only a figure drawn as one image can be hidden as decoration',
+            'only a figure drawn as one image can be hidden as decoration',
         ),
         (r'^not a list or table listed in the digest', 'no such list or table was found in the PDF'),
         (r'^not a table listed in the digest', 'no such table was found in the PDF'),
@@ -599,6 +599,12 @@ def _and(xs):
     return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
 
 
+HIDING_ROW = re.compile(
+    r'^(?:running (?:head|foot) )?"(.+?)"(?= )', re.I | re.S
+)  # the log's row for one hiding rule: its label
+HEAD_OR_NUMBER = re.compile(r'\b(the|any) running head or page number\b')
+
+
 def whys(what, reasons, n_pages=0):
     """The grey note under one of the pipeline's rows: its reasons in plain words, each once."""
     if what == 'caption' and len(reasons) > 1:
@@ -608,7 +614,11 @@ def whys(what, reasons, n_pages=0):
         out.append('The pages listed are the ones to check.')
     if n_pages > 100 and any(x == MISS for x in out):
         out.append(f'The rule covers {n_pages:,} pages, so look at a few of them first.')
-    return said_once(' '.join(out))
+    said = said_once(' '.join(out))
+    rule = HIDING_ROW.match(str(what))
+    if rule and topics.names_other_text(rule[1]):
+        said = HEAD_OR_NUMBER.sub(lambda found: 'this text' if found[1] == 'the' else 'any such text', said)
+    return said
 
 
 def no_unplaced(t):
@@ -819,6 +829,15 @@ LEVELS = 'Change the level of a heading in "Review again". "Add a decision" ther
 FONTS = 'Ask the publisher for a PDF with the missing fonts in it, or embed them with Adobe Acrobat. Where a font has no character map, listen to its pages.'
 TREE = 'Look at the places listed under "Details", and correct their tags in the PDF where it is required.'
 LANGUAGE = 'Set the main language of the book under "Document" in "Review again".'
+HAN_LANGUAGE = 'Choose the language of each on the review page\'s "Languages" section.'
+WORDS_LANGUAGE = (
+    'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.'
+)
+# without the language step, the review page's "Languages" section lists no words: what to do instead (the first as lib/todo.py says it)
+NO_LANGUAGE_STEP = {
+    HAN_LANGUAGE: 'This requires a new run of the original PDF with the language step turned on. The language is then chosen on the review page.',
+    WORDS_LANGUAGE: _tags('Look at the words listed, and correct their language'),
+}
 RUN = 'The check did not run. Process the book again to check it.'
 NO_OCR = 'Compare these pages with the scan, and note in the accessibility evaluation what is wrong or missing.'  # a book whose review page has no "OCR Text" section
 TIE = 'Tie each link to its own words, with a description,'
@@ -1059,10 +1078,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
         'Compare the title and the language with the title page, and change them under "Document" in "Review again".',
     ),
     (tuple(f'vera:{r}' for r in sorted(verarules.NO_LANGUAGE)), LANGUAGE),
-    (
-        ('Language ', 'vera:7.2-'),
-        'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.',
-    ),
+    (('Language ', 'vera:7.2-'), WORDS_LANGUAGE),
     (('Reading order: ', 'wcag:1.3.2'), ORDER),
     # the pipeline's own rows
     (
@@ -1071,7 +1087,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     ),
     (('Model reply held one work order',), "Review the AI's decisions with care: only one of its answers was used."),
     (('veraPDF', 'vera:'), TREE),
-    (('exec:han',), 'Choose the language of each on the review page\'s "Languages" section.'),
+    (('exec:han',), HAN_LANGUAGE),
     (
         ('exec:Possible running heads on one page only',),
         'Compare them with the page, and mark the running heads among them as decoration in the PDF.',
@@ -1113,9 +1129,9 @@ def _fits(k, s):
     )  # 7.2-3 is not 7.2-30
 
 
-def to_do(x, ocr=True):
+def to_do(x, ocr=True, languages=True):
     """What a person does about one row: a fixed sentence for its kind (DO), or '' where the row's own note says it. The AI's rows are its own words.
-    ocr: the review page has an "OCR Text" section for this book."""
+    ocr: the review page has an "OCR Text" section for this book; languages: the language step ran, so its "Languages" section lists word forms."""
     src, text, note = str(x.get('src') or ''), x['text'], x.get('note') or ''
     if x['kind'] == 'ai' or src.startswith('ai:'):
         return ''
@@ -1145,6 +1161,8 @@ def to_do(x, ocr=True):
         t = t.replace(
             'The left page must be read before the right one', 'The right page must be read before the left one'
         )  # a vertical book
+    if not languages:
+        t = NO_LANGUAGE_STEP.get(t, t)
     return NO_OCR if not ocr and '"OCR Text"' in t else t
 
 
@@ -1177,9 +1195,9 @@ def structure_to_do(text):
     )
 
 
-def advised(x, ocr=True):
-    """The row's note with what to do at its end, once."""
-    note, t = x.get('note') or '', to_do(x, ocr)
+def advised(x, ocr=True, languages=True):
+    """The row's note with what to do at its end, once. ocr, languages: as to_do() reads them."""
+    note, t = x.get('note') or '', to_do(x, ocr, languages)
     if x['text'].startswith('Structure to check: ') and (s := structure_to_do(x['text'])):
         note = note.replace('Correct the tags in the PDF.', s)
     if NO_ALT in x['text'] and x['text'].startswith('Work-order decisions'):

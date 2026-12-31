@@ -70,6 +70,15 @@ WORDS = {
     'numeral': 'unclear numerals (roman numerals in mixed letter case)',
     'structure': 'inside the contents, the index or another structure',
 }
+ONE = {  # the words for a single line, where they differ
+    'probable': "equal to the page's printed label, probably a page number",
+    'numeral': 'unclear numeral (a roman numeral in mixed letter case)',
+}
+
+
+def counted(group: str, count: int) -> str:
+    """ "1 unclear numeral (…)", "3 unclear numerals (…)": how many of the lines are in this group."""
+    return f'{count} {ONE.get(group, WORDS[group]) if count == 1 else WORDS[group]}'
 
 
 def number(text):

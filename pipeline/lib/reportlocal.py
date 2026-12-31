@@ -3,11 +3,12 @@
 ai_spoken_items(log)         the spoken texts that the AI's work order asked for, without the pipeline's own
 spoken_faults(wrong, moved)  what verify.py found wrong in them
 joined_spaces(log, checks)   the spaces it added to joined headings
+deferred_count(rows)         how many places the pipeline deferred, in how many findings
 made_ordinary(count)         one sentence about captions whose picture was hidden, for review.html too
 hidden_captions(log, pg)     the section that lists those captions
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from lib.report_helpers import exact_cell
@@ -66,15 +67,30 @@ def joined_spaces(log: dict[str, Any], checks: dict[str, Any], told: bool = Fals
     return out
 
 
+def deferred_count(rows: Iterable[dict[str, Any]] | None) -> str:
+    """How many places the pipeline deferred, and in how many findings where several places are one: the Overview counts the findings. It leaves out
+    those for PDF/UA only, so they are named apart."""
+    rows = list(rows or [])
+    whats = [row.get('what') for row in rows if row.get('scope') != 'pdfua']
+    places, findings, other = len(whats), len(set(whats)), len(rows) - len(whats)
+    if other and not places:
+        return f'{other:,} deferred for PDF/UA only'
+    said = f'{places:,} deferred'
+    if places != findings:
+        said = f'{places:,} places deferred in {findings:,} finding{"" if findings == 1 else "s"}'
+    return said + (f', and {other:,} for PDF/UA only' if other else '')
+
+
 def made_ordinary(count: int) -> str:
+    """The words of the review page's own note on these captions (review/page.html, renderCaptionNote), so that the two never disagree."""
     if count == 1:
         return (
-            '1 caption of a hidden decorative picture was made ordinary text. '
-            'If it starts a section, give it the appropriate heading level.'
+            '1 caption of a hidden decorative picture is now an ordinary paragraph, and screen readers still read it. '
+            "No action is required unless it starts a section. In that case, set its heading level in the PDF's tags."
         )
     return (
-        f'{count:,} captions of hidden decorative pictures were made ordinary text. '
-        'If one starts a section, give it the appropriate heading level.'
+        f'{count:,} captions of hidden decorative pictures are now ordinary paragraphs, and screen readers still read them. '
+        "No action is required unless one of them starts a section. In that case, set its heading level in the PDF's tags."
     )
 
 
