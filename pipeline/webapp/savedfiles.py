@@ -1,6 +1,8 @@
 """webapp/savedfiles.py: the files the app keeps for itself (jobs, batches, credit) and the first look at a PDF's language, whatever they hold.
 
     job(data, jid)          a job file as the queue and the pages may read it, or None when it doesn't say which job it is
+    sealed(job)             the job as it is saved, with its checksum
+    altered(job)            whether its file was changed by something else than the app: what it says about money, its run and its process may be wrong
     has_ended(data)         whether a job file says that its job has ended; one that can't be used and doesn't say so holds its run (webapp/jobholds.py)
     process(v)              a process number that may be asked about or signalled, or None
 
@@ -19,6 +21,8 @@ a job whose command or settings can't be read keeps its place in the list, but h
 """
 
 import datetime
+import hashlib
+import json
 import os
 from typing import Any
 
@@ -82,6 +86,35 @@ FIRST_LOOK = {
 }
 
 
+# ------------------------------------------------------------------ a job file's checksum
+# Of everything in the file, so no list of fields has to be kept. A new job gets the key (webapp/jobs.py), and jobs.save() fills it in each time. In
+# the program its value only says one thing: False is a file that didn't match when it was read, and it is saved as False again, so it never matches
+# later. A file without the key is from before there was one: nothing is known about it, and it never gets one.
+CHECKSUM = 'checksum'
+
+
+def _checksum(data: dict[str, Any]) -> str:
+    rest = {key: value for key, value in data.items() if key != CHECKSUM}
+    return hashlib.sha256(json.dumps(rest, sort_keys=True).encode()).hexdigest()
+
+
+def sealed(job: dict[str, Any]) -> dict[str, Any]:
+    if CHECKSUM not in job or altered(job):
+        return job
+    return {**job, CHECKSUM: _checksum(json.loads(json.dumps(job)))}  # of what a reader will find in the file
+
+
+def checked(data: Any) -> Any:
+    """What was read from a job file, marked when it doesn't match its checksum."""
+    if not isinstance(data, dict) or CHECKSUM not in data or data[CHECKSUM] == _checksum(data):
+        return data
+    return {**data, CHECKSUM: False}
+
+
+def altered(job: Any) -> bool:
+    return isinstance(job, dict) and job.get(CHECKSUM) is False
+
+
 # ------------------------------------------------------------------ jobs
 def _command(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(isinstance(part, str) for part in value)
@@ -131,7 +164,7 @@ def _shown(value: Any) -> dict[str, Any] | None:
 
 
 def job(data: Any, jid: str) -> dict[str, Any] | None:
-    """The job as every reader may use it. jid: its file's name, which its id has to be: a job is saved under its id."""
+    """The job as every reader may use it. data: checked(). jid: its file's name, which its id has to be: a job is saved under its id."""
     if not isinstance(data, dict) or data.get('id') != jid:
         return None
     if not all(isinstance(data.get(key), str) and data[key] for key in ('kind', 'run', 'status')):

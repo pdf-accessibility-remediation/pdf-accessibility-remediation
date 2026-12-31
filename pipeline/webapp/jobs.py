@@ -138,7 +138,8 @@ def load(J, jid):
 
 
 def save(J, job):
-    AON.write_json(path(J, job['id']), job)
+    """The only place that writes a job file."""
+    AON.write_json(path(J, job['id']), SF.sealed(job))
 
 
 def all_jobs(J):
@@ -240,6 +241,8 @@ def group_alive(J, job):
     always has one (_start), so an empty number is damage too. One that ended without a number has ended."""
     from review import sessions as S
 
+    if SF.altered(job) and (JH.wrapper(job['id']) or JH.commands() is None):
+        return True  # whatever its file says about its state and its numbers
     if not job.get('pgid') and job.get('status') != 'running':
         return False
     pg = SF.process(job.get('pgid'))
@@ -530,6 +533,7 @@ def _new(J, kind, run, argv, env, env_set, counted, then, paid, R, slots, extra)
         'pgid': None,
         'log': os.path.basename(log_path(J, jid)),
         **extra,
+        SF.CHECKSUM: None,  # save() fills it in
     }
     if slots != 1:
         job['slots'] = int(slots)
@@ -667,9 +671,9 @@ def start_env(env, s):
 
 
 def _unreadable(job):
-    """Whether a queued job's command or settings can't be read, or would send without its own Spend: tick() never starts it. What follows it is
-    looked at when it is done."""
-    if not job['argv'] or not isinstance(job.get('env'), dict):
+    """Whether a queued job's file was altered, its command or settings can't be read, or it would send without its own Spend: tick() never starts
+    it. What follows it is looked at when it is done."""
+    if SF.altered(job) or not job['argv'] or not isinstance(job.get('env'), dict):
         return True
     try:
         paid_rule(job['kind'], job.get('paid'), job['env'], job.get('env_set'), None, job)
@@ -743,7 +747,7 @@ def tick(J, s):
     with _next_pass(), locked(J):
         jobs = all_jobs(J)
         for j in jobs:
-            if j['status'] == 'running' and not j.get('ended') and not group_alive(J, j):
+            if j['status'] == 'running' and (SF.altered(j) or not j.get('ended')) and not group_alive(J, j):
                 j.update(status='interrupted', ended=now())
                 save(J, j)
             elif j['status'] == 'interrupted' and j.get('exit') is None and j.get('pgid') and group_alive(J, j):
@@ -795,6 +799,7 @@ def tick(J, s):
                     'pgid': None,
                     'after': j['id'],
                     **(t.get('extra') or {}),
+                    SF.CHECKSUM: None,
                 }
                 nxt['log'] = os.path.basename(log_path(J, nxt['id']))
                 save(J, nxt)
@@ -943,7 +948,7 @@ def interrupt(J, jid, runs=None):
     if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')):
         return False, 'this review is past Finish and is being applied: it cannot be stopped now'
     try:
-        pg = SF.process(job.get('pgid'))
+        pg = JH.wrapper(jid) if SF.altered(job) else SF.process(job.get('pgid'))  # never another program's group
         if not pg:
             return False, "the job could not be reached (its process number can't be read)"
         os.killpg(pg, signal.SIGINT)

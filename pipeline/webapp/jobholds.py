@@ -12,12 +12,15 @@ batch the run is in, are neither moved, restored, started nor sent until the fil
     related(a, b)             the same run, or one inside the other
     batch_known(job)          whether a job's file says which batch it draws on, if any
     may_send(id, job)         whether the job can send AI requests, or that isn't known
+    wrapper(id)               the process group of the job's wrapper; None when it doesn't run, or that can't be told
     commands()                every process's (group, command line), or None when they can't be listed
     remember(path)            a job file as it was read, for the next Held
 
 A file that doesn't say which run it is for (it can't be read at all, or its `run` isn't text) holds everything while its wrapper runs, and nothing
 after that: every job runs under webapp/jobrun.py, which has the job's id in its command line. No list that a caller has read already can answer
 these questions, because a job that can't be used is in none (jobs.all_jobs).
+
+A file that can be used but was altered (savedfiles.altered) stays in those lists. While its job runs, it also holds the run that its folder names.
 """
 
 import os
@@ -44,6 +47,10 @@ _SEEN: dict[
 _REASONS: dict[str, tuple[tuple[int, int, int] | None, str]] = {}  # the same, for what is wrong with it
 
 
+class _Listed(dict[str, Any]):
+    """An altered job that every list of jobs has too: it holds only while its wrapper runs."""
+
+
 def related(a: str, b: str) -> bool:
     """The same run, or one inside the other (a batch and its books): never two jobs of them at once."""
     return a == b or a.startswith(b + '/') or b.startswith(a + '/')
@@ -58,6 +65,11 @@ def commands() -> list[tuple[str, str]] | None:
         return None
     rows = (line.strip().partition(' ') for line in done.stdout.splitlines())
     return [(group, command) for group, _, command in rows]
+
+
+def wrapper(jid: str) -> int | None:
+    groups = [group for group, text in commands() or [] if WRAPPER_NAME in text and f' {jid}' in text]
+    return int(groups[0]) if groups and groups[0].isdigit() else None
 
 
 def _id(path: str) -> str:
@@ -77,15 +89,29 @@ def _state(path: str) -> tuple[int, int, int] | None:
 def remember(path: str) -> dict[str, Any] | None:
     """The job in this file as every reader may use it (savedfiles.job), or None."""
     state = _state(path)  # before it is read: a file that changes meanwhile is read again
-    data = RM.load(path)
+    data = SF.checked(RM.load(path))
     job = SF.job(data, _id(path))
+    if job is None:
+        held = _WHOLE if SF.has_ended(data) else data
+    elif not SF.altered(job):
+        held = _WHOLE
+    elif _elsewhere(job):
+        held = _Listed(
+            job, run=None
+        )  # every list has it under its `run`: here it holds the other one, which its folder names
+    else:
+        held = _WHOLE if job['status'] in ('queued', 'running') else _Listed(job)  # it says that it doesn't run
+    known = _SEEN.get(path)
+    if isinstance(held, _Listed) and known and known[0] == state and known[1] is _WHOLE:
+        return job  # Held() found that its job is over
     if state:
-        _SEEN[path] = (state, data if job is None and not SF.has_ended(data) else _WHOLE)
+        _SEEN[path] = (state, held)
     return job
 
 
 def _held_data(path: str) -> Any:
-    """What the file holds when it can't be used and doesn't say that its job has ended, else _WHOLE."""
+    """What the file holds when it can't be used and doesn't say that its job has ended, or was altered so that the lists don't tell enough
+    (remember); else _WHOLE."""
     state = _state(path)
     if state is None:
         return _WHOLE  # gone since the folder was listed
@@ -127,10 +153,18 @@ def _place(job: dict[str, Any]) -> list[str]:
     return where.rstrip('/').split('/') if isinstance(where, str) else []
 
 
+def _elsewhere(job: dict[str, Any]) -> bool:
+    """Whether the job's folder is another run's than its `run`. "bb/one" isn't the run of …/batches/bb/one."""
+    parts, place = job['run'].split('/'), _place(job)
+    of_a_batch = len(parts) == 2 and parts[0] != 'batches' and place[-3:-2] == ['batches']
+    return any(place) and (place[-len(parts) :] != parts or of_a_batch)
+
+
 def batch_known(job: dict[str, Any]) -> bool:
-    """Whether the job's `run` says which batch it draws on, if any: the job's folder ends with it. Without a folder, it looks as such a run does."""
+    """Whether the job's `run` says which batch it draws on, if any: the job's folder ends with it. Without a folder, it looks as such a run does.
+    Nothing in an altered file says it."""
     run, place = job.get('run'), _place(job)
-    if not isinstance(run, str):
+    if not isinstance(run, str) or SF.altered(job):
         return False
     parts = run.split('/')
     if any(place):
@@ -140,7 +174,7 @@ def batch_known(job: dict[str, Any]) -> bool:
 
 def _draws_on(data: Any, batch: str | None) -> bool | None:
     """Whether a file that can't be used is for a job that draws on this batch. None when it doesn't say, or says two things."""
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or SF.altered(data):
         return None
     if isinstance(data.get('run'), str) and data['run']:
         return bool(batch) and related(data['run'], batch) if batch_known(data) else None
@@ -173,6 +207,11 @@ class Held:
         paths = [os.path.join(folder, name) for name in names if name.endswith('.json')]
         self.rows = [(_id(path), data) for path in paths for data in [_held_data(path)] if data is not _WHOLE]
         self._alive: dict[str, bool] = {}
+        over = [jid for jid, data in self.rows if isinstance(data, _Listed) and not self._runs(jid)]
+        for path in paths:  # a job that is over stays so: this version of its file needs no second look
+            if _id(path) in over and path in _SEEN:
+                _SEEN[path] = (_SEEN[path][0], _WHOLE)
+        self.rows = [row for row in self.rows if row[0] not in over]
 
     def _runs(self, jid: str) -> bool:
         """Whether this job's wrapper is running. True when it can't be told."""
@@ -202,7 +241,7 @@ class Held:
         either. batch: None for a run that is in none. A job of the test mode sends nothing."""
         return any(
             may_send(jid, data)
-            and not (isinstance(data, dict) and data.get('test') is True)
+            and not (isinstance(data, dict) and data.get('test') is True and not SF.altered(data))
             and _draws_on(data, batch) is not False
             and self._runs(jid)
             for jid, data in self.rows

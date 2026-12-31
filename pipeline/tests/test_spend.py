@@ -361,6 +361,7 @@ def test_a_paid_job_is_never_a_then(setup):
     # an older job file whose then asks for a paid job: tick() never queues it
     j = fake(setup, s, 'b/r', 0.05)
     raw = json.load(open(jobs.path(J, j['id'])))
+    del raw['checksum']  # an older file has none
     raw['then'] = {'kind': 'spend', 'argv': ['true'], 'env': {'AUTO': '1'}, 'paid': True}
     json.dump(raw, open(jobs.path(J, j['id']), 'w'))
     assert wait(lambda: (jobs.tick(J, s), jobs.load(J, j['id']).get('then_job'))[1])

@@ -35,6 +35,7 @@ UNREAD = (
     "The approved amount of an AI request that is waiting or running can't be read, so the app can't tell whether this one fits beside it. "
     'To continue, wait until it has finished, then reload the page.'
 )
+MOVED = 'The credit changed while it was being checked, so nothing was started. To continue, select the button again.'
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,10 @@ def asked(kind: str, run: str, R: str, most: float | None, check: bool = False) 
 
 def draws(job: Job) -> bool:
     """Whether the job may be charged. One that runs may go on however damaged its file is, so it counts unless the file says that it is free: a job
-    of the test mode, whose replies are saved ones, of a kind that never sends, or not a paid one, with settings that send nothing."""
+    of the test mode, whose replies are saved ones, of a kind that never sends, or not a paid one, with settings that send nothing. An altered file
+    says none of that: only the kind counts, which the file's name has too."""
+    if SF.altered(job):
+        return JH.may_send(job['id'], job)
     if job.get('test') is True or not JH.may_send(job['id'], job):
         return False
     return job.get('paid') is not False or _sends(job) or not isinstance(job.get('env'), dict)
@@ -95,8 +99,10 @@ def can_send(job: Job) -> bool:
 
 
 def approved(job: Job) -> float | None:
-    """The most that the job may spend, as it was approved. None when that can't be read: a batch or a retry may spend more than its estimate says
-    (ceiling_usd), so the estimate never stands in for their own maximum."""
+    """The most that the job may spend, as it was approved. None when that can't be read, or its file was altered: a batch or a retry may spend more
+    than its estimate says (ceiling_usd), so the estimate never stands in for their own maximum."""
+    if SF.altered(job):
+        return None
     shown = job.get('shown') or {}
     own = 'max_usd' in shown or job['kind'] in ('batch', 'ai-retry')
     amount = costs.amount(shown.get('max_usd' if own else 'ceiling_usd'))
@@ -113,13 +119,15 @@ def _whole(job: Job) -> bool:
 
 
 def unfinished(al: Iterable[Job], alive: Callable[[Job], bool]) -> list[Job]:
-    """The paid jobs that may still be charged. One that was marked interrupted by mistake may still be running (jobs.tick)."""
+    """The paid jobs that may still be charged. One that was marked interrupted by mistake may still be running (jobs.tick), and one with an altered
+    file whatever it says."""
     return [
         j
         for j in al
         if draws(j)
         and (
             j['status'] in ('queued', 'running')
+            or (SF.altered(j) and alive(j))
             or (j['status'] == 'interrupted' and j.get('exit') is None and j.get('pgid') and alive(j))
         )
     ]
@@ -242,6 +250,10 @@ def _since(job: Job, credit: dict[str, Any]) -> bool:
     )
 
 
+def ended_since(al: Iterable[Job], credit: dict[str, Any]) -> list[Job]:
+    return [j for j in al if _since(j, credit)]
+
+
 def just_over(al: Iterable[Job], t: float, alive: Callable[[Job], bool]) -> list[str]:
     """The jobs that had ended by t, although their files, which know only whole seconds, don't tell: a credit read that begins now has their charges.
     Asked under the jobs' lock, which every job takes to say that it has ended."""
@@ -354,9 +366,13 @@ def why_not(
             return _batch_refusal(job, room, most)
     if credit is None or (when == 'turn' and stale(al, credit)):
         return None
-    if when == 'asked':
-        others += [j for j in al if j['id'] != job['id'] and j not in others and _since(j, credit)]
     room = credit_room(others, credit, least=when == 'page')
     if room is None:
         return Refusal(UNREAD, "the approved amount of another job can't be read")
-    return None if room.fits(most) else _credit_refusal(job, room, most)
+    if not room.fits(most):
+        return _credit_refusal(job, room, most)
+    ended = [j for j in ended_since(al, credit) if j['id'] != job['id'] and j not in others] if when == 'asked' else []
+    room = credit_room([*others, *ended], credit)
+    if ended and not (room and room.fits(most)):  # the figure may lack their charges
+        return Refusal(MOVED, 'the credit changed while it was being checked', credit=True)
+    return None

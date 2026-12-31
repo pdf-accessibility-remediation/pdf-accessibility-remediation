@@ -38,6 +38,7 @@ from webapp import jobs  # noqa: E402
 from webapp import lang as LG  # noqa: E402
 from webapp import newrun as NR  # noqa: E402
 from webapp import runs as RN  # noqa: E402
+from webapp import savedfiles as SF  # noqa: E402
 from webapp import sharedmoney as SM  # noqa: E402
 from webapp import spend as SP  # noqa: E402
 
@@ -384,6 +385,7 @@ def damaged(setup, monkeypatch):  # noqa: F811
         assert batch.live == {job['id']}
         path = jobs.path(batch.J, job['id'])
         data = json.loads(open(path).read())
+        del data[SF.CHECKSUM]  # a file from before there were any; the others are in test_job_checksum.py
         for field, value in values.items():
             data.pop(field, None)
             if value is not MISSING:
@@ -581,7 +583,7 @@ def test_a_job_that_ends_in_the_second_of_the_credit_read(setup, monkeypatch, en
     if ends == 'before the read':
         single(s, setup, 'b/r', 0.62, credit)
     else:  # it may have been charged since
-        with pytest.raises(ValueError, match=r'Another \$3.00 is held'):
+        with pytest.raises(ValueError, match='^The credit changed while it was being checked'):
             single(s, setup, 'b/r', 0.62, credit)
 
 
@@ -594,7 +596,7 @@ def test_a_job_marked_as_interrupted_while_it_runs_counts_after_the_read(setup, 
     jobs.update(s['jobs'], first['id'], status='interrupted', started=now, ended=now, pgid=99)
     SP.check_credit(s)
     jobs.update(s['jobs'], first['id'], status='failed', exit=1, ended=now)
-    with pytest.raises(ValueError, match=r'Another \$3.00 is held'):
+    with pytest.raises(ValueError, match='^The credit changed while it was being checked'):
         single(s, setup, 'b/r', 0.62, SM.last_credit(s['jobs']))
 
 

@@ -265,12 +265,13 @@ def beside_others(s, job, a, usd=None, t=0.0):
     when, over = 'asked', jobs.beside_others(J, job, al, L, credit)
     old = credit and SM.stale(al, credit)
     if old or (over and over.credit):
-        d = check_credit(s)
-        again = SM.read_figure(d)
-        # when it can't be read, the older figure counts for the jobs that still wait or run; the step reads the credit itself before it sends
-        if again or old:
-            credit, when = again or credit, 'asked' if again else 'page'
+        for _ in range(2):  # when a job ended during the read, the figure may lack its charge: both are read once more
+            again, al = SM.read_figure(check_credit(s)), jobs.all_jobs(J)
+            # when it can't be read, the older figure counts for the jobs that still wait or run; the step reads the credit itself before it sends
+            credit, when = again or credit, 'page' if old and not again else 'asked'
             over = jobs.beside_others(J, job, al, L, credit, when)
+            if not (again and over and over.credit and SM.ended_since(al, credit)):
+                break
     if over:
         raise Refused(over.words)
     a['extra']['money'] = {'limits': L, 'credit': credit if when == 'asked' else None}
