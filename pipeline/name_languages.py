@@ -61,6 +61,8 @@ from lib import (
     ocrfix,
     ocrwords,
     requestbudget,
+    resumepass,
+    sendcheck,
 )
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
@@ -1184,7 +1186,7 @@ def main():
             rec['replay']['saved_targets_sha256'] = old.get('targets_sha256')
             if held:
                 rec['estimate'] = {k: v for k, v in old.items() if k.startswith('held_back_')}
-            json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1255,7 +1257,7 @@ def main():
             **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}),
             **({'stopped_in_flight': stopped_before} if stopped_before else {}),
         }
-        json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1526,7 +1528,7 @@ def main():
             if k in use.values() or (open_ and k not in gone)
         }:
             rec['older_answers'] = left
-        json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1552,6 +1554,7 @@ def main():
                 'credit',
                 f'refusing: the language step could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
             )
+        sendcheck.arm(sendcheck.step(R, args.audit_dir, args.pdf))  # every request below asks it first
         os.makedirs(os.path.join(R, 'language_requests'), exist_ok=True)
         try:
             digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -1712,7 +1715,7 @@ def merge(
     rec['parts_local'] = sum(1 for f in (wo.get('language_parts') or {}).get('forms') or [] if f.get('rule'))  # #123
     if note:
         rec['note'] = note
-    json.dump(rec, open(os.path.join(R, 'language_run.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    resumepass.write_atomic(os.path.join(R, 'language_run.json'), json.dumps(rec, ensure_ascii=False, indent=1))
 
 
 STATE = {'R': None, 'outcome': False, 'started': False}

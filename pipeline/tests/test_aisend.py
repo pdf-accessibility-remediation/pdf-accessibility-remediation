@@ -337,6 +337,9 @@ class Answer(io.BytesIO):
 def over_http(monkeypatch, urlopen):
     """aisend.call() over the real sender, every attempt answered by urlopen()."""
     monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **k: urlopen())
+    monkeypatch.setattr(
+        aisend, '_gate', lambda: None
+    )  # no run folder here: test_every_send.py has the checks before a request
     b = aisend.Budget({'step': (6.0, 0.0)}, {'r': 0.5})
     return aisend.call(
         aisend.openrouter('test-not-a-key', 5),

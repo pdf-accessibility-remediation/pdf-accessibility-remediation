@@ -7,6 +7,7 @@ checked() first, under the batch's lock (batches.meta_lock), and goes by what it
     checked(s, label, send)   Checked: the record, each PDF's path in the list, and the list's fingerprint; ValueError, in plain words, when the two
                               don't name the same PDFs. send: the short names of the PDFs that are estimated or sent, whose files must still be
                               the ones in the record
+    refuse_lines(s, label, saved)      damage.Refused when a line kept for a PDF in the Trash can't go back into the list
     refusal(s, label)         why the page can't offer "Start remediation" (a damage.Message, or words), or None. It reads no PDF
     fingerprint(s, label)     the list's fingerprint, '' without one: part of what a person approves
     approved_contents(s, label, found, send)    the fingerprint of the PDFs themselves, which the approval covers too
@@ -21,6 +22,9 @@ from lib import booklist, damage
 from . import books as BK
 from . import runmeta as RM
 from . import savedfiles as SF
+
+
+INVISIBLE = "it holds a file name with a tab, a line break or another invisible character, which a batch can't use"
 
 
 class Checked(NamedTuple):
@@ -61,6 +65,8 @@ def _read(s: dict[str, Any], label: str) -> Checked:
         raise damage.Refused(damage.batch_list(damage.EMPTY))
     try:
         rows = booklist.parse(data, list_path)
+    except booklist.Unusable:
+        raise damage.Refused(damage.batch_list(INVISIBLE)) from None
     except ValueError:
         raise damage.Refused(damage.batch_list(damage.UNREADABLE)) from None
     shown = [book['name'] for book in record.get('books') or []]
@@ -73,6 +79,22 @@ def _read(s: dict[str, Any], label: str) -> Checked:
     ):
         raise damage.Refused(damage.batch_list())
     return Checked(record, paths, booklist.digest(data))
+
+
+def refuse_lines(s: dict[str, Any], label: str, saved: dict[str, dict[str, Any]]) -> None:
+    """Before PDFs come back from the Trash: damage.Refused when a line that was kept for one of them isn't one line for that PDF. saved: {short
+    name: what batches.book_lines() read before the move}. It writes nothing, so ask it before anything is moved."""
+    for name, kept in saved.items():
+        for part, separator in (('list', ' '), ('ocr', '\t')):
+            line = kept.get(part)
+            if not line:
+                continue
+            text = line.rstrip('\r\n') if isinstance(line, str) else ''
+            fits = text.startswith(name + separator) and not booklist.invisible(
+                text.replace('\t', '') if part == 'ocr' else text
+            )
+            if not fits or booklist.invisible(name):
+                raise damage.Refused(damage.batch_list(INVISIBLE if booklist.invisible(text) else damage.INVALID))
 
 
 def refusal(s: dict[str, Any], label: str) -> damage.Message | str | None:

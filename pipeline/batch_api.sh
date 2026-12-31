@@ -119,7 +119,7 @@ write_summary() {
   WALL=$(python3 -c "print($(now)-$T0)"); CREDIT=
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
 python3 - "$LISTS/books.tsv" "$LISTS/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
-import sys, json, os, collections
+import sys, json, os, collections, urllib.parse
 from lib import origin, costread, costs, damage, verarules     # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
 rate_limited = False
@@ -135,7 +135,7 @@ total = wasted = 0.0; lost = False; done = n = 0; starts = []; failed = []; flag
 call_cost = 0.0; call_pages = 0                       # the AI calls' own cost (the original call's for a reused reply)
 models, prompts, runs_at, skipped = collections.Counter(), collections.Counter(), [], {}      # skipped: rules veraPDF could not run, by the book's row
 for line in open(books):
-    name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
+    name = line.split('\t')[0]; R = os.path.join(B, name); n += 1; cell = name.replace('|', '\\|')      # a "|" would end the table's cell
     found = costread.read(R); rec = found.record          # without what can't be read of its costs
     run = (rec.get('run') if rec else found.parts['run']) or {}      # not finished: a paid call may still have happened
     paid = costs.actual(R)                                # every AI step's money (lib/costs.py, as the app and the limit count it), cut-off attempts once
@@ -152,12 +152,12 @@ for line in open(books):
     ij, intake = intake_of(R)
     if not rec:
         if ij.get('status') == 'stopped':                 # flagged at intake: not sent to the model, nothing spent
-            flagged.append(name); L.append(f'| {name} | **flagged at intake**: {ij.get("summary", "").replace("|", "/")} | stopped | | | | | | |'); continue
+            flagged.append(name); L.append(f'| {cell} | **flagged at intake**: {ij.get("summary", "").replace("|", "/")} | stopped | | | | | | |'); continue
         if os.path.exists(os.path.join(R, 'workorder.ai.json')):   # REVIEW=1: stopped for a person's review, never a failure
             waiting.append(name)
-            L.append(f'| {name} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
+            L.append(f'| {cell} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
         if (lambda d: d.get('needs_ocr') and d.get('ask', True))(load(os.path.join(R, '_intake', 'languages.json')) or {}) and not ij:   # ASK_LANG=1: stopped before intake
-            needs_lang.append(name); L.append(f'| {name} | **needs a language**: pages to OCR, no OCR language given | | | | | | | | |'); continue
+            needs_lang.append(name); L.append(f'| {cell} | **needs a language**: pages to OCR, no OCR language given | | | | | | | | |'); continue
         failed.append(name)
         if ij.get('status') == 'failed': why = f'**failed at intake**: {(ij.get("summary") or "")[:90].replace("|", "/")}'
         elif run.get('finish_reason') == 'length':
@@ -166,10 +166,10 @@ for line in open(books):
         elif run.get('error'):                            # OpenRouter refused or failed the call
             er = run['error']; code = str(er.get('code'))
             if code == '429': rate_limited = True; why = '**failed**: OpenRouter 429, model rate-limited' + ('' if spent > paid['earlier_usd'] or not found.whole else ' (nothing charged)')
-            else: why = f'**failed**: OpenRouter {code}: {(er.get("message") or "")[:70].replace("|", "/")} (see `{name}.log`)'
+            else: why = f'**failed**: OpenRouter {code}: {(er.get("message") or "")[:70].replace("|", "/")} (see `{cell}.log`)'
         elif not run and not os.path.exists(os.path.join(B, f'{name}.log')): why = '**not finished**: the batch stopped before this book ran'
-        else: why = f'**failed**: see `{name}.log`'
-        L.append(f'| {name} | {why} | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
+        else: why = f'**failed**: see `{cell}.log`'
+        L.append(f'| {cell} | {why} | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
     done += 1
     t = sum((rec.get('timing_seconds') or {}).values())
     rv = open(os.path.join(R, 'review.md'), encoding='utf-8').read()
@@ -185,8 +185,8 @@ for line in open(books):
         ua = f'{len(wb)} → {len(wa)}' + (f' (**{new_} new**)' if new_ else '')
     elif verarules.ran(vb) and verarules.ran(va): ua = f'{sum(1 for r in va["rules"] if r.get("scope") == "wcag")} (original not compared)'   # two sets of rules
     else: ua = 'not run'
-    dash = f' · [dashboard]({name}/review.html)' if os.path.exists(os.path.join(R, 'review.html')) else ''
-    L.append(f'| {name} | done | {intake} | {pages} | {cost} | {per_page} | {fmt(t)} | {checks} | {ua} | `{name}/{rec["document"].get("output") or ""}`{dash} |')
+    dash = f' · [dashboard]({urllib.parse.quote(name)}/review.html)' if os.path.exists(os.path.join(R, 'review.html')) else ''
+    L.append(f'| {cell} | done | {intake} | {pages} | {cost} | {per_page} | {fmt(t)} | {checks} | {ua} | `{cell}/{(rec["document"].get("output") or "").replace("|", chr(92) + "|")}`{dash} |')
 for i, k in skipped.items():                             # on each row when the books differ
     if (own := verarules.own_note(k, skipped.values())): L[i] = f' · {own} | `'.join(L[i].rsplit(' | `', 1))
 def each_(c): return ', '.join(f'{k}' + (f' ×{v}' if len(c) > 1 else '') for k, v in c.items()) or 'not recorded'
@@ -261,7 +261,8 @@ if [[ -n ${SUMMARY_ONLY:-} ]]; then             # no run, no cost: summary.md an
   else
     for d in "$B"/*/; do
       d=${d%/}; n=$(basename "$d")
-      if [[ -f $d/record.json || -f $d/run.json || -f $d/workorder.ai.json || -f $d/_intake/intake.json || -f $d/_intake/languages.json ]]; then printf '%s\t-\t-\n' "$n"; fi
+      [[ $n != *[$'\t\n\r']* ]] || { echo "note: a folder of this batch isn't in the summary, because its name has a tab or a line break: $(printf '%q' "$n")" >&2; continue; }
+      if [[ -f $d/record.json || -f $d/run.json || -f $d/workorder.ai.json || -f $d/_intake/intake.json || -f $d/_intake/languages.json ]]; then printf '%s\t-\t-\t-\n' "$n"; fi
     done > "$LISTS/books.tsv"
   fi
   : > "$LISTS/todo.tsv"
@@ -296,6 +297,10 @@ for src in sources:
     elif os.path.isfile(p): from_list(p)
     else: sys.exit(f'not a folder, PDF or book list: {src}')
 books = [(n, os.path.abspath(p), o) for n, p, o in books]
+try:                                             # each is a field of the lists below, and the run's own language a field of that file
+    booklist.usable(books)
+    if os.path.exists(ocr := os.path.join(B, 'ocr_langs.tsv')): booklist.ocr_languages(ocr)
+except (ValueError, OSError) as e: sys.exit(str(e))
 names = [n for n, _, _ in books]
 dups = {n for n in names if names.count(n) > 1}
 missing = [p for _, p, _ in books if not os.path.isfile(p)]
@@ -325,6 +330,10 @@ cut -f1 "$LISTS/todo.tsv" | sed 's/^/  · /'
 each() {   # each <step: estimate|run>
   tr '\t' '\0' < "$LISTS/todo.tsv" | tr '\n' '\0' | xargs -0 -n 4 -P "$JOBS" bash -c '
     name=$1; pdf=$2; s=$(date +%s); approved=()
+    # four fields, none empty, and the SHA-256 whenever the batch was given one: else a PDF could be sent that nobody approved
+    if [[ $# != 4 || -z $name || $pdf != /* || -z $3 ]] || ! [[ $4 =~ ^[0-9a-f]{64}$ || ( $4 == - && -z $PDFS_SHA ) ]]; then
+      echo "  ✗ ${name:-?}: not started: its line in the list of this batch is damaged"; exit 255
+    fi
     if [[ $3 == - ]]; then unset OUT; else export OUT=$3; fi
     [[ $4 == - ]] || approved=("--pdf-sha256=$4")
     if [[ -f $B/ocr_langs.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n l r k p; do     # its own OCR language; review 08 C6: REOCR, kept pages; #227: the pages read again
@@ -372,7 +381,7 @@ each() {   # each <step: estimate|run>
     if [[ $STEP == run && -f $B/.shown.json ]]; then tail=$(python3 -c "from lib import costs; import sys; print(costs.progress_words(sys.argv[1], sys.argv[2]))" "$B" "$name" 2>/dev/null || true); fi
     echo "  $( [[ $st == ok ]] && echo ✓ || { [[ $rc == 3 || $rc == 4 ]] && echo ⚑ || echo ✗; } ) $name: $st, $(( $(date +%s) - s ))s$tail"' _
 }
-FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP
+FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP PDFS_SHA
 if [[ -f $B/prompts.tsv ]]; then                  # #227 (130b): checked before any estimate or request; nothing runs on a mismatch
   python3 - "$LISTS/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
 import sys, os, re

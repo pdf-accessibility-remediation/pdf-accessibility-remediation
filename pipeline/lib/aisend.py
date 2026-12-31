@@ -16,6 +16,7 @@ the figure requests (decide.py, lib/figpasses.py), the language step (name_langu
     aisend.Record(path, data)                           a step's record: every change under one lock, written atomically
     aisend.call(send, body, key, worst, budget, …)      one request with the one retry rule (language step, page readings)
     aisend.openrouter(api_key, timeout)                 the send function the steps pass in (the caller reads the key)
+    aisend.post(request, timeout)                       the one place where a paid request goes out, once the gate lets it (lib/sendcheck.py arm)
 
 The retry rule (one for all three steps, from the figure requests' code): a request that fails (an HTTP error, a network
 error, no reply in time, or a reply that can't be read) is sent once more, after a pause (60 s after "too many requests"
@@ -325,6 +326,51 @@ def free(code: Any, usage: dict[str, Any]) -> bool:
     return bool(refused) and not usage.get('prompt_tokens') and not usage.get('completion_tokens')
 
 
+# ------------------------------------------------------------------ the one place where a paid request goes out
+HELD = (
+    'held'  # the code of a request that the gate stopped: it never went out, so it costs nothing and isn't sent again
+)
+
+
+class Held(Exception):
+    """The gate stopped the request. Its text says why, in a few words for a record."""
+
+
+_gate: Callable[[], str | None] | None = None
+
+
+def arm(gate: Callable[[], str | None] | None) -> None:
+    """gate(): None when a request may go out now, else why not. Asked right before each one. Set by lib/sendcheck.py."""
+    global _gate
+    _gate = gate
+
+
+def own_limits() -> None:
+    """For a developer's tool, which has no approved PDF and no batch: it keeps its own limits."""
+    arm(lambda: None)
+
+
+def chat_request(api_key: str, body: dict[str, Any]) -> urllib.request.Request:
+    return urllib.request.Request(
+        'https://openrouter.ai/api/v1/chat/completions',
+        data=json.dumps(body).encode(),
+        headers={
+            'Authorization': f'Bearer {api_key}',
+            'Content-Type': 'application/json',
+            'X-Title': 'UH PDF remediation prototype',
+        },
+    )
+
+
+def post(request: urllib.request.Request, timeout: float) -> Any:
+    """Every paid request of the app and the scripts goes out here, first or sent again, from whichever worker. Without a gate none does."""
+    if _gate is None:
+        raise RuntimeError('no AI request may go out before lib/sendcheck.py was asked (sendcheck.arm)')
+    if why := _gate():
+        raise Held(why)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
 # ------------------------------------------------------------------ one request with the retry rule
 def _http_error(error: urllib.error.HTTPError) -> dict[str, Any]:
     """send()'s answer for an error in place of a reply. `usage`: what it says it cost. `broke`: its text broke off, so it says nothing."""
@@ -346,22 +392,16 @@ def _http_error(error: urllib.error.HTTPError) -> dict[str, Any]:
 
 def openrouter(api_key, timeout):
     """send(body) -> {'resp', 'code', 'message', 'usage', 'timeout', 'broke', 'seconds'}: one POST to OpenRouter's chat completions. code
-    'network': it never went out. timeout: it was sent, or may have been, and no reply came back."""
+    'network' or HELD: it never went out. timeout: it was sent, or may have been, and no reply came back."""
 
     def send(body):
-        rq = urllib.request.Request(
-            'https://openrouter.ai/api/v1/chat/completions',
-            data=json.dumps(body).encode(),
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json',
-                'X-Title': 'UH PDF remediation prototype',
-            },
-        )
+        rq = chat_request(api_key, body)
         t0 = time.time()
         try:
-            with urllib.request.urlopen(rq, timeout=timeout) as r_:
+            with post(rq, timeout) as r_:
                 return {'resp': json.load(r_), 'seconds': round(time.time() - t0, 1)}
+        except Held as e:
+            return {'resp': None, 'code': HELD, 'message': str(e), 'seconds': 0}
         except urllib.error.HTTPError as e:
             return {**_http_error(e), 'seconds': round(time.time() - t0, 1)}
         except (OSError, HTTPException, ValueError, RecursionError) as e:
@@ -417,7 +457,7 @@ def _read_call(out, worst):
             'message': str(out.get('message') or er.get('message') or '')[:300],
         }
         code = c['error']['code']
-        if c['cost'] is None and code != 'network' and (out.get('broke') or not free(code, u)):
+        if c['cost'] is None and code not in ('network', HELD) and (out.get('broke') or not free(code, u)):
             c['worst_usd'] = rounded_up(worst)  # its charge is not known
         return c
     ch = resp['choices'][0]
@@ -481,7 +521,10 @@ def call(
         failed = 'error' in c or (
             c.get('finish') != 'length' and readable is not None and not readable(c.get('text') or '')
         )
-        if not failed or attempt == 2 or not retry:
+        held = out.get('code') == HELD
+        if held:  # it never went out, so it was sent at no time
+            del c['sent_at'], c['finished_at']
+        if not failed or attempt == 2 or not retry or held:
             break
         why = (
             (c['error']['message'] or f'OpenRouter {c["error"]["code"]}')

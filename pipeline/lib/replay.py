@@ -22,7 +22,7 @@ import shutil
 import sys
 from typing import Any
 
-from lib import aistatus, blankpics, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies
+from lib import aistatus, blankpics, digestfit, figpasses, ocrwords, origin, replayevidence as ev, replies, resumepass
 
 FORMAT = 'saved-steps/1'
 PLAN = 'replay_plan.json'
@@ -77,7 +77,7 @@ def reason(exc):
 
 
 def write(path, data):
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
+    resumepass.write_atomic(str(path), json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def sha(path):

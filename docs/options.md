@@ -272,7 +272,9 @@ A run label that already holds a finished run is refused, so earlier results are
 
 **The saved AI answers are used only for the PDF they were made for.** If the PDF was replaced since, the command is refused and nothing changes: use the run's own PDF, or start a new run. The answers are also used with the OCR and tagging they were made for. To use other OCR settings, start a new run.
 
-**In a batch, a run is also refused while the costs of another PDF of that batch can't be read,** because the batch limit can't be checked then. This is checked again right before each paid step. An estimate and a finish from a saved reply still work, because they send nothing.
+**In a batch, a run is also refused while the costs of another PDF of that batch can't be read,** because the batch limit can't be checked then. An estimate and a finish from a saved reply still work, because they send nothing.
+
+**Both are checked again right before every AI request:** that the PDF is still the same file, and that these costs can be read. That includes a request sent again, an additional one, and the steps started by themselves (`decide.py`, `read_pages.py`, `name_languages.py`). When one of them changes while a run is sending, no more requests go out: the terminal says `stopped: no more AI requests are sent.` with the reason, what was paid stays on record, and the answers that arrived are used.
 
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.
 

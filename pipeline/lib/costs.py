@@ -30,6 +30,7 @@ basis}, or {none: reason} ("Not Available Yet"); an estimate made before it has 
 """
 
 import os, json, math, hashlib
+from collections.abc import Callable
 from typing import Any
 from lib import costhistory, costread
 from lib.costread import MOST_COST, UNREADABLE, amount, is_cost, unreadable  # noqa: F401  (the app reads them here)
@@ -1399,10 +1400,10 @@ def trash_costs_damaged(B: str) -> bool:
     return trash_list_damaged(B) or any(row.get('cost_unreadable') for row in still_trashed(B))
 
 
-def batch_unreadable(B: str, rd: costread.Reader | None = None) -> bool:
+def batch_unreadable(B: str, rd: costread.Reader | None = None, each: Callable[[str], bool] | None = None) -> bool:
     """Whether a part of what the whole batch has cost can't be read: of a PDF in it, whatever its state, or of one in the Trash. Whoever would send
-    something of the batch asks this first."""
-    return trash_costs_damaged(B) or any(unreadable(R, rd) for R in pdf_folders(B))
+    something of the batch asks this first. each(R): unreadable(R), from a caller that remembers it."""
+    return trash_costs_damaged(B) or any(each(R) if each else unreadable(R, rd) for R in pdf_folders(B))
 
 
 def pdf_folders(B: str) -> list[str]:

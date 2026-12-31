@@ -62,6 +62,7 @@ for arg in "$@"; do
 done
 set -- ${ARGS[@]+"${ARGS[@]}"}
 SRC=${1:?path to the original PDF}; NAME=${2:?short name, e.g. teika}; RUN=${3:-api-$(date +%Y%m%d-%H%M)}
+[[ $SRC$NAME$RUN != *$'\n'* ]] || { echo "refused: the PDF's name or path, or the run's name, has a line break in it. Nothing was started. Rename it, then start again"; exit 1; }
 [[ -f $SRC ]] || { echo "no such PDF: $SRC"; exit 1; }
 SRC=$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")      # absolute, so it works from any folder
 for v in OUT OCR_LANG INTAKE_REUSE INTAKE MODEL LANGUAGE_MODEL BOOK_MAX_USD LANGUAGE_MAX_USD PAGE_READS_MAX_USD DICT_SCOPE DICT_LANG DICT_BRACKETS_AI; do
@@ -171,8 +172,9 @@ if [[ -z $SAVED_ONLY ]]; then
   python3 -m lib.savedreply pdf "$R" "$SRC" "${REPLY:-}" || exit 1
   [[ -z $KNOWN ]] || python3 -m lib.savedreply input "$R" "$KNOWN" "${REPLY:-}" || exit 1
 fi
-# whether something may be sent now: called before each paid step, and here for every start that could reach one. The PDF is still the approved
-# one, and what its whole batch has cost can be read. A start that sends nothing goes on: an estimate, an answer from elsewhere, a free finish
+# whether something may be sent now: the PDF is still the approved one, and what its whole batch has cost can be read. Every request asks this for
+# itself (lib/sendcheck.py arm). Asked here too for every start that could reach one, before anything is written, and before each paid step, so that a
+# step that would send nothing isn't started. A start that sends nothing goes on: an estimate, an answer from elsewhere, a free finish
 may_send() { python3 -m lib.sendcheck send "$R" "$SRC" "$PDF_SHA"; }
 if [[ -z $SAVED_ONLY && -z $APPLIES ]]; then
   python3 -m lib.savedreply charge "$R" || exit 1             # the saved reply names another amount than run.json: both are kept, and nothing is sent
@@ -392,7 +394,7 @@ if [[ $PSRC == "$SRC" && -d $R/_handedit && $(cd "$(dirname "$SRC")" && pwd -P) 
 fi
 # the same original isn't enough: with INTAKE=off, or a prepared copy that was lost, the steps would work on another file than the answers are for
 if [[ -z $NEW ]]; then python3 -m lib.savedreply input "$R" "$PSRC" "${REPLY:-}" || exit 1; fi
-same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
+same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open(sys.argv[2])); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC" "$A/digest.json"; }
 if same_source && { [[ -n $REVIEWED || -n $RETRY ]] || python3 -m lib.replay cache "$A"; }; then
   echo "▶ 1/5 audit: reusing the audit already in $A"
   if [[ ! -f $A/verapdf.json ]]; then stage "1/5 veraPDF on the original (audit made before veraPDF was added)" python3 vera.py "$PSRC" "$A/verapdf.json"
@@ -401,6 +403,12 @@ if same_source && { [[ -n $REVIEWED || -n $RETRY ]] || python3 -m lib.replay cac
   fi
 else
   stage "1/5 audit (no model)"          python3 audit.py "$PSRC" "$A"
+fi
+# the paid steps compare this file with its SHA-256 before every request (lib/sendcheck.py step): the PDF that was approved, else the file that was
+# audited, which is what a person at the terminal is asked about
+export APPROVED_PDF=$SRC APPROVED_PDF_SHA256=$PDF_SHA
+if [[ -z $PDF_SHA ]]; then
+  APPROVED_PDF=$PSRC; APPROVED_PDF_SHA256=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["source"]["sha256"])' "$A/digest.json")
 fi
 if [[ -z $REVIEWED && -z $RETRY && ( -n ${REPLY:-} || -n ${PAGES_REPLY:-} || -n ${LANG_REPLY:-} ) ]]; then
   python3 -m lib.replay verify "${REPLY:-}" "$PSRC" "$A" "$R"

@@ -275,12 +275,23 @@ if costs.shown_from_env(os.environ):
 
 
 def save(name, obj):
-    with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
-        f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))
+    """Whole or not at all: the other PDFs of the batch read run.json meanwhile."""
+    text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1)
+    resumepass.write_atomic(os.path.join(args.run_dir, name), text)
 
 
 sys.path.insert(0, HERE)
-from lib import captionlevels, figpasses, firstrequest, headcover, morepasses, aisend, resumepass, requestbudget
+from lib import (
+    captionlevels,
+    figpasses,
+    firstrequest,
+    headcover,
+    morepasses,
+    aisend,
+    resumepass,
+    requestbudget,
+    sendcheck,
+)
 
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
@@ -1620,16 +1631,9 @@ else:
     ):  # it would pay again for what no estimate has shown
         save('run.json', run)
         sys.exit(resumepass.stop_words(n_send, total, True))
+    sendcheck.arm(sendcheck.step(args.run_dir), now=bool(n_send))  # every request below asks it first
     body = first_body
-    req = urllib.request.Request(
-        'https://openrouter.ai/api/v1/chat/completions',
-        data=json.dumps(body).encode(),
-        headers={
-            'Authorization': f'Bearer {key}',
-            'Content-Type': 'application/json',
-            'X-Title': 'UH PDF remediation prototype',
-        },
-    )
+    req = aisend.chat_request(key, body)
 
     def openrouter_error(code, message, usage=None):
         """Stop with OpenRouter's own message; record it in run.json so the batch summary can show it."""
@@ -1677,6 +1681,11 @@ elif not args.response_file:
     room_ = requestbudget.room_to_send_again(spent_before, worst, total, most_usd)
     sent_ = firstrequest.send(req, wait_for(body), args.run_dir, run, worst, room_)
     got, other_usd, other_words = sent_.kept, sent_.other_usd, sent_.other_words
+    if (
+        got.kind == firstrequest.HELD
+    ):  # it never went out, so it reserves nothing; what the first try may have cost is in attempts.json
+        save('run.json', run)
+        sys.exit(f'the AI request was {got.why}.{other_words}')
     if got.kind == firstrequest.REFUSED:
         err = got.error_text
         save('run.json', run)
@@ -1992,16 +2001,7 @@ def call_of(x: dict) -> dict | None:
 
 def send_fn(body: dict) -> dict:
     """One request to OpenRouter -> {resp, seconds}, or why there is none (code and message, or timeout)."""
-    rq = urllib.request.Request(
-        'https://openrouter.ai/api/v1/chat/completions',
-        data=json.dumps(body).encode(),
-        headers={
-            'Authorization': f'Bearer {key}',
-            'Content-Type': 'application/json',
-            'X-Title': 'UH PDF remediation prototype',
-        },
-    )
-    return firstrequest.later(rq, wait_for(body))
+    return firstrequest.later(aisend.chat_request(key, body), wait_for(body))
 
 
 def entry(r: dict) -> dict:
