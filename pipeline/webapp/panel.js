@@ -1074,6 +1074,7 @@ function pendingBlock(s) {
   if (s.spend && s.spend.code === 'no_credit') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>' +   // U8: why, and a way on
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check credit again</button>' +
     '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
+  if (s.spend && s.spend.code === 'held') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>';   // the words say what to wait for
   if (!s.spend || !s.spend.ok) return h + '<p class="pp-warn-t">' + esc((s.spend && s.spend.why) || 'This run can\'t be sent yet.') + '</p>' +
     '<p>' + esc(s.spend && s.spend.code === 'credit' ? 'Credit must be added to the AI service account. Then select "Get a new estimate".' :
       s.spend && ['per_call', 'per_book'].includes(s.spend.code) ? 'When the limit is raised, select "Get a new estimate".' :

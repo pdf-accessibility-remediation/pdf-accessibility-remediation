@@ -1459,16 +1459,18 @@ def still_trashed(B: str) -> list[dict[str, Any]]:
     ]
 
 
-def batch_spent(B, rd=None):
+def batch_spent(B, rd=None, without=()):
     """What the whole batch has spent: every book folder in it, whatever its state (waiting for review, finished, stopped), and
     the PDFs moved to the Trash (their folders are gone; trashed.json keeps their cost). The one definition behind the batch
     limit, the page's "Total Cost" and batch_api.sh's check. {usd, earlier_usd, retry_usd, trashed_usd}. usd is rounded up
     once, after adding up what was paid, so nothing is lost for each PDF. rd: a page's JSON reader (path → data or None), so each record is
     read once per page (#93). unreadable is there, and True, when a part of the cost can't be read, of a PDF in the batch or in the Trash: usd is
-    then only the least it was."""
+    then only the least it was. without: the names of PDFs in it that the caller counts itself (webapp/sharedmoney.py)."""
     usd = earlier = retry = 0.0
     lost = trash_costs_damaged(B)
     for R in pdf_folders(B):
+        if os.path.basename(R) in without:
+            continue
         a = actual(R, rd(os.path.join(R, 'record.json'))) if rd else actual(R)
         lost = lost or 'unreadable' in a
         usd += a['exact_usd']

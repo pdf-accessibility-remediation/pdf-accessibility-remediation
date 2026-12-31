@@ -595,6 +595,7 @@ def test_the_batch_counts_every_pdf_and_the_trash_as_spent(two):
         'expected_usd': None,
         'spent_usd': pytest.approx(0.7),
         'retry_usd': 0,
+        'max_usd': 0.61,  # what is held for it beside other jobs: its limit without what was spent before
     }
 
 

@@ -1511,7 +1511,7 @@ def pending_state(s, run, R, nm=None):
         phase = 'outside'  # made from the terminal: its settings aren't known here
     spend = None
     if phase == 'estimate' and est:
-        b = est['blocked']
+        b = SP.blocked(s, 'spend', R, est)
         ok = not b or (test and b['code'] in ('offline', 'no_credit'))
         spend = {
             'ok': ok,
@@ -1686,7 +1686,7 @@ def ai_check_view(s, R):
         out['estimate'] = {
             'ceiling_usd': costs.up(e['ceiling_usd']),
             'fingerprint': e['fingerprint'],
-            'blocked': (e['blocked'] or {}).get('words'),
+            'blocked': (SP.blocked(s, 'spend', R, e, check=True) or {}).get('words'),
             'figures': e.get('figures'),
             'text_pages': e.get('text_pages'),
             'order_pages': e.get('order_pages'),
@@ -1747,7 +1747,7 @@ def asks_view(s, R, sv):
         out['estimate'] = {
             'ceiling_usd': costs.up(e['ceiling_usd']),
             'fingerprint': e['fingerprint'],
-            'blocked': (e['blocked'] or {}).get('words'),
+            'blocked': (SP.blocked(s, 'spend', R, e, check=True) or {}).get('words'),
             'asks': e.get('asks') or [],
             'figures': e.get('figures'),
             'text_pages': e.get('text_pages'),
@@ -2097,12 +2097,8 @@ def held_view(s, run, R, js=None):
     retry, why = None, (lost := SV.costs_words(run, R) if part else None)
     if part and not why and not test and not restarted:
         est = SP.retry_estimate(R, part)
-        n = int((est or {}).get('to_read' if part == 'pages' else 'to_send') or 0)
-        if est and isinstance(est.get('refused'), dict):
-            why = est['refused'].get('words') or 'Asking the AI again was left out for its cost.'
-        elif not est or not n:
-            why = SP.NO_RETRY_ESTIMATE
-        else:
+        why = SP.retry_why(s, run, R, part, est)
+        if not why:
             retry = {
                 'part': part,
                 'cost': retry_cost_words(est),

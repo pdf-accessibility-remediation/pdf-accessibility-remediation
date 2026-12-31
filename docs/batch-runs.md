@@ -95,6 +95,8 @@ The last line is about a failed request: see [When the first request fails](opti
 
 A charge that isn't known counts toward the batch limit at the most it could be, never as money spent. That happens when a reply never came, broke off or didn't name its cost, and after a server error (5xx).
 
+In the app, several "Ask the AI again" requests in one batch share its limit. While one waits or runs, the most it was approved for is held back from the others. One that doesn't fit beside them isn't started: the page names the amount held and says to wait until the others have finished ([Jobs that share a limit](app-setup.md#jobs-that-share-a-limit)).
+
 A PDF with no figure yet reads "Expected Cost: Not Available Yet" on its row. The total then says how many PDFs it covers: "$0.31 for 1 of 2 PDFs (Not Available Yet for 1 PDF)".
 
 When figure costs are based on the earlier model's results, the total ends with "Figure costs use earlier model results. The actual cost may be higher than the estimate."

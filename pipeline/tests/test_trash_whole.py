@@ -28,6 +28,7 @@ from test_webapp import setup  # noqa: E402,F401  (fixture)
 from webapp import allornone as AON  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
+from webapp import credit as CR  # noqa: E402
 from webapp import home as HM  # noqa: E402
 from webapp import jobholds, jobs  # noqa: E402
 from webapp import spend as SP  # noqa: E402
@@ -180,6 +181,58 @@ def test_a_file_cut_short_by_a_full_disk_never_takes_the_old_ones_place(tmp_path
     with full_disk(), pytest.raises(OSError):
         AON.write_json(path, ['new'])
     assert json.load(open(path)) == ['old'] and os.listdir(tmp_path) == ['x.json']
+
+
+def a_waiting_job(t, s):
+    finished_run(t, 'Atlas', 't1')
+    R = str(t / 'runs' / 'Atlas' / 't1')
+    job = jobs.create(s['jobs'], 'estimate', 'Atlas/t1', ['true'], {}, R=R, counted=False)
+    return job, jobs.path(s['jobs'], job['id'])
+
+
+def test_a_job_that_cannot_be_saved_does_not_start(setup, monkeypatch):
+    s = S(setup)
+    job, path = a_waiting_job(setup, s)
+    before, begun = open(path).read(), []
+    monkeypatch.setattr(jobs.subprocess, 'Popen', lambda *a, **k: begun.append(a))
+    with full_disk(), pytest.raises(OSError):
+        jobs.tick(s['jobs'], s)
+    assert begun == [] and open(path).read() == before  # whole, and it still waits
+
+
+def test_a_job_whose_number_cannot_be_saved_never_starts_twice(setup, monkeypatch):
+    s = S(setup)
+    job, path = a_waiting_job(setup, s)
+    begun, real = [], AON.write_json
+
+    class Started:
+        pid = 99
+
+        def __init__(self, *args, **kwargs):
+            begun.append(args)
+            monkeypatch.setattr(jobs.AON, 'write_json', lambda *a: (_ for _ in ()).throw(OSError(28, 'full')))
+
+    monkeypatch.setattr(jobs.subprocess, 'Popen', Started)
+    with pytest.raises(OSError):
+        jobs.tick(s['jobs'], s)
+    monkeypatch.setattr(jobs.AON, 'write_json', real)
+    monkeypatch.setattr(jobs, 'group_alive', lambda J, j: True)
+    jobs.tick(s['jobs'], s)
+    assert len(begun) == 1 and jobs.load(s['jobs'], job['id'])['status'] == 'running'
+
+
+def test_the_home_page_and_the_credit_need_no_room_on_the_disk(setup, monkeypatch):
+    s = S(setup)
+    finished_run(setup, 'Atlas', 't1')
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (7.0, None))
+    SP.check_credit(s)
+    kept = (setup / 'runs' / '.app' / 'credit.json').read_text()
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (5.0, None))
+    with full_disk():
+        assert [r['run'] for r in HM.index(s)['runs']] == ['Atlas/t1']
+        assert SP.check_credit(s)['usd'] == 5.0
+    assert (setup / 'runs' / '.app' / 'credit.json').read_text() == kept
+    assert not [n for n in os.listdir(setup / 'runs' / '.app') if n.endswith('.tmp')]
 
 
 def test_files_are_as_they_were_when_what_writes_them_fails(tmp_path):

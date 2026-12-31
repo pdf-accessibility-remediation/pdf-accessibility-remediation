@@ -236,12 +236,13 @@ def not_known(folder: str) -> float:
     return rounded_up(_worst_of(_rows(parts['earlier_attempts'])) + _run_not_known(_dict(parts['run'])) + steps)
 
 
-def batch_not_known(folder: str) -> float:
+def batch_not_known(folder: str, without: Iterable[str] = ()) -> float:
     """not_known() of every PDF of a batch, whatever its state, and of those moved to the Trash (trashed.json keeps it). What
-    costs.batch_spent() leaves out."""
+    costs.batch_spent() leaves out. without: as there."""
     try:
         with os.scandir(folder) as entries:
-            here = sum(not_known(e.path) for e in entries if e.is_dir() and not e.name.startswith('.'))
+            places = [e for e in entries if e.is_dir() and not e.name.startswith('.') and e.name not in without]
+            here = sum(not_known(e.path) for e in places)
     except OSError:  # no folder yet: nothing was sent
         return 0.0
     return rounded_up(here + sum(row.get('not_known_usd') or 0 for row in costs.still_trashed(folder)))

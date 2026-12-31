@@ -368,20 +368,20 @@ def test_a_partial_move_that_errors_halfway_moves_nothing(setup, monkeypatch):
 
 
 def test_a_job_queued_during_the_moves_skips_only_the_summary(setup, monkeypatch):
-    """Review 12 N3: a job queued for the batch right after the moves (while they are written down) makes the
+    """Review 12 N3: a job queued for the batch right after the move is written down (it waits until then) makes the
     summary job refuse; the move still completes, is logged, and the batch's lists are right."""
     s = S(setup)
     B = batch(setup, s)
     for j in jobs.all_jobs(s['jobs']):
         if j['kind'] == 'summary':
             jobs.update(s['jobs'], j['id'], status='done')
-    real = TR.log
+    real = BT.summary_again
 
-    def queue_then_log(*args):
+    def queue_then_summary(*args):
         jobs.create(s['jobs'], 'review', 'batches/Spring/b', ['true'], {}, counted=False, R=str(B / 'b'))
         return real(*args)
 
-    monkeypatch.setattr(TR, 'log', queue_then_log)
+    monkeypatch.setattr(BT, 'summary_again', queue_then_summary)
     r = TR.move_batch(s, 'Spring', ['a', 'c'])
     assert r['moved'] == ['a', 'c'] and _listed(s) == ['b']
     assert [x['pdf'] for x in json.load(open(os.path.join(s['jobs'], 'trash-log.json')))[-2:]] == ['a', 'c']

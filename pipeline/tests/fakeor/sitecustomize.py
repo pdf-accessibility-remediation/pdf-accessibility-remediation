@@ -125,7 +125,7 @@ if os.environ.get('FAKE_OR'):
                 'choices': [
                     {'message': {'content': text}, 'finish_reason': 'length' if kind == 'language' and cut else 'stop'}
                 ],
-                'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'cost': 0.004},
+                'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'cost': _cfg.get('cost', 0.004)},
             }
         )
 

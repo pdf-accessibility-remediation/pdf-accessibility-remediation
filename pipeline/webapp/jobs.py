@@ -28,7 +28,16 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 """
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
-from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF, stillapproved
+from . import (
+    allornone as AON,
+    logs,
+    config,
+    jobholds as JH,
+    runmeta as RM,
+    savedfiles as SF,
+    sharedmoney as SM,
+    stillapproved,
+)
 from .jobholds import PAID_KINDS, related
 from lib import costs, damage, dates as D, plainerrors, savedreply
 
@@ -129,10 +138,7 @@ def load(J, jid):
 
 
 def save(J, job):
-    p = path(J, job['id'])
-    tmp = p + '.tmp'
-    json.dump(job, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
-    os.replace(tmp, p)
+    AON.write_json(path(J, job['id']), job)
 
 
 def all_jobs(J):
@@ -419,13 +425,16 @@ def create(
     supersede_waiting=False,
     slots=1,
     reuse_same=False,
+    money=None,
     **extra,
 ):
     """A queued job, refused (ValueError with the reason) when the run is busy or the job breaks the paid-path rule. env
     is the child's whole environment (config.child_env); env_set the variables the job itself set. supersede_waiting: a new
     estimate (or Dismiss) ends the run's needs-spend jobs first, under the same lock (03 §1). reuse_same: when an active
     job of the same run, kind, argv and then-argv already exists (and is not a review past Finish), return it instead of
-    refusing (checked before busy() so an active review server holding reviews/.lock is reused cleanly; review 02 L1)."""
+    refusing (checked before busy() so an active review server holding reviews/.lock is reused cleanly; review 02 L1).
+    money: {limits, credit} as the click checked them (webapp/spend.py beside_others), not kept in the job: a paid job has to fit them together with
+    the other waiting and running ones, and that is looked at under this lock."""
     if not argv:
         raise damage.Refused(damage.earlier_job())  # made from an earlier job whose command can't be read
     paid_rule(kind, paid, env, env_set, then, extra)
@@ -449,6 +458,11 @@ def create(
         else:
             refuse_held(J, run)
         job = _new(J, kind, run, argv_, env, env_set, counted, then, paid, R, slots, extra)
+        if paid:
+            money = money or {}
+            over = beside_others(J, job, all_jobs(J), money.get('limits') or costs.limits_of(), money.get('credit'))
+            if over:
+                raise ValueError(over.words)
         if supersede_waiting:
             supersede(J, run, job['id'])
         save(J, job)
@@ -673,9 +687,20 @@ def _costs_lost(job, runs):
     return lost.text if lost else None
 
 
+def beside_others(J, job, al, limits, credit, when='asked'):
+    """Why this paid job doesn't fit its batch's limit or the credit together with the other waiting and running ones (sharedmoney.why_not), or
+    None. Inside locked(J) for whoever acts on it. Nothing new counts while a job of the batch that can't be read may be sending."""
+    if SM.draws(job) and RM.in_batch(job['run']) and JH.Held(folder(J)).sending(job['run'].rsplit('/', 1)[0]):
+        return SM.Refusal(SM.UNREAD, "the approved amount of another job of the batch can't be read")
+    return SM.why_not(job, al, limits, credit, lambda j: group_alive(J, j), when)
+
+
 def _start(J, job):
+    """It is saved as running before it runs: on a full disk nothing starts, so no job is ever left waiting, to be started again, while it runs. When
+    only its number can't be saved, its wrapper is found by the job's id (group_alive)."""
     lp = log_path(J, job['id'])
     open(lp, 'ab').close()
+    save(J, {**job, 'status': 'running', 'started': now()})
     p = subprocess.Popen(
         [sys.executable, WRAPPER, J, job['id']],
         cwd=PIPELINE,
@@ -800,9 +825,14 @@ def tick(J, s):
                     batch_on = batch_on or alone
                     long_on = long_on or lone
             lost = _costs_lost(j, s['runs']) or stillapproved.changed(J, j)
+            if not lost and SM.draws(j):  # the limits as they are now, and what the others have spent meanwhile
+                over = beside_others(J, j, jobs, costs.limits_of(s), SM.last_credit(J), 'turn')
+                lost = over.log if over else None
             if lost:  # the place it had is free again at the next pass
                 _end_not_started(J, j, lost)
                 continue
+            if SM.draws(j):
+                j['spent_at_start'] = SM.at_start(j)
             j['env'] = start_env(j['env'], s)  # #220: what the child gets, kept in the job file
             _start(J, j)
             busy_runs.append(j['run'])

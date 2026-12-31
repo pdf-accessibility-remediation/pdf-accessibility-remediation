@@ -15,10 +15,10 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 (lib/glance.py with_release), without hashing any PDF: the run page does the full check.
 """
 
-import os, json, html, hashlib, threading, datetime, urllib.parse
+import os, json, html, hashlib, contextlib, threading, datetime, urllib.parse
 from typing import Any
 from lib import applysource, dates as D, costs, release as REL
-from . import books as BK, jobs, lang as LG, runmeta as RM, savedfiles as SF
+from . import allornone as AON, books as BK, jobs, lang as LG, runmeta as RM, savedfiles as SF
 
 E = html.escape
 MARKS = (
@@ -486,10 +486,9 @@ def index(s, nm=None):
             fresh[run] = {'key': k, 'row': row}
             rows.append(dict(row))
         if fresh != cache:
-            tmp = cp + f'.{os.getpid()}.tmp'
-            os.makedirs(os.path.dirname(cp), exist_ok=True)
-            json.dump(fresh, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
-            os.replace(tmp, cp)
+            with contextlib.suppress(OSError):  # a full disk: the rows are read again next time
+                os.makedirs(os.path.dirname(cp), exist_ok=True)
+                AON.write_text(cp, json.dumps(fresh, ensure_ascii=False))
     over(s, rows, nm)
     for r in rows:  # names resolved now: a rename shows at once (Patrick, 2026-11-06)
         if r.get('sha'):

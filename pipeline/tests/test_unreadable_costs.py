@@ -722,6 +722,7 @@ def waiting_job(s, run, kind, **env):
         env=env,
         env_set=env,
         fingerprint='f',
+        shown={'max_usd': 0.1},
         dir=os.path.join(s['runs'], *run.split('/')),
     )
 
@@ -730,6 +731,7 @@ def waiting_job(s, run, kind, **env):
 @pytest.mark.parametrize('damaged', [None, 'its own', "another PDF's", "the Trash's"])
 def test_a_job_that_waited_starts_only_while_the_costs_can_be_read(two_pdfs, monkeypatch, kind, damaged):
     s, B, (one, two) = two_pdfs
+    s['limits']['per_batch_usd'] = 2.0  # room for it beside what was spent
     jid = waiting_job(s, 'batches/bb' if kind == 'batch' else f'batches/bb/{two}', kind)
     if damaged:
         where, name = {

@@ -15,9 +15,9 @@ An answer of English leaves OCR_LANG unset (English is intake's own default), so
 this question existed; any other answer sets OCR_LANG. The catalogue language (part 2 of #37) is not read here.
 """
 
-import os, re, json, threading
+import os, re, threading
 from lib import intakerows, reread
-from . import books as BK, runmeta as RM, savedfiles as SF
+from . import allornone as AON, books as BK, runmeta as RM, savedfiles as SF
 
 _PREVIEW_LOCK = threading.Lock()  # pypdfium2 is not thread-safe across parallel preview requests
 
@@ -699,9 +699,8 @@ def record_stop_answer(R, lang, name, by='', scope=None, pages=None, kept=None):
     if scope is None and reread_offer(ij):
         raise ValueError(NO_SCOPE)
     by = ' '.join(str(by or '').split())[:80]
-    p = os.path.join(R, '_intake', STOP_ANSWER_FILE)
-    tmp = p + '.tmp'
-    json.dump(
+    AON.write_json(
+        os.path.join(R, '_intake', STOP_ANSWER_FILE),
         {
             'answer': lang,
             'name': name,
@@ -713,11 +712,7 @@ def record_stop_answer(R, lang, name, by='', scope=None, pages=None, kept=None):
             **({'kept': kept} if kept else {}),
             'when': datetime.datetime.now().isoformat(timespec='seconds'),
         },
-        open(tmp, 'w', encoding='utf-8'),
-        indent=1,
-        ensure_ascii=False,
     )
-    os.replace(tmp, p)
 
 
 def cjk_image(R, page):
@@ -954,9 +949,8 @@ def keep_cjk(R, by='', pages=None):
             for f in cjk_found(R, ij)
         },
     }
-    p = os.path.join(R, '_intake', CJK_KEEP_FILE)
-    tmp = p + '.tmp'
-    json.dump(
+    AON.write_json(
+        os.path.join(R, '_intake', CJK_KEEP_FILE),
         {
             'answer': KEEP,
             'pages': pages,
@@ -964,11 +958,7 @@ def keep_cjk(R, by='', pages=None):
             'at': datetime.datetime.now().isoformat(timespec='seconds'),
             'counts': {k: v for k, v in counts.items() if int(k) in pages},
         },
-        open(tmp, 'w', encoding='utf-8'),
-        indent=1,
-        ensure_ascii=False,
     )
-    os.replace(tmp, p)
     return pages
 
 
@@ -976,13 +966,8 @@ def keep_layer(R):
     """#121: "Keep the existing OCR text": recorded beside intake's record, so the question is not asked again."""
     import datetime
 
-    p = os.path.join(R, '_intake', KEEP_FILE)
-    tmp = p + '.tmp'
-    json.dump(
-        {'choice': KEEP, 'written': datetime.datetime.now().isoformat(timespec='seconds')},
-        open(tmp, 'w', encoding='utf-8'),
-    )
-    os.replace(tmp, p)
+    written = {'choice': KEEP, 'written': datetime.datetime.now().isoformat(timespec='seconds')}
+    AON.write_json(os.path.join(R, '_intake', KEEP_FILE), written)
 
 
 def check(s, R, lang):
@@ -1200,7 +1185,7 @@ def ai_view(s, R, q, js=None):
             'pages': e['pages'],
             'ceiling_usd': costs.up(e['ceiling_usd']),
             'fingerprint': e['fingerprint'],
-            'blocked': (e['blocked'] or {}).get('words'),
+            'blocked': (SP.blocked(s, 'ocr-lang', R, e) or {}).get('words'),
         }
     sv = ocrlang.saved(R)
     q['ai'] = {

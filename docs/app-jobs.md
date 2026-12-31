@@ -104,6 +104,8 @@ The job file records the whole environment each command was given.
 - A review, a `--pin` or an apply started from a terminal holds `reviews/.lock` ([The review lock](review-again.md#the-review-lock)).
 - A second app started with `--port` runs the start-up step that turns queued paid jobs into "Waiting for a new estimate", including the first app's. That fails safe: nothing is sent, and a new estimate goes on.
 - **The costs are looked at again when a job starts.** A job that can send AI requests may wait in the queue. When its turn comes and a file with the costs of its PDF, or of another PDF in its batch, is damaged, it isn't started: it ends as failed, its log says why, and nothing is sent. Finishing from a saved reply still starts, because it is free.
+- **The limits are looked at again then too,** beside what the other jobs may still spend ([Jobs that share a limit](app-setup.md#jobs-that-share-a-limit)).
+- **A job is saved as running before its command starts,** so one that can't be saved (a full disk) doesn't start, and one that runs is never started a second time.
 - **A job is never made for a folder that has gone** (moved to the Trash meanwhile): "This PDF's files are no longer in their place. They may have been moved to the Trash. Reload the page."
 - **Apply after Finish:** when the review page closes with its `review.json` written, the app's dispatcher starts `run_api.sh`'s second call. A first review leaves `workorder.ai.json` and no `record.json` yet.
 - **Draft with the AI:** another paid job (`spend`, kind `handedit_check`); **Ask the AI for More** is a `spend` job too (kind `handedit_ask`), and **Ask the AI again** is the third paid kind (`ai-retry`).

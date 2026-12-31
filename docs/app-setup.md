@@ -69,6 +69,16 @@ A value here or in `settings.local.json` overrides them, and the [Settings page]
 
 "Check credit again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars, whether they are the key's limit alone, and the reason a read failed, never the key.
 
+### Jobs that share a limit
+
+A batch's "Start remediation" and each "Ask the AI again" in it share the batch limit. Every paid job of the app shares the credit. So a paid job starts only when this adds up to no more than the limit: what the batch has spent, charges that aren't known (at the most they could be), what each other waiting or running paid job may still spend, and the most this one could cost (`webapp/sharedmoney.py`). For the credit it is the same, with the last credit read in place of the limit.
+
+- **When it is looked at:** before the button is shown, when it is selected, and when the job's turn comes, with the limits, the costs and the credit as they are then. The last two happen under the jobs' lock, so two clicks at the same moment never both pass.
+- **Nothing is stored that could stay behind.** The amounts are worked out each time from the job files and the costs. A job that has ended, whatever way, holds nothing.
+- **Nothing counts twice.** A running job counts as its approved maximum and what its folder had cost when it started (`spent_at_start` in the job file), or as what its folder has cost by now when that is more. `credit.json` keeps what the running jobs had spent when the credit was read (`sent`), so a charge that the figure already has isn't taken off again. When another job was charged after the last read, a click reads the credit again.
+- **At its turn,** the older waiting jobs and the running ones come first. A job that no longer fits ends, nothing is sent, and its page says what to do.
+- **An approved amount that can't be read** holds the others back until its job has ended.
+
 ### Java that is not on PATH
 
 Put its `bin` folder in `path_prepend` in `settings.local.json`. For example, with Homebrew's openjdk@21 and veraPDF installed in your home folder:
@@ -155,14 +165,14 @@ The app finds a folder or PDF dragged back at once: a run is listed again, and a
 - **When a move can be neither finished nor undone,** the page says "…, and the move couldn't be undone." and names what isn't in its place. In the Trash and not in the log, it isn't in the Trash view: put it back by hand (above). Its cost goes on counting in its batch, and a cost that can't be read goes on stopping the batch.
 - **Recover** (`trash.put_back`, `/api/trash/put-back`: the button said "Put Back" before 2026-12-23) appends `{"what": "put-back", "move": <id>, …}`. A recovered move leaves the Trash view, and `moved_pdf` no longer reports its PDF as moved.
 - **Recover's checks,** made again under the lock: the item is in the Trash under its logged name and is the same item; its old place is free and inside the app's current folders; no job uses its name (a batch's queued summary job doesn't count); a PDF's sha256 is the logged one and no upload has the same content; a batch's PDFs wait for their batch; a saved batch's PDFs are all in the upload list. A PDF taken from a batch before #96 is refused (no `books`).
-- **Recover's steps:** An error in the first four renames back into the Trash whatever moved, with the batch's records as they were. The steps:
-  - each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes)
+- **Recover's steps:** An error in the first four renames back into the Trash whatever moved, with the batch's records as they were, and gives a saved batch's PDFs back to the upload list. The steps:
+  - a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again, in its folder while that is still in the Trash: a large PDF can take time to read or copy
+  - each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes); from here until the entry in the log, or until the undoing is done, the jobs' lock is held
   - a partial move's lines back in their places (`batches.restore_books`), and its entries out of `trashed.json` (removed when empty)
-  - a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again
   - the entry in the log
   - the plain name restored, unless a name was set meanwhile; a batch's summary job; linked runs' pages drawn again; the home page's cache refreshed
 - The run's job files stay in `runs/.app/jobs/`. The home page lists folders, so nothing shows for a moved run.
-- **Locks:** `runs/.app/trash.lock` is held around every move and every Recover, not only the log's writes (#96), so a move and a Recover never interleave; it is re-entrant in a thread and the first in the order. Then a batch record's lock, the names lock and the uploads lock, and each run's record lock, taken once, in path order. Last is the jobs' lock (`dispatch.lock`), for the last check and the renames only: a job asked for meanwhile waits, then finds that the folder has gone and is refused ("This PDF's files are no longer in their place."). "Remove from batch" works the same way.
+- **Locks:** `runs/.app/trash.lock` is held around every move and every Recover, not only the log's writes (#96), so a move and a Recover never interleave; it is re-entrant in a thread and the first in the order. Then a batch record's lock, the names lock and the uploads lock, and each run's record lock, taken once, in path order. Last is the jobs' lock (`dispatch.lock`), from the last check until the move or the Recover is in the log, or undone, so no job starts on files that may still go back. No PDF is read or copied under it. A job asked for meanwhile waits, then finds that the folder has gone and is refused ("This PDF's files are no longer in their place."). "Remove from batch" works the same way.
 - A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Get new estimates for the Unfinished PDFs" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
 
 Opened as a file, `review.html` has had no terminal command since 2026-10-29; the command is in [Reviewing the work order](review-step.md).

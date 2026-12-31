@@ -4,6 +4,7 @@ batch the run is in, are neither moved, restored, started nor sent until the fil
     Held(folder)              those files, read once: for one page, one action or one pass of the queue
       .blocks(run)            whether one of them may be a job of this run, or of one related to it
       .message(run, acted)    the words for it, or None
+      .sending(batch)         whether one of them may be sending for a PDF of this batch now, by an amount that can't be read
       .names(run)             whether one of them says that it is: for choosing a label that no job has
       .mentions(test)         whether one of them has a text for which test(text) is true (an uploaded PDF's path, or its fingerprint)
       .about(test, acted)     the words for that one, or None
@@ -163,6 +164,10 @@ class Held:
 
     def blocks(self, run: str) -> bool:
         return self._first(run) is not None
+
+    def sending(self, batch: str) -> bool:
+        """Whether one of them may be sending AI requests for a PDF of this batch now: what it may still spend can't be read either."""
+        return any(_may_send(jid, data) and _names(data, batch) and self._runs(jid) for jid, data in self.rows)
 
     def _say(self, jid: str, data: Any, whose: str, acted: str) -> damage.Message:
         return damage.job(_reason(os.path.join(self.folder, f'{jid}.json')), whose, _may_send(jid, data), acted)

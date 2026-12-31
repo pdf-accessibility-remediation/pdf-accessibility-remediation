@@ -279,14 +279,17 @@ def test_a_batch_pdf_must_fit_what_is_left_of_the_batch_limit(setup, credit, mon
     B = setup / 'runs' / 'batches' / 'b1'
     W, _ = held_run(setup, name='bk', label='bk', base=B)
     fp = SP.retry_fingerprint(str(W), 'language')
-    monkeypatch.setattr(costs, 'batch_spent', lambda B_, rd=None: {'usd': 9.5})
+    monkeypatch.setattr(costs, 'batch_spent', lambda B_, rd=None, without=(): {'usd': 9.5})
+    words = (
+        "Asking the AI again could cost up to $0.83, more than the $0.50 left within this batch's limit of $10.00. "
+        'The limit can be raised on the Settings page.'
+    )
     with pytest.raises(SP.Refused) as e:
         SP.authorize(s, 'retry', 'batches/b1/bk', str(W), fp)
-    assert (
-        str(e.value)
-        == "Asking the AI again could cost up to $0.83, more than the $0.50 left within this batch's limit of $10.00."
-    )
-    monkeypatch.setattr(costs, 'batch_spent', lambda B_, rd=None: {'usd': 1.0})
+    assert str(e.value) == words
+    card = runs.held_view(s, 'batches/b1/bk', str(W))  # said before the click too
+    assert card['retry'] is None and card['why'] == words
+    monkeypatch.setattr(costs, 'batch_spent', lambda B_, rd=None, without=(): {'usd': 1.0})
     a = SP.authorize(s, 'retry', 'batches/b1/bk', str(W), fp)
     assert (
         a['argv'][3:] == ['bk', 'b1', f'--pdf-sha256={a["extra"]["book_sha"]}']

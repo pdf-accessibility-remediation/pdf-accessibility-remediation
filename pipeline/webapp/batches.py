@@ -305,25 +305,29 @@ def _remove_saved(s, label, name):
     R = os.path.join(folder(s, label), name)
     p = RN.own_pdf(R)
     meta['books'] = [b for b in meta['books'] if b['name'] != name]
-    given = []
+    given, left = [], []
     try:
         with BK._uploads_lock(s['uploads']):  # before the jobs' lock, as every move takes them
             listed = bool(p) and _listed_already(s, p)
             with TR._nothing_starts(s, lambda al, held: TR.why_busy(s, f'batches/{label}/{name}', R, al, held=held)):
-                if p:
-                    given.append((p, {'path': None if listed else BK.take_back_locked(s, p)}))
-                with AON.kept(meta_path(s, label), list_path(s, label)):
-                    _write_meta(s, label, meta)
-                    _drop_lines(list_path(s, label), {name}, ' ')
+                try:
+                    if p:
+                        given.append((p, {'path': None if listed else BK.take_back_locked(s, p)}))
+                    with AON.kept(meta_path(s, label), list_path(s, label)):
+                        _write_meta(s, label, meta)
+                        _drop_lines(list_path(s, label), {name}, ' ')
+                except OSError:
+                    left = take_again(s, given)
+                    raise
                 gave_back(given)
+                with contextlib.suppress(OSError):
+                    os.rmdir(R)
     except TR.Refused as x:
         raise ValueError(str(x)) from x
     except OSError as x:
-        then = LEFT_IN_LIST if take_again(s, given) else f'. Nothing was changed. {plainerrors.again(x)}'
+        then = LEFT_IN_LIST if left else f'. Nothing was changed. {plainerrors.again(x)}'
         plainerrors.note(NOT_REMOVED, x)
         raise ValueError(f'{NOT_REMOVED}{plainerrors.because(x)}{then}') from x
-    with contextlib.suppress(OSError):
-        os.rmdir(R)
     return given[0][1]['path'] if given else None
 
 
@@ -343,9 +347,17 @@ def _drop_lines(path, names, sep):
         _write_lines(path, [l for l in _lines(path) if l.startswith('#') or l.split(sep, 1)[0] not in names])
 
 
-def give_back_all(s, label, base, given):
-    """A saved batch moved to the Trash (S7): its PDFs were never run, so they go back to the upload list, not the Trash.
-    base: where the batch folder is now, in the Trash: the PDFs are taken back from there, after the move (18-L1).
+def listed_already(s, label: str, base: str) -> set[str]:
+    """The names of a saved batch's PDFs that the upload list has already (_listed_already), its folder being at base. It can read whole PDFs."""
+    from . import runs as RN
+
+    own = {b['name']: RN.own_pdf(os.path.join(base, b['name'])) for b in record_of(s, label).get('books') or []}
+    return {name for name, p in own.items() if p and _listed_already(s, p)}
+
+
+def give_back_all(s, label, base, given, listed):
+    """A saved batch moved to the Trash (S7): its PDFs were never run, so they go back to the upload list, not the Trash. Under the uploads lock.
+    base: where the batch folder is now, in the Trash: the PDFs are taken back from there, after the move (18-L1). listed: listed_already().
     given gets (where it was, {name, key, path}) for each: the second for the move log (#96), where the PDF went in the upload list
     (path None: the list had the same content already, so only that one is listed; this copy goes with gave_back()). After an
     error it has those given back so far, for take_again()."""
@@ -354,7 +366,7 @@ def give_back_all(s, label, base, given):
     for b in record_of(s, label).get('books') or []:
         p = RN.own_pdf(os.path.join(base, b['name']))
         if p:
-            path = None if _listed_already(s, p) else BK.take_back(s, p)
+            path = None if b['name'] in listed else BK.take_back_locked(s, p)
             given.append((p, {'name': b['name'], 'key': b.get('key'), 'path': path}))
 
 
@@ -741,6 +753,8 @@ def state(s, label, nm=None, with_dashboard=True):
                 )
             elif total['credit_usd'] is None:
                 why, code = SP_.credit_words(s), 'no_credit'  # U8: why, and "Check credit again"
+            elif beside := SP_.batch_held(s, label, B, total):  # a part of the credit is held for other runs
+                why, code = beside['words'], beside['code']
         spend = {
             'ok': not why,
             'why': why,

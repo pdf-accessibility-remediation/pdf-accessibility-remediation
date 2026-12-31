@@ -191,7 +191,7 @@ function body(s) {
     else if (!top) {
       const code = s.spend && s.spend.code;
       const more = low ? 'Credit must be added to the AI service account.' + (reest ? ' Then select "Get new estimates".' : '') : code === 'limit' ? esc(s.spend.advice) :
-        code === 'damaged' ? '' : 'Each PDF\'s page says more.';      // damaged: the reason is the batch's own
+        code === 'damaged' || code === 'held' ? '' : 'Each PDF\'s page says more.';      // the reason is the batch's own, and says what to do
       h += '<p class="pp-warn-t" id="bt-why">' + esc((s.spend && s.spend.why) || 'This batch can\'t be sent yet.') + '</p>' + (more ? '<p>' + more + '</p>' : '') +
         (reest ? '<div class="pp-row">' + reest + '</div>' : '');
     }

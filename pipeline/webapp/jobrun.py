@@ -7,7 +7,7 @@ process staying alive to print. Ctrl+C sent to the group reaches the command as 
 a do-nothing handler, not SIG_IGN, because an ignored signal would be inherited across exec) and then writes the exit.
 """
 
-import os, sys, signal, subprocess
+import os, sys, signal, subprocess, contextlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from webapp import jobs  # noqa: E402
@@ -33,7 +33,8 @@ def main():
             log.write(f'could not start: {e}\n'.encode())
             jobs.update(J, jid, status='failed', exit=127, ended=jobs.now())
             return
-    jobs.update(J, jid, child_pid=p.pid)
+    with contextlib.suppress(OSError):  # a full disk: the command runs on, and this process has to see it end
+        jobs.update(J, jid, child_pid=p.pid)
     rc = p.wait()
     jobs.update(J, jid, status='done' if rc == 0 else 'failed', exit=rc, ended=jobs.now())
 

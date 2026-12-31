@@ -87,7 +87,11 @@ def stop_reason(text, kind=None):
     log names no step. Where the page has no card of its own for a changed PDF (a hand edit's check, and `kind` ocr-lang), the next step is here too."""
     if refused := refusal(text):
         code, said, steps = refused[0], refused[5], refused[6]
-        return f'{said} {steps}' if code in ('P7', 'P8') or (kind == 'ocr-lang' and code in ('P1', 'P6')) else said
+        return (
+            f'{said} {steps}'
+            if code in ('P7', 'P8', 'P10', 'P11') or (kind == 'ocr-lang' and code in ('P1', 'P6'))
+            else said
+        )
     at = STOPPED_AT.get(stop_step(text))
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
@@ -196,6 +200,18 @@ OTHER_REQUEST = damage.Message(
     'What would be sent to the AI service changed after the cost was approved. Nothing was sent.',
     f'To continue, select "Get a new estimate", then start the request again. {PERSISTS}',
 )
+# a paid step whose turn came, when it no longer fitted beside the other waiting and running ones (webapp/sharedmoney.py)
+OVER_BATCH = r"left within the batch's limit of"
+OVER_CREDIT = r'of credit left beside the other jobs'
+AMOUNT_UNREAD = r"approved amount.* can't be read"
+NOT_ENOUGH = 'The credit left is no longer enough for this step together with the others that are waiting or running. Nothing was sent to the AI service.'
+NO_AMOUNT = "The approved amount of an AI request couldn't be read, so the app couldn't check the limits. Nothing was sent to the AI service."
+
+
+def _retry_job(pat):
+    return lambda c: c['job'].get('kind') == 'ai-retry' and refused_with(pat)(c)
+
+
 ROWS = [
     # --- a check that ended the run before anything was sent (run_api.sh, batch_api.sh, lib/sendcheck.py, and the app's own right before the start)
     (
@@ -269,6 +285,61 @@ ROWS = [
         'The app keeps a copy of a damaged cost record before it goes on. Nothing was sent or changed.',
         f'Select "Try again". {PERSISTS}',
         ['retry'],
+        None,
+    ),
+    (
+        'P9',
+        'retry',
+        refused_with(OVER_BATCH),
+        ('webapp/sharedmoney.py', "left within the batch's limit of "),
+        'The batch limit has no room for this step.',
+        "What is left of the batch's limit is less than this step could cost. Nothing was sent to the AI service.",
+        'Raise the limit on the Settings page, then select "Ask the AI again". You can also select "Review without the missing suggestions".',
+        [],
+        None,
+    ),
+    (
+        'P10r',
+        'retry',
+        _retry_job(OVER_CREDIT),
+        ('webapp/sharedmoney.py', 'of credit left beside the other jobs'),
+        "There isn't enough credit for this step.",
+        NOT_ENOUGH,
+        f'{ADD_CREDIT} Then select "Ask the AI again". You can also select "Review without the missing suggestions".',
+        [],
+        None,
+    ),
+    (
+        'P10',
+        'start',
+        refused_with(OVER_CREDIT),
+        ('webapp/sharedmoney.py', 'of credit left beside the other jobs'),
+        "There isn't enough credit for this step.",
+        NOT_ENOUGH,
+        f'{ADD_CREDIT} Then select "Get a new estimate".',
+        ['estimate'],
+        None,
+    ),
+    (
+        'P11r',
+        'retry',
+        _retry_job(AMOUNT_UNREAD),
+        ('webapp/sharedmoney.py', "approved amount can't be read"),
+        "An approved amount couldn't be read.",
+        NO_AMOUNT,
+        RETRY_TODO,
+        [],
+        None,
+    ),
+    (
+        'P11',
+        'start',
+        refused_with(AMOUNT_UNREAD),
+        ('webapp/sharedmoney.py', "approved amount can't be read"),
+        "An approved amount couldn't be read.",
+        NO_AMOUNT,
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
         None,
     ),
     (
@@ -948,7 +1019,7 @@ ROWS = [
 ]
 
 
-CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8')
+CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11')
 
 
 def refusal(text):
@@ -1018,6 +1089,14 @@ def of_batch_job(s, job, replaced):
             "A saved cost record was damaged when the batch was about to start, so the batch limit couldn't be checked."
         )
         return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
+    if ended_with(text, OVER_BATCH):
+        said = "What is left of the batch's limit is less than the batch could cost."
+        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
+    if ended_with(text, OVER_CREDIT):
+        steps = f'{ADD_CREDIT} Then select "Get new estimates for the unfinished PDFs", and "Start remediation" again.'
+        return damage.Message(NOT_STARTED, NOT_ENOUGH.replace('this step', 'this batch'), steps).card()
+    if ended_with(text, AMOUNT_UNREAD):
+        return damage.Message(NOT_STARTED, NO_AMOUNT, START_AGAIN).card()
     return None
 
 
