@@ -19,7 +19,7 @@ from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
 from lib import origin  # noqa: E402
 from lib import keptscans  # noqa: E402   (#227: whose choice a kept alt text is)
-from lib import samerows  # noqa: E402  (#227: a joined row's sources)
+from lib import report_html_helpers as H, samerows  # noqa: E402  (#227: a joined row's sources)
 from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
 from lib import verarules  # noqa: E402   (#227: the rules veraPDF could not run)
 from lib import topics as TP  # noqa: E402   (#223: topic filters and repeating-template folds in "Deferred")
@@ -1622,7 +1622,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             + (f'<ul role="list" class="metline">{"".join(req(s) for s in met)}</ul>' if met else '')
         )
     )
-    B.append('</section>')
+    B.append('</section>' + H.notices(rec, by_anchor, pgl, page_links))
     if banner:
         B.insert(1, f'<p class="replaced" role="note">{banner}</p>')
     from lib import release as REL  # an earlier version whose PDF "Clean up space" took: drawn from the
@@ -2087,7 +2087,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     several = samerows.several_text(n_([x for x in rest if len(samerows.sources(x)) > 1]))
     by_src = [
         f'{d_ai:,} deferred by the AI',
-        f'{d_exec:,} deferred by the pipeline',
+        f'{d_exec:,} deferred by the pipeline{H.unplaced_note(rest)}',
         f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}',
     ]
     also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else ''] if x]
@@ -2494,7 +2494,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
 })();
 """
         + _css('scorecard.js')
-        + 'PdfremCard(document);'
+        + f'PdfremCard(document);{H.CLEAR_SEARCH}'
     )  # the notes and full-results boxes, and the scorecard's folding
     out = out or os.path.join(R, 'review.html')
     tmp = f'{out}.{os.getpid()}.tmp'  # whole or not at all: a stop mid-write never leaves half a page
