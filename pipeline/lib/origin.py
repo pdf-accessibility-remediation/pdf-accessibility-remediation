@@ -111,9 +111,10 @@ def summary(rec, here=None):
     recorded: never shown as an amount."""
     if isinstance(rec.get('ai_call'), dict):
         ai = rec['ai_call']
-        if ai.get('cost_usd') is None or costread.is_cost(ai['cost_usd']):
-            return ai
-        return {**ai, 'cost_usd': None, 'cost_per_page_usd': None}
+        cost, per_page = ai.get('cost_usd'), ai.get('cost_per_page_usd')
+        if cost is not None and not costread.is_cost(cost):
+            return {**ai, 'cost_usd': None, 'cost_per_page_usd': None}
+        return ai if per_page is None or costread.is_cost(per_page) else {**ai, 'cost_per_page_usd': None}
     if (rec.get('run') or {}).get(
         'no_model'
     ):  # decide.py --no-model (a PDF edited by hand): there was no work-order call

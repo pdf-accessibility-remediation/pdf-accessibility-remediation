@@ -593,8 +593,27 @@ def test_the_reports_never_show_an_amount_that_cant_be_read(value):
         ai = origin.summary(rec)
         assert ai['cost_usd'] is None and ai['cost_per_page_usd'] is None and ai['model'] == 'anthropic/x'
         assert 'not recorded' in origin.words(ai)[0]
-    whole = {**pages, 'ai_call': call}
-    assert origin.summary(whole) is call
+    ai = origin.summary({**pages, 'ai_call': {**call, 'cost_per_page_usd': value}})
+    assert ai['cost_usd'] == 0.5 and ai['cost_per_page_usd'] is None and '$0.500' in origin.words(ai)[0]
+    for whole in (call, {**call, 'cost_usd': None, 'cost_per_page_usd': None}, {'cost_usd': 0, 'model': None}):
+        assert origin.summary({**pages, 'ai_call': whole}) is whole
+
+
+def test_the_summary_takes_a_cost_per_page_that_cant_be_read(tmp_path):
+    B = tmp_path / 'runs' / 'batches' / 'bx'
+    B.mkdir(parents=True)
+    report(tmp_path, [], {}, run={'usage': {'cost_usd': 0.5}, 'model': 'anthropic/x'})
+    rec = json.loads((tmp_path / 'run' / 'record.json').read_text())
+    for name, value in (('one', 'x'), ('two', [1]), ('three', True), ('four', 0.25)):
+        shutil.copytree(tmp_path / 'run', B / name)
+        ai = {**rec['ai_call'], 'cost_per_page_usd': value}
+        put(str(B / name), 'record.json', json.dumps({**rec, 'ai_call': ai}))
+    out = script('batch_api.sh', 'bx', RUNS_DIR=str(tmp_path / 'runs'), SUMMARY_ONLY='1')
+    assert out.returncode == 0, out.stdout + out.stderr
+    text = (B / 'summary.md').read_text()
+    rows = {line.split('|')[1].strip(): line for line in text.splitlines() if line.startswith('| ')}
+    assert all('| $0.500 | not recorded |' in rows[name] for name in ('one', 'two', 'three'))
+    assert '| $0.500 | $0.250 |' in rows['four']
 
 
 def test_a_held_review_offers_no_second_try_that_would_be_refused(setup):  # noqa: F811
