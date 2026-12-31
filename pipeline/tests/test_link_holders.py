@@ -1,5 +1,6 @@
 """One link, one tag (lib/apply_links.py op_links): whatever tags hold a link's area in the PDF that comes in, one Link holds it afterwards, once, and the
-index of the tags names that Link. What the other tags hold besides stays, and a tag with nothing left goes. Made-up books only.
+index of the tags names that Link. What the other tags hold besides stays, and a tag with nothing left goes. A tag keeps its form field, its line and
+whatever else on the page is no link. Made-up books only.
 
     python -m pytest tests/test_link_holders.py -q
 """
@@ -27,7 +28,7 @@ def shape(tag):
         if isinstance(kid, int) or '/MCID' in kid:
             out.append(int(kid) if isinstance(kid, int) else int(kid.MCID))
         elif '/Obj' in kid:
-            out.append(f'{AREA} {int(kid.Obj.Nr)}')
+            out.append(f'{AREA} {int(kid.Obj.Nr)}' if '/Nr' in kid.Obj else str(kid.Obj.Subtype)[1:])
         else:
             out.append(shape(kid))
     return out
@@ -41,26 +42,48 @@ class Tree:
         self.doc = self.root.K[0]
         self.areas = []
 
-    def area(self, line, page=1):
-        """A link over one printed line, or over an empty part of the page (None)."""
+    def area(self, line, page=1, kind='Link', **more):
+        """A link, or an annotation of another kind, over one printed line, or over an empty part of the page (None)."""
         at = [70, 397, 400, 410] if line is None else [70, 697 - 30 * line, 400, 710 - 30 * line]
         nums, number = self.root.ParentTree.Nums, len(self.areas)
         place = self.pdf.pages[page - 1].obj
         note = pikepdf.Dictionary(
             Type=N.Annot,
-            Subtype=N.Link,
+            Subtype=N('/' + kind),
             Rect=pikepdf.Array(at),
             Border=pikepdf.Array([0, 0, 0]),
-            Dest=pikepdf.Array([self.pdf.pages[0].obj, N.Fit]),
             StructParent=50 + number,
             Nr=number,
+            **more,
         )
+        if kind == 'Link':
+            note.Dest = pikepdf.Array([self.pdf.pages[0].obj, N.Fit])
         note = self.pdf.make_indirect(note)
         nums.extend([50 + number, None])
         self.root.ParentTreeNextKey = 51 + number
         place.Annots = pikepdf.Array([*(place.get('/Annots') or []), note])
         self.areas.append(note)
         return note
+
+    def field(self):
+        """A text field of a form that can be filled in, in an empty part of the page."""
+        field = self.area(None, kind='Widget', FT=N.Tx, T=pikepdf.String('name'), TU=pikepdf.String('Your name'), F=4)
+        self.pdf.Root.AcroForm = self.pdf.make_indirect(pikepdf.Dictionary(Fields=pikepdf.Array([field])))
+        return field
+
+    def rule(self):
+        """A drawn line, as a comment tool makes it."""
+        return self.area(None, kind='Line', L=pikepdf.Array([72, 400, 390, 400]), Contents=pikepdf.String('A line'))
+
+    def off_page(self, **more):
+        """A link that no page lists (any more)."""
+        return self.pdf.make_indirect(pikepdf.Dictionary(Type=N.Annot, Subtype=N.Link, Nr=9, **more))
+
+    def picture(self):
+        """A picture that a tag names as a whole."""
+        image = self.pdf.make_stream(b'\x80', Type=N.XObject, Subtype=N.Image, Width=1, Height=1)
+        image.ColorSpace, image.BitsPerComponent = N.DeviceGray, 8
+        return image
 
     def objr(self, note):
         return pikepdf.Dictionary(Type=N.OBJR, Obj=note, Pg=self.pdf.pages[0].obj)
@@ -80,7 +103,7 @@ class Tree:
         for kid in kids(tag):
             if isinstance(kid, int):
                 nums[1][kid] = tag
-            elif '/Obj' in kid:
+            elif '/Obj' in kid and '/StructParent' in kid.Obj:
                 nums[2 * len(self.pdf.pages) + 2 * int(kid.Obj.Nr) + 1] = tag
 
     def line(self, n):
@@ -91,8 +114,9 @@ class Tree:
         self.doc.K = pikepdf.Array([kid for at, kid in enumerate(self.doc.K) if at != n])
 
 
-def tied(tmp_path, change, pages=None, tags=None):
-    """(the tags in the Document, the log, verify.py's report, the result's path) of a book of three lines, each in a P, with the change made."""
+def tied(tmp_path, change, pages=None, tags=None, by_the_root=0, no_annotations=0):
+    """(the tags in the Document, the log, verify.py's report, the result's path) of a book of three lines, each in a P, with the change made.
+    by_the_root: how many annotations the root of the tree holds itself in the end; no_annotations: how many references name something else."""
     pages = pages or [[(n, text, 72, 700 - 30 * n, None) for n, text in enumerate(WORDS)]]
     src = book(str(tmp_path / 'b.pdf'), pages, tags or [('P', 1, [n]) for n in range(len(WORDS))])
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
@@ -102,13 +126,16 @@ def tied(tmp_path, change, pages=None, tags=None):
     assert ver['index']['dangling'] == 0 and not log['rejected']
     tree = ver['tree']
     counts = ('annotations_unresolved', 'parenttree_missing', 'parenttree_mismatched', 'stale_OBJRs')
-    assert [tree[key] for key in counts] == [0] * 4 and tree['content_mcids_not_in_tree'] == 0
+    # an annotation that only the root holds has no tag of its own, which verify.py says
+    assert [tree[key] for key in counts] == [by_the_root, 0, 0, no_annotations] and tree[
+        'content_mcids_not_in_tree'
+    ] == 0
     assert tree['nested_Link_in_Link'] == 0
     with pikepdf.open(out) as pdf:
         root = pdf.Root.StructTreeRoot
-        assert one_link_each(pdf) and all('/S' in kid for kid in kids(root))
+        assert one_link_each(pdf) and sum('/S' not in kid for kid in kids(root)) == by_the_root
         return (
-            [shape(kid) for top in kids(root) for kid in (kids(top) if top.S == N.Document else [top])],
+            [shape(kid) for top in kids(root) if '/S' in top for kid in (kids(top) if top.S == N.Document else [top])],
             log,
             ver,
             out,
@@ -116,7 +143,8 @@ def tied(tmp_path, change, pages=None, tags=None):
 
 
 def one_link_each(pdf):
-    """Every link of the PDF is held once in the whole tree, by a Link that the index names for it, and no tag stands in two places."""
+    """Every link of the PDF is held once in the whole tree, by a Link that the index names for it, every other annotation once, by whatever tag, and no
+    tag stands in two places."""
     root = pdf.Root.StructTreeRoot
     nums = root.ParentTree.Nums
     index = {int(nums[at]): nums[at + 1] for at in range(0, len(nums), 2)}
@@ -127,15 +155,17 @@ def one_link_each(pdf):
             if isinstance(kid, int) or '/MCID' in kid:
                 continue
             if '/Obj' in kid:
-                held.setdefault(kid.Obj.objgen, []).append(tag)
+                if isinstance(kid.Obj, pikepdf.Dictionary):  # no picture
+                    held.setdefault(kid.Obj.objgen, []).append(tag)
                 continue
             assert kid.P.objgen == tag.objgen
             seen.append(kid.objgen)
             waiting.append(kid)
     areas = [note for page in pdf.pages for note in page.obj.get('/Annots') or []]
     for note in areas:
-        (link,) = held.pop(note.objgen)
-        assert link.S == N.Link and index[int(note.StructParent)].objgen == link.objgen
+        (tag,) = held.pop(note.objgen)
+        assert note.Subtype != N.Link or tag.S == N.Link
+        assert tag.objgen == root.objgen or index[int(note.StructParent)].objgen == tag.objgen
     return not held and len(seen) == len(set(seen))
 
 
@@ -364,3 +394,127 @@ def test_the_roots_only_child_is_written_as_a_list(tmp_path, listed):
     path = tied(tmp_path, change)[-1]
     with pikepdf.open(path) as pdf:
         assert isinstance(pdf.Root.StructTreeRoot.K, pikepdf.Array) and len(pdf.Root.StructTreeRoot.K) == 1
+
+
+# ------------------------------------------------------------------ an annotation that is no link, and what is no annotation
+GONE = 'links: references to off-page annotations removed'
+KINDS = [('field', 'Form', 'Widget'), ('rule', 'Annot', 'Line')]
+
+
+def as_before(path, kind):
+    """The one annotation of this kind: on its page, with its own number in the index."""
+    with pikepdf.open(path) as pdf:
+        (note,) = [note for note in pdf.pages[0].obj.Annots if note.Subtype == N('/' + kind)]
+        return note.StructParent == 50 + int(note.Nr)
+
+
+@pytest.mark.parametrize('beside', [True, False], ids=['beside the Document', 'in the Document'])
+@pytest.mark.parametrize('make, tag, kind', KINDS)
+def test_an_annotation_that_is_no_link_keeps_its_tag(tmp_path, make, tag, kind, beside):
+    """bringing PDF 87: a line in an Annot tag. Nothing in the book needs a repair."""
+
+    def change(tree):
+        tree.tag(tag, tree.root if beside else tree.doc, [tree.objr(getattr(tree, make)())])
+
+    got, log, _ver, out = tied(tmp_path, change)
+    assert got == [*PLAIN, [tag, 'area 0']] and as_before(out, kind)
+    assert GONE not in log['applied'] and not any('links:' in line for line in log['applied'])
+    if kind == 'Widget':
+        with pikepdf.open(out) as pdf:
+            assert pdf.Root.AcroForm.Fields[0].objgen == pdf.pages[0].obj.Annots[0].objgen
+
+
+@pytest.mark.parametrize('make, _tag, kind', KINDS)
+def test_a_tag_with_words_a_link_and_another_annotation_loses_only_the_link(tmp_path, make, _tag, kind):
+    def change(tree):
+        tree.drop(2)
+        inside = [tree.objr(getattr(tree, make)()), 2, tree.objr(tree.area(0))]
+        tree.tag('P', tree.doc, inside)
+
+    got, log, _ver, out = tied(tmp_path, change)
+    assert got == [['P', ['Link', 0, 'area 1']], ['P', 1], ['P', 'area 0', 2]]
+    assert as_before(out, kind) and GONE not in log['applied']
+
+
+@pytest.mark.parametrize('kind', ['Link', 'Index'])
+@pytest.mark.parametrize('make', ['field', 'rule', 'picture'])
+def test_a_tag_that_would_become_the_link_keeps_what_else_it_holds(tmp_path, kind, make):
+    """Such a tag beside the Document moves to the link's words when it is only there for the link."""
+
+    def change(tree):
+        inside = [tree.area(0), tree.off_page(), getattr(tree, make)()]
+        tree.tag(kind, tree.root, [tree.objr(what) for what in inside])
+
+    got, log, _ver, _out = tied(tmp_path, change, no_annotations=make == 'picture')
+    assert got == [*WRAPPED, [kind, 'Image' if make == 'picture' else 'area 1']] and log['applied'][GONE] == 1
+
+
+@pytest.mark.parametrize('make', ['field', 'rule', 'picture'])
+def test_the_link_of_the_words_keeps_what_else_it_holds(tmp_path, make):
+    def change(tree):
+        note, other = tree.area(2), getattr(tree, make)()
+        tree.drop(2)
+        tree.tag('Link', tree.tag('P', tree.doc, []), [2, tree.objr(other), tree.objr(tree.off_page())])
+        tree.tag('P', tree.doc, [tree.objr(note)])
+
+    got, _log, _ver, _out = tied(tmp_path, change, no_annotations=make == 'picture')
+    assert got == [*PLAIN[:2], ['P', ['Link', 2, 'Image' if make == 'picture' else 'area 1', 'area 0']]]
+
+
+@pytest.mark.parametrize('make, _tag, kind', KINDS)
+def test_an_annotation_that_the_root_of_the_tree_holds_itself_stays(tmp_path, make, _tag, kind):
+    """No step gives it a tag of its own, and verify.py lists it for a person."""
+
+    def change(tree):
+        inside = [tree.area(0), getattr(tree, make)(), tree.off_page()][1:]
+        tree.root.K = pikepdf.Array([*tree.root.K, *map(tree.objr, inside)])
+
+    got, log, _ver, out = tied(tmp_path, change, by_the_root=1)
+    assert got == WRAPPED and as_before(out, kind) and log['applied'][GONE] == 1
+    with pikepdf.open(out) as pdf:
+        (objr,) = [kid for kid in pdf.Root.StructTreeRoot.K if '/Obj' in kid]
+        assert objr.Obj.Subtype == N('/' + kind)
+
+
+def test_a_reference_to_a_picture_stays(tmp_path):
+    def change(tree):
+        tree.tag('Figure', tree.doc, [tree.objr(tree.picture())], Alt=pikepdf.String('A harbor'))
+
+    got, log, _ver, _out = tied(tmp_path, change, no_annotations=1)
+    assert got == [*PLAIN, ['Figure', 'Image']] and GONE not in log['applied']
+
+
+@pytest.mark.parametrize('typed', [True, False], ids=['with its type', 'without'])
+def test_an_annotation_of_no_page_goes_from_a_tag_with_a_live_one(tmp_path, typed):
+    def change(tree):
+        gone = tree.off_page(Rect=pikepdf.Array([70, 697, 400, 710]))
+        if not typed:
+            del gone.Type
+        tree.tag('Form', tree.doc, [tree.objr(gone), tree.objr(tree.field())])
+
+    got, log, _ver, _out = tied(tmp_path, change)
+    assert got == [*PLAIN, ['Form', 'area 0']] and log['applied'][GONE] == 1
+
+
+def test_a_reference_to_what_the_file_no_longer_has_goes(tmp_path):
+    """A program that deletes a comment can leave its tag's reference behind."""
+
+    def change(tree):
+        tree.tag('P', tree.doc, [pikepdf.Dictionary(Type=N.OBJR, Pg=tree.pdf.pages[0].obj), tree.objr(tree.area(0))])
+
+    got, log, _ver, _out = tied(tmp_path, change)
+    assert got == WRAPPED and log['applied'][GONE] == 1
+
+
+@pytest.mark.parametrize('live', [True, False], ids=['with a field', 'only a link of no page'])
+def test_a_reference_goes_only_when_its_links_hold_nothing(tmp_path, live):
+    def change(tree):
+        gone, field = tree.objr(tree.off_page()), tree.field()
+        outer = tree.tag('Reference', tree.doc, [])
+        tree.tag('Link', outer, [gone, tree.objr(field)] if live else [gone])
+        if not live:
+            tree.tag('Form', tree.doc, [tree.objr(field)])
+
+    got, log, _ver, _out = tied(tmp_path, change)
+    assert got == [*PLAIN, ['Reference', ['Link', 'area 0']] if live else ['Form', 'area 0']]
+    assert log['applied'].get('links: dead Reference shell removed', 0) == (not live)

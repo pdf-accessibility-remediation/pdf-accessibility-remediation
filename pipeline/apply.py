@@ -115,9 +115,13 @@ def failed(op: str, e: Exception) -> None:
 
 
 def attempt(op: str, step: Callable[..., Any], *args: Any) -> bool:
-    """Runs a step. What it raises is logged as a failure of `op`, and the run goes on. Whether it raised nothing."""
+    """Runs a step. What it raises is logged as a failure of `op`, and the run goes on. Whether it raised nothing. A step that left its change half made
+    ends the run."""
     try:
         step(run, *args)
+    except hiddenlines.HalfWritten as e:
+        # the open PDF holds a change that is not whole or failed its check: nothing may be published from it
+        sys.exit(f'apply.py stopped, and no PDF was written: {e}')
     except Exception as e:
         failed(op, e)
         return False
@@ -316,13 +320,7 @@ attempt('fix_backmatter', apply_backmatter.fix_backmatter)
 # #227: after the last step that changes a tag's type, and the last that reads or changes lists
 attempt('fix_table_kids', apply_finish.fix_table_kids)
 attempt('fix_list_kids', apply_finish.fix_list_kids)
-try:
-    apply_finish.restore_hidden_lines(run)
-except hiddenlines.HalfWritten as e:
-    # the open PDF holds a change that failed its check: nothing may be published from it
-    sys.exit(f'apply.py stopped, and no PDF was written: {e}')
-except Exception as e:
-    failed('restore_hidden_lines', e)
+attempt('restore_hidden_lines', apply_finish.restore_hidden_lines)
 # before the bookmarks and the index: a Span more in the tag tree
 attempt('join_spaces', apply_joinspace.spaces_of_late_labels)
 # after the last step that moves or retypes a tag, and before the captions' levels and the index are settled
