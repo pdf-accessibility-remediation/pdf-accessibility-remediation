@@ -30,7 +30,7 @@ from typing import Any
 
 from lib import aisend, costs, figpasses, resumepass
 
-REPLY, LOST, UNSENT, REFUSED = 'reply', 'lost', 'unsent', 'refused'
+REPLY, LOST, UNSENT, REFUSED, HELD = 'reply', 'lost', 'unsent', 'refused', aisend.HELD
 NEVER_AGAIN = (
     'length',
     'content_filter',
@@ -42,8 +42,9 @@ TWICE_NOTE = 'If the first AI request of a PDF fails, it can be sent once more. 
 
 @dataclass
 class Try:
-    """One try. kind: REPLY (resp is there; why: what is wrong with it), LOST (sent, its charge is not known), UNSENT, or REFUSED (code, error_text;
-    why: only when it may go through a little later; resp: only with a usage). cause: of a LOST one, unless it was the time."""
+    """One try. kind: REPLY (resp is there; why: what is wrong with it), LOST (sent, its charge is not known), UNSENT, HELD (lib/sendcheck.py stopped
+    it before it went out), or REFUSED (code, error_text; why: only when it may go through a little later; resp: only with a usage). cause: of a
+    LOST one, unless it was the time."""
 
     kind: str
     why: str | None = None
@@ -215,10 +216,12 @@ def _judged(resp: dict[str, Any]) -> Try:
 def _exchange(request: urllib.request.Request, timeout: float) -> dict[str, Any] | Try:
     """The reply as it came, or the try that brought none."""
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as opened:
+        with aisend.post(request, timeout) as opened:
             resp = json.load(opened)
         if not isinstance(resp, dict):
             raise ValueError('not a reply')
+    except aisend.Held as held:
+        return Try(HELD, str(held))
     except urllib.error.HTTPError as error:  # before URLError, which it is a kind of
         return _http_error(error)
     except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:
@@ -273,8 +276,8 @@ def later(request: urllib.request.Request, timeout: float) -> dict[str, Any]:
         return {'resp': got, 'seconds': seconds}
     if got.kind == LOST:
         return {'resp': None, 'timeout': True, 'seconds': seconds, **({'broke': got.cause} if got.cause else {})}
-    if got.kind == UNSENT:
-        return {'resp': None, 'code': 'network', 'message': got.why, 'seconds': seconds}
+    if got.kind in (UNSENT, HELD):
+        return {'resp': None, 'code': HELD if got.kind == HELD else 'network', 'message': got.why, 'seconds': seconds}
     return {'resp': got.resp, 'code': got.code, 'message': _message(got.error_text), 'seconds': seconds}
 
 
@@ -393,7 +396,7 @@ def send(
     run.json keeps charge_not_known only when it is not known what the try that counts cost; the caller writes the rest of that try's outcome."""
     first = _try(request, timeout, folder, run, worst, 1)
     _arrived(run, first)
-    if not first.why:
+    if not first.why or first.kind == HELD:
         return Sent(first)
     row = _row(run, first, worst)
     if _counts(row) and not room:  # a try that cost nothing leaves the room that decide.py found for one

@@ -5,7 +5,8 @@ process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (
 word forms or "cut_after" of them, are interrupted as by Ctrl-C, get an answer that breaks off, or end the process at once), "language": "ja-Latn",
 "page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
 beside the two Claude ones], "price_mult": all prices times this, "prices": {a model id: its own}, "gets": path (one line per request that is no chat call:
-its address, the key and the proxy of that process)}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
+its address, the key and the proxy of that process), "meanwhile": {"kind": "page", "n": 1, "write": path, "text": …} (that file is written while
+this call is out)}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
 
 import os
 
@@ -86,6 +87,10 @@ if os.environ.get('FAKE_OR'):
         with open(_cfg['log'], 'a', encoding='utf-8') as f:
             f.write(json.dumps({'kind': kind, 'ids': [it['id'] for it in items or []], 'model': body['model']}) + '\n')
         n = sum(1 for l in open(_cfg['log'], encoding='utf-8') if f'"{kind}"' in l)
+        meanwhile = _cfg.get('meanwhile') or {}
+        if meanwhile.get('kind') == kind and meanwhile['n'] == n:
+            with open(meanwhile['write'], 'w', encoding='utf-8') as f:
+                f.write(meanwhile['text'])
         if (kind == 'language' and n in (_cfg.get('fail_language') or [])) or (
             kind == 'page' and n in (_cfg.get('fail_page') or [])
         ):

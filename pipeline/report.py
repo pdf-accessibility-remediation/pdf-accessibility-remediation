@@ -48,7 +48,7 @@ from lib import readorder
 from lib import colorder
 from lib import pagemap
 from lib import tagdiff
-from lib import origin
+from lib import origin, resumepass
 from lib import scripts
 from lib import costs
 from lib import contrast as contrast_
@@ -922,7 +922,7 @@ record['document']['output_sha256_from'] = 'report'
 RUN_DIR = os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R
 REL_DATA = REL.load(RUN_DIR, record)
 record['manual_checks'], record['release'] = REL.mirror(REL_DATA, record['document']['output_sha256'])
-json.dump(record, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+resumepass.write_atomic(os.path.join(R, 'record.json'), json.dumps(record, ensure_ascii=False, indent=1))
 
 # ------------------------------------------------------------------ review.md
 # Every page is cited by its PDF page (what the checker, Acrobat and the executor count), with the printed label from
@@ -7191,7 +7191,7 @@ at = next((k for k, l in enumerate(L) if l.startswith('Automated checks are evid
 L[at:at] = G.glance_md(record['glance'])
 record['sections_version'] = SECTIONS_VERSION
 record['sections'] = to_sections(L)
-json.dump(record, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+resumepass.write_atomic(os.path.join(R, 'record.json'), json.dumps(record, ensure_ascii=False, indent=1))
 md = '\n'.join(render_md(record['sections'])) + '\n'
 open(os.path.join(R, 'review.md'), 'w', encoding='utf-8').write(md)
 try:

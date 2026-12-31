@@ -380,7 +380,8 @@ def main(argv=None):
         if not ok.strip().lower().startswith('y'):
             print('not sent')
             return 0
-    sendcheck.before_sending(R, sendcheck.other_pdf(pdf, p['pdf_sha256']))
+    changed = lambda: sendcheck.other_pdf(pdf, p['pdf_sha256'])
+    sendcheck.arm(sendcheck.Gate(R, changed, (pdf,)))  # the request and its second try ask it first
     limits = {
         'check': (max_usd, 0.0),
         'per-PDF': (book_max, spent),

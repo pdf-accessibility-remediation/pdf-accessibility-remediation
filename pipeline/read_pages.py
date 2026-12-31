@@ -85,7 +85,7 @@ ap.add_argument(
 )
 args = ap.parse_args()
 
-from lib import aistatus, costread
+from lib import aistatus, costread, resumepass, sendcheck
 
 costread.for_step(args.run_dir)
 
@@ -482,6 +482,7 @@ else:
             'credit',
             f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
         )
+    sendcheck.arm(sendcheck.step(args.run_dir))  # every request below asks it first
     started = time.strftime('%Y-%m-%dT%H:%M:%S')
     try:
         digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -694,7 +695,7 @@ else:
 
     aisend.run(todo, read, aisend.cap(), on_done=on_done, on_stop=on_stop)
 rec['pages'].sort(key=lambda x: x['page'])
-json.dump(rec, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+resumepass.write_atomic(out_path, json.dumps(rec, ensure_ascii=False, indent=1))
 # into the work order: only complete replies
 wo_path = os.path.join(args.run_dir, 'workorder.json')
 if os.path.exists(wo_path):

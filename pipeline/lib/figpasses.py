@@ -522,7 +522,9 @@ def one(send, req, budget, sleep, say):
             code = str(out.get('code') or er.get('code') or '?')
             call['error'] = {'code': code, 'message': (out.get('message') or er.get('message') or '')[:300]}
             why = f'OpenRouter {code}' if code != 'network' else 'OpenRouter could not be reached'
-            retry = True
+            retry = code != aisend.HELD
+            if not retry:  # it never went out (lib/sendcheck.py)
+                why = call['error']['message']
         else:
             ch = resp['choices'][0]
             call['finish_reason'] = ch.get('finish_reason') if isinstance(ch, dict) else None

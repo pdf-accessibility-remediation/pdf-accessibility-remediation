@@ -696,7 +696,7 @@ def test_a_stop_between_the_tries_counts_each_charge_once(small, book, tmp_path,
         assert [(r['cost_usd'], r.get('worst_usd')) for r in rows_of(R)] == want
 
 
-@pytest.mark.parametrize('write', [1, 2, 3, 4, 5, 6, 7, 8])
+@pytest.mark.parametrize('write', range(1, 13))
 @pytest.mark.parametrize('first', [TimeoutError(), bad()], ids=['lost', 'unreadable'])
 def test_a_stop_at_any_write_counts_each_charge_once(small, book, tmp_path, monkeypatch, first, write):
     """The run stops right after each file it writes. The next command finds each charge once: never one lost, never one twice."""
@@ -720,6 +720,9 @@ def test_a_stop_at_any_write_counts_each_charge_once(small, book, tmp_path, monk
             live(small, R, monkeypatch, reply=reply)
         except KeyboardInterrupt:
             pass
+    if not (R / 'run.json').exists():  # request.json is written first
+        assert write == 1 and sent == [] and requestbudget.not_known(str(R)) == 0
+        return
     worst = run_of(R)['estimate']['worst_case_exact_usd']
     run_api(book[0], R, ESTIMATE=1)
     spent = run_of(R)['estimate'].get('spent_before_usd') or 0

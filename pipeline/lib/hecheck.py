@@ -909,6 +909,8 @@ def _call(p, send, worst, limits, sleep, say):
     calls, fin = res['calls'], res['final']
     known, unknown = res['cost_usd'], res['worst_usd']  # unknown: also an answer that names no cost, at its worst case
     if 'error' in fin and not known and not unknown:
+        if fin['error']['code'] == aisend.HELD:  # it never went out (lib/sendcheck.py said why)
+            raise Stop(f'the AI request was {fin["error"]["message"]}. Nothing was charged and nothing was saved')
         raise Stop(
             f'the AI request failed ({fin["error"]["code"]}: {fin["error"]["message"] or "no message"}). Nothing was charged and nothing was saved'
         )

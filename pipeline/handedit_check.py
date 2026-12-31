@@ -262,7 +262,9 @@ def main(argv=None):
         if not ok.strip().lower().startswith('y'):
             print('not sent')
             return 0
-    sendcheck.before_sending(R, sendcheck.hand_edit(R, approved, args.asks_sha256) if approved else None)
+    files = (copy, os.path.join(R, hecheck.ASKS_FILE)) if args.asks_sha256 else (copy,)
+    changed = lambda: sendcheck.hand_edit(R, approved, args.asks_sha256) if approved else None
+    sendcheck.arm(sendcheck.Gate(R, changed, files))  # the request and its second try ask it first
     send = aisend.openrouter(
         key, 600
     )  # the other AI steps' sender: its one retry rule, a timeout counted at its worst case

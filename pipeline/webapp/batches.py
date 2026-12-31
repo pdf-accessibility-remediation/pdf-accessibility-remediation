@@ -21,7 +21,7 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 """
 
 import contextlib, datetime, fcntl, hashlib, json, os, re, threading, urllib.parse
-from lib import costs, damage, plainerrors, staffwords, verarules
+from lib import booklist, costs, damage, plainerrors, staffwords, verarules
 from . import allornone as AON
 from . import batchlist as BL, config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
 from . import failures, savedfiles as SF, savedrun as SV
@@ -109,7 +109,7 @@ def start(s, setup, keys, plain, estimate=True):
             )
         if BK.cant_start(b):
             raise ValueError(f'"{b["name"]}" {BK.cant_start(b)[2]}')
-        if re.search(r'[#|\t\r\n]', b['path']) or b['path'] != b['path'].strip():
+        if re.search(r'[#|]', b['path']) or booklist.invisible(b['path']) or b['path'] != b['path'].strip():
             raise ValueError(f'"{b["name"]}" has a file name a batch can\'t use: add it again from the home page.')
         b['tagged'] = BK.read_meta(b['path']).get('tagged')
         if estimate:
@@ -1096,6 +1096,7 @@ def restore_books(s, label, saved):
 
 
 def _restore_books(s, label, saved):
+    BL.refuse_lines(s, label, saved)
     names = set(saved)
     rows = [(saved[n]['list'], saved[n].get('list_at')) for n in saved if saved[n].get('list')]
     if rows:
