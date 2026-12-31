@@ -270,15 +270,26 @@ A run label that already holds a finished run is refused, so earlier results are
 - **A run of several requests that stopped partway** (the work order with its figure or additional requests) goes on from the answers it had received: only the missing requests are sent, and the estimate and the limits count only those. When kept answers can't be used, nothing is sent before an estimate has shown the new cost. What the stopped run paid is counted once. See [files.md](files.md) for the files it keeps and when they are used.
 - **A complete reply that couldn't be read as a work order** is read again first, with no new charge (useful after a pipeline fix). Only if it still can't be read is its cost logged and a new request made.
 
+**The saved AI answers are used only for the PDF they were made for.** If the PDF was replaced since, the command is refused and nothing changes: use the run's own PDF, or start a new run. The answers are also used with the OCR and tagging they were made for. To use other OCR settings, start a new run.
+
+**In a batch, a run is also refused while the costs of another PDF of that batch can't be read,** because the batch limit can't be checked then. This is checked again right before each paid step. An estimate and a finish from a saved reply still work, because they send nothing.
+
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.
 
 ### Finishing from a saved reply
 
 When a file with the costs of earlier AI requests is damaged, the same command is refused, because the limits can't be checked (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)). A PDF whose AI reply is saved and whole can still be finished, at no cost: put `SAVED_REPLY_ONLY=1` before the same command.
 
+```bash
+SAVED_REPLY_ONLY=1 REVIEW=1 bash run_api.sh ../samples/tagged/teika.pdf teika api-run1
+```
+
+For a PDF of a batch, name its folder too: `RUN_DIR=../runs/batches/<label>/<short name>`.
+
 - **No request is sent, whatever the folder holds.** Page readings and language suggestions that were never answered are left for a reviewer.
-- **It is checked first.** When the reply is missing, empty or cut off, or some of the PDF's requests were never answered, the command stops and changes nothing. It also stops for a finished run, and with `REPLY`, `ESTIMATE`, `AI_RETRY` or `DECIDE`.
+- **It is checked first.** The PDF must be the one the reply was made for, and the reply must be complete: the AI service recorded that it ended by itself. When the reply is missing, empty, cut off or ended early, or some of the PDF's requests were never answered, the command stops and changes nothing. It also stops for a run that is finished or waiting for its review, and with `REPLY`, `PAGES_REPLY`, `LANG_REPLY`, `ESTIMATE`, `AI_RETRY` or `DECIDE`.
 - **The damaged files are kept** under another name before anything is written. If they can't be kept, nothing changes.
+- **What the run was charged stays on record.** The saved reply names its cost too. When it names another amount than the run's record, both files are kept, and the cost counts as one that can't be read.
 - **One PDF at a time,** not in batches.
 
 ## What a run may cost

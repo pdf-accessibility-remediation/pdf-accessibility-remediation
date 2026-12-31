@@ -643,19 +643,28 @@ def outcomes(reply, run):
 
 
 # ---------------------------------------------------------------- saving and checking a bundle
-def copy_intake(src, dest):
-    """Keep the frozen input but never copy a reviewer's sign-off or corrections."""
+def intake_to_copy(src: str | Path, dest: str | Path) -> dict[str, Any] | None:
+    """The intake record that copy_intake() would write, or None when that run had no intake. Writes nothing: a ValueError when it doesn't fit."""
     src, dest = Path(src), Path(dest)
     if not (src / 'intake.json').exists():
         check(
             not (dest / 'intake.json').exists() and not (dest / 'intake.pdf').exists(),
             'unexpected intake in destination',
         )
-        return
+        return None
     data = read(src / 'intake.json')
     data['review'] = {'ocr_text_approved': None}
-    dest.mkdir(parents=True, exist_ok=True)
     check(not (dest / 'intake.pdf').exists() or (src / 'intake.pdf').exists(), 'stale intake PDF')
+    return data
+
+
+def copy_intake(src, dest):
+    """Keep the frozen input but never copy a reviewer's sign-off or corrections."""
+    data = intake_to_copy(src, dest)
+    if data is None:
+        return
+    src, dest = Path(src), Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
     if (src / 'intake.pdf').exists():
         shutil.copyfile(src / 'intake.pdf', dest / 'intake.pdf')
     write(dest / 'intake.json', data)
@@ -831,6 +840,17 @@ def export(rec, reply, baseline=False):
     }
     meta['saved_steps'] = bundle
     write(str(reply) + '.meta.json', {**meta, 'checksum': fingerprint(meta)})
+
+
+def move_reply(name: str, src: str | Path, dest: str | Path) -> None:
+    """An exported reply with all of its files, from one folder to another. A part of an earlier reply by this name doesn't stay beside it."""
+    Path(dest).mkdir(parents=True, exist_ok=True)
+    reply = Path(src) / name
+    for path in (*paths(reply).values(), Path(f'{reply}.meta.json'), reply):
+        if path.exists():
+            shutil.move(path, Path(dest) / path.name)
+        else:
+            (Path(dest) / path.name).unlink(missing_ok=True)
 
 
 def bundle(reply):

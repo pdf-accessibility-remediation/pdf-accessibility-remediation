@@ -13,6 +13,8 @@
 #   result name    <original file name>_remediated.pdf, unless a book list line names it after a |
 #   --list-sha256=<SHA-256>   the app's batches: run the one book list given only if this is still its fingerprint. A list
 #                  that changed after a person approved it starts nothing
+#   --pdfs-sha256=<SHA-256>   beside it: the fingerprint of the listed PDFs themselves (lib/booklist.py content_fingerprint). A PDF replaced since
+#                  then starts nothing, and each PDF is checked once more right before its own first paid step
 #
 #   JOBS=3           books processed at the same time (each needs about 0.5–1.5 GB of memory)
 #   BATCH_MAX_USD=400 refuse to start if what the batch has spent plus what it could cost is higher (default: lib/costs.py). Every PDF
@@ -63,11 +65,13 @@ if [[ -n ${FROM:-} ]]; then unset DECIDE ESTIMATE; fi
 [[ -z ${KEEP_CJK_PAGES:-} ]] || { echo "KEEP_CJK_PAGES names pages of one book: run that book alone (KEEP_CJK_PAGES=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
 [[ -z ${REOCR_PAGES:-} ]] || { echo "REOCR_PAGES names pages of one book: run that book alone (REOCR_PAGES=… OCR_LANG=… bash run_api.sh <the book> <name> <run name>), or list it in ocr_langs.tsv"; exit 1; }
 LABEL=${1:?run label used for every book, e.g. batch1}; shift
-SOURCES=(); LIST_SHA=
+SOURCES=(); LIST_SHA=; PDFS_SHA=
 for arg in "$@"; do
   case $arg in
     --list-sha256=*) LIST_SHA=${arg#--list-sha256=}
       [[ $LIST_SHA =~ ^[0-9a-f]{64}$ ]] || { echo "--list-sha256 is the SHA-256 of the book list: 64 digits and letters a-f"; exit 1; } ;;
+    --pdfs-sha256=*) PDFS_SHA=${arg#--pdfs-sha256=}
+      [[ $PDFS_SHA =~ ^[0-9a-f]{64}$ ]] || { echo "--pdfs-sha256 is the SHA-256 of the listed PDFs: 64 digits and letters a-f"; exit 1; } ;;
     *) SOURCES+=("$arg") ;;
   esac
 done
@@ -93,7 +97,8 @@ if [[ -n ${SUMMARY_ONLY:-} ]]; then [[ -d $B ]] || { echo "no batch $LABEL in $R
 elif [[ -z ${RETRY:-} ]] && { [[ -f $B/summary.md ]] || compgen -G "$B/*/record.json" > /dev/null; }; then
   echo "$B already holds a batch: choose another run label, or add RETRY=1 to rerun only the books that did not finish"; exit 1
 fi
-mkdir -p "$B"
+[[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "JOBS must be a whole number from 1: $JOBS"; exit 1; }
+[[ $MAX =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "BATCH_MAX_USD must be a number of dollars: $MAX"; exit 1; }
 now() { python3 -c 'import time; print(f"{time.time():.2f}")'; }
 T0=$(now); STARTED=$(date '+%Y-%m-%d %H:%M')
 DEFAULT_MODEL=$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = '([^']+)'\", open('decide.py').read(), re.M).group(1))")
@@ -113,7 +118,7 @@ write_summary() {
   local WALL CREDIT
   WALL=$(python3 -c "print($(now)-$T0)"); CREDIT=
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
-python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
+python3 - "$LISTS/books.tsv" "$LISTS/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
 from lib import origin, costread, costs, damage, verarules     # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
@@ -160,7 +165,7 @@ for line in open(books):
             why = f'**failed**: reply cut off at {mt:,} tokens' if mt else '**failed**: reply cut off'
         elif run.get('error'):                            # OpenRouter refused or failed the call
             er = run['error']; code = str(er.get('code'))
-            if code == '429': rate_limited = True; why = '**failed**: OpenRouter 429, model rate-limited' + ('' if spent > paid['earlier_usd'] else ' (nothing charged)')
+            if code == '429': rate_limited = True; why = '**failed**: OpenRouter 429, model rate-limited' + ('' if spent > paid['earlier_usd'] or not found.whole else ' (nothing charged)')
             else: why = f'**failed**: OpenRouter {code}: {(er.get("message") or "")[:70].replace("|", "/")} (see `{name}.log`)'
         elif not run and not os.path.exists(os.path.join(B, f'{name}.log')): why = '**not finished**: the batch stopped before this book ran'
         else: why = f'**failed**: see `{name}.log`'
@@ -171,8 +176,8 @@ for line in open(books):
     checks = sum(1 for l in rv.splitlines() if l.startswith('|') and '**CHECK**' in l)
     pages = rec['document']['pages'] or 0; done_pages += pages
     ai = origin.summary(rec)
-    if ai['cost_usd'] is not None and pages: call_cost += ai['cost_usd']; call_pages += pages
-    per_page = origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded' if found.whole else 'not known'
+    if found.whole and ai['cost_usd'] is not None and pages: call_cost += ai['cost_usd']; call_pages += pages      # only a whole cost has one per page
+    per_page = 'not known' if not found.whole else origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded'
     vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after')); skipped[len(L)] = len(verarules.not_run(va))
     if verarules.comparable(vb, va):          # WCAG rules only
         wb, wa = ([r for r in v['rules'] if r.get('scope') == 'wcag'] for v in (vb, va))
@@ -235,33 +240,40 @@ finish() {
   if [[ $rc != 0 ]]; then echo; echo "batch stopped (exit $rc)${FAILED_AT:+ at $FAILED_AT}" >&2; fi
   if [[ -n $RUNNING && -z $SUMMARY_DONE ]]; then echo "writing summary.md for what did finish"; write_summary || true; fi
   [[ -z $RUNNING ]] || tidy
+  [[ -z $NEW_LISTS ]] || rm -rf "$NEW_LISTS"
   exit $rc
 }
+# LISTS: where books.tsv, todo.tsv and the replies of a FROM= start are. A folder of this start's own until every check has passed, so that a start
+# that is refused leaves the batch's files as they were; then the batch's folder
+NEW_LISTS=
 trap finish EXIT
 trap 'FAILED_AT="line $LINENO: $BASH_COMMAND"' ERR
 trap 'exit 130' INT TERM
+NEW_LISTS=$(mktemp -d "${TMPDIR:-/tmp}/batch-lists.XXXXXX"); LISTS=$NEW_LISTS
+keep_lists() {
+  mkdir -p "$B"; cp "$NEW_LISTS/books.tsv" "$NEW_LISTS/todo.tsv" "$B/"; LISTS=$B
+}
 
 if [[ -n ${SUMMARY_ONLY:-} ]]; then             # no run, no cost: summary.md and summary.html from the book folders (#45)
-  KEEP=1; MADE=
-  if [[ ! -f $B/books.tsv ]]; then
-    MADE=1
+  KEEP=1
+  if [[ -s $B/books.tsv ]]; then cp "$B/books.tsv" "$LISTS/books.tsv"   # an empty one was left by a start that was refused, before 2026-12-31
+  else
     for d in "$B"/*/; do
       d=${d%/}; n=$(basename "$d")
       if [[ -f $d/record.json || -f $d/run.json || -f $d/workorder.ai.json || -f $d/_intake/intake.json || -f $d/_intake/languages.json ]]; then printf '%s\t-\t-\n' "$n"; fi
-    done > "$B/books.tsv"
+    done > "$LISTS/books.tsv"
   fi
-  : > "$B/todo.tsv"
+  : > "$LISTS/todo.tsv"
   RUNNING=1; write_summary > /dev/null
-  rm -f "$B/todo.tsv"; [[ -z $MADE ]] || rm -f "$B/books.tsv"
   echo "summary written again: $B/summary.md"; exit 0
 fi
 
-# ---- the book list → books.tsv (name <TAB> absolute path <TAB> result name, or - for the default)
-python3 - "$START_DIR" "$HERE/../samples" "$LIST_SHA" ${SOURCES[@]+"${SOURCES[@]}"} > "$B/books.tsv" <<'PY'
+# ---- the book list → books.tsv (name <TAB> absolute path <TAB> result name, or - for the default <TAB> SHA-256 of the approved file, or -)
+python3 - "$START_DIR" "$HERE/../samples" "$LIST_SHA" "$PDFS_SHA" "$B" ${SOURCES[@]+"${SOURCES[@]}"} > "$LISTS/books.tsv" <<'PY'
 import sys, os, re
 sys.path.insert(0, os.getcwd())
-from lib import booklist
-start, samples, approved, sources = sys.argv[1], sys.argv[2], sys.argv[3] or None, sys.argv[4:] or [sys.argv[2]]
+from lib import booklist, sendcheck
+start, samples, approved, pdfs, B, sources = sys.argv[1], sys.argv[2], sys.argv[3] or None, sys.argv[4], sys.argv[5], sys.argv[6:] or [sys.argv[2]]
 def stem(p): return re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(p))[0])
 books = []
 def from_folder(root):
@@ -274,8 +286,8 @@ def from_folder(root):
 def from_list(lst):
     try: books.extend(booklist.read(lst, approved))
     except ValueError as e: sys.exit(str(e))
-if approved and (len(sources) != 1 or sources[0].lower().endswith('.pdf') or not os.path.isfile(os.path.join(start, sources[0]))):
-    sys.exit('--list-sha256 goes with one book list: ' + ', '.join(sources))
+if (approved or pdfs) and (len(sources) != 1 or sources[0].lower().endswith('.pdf') or not os.path.isfile(os.path.join(start, sources[0]))):
+    sys.exit(f'{"--list-sha256" if approved else "--pdfs-sha256"} goes with one book list: ' + ', '.join(sources))
 for src in sources:
     p = src if os.path.isabs(src) else os.path.normpath(os.path.join(start, src))
     if os.path.isdir(p): from_folder(p)
@@ -289,28 +301,31 @@ missing = [p for _, p, _ in books if not os.path.isfile(p)]
 if dups: sys.exit(f'duplicate short names: {", ".join(sorted(dups))} (use a book list to name them)')
 if missing: sys.exit('no such PDF: ' + '; '.join(missing))
 if not books: sys.exit('no PDFs found in: ' + ', '.join(sources))
-for n, p, o in books: print(f'{n}\t{p}\t{o}')
+try: shas = sendcheck.approved_pdfs([(n, p) for n, p, _ in books], pdfs, B) if pdfs else ['-'] * len(books)
+except (ValueError, OSError) as e: sys.exit(str(e))
+for (n, p, o), sha in zip(books, shas): print(f'{n}\t{p}\t{o}\t{sha}')
 PY
-N=$(wc -l < "$B/books.tsv" | tr -d ' ')
-: > "$B/todo.tsv"                               # the books still to run (all of them, unless RETRY=1 finds finished ones)
+N=$(wc -l < "$LISTS/books.tsv" | tr -d ' ')
+: > "$LISTS/todo.tsv"                              # the books still to run (all of them, unless RETRY=1 finds finished ones)
 while IFS=$'\t' read -r name rest; do
   if [[ -f $B/$name/record.json ]]; then echo "  · $name: already finished, skipped"
   elif [[ -f $B/$name/workorder.ai.json ]]; then echo "  · $name: waiting for review, skipped (\"Finish review\" applies it)"   # REVIEW=1: never run again
-  else printf '%s\t%s\n' "$name" "$rest" >> "$B/todo.tsv"; fi
-done < "$B/books.tsv"
-TODO=$(wc -l < "$B/todo.tsv" | tr -d ' ')
+  else printf '%s\t%s\n' "$name" "$rest" >> "$LISTS/todo.tsv"; fi
+done < "$LISTS/books.tsv"
+TODO=$(wc -l < "$LISTS/todo.tsv" | tr -d ' ')
 if [[ $TODO == 0 ]]; then
   echo "every book in batch $LABEL has already finished: nothing to run; summary.md is rewritten"
-  RUNNING=1; echo; echo "summary"; write_summary; exit 0
+  keep_lists; RUNNING=1; echo; echo "summary"; write_summary; exit 0
 fi
 echo "Batch $LABEL: $TODO of $N books to run, $JOBS at a time, model $( [[ -n ${FROM:-} ]] && echo "as recorded under $FROM" || echo "${MODEL:-$DEFAULT_MODEL}") → $B/"
-cut -f1 "$B/todo.tsv" | sed 's/^/  · /'
+cut -f1 "$LISTS/todo.tsv" | sed 's/^/  · /'
 
 # run one step for every book, JOBS at a time; each book's output goes to its own log
 each() {   # each <step: estimate|run>
-  tr '\t' '\0' < "$B/todo.tsv" | tr '\n' '\0' | xargs -0 -n 3 -P "$JOBS" bash -c '
-    name=$1; pdf=$2; s=$(date +%s)
+  tr '\t' '\0' < "$LISTS/todo.tsv" | tr '\n' '\0' | xargs -0 -n 4 -P "$JOBS" bash -c '
+    name=$1; pdf=$2; s=$(date +%s); approved=()
     if [[ $3 == - ]]; then unset OUT; else export OUT=$3; fi
+    [[ $4 == - ]] || approved=("--pdf-sha256=$4")
     if [[ -f $B/ocr_langs.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n l r k p; do     # its own OCR language; review 08 C6: REOCR, kept pages; #227: the pages read again
       [[ $n == "$name" ]] || continue
       [[ -n $l && $l != - ]] && export OCR_LANG=$l; [[ $r == 1 ]] && export REOCR=1; [[ -n $k && $k != - ]] && export KEEP_CJK_PAGES=$k
@@ -322,7 +337,7 @@ each() {   # each <step: estimate|run>
     done < "$B/prompts.tsv"; fi
     if [[ $STEP == estimate ]]; then
       log=$B/$name.estimate.log
-      RUN_DIR=$B/$name ESTIMATE=1 bash run_api.sh "$pdf" "$name" "$LABEL" > "$log" 2>&1 && rc=0 || rc=$?
+      RUN_DIR=$B/$name ESTIMATE=1 bash run_api.sh "$pdf" "$name" "$LABEL" ${approved[@]+"${approved[@]}"} > "$log" 2>&1 && rc=0 || rc=$?
       st="FAILED (see $name.estimate.log)"
     else
       unset LANG_REPLY                                 # never from the caller: only this book own saved decisions (review 06, L2)
@@ -343,7 +358,7 @@ each() {   # each <step: estimate|run>
       [[ -n $own ]] && export LANGUAGE_MAX_USD=$own      # review 33 F2: no estimate shown, nothing sent
       # review 33 F1: the word forms the estimate of this PDF showed held back (none shown: 0), for the check after the work order
       export LANG_HELD_SHOWN=$(python3 -m lib.aistatus held-count "$B/$name/language_estimate.json" 2>/dev/null || echo 0)
-      RUN_DIR=$B/$name AUTO=1 bash run_api.sh "$pdf" "$name" "$LABEL" > "$log" 2>&1 && rc=0 || rc=$?
+      RUN_DIR=$B/$name AUTO=1 bash run_api.sh "$pdf" "$name" "$LABEL" ${approved[@]+"${approved[@]}"} > "$log" 2>&1 && rc=0 || rc=$?
       st="FAILED (see $name.log)"
     fi
     if [[ $rc == 0 ]]; then st=ok
@@ -358,7 +373,7 @@ each() {   # each <step: estimate|run>
 }
 FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP
 if [[ -f $B/prompts.tsv ]]; then                  # #227 (130b): checked before any estimate or request; nothing runs on a mismatch
-  python3 - "$B/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
+  python3 - "$LISTS/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
 import sys, os, re
 names = [l.split('\t')[0] for l in open(sys.argv[1], encoding='utf-8') if l.strip()]; bad = []; listed = set()
 for i, l in enumerate(open(sys.argv[2], encoding='utf-8'), 1):
@@ -374,12 +389,11 @@ PY
 fi
 
 if [[ -n ${FROM:-} ]]; then
-  rm -f "$B/.shown.json" "$B/.limits.json"        # .shown.json: kept for summary.md rewrites of a paid batch; a FROM= rerun agreed to no cost
 echo; echo "1/3 reusing the replies saved under run label $FROM (no AI requests, no cost; each record keeps its original model)"
-  python3 - "$B/todo.tsv" "$RUNS_DIR" "$FROM" "$B" <<'PY' || exit 1
+  python3 - "$LISTS/todo.tsv" "$RUNS_DIR" "$FROM" "$B" "$LISTS" <<'PY' || exit 1
 import sys, json, os, math
 from lib import replay
-books, runs, src, B = sys.argv[1:5]; bad = []
+books, runs, src, B, new = sys.argv[1:6]; bad = []; found = []      # new: the replies wait there until every PDF has one
 for line in open(books):
     name = line.split('\t')[0]
     try:
@@ -391,13 +405,17 @@ for line in open(books):
     if os.path.exists(os.path.join(os.path.dirname(p), 'release', 'cleared.json')):   # #45: its working files were cleared
         bad.append(f'{name} (cleared after shipping: its saved reply can\'t be reused)'); continue
     try:
-        replay.export(r, os.path.join(B, name + '.reply.txt'))
-        replay.copy_intake(os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake'))
+        replay.export(r, os.path.join(new, name + '.reply.txt'))
+        intakes = os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake')
+        replay.intake_to_copy(*intakes); found.append((name, intakes))
     except (ValueError, KeyError, OSError, TypeError) as exc:
         sys.exit(f'stopped: {name}: {replay.reason(exc)}')
 if bad: sys.exit(f'stopped: no saved reply under {src} for {", ".join(bad)}')
+for name, intakes in found:
+    replay.move_reply(name + '.reply.txt', new, B); replay.copy_intake(*intakes)
 print('  saved replies found for every book')
 PY
+  rm -f "$B/.shown.json" "$B/.limits.json"        # .shown.json: kept for summary.md rewrites of a paid batch; a FROM= rerun agreed to no cost
 else
 # before any PDF's files are written: what this batch has cost must be known (lib/costread.py). A FROM= rerun sends nothing
 python3 - "$B" <<'PY' || exit 1
@@ -407,10 +425,11 @@ B = sys.argv[1]
 if costs.batch_unreadable(B): sys.exit(f'stopped: {damage.batch_costs(B, terminal=True).text}')
 PY
 echo; echo "1/3 audit + cost estimate for every book (no model)"
+mkdir -p "$B"
 STEP=estimate each
-python3 - "$B/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
+python3 - "$LISTS/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
 import sys, json, os, math
-from lib import costs, costhistory, damage, firstrequest, requestbudget
+from lib import costs, costhistory, damage, firstrequest, requestbudget, savedreply
 books, runs, label, cap = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
 total, credit, rows, bad, capped_n, flagged = 0.0, None, [], [], 0, []; limit_only = False
 exp_usd, exp_n, exp_of, exp_seen, requests, earlier = 0.0, 0, 0, False, 0, False
@@ -420,8 +439,10 @@ def expected_words(x):
     if x.get('usd') is None: return 'Expected Cost: Not Available Yet · '
     return f'Expected Cost: ${x["usd"]:.2f}' + (f' (usually ${x["low"]:.2f}–${x["high"]:.2f})' if x.get('low') is not None else '') + costhistory.beyond_note(x) + ' · '
 for line in open(books):
-    name = line.split('\t')[0]; R = os.path.join(runs, 'batches', label, name)
+    name, pdf = line.rstrip('\n').split('\t')[:2]; R = os.path.join(runs, 'batches', label, name)
     if os.path.exists(os.path.join(R, 'workorder.json')) and os.path.exists(os.path.join(R, 'response.json')):
+        if (why := savedreply.other_pdf(R, pdf) if os.path.isfile(pdf) else None):       # refused in step 2 too (run_api.sh), and nothing is sent
+            rows.append(f'  {name:28} $0.00: not finished, {why}'); most[name] = 0.0; continue
         rows.append(f'  {name:28} $0.00: reuses its previous complete reply'); most[name] = 0.0; continue
     ij = os.path.join(R, '_intake', 'intake.json')
     if os.path.exists(ij) and json.load(open(ij)).get('status') == 'stopped':
@@ -492,6 +513,7 @@ PY
 fi
 echo; echo "2/3 $( [[ -n ${FROM:-} ]] && echo 'saved replies' || echo "${MODEL:-$DEFAULT_MODEL} via OpenRouter"), apply, verify, report: $JOBS books at a time"
 SPENT_BEFORE=$(python3 -c "from lib import costs; import sys; print(costs.batch_spent(sys.argv[1])['usd'])" "$B")     # for "Credit left"
+keep_lists
 RUNNING=1
 STEP=run each
 
