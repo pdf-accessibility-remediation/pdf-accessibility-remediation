@@ -4,7 +4,8 @@ process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (
 "stop_language", "break_language" and "kill_language": [1] (which language calls answer with a tag that isn't one, are cut off after half their
 word forms or "cut_after" of them, are interrupted as by Ctrl-C, get an answer that breaks off, or end the process at once), "language": "ja-Latn",
 "page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
-beside the two Claude ones], "price_mult": all prices times this, "prices": {a model id: its own}}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
+beside the two Claude ones], "price_mult": all prices times this, "prices": {a model id: its own}, "gets": path (one line per request that is no chat call:
+its address, the key and the proxy of that process)}. The work order request gets a minimal work order; a language request gets every item answered. No network, no key."""
 
 import os
 
@@ -38,6 +39,9 @@ if os.environ.get('FAKE_OR'):
 
     def _urlopen(req, timeout=None, *a, **k):
         url = req.full_url if hasattr(req, 'full_url') else req
+        if _cfg.get('gets') and getattr(req, 'data', None) is None:
+            with open(_cfg['gets'], 'a', encoding='utf-8') as f:
+                f.write(f'{url} {os.environ.get("OPENROUTER_API_KEY")} {os.environ.get("https_proxy")}\n')
         if url.endswith('/models'):
             m_ = {
                 i: float((_cfg.get('prices') or {}).get(i, _cfg.get('price_mult', 1))) for i in MODELS

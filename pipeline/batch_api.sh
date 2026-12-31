@@ -59,6 +59,7 @@ set -euo pipefail
 unset CDPATH REPLY LANG_REPLY PAGES_REPLY AI_RETRY REPLAY_REQUIRED  # no caller's saved step belongs to every book
 if [[ -n ${FROM:-} ]]; then unset DECIDE ESTIMATE; fi
 [[ -n ${AUTO:-} || -n ${SUMMARY_ONLY:-} ]] || { echo "batch runs call the API without asking: start with  AUTO=1 bash batch_api.sh <run-label> [folder | books.txt] …"; exit 1; }
+[[ -z ${SAVED_REPLY_ONLY:-} ]] || { echo "SAVED_REPLY_ONLY finishes one book from its saved reply: run that book alone (SAVED_REPLY_ONLY=1 RUN_DIR=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
 [[ -z ${KEEP_CJK_PAGES:-} ]] || { echo "KEEP_CJK_PAGES names pages of one book: run that book alone (KEEP_CJK_PAGES=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
 [[ -z ${REOCR_PAGES:-} ]] || { echo "REOCR_PAGES names pages of one book: run that book alone (REOCR_PAGES=… OCR_LANG=… bash run_api.sh <the book> <name> <run name>), or list it in ocr_langs.tsv"; exit 1; }
 LABEL=${1:?run label used for every book, e.g. batch1}; shift

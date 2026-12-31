@@ -484,7 +484,7 @@ def about_lines(rec):
     """The run details of a version's own record, for staff: pages, when it was remediated, the AI call (the original one for a
     reused reply: lib/origin.py), what OCR and auto-tagging did, the computer's total time and the software. No hashes or
     file names."""
-    from lib import origin
+    from lib import costread, origin
 
     run = rec.get('run') or {}
     doc = rec.get('document') or {}
@@ -494,7 +494,10 @@ def about_lines(rec):
         cost = origin.money(ai['cost_usd']) + (
             f', from the original AI request on {D.day(ai["date"])}' if ai.get('reused') and ai.get('date') else ''
         )
+        cost = origin.part_words(ai, cost)
     per = origin.money(ai['cost_per_page_usd']) if ai.get('cost_per_page_usd') is not None else 'not recorded'
+    if costread.is_part(ai):
+        per = "can't be read"
     env = rec.get('environment') or {}
     soft = ', '.join(f'{name} {env[k]}' for k, name in SOFTWARE if env.get(k))
     return [

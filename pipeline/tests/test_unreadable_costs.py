@@ -637,7 +637,7 @@ def test_the_reports_clean_up_leaves_the_kept_files(tmp_path):
     (R / 'record.json').unlink()
     for name in ('attempts.json', 'language_run.json'):
         put(str(R), name, '{')
-    kept = costread.keep_unreadable(str(R))
+    kept = costread.keep_all(str(R), run_too=True)
     assert len(kept) == 2
     done = subprocess.run(
         [sys.executable, 'report.py', R, tmp_path / 'audit'], cwd=HERE, capture_output=True, text=True
@@ -655,7 +655,7 @@ def test_a_finished_review_keeps_what_cant_be_read(tmp_path):
     for name in ('attempts.json', 'page_reads_run.json', 'language_run.json'):
         put(R, name, '{')
     put(R, 'run.json', json.dumps(paid()))
-    costread.keep_unreadable(R)
+    costread.keep_all(R, run_too=True)
     left = sorted(os.listdir(R))
     assert [x.split('.unreadable-')[0] for x in left] == sorted(
         ['attempts.json', 'page_reads_run.json', 'language_run.json', 'run.json']
@@ -666,6 +666,8 @@ def test_a_finished_review_keeps_what_cant_be_read(tmp_path):
     never_nothing(R, 'after the review')
     for name in left[:-1]:
         os.remove(os.path.join(R, name))
-    put(R, 'language_run.json', json.dumps(step(cost_usd=-1)))  # it has more than its cost, which the report shows
-    costread.keep_unreadable(R)
-    assert 'language_run.json' in os.listdir(R)
+    put(
+        R, 'language_run.json', json.dumps(step(cost_usd=-1, model='x'))
+    )  # it has more than its cost, which the report shows
+    costread.keep_all(R, run_too=True)
+    assert json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8')) == step(cost_usd=None, model='x')

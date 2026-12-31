@@ -462,7 +462,7 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
     try:
         if own_file:
             _pr = json.load(open(prev, encoding='utf-8'))
-            _paid = (_pr.get('usage') or {}).get('cost_usd') or _pr.get('charge_not_known')
+            _paid = costread.was_paid(_pr)  # an amount that can't be read is no $0
             if _paid and (not _pr.get('response_from') or _pr.get('own_reply')):
                 own_prev = _pr
     except (OSError, ValueError):
@@ -683,7 +683,7 @@ note_words()
 # A saved reply makes no call, so none of this applies to it and its record stays as it was. Costs that can't be read end it here, before run.json
 # is written over.
 spent_before, prior_cut, cuts, cut_off_here = 0, None, 0, False
-costread.for_step(args.run_dir)
+costread.for_step(args.run_dir, saved=bool(args.response_file) and not args.dry_run)
 if not args.response_file:
     _attempts = costread.working(args.run_dir)['earlier_attempts'] or []
     # a request whose charge is not known (in flight when the run stopped, or timed out) counts at its worst case;

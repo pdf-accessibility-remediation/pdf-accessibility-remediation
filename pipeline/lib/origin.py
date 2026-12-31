@@ -6,6 +6,7 @@ carries the original call's cost, model, prompt and date, marked as from that ca
     of_record(rec, here=None)  {cost_usd, model, prompt_file, prompt_sha256, date} of the call, or None when none is found
     carried(rec)               what a saved reply takes with it into a later reuse ({'original_call': …} or {})
     summary(rec, here=None)    record.json `ai_call`: the call, its cost per page, and whether this run reused it
+    in_run(rec, R, prev)       the same as report.py records it, with `cost_not_all_read` when a part of the PDF's costs can't be read
     words(ai)                  the call in plain words for a person: (cost line, model and instructions line)
 
 A run with no call at all (decide.py --no-model, run.no_model: a PDF edited by hand, brought back for review) is $0 and
@@ -21,6 +22,7 @@ and the first request's note (figure_calls), so a replay of a replay still names
 """
 
 import os, json, glob
+from typing import Any
 from lib import costread
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/: response_from is written relative to it
@@ -158,6 +160,15 @@ def summary(rec, here=None):
     }
 
 
+def in_run(rec: dict[str, Any], R: str, prev: dict[str, Any] | None = None) -> dict[str, Any]:
+    """summary() for the record that report.py writes in run folder R. When a part of what the PDF has cost can't be read, it says so for good:
+    nothing in the record alone would. prev: the earlier record, when a review is applied again."""
+    ai = summary(rec)
+    if costread.unreadable(R) or costread.is_part((prev or {}).get('ai_call')):
+        ai = {**ai, 'cost_per_page_usd': None, costread.NOT_ALL: True}
+    return ai
+
+
 def money(x):
     """$0.256, or $0.0006 for an amount under a cent (a cost per page)."""
     return f'${x:.3f}' if x >= 0.01 or x == 0 else f'${x:.4f}'
@@ -174,9 +185,24 @@ def cost_cell(cost: float | None, pages: int | None, unread: bool) -> str:
     return money(cost) + (f'<br><span class="note">{money(cost / pages)} per page</span>' if pages else '')
 
 
+def part_words(ai: dict[str, Any], cost: str) -> str:
+    """The cost words, when a part of what the PDF has cost can't be read: never $0, and an amount is said to be only a part."""
+    if not costread.is_part(ai):
+        return cost
+    from lib import costs
+
+    return f'{cost}, {costs.NOT_ALL_READ}' if ai.get('cost_usd') else "can't be read"
+
+
 def words(ai):
     """(cost words, model words) for a person. Cost: "$0.256 ($0.0006 per page)", with "from the original call on October 26,
-    2026" when this run reused the reply; "not recorded" when no original cost is known."""
+    2026" when this run reused the reply; "not recorded" when no original cost is known; "can't be read", or an amount "not including some
+    charges that can't be read", when a file of costs is damaged."""
+    cost, model = _words(ai)
+    return part_words(ai, cost), model
+
+
+def _words(ai):
     from lib import dates as D
 
     if ai.get('no_model') and ai.get('hand_edit_check'):  # #100

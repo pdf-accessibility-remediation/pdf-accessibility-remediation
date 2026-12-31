@@ -913,7 +913,7 @@ record = {
 _oc = origin.of_record(record)
 if _oc and run.get('response_from') and not run.get('original_call'):
     run['original_call'] = _oc
-record['ai_call'] = origin.summary(record)
+record['ai_call'] = origin.in_run(record, R, prev)
 from lib import replay, replies
 
 rp = replay.plan(R) if prev is None else prev.get('replay') or {}  # how the saved answers were used (a replay only)
@@ -2974,7 +2974,7 @@ L = [
         + (' for the work order' if cost_ocr_lang else '')
         if run.get('response_from')
         else f'AI cost {origin.words(ai)[0]}'
-        if ai.get('cost_usd') is not None
+        if ai.get('cost_usd') is not None or origin.costread.is_part(ai)
         else 'cost: AI request did not finish'
     )
     + ' · '
@@ -3001,7 +3001,7 @@ L = [
         if cost_unknown
         else ''
     )
-    + (f' (total ${cost_this + cost_earlier:.3f})' if attempts else '')
+    + (f' (total ${cost_this + cost_earlier:.3f})' if attempts and not origin.costread.is_part(ai) else '')
     + (
         f" · the AI's check of the scanned pages' language (before OCR): ${cost_ocr_lang:.3f}"
         + (

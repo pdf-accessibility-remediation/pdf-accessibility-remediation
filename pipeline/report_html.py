@@ -1532,7 +1532,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                     else f'AI cost {origin.words(ai)[0]} · this run: no new AI request'
                     if run.get('response_from')
                     else f'AI cost {origin.words(ai)[0]}'
-                    if ai.get('cost_usd') is not None
+                    if ai.get('cost_usd') is not None or origin.costread.is_part(ai)
                     else 'cost: AI request did not finish'
                 ),
                 *(

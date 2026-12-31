@@ -11,17 +11,21 @@ a saved reply from elsewhere are no damage.
     refuse(R)             Unreadable (a ValueError) for such a folder, in words for a person
     working(R)            the same as read() for the working files, as the paid steps count them (costs.book_spent). The record stands in for one that
                           can't be read
-    keep_unreadable(R)    before a reviewed PDF's record is written: a file that can't be read at all is kept beside it under another name, or the record
-                          would have nothing about it
+    keep_all(R)           before damaged files are written over or removed (a PDF finished from its saved reply, a record written): each is kept under
+                          another name, all or none, and the steps go on with what of it can be read
+
+A file that was kept says for good that a part can't be read, also beside whole files and a record. So does a record's ai_call (`cost_not_all_read`).
 
     python3 -m lib.costread check <run folder>     exits with the refusal (run_api.sh, before anything of the folder is written over)
-    python3 -m lib.costread keep <run folder>      keep_unreadable()
+    python3 -m lib.costread keep <run folder>      keep_all(), before the record is written
 """
 
+import contextlib
 import datetime
 import json
 import math
 import os
+import shutil
 import sys
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -33,6 +37,7 @@ REFUSED = (
     'home page, or ask whoever looks after the app to check it.'
 )
 RECORD = 'record.json'
+NOT_ALL = 'cost_not_all_read'  # in a record's ai_call
 
 Reader = Callable[[str], Any]
 Clean = Callable[[Any], tuple[Any, bool]]  # a value → (what of it can be read, whether that is all of it)
@@ -217,15 +222,16 @@ def _from_record(record: dict[str, Any], key: str) -> Any:
     return (record.get('hand_edit') or {}).get(key) if key == 'ai_check' else record.get(key)
 
 
-def _kept(R: str) -> set[str]:
-    """The files of this folder that couldn't be read and were kept under another name."""
+def _kept(R: str) -> list[str]:
+    """The files of costs that couldn't be read and were kept in this folder under another name. Those of a folder in it are kept here too."""
     try:
         names = os.listdir(R)
     except (FileNotFoundError, NotADirectoryError):
-        return set()
+        return []
     except OSError:
-        return {source.file for source in SOURCES}
-    return {name.split(UNREADABLE)[0] for name in names if UNREADABLE in name}
+        return [source.file for source in SOURCES]
+    own = {os.path.basename(source.file) for source in SOURCES}
+    return [name for name in names if UNREADABLE in name and name.split(UNREADABLE)[0] in own]
 
 
 _NOT_READ = object()
@@ -246,22 +252,34 @@ def read(R: str, rec: Any = _NOT_READ, rd: Reader | None = None) -> Read:
     """rec: record.json as the caller already read it (None: there is none). rd: the caller's JSON reader, so that a page reads each file once."""
     rd = rd or load
     record, whole = _record(R, rec, rd)
-    kept = _kept(R)
+    # a file that was kept has costs that no newer file and no record says anything about, whatever else is whole
+    whole = whole and not _kept(R)
     if isinstance(record, dict):
         parts = {source.key: _from_record(record, source.key) for source in SOURCES}
         for source in SOURCES:
-            # the record has an empty list of attempts when their file was kept aside
-            if parts[source.key] is None or source.key == 'earlier_attempts' and source.file in kept:
+            if parts[source.key] is None:
                 data, good = _file(R, source, rd)
-                whole = whole and good and source.file not in kept
+                whole = whole and good
                 if source.key == 'ai_check':  # a check made after the PDF was finished
                     parts[source.key] = data
-        return Read(record, parts, whole)
+        return Read(record, parts, whole and not is_part(record.get('ai_call')))
     parts = {}
     for source in SOURCES:
         parts[source.key], good = _file(R, source, rd)
-        whole = whole and good and source.file not in kept
+        whole = whole and good
     return Read(None, parts, whole)
+
+
+def is_part(ai_call: Any) -> bool:
+    """Whether a record's `ai_call` says that a part of what the PDF has cost can't be read (lib/origin.py in_run)."""
+    return isinstance(ai_call, dict) and bool(ai_call.get(NOT_ALL))
+
+
+def was_paid(run: dict[str, Any]) -> bool:
+    """Whether run.json says that its AI request was charged, or may have been. An amount that can't be read is no sign that it cost nothing."""
+    usage = run.get('usage')
+    cost = usage.get('cost_usd') if isinstance(usage, dict) else usage
+    return bool(run.get('charge_not_known')) or not _money(cost)[1] or bool(cost)
 
 
 def working(R: str) -> dict[str, Any]:
@@ -285,35 +303,97 @@ def refuse(R: str) -> None:
         raise Unreadable(REFUSED)
 
 
-def for_step(R: str) -> str:
-    """The run folder of a step's script, before it reads or writes anything in it. Costs that can't be read end the script with the reason."""
-    if unreadable(R):
+def for_step(R: str, saved: bool = False) -> str:
+    """The run folder of a step's script, before it reads or writes anything in it. Costs that can't be read end the script with the reason.
+    saved: the step only uses a saved answer. It may go on once every damaged file was kept (keep_all), because it sends nothing."""
+    if unreadable(R) and not (saved and not _not_kept(R)):
         sys.exit(f'refused before any AI request: {REFUSED}')
     return R
 
 
-def keep_unreadable(R: str) -> list[str]:
-    """The files that were kept, by their new names. One that can be read but has a wrong amount stays where it is: the record takes it as it is."""
-    kept = []
-    for source in SOURCES[
-        1:4
-    ]:  # the ones that go when the record is written; run.json stops that, and the two checks stay
-        path = os.path.join(R, source.file)
-        if there(path) and not isinstance(load(path), source.kind):
-            name = source.file + UNREADABLE + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-            os.replace(path, os.path.join(R, name))
-            kept.append(name)
-    return kept
+def _bytes(path: str) -> bytes:
+    with open(path, 'rb') as file:
+        return file.read()
+
+
+def _not_kept(R: str) -> list[tuple[Source, Any]]:
+    """The damaged files of costs that have no copy under another name yet, each with what of it can be read."""
+    out, kept = [], _kept(R)
+    for source in SOURCES:
+        data, whole = _file(R, source, load)
+        path, base = os.path.join(R, source.file), os.path.basename(source.file)
+        if not whole:
+            copies = [os.path.join(R, name) for name in kept if name.split(UNREADABLE)[0] == base]
+            if not os.path.isfile(path) or not any(_bytes(copy) == _bytes(path) for copy in copies):
+                out.append((source, data))
+    return out
+
+
+def _new_name(source: Source) -> str:
+    return os.path.basename(source.file) + UNREADABLE + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+
+
+def keep_all(R: str, run_too: bool = False) -> list[str]:
+    """Every damaged file of costs is copied under another name, and the steps go on with what of it can be read. The new names. All or nothing: an
+    OSError when one can't be kept, and then the folder is as it was. Before a PDF is finished from its saved reply (lib/savedreply.py), and before
+    the record is written, which would have nothing about them (run_too).
+    run_too: run.json too. Otherwise only its copy is made, because decide.py needs what it says of the reply, and writes a new one."""
+    todo = _not_kept(R)
+    kept: list[tuple[str, str]] = []  # (the file, its copy)
+    changed: list[str] = []  # the files that may no longer be as they were: only these are put back from their copies
+    try:
+        for source, _ in todo:
+            path, copy = os.path.join(R, source.file), os.path.join(R, _new_name(source))
+            kept.append((path, copy))
+            shutil.copy2(path, copy)
+        for (source, data), (path, _) in zip(todo, kept):
+            if source.key == 'run' and (data is None or not run_too):
+                continue  # one that can't be read at all stops the report
+            if data is not None:
+                with open(path + '.new', 'w', encoding='utf-8') as file:
+                    json.dump(data, file, ensure_ascii=False, indent=1)
+            changed.append(path)
+            if data is None:
+                os.remove(path)
+            else:
+                os.replace(path + '.new', path)
+    except OSError:
+        for path, copy in kept:
+            for left in (path + '.new', copy):
+                with contextlib.suppress(OSError):
+                    if left == copy and path in changed:
+                        os.replace(copy, path)
+                    else:
+                        os.remove(left)
+        raise
+    return [os.path.basename(copy) for _, copy in kept]
+
+
+def keep_or_stop(R: str, run_too: bool = False) -> None:
+    """keep_all() for a script, which ends with the reason when a file can't be kept."""
+    try:
+        kept = keep_all(R, run_too)
+    except OSError as e:
+        sys.exit(
+            f"refused: a damaged file of costs can't be kept under another name ({e.strerror}). Nothing was changed."
+        )
+    for name in kept:
+        print(f"note: a part of what this PDF has cost can't be read; the damaged file is kept as {name}")
 
 
 def main(args: list[str]) -> None:
     if len(args) != 2 or args[0] not in ('check', 'keep'):
         sys.exit('usage: python3 -m lib.costread check|keep <run folder>')
     if args[0] == 'keep':
-        for name in keep_unreadable(args[1]):
-            print(f"note: what a step has cost can't be read; its file is kept as {name}, and the run's cost says so")
+        keep_or_stop(args[1], run_too=True)
     elif unreadable(args[1]):
-        sys.exit(f'refused: {REFUSED} (terminal: give it another run name; what is in {args[1]} stays as it is)')
+        from lib import savedreply
+
+        free = f'; or finish it from its saved reply, at no cost: {savedreply.NAME}=1 before the same command'
+        sys.exit(
+            f'refused: {REFUSED} (terminal: give it another run name; what is in {args[1]} stays as it is'
+            f'{free if savedreply.ready(args[1]) else ""})'
+        )
 
 
 if __name__ == '__main__':

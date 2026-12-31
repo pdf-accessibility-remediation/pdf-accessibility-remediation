@@ -5,6 +5,8 @@
 # Needs OPENROUTER_API_KEY in a .env file in or above this folder. Asks before spending anything.
 # KEEP=1  bash run_api.sh …   keeps the working files (digest, figure crops, raw reply, logs) for debugging
 # REPLY=path/to/reply.txt bash run_api.sh …   reuses a saved Claude reply instead of calling the API (no cost)
+# SAVED_REPLY_ONLY=1 bash run_api.sh … (the same name and label)   a part of what the PDF has cost can't be read, so nothing more is sent for it: finishes
+#   it from the complete reply saved in its folder. It sends nothing, and is refused when that reply isn't enough (docs/options.md)
 # REPLAY_MODE=compare REPLY=… bash run_api.sh …   the code has changed what the AI would be shown: saved answers are used only
 #   where they still fit, and review.md lists the rest. The default, exact, stops instead (lib/replay.py; docs/options.md)
 # REVIEW=1 bash run_api.sh …   stops after the AI's decisions so a person can review them first (review_workorder.py --serve);
@@ -107,6 +109,19 @@ if [[ -n ${WORKORDER_PROMPT:-} ]]; then
   MT+=(--prompt "$WORKORDER_PROMPT")
 fi
 USE_MODEL=${MODEL:-$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = '([^']+)'\", open('decide.py').read(), re.M).group(1))")}
+# SAVED_REPLY_ONLY=1: this run is finished from its own saved reply, or refused before anything is written (lib/savedreply.py). Every branch below that
+# makes a request is closed; beyond that, no step has a key that can be charged, or a way to OpenRouter
+SAVED_ONLY=
+if [[ -n ${SAVED_REPLY_ONLY:-} ]]; then
+  [[ $SAVED_REPLY_ONLY == 1 ]] || { echo "SAVED_REPLY_ONLY is 1 or unset: $SAVED_REPLY_ONLY"; exit 1; }
+  for v in REPLY PAGES_REPLY LANG_REPLY AI_RETRY ESTIMATE DECIDE REPLAY_REQUIRED; do
+    [[ -z ${!v:-} ]] || { echo "SAVED_REPLY_ONLY=1 uses only the reply saved in the run's own folder: leave out $v"; exit 1; }
+  done
+  SAVED_ONLY=1; PAGE_READS=off; unset AUTO
+  export OPENROUTER_API_KEY=none NO_PROXY= no_proxy=
+  for v in HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy; do export "$v=http://127.0.0.1:9"; done   # nothing listens there
+  python3 -m lib.savedreply start "$R" || exit 1
+fi
 NEW=; [[ -d $R ]] || NEW=1
 mkdir -p "$R"
 export PAGE_READS LANG_TAGS
@@ -131,8 +146,8 @@ if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.jso
 fi
 
 # a previous attempt in this folder that did not finish. What it has cost must be readable before anything of it is written over, an estimate
-# or a saved reply included. Applying a review sends nothing and goes on
-if [[ -n ${AI_RETRY:-} || ! -f $R/workorder.ai.json || ! -f $R/review.json ]]; then python3 -m lib.costread check "$R" || exit 1; fi
+# or a saved reply included. Applying a review sends nothing and goes on, and SAVED_REPLY_ONLY=1 has kept the damaged files above
+if [[ -z $SAVED_ONLY && ( -n ${AI_RETRY:-} || ! -f $R/workorder.ai.json || ! -f $R/review.json ) ]]; then python3 -m lib.costread check "$R" || exit 1; fi
 log_attempt() {                # a paid call whose reply could not be used: keep its cost on record, then a new call is made
   python3 - "$R" <<'PY2'
 import sys, os, json, datetime
@@ -266,6 +281,8 @@ elif [[ -z ${REPLY:-} && -f $R/workorder.json && $FIG == merged ]]; then
   # every request of the earlier attempt finished, figure and additional requests included, and a later step failed: its work order and
   # run.json are this run's own (its calls stay counted as this run's spending; not a replay)
   MERGED=1; echo "▶ every AI request of the previous attempt finished (a later step failed): applying its work order, no new AI request"
+elif [[ -n $SAVED_ONLY ]]; then
+  SAVED=1                                      # before every branch that logs the attempt for a new request
 elif [[ $FIG == calling ]]; then               # before the next branch: a stop just after workorder.json is written must not replay the first reply alone
   log_attempt                                  # stopped while its figure requests were being sent: logged; decide.py goes on from the answers that had arrived
 elif [[ -z ${REPLY:-} && -f $R/workorder.json && -f $R/response.json ]]; then
@@ -353,12 +370,16 @@ elif [[ -n $REVIEWED ]]; then
 fi
 pages_listed() { python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get('pages') else 1)" "$A/page_reads.json" 2>/dev/null; }
 if [[ -n $SAVED ]]; then
-  echo "▶ 2/5 the previous attempt's reply was complete but could not be read: reading it again (no cost)"
+  if [[ -n $SAVED_ONLY ]]; then echo "▶ 2/5 finishing from the saved reply: no AI request is sent, and nothing is charged"
+  else echo "▶ 2/5 the previous attempt's reply was complete but could not be read: reading it again (no cost)"; fi
   cp "$R/run.json" "$R/run.prev.json"; s=$(now)
   if python3 decide.py "$A" "$R" --response-file "$R/response.json" ${MT[@]+"${MT[@]}"}; then
     rm -f "$R/run.prev.json"; e=$(now); d=$(python3 -c "print(f'{$e-$s:.2f}')")
     TIMES+=("2/5 reuse saved reply (no cost)|$d"); echo "  ✓ 2/5 reuse saved reply (no cost): $(fmt "$d")"
     REPLY=$R/response.json; REUSED=1
+  elif [[ -n $SAVED_ONLY ]]; then
+    mv "$R/run.prev.json" "$R/run.json"
+    echo "refused: the saved reply can't be used (above), so this PDF can't be finished from it. Nothing was sent."; exit 1
   else
     mv "$R/run.prev.json" "$R/run.json"; rm -f "$R/workorder.json"
     echo "▶ the saved reply still cannot be read: its cost is logged and a new request is made"; log_attempt
@@ -437,7 +458,7 @@ fi
 # the credit, OpenRouter unreachable) or a "no" skips the step: the PDF goes on without readings and the report lists the
 # pages for a person.
 # The steps below count what this folder has spent, but not the work order's requests whose charge is not known: those come off their limit
-if [[ -z $REVIEWED ]]; then
+if [[ -z $REVIEWED && -z $SAVED_ONLY ]]; then
   later=$(python3 -m lib.requestbudget later "$R" "${BOOK_MAX_USD:-}") || later=0
   if [[ -n $later ]]; then
     export APP_BOOK_MAX_USD=${APP_BOOK_MAX_USD:-${BOOK_MAX_USD:-$(python3 -m lib.requestbudget default)}} BOOK_MAX_USD=$later
@@ -575,14 +596,14 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
   # #151: what did not finish holds the review; "Ask the AI again" shows the amount of its next part, estimated here (free)
   if python3 -m lib.aistatus held "$R" "$A" > "$R/.held.txt" 2>/dev/null; then
     echo; echo "the review will hold: some AI suggestions are missing"; sed 's/^/  /' "$R/.held.txt"
-    case $(python3 -m lib.aistatus retry "$R" "$A") in
+    [[ -n $SAVED_ONLY ]] || case $(python3 -m lib.aistatus retry "$R" "$A") in   # costs that can't be read: the AI can't be asked again
       # review 29 M2: estimated under the current limits, never under a job's bound (the amount a Spend showed)
       pages) at_limits python3 read_pages.py "$A" "$R" --dry-run --estimate-to "$R/page_reads_retry_estimate.json" ${MODEL:+--model "$MODEL"} > /dev/null 2>&1 || echo "  (the page readings' estimate could not be made now)" ;;
       language) [[ -f $R/language_retry_estimate.json && $R/language_retry_estimate.json -nt $R/language_run.json ]] \
                   || at_limits python3 name_languages.py "$A" "$R" --pdf "$PSRC" --dry-run --estimate-to "$R/language_retry_estimate.json" ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"} > /dev/null 2>&1 \
                   || echo "  (the language suggestions' estimate could not be made now)" ;;
     esac
-    if [[ -n $(python3 -m lib.aistatus retry "$R" "$A") ]]; then
+    if [[ -z $SAVED_ONLY && -n $(python3 -m lib.aistatus retry "$R" "$A") ]]; then
       echo "  to ask the AI again: AI_RETRY=1 bash $(pwd)/run_api.sh \"$SRC\" $NAME $(basename "$R")"
     fi
   fi
@@ -653,6 +674,7 @@ echo; python3 -c 'from lib import costs; import sys; print(costs.after_line(sys.
 if python3 -c "import json,sys; sys.exit(0 if (json.load(open(sys.argv[1])).get('run') or {}).get('no_model') else 1)" "$R/record.json" 2>/dev/null; then
   exit 0                                                  # DECIDE=none: no AI request, so no credit used and nothing to look up at OpenRouter
 fi
+[[ -z $SAVED_ONLY ]] || exit 0
 CREDIT=$(python3 decide.py --credit "$R/record.json" 2>/dev/null || true)
 UPTO=; [[ $CREDIT == *"app's key"* ]] && UPTO="up to "       # the key's limit alone: the account may hold less
 if [[ -n $CREDIT ]]; then echo; echo "credit left: $UPTO\$$CREDIT"; else echo; echo "credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)"; fi

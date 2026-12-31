@@ -398,6 +398,7 @@ def _run_paid(run: dict[str, Any]) -> float:
     six places, so they are added up again from the calls, which have each charge as it was. The sum counts as it is when they don't add up
     to it: when it is more than a millionth for each charge away from theirs. A saved reply from elsewhere cost nothing here: its usage is
     what the original run paid."""
+    run = costread.RUN(run)[0] or {}  # report.py gives it run.json as it is
     if run.get('response_from') and not run.get('own_reply'):
         return 0.0
     total = (run.get('usage') or {}).get('cost_usd') or 0.0
