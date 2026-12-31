@@ -2887,7 +2887,7 @@ function findingRows(it, row) {                        // a reading-order findin
       : 'The pipeline does this unless it is turned off for the book. Look at a few of the pages: Approve to have them moved back; Reject to leave every figure where it is read now, for example in a plates section the text refers to by number.');
   } else if (a.finding === 'late') {
     row('What was found', esc(plural(c.count_late, 'small section is', 'small sections are')) + ' read more than 5 pages after their printed page, because a longer section before them already reads past it. ' +
-      'This is common in InDesign books and is not a failure.');
+      'This happens in some published books and is not a failure.');
     row('Sections', (c.late || []).map(x => 'PDF ' + esc(x.page) + ', read after PDF ' + esc(x.after) + (x.text ? ': “' + esc(x.text) + '”' : '')).join('<br>') +
       (c.count_late > (c.late || []).length ? '<br>and ' + (c.count_late - c.late.length) + ' more. The Reading Order panel lists them all.' : ''));
     const done = [c.removed ? plural(c.removed, 'is text', 'are text') + ' the AI\'s decoration rules remove' : '',
@@ -3838,7 +3838,7 @@ function ljCard(t) {
 }
 const FIN_UNAPPLIED = ' Changes in this review are not in that PDF.';
 function finNote(note, said, more, link) {              // the report opens in a tab of its own; after "Finish review" its server has stopped
-  return '<div class="pp-note fin-note"><p>' + said + FIN_UNAPPLIED + '</p><p class="ctx">' + more + '</p>' + (note.pages.length ? '<p class="ctx">On ' + pdfList(note.pages) + '.</p>' : '') +
+  return '<div class="pp-note fin-note"><p>' + said + FIN_UNAPPLIED + '</p>' + (more ? '<p class="ctx">' + more + '</p>' : '') + (note.pages.length ? '<p class="ctx">On ' + pdfList(note.pages) + '.</p>' : '') +
     (finished ? '' : '<p><a href="/result/review.html' + (note.anchor ? '#' + esc(encodeURIComponent(note.anchor)) : '') + '" target="_blank" rel="noopener">' + link + '</a></p>') + '</div>';
 }
 function ljNote() {                                     // the joined headings in which words touch: the finished PDF's, also when no label is listed here
@@ -3848,9 +3848,10 @@ function ljNote() {                                     // the joined headings i
 }
 function renderCaptionNote() {
   const part = document.getElementById('caption-note'), c = FIN_NOTES.decorative_caption_note, one = c && c.count === 1; part.hidden = !c; if (part.hidden) return;
-  redraw(part, '<h2 id="cnTitle" tabindex="-1">Captions of Hidden Pictures</h2>' + finNote(c, 'In the finished PDF for ' + esc(c.version) + ', ' + plural(c.count, 'caption', 'captions') + ' of ' + (one ? 'a picture' : 'pictures') +
-    ' hidden as decoration ' + (one ? 'is an ordinary paragraph' : 'are ordinary paragraphs') + ' now.',
-    'Screen readers still read ' + (one ? 'it' : 'them') + '. Nothing has to be decided here.', 'Open ' + (one ? 'this caption' : 'these captions') + ' in the report'));
+  redraw(part, '<h2 id="cnTitle" tabindex="-1">Captions of Hidden Pictures</h2>' + finNote(c, 'In the finished PDF for ' + esc(c.version) + ', ' +     // from the number on, the report's own message
+    (one ? '1 caption of a hidden decorative picture is now an ordinary paragraph, and screen readers still read it. No action is required unless it starts a section.'
+      : fmtN(c.count) + ' captions of hidden decorative pictures are now ordinary paragraphs, and screen readers still read them. No action is required unless one of them starts a section.') +
+    ' In that case, set its heading level in the PDF\'s tags.', '', 'Open ' + (one ? 'this caption' : 'these captions') + ' in the report'));
 }
 function renderLabelJoins() {
   const part = document.getElementById('joined-labels'), n = LABELJ.length, apart = LABELJ.filter(ljApart).length, note = ljNote(); part.hidden = !n && !note; if (part.hidden) return;

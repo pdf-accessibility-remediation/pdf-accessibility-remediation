@@ -996,15 +996,15 @@ function failureCard(f) {
   const d = f.details || {};
   const nx = (f.next || []).filter(n => NEXT[n]);                // #203: the first way on is the main button
   const btns = nx.map((n, i) => '<button type="button"' + (i === 0 && n !== 'dismiss' ? ' class="pp-primary"' : '') + ' id="pp-next-' + n + '" data-act="' + NEXT[n][0] + '">' + esc(NEXT[n][1]) + '</button>').join('');
-  return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc(f.heading || 'Stopped: ' + f.headline) + '</h4>' +
-    (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') +
-    '<h4>What You Can Do</h4>' + (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
-    '<details id="pp-fail-d"><summary>Details</summary><ul class="pp-note">' +
-    (d.step ? '<li>Step: ' + esc(d.step) + '</li>' : '') + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
+  const items = (d.step ? '<li>Step: ' + esc(d.step) + '</li>' : '') + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
     (d.line ? '<li>Message: <code>' + esc(d.line) + '</code></li>' : '') + (d.record ? '<li>Recorded in: ' + esc(d.record) + '</li>' : '') +
     (d.command ? '<li>From the terminal: <code>' + esc(d.command) + '</code></li>' : '') +
     (d.note ? '<li>' + esc(d.note) + '</li>' : '') +
-    (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '') + '</ul></details></div>';
+    (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '');
+  return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc(f.heading || 'Stopped: ' + f.headline) + '</h4>' +
+    (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') +
+    '<h4>What You Can Do</h4>' + (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
+    (items ? '<details id="pp-fail-d"><summary>Details</summary><ul class="pp-note">' + items + '</ul></details>' : '') + '</div>';   // no fold with nothing in it
 }
 function dictEstimateBlock(s) {
   const e = s.estimate || {}, dh = e.dictionary_hint;

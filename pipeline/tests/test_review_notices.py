@@ -372,15 +372,32 @@ def test_with_labels_listed_the_notice_stands_above_the_closed_list(book, tmp_pa
 @pytest.mark.parametrize(
     'count, words',
     [
-        (1, '1 caption of a picture hidden as decoration is an ordinary paragraph now.'),
-        (3, '3 captions of pictures hidden as decoration are ordinary paragraphs now.'),
+        (
+            1,
+            '1 caption of a hidden decorative picture is now an ordinary paragraph, and screen readers still read it. '
+            "No action is required unless it starts a section. In that case, set its heading level in the PDF's tags.",
+        ),
+        (
+            2,
+            '2 captions of hidden decorative pictures are now ordinary paragraphs, and screen readers still read them. '
+            "No action is required unless one of them starts a section. In that case, set its heading level in the PDF's tags.",
+        ),
+        (
+            1234,
+            '1,234 captions of hidden decorative pictures are now ordinary paragraphs, and screen readers still read them. '
+            "No action is required unless one of them starts a section. In that case, set its heading level in the PDF's tags.",
+        ),
     ],
-)
+)  # the report's own message, word for word
 def test_captions_of_hidden_pictures_are_only_told(book, tmp_path, count, words):
     joined, captions, links, state, progress = look(
         book, tmp_path, decorative_caption_note={'count': count, 'anchor': 'decorative-captions'}
     )
-    assert joined is None and words in captions[0] and links == ['Captions of Hidden Pictures']
+    assert joined is None and links == ['Captions of Hidden Pictures']
+    assert (
+        f'In the finished PDF for session 1, {words} Changes in this review are not in that PDF.On PDF 4.'
+        in captions[0]
+    )
     assert captions[1:] == [['/result/review.html#decorative-captions'], True, 'Captions of Hidden Pictures']
     assert progress == look(book, tmp_path)[4] and 'caption_note' not in state
 

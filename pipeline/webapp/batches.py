@@ -420,7 +420,7 @@ def dashboard(s, label, out, al):
     changes state in its own folder, neither of them in key_of (#145). al: the jobs as state() read them, never read
     again here (#93)."""
     import report_html
-    from lib import editlinks as EL
+    from lib import editlinks as EL, glance as G
     from . import runs as RN
     from . import trash as TR
 
@@ -440,7 +440,7 @@ def dashboard(s, label, out, al):
                     vg = g['verapdf']  # #93: page labels only for an older record, read there
                     r = {
                         'needs': g['needs_person']['total'],
-                        'ai': g['ai_decisions']['count'],
+                        'ai': G.ai_count(g['ai_decisions']),  # as the PDF's report: no reviewer's additions
                         'safety': report_html.safety_state(g),
                         'vb': vg.get('before_rules'),
                         'va': vg.get('after_rules'),

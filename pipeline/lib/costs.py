@@ -707,11 +707,25 @@ def credit_note(usd):
     return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
 
 
+WORD_SIGN_PCT = 15  # the share of pages from which lib/langfilter.py detect_dictionary takes word signs as strong
+
+
+def _layout_alone(hint: dict[str, Any]) -> bool:
+    """True when the hint's own signals say that only the page layout looked like a dictionary: no title or heading word for one, and
+    part-of-speech labels and verb tables on too few pages. Ordinary prose can have such a layout. A hint without its signals, or
+    with signals that can't be read, isn't known to be one: the warning stays, since it blocks nothing."""
+    signals = hint.get('signals')
+    if not isinstance(signals, dict) or signals.get('layout') is not True or signals.get('title') is not False:
+        return False
+    shares = [signals.get('pos_pages_pct'), signals.get('verb_pages_pct')]
+    return all(type(share) in (int, float) and share < WORD_SIGN_PCT for share in shares)
+
+
 def caution_of(hint: Any, excluded: Any) -> str | None:
     """The kind of PDF to warn about before the AI is paid: "dictionary" or "catalog", or None. Only what the free language step
-    wrote counts (hint: its dictionary_hint; excluded: its count of the word forms not sent, whatever the total), never a title or
-    a file name. Words only: no limit, amount, fingerprint or gate reads it."""
-    if isinstance(hint, dict) and hint:
+    wrote counts (hint: its dictionary_hint, unless the page layout is its only sign; excluded: its count of the word forms not
+    sent, whatever the total). Words only: no limit, amount, fingerprint or gate reads it."""
+    if isinstance(hint, dict) and hint and not _layout_alone(hint):
         return 'dictionary'
     if isinstance(excluded, dict) and excluded.get('catalog_mode') is True:
         return 'catalog'

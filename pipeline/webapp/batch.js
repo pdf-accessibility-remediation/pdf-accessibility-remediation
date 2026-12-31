@@ -149,8 +149,10 @@ function body(s) {
   // 240: a step over its own limit comes back only with a new estimate
   const reest = s.from_app && (T.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="bt-again" data-act="again">Get new estimates</button>' : '';
   if (s.trashed && s.trashed.n) h += '<p>' + esc(s.trashed.n) + ' PDF' + plural(s.trashed.n) + ' moved to the Trash (AI cost ' + usd(s.trashed.cost_usd) + (T.spent_usd ? ', counted in the cost above' : '') + ')</p>';   // D8: the spend stays shown
+  // "not sent" is said of these PDFs only while the others can be sent or were: beside a batch that can't be sent, it would say that the rest is
+  const othersSent = !(s.damaged || []).length && (s.phase === 'ready' ? !!(s.spend && s.spend.ok) : s.phase === 'running' || s.phase === 'review');
   if (s.flagged.length) h += '<p>' + s.flagged.length + ' PDF' + (s.flagged.length === 1 ? '' : 's') + ' stopped and need' + (s.flagged.length === 1 ? 's' : '') +
-    ' a person: ' + (s.flagged.length === 1 ? 'it is' : 'they are') + ' not sent. Each PDF\'s page says why.</p>';
+    ' a person' + (othersSent ? ': ' + (s.flagged.length === 1 ? 'it is' : 'they are') + ' not sent' : '') + '. ' + (s.flagged.length === 1 ? 'Its' : 'Each PDF\'s') + ' page says why.</p>';
   if (s.phase === 'estimating') h += '<p>Each PDF is being prepared and estimated (free). This page follows them; you can leave it and come back from the home page.</p>';
   if (s.phase === 'missing') h += '<p class="pp-warn-t">A PDF\'s estimate is missing, so the batch can\'t be sent.</p><p>Each PDF\'s page says what happened. ' +
     '"Get new estimates" tries again for the PDFs without a result.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button></div>';
@@ -204,7 +206,7 @@ function body(s) {
   }
   if (s.phase === 'running') h += '<p>You can leave this page while processing continues in the background.</p>';   // each PDF's own status says where it is
   if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>' +
-    '<details><summary>Details</summary><ul class="pp-note"><li>Exit code: ' + esc(s.job.exit) + '</li><li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
+    '<details><summary>Details</summary><ul class="pp-note">' + (s.job.exit != null ? '<li>Exit code: ' + esc(s.job.exit) + '</li>' : '') + '<li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
   if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates for the unfinished PDFs</button>' +
     '<span class="pp-note">Free. Then "Start remediation" sends those PDFs.</span></div>';
   return h;

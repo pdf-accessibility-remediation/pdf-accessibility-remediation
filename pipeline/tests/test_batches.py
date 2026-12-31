@@ -1103,6 +1103,39 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
     assert rows['high']['edited'] == []
 
 
+@pytest.mark.parametrize(
+    'decisions,shown',
+    [
+        ({'count': 30, 'added': 3}, 27),
+        ({'count': 30}, 30),
+        ({'count': 30, 'added': None}, 30),
+        ({'count': 3, 'added': 3}, 0),
+        ({'count': 0}, 0),
+    ],
+)
+def test_the_dashboard_counts_the_ais_decisions_as_the_pdfs_report_does(
+    setup, finished_two, monkeypatch, decisions, shown
+):
+    """What a reviewer added is no AI decision: the report leaves it out of its count, and so does the dashboard."""
+    import report_html
+
+    real = report_html.glance_of
+    monkeypatch.setattr(report_html, 'glance_of', lambda R, rec: {**real(R, rec), 'ai_decisions': decisions})
+    monkeypatch.setattr(BT, '_DASH', {})
+    rows = BT.dashboard(settings(setup), 'fb', finished_two, al=[])
+    assert [r['result']['ai'] for r in rows] == [shown] * 2 == [report_html.G.ai_count(decisions)] * 2
+
+
+def test_the_app_never_reads_the_raw_count_of_decisions():
+    import glob
+    import re
+
+    for path in glob.glob(os.path.join(HERE, 'webapp', '*')):
+        if path.endswith(('.py', '.js')):
+            text = open(path, encoding='utf-8').read()
+            assert not re.search(r'ai_decisions\b.{0,25}\bcount\b', text), path
+
+
 def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):
     """#203: a row's "New run of this PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
     Trash; a row with neither is not offered it (the home page's own check, home.can_new_run)."""
