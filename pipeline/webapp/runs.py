@@ -622,7 +622,7 @@ def reason(v, text=''):
         x = re.sub(r'\s*\(exit \d+\)', '', out[len('refused: ') :])
         return x[:1].upper() + x[1:]
     return (
-        failures.stop_reason(text) or 'The command ended with an error.'
+        failures.stop_reason(text, v.get('kind')) or 'The command ended with an error.'
     )  # the step it had reached (blind QA #16); its exit code and log are under "Details" (U4)
 
 
@@ -1782,8 +1782,8 @@ def start_ai_check(s, run, R, step, body=None):
                 else 'Nothing can be asked: ' + '; '.join(r['why'] for r in refused[:3]) + '.'
             )
         if step == 'ask-estimate':
-            with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f:
-                json.dump(asks, f, ensure_ascii=False, indent=1)
+            jobs.refuse_busy(s['jobs'], run, R, 'ai-estimate')  # before a waiting job's own requests are written over
+            hecheck.save_asks(R, asks)
             return jobs.create(
                 s['jobs'],
                 'ai-estimate',

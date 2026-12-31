@@ -99,7 +99,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/pages.py` | A run's report page as the app shows it, built from that run's own `record.json` and `review.md` with the current code and kept in `runs/.app/pages/`, so an old run gets the new page too |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/batchlist.py` | Whether the PDFs a batch's page shows are the ones `batch_api.sh` would be given: the batch's record and its list must name the same PDFs, each with the content it had when it was added. Everything that starts, sends or writes something of a batch asks it first. At "Start remediation" it reads each PDF to be sent once, and makes the PDFs' fingerprint from that same reading |
-| `webapp/stillapproved.py` | Whether the PDFs of a waiting paid job are still the approved ones, asked when its turn comes. When one was replaced, the job ends and nothing is sent. The script asks again right before it sends (`lib/sendcheck.py`) |
+| `webapp/stillapproved.py` | Whether the PDFs of a waiting paid job, and the requests about a hand edit, are still the approved ones, asked when its turn comes. When one was replaced, the job ends and nothing is sent. The script asks again right before it sends (`lib/sendcheck.py`) |
 | `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right ([how](troubleshooting.md#ending-the-hold-of-a-damaged-job-file)). When the computer's processes can't be listed, every such job counts as running |
 | `webapp/allornone.py` | A change of several of the app's own files that happens whole or not at all, also on a full disk: a move to the Trash with its log, its cost and the batch's records |
 | `webapp/savedrun.py` | What a run's page and a batch's page offer while a damaged file keeps their PDFs from being sent: the card with the reason, and "Finish from the saved reply". The button is offered only when the saved answers were made for the file the PDF has now, and that is checked again when it is selected |
@@ -136,7 +136,7 @@ See [Editing the PDF by hand](hand-edits.md).
 
 ### handedit_check.py
 
-`python3 handedit_check.py RUN_DIR [--dry-run] [--reply FILE] [--model ID] [--max-usd N] [--book-max-usd N] [--yes]`. The AI's check of a PDF edited by hand: its estimate, the limits, y/N, one request, and its answers saved in `_handedit/ai_check.json` (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). `--reply` uses a saved answer at no cost. `handedit.py import … --ai-check` runs it for you.
+`python3 handedit_check.py RUN_DIR [--dry-run] [--reply FILE] [--model ID] [--max-usd N] [--book-max-usd N] [--yes]`. The AI's check of a PDF edited by hand: its estimate, the limits, y/N, one request, and its answers saved in `_handedit/ai_check.json` (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). The app also gives `--pdf-sha256`, `--asks-sha256` and `--plan`, so that only what was approved is sent. `--reply` uses a saved answer at no cost. `handedit.py import … --ai-check` runs it for you.
 
 After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<figure id>`, `--ask reread:<page>` and `--asks FILE` send only the requests you name (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
 
@@ -456,7 +456,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/costread.py` | What a run's files say that its AI requests cost, and whether all of it can be read (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
 | `lib/savedreply.py` | Whether a PDF can be finished from the AI's reply saved in its run folder, with no request. It also checks which PDF the answers are for, and keeps the recorded charge (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
 | `lib/damage.py` | What a person reads about a damaged file, on every page and in the terminal: which file, what is wrong with it, the money, and a next step that works |
-| `lib/sendcheck.py` | Checks right before a paid step that the PDF is the approved one and that the costs of its whole batch can be read |
+| `lib/sendcheck.py` | Checks right before a paid step that the PDF is the approved one (for the check of a hand edit, the edited copy and the requests) and that the costs of the PDF's whole batch can be read |
 | `lib/staffwords.py` | The sentences many of the app's messages end with, such as where to report a problem |
 | `lib/plainerrors.py` | The plain words for a file that couldn't be read, written or moved: the reason when it is known (the disk is full, no permission, a file in use or missing), and what to do. The technical text goes to the log |
 | `lib/booklist.py` | A batch's list of PDFs, read the same way by `batch_api.sh` and by the app, with its fingerprint and the fingerprint of the PDFs |

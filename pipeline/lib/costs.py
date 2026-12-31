@@ -997,6 +997,7 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
         'blocked': blocked,
         'expected': None,
         'note': e.get('note'),
+        'plan': e.get('fingerprint'),  # what would be sent, as handedit_check.py knows it
         **({'asks': e.get('asks') or []} if ask else {}),
         'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
         'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])},

@@ -9,17 +9,24 @@ The scripts run for real on made-up books, against the fake OpenRouter of tests/
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import booklist, sendcheck  # noqa: E402
+import handedit_check  # noqa: E402
+import suggest_ocr_lang  # noqa: E402
+import test_hecheck as HAND  # noqa: E402
+import test_ocr_lang_suggest as SUGGEST  # noqa: E402
+from lib import booklist, hecheck, sendcheck  # noqa: E402
 from test_ai_retry import book, fake_env  # noqa: E402
 from test_damaged_details import put  # noqa: E402
+from test_hecheck import copy, waiting  # noqa: E402,F401  (fixtures)
 from test_refused_starts import AGREED, LISTS, batch, start, total  # noqa: E402,F401  (batch: a fixture)
 from test_saved_reply_only import go  # noqa: E402
 from test_saved_reply_pdf import NEEDS_JAVA, after_a_failed_step, held_run, untagged  # noqa: E402,F401  (held_run: a fixture)
@@ -195,6 +202,109 @@ def test_another_pdf_than_the_approved_one_writes_nothing(tmp_path):
             text=True,
         )
         assert done.returncode != 0 and not (tmp_path / 'run').exists() and calls_of(tmp_path) == [], done.stdout
+
+
+# ------------------------------------------------------------------ the two scripts that send by themselves
+@pytest.fixture(params=['check', 'requests', 'language'])
+def one_request(request, tmp_path, monkeypatch):
+    """A script that sends one request, after its estimate: (its module, its arguments, its PDF, its run folder, the requests it sent)."""
+    monkeypatch.setenv('OCR_LANG_SEARCH', 'off')
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'test-key')
+    monkeypatch.delenv('AUTO', raising=False)
+    sent = []
+    if request.param == 'language':
+        script, (R, pdf) = suggest_ocr_lang, SUGGEST.first_run(tmp_path)
+        args = [str(R), '--pdf', str(pdf), '--kind', 'first', '--choices', 'eng,jpn+eng', '--max-usd', '1']
+        estimate, plan = os.path.join('_intake', suggest_ocr_lang.OL.ESTIMATE), 'plan_sha256'
+        reply = json.dumps({'lang': 'jpn+eng', 'reason': 'kana'})
+    else:
+        script, R = handedit_check, Path(request.getfixturevalue('copy'))
+        pdf, args = hecheck.edited_copy(str(R)), [str(R), '--model', SUGGEST.MODEL]
+        estimate, plan, reply = hecheck.ESTIMATE, 'fingerprint', HAND.fenced({})
+        if request.param == 'requests':
+            obj = HAND.checked(str(R))
+            args += [
+                '--asks',
+                hecheck.save_asks(str(R), [{'kind': 'alt', 'target': obj}, {'kind': 'reread', 'target': 1}]),
+            ]
+            estimate = hecheck.ASK_ESTIMATE
+
+    def get(url, key=None):
+        if url.endswith('/models'):
+            prices = {'prompt': '3e-6', 'completion': '15e-6'}
+            return {'data': [{'id': SUGGEST.MODEL, 'architecture': {'input_modalities': ['image']}, 'pricing': prices}]}
+        return {'data': {'limit_remaining': 100, 'total_credits': 100, 'total_usage': 0}}
+
+    def send(body):
+        sent.append(body)
+        return HAND.ok(reply)
+
+    monkeypatch.setattr(script, 'get', get)
+    monkeypatch.setattr(script.aisend, 'openrouter', lambda key, timeout: send)
+    assert script.main([*args, '--dry-run']) == 0
+    args += [f'--pdf-sha256={sha(pdf)}', f'--plan={json.loads((R / estimate).read_text())[plan]}']
+    if '--asks' in args:
+        args.append(f'--asks-sha256={sha(R / hecheck.ASKS_FILE)}')
+    return script, args, Path(pdf), R, sent
+
+
+def change(what, pdf, R):
+    if what == 'replaced':
+        pdf.write_bytes(pdf.read_bytes() + b'\n% another')
+    elif what == 'gone':
+        pdf.unlink()
+    elif what == 'requests':
+        hecheck.save_asks(str(R), [{'kind': 'reread', 'target': 1}])
+    elif what == 'costs':
+        put(str(R), 'run.json', '{')
+
+
+SAID = {
+    'replaced': r'changed after (?:it was|the cost was) approved',
+    'gone': r'no such PDF: |the edited PDF is no longer in its place',
+    'requests': r'the requests changed after the cost was approved',
+    'costs': r'The saved cost record of this PDF is damaged',
+}
+
+
+@pytest.mark.parametrize('at', ['the start', 'the question', 'the question, with nothing given'])
+@pytest.mark.parametrize('what', ['nothing', *SAID])
+def test_one_request_is_sent_only_for_what_was_approved(one_request, monkeypatch, what, at):
+    """At the question is the last moment before the request. A start in a terminal gives no SHA-256: what was there at its start counts."""
+    script, args, pdf, R, sent = one_request
+    if what == 'requests' and '--asks' not in args:
+        return
+    if at.endswith('given'):
+        args = [arg for arg in args if not arg.startswith(('--pdf-sha256', '--plan', '--asks-sha256'))]
+    answer = lambda question: (at != 'the start' and change(what, pdf, R)) or 'y'
+    monkeypatch.setattr('builtins.input', answer)
+    if at == 'the start':
+        change(what, pdf, R)
+    saved = {
+        path: path.read_bytes()
+        for path in (R / hecheck.SAVED, R / '_intake' / suggest_ocr_lang.OL.SAVED)
+        if path.exists()
+    }
+    if what == 'nothing' or (what == 'requests' and at.endswith('given')):  # the request was already made from the file
+        script.main(args)
+        assert len(sent) == 1
+        return
+    with pytest.raises(SystemExit) as refused:
+        script.main(args)
+    assert re.match('refused before any AI request: ', refused.value.code) and re.search(SAID[what], refused.value.code)
+    if what != 'costs':  # its message is lib/damage.py's, which test_unreadable_costs.py reads
+        assert 'To continue, ' in refused.value.code and DEVELOPERS in refused.value.code
+    assert sent == [] and all(path.read_bytes() == was for path, was in saved.items())  # no charge is recorded
+    assert saved or not ((R / hecheck.SAVED).exists() or (R / '_intake' / suggest_ocr_lang.OL.SAVED).exists())
+
+
+def test_a_hand_edit_whose_request_would_be_another_is_refused(one_request):
+    """What the request is made of besides the edited PDF and the requests, such as the picture of a figure, can change too."""
+    script, args, _, _, sent = one_request
+    args = [arg if not arg.startswith('--plan') else '--plan=another' for arg in args]
+    with pytest.raises(SystemExit, match='changed (?:after the cost was approved|since the estimate was shown)'):
+        script.main([*args, '--yes'])
+    assert sent == []
 
 
 # ------------------------------------------------------------------ the costs of the whole batch

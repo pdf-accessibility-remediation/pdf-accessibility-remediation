@@ -198,6 +198,8 @@ At most 8 reading-order pages and 8 tables go along, and the check says how many
 
 The answer is saved with the run, so asking again for the same edit costs nothing. A different model, set of figures or set of pages asks the AI again, and so does a check saved before the instructions last changed (#179). A request that fails or comes back unreadable is sent once more, as the other AI steps' requests are.
 
+The request is sent only for what you approved the cost for. When the edited PDF in the run's folder, or your requests, changed while the check waited, nothing is sent or charged, and the run page says what to do next.
+
 Every charge counts toward the PDF's limit, an earlier check's included. A reply that was cut off is paid for but not used: the run page then offers **Get a new estimate** to ask again. A figure whose image can't be found is not sent: the check says so, and its alt text is written by hand.
 
 ### Asking the AI for more
@@ -414,6 +416,7 @@ Figures under `LOW_PPI` (150) go into the digest as `low_resolution: [{obj, page
 - The request's estimate is its own file, `_handedit/ai_ask_estimate.json` (with the requests, so `costs.handedit_estimate(ask=True)`'s fingerprint covers them), and the app writes the requests to `_handedit/ai_asks.json` for the job (`--asks`). `webapp/spend.py` `authorize('handedit_ask', …)` uses `authorize_handedit_check`: the posted requests must equal the estimate's own, or it answers `CHANGED`; in test mode the reply is `handedit_ask.txt`. The routes are `ai-ask-estimate` and `ai-ask`, the jobs `ai-estimate` and `spend` with `ask: true`, and `runs.asks_view` is what the panel's form reads. The panel keeps its picks in `askDraft`, not the DOM, and shows the button only when `askKey` of the picks equals the estimate's.
 - The record: `hand_edit.ai_check` (model, instructions, date, cost, what was sent, `kept`), `ai_call.cost_usd` and `ai_call.hand_edit_check`, and `cost_total_usd`. The run is still `no_model`: the work order was a person's, so "AI Cost" reads "$0.02 (the AI's check of a hand edit; no AI request for the decisions)".
 - The limits are the usual ones: `MAX_USD` for the request and `BOOK_MAX_USD` for the PDF, with the credit. The request goes through `lib/aisend.py`, so it has the one retry rule, and a second try needs room in the credit too. `lib/hecheck.py` `total()` is what it has cost: `cost_usd`, plus a charge that is not known at its worst case (`worst_usd`), plus an earlier check's (`earlier_cost_usd`). In the app only a `spend` job sends it (`webapp/spend.py` `authorize_handedit_check`, the routes `ai-estimate` and `ai-check`), bound to the estimate shown.
+- What was approved goes with the job: `--pdf-sha256` (the edited copy, which must still be the one that was brought back), `--asks-sha256` (the file of requests) and `--plan` (the estimate's `fingerprint` of what would be sent). `webapp/stillapproved.py` compares the first two when the job's turn comes, and `handedit_check.py` compares all three at its start and the first two again right before the request (`lib/sendcheck.py` `hand_edit`). In the terminal, the copy is compared with the one that was there at the start.
 
 **A run with no AI call** (`--to review`, no AI check):
 - The run line says "no AI call", the AI cost is $0, and the sections say "in this run" instead of "by the AI".

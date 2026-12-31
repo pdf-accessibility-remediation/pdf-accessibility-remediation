@@ -288,7 +288,9 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     AUTO=1 and the estimate's caps (MAX_USD, BOOK_MAX_USD). Test mode: --reply with <test_reply_dir>/handedit_check.txt, no request.
     asks not None (#179): the reviewer's requests after a finished check. The estimate is the one for those requests
     (_handedit/ai_ask_estimate.json, which holds them), the posted requests must be exactly its own, and the job runs
-    handedit_check.py --asks with the estimate's requests written to _handedit/ai_asks.json (test mode: handedit_ask.txt)."""
+    handedit_check.py --asks with the estimate's requests written to _handedit/ai_asks.json (test mode: handedit_ask.txt).
+    The job also carries what was approved, so that nothing else is sent (webapp/stillapproved.py, lib/sendcheck.py): the edited copy, which must
+    still be the one that was brought back, the requests, and the estimate's own fingerprint of what it would send (--plan)."""
     test = bool(s.get('test_reply_dir'))
     ask = asks is not None
     est = costs.estimate(R, 'handedit_ask' if ask else 'handedit_check', costs.limits_of(s), credit_read=credit_read(s))
@@ -311,13 +313,17 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     b = est['blocked']
     if b and not (test and b['code'] in ('offline', 'no_credit')):
         raise Refused(b['words'])
-    argv = [sys.executable, 'handedit_check.py', R]
-    if ask:
-        from lib import hecheck
+    from lib import editlinks, hecheck
+    from .failures import EDITED_PDF
 
-        with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f:
-            json.dump(est['asks'], f, ensure_ascii=False, indent=1)  # the estimate's own, never the page's
-        argv += ['--asks', os.path.join(R, hecheck.ASKS_FILE)]
+    sha = _sha_now(hecheck.edited_copy(R))
+    if not sha or sha != ((editlinks.hand_edit(R) or {}).get('edited') or {}).get('sha256'):
+        raise Refused(EDITED_PDF.text)
+    argv = [sys.executable, 'handedit_check.py', R, f'--pdf-sha256={sha}', f'--plan={est["plan"]}']
+    if ask:
+        jobs.refuse_busy(s['jobs'], run, R, 'spend')  # before a waiting job's own requests are written over
+        asks_path = hecheck.save_asks(R, est['asks'])  # the estimate's own, never the page's
+        argv += ['--asks', asks_path, f'--asks-sha256={_sha_now(asks_path)}']
     if test:
         reply = os.path.join(s['test_reply_dir'], 'handedit_ask.txt' if ask else 'handedit_check.txt')
         if not os.path.isfile(reply):
@@ -390,7 +396,7 @@ def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
     b = est['blocked']
     if b and not (test and b['code'] in ('offline', 'no_credit')):
         raise Refused(b['words'])
-    argv = list(argv) + ['--plan', est['plan_sha256']]
+    argv = list(argv) + ['--plan', est['plan_sha256'], f'--pdf-sha256={sha}']
     if test:
         reply = os.path.join(s['test_reply_dir'], 'ocr_lang.txt')
         if not os.path.isfile(reply):

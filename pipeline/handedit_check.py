@@ -28,14 +28,16 @@ A request that fails or comes back unreadable is sent once more, as the other AI
 have room; every charge counts toward the PDF's limit, an earlier check's included, and a charge that is not known counts at its worst
 case. --reply FILE uses a saved answer instead of a request (no cost, no network; the tests and tools/handedit_case.py). Relative paths
 are taken from the folder the command runs in. The API key comes from OPENROUTER_API_KEY or the nearest .env, as for decide.py.
-Exit 1: refused or failed, with the reason.
+--pdf-sha256, --asks-sha256 and --plan are what a person approved the cost for: the edited copy, the --asks file and the estimate's `fingerprint`
+(the app gives them). Another one is refused, at the start and again right before the request; without them, the copy is compared with the one
+that was there at the start. Exit 1: refused or failed, with the reason.
 """
 
 import sys, os, re, json, argparse, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import hecheck, costread, costs, aisend
+from lib import hecheck, costread, costs, aisend, booklist, sendcheck
 
 
 def load_env():
@@ -131,11 +133,18 @@ def main(argv=None):
     ap.add_argument('--ask', action=AskAction, metavar='KIND:TARGET')
     ap.add_argument('--hint', action=HintAction)
     ap.add_argument('--asks', default=None, metavar='FILE')
+    ap.add_argument('--pdf-sha256', default=None)
+    ap.add_argument('--asks-sha256', default=None)
+    ap.add_argument('--plan', default=None)
     ap.set_defaults(ask_list=[])
     args = ap.parse_args(argv)
     R = costread.for_step(
         os.path.abspath(args.run_dir)
     )  # from the folder the command runs in, as run_api.sh's paths are (#144)
+    copy = hecheck.edited_copy(R)
+    approved = args.pdf_sha256 or (booklist.content(copy) if os.path.isfile(copy) else None)
+    if args.pdf_sha256 and (why := sendcheck.hand_edit(R, approved, args.asks_sha256)):
+        sys.exit(f'refused before any AI request: {why}')
     reply_file = os.path.abspath(args.reply) if args.reply else None
     dry = args.dry_run or bool(os.environ.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('MAX_USD', costs.DEFAULT_LIMITS['per_call_usd'])
@@ -174,6 +183,8 @@ def main(argv=None):
         p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model, asks=asks)
     except hecheck.Stop as e:
         sys.exit(f'refused: {e}')
+    if args.plan and args.plan != p['fingerprint']:
+        sys.exit(f'refused before any AI request: the content of the request {sendcheck.OTHER_REQUEST}')
     what = 'AI requests for the hand edit' if asks else 'AI check of the hand edit'
     print(
         f'{what}: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text'
@@ -251,6 +262,7 @@ def main(argv=None):
         if not ok.strip().lower().startswith('y'):
             print('not sent')
             return 0
+    sendcheck.before_sending(R, sendcheck.hand_edit(R, approved, args.asks_sha256) if approved else None)
     send = aisend.openrouter(
         key, 600
     )  # the other AI steps' sender: its one retry rule, a timeout counted at its worst case

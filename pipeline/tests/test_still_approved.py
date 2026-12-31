@@ -16,7 +16,9 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import booklist, damage, plainerrors, sendcheck  # noqa: E402
+import test_hecheck_app as HE  # noqa: E402
+import test_ocr_lang_suggest as OCR  # noqa: E402
+from lib import booklist, costs, damage, hecheck, plainerrors, sendcheck  # noqa: E402
 from test_batch_list import ready  # noqa: E402,F401  (a fixture)
 from test_batches import body  # noqa: E402
 from test_damaged_details import put  # noqa: E402
@@ -24,6 +26,7 @@ from test_webapp import settings, setup  # noqa: E402,F401  (fixtures)
 from webapp import batches as BT  # noqa: E402
 from webapp import failures as F  # noqa: E402
 from webapp import jobs, stillapproved  # noqa: E402
+from webapp import lang as LG  # noqa: E402
 from webapp import runs as RN  # noqa: E402
 
 PLAIN = re.compile(r'\b[A-Za-z]*(?:Error|Exception)\b|\.json|\.sh\b|\.py\b|--|sha256|_USD|SAVED_REPLY', re.I)
@@ -116,6 +119,87 @@ def test_a_file_with_the_same_size_and_time_is_left_to_the_script(setup, started
     assert 'changed after it was approved' in sendcheck.other_pdf(str(src), job['book_sha'])
 
 
+# ------------------------------------------------------------------ the AI's check of a hand edit, and "Suggest language with AI"
+def click(s, R, ask):
+    """The paid job as the page's button makes it."""
+    if ask:
+        HE.asked_check(R)
+        HE.ask_estimate_file(R)
+        body = {'fingerprint': HE.ask_fp(s, R), 'asks': HE.ASKS}
+        return RN.start_ai_check(s, 'bk/he1', str(R), 'ask', body)
+    HE.estimate_file(R)
+    fingerprint = costs.estimate(str(R), 'handedit_check', costs.limits_of(s))['fingerprint']
+    return RN.start_ai_check(s, 'bk/he1', str(R), 'spend', {'fingerprint': fingerprint})
+
+
+@pytest.mark.parametrize('ask', [False, True], ids=['check', 'requests'])
+@pytest.mark.parametrize('what', ['the same', 'replaced', 'gone', 'requests'])
+def test_a_waiting_hand_edit_check_starts_only_with_what_was_approved(setup, started, ask, what):  # noqa: F811
+    s = settings(setup)
+    R = HE.waiting_copy(setup)
+    job = click(s, R, ask)
+    spent, copy, asks = costs.book_spent(str(R)), R / '_handedit' / 'edited.pdf', R / hecheck.ASKS_FILE
+    if what == 'replaced':
+        copy.write_bytes(b'%PDF-1.4 another')
+    elif what == 'gone':
+        copy.unlink()
+    elif what == 'requests':
+        asks.write_text(json.dumps(HE.ASKS[:1]))
+    jobs.tick(s['jobs'], s)
+    job = jobs.load(s['jobs'], job['id'])
+    if what == 'the same' or (what == 'requests' and not ask):  # a check without requests reads none
+        assert started == [job['id']]
+        return
+    assert started == [] and job['status'] == 'failed' and costs.book_spent(str(R)) == spent
+    said = F.OTHER_REQUEST if what == 'requests' else F.EDITED_PDF
+    assert RN.job_view(s, job)['reason'] == said.text  # the page shows this line, and no card
+    assert F.explain(s, str(R), job)['todo'] == said.steps
+    assert 'Nothing was sent' in said.text and 'To continue, ' in said.text and not PLAIN.search(said.text)
+
+
+@pytest.mark.parametrize('what', ['replaced', 'gone'])
+def test_a_hand_edit_that_was_replaced_before_the_click_is_refused(setup, what):  # noqa: F811
+    s, R = settings(setup), HE.waiting_copy(setup)
+    copy = R / '_handedit' / 'edited.pdf'
+    if what == 'replaced':
+        copy.write_bytes(b'%PDF-1.4 another')
+    else:
+        copy.unlink()
+    with pytest.raises(ValueError) as refused:
+        click(s, R, False)
+    assert str(refused.value) == F.EDITED_PDF.text and not jobs.all_jobs(s['jobs'])
+
+
+def test_another_click_never_changes_the_requests_of_a_waiting_check(setup):  # noqa: F811
+    s, R = settings(setup), HE.waiting_copy(setup)
+    job = click(s, R, True)
+    before = (R / hecheck.ASKS_FILE).read_bytes()
+    with pytest.raises(ValueError, match='already waiting'):
+        RN.start_ai_check(s, 'bk/he1', str(R), 'ask-estimate', {'asks': HE.ASKS[:1]})
+    assert (R / hecheck.ASKS_FILE).read_bytes() == before
+    assert stillapproved.changed(s['jobs'], job) is None
+
+
+@pytest.mark.parametrize('what', ['the same', 'replaced', 'gone'])
+def test_a_waiting_language_suggestion_starts_only_with_its_own_pdf(setup, started, monkeypatch, what):  # noqa: F811
+    s, R, pdf = OCR.waiting_first(setup, monkeypatch)
+    OCR.estimate_file(R, pdf_sha=OCR.sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))
+    fingerprint = costs.estimate(str(R), 'ocr_lang')['fingerprint']
+    job = LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fingerprint})
+    if what == 'replaced':
+        put(os.path.dirname(pdf), os.path.basename(pdf), '%PDF-1.4 another')
+    elif what == 'gone':
+        os.remove(pdf)
+    jobs.tick(s['jobs'], s)
+    job = jobs.load(s['jobs'], job['id'])
+    if what == 'the same':
+        assert started == [job['id']]
+        return
+    assert started == [] and job['status'] == 'failed'
+    why = RN.job_view(s, job)['reason']
+    assert 'Nothing was sent' in why and 'start a new run' in why and not PLAIN.search(why)
+
+
 # ------------------------------------------------------------------ what staff read
 ONE = '/x/book.pdf'
 COSTS = "The saved cost record of this PDF is damaged: it is empty. The app can't tell what caused this. put SAVED_REPLY_ONLY=1 before it."
@@ -126,6 +210,8 @@ REFUSALS = {
     'P3': "refused: the saved reply was cut off, so this PDF can't be finished from a saved reply. Nothing was sent or changed.\n",
     'P4': "refused: a damaged file of costs can't be kept under another name (No space left on device). Nothing was changed.\n",
     'P5': f'refused: {COSTS}\n',
+    'P7': 'could not start: the edited PDF changed after the cost was approved. Nothing was sent for it.\n',
+    'P8': 'refused before any AI request: the requests changed after the cost was approved. Nothing was sent.\n',
 }
 
 
@@ -148,10 +234,11 @@ def test_each_refusal_has_a_plain_message_and_a_next_step(setup, code):  # noqa:
     card = F.explain(s, R, job)
     assert card['code'] == code and card['meaning'] and card['todo'] and 'Nothing was sent' in card['meaning']
     assert not PLAIN.search(f'{card["heading"]} {card["meaning"]} {card["todo"]}')
-    assert card['details']['line'].startswith('refused')  # the script's own words stay in the folded part
-    # the line of the job's own card says the same, never the script's words
+    assert card['details']['line'] == REFUSALS[code].strip()  # the script's own words stay in the folded part
+    # the line of the job's own card says the same, never the script's words, and the next step too where the page has no other card
     said = RN.reason({'status': 'failed', 'outcome': REFUSALS[code].strip()}, AUDIT + REFUSALS[code])
-    assert said == card['meaning'] and RN.reason({'status': 'failed', 'outcome': 'refused: x (exit 1)'}, 'x') == 'X'
+    assert said == (f'{card["meaning"]} {card["todo"]}' if code in ('P7', 'P8') else card['meaning'])
+    assert RN.reason({'status': 'failed', 'outcome': 'refused: x (exit 1)'}, 'x') == 'X'
     # a step that goes on without the answer prints the same refusal, and what stopped the run came later
     if code in ('P1', 'P5'):
         log(REFUSALS[code] + 'page readings not done (above): the PDF goes on without them\n▶ 4/5 apply\nboom\n')

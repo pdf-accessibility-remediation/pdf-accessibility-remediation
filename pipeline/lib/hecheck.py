@@ -212,6 +212,22 @@ def base_path(he):
     return None
 
 
+def edited_copy(R, he=None):
+    """The PDF that the check reads: the copy of the edited PDF that the import made in run folder R. he: its hand_edit.json, when already read."""
+    from lib import editlinks
+
+    he = he or editlinks.hand_edit(R) or {}
+    return os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+
+
+def save_asks(R, asks):
+    """The reviewer's requests, where handedit_check.py --asks reads them. Returns the file."""
+    path = os.path.join(R, ASKS_FILE)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(asks, f, ensure_ascii=False, indent=1)
+    return path
+
+
 def _sha_file(p):
     h = hashlib.sha256()
     with open(p, 'rb') as f:
@@ -301,7 +317,7 @@ def tags_part(he, R, base, note):
         return [], [], note
     from lib import handedit, tagdiff
 
-    edited = os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+    edited = edited_copy(R, he)
     if not base or not os.path.isfile(edited):
         return (
             [],
@@ -410,7 +426,7 @@ def plan(R, prompt, prompt_file, model, targets_=None, asks=None):
     if tp:
         from lib import handedit
 
-        edited = os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+        edited = edited_copy(R, he)
         if not base or not os.path.isfile(edited):
             note = 'The text was not checked: the PDF the edit started from, or the edited copy, is no longer where it was.'
         else:

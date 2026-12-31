@@ -82,11 +82,11 @@ def stop_step(text):
     return step
 
 
-def stop_reason(text):
+def stop_reason(text, kind=None):
     """A failed job in one sentence, from its log alone: "It stopped at the AI request: the saved reply doesn't fit this PDF." None when the
-    log names no step."""
+    log names no step. The checks that have no card of their own on the page (a hand edit's, and `kind` ocr-lang) get their next step here too."""
     if refused := refusal(text):
-        return refused[5]
+        return f'{refused[5]} {refused[6]}' if refused[0] in ('P7', 'P8') or kind == 'ocr-lang' else refused[5]
     at = STOPPED_AT.get(stop_step(text))
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
@@ -184,6 +184,17 @@ REPORT_IT = f'{REPORT} "Details" says what happened.'
 # ------------------------------------------------------------------ the table, in the order rows are tried (first match wins)
 # (code, step, matcher, (source file, pinned text) or None, headline, meaning, todo, next buttons, details' command or None)
 RETRY_TODO = 'Select "Get a new estimate", then "Ask the AI again", or select "Review without the missing suggestions".'
+# the AI's check of a hand edit (webapp/spend.py says the first at the click too)
+EDITED_PDF = damage.Message(
+    "The edited PDF isn't the one that was brought back.",
+    'The edited PDF of this run was changed or moved after it was brought back. Nothing was sent to the AI service.',
+    f'To continue, open the run that it was made from, select "Bring back an edited PDF", and choose your edited PDF again. {PERSISTS}',
+)
+OTHER_REQUEST = damage.Message(
+    "The request isn't the one that was approved.",
+    'What would be sent to the AI service changed after the cost was approved. Nothing was sent.',
+    f'To continue, select "Get a new estimate", then start the request again. {PERSISTS}',
+)
 ROWS = [
     # --- a check that ended the run before anything was sent (run_api.sh, batch_api.sh, lib/sendcheck.py, and the app's own right before the start)
     (
@@ -194,6 +205,24 @@ ROWS = [
         "The PDF isn't the one that was approved.",
         'The file of this PDF was replaced after the start was approved. Nothing was sent to the AI service for the new file.',
         f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P7',
+        'start',
+        refused_with(r'the edited PDF (?:changed after|is no longer in its place)'),
+        ('lib/sendcheck.py', 'the edited PDF '),
+        *EDITED_PDF,
+        [],
+        None,
+    ),
+    (
+        'P8',
+        'start',
+        refused_with(r'changed after the cost was approved'),
+        ('lib/sendcheck.py', 'changed after the cost was approved'),
+        *OTHER_REQUEST,
         [],
         None,
     ),
@@ -918,7 +947,7 @@ ROWS = [
 ]
 
 
-CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6')
+CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8')
 
 
 def refusal(text):

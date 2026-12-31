@@ -15,7 +15,8 @@ from lib import booklist, sendcheck
 
 from . import books as BK
 
-LIST, PDFS = '--list-sha256=', '--pdfs-sha256='
+LIST, PDFS = '--list-sha256=', '--pdfs-sha256='  # a batch
+PDF, ASKS = '--pdf-sha256=', '--asks-sha256='  # one PDF, and the reviewer's requests about a hand edit
 
 
 def _given(argv: list[str], flag: str) -> str | None:
@@ -49,6 +50,12 @@ def changed(J: str, job: dict[str, Any]) -> str | None:
             return _batch(J, job, approved)
         if job['argv'][1:2] == ['run_api.sh'] and job.get('book_sha'):
             return _one(J, job['argv'][2], job['book_sha'])
+        approved = _given(job['argv'], PDF)
+        if approved and job['argv'][1] == 'handedit_check.py':
+            known = lambda path: BK.hashes({'jobs': J}, [path]).get(path)
+            return sendcheck.hand_edit(job['argv'][2], approved, _given(job['argv'], ASKS), known)
+        if approved and job['argv'][1] == 'suggest_ocr_lang.py':
+            return _one(J, job['argv'][job['argv'].index('--pdf') + 1], approved)
     except OSError as e:
         return f"a PDF or the list of PDFs can't be read ({e.strerror})"
     return None
