@@ -599,6 +599,12 @@ def state(s, label, nm=None, with_dashboard=True):
         for x in total['books']
         for y in (x['estimate'] or {}).get('left_out') or []
     ]
+    # the PDFs still to send that look like a dictionary or a catalog: a warning only, by the PDF's own estimate
+    caution = [
+        {'name': titles[x['R']], 'kind': x['estimate']['caution']}
+        for x in total['books']
+        if (x['estimate'] or {}).get('caution')
+    ]
     active = batch_job and batch_job['status'] in jobs.ACTIVE
     shown = (batch_job or {}).get(
         'shown'
@@ -686,6 +692,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'shown_ceiling_usd': shown.get('ceiling_usd'),
             'left_out': left_out,
             'reread_notes': fits,
+            'caution': caution,
             'held_back': held_back,
         },
         'fingerprint': fingerprint(total),

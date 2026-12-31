@@ -130,10 +130,22 @@ function body(s) {
       '. Those word forms will not be sent to the AI or tagged, and ' + (hb.length === 1 ? 'that PDF' : 'those PDFs') +
       ' can\'t be Ready until someone accepts that.</p>';
   }
+  // PDFs that look like a dictionary or a catalog (batches.py totals.caution): a warning before money is spent, never a refusal. Up to
+  // eight are named in the sentence; when there are more, the list under it names every one
+  function cautionLine(xs) {
+    if (!xs || !xs.length) return '';
+    const MOST = 8, one = xs.length === 1, names = xs.map(x => '<bdi>' + esc(x.name) + '</bdi>');
+    return '<p class="pp-warn-t" id="bt-caution">Caution: ' + (one ? '1 PDF' : xs.length + ' PDFs') + ' (' + names.slice(0, MOST).join(', ') +
+      (xs.length > MOST ? ', and ' + (xs.length - MOST) + ' more' : '') + ') look' + (one ? 's' : '') + ' like a dictionary or catalog. ' +
+      'Support for dictionaries and catalogs is still in testing and usually leaves substantial manual review work. Consider moving ' + (one ? 'it' : 'them') +
+      ' out of the batch (using "Move selected to Trash") and testing ' + (one ? 'it' : 'one') + ' on its own first.</p>' +
+      (xs.length > MOST ? '<details id="bt-caution-all"><summary id="bt-caution-sum">Show all ' + xs.length + ' PDFs</summary><ul class="pp-note">' +
+        names.map(n => '<li>' + n + '</li>').join('') + '</ul></details>' : '');
+  }
   const named = (id, xs) => (xs || []).length ? '<div id="' + id + '">' + xs.map(x => '<p class="pp-warn-t"><b>' + esc(x.name) + ':</b> ' + esc(x.words) + '</p>').join('') + '</div>' : '';
-  if (beforeSend(s)) h += named('bt-left-out', T.left_out) + heldBackLine(T.held_back) + named('bt-reread-notes', T.reread_notes);   // 240, #227
+  if (beforeSend(s)) h += named('bt-left-out', T.left_out) + heldBackLine(T.held_back) + named('bt-reread-notes', T.reread_notes) + cautionLine(T.caution);   // 240, #227
   // what "Start remediation" is described by: the cost and every warning above (240r point 1)
-  const costIds = ['bt-cost', (T.left_out || []).length && 'bt-left-out', (T.held_back || []).length && 'bt-held-back', (T.reread_notes || []).length && 'bt-reread-notes'].filter(Boolean).join(' ');
+  const costIds = ['bt-cost', (T.left_out || []).length && 'bt-left-out', (T.held_back || []).length && 'bt-held-back', (T.reread_notes || []).length && 'bt-reread-notes', (T.caution || []).length && 'bt-caution'].filter(Boolean).join(' ');
   // 240: a step over its own limit comes back only with a new estimate
   const reest = s.from_app && (T.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="bt-again" data-act="again">Get new estimates</button>' : '';
   if (s.trashed && s.trashed.n) h += '<p>' + esc(s.trashed.n) + ' PDF' + plural(s.trashed.n) + ' moved to the Trash (AI cost ' + usd(s.trashed.cost_usd) + (T.spent_usd ? ', counted in the cost above' : '') + ')</p>';   // D8: the spend stays shown
@@ -363,7 +375,9 @@ async function poll() {
         const h = body(s), keep = ae && ae.id;
         if (bb.dataset.h !== h) {
           const chosen = {}; bb.querySelectorAll('select[data-book][data-chosen]').forEach(x => { chosen[x.dataset.book] = x.value; });
+          const all = $('bt-caution-all'), open = !!all && all.open;
           bb.innerHTML = h; bb.dataset.h = h;
+          if (open && $('bt-caution-all')) $('bt-caution-all').open = true;
           bb.querySelectorAll('select[data-book]').forEach(x => {
             const v = chosen[x.dataset.book];
             if (v && [...x.options].some(o => o.value === v)) { x.value = v; x.dataset.chosen = '1'; }

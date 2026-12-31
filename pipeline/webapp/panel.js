@@ -967,6 +967,14 @@ function pageKind(p) {                                          // #119: Hawaiia
   return !c ? ' Hawaiian' : c >= p.pages ? ' CJK' : ' Hawaiian and CJK';
 }
 const EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.';   // as batch.js; lib/costhistory.py
+// a dictionary or a catalog, as the free language step found it (lib/costs.py caution_of): a warning before money is spent, never a
+// refusal. Outside the dictionary settings, so it stays whichever of them is chosen
+const LOOKS_LIKE = { dictionary: 'a dictionary or wordbook', catalog: 'a catalog or reference list' };
+function cautionLine(e) {
+  const kind = e && Object.hasOwn(LOOKS_LIKE, e.caution) ? LOOKS_LIKE[e.caution] : '';
+  return !kind ? '' : '<p class="pp-warn-t" id="pp-caution">Caution: This PDF looks like ' + kind + '. Support for dictionaries and catalogs is still in testing and ' +
+    'usually leaves substantial manual review work. Consider testing a single file first rather than running several in a batch.</p>';
+}
 function costLines(e) {                                          // #65 (costs in dollars and an expected cost): the figure people read first, then the ceiling
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
@@ -980,7 +988,7 @@ function costLines(e) {                                          // #65 (costs i
     (e.reread_note ? '</p><p class="pp-warn-t" id="pp-reread-note">' + esc(e.reread_note) : '');      // #227: text read again in a language its characters speak against
 }
 function costIds(e) {                                            // what "Start remediation" is described by: the cost and every warning costLines wrote (240r point 1)
-  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note'].filter(Boolean).join(' ');
+  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note', cautionLine(e) && 'pp-caution'].filter(Boolean).join(' ');
 }
 const NEXT = { estimate: ['estimate', 'Get a new estimate'], retry: ['retry', 'Try again'], dismiss: ['dismiss', 'Dismiss'], home: null };
 function failureCard(f) {
@@ -1061,7 +1069,7 @@ function pendingBlock(s) {
       s.spend && ['per_call', 'per_book'].includes(s.spend.code) ? 'When the limit is raised, select "Get a new estimate".' :
       'Select "Get a new estimate" to try again.') + '</p>' +
     '<div class="pp-row"><button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
-  return h +
+  return h + cautionLine(e) +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="' + costIds(e) + '">Start remediation</button>' +
     // 240: a step over its own limit comes back only with a new estimate
     ((e.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button>' : '') + '</div>' +

@@ -707,6 +707,17 @@ def credit_note(usd):
     return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
 
 
+def caution_of(hint: Any, excluded: Any) -> str | None:
+    """The kind of PDF to warn about before the AI is paid: "dictionary" or "catalog", or None. Only what the free language step
+    wrote counts (hint: its dictionary_hint; excluded: its count of the word forms not sent, whatever the total), never a title or
+    a file name. Words only: no limit, amount, fingerprint or gate reads it."""
+    if isinstance(hint, dict) and hint:
+        return 'dictionary'
+    if isinstance(excluded, dict) and excluded.get('catalog_mode') is True:
+        return 'catalog'
+    return None
+
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
     credit_read: a fresher credit read ("Check credit again", U8) used when the estimate's own couldn't be read; the same checks
@@ -787,6 +798,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'words': "The credit couldn't be checked, so the cost can't be compared with it.",
         }
     fp = hashlib.sha256(json.dumps(x['covered'], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    caution = caution_of(x.get('dictionary_hint'), x.get('language_excluded'))
     return {
         'schema': SCHEMA,
         'kind': kind,
@@ -825,6 +837,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         if le
         else None,
         'language_local': x.get('language_local') or 0,  # #123/#162: forms handled locally, at no cost
+        **({'caution': caution} if caution else {}),
         **({'dictionary_hint': x['dictionary_hint']} if x.get('dictionary_hint') else {}),
         **({'dictionary_settings': x['dictionary_settings']} if x.get('dictionary_settings') else {}),
         **(
