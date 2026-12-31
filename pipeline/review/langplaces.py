@@ -349,15 +349,23 @@ def lang_untaggable(
     }
 
 
+def _is_local(item: dict) -> bool:
+    """A spoken text that the pipeline wrote for the space between two joined lines. It stands in the PDF like the others, but no decision asked for it."""
+    return item.get('source') == 'local' or item.get('outcome') == 'join_space'
+
+
 def mark_spoken(items: list[dict], R: str, run_dir: str | None) -> None:
     """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
-    text (on the corrected words only, not needed, or the whole element and why), from the result's record. #224: each OCR
-    word's, how many of its places have the printed spelling and which pages are left."""
+    text (on the corrected words only, not needed, or the whole element and why), from the result's record. A space that the
+    pipeline added itself (_is_local) is no answer to a card. #224: each OCR word's, how many of its places have the printed
+    spelling and which pages are left."""
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     atc = ((rec or {}).get('apply') or {}).get('actual_text_checked') or {} if isinstance(rec, dict) else {}
     sp = ((rec or {}).get('apply') or {}).get('spoken_text') or {} if isinstance(rec, dict) else {}
     by = {
-        x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)
+        x.get('obj'): x
+        for x in (sp.get('items') or []) + (atc.get('accepted_different') or [])
+        if isinstance(x, dict) and not _is_local(x)
     }
     ow = ((rec or {}).get('apply') or {}).get('ocr_words') or {} if isinstance(rec, dict) else {}
     forms = {x.get('text'): x for x in ow.get('by_form') or [] if isinstance(x, dict)}

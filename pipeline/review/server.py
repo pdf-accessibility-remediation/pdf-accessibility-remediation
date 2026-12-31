@@ -1245,8 +1245,8 @@ def _serve(
                 saved, base = (
                     ({}, None) if ocr_only else saved_now()
                 )  # 302: as they are now, not as when the server started
-                core.hand_edit_ai(
-                    R, data
+                S.read_anew(
+                    R, run_dir, data
                 )  # an AI check made while the page was closed (#100): its answers are the cards' defaults
                 added_more = (
                     core.added_totals(saved, items, word_search, untag.get('added_more'))
