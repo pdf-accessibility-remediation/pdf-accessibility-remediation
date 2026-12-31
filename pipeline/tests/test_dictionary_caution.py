@@ -23,10 +23,9 @@ from test_name_languages import folders, load, run  # noqa: E402
 from test_spend import language_estimate, settings  # noqa: E402
 from test_webapp import setup  # noqa: E402,F401
 
-TESTING = (
-    'Support for dictionaries and catalogs is still in testing and usually leaves substantial manual review work. '
-)
-SINGLE = TESTING + 'Consider testing a single file first rather than running several in a batch.'
+UNSUPPORTED = 'These are not supported at the moment, so expect a lot of manual review. '
+LIKE = 'looks like a reference book, such as a dictionary or catalog'
+SINGLE = f'Caution: This PDF {LIKE}. {UNSUPPORTED}If you have several, try one on its own first.'
 HINT = {'lang': 'haw', 'suggested_lang': 'haw'}
 CATALOG = {'total': 0, 'by_kind': {}, 'catalog_mode': True}
 
@@ -185,17 +184,15 @@ def test_the_free_step_writes_that_it_found_a_catalog(tmp_path, monkeypatch, cat
 
 
 # ------------------------------------------------------------------ the run page
-@pytest.mark.parametrize(
-    'kind,like', [('dictionary', 'a dictionary or wordbook'), ('catalog', 'a catalog or reference list')]
-)
-def test_the_run_page_warns_above_the_button(setup, tmp_path, kind, like):
+@pytest.mark.parametrize('kind', ['dictionary', 'catalog'])  # one sentence for both
+def test_the_run_page_warns_above_the_button(setup, tmp_path, kind):
     R = folder(setup)
     more = {'dictionary_hint': HINT, 'dictionary_settings': {'scope': 'off'}} if kind == 'dictionary' else {}
     language_estimate(R, 0.4, excluded=CATALOG, **more)
     h = run_page(est(R), tmp_path)
-    p = f'<p class="pp-warn-t" id="pp-caution">Caution: This PDF looks like {like}. {SINGLE}</p>'
+    p = f'<p class="pp-warn-t" id="pp-caution">{SINGLE}</p>'
     assert p + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend"' in h
-    assert h.count('pp-caution') == 2 and f'looks like {like}' in described(h, 'pp-spend')
+    assert h.count('pp-caution') == 2 and LIKE in described(h, 'pp-spend')
     assert 'Max Estimated Cost' in described(h, 'pp-spend')
 
 
@@ -316,9 +313,8 @@ def drawn(tmp_path, names, **more):
 def test_one_pdf(tmp_path):
     h = drawn(tmp_path, ['Word List'])
     p = (
-        '<p class="pp-warn-t" id="bt-caution">Caution: 1 PDF (<bdi>Word List</bdi>) looks like a dictionary or catalog. '
-        + TESTING
-        + 'Consider moving it out of the batch (using "Move selected to Trash") and testing it on its own first.</p>'
+        f'<p class="pp-warn-t" id="bt-caution">Caution: 1 PDF (<bdi>Word List</bdi>) {LIKE}. {UNSUPPORTED}'
+        'Consider using "Move selected to Trash" to take it out of this batch, then try it on its own first.</p>'
     )
     assert p + '<div class="pp-row"><button type="button" class="pp-primary" id="bt-spend"' in h
     assert 'aria-describedby="bt-cost bt-caution"' in h and '<details' not in h
@@ -328,9 +324,9 @@ def test_one_pdf(tmp_path):
 def test_several_pdfs_also_of_one_name(tmp_path):
     h = drawn(tmp_path, ['A', 'A', 'B'])
     assert (
-        'Caution: 3 PDFs (<bdi>A</bdi>, <bdi>A</bdi>, <bdi>B</bdi>) look like a dictionary or catalog. '
-        + TESTING
-        + 'Consider moving them out of the batch (using "Move selected to Trash") and testing one on its own first.</p>'
+        'Caution: 3 PDFs (<bdi>A</bdi>, <bdi>A</bdi>, <bdi>B</bdi>) look like reference books, such as dictionaries or catalogs. '
+        + UNSUPPORTED
+        + 'Consider using "Move selected to Trash" to take them out of this batch, then try one on its own first.</p>'
     ) in h
 
 

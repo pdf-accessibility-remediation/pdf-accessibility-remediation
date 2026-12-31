@@ -969,11 +969,9 @@ function pageKind(p) {                                          // #119: Hawaiia
 const EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.';   // as batch.js; lib/costhistory.py
 // a dictionary or a catalog, as the free language step found it (lib/costs.py caution_of): a warning before money is spent, never a
 // refusal. Outside the dictionary settings, so it stays whichever of them is chosen
-const LOOKS_LIKE = { dictionary: 'a dictionary or wordbook', catalog: 'a catalog or reference list' };
 function cautionLine(e) {
-  const kind = e && Object.hasOwn(LOOKS_LIKE, e.caution) ? LOOKS_LIKE[e.caution] : '';
-  return !kind ? '' : '<p class="pp-warn-t" id="pp-caution">Caution: This PDF looks like ' + kind + '. Support for dictionaries and catalogs is still in testing and ' +
-    'usually leaves substantial manual review work. Consider testing a single file first rather than running several in a batch.</p>';
+  return !e || !['dictionary', 'catalog'].includes(e.caution) ? '' : '<p class="pp-warn-t" id="pp-caution">Caution: This PDF looks like a reference book, such as a ' +
+    'dictionary or catalog. These are not supported at the moment, so expect a lot of manual review. If you have several, try one on its own first.</p>';
 }
 function costLines(e) {                                          // #65 (costs in dollars and an expected cost): the figure people read first, then the ceiling
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"

@@ -147,9 +147,10 @@ function body(s) {
     if (!xs || !xs.length) return '';
     const MOST = 8, one = xs.length === 1, names = xs.map(x => '<bdi>' + esc(x.name) + '</bdi>');
     return '<p class="pp-warn-t" id="bt-caution">Caution: ' + (one ? '1 PDF' : xs.length + ' PDFs') + ' (' + names.slice(0, MOST).join(', ') +
-      (xs.length > MOST ? ', and ' + (xs.length - MOST) + ' more' : '') + ') look' + (one ? 's' : '') + ' like a dictionary or catalog. ' +
-      'Support for dictionaries and catalogs is still in testing and usually leaves substantial manual review work. Consider moving ' + (one ? 'it' : 'them') +
-      ' out of the batch (using "Move selected to Trash") and testing ' + (one ? 'it' : 'one') + ' on its own first.</p>' +
+      (xs.length > MOST ? ', and ' + (xs.length - MOST) + ' more' : '') + ') ' +
+      (one ? 'looks like a reference book, such as a dictionary or catalog' : 'look like reference books, such as dictionaries or catalogs') +
+      '. These are not supported at the moment, so expect a lot of manual review. Consider using "Move selected to Trash" to take ' +
+      (one ? 'it' : 'them') + ' out of this batch, then try ' + (one ? 'it' : 'one') + ' on its own first.</p>' +
       (xs.length > MOST ? '<details id="bt-caution-all"><summary id="bt-caution-sum">Show all ' + xs.length + ' PDFs</summary><ul class="pp-note">' +
         names.map(n => '<li>' + n + '</li>').join('') + '</ul></details>' : '');
   }
