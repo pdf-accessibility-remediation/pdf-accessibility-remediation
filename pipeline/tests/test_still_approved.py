@@ -180,7 +180,7 @@ def test_another_click_never_changes_the_requests_of_a_waiting_check(setup):  # 
     assert stillapproved.changed(s['jobs'], job) is None
 
 
-@pytest.mark.parametrize('what', ['the same', 'replaced', 'gone'])
+@pytest.mark.parametrize('what', ['the same', 'replaced', 'gone', 'costs'])
 def test_a_waiting_language_suggestion_starts_only_with_its_own_pdf(setup, started, monkeypatch, what):  # noqa: F811
     s, R, pdf = OCR.waiting_first(setup, monkeypatch)
     OCR.estimate_file(R, pdf_sha=OCR.sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))
@@ -190,6 +190,8 @@ def test_a_waiting_language_suggestion_starts_only_with_its_own_pdf(setup, start
         put(os.path.dirname(pdf), os.path.basename(pdf), '%PDF-1.4 another')
     elif what == 'gone':
         os.remove(pdf)
+    elif what == 'costs':
+        put(str(R), 'run.json', '{')
     jobs.tick(s['jobs'], s)
     job = jobs.load(s['jobs'], job['id'])
     if what == 'the same':
@@ -197,7 +199,10 @@ def test_a_waiting_language_suggestion_starts_only_with_its_own_pdf(setup, start
         return
     assert started == [] and job['status'] == 'failed'
     why = RN.job_view(s, job)['reason']
-    assert 'Nothing was sent' in why and 'start a new run' in why and not PLAIN.search(why)
+    assert 'Nothing was sent' in why and not PLAIN.search(why)
+    assert ('start a new run' in why) is (
+        what != 'costs'
+    ) and 'Get a new estimate' not in why  # the damage would block that too
 
 
 # ------------------------------------------------------------------ what staff read

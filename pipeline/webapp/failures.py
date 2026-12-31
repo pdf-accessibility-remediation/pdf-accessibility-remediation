@@ -84,9 +84,10 @@ def stop_step(text):
 
 def stop_reason(text, kind=None):
     """A failed job in one sentence, from its log alone: "It stopped at the AI request: the saved reply doesn't fit this PDF." None when the
-    log names no step. The checks that have no card of their own on the page (a hand edit's, and `kind` ocr-lang) get their next step here too."""
+    log names no step. Where the page has no card of its own for a changed PDF (a hand edit's check, and `kind` ocr-lang), the next step is here too."""
     if refused := refusal(text):
-        return f'{refused[5]} {refused[6]}' if refused[0] in ('P7', 'P8') or kind == 'ocr-lang' else refused[5]
+        code, said, steps = refused[0], refused[5], refused[6]
+        return f'{said} {steps}' if code in ('P7', 'P8') or (kind == 'ocr-lang' and code in ('P1', 'P6')) else said
     at = STOPPED_AT.get(stop_step(text))
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'

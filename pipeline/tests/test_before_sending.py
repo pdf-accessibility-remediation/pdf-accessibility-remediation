@@ -24,7 +24,7 @@ import suggest_ocr_lang  # noqa: E402
 import test_hecheck as HAND  # noqa: E402
 import test_ocr_lang_suggest as SUGGEST  # noqa: E402
 from lib import booklist, hecheck, sendcheck  # noqa: E402
-from test_ai_retry import book, fake_env  # noqa: E402
+from test_ai_retry import book, fake_env, page_held  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_hecheck import copy, waiting  # noqa: E402,F401  (fixtures)
 from test_refused_starts import AGREED, LISTS, batch, start, total  # noqa: E402,F401  (batch: a fixture)
@@ -171,6 +171,19 @@ def test_the_bytes_that_were_approved_are_the_ones_that_are_sent(tmp_path, damag
     args = ['run_api.sh', f'--pdf-sha256={sha(src)}', src, 'book', 'r1']
     code, said = when(args, fake_env(tmp_path, log=str(tmp_path / 'calls.jsonl')), '✓ 2/5 cost estimate', act, 'y\n')
     assert code != 0 and calls_of(tmp_path) == [] and 'changed after it was approved' in said, said[-3000:]
+
+
+@pytest.mark.parametrize('what', ['nothing', 'replaced', 'costs'])
+def test_the_page_readings_are_sent_only_for_the_approved_pdf(tmp_path, what):
+    """ "Ask the AI again" about a page that wasn't read: its question waits, and the PDF or its costs change meanwhile."""
+    src, R = page_held(tmp_path)
+    args = ['run_api.sh', src, 'book', 'r1', f'--pdf-sha256={sha(src)}']
+    env = {**fake_env(tmp_path), 'AI_RETRY': '1', 'PAGE_READS': '1'}
+    code, said = when(args, env, 'dry run: nothing sent', lambda: change(what, Path(src), R), 'y\n')
+    if what == 'nothing':
+        assert code == 0 and calls_of(tmp_path) == ['page'], said[-3000:]
+        return
+    assert code != 0 and calls_of(tmp_path) == [] and re.search(SAID[what], said), said[-3000:]
 
 
 @NEEDS_JAVA
