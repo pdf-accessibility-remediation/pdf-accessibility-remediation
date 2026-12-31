@@ -119,11 +119,11 @@ def contents(tmp_path, pages, built, name):
     drop = [{'where': 'toc', 'item': {'pages': pages, 'entry_styles': ['P']}, 'why': 'these styles are not in the PDF'}]
     rows = [{'page': p, 'entries': 8, 'no_number': [], 'unread': [], 'layout': 'number_last'} for p in built]
     md, _ = report(d, [], {'contents': {'built': rows, 'refused': []}} if built else {}, dropped=drop)
-    return next(x for x in md.splitlines() if x.startswith('- **toc'))
+    return next(x for x in md.splitlines() if x.startswith('- **Contents page'))
 
 
 def test_a_refused_contents_entry_says_when_the_pages_were_built(tmp_path):
-    said = '. The contents on PDF {} were built from their printed lines'
+    said = '. The contents on PDF {} were built from their printed lines.'
     assert contents(tmp_path, [1, 2], [1, 2], 'a').endswith('these styles are not in the PDF' + said.format('1–2'))
     assert contents(tmp_path, [1, 1], [1, 2], 'b').endswith(said.format('1'))
     for name, pages, built in (('one page not built', [1, 2], [1]), ('none', [1, 2], []), ('no pages', None, [1])):

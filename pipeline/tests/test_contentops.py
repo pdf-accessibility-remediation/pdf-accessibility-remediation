@@ -131,7 +131,7 @@ def test_a_broken_stream_gives_the_same_survivors_both_ways(broken):
     assert handled(broken, None) == handled(broken, CO.FILTER)
 
 
-# ---------------------------------------------------------------- #220 (Decision 7a): verify.py's `_mc` pass
+# ---------------------------------------------------------------- #220 (Decision 7a): verify.py's pass over marked content, in lib/verifypages.py
 
 
 def verify_src():
@@ -139,15 +139,20 @@ def verify_src():
         return f.read()
 
 
+def pages_src():
+    with open(os.path.join(PIPE, 'lib', 'verifypages.py'), encoding='utf-8') as f:
+        return f.read()
+
+
 def mc_ops(src=None):
-    """The operator names verify.py's `_mc` compares `o` against (`o = str(o)` then `o == '…'`)."""
+    """The operator names that `_read_marks` compares `op` against (`op = str(op)` then `op == '…'`)."""
     if src is None:
-        src = verify_src()
+        src = pages_src()
     tree = ast.parse(src)
-    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_mc')
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_read_marks')
     seen = set()
     for c in (n for n in ast.walk(fn) if isinstance(n, ast.Compare)):
-        if isinstance(c.left, ast.Name) and c.left.id == 'o':
+        if isinstance(c.left, ast.Name) and c.left.id == 'op':
             assert all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in c.comparators), (
                 f'line {c.lineno}'
             )
@@ -157,8 +162,7 @@ def mc_ops(src=None):
 
 def test_the_mc_pass_and_its_filter_name_the_same_operators():
     assert mc_ops() == CO.MC_HANDLED
-    src = verify_src()
-    assert 'pikepdf.parse_content_stream(owner_, CO.MC_FILTER)' in src
+    assert 'pikepdf.parse_content_stream(owner, contentops.MC_FILTER)' in pages_src()
     assert {'BI', 'ID', 'EI'} <= set(CO.MC_FILTER.split()) and set(CO.MC_FILTER.split()) == {
         'BDC',
         'Do',
