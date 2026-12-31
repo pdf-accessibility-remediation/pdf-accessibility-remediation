@@ -385,15 +385,15 @@ def check_tree(pdf):
 def said(pdf, e):
     """What a tag's runs say, in tag order, from the page's own content."""
     out = []
-    for x in walk(e):
-        ks = x.get('/K')
-        ks = [] if ks is None else list(ks) if isinstance(ks, pikepdf.Array) else [ks]
-        for k in ks:
-            if isinstance(k, pikepdf.Dictionary) and '/S' in k:
-                continue
-            pg, m = (k.get('/Pg', x.get('/Pg')), int(k.MCID)) if isinstance(k, pikepdf.Dictionary) else (x.Pg, k)
-            txt = pg.Contents.read_bytes().decode('cp1252')
-            out.append(re.search(rf'<</MCID {m}>> BDC\n\((.*)\) Tj', txt).group(1).replace('\\', ''))
+    ks = e.get('/K')
+    ks = [] if ks is None else list(ks) if isinstance(ks, pikepdf.Array) else [ks]
+    for k in ks:
+        if isinstance(k, pikepdf.Dictionary) and '/S' in k:
+            out += said(pdf, k)
+            continue
+        pg, m = (k.get('/Pg', e.get('/Pg')), int(k.MCID)) if isinstance(k, pikepdf.Dictionary) else (e.Pg, k)
+        txt = pg.Contents.read_bytes().decode('cp1252')
+        out.append(re.search(rf'<</MCID {m}>> BDC\n\((.*)\) Tj', txt).group(1).replace('\\', ''))
     return out
 
 
