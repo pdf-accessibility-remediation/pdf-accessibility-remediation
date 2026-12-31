@@ -280,6 +280,19 @@ def test_a_review_opened_before_has_the_plain_names_too(tmp_path, monkeypatch):
     assert said[0] == 'Hidden' + TWIN_NAMES[1][6:] and TWIN_NAMES[1] in said[1] and not RAW_MARK.search(' '.join(said))
 
 
+def test_a_rule_not_carried_to_an_edited_pdf_has_its_plain_name(tmp_path, monkeypatch):
+    rows = [
+        {'label': name, 'page': 3, 'why': 'its pages changed'}
+        for name in (TWINS[1]['label'], '(untagged-owner)', 'the title')
+    ]
+    html = drawn(
+        tmp_path,
+        monkeypatch,
+        say=f'(DATA.hand_edit = {{ not_carried: {json.dumps(rows)}, targets: [] }}, handSummary())',
+    )
+    assert re.findall(r'<li><b>(.*?)</b> \(PDF 3\)', html) == [TWIN_NAMES[1], 'a decision', 'the title']
+
+
 def test_the_page_and_the_report_name_a_rule_alike(tmp_path):
     marks = [
         'tagged',

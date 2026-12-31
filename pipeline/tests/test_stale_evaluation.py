@@ -766,3 +766,19 @@ def test_answers_entered_from_what_is_still_shown_come_back(mapp, tmp_path):
 const a = await Tab.open(); a.note('pac', 'contrast', 'never sent');
 const b = await Tab.open(); eq([b.offer('pac').length, b.read('pac', 'contrast')[1], copies('pac').length], [0, 'never sent', 0], 'back in the form and saved');""",
     )
+
+
+def test_text_the_browser_puts_back_is_not_what_is_saved(mapp, tmp_path):
+    """Some browsers fill a reloaded page with what was typed before: that text is neither shown as saved nor sent with the next edit."""
+    tabs(
+        mapp,
+        tmp_path,
+        RACE
+        + """
+a.note('pac', 'contrast', 'first'); b.note('pac', 'contrast', 'second'); b.choose('pac', 'contrast', 'fail'); await a.tick(); await b.tick();
+const html = await (await fetch(ORIGIN + '/run/' + RUN + '/checks')).text(), c = new Tab(T0 + 10);
+c.restore = () => { if (!c.row('pac', 'contrast')) return; c.row('pac', 'contrast').querySelector('textarea[data-note]').value = 'second'; c.row('pac', 'contrast').all('input[type=radio]').find(x => x.attrs.value === 'fail').checked = true; c.restore = null; };
+c.load(html); await c.idle(); eq(c.restore, null, 'filled before the script');
+eq([c.read('pac', 'contrast'), c.offer('pac').length, copies('pac').length], [['', 'first'], 2, 1], 'what is saved is shown, the other answers offered');
+c.note('pac', 'images_of_text', 'one more'); await c.tick(); eq([c.last, await stored()], [200, 'first'], 'the next edit takes nothing else along');""",
+    )

@@ -2306,7 +2306,7 @@ function handSummary() {
     (he.carried_cards ? '<p>' + plural(he.carried_cards, 'decision', 'decisions') + (he.carried_cards === 1 ? ' from the earlier run was matched to this PDF by what it is about and is in Check First. It is' : ' from the earlier run were matched to this PDF by what they are about and are in Check First. Each is') + ' applied unless you change or reject it.</p>' : '') +
     (he.carry_why ? '<p>No earlier decision was matched to this PDF: ' + esc(he.carry_why) + '.</p>' : '') +
     (he.carry_pages ? '<p>The edit changed the pages: ' + esc(he.carry_pages) + '. Decisions tied to a page were moved with their pages; those it could not place are listed below.</p>' : '') +
-    ((he.not_carried || []).length ? '<p>Not carried from the earlier run (decide these yourself):</p><ul>' + he.not_carried.map(x => '<li><b>' + esc(x.label) + '</b>' + (x.page ? ' (PDF ' + esc(x.page) + ')' : '') + ': ' + esc(x.why) + '.</li>').join('') + '</ul>' : '') +    '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';
+    ((he.not_carried || []).length ? '<p>Not carried from the earlier run (decide these yourself):</p><ul>' + he.not_carried.map(x => '<li><b>' + esc(staffLabel(x.label) || 'a decision') + '</b>' + (x.page ? ' (PDF ' + esc(x.page) + ')' : '') + ': ' + esc(x.why) + '.</li>').join('') + '</ul>' : '') +    '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';
 }
 // what an edited PDF's review still asks for, worked out live (progress() redraws it): the Edited by Hand figures without
 // an addition, the Check First cards not reviewed (by group), and the other decisions not reviewed

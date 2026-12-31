@@ -85,6 +85,7 @@ showPart(partOfHash() || part);
 for (const [key, cfg] of Object.entries(D.sections)) {
   const form = document.querySelector('form[data-section="' + key + '"]'); if (!form || form.dataset.mcOn) continue;
   form.dataset.mcOn = '1';                                      // set up once, at the first call after it
+  form.reset();                                                 // what is saved, never what the browser put back from before a reload: the copies below bring that
   const sec = { key, cfg, form, p: cfg.p, ls: 'checks:' + D.run + ':' + key + ':' + OPENED, saved_at: cfg.draft_saved_at || null,
                 base: cfg.base_revision, stale: null,            // the mark of what this page shows; stale: why nothing more can be saved from it
                 pend: null, doubt: false, copy: null, from: [],  // the save not answered yet, and whether it may be stored all the same; the browser's copy of what is not saved; the copies it came from
