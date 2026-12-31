@@ -34,6 +34,7 @@ import pikepdf
 
 from lib import (
     gaptext,
+    hiddenlines,
     markspeech,
     pdfium_fix,  # noqa: F401  before pypdfium2 opens a file
     plumb_fix,  # noqa: F401  before pdfplumber opens a file
@@ -80,6 +81,7 @@ from lib.apply_tree import (
     kids_kept,
     mapped,
     new_elem,
+    pt_arr,
     pt_set,
     reindex,
     same,
@@ -615,10 +617,9 @@ def op_join_spaces(run: ApplyRun, _spec: Any) -> None:
                 page = next((at for at, _stream, _mcid in words.runs if at), page)
                 why = _why_left(run, el, words) or _plan_heading(run, el, words)
             except Exception as e:
-                why = SP_WHY['other']
+                why = _failed(run, el, e)
                 forget_plan(run, [hid for hid in run._HY_BY if hid >= planned], why)
                 run.JOIN_SPACES.pop(el.objgen, None)
-                run.log['failed'].append({'op': f'{LOG} {el.objgen}', 'error': f'{type(e).__name__}: {e}'[:300]})
             if why:
                 _leave(run, el.objgen, page, why)
 
@@ -678,35 +679,59 @@ def _order(chars: list[dict[str, Any]], char: dict[str, Any]) -> int:
 
 def settle_join_spaces(run: ApplyRun) -> None:
     """What the late pass made of the plans. A heading with all its spaces is listed with the spoken texts, where verify.py reads it back; one that lacks
-    any of them loses the others too."""
+    any of them loses the others too, and so does one whose record can't be made. When they can't be taken out, nothing may be published
+    (hiddenlines.HalfWritten)."""
     written = 0
     for og, plan in run.JOIN_SPACES.items():
-        name, page = f'{og[0]} {og[1]}', plan.words.runs[0][0]
-        if not plan.why and all(hid in run.HY_DONE for hid in plan.hids):
+        page, why, item = plan.words.runs[0][0], plan.why, None
+        if not why and all(hid in run.HY_DONE for hid in plan.hids):
+            try:
+                item = _item_of(run, plan, page)
+            except Exception as e:
+                why = _failed(run, plan.el, e)
+        if item is not None:
             written += 1
-            run._SP_EL[name] = plan.el
-            run.SPOKEN['items'].append(
-                {
-                    'obj': name,
-                    'page': page,
-                    'role': sp_role(run, plan.el),
-                    'printed': GT(run, plan.words.chars),
-                    'spoken': _as_read(run, plan),
-                    'outcome': OUTCOME,
-                    'source': SOURCE,
-                    'groups': plan.groups,
-                }
-            )
+            run._SP_EL[item['obj']] = plan.el
+            run.SPOKEN['items'].append(item)
             continue
-        why = plan.why or _sp_why(next((run.HY_OFF[hid] for hid in plan.hids if hid in run.HY_OFF), None))
-        for hid in plan.hids:
-            if hid in run.HY_DONE:
-                unwrap_span(run, run._HY_BY[hid]['span'], why)
+        why = why or _sp_why(next((run.HY_OFF[hid] for hid in plan.hids if hid in run.HY_OFF), None))
+        spans = [run._HY_BY[hid]['span'] for hid in plan.hids if hid in run.HY_DONE]
+        try:
+            for span in spans:
+                if span in run.WROTE:  # else it was taken out already
+                    unwrap_span(run, span, why)
+        except Exception as e:
+            raise hiddenlines.HalfWritten(
+                f'the spaces of a joined heading could not be taken back ({type(e).__name__}: {e})'
+            ) from e
         _leave(run, og, page, why)
     order = {el.objgen: n for n, (el, _parent) in enumerate(all_elems(run))}
     left = sorted(run.JOIN_SPACES_LEFT, key=lambda row: order.get(tuple(map(int, row['obj'].split())), len(order)))
     if written or left:
         run.log[LOG] = {'written': written, 'left': left}
+
+
+def _item_of(run: ApplyRun, plan: _Plan, page: int) -> dict[str, Any]:
+    return {
+        'obj': _name(plan.el),
+        'page': page,
+        'role': sp_role(run, plan.el),
+        'printed': GT(run, plan.words.chars),
+        'spoken': _as_read(run, plan),
+        'outcome': OUTCOME,
+        'source': SOURCE,
+        'groups': plan.groups,
+    }
+
+
+def _name(el: pikepdf.Dictionary) -> str:
+    return f'{el.objgen[0]} {el.objgen[1]}'
+
+
+def _failed(run: ApplyRun, el: pikepdf.Dictionary, e: Exception) -> str:
+    """The error in the log of what failed; why the heading was left."""
+    run.log['failed'].append({'op': f'{LOG} {el.objgen}', 'error': f'{type(e).__name__}: {e}'[:300]})
+    return SP_WHY['other']
 
 
 def drop_handled(run: ApplyRun) -> None:
@@ -800,68 +825,208 @@ def spaces_of_late_labels(run: ApplyRun) -> None:
         _settle_late(run, heading)
 
 
-def _settle_late(run: ApplyRun, heading: _LateHeading) -> None:
-    el, words = heading.el, heading.words
-    name, page = f'{el.objgen[0]} {el.objgen[1]}', next((at for at, _stream, _mcid in words.runs if at), None)
-    item = next((it for it in run.SPOKEN['items'] if it['obj'] == name), None)
-    why, groups = None, []
-    if words.places:
-        why = _why_left(run, el, words)
-        carriers = None if why else heading.carriers()
-        if carriers is None:
-            why = why or NO_CUT
-        elif not spoken_matches_print(_with_spaces(words.chars, words.places), words.chars):
-            why = SP_WHY['match']
-        else:
-            groups = [_span_over(run, heading, carrier) for carrier in carriers]
-    rows = run.log.get(LOG) or {'written': 0, 'left': []}
-    if why:
-        rows['left'] = sorted(
-            [*rows['left'], {'obj': name, 'page': page, 'why': why}], key=lambda row: row['page'] or 0
-        )
-    if groups and item is None:
-        item = {'obj': name, 'page': page, 'outcome': OUTCOME, 'source': SOURCE, 'groups': []}
-        run._SP_EL[name] = el
-        run.SPOKEN['items'].append(item)
-        run.log['spoken_text'] = run.SPOKEN  # spoken_finish() takes it out of the log of a book without any
-        rows['written'] += 1
-    # the label stands before the words that verify.py reads there
-    if item is not None and item.get('source') == SOURCE:
-        item['printed'], item['spoken'] = GT(run, words.chars), heading.text(bool(groups))
-        item['groups'] = groups + item['groups']
-        item['S'], item['role'] = S(el), sp_role(run, el)
-        runs = desc_runs(run, el, run.eff_pg.get(el.objgen))
-        item['keys'] = [[at, stream[0] if isinstance(stream, tuple) else stream, mcid] for at, stream, mcid in runs]
-    if rows['written'] or rows['left']:
-        run.log[LOG] = rows
+@dataclass
+class _LateSpan:
+    """One Span that is ready to be written: everything it needs was found before the first change."""
+
+    page: int
+    mcid: int
+    owner: pikepdf.Dictionary  # the tag that holds the marked content now
+    at: int  # its place among that tag's children
+    slots: pikepdf.Array  # the page's entry in the index of the tags
+    printed: str
+    spoken: str
+    space: str
 
 
-def _span_over(run: ApplyRun, heading: _LateHeading, carrier: _Carrier) -> dict[str, str]:
-    """The Span of one piece of marked content, at its place in the tag tree. The page's content stays as it is."""
-    page, _stream, mcid = heading.runs[heading.of[id(heading.words.chars[carrier.first])]]
+def _late_spans(run: ApplyRun, heading: _LateHeading) -> tuple[list[_LateSpan], str | None]:
+    """The Spans of all of a heading's places, or none and why. Changes nothing."""
+    words = heading.words
+    if not words.places:
+        return [], None
+    if why := _why_left(run, heading.el, words):
+        return [], why
+    carriers = heading.carriers()
+    if carriers is None:
+        return [], NO_CUT
+    if not spoken_matches_print(_with_spaces(words.chars, words.places), words.chars):
+        return [], SP_WHY['match']
+    spans = [_late_span(run, heading, carrier) for carrier in carriers]
+    ready = [span for span in spans if span is not None]
+    if len(ready) != len(spans) or len({(span.page, span.mcid) for span in ready}) != len(spans):
+        return [], SP_WHY['other']
+    return ready, None
+
+
+def _late_span(run: ApplyRun, heading: _LateHeading, carrier: _Carrier) -> _LateSpan | None:
+    """None when the tag tree or its index is not as the write needs it: one tag holds the marked content, directly, and the page has its entry in the
+    index. An entry that is empty or names another tag is no reason: the Span takes that place, and fix_parenttree() goes over all of them later."""
+    page, stream, mcid = heading.runs[heading.of[id(heading.words.chars[carrier.first])]]
     printed = ''.join(char['text'] for char in heading.words.chars[carrier.first : carrier.last + 1])
+    owner, form, why = run_at(run, page, mcid)
+    if owner is None or why or form is not None or stream is not None:
+        return None
+    at = _kid_at(run, {}, page, owner, mcid, None)
+    slots = pt_arr(run, page)
+    if at is None or not isinstance(slots, pikepdf.Array):
+        return None
+    if mcid < len(slots) and slots[mcid] is not None and not isinstance(slots[mcid], pikepdf.Dictionary):
+        return None
     spoken = (' ' if carrier.before else '') + printed + (' ' if carrier.after else '')
-    owner, form, _why = run_at(run, page, mcid)
+    space = 'both' if carrier.before and carrier.after else 'before' if carrier.before else 'after'
+    return _LateSpan(page, mcid, owner, at, slots, printed, spoken, space)
+
+
+class _Before:
+    """What the write of one heading changes, as it was: the children of the tags that hold its words, the index of the tags, and the records."""
+
+    def __init__(self, run: ApplyRun, heading: _LateHeading, spans: list[_LateSpan]) -> None:
+        self.run, self.name = run, _name(heading.el)
+        self.children = {span.owner.objgen: (span.owner, kids(run, span.owner)) for span in spans}
+        # a page's list once, with its length: a write past its end makes it longer
+        self.slots = {(span.page, span.mcid): (span.slots, _slot(span.slots, span.mcid)) for span in spans}
+        self.lengths = {span.page: (span.slots, len(span.slots)) for span in spans}
+        self.tree = self._tree()
+        self.items = [(item, dict(item)) for item in run.SPOKEN['items']]
+        self.written, self.pair_spans = list(run.SPOKEN['written']), set(run.PAIR_SPANS)
+        self.tag = run._SP_EL.get(self.name)
+        self.log = {key: run.log[key] for key in ('spoken_text', LOG) if key in run.log}
+        self.counted = run.log['applied'].get(SPACE_LINE)
+
+    def _tree(self) -> list[Any]:
+        """The changed part of the tag tree and of its index, to compare."""
+        children = [[_as_text(kid) for kid in kids(self.run, tag)] for tag, _was in self.children.values()]
+        return [children, [[_as_text(slot) for slot in slots] for slots, _length in self.lengths.values()]]
+
+    def undo(self) -> None:
+        """Everything as it was. Raises when it isn't."""
+        run = self.run
+        for tag, was in self.children.values():
+            set_kids(run, tag, was)
+        for (_page, mcid), (slots, was) in self.slots.items():
+            if mcid < len(slots):
+                slots[mcid] = was
+        for slots, length in self.lengths.values():
+            while len(slots) > length:
+                del slots[len(slots) - 1]
+        reindex(run)  # run.owner, run.parent_of and run.eff_pg, from the tree
+        run.PAIR_SPANS.clear()
+        run.PAIR_SPANS.update(self.pair_spans)
+        run.SPOKEN['written'][:] = self.written
+        for item, was in self.items:
+            item.clear()
+            item.update(was)
+        run.SPOKEN['items'][:] = [item for item, _was in self.items]
+        run._SP_EL.pop(self.name, None)
+        if self.tag is not None:
+            run._SP_EL[self.name] = self.tag
+        for key in ('spoken_text', LOG):
+            run.log.pop(key, None)
+        run.log.update(self.log)
+        run.log['applied'].pop(SPACE_LINE, None)
+        if self.counted is not None:
+            run.log['applied'][SPACE_LINE] = self.counted
+        if self._tree() != self.tree:
+            raise RuntimeError('the tags are not as they were')
+
+
+def _slot(slots: pikepdf.Array, mcid: int) -> Any:
+    return slots[mcid] if mcid < len(slots) else None
+
+
+def _as_text(value: Any) -> Any:
+    """A child of a tag, or an entry of the index, to compare: a tag by its object number."""
+    if not isinstance(value, pikepdf.Object):
+        return value
+    return value.objgen if value.is_indirect else value.unparse()
+
+
+def _settle_late(run: ApplyRun, heading: _LateHeading) -> None:
+    """All the spaces of one heading with their record, or none: an error in the middle puts everything back. When even that fails, the open PDF can't be
+    trusted any more (hiddenlines.HalfWritten), and apply.py stops without a result."""
+    try:
+        spans, why = _late_spans(run, heading)
+        before = _Before(run, heading, spans)
+    except Exception as e:
+        spans, why = [], _failed(run, heading.el, e)
+    if spans:
+        try:
+            _record_late(run, heading, [_write_late(run, span) for span in spans])
+            return
+        except Exception as e:
+            try:
+                before.undo()
+            except Exception as again:
+                raise hiddenlines.HalfWritten(
+                    f'a joined heading got only a part of its missing spaces ({type(e).__name__}: {e}), and they could not be taken back '
+                    f'({type(again).__name__}: {again})'
+                ) from e
+            why = _failed(run, heading.el, e)
+    _record_late(run, heading, [])
+    if why:
+        rows = run.log.setdefault(LOG, {'written': 0, 'left': []})
+        page = next((at for at, _stream, _mcid in heading.words.runs if at), None)
+        rows['left'] = sorted(
+            [*rows['left'], {'obj': _name(heading.el), 'page': page, 'why': why}], key=lambda row: row['page'] or 0
+        )
+
+
+def _record_late(run: ApplyRun, heading: _LateHeading, groups: list[dict[str, str]]) -> None:
+    """The heading's entry among the spoken texts, where verify.py reads it back: a new one when its first spaces were written now. One that it had from
+    the late pass begins with the label from now on, with or without a space."""
+    el, words, name = heading.el, heading.words, _name(heading.el)
+    item = next((it for it in run.SPOKEN['items'] if it['obj'] == name), None)
+    if item is None and not groups or item is not None and item.get('source') != SOURCE:
+        return
+    runs = desc_runs(run, el, run.eff_pg.get(el.objgen))
+    now = {
+        'printed': GT(run, words.chars),
+        'spoken': heading.text(bool(groups)),
+        'groups': groups + (item['groups'] if item else []),
+        'S': S(el),
+        'role': sp_role(run, el),
+        'keys': [[at, stream[0] if isinstance(stream, tuple) else stream, mcid] for at, stream, mcid in runs],
+    }
+    if item is not None:
+        item.update(now)
+        return
+    page = next((at for at, _stream, _mcid in words.runs if at), None)
+    item = {'obj': name, 'page': page, 'outcome': OUTCOME, 'source': SOURCE, 'groups': []}
+    run._SP_EL[name] = el
+    run.SPOKEN['items'].append({**item, **now})
+    run.log['spoken_text'] = run.SPOKEN  # spoken_finish() takes it out of the log of a book without any
+    rows = run.log.get(LOG) or {'written': 0, 'left': []}
+    run.log[LOG] = {**rows, 'written': rows['written'] + 1}
+
+
+def _write_late(run: ApplyRun, one: _LateSpan) -> dict[str, str]:
+    """The Span of one piece of marked content, at its place in the tag tree. The page's content stays as it is."""
+    page, mcid, owner = one.page, one.mcid, one.owner
     inside = kids(run, owner)
-    at = _kid_at(run, {}, page, owner, mcid, stream_key(form))
     span = new_elem(
-        run, 'Span', owner, [kid_for(run, page, mcid, form, inside[at])], pg=page, ActualText=pikepdf.String(spoken)
+        run,
+        'Span',
+        owner,
+        [kid_for(run, page, mcid, None, inside[one.at])],
+        pg=page,
+        ActualText=pikepdf.String(one.spoken),
     )
-    inside[at] = span
+    inside[one.at] = span
     set_kids(run, owner, inside)
-    pt_set(run, page, mcid, span, form)
-    index_set(run, page, mcid, span, form)
+    pt_set(run, page, mcid, span, None)
+    index_set(run, page, mcid, span, None)
     run.eff_pg[span.objgen], run.parent_of[span.objgen] = page, owner
     run.PAIR_SPANS.add(span.objgen)
-    record = {
-        'page': page,
-        'mcids': [mcid],
-        'spoken': spoken,
-        'text': printed.strip(),
-        'parent_type': S(owner),
-        'case': None,
-    }
-    run.SPOKEN['written'].append({**record, 'source': SOURCE})
+    run.SPOKEN['written'].append(
+        {
+            'page': page,
+            'mcids': [mcid],
+            'spoken': one.spoken,
+            'text': one.printed.strip(),
+            'parent_type': S(owner),
+            'case': None,
+            'source': SOURCE,
+        }
+    )
     ok(run, SPACE_LINE)
-    space = 'both' if carrier.before and carrier.after else 'before' if carrier.before else 'after'
-    return {'printed': printed.strip(), 'spoken': spoken, 'space': space}
+    return {'printed': one.printed.strip(), 'spoken': one.spoken, 'space': one.space}

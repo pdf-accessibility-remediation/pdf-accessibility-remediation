@@ -4,13 +4,17 @@ written, what leaves a heading as it is printed, and that nothing else changes. 
     python -m pytest tests/test_join_heading_spaces.py -q
 """
 
+import copy
+import hashlib
 import json
 import types
 
 import pikepdf
 import pytest
+from test_band_rules import apply
 from test_final_heading_report import BIG, into_a_form, opening
 from test_heading_spoken import lang_rows
+from test_hiddenlines import book
 from test_hyphens import run
 from test_label_join_pdf import LABEL, PAGES, REUSED, TITLE, T, applied, chapter, result, tag_names, titles
 
@@ -19,6 +23,7 @@ from lib.apply_speech import SP_WHY
 
 TWO = ['Chapter One', 'A Documentary Biography']  # one of them has no space where they meet
 WHOLE = ' '.join(TWO)
+OPENING = [('P', 2, [0]), ('H2', 2, [1])]
 
 
 def heading(path, at=4):
@@ -784,6 +789,263 @@ def test_a_label_given_back_in_a_book_with_few_spaces(tmp_path, monkeypatch):
         'left': [{'obj': log['joined_headings'][0]['obj'], 'page': 2, 'why': apply_joinspace.FEW_SPACES}],
     }
     assert nothing_written(log, out, at=2) and reads(log)[1] == [['3', 'The']]
+
+
+# ------------------------------------------------------------------ an error in the middle of such a late write
+TWO_LINES = [T('The Old', 90, tag='H2', size=18), T('Harbor', 112, tag='H2', size=18, new=False)]
+# a space belongs after the label, and between the title's lines
+TWO_PLACES = [PAGES[0], [PAGES[1][0], *TWO_LINES, *PAGES[1][2:]], PAGES[2]]
+LATE = [' The ', 'Old ']
+
+
+def given_back(tmp_path, monkeypatch, name='late'):
+    """apply.py in this process on a book whose label comes back: (the log, the result's path)."""
+    folder = tmp_path / '_intake'
+    folder.mkdir(exist_ok=True)
+    path = book(str(folder / 'intake.pdf'), TWO_PLACES, form=False)
+    done = {'pdf': 'intake.pdf', 'sha256': hashlib.sha256((folder / 'intake.pdf').read_bytes()).hexdigest()}
+    (folder / 'intake.json').write_text(json.dumps({'status': 'done', 'result': done, 'hidden_lines': REUSED}))
+    monkeypatch.setenv('APPLY_TREE_CHECK', '1')
+    log, out = apply(tmp_path, path, [], monkeypatch, name=name, role='intake')
+    return log, str(out)
+
+
+def state(run_):
+    """The whole tag tree, its index and everything the late write records, to compare."""
+
+    def plain(value):
+        if isinstance(value, pikepdf.Object):
+            return value.objgen if value.is_indirect else value.unparse()
+        return value
+
+    apply_tree.reindex(run_)
+    tags = [run_.st, *(tag for tag, _parent in apply_tree.all_elems(run_))]
+    nums = run_.st.ParentTree.Nums
+    return {
+        'tree': [(tag.objgen, [plain(kid) for kid in apply_tree.kids(run_, tag)]) for tag in tags],
+        'index': [[plain(x) for x in entry] if isinstance(entry, pikepdf.Array) else plain(entry) for entry in nums],
+        'parents': {tag: parent.objgen for tag, parent in run_.parent_of.items()},
+        'owners': {place: tag.objgen for place, tag in run_.owner.items()},
+        'pages': dict(run_.eff_pg),
+        'spans': set(run_.PAIR_SPANS),
+        'spoken': copy.deepcopy(run_.SPOKEN),
+        'items': sorted(run_._SP_EL),
+        'log': copy.deepcopy({key: run_.log.get(key) for key in ('spoken_text', 'join_spaces', 'applied')}),
+    }
+
+
+def around(monkeypatch, before_it=lambda _run: None):
+    """Takes the state before the heading is settled and after, except for the list of the headings that were left."""
+    real, seen = apply_joinspace._settle_late, []
+
+    def settle(run_, late):
+        before_it(run_)
+        seen.append(state(run_))
+        real(run_, late)
+        seen.append(state(run_))
+        assert seen[1]['log'].pop('join_spaces')['written'] == 0 and seen[0]['log'].pop('join_spaces') is None
+
+    monkeypatch.setattr(apply_joinspace, '_settle_late', settle)
+    return seen
+
+
+def left_whole(log, out, seen):
+    """Whether the heading was left as it was, with a reason, in a run that went on to its end."""
+    assert len(seen) == 2 and seen[0] == seen[1]
+    assert nothing_written(log, out, at=2) and 'spoken_text' not in log
+    assert heading(out, at=2) == (None, [22, 23, 0, 1, 2])
+    return left(log) == SP_WHY['other']
+
+
+def test_the_book_of_these_tests_gets_both_its_spaces(tmp_path, monkeypatch):
+    log, out = given_back(tmp_path, monkeypatch)
+    assert spoken_in(heading(out, at=2)[1]) == LATE and log['join_spaces'] == {'written': 1, 'left': []}
+    assert not log['failed'] and not any('entries repaired' in line for line in log['applied'])
+
+
+def no_entry(run_):
+    del run_.pages[1].obj['/StructParents']
+
+
+def no_list(run_):
+    run_.st.ParentTree.Nums[3] = pikepdf.Dictionary()
+
+
+def nothing_there(run_):
+    run_.st.ParentTree.Nums[3] = None
+
+
+def no_tag_in_it(run_):
+    apply_tree.pt_arr(run_, 2)[1] = 7  # the second of the two places
+
+
+@pytest.mark.parametrize('damage', [no_entry, no_list, nothing_there, no_tag_in_it])
+def test_a_page_without_a_usable_index_is_refused_before_any_change(tmp_path, monkeypatch, damage):
+    """The first tag was written, and only then did its entry in the index turn out to be missing."""
+    monkeypatch.setattr(apply_joinspace, 'new_elem', lambda *_args, **_more: pytest.fail('a Span was made'))
+    monkeypatch.setattr(apply_joinspace, 'set_kids', lambda *_args: pytest.fail('a tag was changed'))
+    seen = around(monkeypatch, damage)
+    log, out = given_back(tmp_path, monkeypatch)
+    assert left_whole(log, out, seen) and not any('join_spaces' in row['op'] for row in log['failed'])
+
+
+@pytest.mark.parametrize(
+    'name, answer',
+    [
+        ('run_at', lambda real: (None, None, 'this text is not in the tag tree')),
+        ('run_at', lambda real: (real[0], None, 'the tag tree names this text twice')),
+        ('run_at', lambda real: (real[0], pikepdf.Dictionary(), None)),
+        ('_kid_at', lambda real: None),
+    ],
+    ids=['no tag', 'two tags', 'a form', 'not among its children'],
+)
+def test_a_second_place_that_cannot_be_written_stops_the_first(tmp_path, monkeypatch, name, answer):
+    """Every place is looked at before the first one is written."""
+    real, plan, calls = getattr(apply_joinspace, name), apply_joinspace._late_span, []
+
+    def second(*args):
+        calls.append(args)
+        found = getattr(apply_joinspace, name)
+        monkeypatch.setattr(apply_joinspace, name, (lambda *a: answer(real(*a))) if len(calls) == 2 else found)
+        return plan(*args)
+
+    monkeypatch.setattr(apply_joinspace, '_late_span', second)
+    monkeypatch.setattr(apply_joinspace, 'set_kids', lambda *_args: pytest.fail('a tag was changed'))
+    seen = around(monkeypatch)
+    log, out = given_back(tmp_path, monkeypatch)
+    assert len(calls) == 2 and left_whole(log, out, seen) and not log['failed']
+
+
+def breaking(monkeypatch, name, nth, done, lasting=False):
+    """The nth call of a function of the module fails once the write has begun: before it did its work, or after (done)."""
+    real, calls, begun = getattr(apply_joinspace, name), [], []
+    note = apply_joinspace._Before.__init__
+
+    def noted(*args):
+        note(*args)
+        begun.append(True)
+
+    def broken(*args, **more):
+        if not begun:
+            return real(*args, **more)
+        calls.append(name)
+        if len(calls) == nth or lasting and len(calls) > nth:
+            if done:
+                real(*args, **more)
+            raise RuntimeError(f'{name} broke')
+        return real(*args, **more)
+
+    monkeypatch.setattr(apply_joinspace._Before, '__init__', noted)
+    monkeypatch.setattr(apply_joinspace, name, broken)
+    return calls
+
+
+WRITES = ['new_elem', 'set_kids', 'pt_set', 'index_set', 'ok']  # what one Span takes, in this order
+
+
+@pytest.mark.parametrize('done', [False, True], ids=['before', 'after'])
+@pytest.mark.parametrize('nth', [1, 2], ids=['the first Span', 'the second Span'])
+@pytest.mark.parametrize('name', WRITES)
+def test_an_error_while_the_spans_are_written_takes_them_all_back(tmp_path, monkeypatch, name, nth, done):
+    seen, calls = around(monkeypatch), breaking(monkeypatch, name, nth, done)
+    log, out = given_back(tmp_path, monkeypatch)
+    assert len(calls) >= nth and left_whole(log, out, seen)
+    (row,) = log['failed']
+    assert row['op'].startswith('join_spaces ') and row['error'] == f'RuntimeError: {name} broke'
+
+
+@pytest.mark.parametrize('name', ['desc_runs', 'GT', 'sp_role'])
+def test_an_error_while_the_record_is_made_takes_the_spans_back(tmp_path, monkeypatch, name):
+    seen, _calls = around(monkeypatch), breaking(monkeypatch, name, 1, False)
+    log, out = given_back(tmp_path, monkeypatch)
+    assert left_whole(log, out, seen) and [row['error'] for row in log['failed']] == [f'RuntimeError: {name} broke']
+
+
+@pytest.mark.parametrize('nth', [1, 2])
+def test_an_index_that_the_write_made_longer_is_short_again(tmp_path, monkeypatch, nth):
+    def shorter(run_):
+        slots = apply_tree.pt_arr(run_, 2)
+        while len(slots) > 1:
+            del slots[len(slots) - 1]
+
+    seen, _calls = around(monkeypatch, shorter), breaking(monkeypatch, 'pt_set', nth, True)
+    log, out = given_back(tmp_path, monkeypatch)
+    assert left_whole(log, out, seen) and len(seen[1]['index'][3]) == 1
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_a_record_from_before_the_label_came_back_says_the_label_too(tmp_path, monkeypatch, fails):
+    """The late pass had written a space between the title's lines, say: its record stays, whether or not the label gets its own."""
+    earlier = {'printed': 'Old', 'spoken': 'Old ', 'space': 'after'}
+    real, seen = apply_joinspace._settle_late, []
+
+    def settle(run_, late):
+        name = f'{late.el.objgen[0]} {late.el.objgen[1]}'
+        item = {'obj': name, 'page': 2, 'source': 'local', 'printed': 'x', 'spoken': 'x', 'groups': [earlier]}
+        run_.SPOKEN['items'].append(item)
+        run_.log['join_spaces'] = {'written': 1, 'left': []}
+        real(run_, late)
+        rows = run_.log['join_spaces']
+        seen.append((dict(run_.SPOKEN['items'][0]), len(run_.SPOKEN['written']), rows['written'], [*rows['left']]))
+
+    monkeypatch.setattr(apply_joinspace, '_settle_late', settle)
+    if fails:
+        breaking(monkeypatch, 'pt_set', 2, True)
+    given_back(tmp_path, monkeypatch)
+    ((item, spans, headings, rows),) = seen
+    assert (item['printed'], item['S'], len(item['keys']), headings) == (f'{LABEL} The Old Harbor', 'H2', 5, 1)
+    assert item['groups'][-1] == earlier and (len(item['groups']), spans) == ((1, 0) if fails else (3, 2))
+    assert item['spoken'] == (f'{LABEL}The OldHarbor' if fails else f'{LABEL} The Old Harbor')
+    assert [row['why'] for row in rows] == ([SP_WHY['other']] if fails else [])
+
+
+def stopped(tmp_path, start):
+    """Whether apply.py stopped with a message about the spaces, and left neither a PDF nor a log."""
+    with pytest.raises(SystemExit) as stop:
+        start()
+    assert str(stop.value).startswith('apply.py stopped, and no PDF was written: ')
+    return not list(tmp_path.glob('broken.pdf*')) and 'could not be taken back' in str(stop.value)
+
+
+@pytest.mark.parametrize('name, nth', [('set_kids', 1), ('set_kids', 2), ('pt_set', 1), ('pt_set', 2)])
+def test_spans_that_cannot_be_taken_back_stop_the_run(tmp_path, monkeypatch, name, nth):
+    breaking(monkeypatch, name, nth, True)
+    monkeypatch.setattr(apply_joinspace._Before, 'undo', lambda _self: 1 / 0)
+    assert stopped(tmp_path, lambda: given_back(tmp_path, monkeypatch, name='broken'))
+
+
+def test_an_error_that_lasts_stops_the_run(tmp_path, monkeypatch):
+    """The write fails after the change, and so does putting the tag's children back."""
+    breaking(monkeypatch, 'set_kids', 1, True, lasting=True)
+    assert stopped(tmp_path, lambda: given_back(tmp_path, monkeypatch, name='broken'))
+
+
+def test_a_tree_that_is_not_as_it_was_stops_the_run(tmp_path, monkeypatch):
+    """Putting the children back raised nothing, but did nothing either."""
+    calls = breaking(monkeypatch, 'pt_set', 1, True)
+    real = apply_joinspace.set_kids
+    monkeypatch.setattr(apply_joinspace, 'set_kids', lambda *args: None if calls else real(*args))
+    assert stopped(tmp_path, lambda: given_back(tmp_path, monkeypatch, name='broken'))
+
+
+# ------------------------------------------------------------------ an error after the late pass wrote the Spans
+def test_a_heading_whose_record_cannot_be_made_loses_its_spaces(tmp_path, monkeypatch):
+    path = chapter(tmp_path, lines=[(n, text, 72, 700 - 26 * n, BIG) for n, text in enumerate(TWO)], tags=OPENING)
+    label, title = tag_names(path, 4, 5)
+    monkeypatch.setattr(apply_joinspace, '_as_read', lambda *_args: 1 / 0)
+    monkeypatch.setenv('APPLY_TREE_CHECK', '1')
+    log, out = apply(tmp_path, path, [], monkeypatch, join=[{'obj': label, 'into': title}])
+    assert nothing_written(log, out) and left(log) == SP_WHY['other'] and heading(out) == (None, [0, 1])
+    assert [row['error'].split(':')[0] for row in log['failed']] == ['ZeroDivisionError'] and 'spoken_text' not in log
+
+
+def test_spaces_of_the_late_pass_that_cannot_be_taken_back_stop_the_run(tmp_path, monkeypatch):
+    path = chapter(tmp_path, lines=[(n, text, 72, 700 - 26 * n, BIG) for n, text in enumerate(TWO)], tags=OPENING)
+    label, title = tag_names(path, 4, 5)
+    monkeypatch.setattr(apply_joinspace, '_as_read', lambda *_args: 1 / 0)
+    monkeypatch.setattr(apply_joinspace, 'unwrap_span', lambda *_args: 1 / 0)
+    order = {'join': [{'obj': label, 'into': title}]}
+    assert stopped(tmp_path, lambda: apply(tmp_path, path, [], monkeypatch, name='broken', **order))
 
 
 # ------------------------------------------------------------------ the text layer of a scan

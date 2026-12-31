@@ -977,6 +977,30 @@ def _holds_area(run: ApplyRun, kid: Any, area: pikepdf.Dictionary) -> bool:
     return area.is_indirect and is_objr(run, kid) and same(kid.get('/Obj'), area)
 
 
+def _live_annotations(run: ApplyRun) -> set[tuple[int, int]]:
+    """The object number of every annotation that a page lists, of whatever kind: links, form fields, lines, notes and their pop-ups."""
+    return {
+        annotation.objgen
+        for page in run.pages
+        for annotation in (page.obj.get('/Annots') or [])
+        if isinstance(annotation, pikepdf.Dictionary) and annotation.is_indirect
+    }
+
+
+def _is_stale(run: ApplyRun, kid: Any, live: set[tuple[int, int]]) -> bool:
+    """Whether a tag's kid is a reference to an annotation that no page lists (live: those that one does) or that the file no longer has, so that
+    there is nothing to read. A reference to something else, a picture or a form's drawing, is none."""
+    if not is_objr(run, kid):
+        return False
+    area = kid.get('/Obj')
+    if area is None:
+        return True
+    if not isinstance(area, pikepdf.Dictionary) or not area.is_indirect or area.objgen in live:
+        return False
+    kind = area.get('/Type')
+    return '/Subtype' in area if kind is None else str(kind) == '/Annot'
+
+
 def _area_holders(run: ApplyRun) -> dict[tuple[int, int], list[pikepdf.Dictionary]]:
     """{an annotation: every tag that holds it, of whatever type and wherever it stands, the root of the tag tree included}, in tree order."""
     out: dict[tuple[int, int], list[pikepdf.Dictionary]] = {}
@@ -1014,13 +1038,12 @@ def _only_holder(
 
 
 def _bare_wrapper(run: ApplyRun, tag: pikepdf.Dictionary, area: pikepdf.Dictionary, live: set[tuple[int, int]]) -> bool:
-    """Whether a tag beside the Document is only there for this area, so that it can move to the area's words as its Link."""
+    """Whether a tag beside the Document is only there for this area, so that it can move to the area's words as its Link. What else it holds would
+    be lost then."""
     return (
         same(run.parent_of.get(tag.objgen), run.st)
         and (mapped(run, S(tag)) == 'Link' or S(tag) == 'Index')
-        and all(
-            _holds_area(run, kid, area) or (is_objr(run, kid) and kid.Obj.objgen not in live) for kid in kids(run, tag)
-        )
+        and all(_holds_area(run, kid, area) or _is_stale(run, kid, live) for kid in kids(run, tag))
     )
 
 
@@ -1031,15 +1054,15 @@ def _tie(
     words: tuple[str, list[tuple], bool],
     holders: list[pikepdf.Dictionary],
     W: pikepdf.Dictionary | None,
-    live_ids: set[tuple[int, int]],
+    live: set[tuple[int, int]],
 ) -> pikepdf.Dictionary:
     """Puts the area into a Link at its words and gives that Link. words: the text under the area, its runs, and whether those are under it as a whole.
-    holders: the tags that hold the area now; W: the one among them that _bare_wrapper() found."""
+    holders: the tags that hold the area now; W: the one among them that _bare_wrapper() found. live: _live_annotations()."""
     text, under, whole = words
     home = next((h for h in (_link_around(run, run_owner(run, pno, r)) for r in under) if h is not None), None)
     if home is not None:
-        ks = [k for k in kids(run, home) if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
-        if not any(is_objr(run, k) and k.Obj.objgen == a.objgen for k in ks):
+        ks = [k for k in kids(run, home) if not _is_stale(run, k, live)]
+        if not any(is_objr(run, k) and same(k.get('/Obj'), a) for k in ks):
             ks.append(pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=run.pages[pno - 1].obj))
         set_kids(run, home, ks)
         ok(run, 'links: joined existing Link')
@@ -1123,13 +1146,13 @@ def _tie(
 def op_links(run: ApplyRun, spec):
     reindex(run)
     fix = [(f, r) for f, r in spec.get('toc_text_fixes', [])]
-    live = [
+    links = [
         (pno, a)
         for pno, p in enumerate(run.pages, 1)
         for a in (p.obj.get('/Annots') or [])
-        if str(a.get('/Subtype')) == '/Link'
+        if isinstance(a, pikepdf.Dictionary) and str(a.get('/Subtype')) == '/Link'
     ]
-    live_ids = {a.objgen for _, a in live}
+    live = _live_annotations(run)  # not the links alone: a form field or a line keeps its tag
     # an edited result: its links have the earlier run's names, or a person's
     own_names = run.ROLE == 'handedit' and inputrole.edited_result(run.SRC)
     held = _area_holders(run)
@@ -1168,20 +1191,20 @@ def op_links(run: ApplyRun, spec):
         if '/StructParent' not in a or nt_find(run, run.st.ParentTree, int(a.StructParent)) is None:
             _add_struct_parent(run, a)
         holders = held.get(a.objgen, [])
-        W = next((h for h in holders if _bare_wrapper(run, h, a, live_ids)), None)
-        link = _tie(run, pno, a, (text, under, bool(wholly)), holders, W, live_ids)
+        W = next((h for h in holders if _bare_wrapper(run, h, a, live)), None)
+        link = _tie(run, pno, a, (text, under, bool(wholly)), holders, W, live)
         _only_holder(run, a, link, holders)
         if W is not None:  # it moved, or it is empty now
             set_kids(run, run.st, without(kids(run, run.st), W))
         if a.is_indirect:
             held[a.objgen] = [link]
 
-    for pno, a in live:
+    for pno, a in links:
         place(pno, a)
     stale = 0  # references to annotations that sit on no page: nothing to read
     for el in [run.st, *(el for el, _ in all_elems(run))]:
         ks = kids(run, el)
-        keep = [k for k in ks if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
+        keep = [k for k in ks if not _is_stale(run, k, live)]
         if len(keep) != len(ks):
             stale += len(ks) - len(keep)
             set_kids(run, el, keep)
@@ -1194,16 +1217,14 @@ def op_links(run: ApplyRun, spec):
             and not elem_text(run, el).strip()
             and kids(run, el)
             and all(
-                is_elem(run, k)
-                and S(k) == 'Link'
-                and all(is_objr(run, g) and g.Obj.objgen not in live_ids for g in kids(run, k))
+                is_elem(run, k) and S(k) == 'Link' and all(_is_stale(run, g, live) for g in kids(run, k))
                 for k in kids(run, el)
             )
         ):
             set_kids(run, par, without(kids(run, par), el))
             ok(run, 'links: dead Reference shell removed')
     reindex(run)
-    describe_url_links(run, live)
+    describe_url_links(run, links)
 
 
 URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
