@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 30, 2026, at 5:59 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 30, 2026, at 7:56 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.2s · audit 109.3s · reuse saved reply 1.8s · apply 187.0s · verify 43.2s · total 342.5s
+Time: intake 1.2s · audit 104.3s · reuse saved reply 2.0s · apply 186.2s · verify 41.0s · total 334.7s
 
 ## Overview
 
@@ -353,48 +353,48 @@ A screen reader would have said these alt texts instead of the link's printed wo
 
 ### 13. Tag-tree Index Entries Cleared (43)
 
-Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
+Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed. No action is required.
 
-- ParentTree, PDF 3 (printed ii): MCID 9 (Artifact)
-- ParentTree, PDF 28 (printed 11): MCID 1102 (Artifact)
-- ParentTree, PDF 34 (printed 17): MCID 1380 (Artifact)
-- ParentTree, PDF 50 (printed 33): MCID 2569 (Artifact)
-- ParentTree, PDF 57 (printed 40): MCID 3009 (Artifact)
-- ParentTree, PDF 72 (printed 55): MCID 4143 (Artifact)
-- ParentTree, PDF 75 (printed 58): MCID 4363 (Artifact)
-- ParentTree, PDF 89 (printed 72): MCID 5296 (Artifact)
-- ParentTree, PDF 92 (printed 75): MCID 5545 (Artifact)
-- ParentTree, PDF 103 (printed 86): MCID 6478 (Artifact)
-- ParentTree, PDF 108 (printed 91): MCID 6845 (Artifact)
-- ParentTree, PDF 110 (printed 93): MCID 6920 (Artifact)
-- ParentTree, PDF 111 (printed 94): MCID 7030 (Artifact)
-- ParentTree, PDF 117 (printed 100): MCID 7475 (Artifact)
-- ParentTree, PDF 121 (printed 104): MCID 7817 (Artifact)
-- ParentTree, PDF 126 (printed 109): MCID 8154 (Artifact)
-- ParentTree, PDF 128 (printed 111): MCID 8303 (Artifact)
-- ParentTree, PDF 134 (printed 117): MCID 8763 (Artifact)
-- ParentTree, PDF 138 (printed 121): MCID 8966 (Artifact)
-- ParentTree, PDF 152 (printed 135): MCID 10032 (Artifact)
-- ParentTree, PDF 162 (printed 145): MCID 10721 (Artifact)
-- ParentTree, PDF 164 (printed 147): MCID 10857 (Artifact)
-- ParentTree, PDF 165 (printed 148): MCID 10878 (Artifact)
-- ParentTree, PDF 171 (printed 154): MCID 11407 (Artifact)
-- ParentTree, PDF 185 (printed 168): MCID 12539 (Artifact)
-- ParentTree, PDF 193 (printed 176): MCID 13279 (Artifact)
-- ParentTree, PDF 196 (printed 179): MCID 13435 (Artifact)
-- ParentTree, PDF 202 (printed 185): MCID 13975 (Artifact)
-- ParentTree, PDF 203 (printed 186): MCID 14016 (Artifact)
-- ParentTree, PDF 204 (printed 187): MCID 14082 (Artifact), MCID 14083 (Artifact)
-- ParentTree, PDF 210 (printed 193): MCID 14770 (Art), MCID 14774 (Artifact), MCID 14775 (Artifact)
-- ParentTree, PDF 211 (printed 194): MCID 14735 (Artifact)
-- ParentTree, PDF 226 (printed 209): MCID 15706 (Artifact)
-- ParentTree, PDF 246 (printed 229): MCID 17352 (Artifact)
-- ParentTree, PDF 248 (printed 231): MCID 17472 (Artifact)
-- ParentTree, PDF 258 (printed 241): MCID 18312 (Artifact)
-- ParentTree, PDF 274 (printed 257): MCID 19549 (Artifact)
-- ParentTree, PDF 316 (printed 299): MCID 1 (H1)
-- ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 6754 MCID 33085 (Artifact)
-- IDTree: "AD221016-1502-22.3.20263-ADBE-000000000616" (H1)
+- PDF 3 (printed ii): 1 entry
+- PDF 28 (printed 11): 1 entry
+- PDF 34 (printed 17): 1 entry
+- PDF 50 (printed 33): 1 entry
+- PDF 57 (printed 40): 1 entry
+- PDF 72 (printed 55): 1 entry
+- PDF 75 (printed 58): 1 entry
+- PDF 89 (printed 72): 1 entry
+- PDF 92 (printed 75): 1 entry
+- PDF 103 (printed 86): 1 entry
+- PDF 108 (printed 91): 1 entry
+- PDF 110 (printed 93): 1 entry
+- PDF 111 (printed 94): 1 entry
+- PDF 117 (printed 100): 1 entry
+- PDF 121 (printed 104): 1 entry
+- PDF 126 (printed 109): 1 entry
+- PDF 128 (printed 111): 1 entry
+- PDF 134 (printed 117): 1 entry
+- PDF 138 (printed 121): 1 entry
+- PDF 152 (printed 135): 1 entry
+- PDF 162 (printed 145): 1 entry
+- PDF 164 (printed 147): 1 entry
+- PDF 165 (printed 148): 1 entry
+- PDF 171 (printed 154): 1 entry
+- PDF 185 (printed 168): 1 entry
+- PDF 193 (printed 176): 1 entry
+- PDF 196 (printed 179): 1 entry
+- PDF 202 (printed 185): 1 entry
+- PDF 203 (printed 186): 1 entry
+- PDF 204 (printed 187): 2 entries
+- PDF 210 (printed 193): 3 entries
+- PDF 211 (printed 194): 1 entry
+- PDF 226 (printed 209): 1 entry
+- PDF 246 (printed 229): 1 entry
+- PDF 248 (printed 231): 1 entry
+- PDF 258 (printed 241): 1 entry
+- PDF 274 (printed 257): 1 entry
+- PDF 316 (printed 299): 1 entry
+- 1 entry tied to no page: for links and other annotations, for reused graphics, or used by nothing
+- 1 entry for the ID of a tag that is no longer there
 
 ### 14. Structure Left for a Person
 
@@ -494,8 +494,8 @@ Words and passages in another language get a language tag, so a screen reader sw
 | tag text: the publisher's NUL character at its end removed | 9 |
 | link: placeholder alt text taken away | 6088 |
 | link: alt text that said less than the printed words taken away | 148 |
-| tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
-| tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
+| tag tree index: entries pointing outside the tree cleared | 42 |
+| tag tree index: IDs pointing outside the tree removed | 1 |
 
 Line-end hyphens (checklist 3.3): 982 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 150 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 10 were refused by a check).
 

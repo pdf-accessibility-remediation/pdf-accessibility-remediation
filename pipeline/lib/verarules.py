@@ -10,6 +10,7 @@ Standard library only: the app, the report and vera.py read it.
 """
 
 import re
+from typing import Any
 
 TOTAL = 107
 # tables, lists, contents and headings built from the wrong tags
@@ -104,6 +105,12 @@ def many(rule):
     """A rule's failed checks in words: "22 places"; "1 check" where the rule looks at the whole PDF or at a font."""
     n = rule['failed']
     return f'{n:,} {"check" if ONE_EACH.match(rule["id"]) else "place"}{"" if n == 1 else "s"}'
+
+
+def about(rule: dict[str, Any]) -> str:
+    """What a rule is about, for the report: rules.json's words without the name of the script that checks the same thing, which tells staff
+    nothing. The AI's digest and the record keep them as they are."""
+    return str(rule['why']).replace(' (verify.py checks it separately)', '')
 
 
 def once_note(*results):

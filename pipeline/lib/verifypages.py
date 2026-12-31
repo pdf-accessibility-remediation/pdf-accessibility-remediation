@@ -658,6 +658,19 @@ def link_page(
     return inherited
 
 
+def names_no_annotation(reference: pikepdf.Object, live: dict[Number, int]) -> bool:
+    """Whether a tag's reference (/OBJR) is to an annotation that no page lists, or to nothing that the file still has. A reference to something
+    else, such as a picture or a form's drawing, is a use of its own. The same rule as lib/apply_links.py _is_stale(), which takes such references
+    out. live: an annotation's page by its object."""
+    area = reference.get('/Obj')
+    if area is None:
+        return True
+    if not isinstance(area, pikepdf.Dictionary) or not area.is_indirect or area.objgen in live:
+        return False
+    kind = area.get('/Type')
+    return '/Subtype' in area if kind is None else str(kind) == '/Annot'
+
+
 def untied(
     pdf: pikepdf.Pdf, live: dict[Number, int], held_by: dict[Number, Number], index: dict[int, Any]
 ) -> list[tuple[int, bool]]:

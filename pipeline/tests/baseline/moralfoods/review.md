@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 30, 2026, at 5:59 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.222 ($0.0006 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 30, 2026, at 7:56 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.222 ($0.0006 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 105.0s · reuse saved reply 1.7s · apply 148.1s · verify 64.9s · total 320.6s
+Time: intake 0.8s · audit 99.9s · reuse saved reply 1.6s · apply 157.1s · verify 52.7s · total 312.1s
 
 ## Overview
 
@@ -121,27 +121,29 @@ Text with no tags at all, on pages where nothing else is tagged (often a page ad
 
 ### 4. Headings
 
-Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
+Labels and subtitles read as part of their chapter's title. The heading is shown as its text stands in the PDF, without invisible control characters:
 
 | Page | Lines joined | Heading in the PDF | Spaces between words |
 |---|---|---|---|
 | PDF 4 (printed iii) | THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | Moral Foods THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA | OK |
 | PDF 14 (printed 1) | Food and Health: Fortification and Modern Asian State Making | Introduction Food and Health: Fortification and Modern Asian State Making | OK |
 | PDF 34 (printed 21) | Part I | Part I GOOD FOODS | OK |
-| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 [control U+0007]Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia | OK |
+| PDF 36 (printed 23) | Rice as Self in Japan and Malaysia | 1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia | OK |
 | PDF 60 (printed 47) | Soybean Milk and the Fashioning of a Chinese Dairy Alternative | 2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative | OK |
-| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 [control U+0007]Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan | OK |
-| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 [control U+0007]Eating Well for Survival Chinese Nutrition Experiments during World War II | OK |
+| PDF 79 (printed 66) | Motherhood and Breastfeeding in Modern Japan | 3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan | OK |
+| PDF 102 (printed 89) | Chinese Nutrition Experiments during World War II | 4 Eating Well for Survival Chinese Nutrition Experiments during World War II | OK |
 | PDF 122 (printed 109) | Part II | Part II BAD FOODS | OK |
-| PDF 124 (printed 111) | Moral Foods in British India | 5 [control U+0007]The Good, the Bad, and the Toxic Moral Foods in British India | OK |
-| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 [control U+0007]The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea | OK |
-| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 [control U+0007]Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930 | OK |
+| PDF 124 (printed 111) | Moral Foods in British India | 5 The Good, the Bad, and the Toxic Moral Foods in British India | OK |
+| PDF 143 (printed 130) | Trajectories of Three Grains in Modern South Korea | 6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea | OK |
+| PDF 163 (printed 150) | Moralizing Confections in Japan, 1890–1930 | 7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930 | OK |
 | PDF 186 (printed 173) | Food and the Medicine of Modern Hygiene in Colonial Hong Kong | 8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong | OK |
 | PDF 212 (printed 199) | Part III | Part III MORAL FOODS | OK |
 | PDF 214 (printed 201) | Changing Perception of Tea’s Effects on the Body | 9 Becoming Healthy Changing Perception of Tea’s Effects on the Body | OK |
-| PDF 234 (printed 221) | Two Republican Projects | 10 [control U+0007]To Build or to Transform Vegetarian China Two Republican Projects | OK |
-| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 [control U+0007]From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine | OK |
+| PDF 234 (printed 221) | Two Republican Projects | 10 To Build or to Transform Vegetarian China Two Republican Projects | OK |
+| PDF 254 (printed 241) | Changing Perceptions of Foods in Chinese Medicine | 11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine | OK |
 | PDF 275 (printed 262) | Lactose Intolerance and the Rise of Milk Culture in China | 12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China | OK |
+
+Invisible control characters are left out of 8 rows here so that the text can be read. This changes only the table, not the PDF.
 
 The pipeline added the missing spaces to 17 joined headings for screen readers. The printed text of those headings did not change.
 
@@ -359,9 +361,9 @@ A tag is removed only when proven empty: nothing under it holds content, it carr
 
 ### 15. Tag-tree Index Entries Cleared (1)
 
-Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
+Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed. No action is required.
 
-- IDTree: "note-0838" (Note)
+- 1 entry for the ID of a tag that is no longer there
 
 ### 16. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -449,7 +451,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | back matter: index wrapped in Index | 1 |
 | links: named by their own contents entry | 40 |
 | tag tree index: entries repaired | 1 |
-| tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
+| tag tree index: IDs pointing outside the tree removed | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 
 Line-end hyphens (checklist 3.3): 1,562 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 94 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 13 were refused by a check).

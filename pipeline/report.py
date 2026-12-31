@@ -6252,7 +6252,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
             )
             L.append(
                 line(
-                    f'- {r["id"]}: {r["why"]} ({cnt_u}'
+                    f'- {r["id"]}: {verarules.about(r)} ({cnt_u}'
                     + (f', {pgs(r["pages"])}' if r['pages'] else '')
                     + ')'
                     + (f', {v_status(r["id"])}' if v_status(r['id']) else ''),
@@ -6262,7 +6262,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
         for r in v_ua_fixed:
             L.append(
                 line(
-                    f'- {r["id"]}: {r["why"]} ({r["failed"]} before → 0 after'
+                    f'- {r["id"]}: {verarules.about(r)} ({r["failed"]} before → 0 after'
                     + (f', {pgs(r["pages"])}' if r['pages'] else '')
                     + '), fixed by the pipeline',
                     scope='pdfua',

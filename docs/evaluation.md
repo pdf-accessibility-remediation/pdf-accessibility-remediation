@@ -84,7 +84,13 @@ The help lines keep the WCAG numbers, as PAC's report shows them.
 
 **Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, says nothing until your first change, and is not announced. A failed save is shown in a message and announced (not when the page is leaving after a Record). The page tries again every few seconds, and says "Your answers are saved again." when it works. A save sent again because its answer was lost counts as saved.
 
-**A page that is out of date changes nothing.** When the same part was changed, or recorded, in another tab or window, or the PDF changed, this page can neither save nor record. It says so and asks you to reload. The newer answers stay. After the reload, the page offers what you had entered: **Use these answers** or **Discard them**. The two parts are separate: a change to one never makes the other's page out of date.
+**A page that is out of date changes nothing.** When the same part was changed, or recorded, in another tab or window, or the PDF changed, this page can neither save nor record. It says so and asks you to reload. The newer answers stay. The two parts are separate: a change to one never makes the other's page out of date.
+
+**What was typed and not saved comes back after a reload.** The page always starts from the saved answers, never from text that the browser puts back into the form by itself. Then it looks at the browser's own copy:
+
+- **The copy comes back by itself, and is saved,** when nothing else changed: the PDF is the same, and the saved answers are the ones the copy was entered from, or exactly the ones that this page had last sent (their reply was lost).
+- **The copy is only offered** when the saved answers are different, for example from another tab, or the PDF changed. Choose **Use these answers** or **Discard them**. For an earlier version of the PDF the button is **Use these notes**: it brings back the notes, and each result is chosen again.
+- **The copy is dropped** when the same answers are already saved or recorded. Two answers are the same only when the server would store the same text: "PDF 1 2" and "PDF 12" are different.
 
 **A draft never keeps "Checked By"**, on the server or in the browser: it carries no name to the next person. A draft saved before 2026-11-01 has its name dropped when it loads.
 

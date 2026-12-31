@@ -50,7 +50,7 @@ These steps are mechanical, so they never wait for the AI.
 ### Links and tab order
 
 - Ties every link annotation to its text and gives it a description, creating Link tags where the tagger left none.
-- Removes references to annotations that sit on no page.
+- Removes references to annotations that sit on no page, or that the file no longer has. Every other annotation keeps its tag: a form field, a drawn line or a comment is not a link, and its reference stays, as does one to a picture or a reused drawing. `verify.py` counts by the same rule.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
@@ -1377,6 +1377,8 @@ The printed lines of a joined heading often have no space character between them
 - **A publisher's own mark on the printed spaces is no obstacle** when its spoken text is only white space or control characters, such as a tab and U+0007. The mark stays as it is. A mark with any other sign, also an invisible one such as a soft hyphen, leaves the heading for a person.
 - **Only in a PDF whose text layer marks its word breaks with spaces.** When fewer than one in ten has one, or that can't be counted, a single added space wouldn't be enough. A heading with no space in it at all is left for the same reason.
 - **Left as it is, too:** a heading on more than one page, one whose text is drawn by a form inside the page, one that already has a spoken text or a description, one with a picture or an empty link inside, rotated text, and a gap whose signs don't show whether a space belongs there.
+
+A heading gets all of its spaces or none. If an error stops the write partway, the tags, their index and the records go back to what they were, and the heading is left for a person. If they can't go back, `apply.py` stops without writing a PDF.
 
 `verify.py` reads each of these spoken texts again in the finished PDF. The log's `join_spaces` holds how many headings got their spaces and why the others didn't. `review.md` gives the number, and lists every joined heading in which words still touch with **CHECK**. `review.html` has a link to that list under "Ready to Ship?": "Listen to 3 joined headings".
 

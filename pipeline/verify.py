@@ -381,9 +381,9 @@ while stack:
             )  # #166: form runs too
         continue
     if t == '/OBJR':
-        if n.Obj.objgen in live:
+        if getattr(n.get('/Obj'), 'objgen', None) in live:
             objr_owner[n.Obj.objgen] = par.objgen
-        else:
+        elif VP.names_no_annotation(n, live):
             _at['stale_OBJRs'].append(pidx.get(n.Pg.objgen) if '/Pg' in n else pg)
         continue
     s = mapped(str(n.get('/S')).lstrip('/'))

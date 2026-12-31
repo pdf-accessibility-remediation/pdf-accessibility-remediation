@@ -6,11 +6,15 @@ whatever else on the page is no link. Made-up books only.
 """
 
 import json
+import types
 
 import pikepdf
 import pytest
 from test_band_rules import book
 from test_hyphens import apply_verify
+
+from lib.apply_links import _is_stale
+from lib.verifypages import names_no_annotation
 
 N = pikepdf.Name
 WORDS = ['The harbor map', 'Boats and ships', 'Tides of the bay']
@@ -114,9 +118,9 @@ class Tree:
         self.doc.K = pikepdf.Array([kid for at, kid in enumerate(self.doc.K) if at != n])
 
 
-def tied(tmp_path, change, pages=None, tags=None, by_the_root=0, no_annotations=0):
+def tied(tmp_path, change, pages=None, tags=None, by_the_root=0):
     """(the tags in the Document, the log, verify.py's report, the result's path) of a book of three lines, each in a P, with the change made.
-    by_the_root: how many annotations the root of the tree holds itself in the end; no_annotations: how many references name something else."""
+    by_the_root: how many annotations the root of the tree holds itself in the end."""
     pages = pages or [[(n, text, 72, 700 - 30 * n, None) for n, text in enumerate(WORDS)]]
     src = book(str(tmp_path / 'b.pdf'), pages, tags or [('P', 1, [n]) for n in range(len(WORDS))])
     with pikepdf.open(src, allow_overwriting_input=True) as pdf:
@@ -127,9 +131,7 @@ def tied(tmp_path, change, pages=None, tags=None, by_the_root=0, no_annotations=
     tree = ver['tree']
     counts = ('annotations_unresolved', 'parenttree_missing', 'parenttree_mismatched', 'stale_OBJRs')
     # an annotation that only the root holds has no tag of its own, which verify.py says
-    assert [tree[key] for key in counts] == [by_the_root, 0, 0, no_annotations] and tree[
-        'content_mcids_not_in_tree'
-    ] == 0
+    assert [tree[key] for key in counts] == [by_the_root, 0, 0, 0] and tree['content_mcids_not_in_tree'] == 0
     assert tree['nested_Link_in_Link'] == 0
     with pikepdf.open(out) as pdf:
         root = pdf.Root.StructTreeRoot
@@ -445,7 +447,7 @@ def test_a_tag_that_would_become_the_link_keeps_what_else_it_holds(tmp_path, kin
         inside = [tree.area(0), tree.off_page(), getattr(tree, make)()]
         tree.tag(kind, tree.root, [tree.objr(what) for what in inside])
 
-    got, log, _ver, _out = tied(tmp_path, change, no_annotations=make == 'picture')
+    got, log, _ver, _out = tied(tmp_path, change)
     assert got == [*WRAPPED, [kind, 'Image' if make == 'picture' else 'area 1']] and log['applied'][GONE] == 1
 
 
@@ -457,7 +459,7 @@ def test_the_link_of_the_words_keeps_what_else_it_holds(tmp_path, make):
         tree.tag('Link', tree.tag('P', tree.doc, []), [2, tree.objr(other), tree.objr(tree.off_page())])
         tree.tag('P', tree.doc, [tree.objr(note)])
 
-    got, _log, _ver, _out = tied(tmp_path, change, no_annotations=make == 'picture')
+    got, _log, _ver, _out = tied(tmp_path, change)
     assert got == [*PLAIN[:2], ['P', ['Link', 2, 'Image' if make == 'picture' else 'area 1', 'area 0']]]
 
 
@@ -476,12 +478,40 @@ def test_an_annotation_that_the_root_of_the_tree_holds_itself_stays(tmp_path, ma
         assert objr.Obj.Subtype == N('/' + kind)
 
 
-def test_a_reference_to_a_picture_stays(tmp_path):
-    def change(tree):
-        tree.tag('Figure', tree.doc, [tree.objr(tree.picture())], Alt=pikepdf.String('A harbor'))
+@pytest.mark.parametrize('typed', [True, False], ids=['with its type', 'without'])
+@pytest.mark.parametrize('kind', ['Image', 'Form'])
+def test_a_reference_to_a_picture_or_a_drawing_stays(tmp_path, kind, typed):
+    """And verify.py does not call it a reference to an annotation that is gone (tied() reads its count)."""
 
-    got, log, _ver, _out = tied(tmp_path, change, no_annotations=1)
-    assert got == [*PLAIN, ['Figure', 'Image']] and GONE not in log['applied']
+    def change(tree):
+        what = tree.picture()
+        if kind == 'Form':
+            what = tree.pdf.make_stream(
+                b'0 0 1 1 re f', Type=N.XObject, Subtype=N.Form, BBox=pikepdf.Array([0, 0, 1, 1])
+            )
+        if not typed:
+            del what.Type
+        tree.tag('Figure', tree.doc, [tree.objr(what)], Alt=pikepdf.String('A harbor'))
+
+    got, log, _ver, _out = tied(tmp_path, change)
+    assert got == [*PLAIN, ['Figure', kind]] and GONE not in log['applied']
+
+
+def test_the_check_names_only_references_to_annotations_that_are_gone(tmp_path):
+    """verify.py's rule, on a tree that apply.py did not repair, is the rule that apply.py takes references out by."""
+    src = book(str(tmp_path / 'b.pdf'), [[(0, WORDS[0], 72, 700, None)]], [('P', 1, [0])])
+    with pikepdf.open(src) as pdf:
+        tree = Tree(pdf)
+        untyped = tree.off_page()
+        del untyped.Type
+        fields = [tree.area(0), tree.field(), tree.rule()]
+        live = {note.objgen: 1 for note in fields}
+        missing = pikepdf.Dictionary(Type=N.OBJR)
+        gone = [tree.objr(tree.off_page()), tree.objr(untyped), missing]
+        kept = [tree.objr(what) for what in [*fields, tree.picture(), pikepdf.Dictionary(Subtype=N.Link)]]
+        assert [names_no_annotation(one, live) for one in [*gone, *kept]] == [True] * 3 + [False] * 5
+        run = types.SimpleNamespace(ELEMS_UNTYPED=False)
+        assert [_is_stale(run, one, set(live)) for one in [*gone, *kept]] == [True] * 3 + [False] * 5
 
 
 @pytest.mark.parametrize('typed', [True, False], ids=['with its type', 'without'])
