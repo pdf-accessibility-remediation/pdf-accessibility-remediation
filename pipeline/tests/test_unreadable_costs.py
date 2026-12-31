@@ -23,6 +23,7 @@ from test_webapp import settings, setup  # noqa: E402,F401  (fixtures)
 from test_webapp_held import held_run  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
+from webapp import failures as F  # noqa: E402
 from webapp import home as HM  # noqa: E402
 from webapp import jobs  # noqa: E402
 from webapp import newrun as NR  # noqa: E402
@@ -642,6 +643,24 @@ def test_a_held_review_offers_no_second_try_that_would_be_refused(setup):  # noq
     assert after['retry'] is None and after['why'].startswith(damage.pdf_costs(str(R)).meaning)
     assert after['why'].endswith('select "Review without the missing suggestions".') and after['estimate'] is False
     assert after['without']  # the review can still start without the missing suggestions
+
+
+@pytest.mark.parametrize('damaged', [True, False])
+def test_a_retry_stopped_by_the_damage_advises_only_what_works(setup, damaged):  # noqa: F811
+    """While the damage lasts, "Get a new estimate" isn't there, so the stopped step doesn't send anyone to it."""
+    s = settings(setup)
+    R, _ = held_run(setup)
+    run = os.path.relpath(R, s['runs'])
+    kept_job(s, 1, run, kind='ai-retry', status='failed', exit=1)
+    put(str(R), 'attempts.json', '{')
+    log = jobs.log_path(s['jobs'], jobs.all_jobs(s['jobs'])[-1]['id'])
+    put(os.path.dirname(log), os.path.basename(log), f'could not start: {damage.pdf_costs(str(R)).text}\n')
+    if not damaged:
+        os.remove(R / 'attempts.json')
+    view = RN.held_view(s, run, str(R))
+    assert view['failure']['code'] == 'P5r' and "couldn't be checked" in view['failure']['meaning']
+    assert view['estimate'] is not damaged and bool(view['why']) is damaged
+    assert view['failure']['todo'] == ('' if damaged else F.RETRY_TODO)
 
 
 def test_the_reports_clean_up_leaves_the_kept_files(tmp_path):

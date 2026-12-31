@@ -2114,7 +2114,7 @@ def held_view(s, run, R, js=None):
             }  # review 31 M3: the warning here too
     last = js[-1] if js else None
     fail = (
-        failures.explain(s, R, last)
+        {**failures.explain(s, R, last), **({'todo': ''} if lost else {})}  # `why` then says what still works
         if last and last['kind'] in RETRY_JOBS and last['status'] in ('failed', 'interrupted')
         else None
     )
