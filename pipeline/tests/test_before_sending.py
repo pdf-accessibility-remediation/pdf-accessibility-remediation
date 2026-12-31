@@ -29,7 +29,7 @@ from test_damaged_details import put  # noqa: E402
 from test_hecheck import copy, waiting  # noqa: E402,F401  (fixtures)
 from test_refused_starts import AGREED, LISTS, batch, start, total  # noqa: E402,F401  (batch: a fixture)
 from test_saved_reply_only import go  # noqa: E402
-from test_saved_reply_pdf import NEEDS_JAVA, after_a_failed_step, held_run, untagged  # noqa: E402,F401  (held_run: a fixture)
+from test_saved_reply_pdf import after_a_failed_step, held_run, tools, untagged  # noqa: E402,F401  (held_run: a fixture)
 from test_unreadable_costs import all_of  # noqa: E402
 
 DEVELOPERS = "If the problem persists, report the issue to the app's developers."
@@ -186,7 +186,6 @@ def test_the_page_readings_are_sent_only_for_the_approved_pdf(tmp_path, what):
     assert code != 0 and calls_of(tmp_path) == [] and re.search(SAID[what], said), said[-3000:]
 
 
-@NEEDS_JAVA
 def test_an_approved_pdf_without_tags_is_sent(tmp_path):
     """Its request is made from the copy that intake prepared, which is another file than the approved one."""
     src = untagged(tmp_path)
@@ -195,7 +194,7 @@ def test_an_approved_pdf_without_tags_is_sent(tmp_path):
     done = subprocess.run(
         ['bash', 'run_api.sh', src, 'book', 'r1', f'--pdf-sha256={sha(src)}'],
         cwd=HERE,
-        env={**env, 'AUTO': '1', 'REVIEW': '1', 'LANG_TAGS': 'off'},
+        env={**env, 'AUTO': '1', 'REVIEW': '1', 'LANG_TAGS': 'off', **tools(src)},
         capture_output=True,
         text=True,
     )

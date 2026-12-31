@@ -10,8 +10,10 @@ Answers that were all merged (figure_passes) are finished too, with the language
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sys
+from pathlib import Path
 
 import pikepdf
 import pytest
@@ -24,7 +26,21 @@ from test_saved_reply_only import changed, damaged, go, paid_run, reviewed, stop
 from test_unreadable_costs import all_of  # noqa: E402
 
 DEVELOPERS = "If the problem persists, report the issue to the app's developers."
-NEEDS_JAVA = pytest.mark.skipif(shutil.which('java') is None, reason='the auto-tagger needs Java')
+TESSERACT = """#!/bin/bash
+# all that intake asks it about a book whose pages have text
+case "$*" in
+  --version) echo 'tesseract 5.5.3' ;;
+  --list-langs) printf 'List of available languages (2):\\neng\\nosd\\n' ;;
+  *) echo "no stand-in for: tesseract $*" >&2; exit 1 ;;
+esac
+"""
+JAVA = """#!/bin/bash
+# the auto-tagger: its output is the same book with its tags
+if [[ $1 == -version ]]; then echo 'openjdk version "21.0.1"' >&2; exit; fi
+while [[ $# -gt 0 && $1 != -jar ]]; do shift; done
+[[ $4 == --output-dir ]] || {{ echo "no stand-in for: java $*" >&2; exit 1; }}
+mkdir -p "$5" && cp {tagged} "$5/$(basename "$3" .pdf)_tagged.pdf"
+"""
 
 
 def sha(path):
@@ -44,12 +60,23 @@ def untagged(folder, words=16):
     return str(path)
 
 
+def tools(src):
+    """The PATH with stand-ins for Tesseract and for the auto-tagger's Java, so intake prepares the untagged book `src` on a computer without them."""
+    folder = Path(src).parent / 'tools'
+    folder.mkdir(exist_ok=True)
+    tagged = shlex.quote(str(Path(src).with_name('book.pdf')))  # untagged() took the tags out of this one
+    for name, text in {'tesseract': TESSERACT, 'java': JAVA.format(tagged=tagged)}.items():
+        (folder / name).write_text(text)
+        (folder / name).chmod(0o755)
+    return {'PATH': os.pathsep.join([str(folder), os.path.dirname(sys.executable), os.environ.get('PATH', '')])}
+
+
 @pytest.fixture(scope='module')
 def tagged_run(tmp_path_factory):
     """(the untagged book, its run folder at the review stop): the AI's answers are for _intake/intake.pdf, not for the book's own file."""
     top = tmp_path_factory.mktemp('tagged')
     src = untagged(top)
-    done, R, _ = run(top, src, AUTO='1', PAGE_READS='off', REVIEW='1', INTAKE=None)
+    done, R, _ = run(top, src, AUTO='1', PAGE_READS='off', REVIEW='1', INTAKE=None, **tools(src))
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     assert json.loads((R / 'run.json').read_text())['source']['sha256'] == sha(R / '_intake' / 'intake.pdf') != sha(src)
     return src, R
@@ -133,7 +160,6 @@ def test_another_pdf_never_gets_the_answers(stopped, tmp_path, way):  # noqa: F8
     assert 'different file' in said
 
 
-@NEEDS_JAVA
 @pytest.mark.parametrize('way', WAYS)
 def test_another_pdf_never_gets_the_answers_of_a_prepared_one(tagged_run, tmp_path, way):
     src, paid = tagged_run
@@ -197,7 +223,6 @@ def test_answers_that_were_all_merged_are_finished(stopped, tmp_path, free, lang
 
 
 # ------------------------------------------------------------------ the copy that intake prepared
-@NEEDS_JAVA
 @pytest.mark.parametrize(
     'way', ['the work order and the reply', 'the reply alone', 'every answer merged', 'free, the reply']
 )
@@ -216,7 +241,6 @@ def test_the_prepared_copy_is_not_made_again_under_the_answers(tagged_run, tmp_p
     assert rec['document']['sha256'] == sha(src)
 
 
-@NEEDS_JAVA
 def test_other_pages_to_read_again_stop_the_retry_and_it_says_what_works(tagged_run, tmp_path):
     src, paid = tagged_run
     R = tmp_path / 'one'
@@ -230,7 +254,6 @@ def test_other_pages_to_read_again_stop_the_retry_and_it_says_what_works(tagged_
     assert {name: (R / name).read_bytes() for name in names} == before
 
 
-@NEEDS_JAVA
 @pytest.mark.parametrize('way', [way for way in WAYS if way != 'answers that arrived before a stop'])
 def test_the_answers_for_the_prepared_copy_are_not_used_for_the_original(tagged_run, tmp_path, way):
     src, paid = tagged_run
@@ -247,7 +270,6 @@ def test_the_answers_for_the_prepared_copy_are_not_used_for_the_original(tagged_
     assert all_of(R) == before
 
 
-@NEEDS_JAVA
 def test_a_prepared_copy_that_was_lost_is_not_replaced_under_the_answers(tagged_run, tmp_path):
     """Intake makes a new one. When it isn't the same file, nothing is audited or applied."""
     src, paid = tagged_run
@@ -258,7 +280,8 @@ def test_a_prepared_copy_that_was_lost_is_not_replaced_under_the_answers(tagged_
     changed(R, 'workorder.json', source={'file': 'intake.pdf', 'sha256': '9' * 64})
     (R / '_intake' / 'intake.pdf').unlink()
     before = {path: text for path, text in all_of(R).items() if '_intake' not in path}
-    done, calls, _ = go(tmp_path, src, R, INTAKE='')
+    done, calls, _ = go(tmp_path, src, R, INTAKE='', **tools(src))
+    assert (R / '_intake' / 'intake.pdf').exists()
     assert done.returncode != 0 and calls == '' and 'different file' in done.stdout, done.stdout[-3000:]
     assert {path: text for path, text in all_of(R).items() if '_intake' not in path} == before
 

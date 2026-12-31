@@ -42,7 +42,7 @@ from test_headcover import first_three, heads_audit  # noqa: E402
 from test_hecheck import waiting  # noqa: E402,F401  (a fixture)
 from test_more_requests import answers, table_audit  # noqa: E402
 from test_saved_reply_only import go, paid_run, stopped  # noqa: E402,F401  (paid_run, stopped: fixtures)
-from test_saved_reply_pdf import NEEDS_JAVA, untagged  # noqa: E402
+from test_saved_reply_pdf import tools, untagged  # noqa: E402
 
 SIBLING = '{"usage": {"cost_usd": 1.25}}'
 EARLIER = [
@@ -642,13 +642,12 @@ def test_a_review_is_held_for_figures_that_were_not_sent(tmp_path):
     assert status['held'] and status['figures']['count'] == 1 and (R / 'workorder.ai.json').exists()
 
 
-@NEEDS_JAVA
 @pytest.mark.parametrize('named', [True, False], ids=['with its SHA-256', 'by its path alone'])
 def test_the_copy_made_for_an_untagged_pdf_can_be_asked_about_again(tmp_path, named):
     """The AI reads the copy that intake prepared, and the PDF of the start is another file."""
     src = untagged(tmp_path)
     R = tmp_path / 'batches' / 'bx' / 'one'
-    more = {'RUN_DIR': str(R), 'AUTO': '1', 'PAGE_READS': 'off', 'INTAKE': None, 'REVIEW': '1'}
+    more = {'RUN_DIR': str(R), 'AUTO': '1', 'PAGE_READS': 'off', 'INTAKE': None, 'REVIEW': '1', **tools(src)}
     kinds = []
     for fake, extra in (({'fail_language': [1, 2]}, {}), ({}, {'AI_RETRY': '1', 'REVIEW': None})):
         env = {**SCRIPT.fake_env(tmp_path, **fake), **more, **extra}
