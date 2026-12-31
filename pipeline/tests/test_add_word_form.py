@@ -567,7 +567,10 @@ def test_select_all_then_untick_one_records_the_ids(tmp_path):
     import test_dates
 
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }" in page
+    assert (
+        "if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) { LADD.all = false; LADD.picked = langAddPicked(); } return; }"
+        in page
+    )
     assert "if (e.target.matches('.lang-row-places input[data-pid]'))" in page and 'delete box.dataset.all;' in page
     assert (
         'const pv = langAddValue(picked, LADD.all, r)' in page and 'langAddValue(picked, !!box.dataset.all, r)' in page

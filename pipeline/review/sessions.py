@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
-from . import core, ahead, approvals, leftasis, madetext, restorelines
+from . import core, ahead, approvals, leftasis, madetext, notices, restorelines
 from lib import (
     digestfit,
     headgroups,
@@ -765,6 +765,26 @@ def add_names(R, data):
     ids = set((s.get('set_in') or {}).values()) | pressed_ids(s.get('start'))
     s['set_by'], s['set_on'] = reviewers(R, ids), reviewers(R, ids, 'finished')
     s['quote_unseen'] = core.quotes_unseen(data.get('items') or [], s)
+    add_notices(R, data)
+
+
+def result_version(R: str, rec: dict) -> tuple[str, str | None]:
+    """The current result's name, and the sha256 that the session it came from recorded for its PDF (None: none was)."""
+    sid = current_id(rec)
+    return label(sid), ((session(R, sid) or {}).get('version') or {}).get('pdf_sha256')
+
+
+def add_notices(R: str, data: dict) -> None:
+    """What a reopened review says about the finished PDF (notices.py), read anew: the file can be replaced after the review was opened."""
+    s = data.get('session')
+    if isinstance(s, dict):
+        s.update(notices.now(R, lambda rec: result_version(R, rec)) if s.get('reopened') else notices.none())
+
+
+def read_anew(folder: str, R: str, data: dict) -> None:
+    """What can have changed since the review was opened, put into the page's data each time the page is served. folder: the review's own."""
+    core.hand_edit_ai(folder, data)
+    add_notices(R, data)
 
 
 def decision_list(items, decisions, by=None, now=None, auto=()):
@@ -1504,6 +1524,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         'ocr': ocr_info(R, rec),
         'reopened': True,
     }
+    add_notices(R, data)
     save(p['items'], data)
     core.auto_rows(p['dir'], data, ai, digest, R)  # read now, so that the page opens at once
     ahead.ready(p['dir'], R, groups=False)  # a person is waiting for the page

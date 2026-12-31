@@ -401,6 +401,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 .entry-list { margin: 4px 0; padding-left: 18px; } .fields .long-list { margin: 4px 0; }
 @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } .fields dd { margin-bottom: 4px; } }
 .ctx { font-size: 14px; color: var(--muted); margin: 4px 0; overflow-wrap: anywhere; }
+.fin-note > p:first-child { color: var(--ink); font-weight: 600; margin: 8px 0 4px; } .fin-note > p:last-child { margin: 8px 0 14px; }   /* what the finished PDF still asks of a person */
 ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
@@ -3237,7 +3238,7 @@ function render() {
     (secs.some(s => s.items.length) || roShown() || rows ? top.map(draw).join('') : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>') +
     (n && view !== 'priority' ? '<p class="ctx at-end"><a href="#' + last[0].id + '" data-view="' + esc(view) + '">' + plural(n, top.length ? 'additional card' : 'card', top.length ? 'additional cards' : 'cards') + '</a> of this view ' + (n === 1 ? 'stands' : 'stand') + ' at the end of the page.</p>' : ''));
   redraw(CARD_BOXES[1], last.map(draw).join(''));
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderLabelJoins(); renderMadeText(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderScanTables(); renderTextPages(); renderFlat(); renderRuleHeads(); renderHeadGroups(); renderLabelJoins(); renderCaptionNote(); renderMadeText(); renderHiddenLines(); renderLate(); renderPageNumbers(); renderAuto(); renderSuggested(); if (LANG_READY) { renderAltOnly(); foldSync(); clrDraw(); }
 }
 // the cards that "Check First" doesn't hold, so that nobody meets them only at "Finish review"
 function onlyAll() {
@@ -3819,7 +3820,8 @@ document.getElementById('late-text').addEventListener('click', e => {
 // Chapter labels and the titles they were joined to (DATA.addable.label_join, lib/labeljoin.py). The pipeline joined them, so nothing here has to be decided and
 // nothing counts as open: the list is a closed fold. A person can keep a pair separate. A later session opens with that choice, and "Clear choice" takes it
 // back. A choice that came with a PDF edited by hand (t.stands) is part of the order itself: "Join again" is sent for it.
-const LABELJ = OCR_ONLY ? [] : ADDABLE.label_join || [], LJ_LIST = 'label-joins';
+// FIN_NOTES: what a review opened again says about the finished PDF (review/notices.py). It is no choice and nothing counts it.
+const LABELJ = OCR_ONLY ? [] : ADDABLE.label_join || [], LJ_LIST = 'label-joins', FIN_NOTES = OCR_ONLY ? {} : DATA.session || {};
 const ljChoice = t => { const a = added(t); return a ? (a.value || {}).choice : ''; }, ljApart = t => added(t) ? ljChoice(t) === 'separate' : !!t.stands;
 const ljLabel = t => '“' + esc(t.offer.text) + '”', ljTitle = t => t.offer.into ? '“' + esc(t.offer.into) + '”' : 'its title', ljChosen = v => LABELJ.filter(t => ljChoice(t) === v).length;
 function ljStatus(t) {
@@ -3834,9 +3836,26 @@ function ljCard(t) {
     '<p class="st-status' + (v ? ' yes' : '') + '" role="status">' + ljStatus(t) + '</p>' +
     (finished ? '' : '<div class="st-acts">' + (v ? clearBtn('data-lj="undo"', name) : ljApart(t) ? b('join', 'Join again') : b('separate', 'Keep separate')) + '</div>')) + '</li>';
 }
+const FIN_UNAPPLIED = ' Changes in this review are not in that PDF.';
+function finNote(note, said, more, link) {              // the report opens in a tab of its own; after "Finish review" its server has stopped
+  return '<div class="pp-note fin-note"><p>' + said + FIN_UNAPPLIED + '</p><p class="ctx">' + more + '</p>' + (note.pages.length ? '<p class="ctx">On ' + pdfList(note.pages) + '.</p>' : '') +
+    (finished ? '' : '<p><a href="/result/review.html' + (note.anchor ? '#' + esc(encodeURIComponent(note.anchor)) : '') + '" target="_blank" rel="noopener">' + link + '</a></p>') + '</div>';
+}
+function ljNote() {                                     // the joined headings in which words touch: the finished PDF's, also when no label is listed here
+  const c = FIN_NOTES.joined_heading_check; if (!c) return '';
+  return finNote(c, 'In the finished PDF for ' + esc(c.version) + ', listen to ' + plural(c.count, 'joined heading', 'joined headings') + '.',
+    'Some words touch there, so a screen reader may read two words as one.', 'Open the joined headings in the report');
+}
+function renderCaptionNote() {
+  const part = document.getElementById('caption-note'), c = FIN_NOTES.decorative_caption_note, one = c && c.count === 1; part.hidden = !c; if (part.hidden) return;
+  redraw(part, '<h2 id="cnTitle" tabindex="-1">Captions of Hidden Pictures</h2>' + finNote(c, 'In the finished PDF for ' + esc(c.version) + ', ' + plural(c.count, 'caption', 'captions') + ' of ' + (one ? 'a picture' : 'pictures') +
+    ' hidden as decoration ' + (one ? 'is an ordinary paragraph' : 'are ordinary paragraphs') + ' now.',
+    'Screen readers still read ' + (one ? 'it' : 'them') + '. Nothing has to be decided here.', 'Open ' + (one ? 'this caption' : 'these captions') + ' in the report'));
+}
 function renderLabelJoins() {
-  const part = document.getElementById('joined-labels'), n = LABELJ.length, apart = LABELJ.filter(ljApart).length; part.hidden = !n; if (part.hidden) return;
-  redraw(part, '<h2 id="ljTitle" tabindex="-1">Chapter Labels and Their Titles (' + fmtN(n) + ')</h2><p>A chapter label that stands on its own line above its title is joined to it automatically, so screen readers read both as one heading. No choice is needed. ' +
+  const part = document.getElementById('joined-labels'), n = LABELJ.length, apart = LABELJ.filter(ljApart).length, note = ljNote(); part.hidden = !n && !note; if (part.hidden) return;
+  if (!n) { redraw(part, '<h2 id="ljTitle" tabindex="-1">Joined Headings</h2>' + note); return; }
+  redraw(part, '<h2 id="ljTitle" tabindex="-1">Chapter Labels and Their Titles (' + fmtN(n) + ')</h2>' + note + '<p>A chapter label that stands on its own line above its title is joined to it automatically, so screen readers read both as one heading. No choice is needed. ' +
     'If a label doesn\'t belong to the title below it, select "Keep separate" beside it. The page looks the same either way.' + (apart ? ' Kept separate now: ' + fmtN(apart) + ' of ' + fmtN(n) + '.' : '') + '</p>' + longList(LJ_LIST, 'All Labels and Titles (' + fmtN(n) + ')', '', LABELJ, ljCard, 'rh-list', false));
   LABELJ.forEach(t => { const el = marks[t.id] && document.getElementById('card-' + t.id); if (el) markCard(el); });
 }
@@ -5040,9 +5059,10 @@ function nav() {
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + countOf(symAll()) + '</span></a>';   // #227: decided of all, as in the sections below
   if (FT.length) h += '<h2>Tables and Lists</h2><a href="#flat-groups" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Converted to Text</span><span id="navFlat">' + ftCount() + '</span></a>';   // #227: decided of all in the groups
   const hgs = HG.length || hgState === 'ready';           // with no group, the section still offers "Find Similar Headings"
-  if ((RULEH.length || hgs || LABELJ.length || MADET.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
+  if ((RULEH.length || hgs || LABELJ.length || FIN_NOTES.joined_heading_check || MADET.length) && !OCR_ONLY) h += '<h2>Headings</h2>' + (RULEH.length ? '<a href="#rule-heads"><span>Headings Set by a Rule</span><span>' + navOf(RULEH.filter(added).length, RULEH.length) + '</span></a>' : '') +
     (hgs ? '<a href="#head-groups"><span>Lines That Look Like Headings</span><span>' + (HG.length ? countOf(HG) : '') + '</span></a>' : '') +   // #227: decided of offered
-    (LABELJ.length ? '<a href="#joined-labels"><span>Chapter Labels and Their Titles</span><span>' + fmtN(LABELJ.length) + '</span></a>' : '') +      // nothing to decide: how many there are
+    (LABELJ.length ? '<a href="#joined-labels"><span>Chapter Labels and Their Titles</span><span>' + fmtN(LABELJ.length) + '</span></a>'      // nothing to decide: how many there are
+      : FIN_NOTES.joined_heading_check ? '<a href="#joined-labels"><span>Joined Headings</span><span></span></a>' : '') +
     (MADET.length ? '<a href="#made-text"><span>Headings Made Ordinary Text</span><span>' + fmtN(MADET.length) + '</span></a>' : '');
   const pns = OCR_ONLY ? 0 : pnShown().length; if (rlAll() && !OCR_ONLY || pns) h += '<h2>Running Heads and Page Numbers</h2>';
   if (rlAll() && !OCR_ONLY) h += '<a href="#hidden-lines"><span>Hidden Lines to Check</span><span>' + navOf(rlDone(), rlAll()) + '</span></a>';   // #227: decided of offered
@@ -5054,7 +5074,7 @@ function nav() {
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span>' + navDone('kind:' + k) + '</a>').join('');
   // #227: last what no choice can change in the PDF, in the order of the page (render())
   if (notes.length) h += '<h2>Notes from the AI</h2>' + notes.map(grpLink).join('');
-  const recs = hs.filter(s => s.earlier).map(handLink).join('') + (auto.size ? '<a href="#auto-applied"><span>Applied Automatically</span><span>' + auto.size + '</span></a>' : '');
+  const recs = hs.filter(s => s.earlier).map(handLink).join('') + (FIN_NOTES.decorative_caption_note ? '<a href="#caption-note"><span>Captions of Hidden Pictures</span><span></span></a>' : '') + (auto.size ? '<a href="#auto-applied"><span>Applied Automatically</span><span>' + auto.size + '</span></a>' : '');
   h += recs && '<h2>Records</h2>' + recs;
   h += '<h2>Page Index</h2>' + Object.keys(pages).map(Number).sort((a, b) => a - b).map(p =>
     '<a href="#card-' + esc(pages[p][0]) + '" data-view="priority"><span>p. ' + p + '</span><span>' + pages[p].length + '</span></a>').join('');
@@ -6046,7 +6066,7 @@ function syncPlaceExpand(root) {                         // UI Fix 4: show "Show
   }
 }
 async function langVariesLoad(r) {
-  if (VARIES[r.id]) return;
+  if (r.id in VARIES) return;                            // listed, or asked for: a redraw meanwhile asks for nothing again, and the answer finds its list by its id
   VARIES[r.id] = null;
   let v;
   try { const x = await fetch('/lang-places?id=' + encodeURIComponent(r.id)); v = await x.json(); if (x.status !== 200) v = { error: v.error || 'The places could not be listed.' }; }
@@ -6055,7 +6075,7 @@ async function langVariesLoad(r) {
   const was = (state.decisions[r.id] || {}).places;       // 291r: ticks restored from a reviewed order name a broken word by its halves
   if (v.places && Array.isArray(was)) { const have = new Set(was.flatMap(x => x.split(';'))); VTICK[r.id] = new Set(v.places.filter(p => !p.untag && p.id.split(';').every(x => have.has(x))).map(p => p.id)); }
   const box = document.getElementById('lv-' + r.id); if (box) { box.innerHTML = langVariesList(r); syncPlaceExpand(box); }
-  if (langPFold(r)) { langTicks(r); langSyncPlaces(r.id, r); }   // round 21: the saved ticks met the loaded list
+  if (langPFold(r) && !finishing && !finished) { langTicks(r); langSyncPlaces(r.id, r); }   // round 21: the saved ticks met the loaded list
 }
 // The language a person chose in "Change Language" (an approved suggestion carries its own tag as `value`)
 function langOwn(r, d) { return r && r.suggest && d.status === 'approved' ? null : d.value || null; }
@@ -6090,13 +6110,13 @@ function langRowHtml(r) {
     (r.code_conflict && !d.status ? '<div class="lang-meta lang-flag">The AI\'s explanations name ' + esc(r.code_conflict.says_name) + ', not ' + esc(r.code_conflict.name) + '. See "' + esc(langConflictTitle(r.code_conflict)) + '" above.</div>' : '') +   // #227
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + langUntagNote(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
-    '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
+    '<div class="lang-btns"><button type="button" data-lang="keep" aria-label="' + keep + ': ' + esc(r.form) + '">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop" aria-label="' + drop + ': ' + esc(r.form) + '">' + drop + '</button>' : '') + '</div>' +
     '<div class="lang-acts">' +
     '<select data-lang="change" data-lazy="1"' + (varies ? ' class="lang-vsel"' : '') + ' aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
     '<span class="lang-meta lang-tickmsg" role="status"></span>' +   // round 24: "Select the places to tag first, …"
     (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear choice: ' + esc(r.form) + '">Clear choice</button>' : '') +   // back to "Not reviewed"
     '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
-    ' <button type="button" data-lang="customuse">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
+    ' <button type="button" data-lang="customuse" aria-label="Confirm: ' + esc(r.form) + '">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
     '</div></div>';
 }
 // The tag written into the PDF, beside a language's name: only in each row's status and the "Change Language" list
@@ -6148,8 +6168,15 @@ function langRedrawRow(id) {                             // #159: one row and it
   const r = (langRows[fold.dataset.group] || []).find(x => x.id === id);
   if (!r) { langRedrawFold(fold.dataset.group); return; }
   const t = document.createElement('div'); t.innerHTML = langRowHtml(r); const nu = t.firstElementChild; row.replaceWith(nu); syncPlaceExpand(nu);
+  langRedrawBar(fold);
+}
+function langRedrawBar(fold) {                         // a fold's bar alone: its rows, their open "Places", the focus and the scroll stay
   const g = LANGS.groups.find(x => x.group === fold.dataset.group), bar = fold.querySelector('.lang-bar');
-  if (g && bar) { const t2 = document.createElement('div'); t2.innerHTML = langBar(g); bar.replaceWith(t2.firstElementChild); }
+  if (g && bar) { const t = document.createElement('div'); t.innerHTML = langBar(g); bar.replaceWith(t.firstElementChild); }
+}
+function langRowFocus(id, act) {                       // after a row was drawn again: the button that was pressed, else the row's first ("Clear choice" goes with the choice)
+  const row = document.getElementById('lang-' + id), b = row && (row.querySelector('button[data-lang="' + act + '"]') || row.querySelector('button[data-lang="keep"]'));
+  if (b) b.focus();                                    // WCAG 2.4.3
 }
 function langBar(g) {                                   // #159: the fold's bar alone (a row's choice redraws only it and the row)
   const rows = langRows[g.group] || [];
@@ -6186,7 +6213,7 @@ async function langApproveNext(group) {
     if (live) live.textContent = plural(left.length, 'row on this page still needs', 'rows on this page still need') + ' a decision.'; return;
   }
   langRefocus(group, 'bulk');
-  if (await langSaved()) { if (to[0] !== group) { const d = langFoldEl(group); if (d) d.open = false; } await langGo(to[0], to[1]); const h = document.querySelector('#languages .lang-page-h:focus'), s = langFoldEl(to[0]); if (!h && s) s.querySelector('summary').focus(); }
+  if (await langSaved() && !finishing && !finished) { if (to[0] !== group) { const d = langFoldEl(group); if (d) d.open = false; } if (await langGo(to[0], to[1]) === false) return; const h = document.querySelector('#languages .lang-page-h:focus'), s = langFoldEl(to[0]); if (!h && s) s.querySelector('summary').focus(); }
 }
 // Round 32 (Patrick, item 2), round 34 (items 1, 2): each group approval has its own "Undo (N)" beside it once used.
 // state.bulk_undo[group][act] = the rows that button's last use approved (saved with the review session like any choice,
@@ -6333,11 +6360,45 @@ function langNoReading(r) {
       (finished ? '' : '<button type="button" data-misread-tag="' + esc(f.form) + '" aria-label="Tag this word form: ' + esc(f.form) + '">Tag this word form</button>') + '</li>').join('') +
     '</ul></details></div>';
 }
+// An answer that comes late belongs to the field as it was when it was asked for. langAsk(el, now) → whether the answer still counts: el is still
+// on the page (a redraw puts another element there, also under the same id), nothing was asked or changed there since, now() gives the same as then
+// (what the question was about), and "Finish review" was not pressed meanwhile, also when it was refused. Ask it before anything is written.
+const LANG_ASKED = new WeakMap(); let langFinishes = 0;
+function langForget(el) { if (el) LANG_ASKED.set(el, (LANG_ASKED.get(el) || 0) + 1); }      // the field was changed: an answer under way is no longer about it
+function langAsk(el, now) {
+  langForget(el); const n = LANG_ASKED.get(el), was = JSON.stringify(now()), over = langOver();
+  return () => el.isConnected && LANG_ASKED.get(el) === n && !finishing && !finished && !over() && JSON.stringify(now()) === was;
+}
+function langOver() { const at = langFinishes; return () => langFinishes !== at; }      // "Finish review" was pressed since; lists that are only read can still be paged once the review is finished
+function langStay(box) {                               // → whether the focus may move into box: the person has not gone on to another control since
+  const was = document.activeElement; return () => { const a = document.activeElement; return !a || a === was || a === document.body || box.contains(a); };
+}
+finBtn.addEventListener('click', () => {               // before its own listener, which can start to finish and refuse in one go
+  if (finishing || cvBusy || !state.reviewer.trim()) return;
+  langFinishes++; const st = document.getElementById('langAddStatus'); if (st && st.textContent === LADD_WAIT) st.textContent = '';
+}, true);
+langBox.addEventListener('input', e => {
+  if (e.target.id === 'langAddField') { LADD = langAddFresh(e.target.value); langAddErr(null); langAddBlank(); }      // the places of another word are never added
+  if (e.target.id === 'dictSearchField') dictSearches++;
+  if (e.target.matches('#langAddField, #langAddTag, #dictRuleCustomTag, input[data-ladd="rowtag"], input[data-lang="customfield"]')) langForget(e.target);
+});
+langBox.addEventListener('change', e => {              // a language chosen in the list: an answer about a tag typed beside it is late
+  const list = e.target.closest('select[data-lang="change"], select[data-ladd="rowlang"], #langAddLang, #dictRuleLang'); if (!list) return;
+  const at = list.closest('.lang-row') || list.closest('#langAddResult, #dictRuleCard');
+  if (at) at.querySelectorAll('.lang-custom input').forEach(langForget);
+});
 // "Add a word form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
 // it; the server lists every place it occurs (any word in the text, not only the AI's), the person selects places and a
 // language, and the word form is added (state.additions, kind language_form), tagged like the others when the review is
 // applied. No AI request is made. A place that can't take a tag says why in place of its box.
-let LADD = null;                                         // the last search: {res, all (every place, past the ones shown)}
+// LADD: the word in the field, from its first letter or its search on: {typed, res (the search's answer), picked (the ids of the places ticked, as
+// texts, once a person ticked or cleared one; null: as the search suggests), all ("Select all" stands: also the places past the ones shown), lang, shut}
+let LADD = null;
+const LADD_WAIT = 'Searching the PDF…';
+function langAddFresh(typed) { return { typed, res: null, picked: null, all: false, lang: null, shut: false }; }
+function langAddBlank() {                                // nothing is listed, and nothing can be added
+  const st = document.getElementById('langAddStatus'); st.classList.remove('sr-only'); st.textContent = ''; document.getElementById('langAddResult').innerHTML = '';
+}
 // review 25 (Patrick's rule): a place a tag can't reach, with the executor's reason in plain words (the server's `why`);
 // a place inside a run a fixed rule tags is tagged there, so it gets no "left untagged"
 const untagWhy = u => esc(u.why) + (u.rule ? '.' : ': left untagged.');
@@ -6357,7 +6418,7 @@ const LADD_EMPTY = 'Type a word form or phrase as the PDF prints it.';
 async function langGoTo(go) {                           // round 12: the link in a message or a place's reason: open the row, focus it
   if (go.added) { langAddedOpen(); const row = document.getElementById('card-' + go.added); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); } return; }
   const g = LANGS.groups.find(x => x.group === go.group); if (!g) return;
-  await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);
+  const went = await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1); if (went === false) return;
   const row = document.getElementById('lang-' + go.id); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); }
 }
 function langRowFirst(row) {                            // a row's decision ("Approve", "Keep the tag"), else its first control
@@ -6373,33 +6434,36 @@ function pdfPage(n, lab) { lab = printedNo(n, lab); return 'PDF ' + esc(n) + (la
 // word form is added or a link leads to an added row (ADDED_OPEN), and otherwise keeps the state the person left it in.
 let ADDED_OPEN = false;
 function langAddedFold(rows) {
+  return '<details id="langAddedFold"' + (ADDED_OPEN ? ' open' : '') + '><summary>' + esc(tc('Added by a person')) + ': ' + langAddedCounts() + '</summary><div class="lang-added-list">' + rows + '</div></details>';
+}
+function langAddedCounts() {
   const a = langAdds(), places = a.reduce((n, x) => n + (Number((x.value || {}).count) || 0), 0);
-  return '<details id="langAddedFold"' + (ADDED_OPEN ? ' open' : '') + '><summary>' + esc(tc('Added by a person')) + ': ' + fmtN(a.length) + ' word form' + (a.length === 1 ? '' : 's') +
-    ' (' + fmtN(places) + ' place' + (places === 1 ? '' : 's') + ')</summary><div class="lang-added-list">' + rows + '</div></details>';
+  return fmtN(a.length) + ' word form' + (a.length === 1 ? '' : 's') + ' (' + fmtN(places) + ' place' + (places === 1 ? '' : 's') + ')';
 }
 function langAddedOpen() { ADDED_OPEN = true; const d = document.getElementById('langAddedFold'); if (d) d.open = true; }
 function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
-  const rows = langAdds().map(a => {
-    const id = aid(a), more = (LANGS.added_more || {})[a.target] || {};
-    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">' + langAddedStatusHtml(a) + '</div>' +
-      langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
-      '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
-      '<option value="__custom">Custom tag</option></select>' +                    // round 14: last, as in the AI rows' list
-      '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false">Change places</button>' +
-      '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button></span>' +
-      '<div class="lang-custom" hidden><label for="lrt-' + esc(id) + '">Language Tag</label> <input type="text" id="lrt-' + esc(id) + '" data-ladd="rowtag" size="14" autocomplete="off" aria-describedby="lrte-' + esc(id) + '">' +
-      ' <button type="button" data-ladd="rowtaguse">Confirm</button><div class="field-err" id="lrte-' + esc(id) + '" hidden></div></div>') + '</div>' +
-      langUntagNote({ untag: (LANGS.added_untag || {})[a.target], part: more.part }, true) +   // review 25 C9, 29 N1
-      '<div class="lang-row-places" hidden></div></div>';
-  }).join('');
+  const rows = langAdds().map(langAddedRow).join('');
   return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a word form</button>') +
     '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word form or phrase, as printed in the PDF</label> ' +
     '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
     '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
     (rows ? langAddedFold(rows) : '') + '</div>';
+}
+function langAddedRow(a) {
+  const id = aid(a), more = (LANGS.added_more || {})[a.target] || {};
+  return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
+      '<div class="lang-meta lang-status">' + langAddedStatusHtml(a) + '</div>' +
+      langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
+      '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
+      '<option value="__custom">Custom tag</option></select>' +                    // round 14: last, as in the AI rows' list
+      '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false" aria-label="Change places: ' + esc(a.target) + '">Change places</button>' +
+      '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button></span>' +
+      '<div class="lang-custom" hidden><label for="lrt-' + esc(id) + '">Language Tag</label> <input type="text" id="lrt-' + esc(id) + '" data-ladd="rowtag" size="14" autocomplete="off" aria-describedby="lrte-' + esc(id) + '">' +
+      ' <button type="button" aria-label="Confirm: ' + esc(a.target) + '" data-ladd="rowtaguse">Confirm</button><div class="field-err" id="lrte-' + esc(id) + '" hidden></div></div>') + '</div>' +
+      langUntagNote({ untag: (LANGS.added_untag || {})[a.target], part: more.part }, true) +   // review 25 C9, 29 N1
+      '<div class="lang-row-places" hidden></div></div>';
 }
 function langAddedStatusHtml(a, nOv, totOv) {            // status line of an "Added by a Person" row (also live inside "Change places")
   const v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {};
@@ -6435,7 +6499,8 @@ function langRowPlacesHtml(a, r) {                       // "Change places" on a
 }
 function langAddRestore() {                              // a redraw keeps the panel as it was
   if (!LADD || !document.getElementById('langAddBox')) return;
-  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a word form');
+  const ob = document.getElementById('langAddOpen');
+  if (ob && !LADD.shut) { document.getElementById('langAddBox').hidden = false; ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a word form'); }
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') { const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out); }
 }
@@ -6458,7 +6523,7 @@ function langAddResultHtml(r) {
   const pl = r.places.map((p, i) => {
     const txt = pdfPage(p.page, p.label) + ': ' + ctxHtml(p);
     if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
-    const on = LADD.picked ? LADD.picked.has(p.id) : tickAll;
+    const on = LADD.picked ? LADD.picked.has(String(p.id)) : tickAll;
     return '<div class="lang-add-pl"><input type="checkbox" id="ladd-' + i + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> <label for="ladd-' + i + '">' + txt + '</label></div>';
   }).join('');
   const opts = '<option value="">Choose a language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
@@ -6490,12 +6555,13 @@ async function langRowPlaces(b, act) {                 // "Change places" on an 
       const st = row.querySelector('.lang-status'); if (st) st.innerHTML = langAddedStatusHtml(a);   // restore saved count if closed without Save
       return;
     }
-    let s, r;
+    const stay = langStay(row), counts = langAsk(box, () => (state.additions.find(x => aid(x) === id) || {}).value); let s, r;
     try { [s, r] = await post('/lang-find', { form: a.target, others: langOthers(a.target), decisions: langDecs() }); } catch (e) { s = 0; r = {}; }
+    if (!counts()) return;
     if (s !== 200 || r.state !== 'found') { box.hidden = false; box.innerHTML = '<p class="field-err">' + esc(r.error || 'The places could not be found again.') + '</p>'; return; }
     box.innerHTML = langRowPlacesHtml(a, r); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); syncPlaceExpand(box);
-    if (a.value && a.value.all) box.dataset.all = '1';
-    box.querySelector('legend').setAttribute('tabindex', '-1'); box.querySelector('input[data-pid], button').focus();
+    if (a.value && a.value.all) box.dataset.all = '1'; else delete box.dataset.all;
+    box.querySelector('legend').setAttribute('tabindex', '-1'); if (stay()) (box.querySelector('input[data-pid]') || box.querySelector('button')).focus();
     box._res = r; return;
   }
   if (act === 'rall' || act === 'rnone') { box.querySelectorAll('input[data-pid]').forEach(x => { x.checked = act === 'rall'; }); if (act === 'rall') box.dataset.all = '1'; else delete box.dataset.all; langRowPlacesStatus(row, a, box); return; }
@@ -6504,21 +6570,22 @@ async function langRowPlaces(b, act) {                 // "Change places" on an 
   if (!picked.length && !all) { const e = box.querySelector('.field-err'); e.textContent = 'Select at least one place.'; e.hidden = false; return; }
   const v = Object.assign({}, a.value); delete v.places; delete v.all;
   langSigned(a, Object.assign(v, langAddValue(picked, !!box.dataset.all, r)));
-  persist(); renderLanguages();
+  persist(); langRedrawAdded(a);
   const nb = document.getElementById('card-' + id)?.querySelector('button[data-ladd=rowplaces]'); if (nb) nb.focus();
 }
 async function langAddFind() {
   const f = document.getElementById('langAddField'), st = document.getElementById('langAddStatus'), out = document.getElementById('langAddResult');
-  const typed = f.value; langAddErr(null); out.innerHTML = '';
+  const typed = f.value, asked = LADD = langAddFresh(typed), stay = langStay(document.getElementById('langAddBox')), counts = langAsk(f, () => f.value); langAddErr(null); langAddBlank();
   if (!typed.trim()) return langAddErr(LADD_EMPTY);
   const mine = langAdds().find(a => normKey(a.target) === normKey(typed));      // round 12: already added: a note with a link to its row
   if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See ' + '<a href="#" data-ladd="goto" class="lang-link" aria-label="See the row for ' + esc(mine.target) + '" data-go="' + esc(JSON.stringify({ added: aid(mine) })) + '">here</a>', true, true);
-  st.classList.remove('sr-only'); st.textContent = 'Searching the PDF…';
+  st.textContent = LADD_WAIT;
   let s, b;
   try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (!counts() || LADD !== asked) return;
   st.textContent = '';
   if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.');
-  LADD = { typed, res: b, picked: null, lang: null };
+  LADD.res = b;
   if (b.state === 'empty') return langAddErr(LADD_EMPTY);
   if (b.state === 'not_found') return langAddErr('This word form is not in the PDF\'s text. Check the spelling, or copy it from the PDF.' +
     ((b.variants || []).length ? ' Found with different letters: ' + b.variants.map(v => '"' + esc(v) + '"').join(', ') + '.' : ''), true);
@@ -6532,7 +6599,7 @@ async function langAddFind() {
     return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href="#" data-ladd="goto" class="lang-link" aria-label="See the row for ' + esc(b.listed || b.form) + '" data-go="' + esc(JSON.stringify(b.row)) + '">here</a>' : ''), true, true);
   }
   out.innerHTML = langAddResultHtml(b); syncPlaceExpand(out);
-  document.getElementById('langAddH').focus();            // review 07 §2.5, round 12: focus on the summary line
+  if (stay()) document.getElementById('langAddH').focus();   // review 07 §2.5, round 12: focus on the summary line
 }
 const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s'\u2019\u2018\u02bc]+/g, '');   // round 28: apostrophes too, as the server's key()
 function langAddPicked() {
@@ -6541,23 +6608,29 @@ function langAddPicked() {
 const langSigned = (a, v) => { a.value = Object.assign({}, v, { added_on: localDay() }); a.by = state.reviewer.trim(); };      // who changes an added word form signs it
 async function langRowTag(row) {                         // round 14: an added row's "Custom tag", checked by the server as elsewhere
   const f = row.querySelector('input[data-ladd=rowtag]'), err = document.getElementById(f.getAttribute('aria-describedby'));
-  const a = state.additions.find(x => aid(x) === row.dataset.aid); if (!a) return;
-  let s, b;
+  const find = () => state.additions.find(x => aid(x) === row.dataset.aid); if (!find()) return;      // found again after the answer: another window's choices replace the list
+  const stay = langStay(row), counts = langAsk(f, () => [f.value, ((find() || {}).value || {}).lang]); let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  const a = find(); if (!a || !counts()) return;
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-  langSigned(a, Object.assign({}, a.value, { lang: b.tag })); persist(); renderLanguages();
-  const sel = document.getElementById('card-' + aid(a))?.querySelector('select[data-ladd=rowlang]'); if (sel) sel.focus();
+  const back = stay(); langSigned(a, Object.assign({}, a.value, { lang: b.tag })); persist(); langRedrawAdded(a);
+  const sel = document.getElementById('card-' + aid(a))?.querySelector('select[data-ladd=rowlang]'); if (sel && back) sel.focus();
+}
+function langRedrawAdded(a) {                            // one added row alone, and its fold's counts: a tag typed in another row, and the answer it waits for, stay
+  const row = document.getElementById('card-' + aid(a)), sum = document.querySelector('#langAddedFold > summary'); if (!row || !sum) { renderLanguages(); return; }
+  const t = document.createElement('div'); t.innerHTML = langAddedRow(a); row.replaceWith(t.firstElementChild); sum.textContent = tc('Added by a person') + ': ' + langAddedCounts();
 }
 async function langAddCustomUse() {
-  const f = document.getElementById('langAddTag'), err = document.getElementById('langAddTagErr');
-  let s, b;
+  const f = document.getElementById('langAddTag'), err = document.getElementById('langAddTagErr'), asked = LADD;
+  const stay = langStay(document.getElementById('langAddBox')), counts = langAsk(f, () => [f.value, document.getElementById('langAddLang').value]); let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (!counts() || !LADD || LADD !== asked) return;
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-  LADD.lang = b.tag; LADD.picked = langAddPicked();
-  const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out);
-  document.getElementById('langAddLang').focus();
+  LADD.lang = b.tag;                                     // the places ticked meanwhile are in LADD.picked
+  const back = stay(), out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out);
+  if (back) document.getElementById('langAddLang').focus();
 }
 // what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select all" stands
 // and the list was cut; a box changed after it (the change handlers clear the flag) records the ids ticked
@@ -6571,6 +6644,7 @@ function langAddValue(picked, selectAll, r) {
 }
 function langAddSave() {
   const r = LADD && LADD.res, err = document.getElementById('langAddSaveErr'), sel = document.getElementById('langAddLang');
+  if (!r || r.state !== 'found' || !err) return;         // nothing is listed for the word in the field
   const say = m => { err.textContent = m; err.hidden = false; };
   const picked = langAddPicked(), lang = sel.value && sel.value !== '__custom' ? sel.value : '';
   const all = !!(LADD.all && r.more);
@@ -6589,6 +6663,7 @@ langBox.addEventListener('click', e => {
     const box = document.getElementById('langAddBox'), open = box.hidden; box.hidden = !open; e.target.setAttribute('aria-expanded', String(open));
     e.target.textContent = open ? 'Hide' : 'Add a word form';
     if (open) e.target.setAttribute('aria-label', 'Hide Add a word form'); else e.target.removeAttribute('aria-label');   // review 13 L2
+    if (LADD) LADD.shut = !open;                         // a redraw keeps it closed
     if (open) document.getElementById('langAddField').focus();
     return;
   }
@@ -6602,7 +6677,7 @@ langBox.addEventListener('click', e => {
   if (act === 'rowplaces' || act === 'rall' || act === 'rnone' || act === 'rsave') { langRowPlaces(b, act); return; }
   if (act === 'all' || act === 'none') {
     document.querySelectorAll('#langAddResult input[data-pid]').forEach(x => { x.checked = act === 'all'; });
-    if (LADD) LADD.all = act === 'all'; return;
+    if (LADD) { LADD.all = act === 'all'; LADD.picked = langAddPicked(); } return;
   }
   if (act === 'customuse') { langAddCustomUse(); return; }
   if (act === 'rowtaguse') { langRowTag(b.closest('[data-aid]')); return; }
@@ -6615,7 +6690,7 @@ langBox.addEventListener('click', e => {
   }
 });
 langBox.addEventListener('change', e => {
-  if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }   // a single change: only the boxes shown
+  if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) { LADD.all = false; LADD.picked = langAddPicked(); } return; }   // a single change: only the boxes shown, also when it ticks the last one
   if (e.target.matches('.lang-row-places input[data-pid]')) {
     const box = e.target.closest('.lang-row-places'), row = box.closest('[data-aid]');
     const a = row && state.additions.find(x => aid(x) === row.dataset.aid);
@@ -6627,7 +6702,7 @@ langBox.addEventListener('change', e => {
   }
   if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value) {   // an added form's language, changed in its row
     const id = e.target.closest('[data-aid]').dataset.aid, a = state.additions.find(x => aid(x) === id); if (!a) return;
-    langSigned(a, Object.assign({}, a.value, { lang: e.target.value })); persist(); renderLanguages();
+    langSigned(a, Object.assign({}, a.value, { lang: e.target.value })); persist(); langRedrawAdded(a);
     const sel = document.getElementById('card-' + id)?.querySelector('select[data-ladd=rowlang]'); if (sel) sel.focus();
     const st = document.getElementById('langAddStatus'); if (st) st.textContent = 'The language of "' + a.target + '" is now ' + langNameOf(a.value.lang) + '.';
     return;
@@ -6635,7 +6710,8 @@ langBox.addEventListener('change', e => {
   if (e.target.id === 'langAddLang') {
     e.target.removeAttribute('aria-invalid');
     const c = document.getElementById('langAddCustom'); c.hidden = e.target.value !== '__custom';
-    if (!c.hidden) document.getElementById('langAddTag').focus(); else if (LADD) LADD.lang = e.target.value;
+    if (!c.hidden) document.getElementById('langAddTag').focus();
+    if (LADD) LADD.lang = c.hidden ? e.target.value : null;   // "Custom tag": no language until its tag is confirmed
   }
 });
 langBox.addEventListener('keydown', e => {
@@ -6654,15 +6730,15 @@ var CUSTOM_REFUSED = 'This is not a valid language tag. A tag is a language code
 var CUSTOM_MSGS = { collection: 'This tag names a group of languages, not one language. Choose the language itself.',   // lib/langtag.py
   deprecated: 'This tag is no longer in use.' };                                                                        //   CUSTOM_MESSAGES: keep in step
 async function langCustom(row) {                         // "Confirm" (round 12; was "Use This Tag"): the server checks the tag (registered subtags) and gives its canonical form
-  const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby'));
-  let s, b;
+  const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby')), id = row.dataset.id;
+  const stay = langStay(row), counts = langAsk(f, () => { const d = state.decisions[id] || {}; return [f.value, d.status, d.value]; }); let s, b;    // the places ticked meanwhile get the tag too
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (!counts()) return;
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-  const id = row.dataset.id;
   if (langNeedsTicks(id)) { f.focus(); return; }          // round 24: no place ticked, nothing recorded
-  langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();
-  const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();
+  const back = stay(); langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();
+  const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel && back) nsel.focus();
 }
 const ACRO_COPY = 'Acrobat opens a review copy marked "Not for Release"; the book\'s PDF is not changed.';
 function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
@@ -6796,12 +6872,18 @@ async function boxesFetch() {                            // the boxes' source an
   const help = document.getElementById('langBoxHelp'); if (help && (BOXES.state !== 'preparing' || boxLoud)) help.innerHTML = acroHelp();   // round 18: kept during a quiet rebuild, so the page doesn't move
   const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
   acroSetBusy();                                                                                                   // round 16
-  for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
+  for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langFlagRow(r.id);
   return true;
 }
+function langFlagRow(id) {                              // a row drawn again on its own, not by the person: the tag they are typing in it, and their place on it, stay
+  const row = document.getElementById('lang-' + id); if (!row || row.querySelector('.lang-custom:not([hidden])')) return;
+  const at = row.contains(document.activeElement) ? document.activeElement : null; langRedrawRow(id); if (!at) return;
+  const now = document.getElementById('lang-' + id), b = at.id ? document.getElementById(at.id) : at.dataset.lang && now ? now.querySelector('[data-lang="' + at.dataset.lang + '"]') : null;
+  if (b) b.focus(); else langRowFocus(id, 'keep');
+}
 async function acroOpen(page, form, all, range, quick) {
-  const st = document.getElementById('langAcroStatus');
-  const say = h => { if (st) st.innerHTML = h; };
+  const n = acroOpen.last = (acroOpen.last || 0) + 1;    // the line is about the last copy asked for
+  const say = h => { const st = document.getElementById('langAcroStatus'); if (st && acroOpen.last === n) st.innerHTML = h; };
   say(range ? 'Opening PDF ' + esc(range[0]) + '–' + esc(range[1]) + ' in Acrobat…' : quick ? 'Opening the Quick View copy in Acrobat…' : all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
   for (let i = 0; i < 120; i++) {                        // while the boxes are prepared, ask again (a long book takes some seconds)
     let s, b;
@@ -6831,7 +6913,7 @@ function dictRuleInfoPop(scopeTxt) {
   return infoPop('dict-rule-pop', 'About the Dictionary Language Rule', lines);
 }
 
-function dictRuleMutate(fn) {
+function dictRuleMutate(fn, at) {                        // at: the control used, focused again once the section is drawn (WCAG 2.4.3)
   const cur = dictRuleState(); if (!cur) return;
   const next = { lang: cur.lang || '', scope: cur.scope || 'entries',
                  confirmed: !!cur.confirmed, declined: !!cur.declined,
@@ -6839,6 +6921,8 @@ function dictRuleMutate(fn) {
   fn(next);
   state.dictionary_rule = next;
   persist(); renderLanguages(); progressLang();
+  const same = !at ? null : at.id ? document.getElementById(at.id) : [...langBox.querySelectorAll('#dictRuleCard [data-dict], #dictRuleCard [data-dict-ov]')].find(x => x.dataset.dict === at.dataset.dict && x.dataset.form === at.dataset.form && x.dataset.dictOv === at.dataset.dictOv);
+  const to = same || at && langBox.querySelector('#dictOverrideFold > summary'); if (to) to.focus({ preventScroll: true });      // a removed override took its button with it
 }
 
 function dictKeyLabel(k) {
@@ -6885,7 +6969,7 @@ function langDictRuleBlock() {
     '<li><span><strong lang="' + esc(dr.lang || '') + '">' + esc(s.form) + '</strong> (' + fmtN(s.places || 0) + ' place' + ((s.places || 0) === 1 ? '' : 's') +
     (s.page ? ', PDF ' + esc(s.page) : '') + ')' +
     (s.context ? ' <span class="lang-ctx">— ' + esc(s.context) + '</span>' : '') + '</span>' +
-    (finished ? '' : '<button type="button" data-dict="pick" data-form="' + esc(s.form) + '">Override</button>') + '</li>').join('') + '</ul>'
+    (finished ? '' : '<button type="button" data-dict="pick" data-form="' + esc(s.form) + '" aria-label="Override: ' + esc(s.form) + '">Override</button>') + '</li>').join('') + '</ul>'
     : '<p class="lang-meta">No sample word forms available.</p>';
   const sampleFold = '<details id="dictSampleFold"' + (DICT_OPEN.sample ? ' open' : '') + '><summary>Sample Word Forms (' + fmtN(sample.length) + ' word form' + (sample.length === 1 ? '' : 's') + ')</summary>' +
     sampleList +
@@ -6914,7 +6998,7 @@ function langDictRuleBlock() {
       const o = ovs[k] || {};
       const desc = o.action === 'untag' ? 'Leave untagged' : esc(langNameOf(o.lang));
       return '<li><span><strong>' + esc(dictKeyLabel(k)) + '</strong>: ' + desc + '</span>' +
-        (finished ? '' : '<button type="button" data-dict="rm-ov" data-form="' + esc(k) + '">Remove override</button>') + '</li>';
+        (finished ? '' : '<button type="button" data-dict="rm-ov" data-form="' + esc(k) + '" aria-label="Remove override: ' + esc(dictKeyLabel(k)) + '">Remove override</button>') + '</li>';
     }).join('') + '</ul>' : '';
 
   const ovFold = '<details id="dictOverrideFold"' + (DICT_OPEN.override ? ' open' : '') + '><summary>Search and Override a Word Form' +
@@ -6945,7 +7029,7 @@ function langMisreadsBlock(mr) {
       ' · ' + fmtN(r.places || 0) + ' place' + ((r.places || 0) === 1 ? '' : 's') +
       (pg0 ? ', PDF ' + esc(pg0) : '') +
       (r.context ? ' <span class="lang-ctx">— ' + esc(r.context) + '</span>' : '') + '</span>' +
-      (finished ? '' : '<button type="button" data-misread-tag="' + esc(r.form) + '">Tag this word form</button>') + '</li>';
+      (finished ? '' : '<button type="button" data-misread-tag="' + esc(r.form) + '" aria-label="Tag this word form: ' + esc(r.form) + '">Tag this word form</button>') + '</li>';
   }).join('') + '</ul>' : '';
   return '<div class="pp-note" id="langMisreads"><details id="langMisreadsFold"' + (DICT_OPEN.misreads ? ' open' : '') + '>' +
     '<summary>Suspected OCR Misreads: ' + fmtN(total) + ' word form' + (total === 1 ? '' : 's') + ' (for review)</summary>' +
@@ -6974,10 +7058,10 @@ function renderLanguages() {
 }                                                        //   fold has no group: it keeps its own state (PFOPEN, PVOPEN), never all opened at once
 async function langLoad(group, page) {                  // one page of the fold's rows, in place of the page shown
   page = page || 1;
-  const seq = (langSeq[group] || 0) + 1; langSeq[group] = seq;
+  const seq = (langSeq[group] || 0) + 1, over = langOver(); langSeq[group] = seq;
   let b;
   try { const r = await fetch('/languages.json?group=' + encodeURIComponent(group) + '&start=' + (page - 1) * LANG_PAGE); b = await r.json(); }
-  catch (e) { if (langSeq[group] === seq) saveAlert('The rows could not be loaded. Reload the page.'); return false; }
+  catch (e) { if (langSeq[group] === seq && !over()) saveAlert('The rows could not be loaded. Reload the page.'); return false; }
   if (langSeq[group] !== seq) return false;              // a later page was asked for while this one loaded
   langRows[group] = b.rows || []; langPage[group] = page;
   langRedrawFold(group);                                 // #159: this fold only
@@ -7000,7 +7084,8 @@ async function langItalics(group, seq) {
   }
 }
 async function langGo(group, page) {                     // a page change: focus on its heading, and the rows said (WCAG 2.4.3, 4.1.3)
-  if (!(await langLoad(group, page))) return;
+  const over = langOver(), shown = await langLoad(group, page); if (over()) return false;      // the rows show, and the focus stays with the finish
+  if (!shown) return;
   const g = LANGS.groups.find(x => x.group === group); if (!g) return;
   const h = document.getElementById('lang-ph-' + langIdx(g)); if (h) h.focus();
   const live = document.getElementById('langLive');
@@ -7106,8 +7191,7 @@ langBox.addEventListener('click', e => {
     if (act === 'clear') { delete state.decisions[id]; delete VTICK[id]; }   // the row as if never decided (2026-11-14): "Not reviewed", the counts again
     else langSet(id, act === 'keep' ? 'approved' : 'rejected', act === 'keep' ? ((langRows[group] || []).find(x => x.id === id) || {}).suggest : undefined);   // a suggested tag is approved by name
     persist(); langRedrawRow(id); progressLang();                  // #159: that row and its fold's bar only
-    const again = document.querySelector('#lang-' + CSS.escape(id) + ' button[data-lang="' + act + '"], #lang-' + CSS.escape(id) + ' button[data-lang="keep"]');
-    if (again) again.focus();                                      // focus stays on the row (WCAG 2.4.3)
+    langRowFocus(id, act);
     return;
   }
   persist(); if (group) langRedrawFold(group); else renderLanguages(); progressLang();   // #159: a group button redraws its fold only
@@ -7201,7 +7285,9 @@ function langTicked(row, r) {                            // after a tick, or "Se
   if (d && (d.status === 'changed' || (d.status === 'approved' && langPFold(r)))) {
     const before = JSON.stringify(d.places);
     langSyncPlaces(id, r);
-    if (JSON.stringify(d.places) !== before) delete d.bulk;   // review 25 L1: a hand tick makes the row the person's: Undo keeps it
+    if (JSON.stringify(d.places) !== before && d.bulk) {   // review 25 L1: a hand tick makes the row the person's: Undo keeps it, and counts one less
+      delete d.bulk; const group = Object.keys(langRows).find(g => langRows[g].includes(r)), fold = group && langFoldEl(group); if (fold) langRedrawBar(fold);
+    }
     persist(); progressLang();
   }
   if (langHasTicks(r)) langTickMsgClear(row);
@@ -7239,16 +7325,17 @@ langBox.addEventListener('toggle', e => {
   else if (d.id === 'langMisreadsFold') DICT_OPEN.misreads = d.open;
   else if (d.id === 'langNoReadingFold') DICT_OPEN.noReading = d.open;
 }, true);
+let dictSearches = 0;                                    // a later search, or a change of its field, makes the answer under way late
 async function dictSearchDo(q) {
-  DICT_SEARCH_Q = String(q || '').trim();
-  if (!DICT_SEARCH_Q) { DICT_SEARCH = null; renderLanguages(); return; }
-  try {
-    const r = await fetch('/dict-search?q=' + encodeURIComponent(DICT_SEARCH_Q));
-    DICT_SEARCH = await r.json();
-  } catch (e) { DICT_SEARCH = { rows: [], total: 0 }; }
-  DICT_OPEN.override = true;
-  renderLanguages();
-  const f = document.getElementById('dictSearchField'); if (f) f.focus();
+  const n = ++dictSearches, over = langOver(), stay = langStay(document.getElementById('dictRuleCard') || langBox); let b;
+  DICT_SEARCH_Q = String(q || '').trim(); DICT_SEARCH = null;
+  if (!DICT_SEARCH_Q) { renderLanguages(); return; }
+  const out = document.getElementById('dictSearchResults'); if (out) out.innerHTML = '';      // the last search's word forms are not this one's
+  try { const r = await fetch('/dict-search?q=' + encodeURIComponent(DICT_SEARCH_Q)); b = await r.json(); } catch (e) { b = { rows: [], total: 0 }; }
+  if (n !== dictSearches || over()) return;
+  DICT_SEARCH = b; DICT_OPEN.override = true;
+  const back = stay(); renderLanguages();
+  const f = document.getElementById('dictSearchField'); if (f && back) f.focus();
 }
 langBox.addEventListener('click', async e => {
   const mp = e.target.closest('button[data-misread-page]');
@@ -7256,14 +7343,14 @@ langBox.addEventListener('click', async e => {
     if (MISREAD_LOADING) return;
     const p = Number(mp.dataset.misreadPage) || 1;
     const per = LANG_PAGE || 25;
-    const y = window.scrollY;
+    const y = window.scrollY, over = langOver();
     MISREAD_LOADING = true; renderLanguages(); window.scrollTo(0, y);
     try {
       const r = await fetch('/ocr-misreads.json?start=' + (p - 1) * per);
       if (!r.ok) throw new Error(r.status);
-      const b = await r.json();
+      const b = await r.json(); if (over()) return;      // the buttons come back below in any case
       MISREAD_PAGE = p; MISREAD_ROWS = b.rows || []; DICT_OPEN.misreads = true;
-    } catch (err) { saveAlert('The suspected OCR misreads could not be loaded. Reload the page.'); }
+    } catch (err) { if (!over()) saveAlert('The suspected OCR misreads could not be loaded. Reload the page.'); }
     finally { MISREAD_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
     return;
   }
@@ -7283,14 +7370,14 @@ langBox.addEventListener('click', async e => {
   const act = db.dataset.dict;
   if (act === 'more-sample') {
     if (DICT_SAMPLE_LOADING) return;
-    const y = window.scrollY;
+    const y = window.scrollY, over = langOver();
     DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; renderLanguages(); window.scrollTo(0, y);
     try {
       const r = await fetch('/dict-sample?seed=' + DICT_SEED);
       if (!r.ok) throw new Error(r.status);
-      const b = await r.json();
+      const b = await r.json(); if (over()) return;
       DICT_SAMPLE = b.sample || []; DICT_OPEN.sample = true;
-    } catch (err) { saveAlert('Another sample could not be loaded. Reload the page.'); }
+    } catch (err) { if (!over()) saveAlert('Another sample could not be loaded. Reload the page.'); }
     finally { DICT_SAMPLE_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
     return;
   }
@@ -7308,25 +7395,26 @@ langBox.addEventListener('click', async e => {
   if (act === 'confirm') {
     const dr = dictRuleState();
     if (dr && !dr.confirmed && !dr.lang) return msg('Choose a target language before confirming the Dictionary Language Rule.', true);
-    dictRuleMutate(x => { x.confirmed = !x.confirmed; if (x.confirmed) x.declined = false; });
+    dictRuleMutate(x => { x.confirmed = !x.confirmed; if (x.confirmed) x.declined = false; }, db);
     return;
   }
   if (act === 'decline') {
-    dictRuleMutate(x => { x.declined = !x.declined; if (x.declined) x.confirmed = false; });
+    dictRuleMutate(x => { x.declined = !x.declined; if (x.declined) x.confirmed = false; }, db);
     return;
   }
   if (act === 'customuse') {
     const f = document.getElementById('dictRuleCustomTag'), err = document.getElementById('dictRuleCustomErr');
-    let s, b;
+    const stay = langStay(document.getElementById('dictRuleCard')), counts = langAsk(f, () => [f.value, dictRuleState()]); let s, b;
     try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (err_) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+    if (!counts()) return;
     if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
     if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-    dictRuleMutate(x => { x.lang = b.tag; x.confirmed = false; });
+    dictRuleMutate(x => { x.lang = b.tag; x.confirmed = false; }, stay() && document.getElementById('dictRuleLang'));
     return;
   }
   if (act === 'rm-ov') {
     const form = db.dataset.form;
-    dictRuleMutate(x => { delete x.overrides[form]; });
+    dictRuleMutate(x => { delete x.overrides[form]; }, db);
     return;
   }
 });
@@ -7341,7 +7429,7 @@ langBox.addEventListener('change', e => {
       return;
     }
     if (!v) return;
-    dictRuleMutate(x => { x.lang = v; x.confirmed = false; });
+    dictRuleMutate(x => { x.lang = v; x.confirmed = false; }, e.target);
     return;
   }
   const ovSel = e.target.closest('select[data-dict-ov]');
@@ -7351,7 +7439,7 @@ langBox.addEventListener('change', e => {
       if (!v) delete x.overrides[key];
       else if (v === '__untag') x.overrides[key] = { action: 'untag' };
       else x.overrides[key] = { action: 'change', lang: v };
-    });
+    }, ovSel);
   }
 });
 langBox.addEventListener('keydown', e => {
@@ -7418,7 +7506,8 @@ function twDecide(did, use) {                          // open differences decid
     const v = is.get(o.key); twPut(state, twDiffKey(o), null);
     if (use) twPut(state, o.key, byHand(o.now)); else if (twMark(v)) twPut(state, o.key, byHand(v));
   }
-  if (use) { persist(); twDraw(did.map(o => o.key)); } else { twStore(); saveSoon(); twSay(); }
+  if (use) persist(); else { twStore(); saveSoon(); }
+  if (use || did.some(o => twMark(is.get(o.key)))) twDraw(did.map(o => o.key)); else twSay();      // kept by hand: the group's "Undo" counts one less
 }
 function twCameIn(was) {                               // the pieces that are not as they were here (was: their texts); a difference is listed on its own
   const is = twTexts(state), other = [...new Set([...was.keys(), ...is.keys()])].filter(k => !k.startsWith('differs:') && twBare(was.get(k)) !== twBare(is.get(k)));
@@ -7609,6 +7698,7 @@ else if (DATA.mode !== 'ocr') { allSaved(); saveNow(); }   // nothing new: one q
     <section id="late-text" aria-labelledby="ltTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>
     <div id="cardsEnd"></div>
+    <section id="caption-note" aria-labelledby="cnTitle" hidden></section>
     <section id="auto-applied" aria-labelledby="aaTitle" hidden></section>
     <div id="clearBar" class="st-acts" role="group" aria-label="Several Choices at Once" hidden></div>
     <p id="ntLive" class="sr-only" aria-live="polite"></p><p id="langLive" class="sr-only" aria-live="polite"></p></div>
