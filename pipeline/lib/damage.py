@@ -182,7 +182,7 @@ def _are_damaged(kind: str, found: list[tuple[str, str]]) -> str:
     if len(found) == 1:
         name, why = found[0]
         return f'The saved {kind} of {name} {f"is damaged: {why}" if record else f"are damaged: {the_file(why)}"}.'
-    names = _listed([f'{name} ({why})' for name, why in found])
+    names = _listed([f'{name.removesuffix(",")} ({why})' for name, why in found])
     return f'The saved {kind}{"s" if record else ""} of {len(found)} PDFs are damaged: {names}.'
 
 

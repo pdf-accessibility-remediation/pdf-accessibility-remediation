@@ -460,6 +460,13 @@ def refuse_busy(J, run, R, kind, supersede_waiting=False, al=None, free=False):
     supersede_waiting: a job that waits for a new estimate doesn't count: this one is that estimate. free: the job finishes the PDF from the AI's
     saved reply and sends nothing (from_saved()), so it needs that reply and not the costs."""
     refuse_held(J, run)
+    # A move holds this lock around its last check and its renames (trash._nothing_starts), so a job asked for meanwhile gets here when the folder has
+    # gone, and would make it again. Only an estimate may be the first to make its PDF's folder, in a batch that is there.
+    if not os.path.isdir(R) and not (kind == 'batch-estimate' and os.path.isdir(os.path.dirname(R))):
+        whose = 'batch' if run.startswith('batches/') and run.count('/') == 1 else 'PDF'
+        raise ValueError(
+            f"This {whose}'s files are no longer in their place. They may have been moved to the Trash. Reload the page."
+        )
     al = all_jobs(J) if al is None else al
     why = busy(J, run, R, kind, al=[j for j in al if not (supersede_waiting and j['status'] == 'needs-spend')])
     if why:
@@ -649,12 +656,21 @@ def _unreadable(job):
     return False
 
 
-def _end_unreadable(J, job):
+def _end_not_started(J, job, why="this job's saved details can't be read"):
     """Such a job ends as one whose command could not start (jobrun.py), so its run can be started again and the queue goes on."""
     with open(log_path(J, job['id']), 'ab') as log:
-        log.write(b"could not start: this job's saved details can't be read\n")
+        log.write(f'could not start: {why}\n'.encode())
     job.update(status='failed', exit=127, ended=now())
     save(J, job)
+
+
+def _costs_lost(job, runs):
+    """The words that keep a job that can send from starting, or None: a file with the costs of its PDF, or of another in its batch, can have been
+    damaged while the job waited. Asked right before the start, and never for a free finish."""
+    if from_saved(job.get('env')) or not (job.get('paid') or _sends(job)):
+        return None
+    lost = _costs_refuse(job['run'], run_dir(job, runs), job['kind'])
+    return lost.text if lost else None
 
 
 def _start(J, job):
@@ -751,7 +767,7 @@ def tick(J, s):
         held = held_est = False  # once a counted job waits for a place, newer ones of its pool wait behind it
         for j in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['id']):
             if _unreadable(j):
-                _end_unreadable(J, j)
+                _end_not_started(J, j)
                 continue
             if unreadable.blocks(j['run']):
                 continue  # it waits for a job that may be running; the others go on
@@ -783,6 +799,10 @@ def tick(J, s):
                     n += 1
                     batch_on = batch_on or alone
                     long_on = long_on or lone
+            lost = _costs_lost(j, s['runs'])
+            if lost:  # the place it had is free again at the next pass
+                _end_not_started(J, j, lost)
+                continue
             j['env'] = start_env(j['env'], s)  # #220: what the child gets, kept in the job file
             _start(J, j)
             busy_runs.append(j['run'])

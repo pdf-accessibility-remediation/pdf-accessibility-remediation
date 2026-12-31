@@ -2,7 +2,8 @@
 taken for $0: the rest still counts, `whole` is False, and whoever decides whether something may be sent refuses (lib/costs.py).
 
 A cost can't be read when its file is there but isn't the JSON it should be, when a value that belongs to it is of another kind, or when an amount is no
-sum of money (a text, true, less than 0, infinite). No file, no usage yet, an amount of null (a charge that isn't known; its worst case is beside it) and
+sum of money (a text, true, less than 0, infinite). Nor can it when a file contradicts itself: its total is empty or 0 beside charges of its own, or a
+finished PDF's record has no cost where the file it was made from has one. No file, no usage yet, an amount of null (a charge that isn't known; its worst case is beside it) and
 a saved reply from elsewhere are no damage.
 
     read(R)               Read: each source without what can't be read, and whether they are whole. A finished PDF's record comes first; a working file
@@ -116,28 +117,90 @@ def _flying(value: Any) -> tuple[Any, bool]:
     return (value, True) if type(value) in (int, str) and value != '' else _FLYING(value)
 
 
+def _agreeing(part: Clean, agree: Callable[[dict[str, Any]], dict[str, Any] | None]) -> Clean:
+    """part, for an object whose amounts must agree with each other too. agree: what a contradiction becomes (its total is then what its charges come
+    to, and the result agrees with itself), or None without one."""
+
+    def clean(value: Any) -> tuple[Any, bool]:
+        kept, whole = part(value)
+        put = agree(kept) if isinstance(kept, dict) else None
+        return (kept, whole) if put is None else (put, False)
+
+    return clean
+
+
+def _elsewhere(value: Any) -> bool:
+    """Whether the reply behind it was paid for by another run: what it says of a cost isn't this folder's."""
+    return isinstance(value, dict) and bool(value.get('response_from')) and not value.get('own_reply')
+
+
+def _usage_cost(value: dict[str, Any]) -> int | float:
+    usage = value.get('usage') or {}
+    return 0 if usage.get('reused') else usage.get('cost_usd') or 0
+
+
+def _attempt_agrees(row: dict[str, Any]) -> dict[str, Any] | None:
+    charged = 0 if row.get('cost_usd') else _usage_cost(row)
+    return {**row, 'cost_usd': charged} if charged else None
+
+
+def _pass_cost(row: dict[str, Any]) -> int | float:
+    if (row.get('usage') or {}).get('reused'):
+        return 0
+    return sum(_usage_cost(call) for call in row.get('calls') or []) or _usage_cost(row)
+
+
+def _run_agrees(run: dict[str, Any]) -> dict[str, Any] | None:
+    """An answer that didn't say what it cost has its charge in charge_not_known (decide.py). With tokens and neither, something is missing. A cost of
+    exactly 0 is none: a request that ended with an error can cost nothing."""
+    usage = run.get('usage') or {}
+    if usage.get('cost_usd') or usage.get('reused') or _elsewhere(run):
+        return None
+    retried = sum(row.get('cost_usd') or 0 for row in (run.get('figure_passes') or {}).get('cut_off_retries') or [])
+    charged = max(sum(_pass_cost(row) for row in run.get('passes') or []), retried)
+    if charged:
+        return {**run, 'usage': {**usage, 'cost_usd': charged}}
+    sent = usage.get('cost_usd') is None and (usage.get('prompt_tokens') or usage.get('completion_tokens'))
+    return {**run, 'charge_not_known': {'worst_usd': 0}} if sent and not run.get('charge_not_known') else None
+
+
+def _rows_agree(entries: str, cost: str) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
+    """For a step with a row for each of its requests. earlier_cost_usd has what an earlier start of the step paid, whose rows can be here too."""
+
+    def agree(step: dict[str, Any]) -> dict[str, Any] | None:
+        if step.get('cost_usd') or _elsewhere(step):
+            return None
+        charged = sum(row.get(cost) or 0 for row in step.get(entries) or [])
+        return {**step, 'cost_usd': charged} if charged > (step.get('earlier_cost_usd') or 0) else None
+
+    return agree
+
+
 _USAGE = _fields(cost_usd=_money, reused=_kind(bool, str))  # reused: true, or the stopped run that has the charge
 _ORIGIN = {'response_from': _kind(str), 'own_reply': _kind(bool)}
 _CALLS = _rows(_fields(usage=_USAGE, worst_usd=_money))
-RUN = _fields(
-    **_ORIGIN,
-    usage=_USAGE,
-    passes=_rows(_fields(usage=_USAGE, calls=_CALLS)),
-    figure_passes=_fields(
-        in_flight=_flying,
-        in_flight_worst_usd=_money,
-        in_flight_paid_usd=_money,
-        stopped_in_flight=_FLYING,
-        cut_off_retries=_rows(_fields(cost_usd=_money)),
+RUN = _agreeing(
+    _fields(
+        **_ORIGIN,
+        usage=_USAGE,
+        passes=_rows(_fields(usage=_USAGE, calls=_CALLS)),
+        figure_passes=_fields(
+            in_flight=_flying,
+            in_flight_worst_usd=_money,
+            in_flight_paid_usd=_money,
+            stopped_in_flight=_FLYING,
+            cut_off_retries=_rows(_fields(cost_usd=_money)),
+        ),
+        charge_not_known=_fields(worst_usd=_money),
     ),
-    charge_not_known=_fields(worst_usd=_money),
+    _run_agrees,
 )
-ATTEMPTS = _rows(_fields(cost_usd=_money, worst_usd=_money, usage=_USAGE))
+ATTEMPTS = _rows(_agreeing(_fields(cost_usd=_money, worst_usd=_money, usage=_USAGE), _attempt_agrees))
 
 
 def _step(entries: str) -> Clean:
     rows = _rows(_fields(cost_usd=_money, worst_usd=_money))
-    return _fields(
+    fields = _fields(
         **_ORIGIN,
         cost_usd=_money,
         earlier_cost_usd=_money,
@@ -145,11 +208,15 @@ def _step(entries: str) -> Clean:
         stopped_in_flight=_FLYING,
         **{entries: rows},
     )
+    return _agreeing(fields, _rows_agree(entries, 'cost_usd'))
 
 
 PAGES, LANGUAGE = _step('pages'), _step('requests')
 CHECK = _fields(cost_usd=_money, worst_usd=_money, earlier_cost_usd=_money)
-SUGGESTION = _fields(cost_usd=_money, worst_usd=_money, earlier_cost_usd=_money, calls=_rows(_fields(cost=_money)))
+SUGGESTION = _agreeing(
+    _fields(cost_usd=_money, worst_usd=_money, earlier_cost_usd=_money, calls=_rows(_fields(cost=_money))),
+    _rows_agree('calls', 'cost'),
+)
 
 
 class Source(NamedTuple):
@@ -219,6 +286,23 @@ def _from_record(record: dict[str, Any], key: str) -> Any:
     return (record.get('hand_edit') or {}).get(key) if key == 'ai_check' else record.get(key)
 
 
+def _cost_in(key: str, data: Any) -> int | float:
+    """What a source that can be read says this folder paid."""
+    if isinstance(data, list):
+        return sum(row.get('cost_usd') or 0 for row in data)
+    if not isinstance(data, dict) or _elsewhere(data):
+        return 0
+    return _usage_cost(data) if key == 'run' else data.get('cost_usd') or 0
+
+
+def _hides(R: str, source: Source, part: Any, rd: Reader) -> bool:
+    """Whether a record has this part without a cost while the file that it was made from has one. The file is read only then. A reply from elsewhere
+    and a run without the AI have none to say."""
+    if _cost_in(source.key, part) or _elsewhere(part) or (isinstance(part, dict) and part.get('no_model')):
+        return False
+    return bool(_cost_in(source.key, _file(R, source, rd)[0]))
+
+
 def _kept(R: str) -> list[str]:
     """The files of costs that couldn't be read and were kept in this folder under another name. Those of a folder in it are kept here too."""
     try:
@@ -259,6 +343,8 @@ def read(R: str, rec: Any = _NOT_READ, rd: Reader | None = None) -> Read:
                 whole = whole and good
                 if source.key == 'ai_check':  # a check made after the PDF was finished
                     parts[source.key] = data
+            elif _hides(R, source, parts[source.key], rd):
+                whole = False
         return Read(record, parts, whole and not is_part(record.get('ai_call')))
     parts = {}
     for source in SOURCES:
@@ -276,7 +362,7 @@ def was_paid(run: dict[str, Any]) -> bool:
     """Whether run.json says that its AI request was charged, or may have been. An amount that can't be read is no sign that it cost nothing."""
     usage = run.get('usage')
     cost = usage.get('cost_usd') if isinstance(usage, dict) else usage
-    return bool(run.get('charge_not_known')) or not _money(cost)[1] or bool(cost)
+    return bool(run.get('charge_not_known')) or not _money(cost)[1] or bool(_usage_cost(RUN(run)[0] or {}))
 
 
 def working(R: str) -> dict[str, Any]:
@@ -307,8 +393,11 @@ def faults(R: str) -> list[Fault]:
     record, whole = _record(R, _NOT_READ, load)
     path = os.path.join(R, RECORD)
     out = [] if whole else [Fault(path, load(path), record)]
+    hiding = [x for x in SOURCES if isinstance(record, dict) and _from_record(record, x.key) is not None]
+    if not out and any(_hides(R, source, _from_record(record, source.key), load) for source in hiding):
+        out.append(Fault(path, record, None))
     for source in SOURCES:
-        if not isinstance(record, dict) or _from_record(record, source.key) is None:
+        if source not in hiding:
             good, whole = _file(R, source, load)
             if not whole:
                 path = os.path.join(R, source.file)

@@ -1443,14 +1443,19 @@ def trash_line(B: str, counted: bool) -> str:
 
 def still_trashed(B: str) -> list[dict[str, Any]]:
     """The entries of a batch's trashed.json whose PDF is still in the Trash. One dragged back has its folder here again, and that
-    folder counts it. The one filter behind the batch's spent money, its page and summary.md. An entry that can't be read is left out: whoever
-    adds these up also asks trash_costs_damaged(), so what is missing is never taken for $0."""
+    folder counts it; another folder of its name (`ino`, the folder that moved: kept since 2026-12-31) doesn't. The one filter behind the
+    batch's spent money, its page and summary.md. An entry that can't be read is left out: whoever adds these up also asks
+    trash_costs_damaged(), so what is missing is never taken for $0."""
     try:
-        here = {e.name for e in os.scandir(B) if e.is_dir()}
+        here = {e.name: e.inode() for e in os.scandir(B) if e.is_dir()}
     except OSError:
-        here = set()
+        here = {}
     data = _load(os.path.join(B, TRASH_COSTS))
-    return [x for x in data if _trash_entry(x) and x['name'] not in here] if isinstance(data, list) else []
+    if not isinstance(data, list):
+        return []
+    return [
+        x for x in data if _trash_entry(x) and (x['name'] not in here or x.get('ino') not in (None, here[x['name']]))
+    ]
 
 
 def batch_spent(B, rd=None):

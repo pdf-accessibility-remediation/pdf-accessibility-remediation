@@ -210,7 +210,7 @@ function body(s) {
       const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
         q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
       const stop = q.kind === 'reocr' && q.stopped;                    // review 08 C6: intake's CJK stop, asked here too
-      h += '<div class="pp-job"><p><b>' + esc(b.book) + '</b><br><span class="hm-file">Source PDF: ' + esc(b.file) + '</span></p>' +
+      h += '<div class="pp-job"><p><b>' + esc(b.book) + '</b>' + (b.file ? '<br><span class="hm-file">Source PDF: ' + esc(b.file) + '</span>' : '') + '</p>' +
         (stop ? '<p>This PDF already has OCR text, but the page images ' + (q.weak ? 'may' : 'seem to') + ' show Chinese, Japanese or Korean text that it lacks. ' +
           'From the pages below, see if they hold such text and choose its language. ' + (q.reread && q.reread.offer === 'pages' ? 'The pages chosen' : 'The scanned pages') +
           ' are read again by OCR in that language; the page images stay exactly as they are. ' +
@@ -341,7 +341,7 @@ function dash(s) {                                               // the batch da
   rs.forEach((r, i) => {
     const x = r.result;
     h += '<tr><td class="hm-sel"><input type="checkbox" name="trash-pdf" value="' + esc(r.name) + '" id="bt-sel-' + i + '" aria-labelledby="bt-n' + i + '"' + (keep.has(r.name) ? ' checked' : '') + '></td>' +
-      '<th scope="row" id="bt-n' + i + '"><span class="hm-book">' + esc(r.book) + '</span><span class="hm-file">Source PDF: ' + esc(r.file) + '</span>' +
+      '<th scope="row" id="bt-n' + i + '"><span class="hm-book">' + esc(r.book) + '</span>' + (r.file ? '<span class="hm-file">Source PDF: ' + esc(r.file) + '</span>' : '') +
       '<span class="hm-acts bt-acts"><a class="pp-btn bt-open" href="' + esc(r.href) + '" id="bt-o' + i + '">Open</a> ' + rowMenu(r, i) + '</span></th><td>' + status(r.pill) + (x && !x.reviewed ? ' <span class="pp-note">(not reviewed)</span>' : '') + (r.long && !x ? ' <span class="pp-note">(long book)</span>' : '') + edited(r) + '</td>';
     if (!x) { h += '<td></td><td></td><td></td><td></td><td></td><td></td></tr>'; return; }
     h += '<td>' + esc(x.needs) + '</td><td>' + esc(x.ai) + '</td><td>' + esc(SAFE[x.safety] || x.safety) + '</td>' +

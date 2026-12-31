@@ -535,8 +535,9 @@ def queue(s, monkeypatch):
 
 
 def kept_job(s, n, own_run, **changed):
-    """A whole job file but for what is changed, as the app would have written it."""
-    jid = f'20261230-10000{n}-000000-estimate'
+    """A whole job file but for what is changed, as the app would have written it. Its id is this test process's own: a job is looked for among all
+    the computer's processes, so tests that run at the same time must not share one."""
+    jid = f'20261230-10000{n}-{os.getpid() % 1000000:06d}-estimate'
     data = {
         'id': jid,
         'kind': 'estimate',
@@ -933,7 +934,7 @@ def test_a_paid_batch_is_refused_for_its_damaged_costs_and_not_for_its_limit(set
     monkeypatch.setattr(SP, 'current_model_and_prompt', lambda: ('anthropic/x', 'p'))
     total = costs.batch([], limit=1000, folder=B)
     with pytest.raises(SP.Refused, match="batch limit can't be checked"):
-        SP.authorize_batch(s, 'bb', 'books.txt', total, 'f', '0' * 64)
+        SP.authorize_batch(s, 'bb', 'books.txt', total, 'f', '0' * 64, '1' * 64)
 
 
 def test_a_put_back_pdf_leaves_the_damaged_entries_of_others(setup):

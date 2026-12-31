@@ -175,6 +175,15 @@ def test_long_lists_of_pdfs_are_cut_with_their_number(tmp_path):
     assert 'of 8 PDFs are damaged: ' in said and 'and 3 more.' in said and '"pdf5"' not in said
 
 
+def test_a_pdf_in_the_trash_is_named_the_same_way_in_a_list(tmp_path):
+    B = tmp_path / 'batches' / 'b'
+    (B / 'one').mkdir(parents=True)
+    (B / 'one' / 'run.json').write_text('{')
+    row = {'name': 'two', 'cost_usd': 1.0, 'cost_unreadable': True, 'cost_damage': damage.EMPTY, 'pdf': 'Birds'}
+    (B / costs.TRASH_COSTS).write_text(json.dumps([row]))
+    assert '"Birds", which is in the Trash (it is empty).' in damage.batch_costs(str(B)).text
+
+
 def test_a_missing_or_older_file_is_never_called_damaged(two_pdfs):  # noqa: F811
     s, B, names = two_pdfs
     run = f'batches/bb/{names[1]}'

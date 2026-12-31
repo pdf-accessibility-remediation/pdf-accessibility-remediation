@@ -1711,21 +1711,27 @@ REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')  # the processes that 
 
 def command_of(pid):
     """The command line of a live process, '' when it has ended, None when it cannot be told (no ps)."""
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return ''
-    except PermissionError:
-        pass
-    except (TypeError, ValueError, OverflowError):
+    if not _there(pid):
         return ''
     try:
         r = subprocess.run(
             ['ps', '-p', str(int(pid)), '-ww', '-o', 'command='], capture_output=True, text=True, timeout=10
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
-    return r.stdout.strip() if r.returncode == 0 else ''
+    found = r.stdout.strip() if r.returncode == 0 else ''
+    return found or (None if _there(pid) else '')  # ps found nothing: it ended meanwhile, or ps itself failed
+
+
+def _there(pid):
+    """Whether the system has a process of this number (one that ended and wasn't collected yet included)."""
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, TypeError, ValueError, OverflowError):
+        return False
+    except PermissionError:
+        pass
+    return True
 
 
 def review_process(pid):

@@ -99,7 +99,8 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/pages.py` | A run's report page as the app shows it, built from that run's own `record.json` and `review.md` with the current code and kept in `runs/.app/pages/`, so an old run gets the new page too |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/batchlist.py` | Whether the PDFs a batch's page shows are the ones `batch_api.sh` would be given: the batch's record and its list must name the same PDFs, each with the content it had when it was added. Everything that starts, sends or writes something of a batch asks it first |
-| `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right ([how](troubleshooting.md#ending-the-hold-of-a-damaged-job-file)) |
+| `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right ([how](troubleshooting.md#ending-the-hold-of-a-damaged-job-file)). When the computer's processes can't be listed, every such job counts as running |
+| `webapp/allornone.py` | A change of several of the app's own files that happens whole or not at all, also on a full disk: a move to the Trash with its log, its cost and the batch's records |
 | `webapp/savedrun.py` | What a run's page and a batch's page offer while a damaged file keeps their PDFs from being sent: the card with the reason, and "Finish from the saved reply" |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |
 | `webapp/failures.py` | Why a run stopped, in plain words, as a table by step, with the tool's own words only under "Details" |
@@ -615,6 +616,8 @@ The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every 
 ### When a cost can't be read
 
 A cost that can't be read is never taken for $0 (`lib/costread.py`). It can't be read when its file is there but isn't the JSON it should be, when a value in it is of another kind, or when an amount is not a sum of money (a text, `true`, less than 0). A file that was never there, a run with no request yet and a reused reply are no damage. The files are `run.json`, `attempts.json`, `page_reads_run.json`, `language_run.json`, `_handedit/ai_check.json` and `_intake/ai_lang_suggestion.json`. A finished PDF's `record.json` has the same costs, so it stands for a damaged working file.
+
+A file that contradicts itself can't be read either: a total that is empty or 0 while the same file lists charges (its requests, pages or figure requests), or an answer with tokens and no cost. What the charges add up to is then shown as the part that can be read. The same holds for a `record.json` that has no cost for a step whose own file has one. A request that ended with an error may have tokens and a cost of exactly 0.
 
 - **What is shown:** the part that can be read, then "not including some charges in a damaged record", on the run page, the batch page, in the terminal, in summary.md, in summary.html and in the PDF's own report. When no part of it can be read: "not known (damaged record)". The message says which PDF, and what is wrong as far as the file shows it: empty, incomplete, an amount that isn't valid (`lib/damage.py`).
 - **What stops:** every new estimate and AI request for that PDF, and for the whole batch it is in, because the limits can't be checked. Reviews go on, because they send nothing.

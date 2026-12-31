@@ -47,12 +47,12 @@ def related(a: str, b: str) -> bool:
 
 def commands() -> list[tuple[str, str]] | None:
     try:
-        out = subprocess.run(
-            ['ps', '-A', '-ww', '-o', 'pgid=,command='], capture_output=True, text=True, timeout=10
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
+        done = subprocess.run(['ps', '-A', '-ww', '-o', 'pgid=,command='], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
-    rows = (line.strip().partition(' ') for line in out.splitlines())
+    if done.returncode or not done.stdout.strip():  # this very process is always there, so an empty list is none either
+        return None
+    rows = (line.strip().partition(' ') for line in done.stdout.splitlines())
     return [(group, command) for group, _, command in rows]
 
 

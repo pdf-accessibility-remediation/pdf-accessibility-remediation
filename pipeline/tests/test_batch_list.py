@@ -192,7 +192,34 @@ def test_the_approval_is_for_the_list_that_was_shown(ready):
         BT.spend(s, 'bb', {'fingerprint': shown})
     job = BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})
     sha = hashlib.sha256(open(BT.list_path(s, 'bb'), 'rb').read()).hexdigest()
-    assert job['argv'] == ['bash', 'batch_api.sh', 'bb', f'--list-sha256={sha}', BT.list_path(s, 'bb')]
+    assert job['argv'][:4] == ['bash', 'batch_api.sh', 'bb', f'--list-sha256={sha}'] and job['argv'][5:] == [
+        BT.list_path(s, 'bb')
+    ]
+
+
+def test_the_approval_is_for_the_very_pdfs(ready):
+    """The fingerprint of the PDFs is the one that batch_api.sh works out again: a line for each PDF of the list, in its order."""
+    s, names = ready
+    paths = [line.split(' ', 1)[1] for line in listed(s).splitlines() if not line.startswith('#')]
+    shas = [hashlib.sha256(open(path, 'rb').read()).hexdigest() for path in paths]
+    approved = hashlib.sha256(''.join(f'{name}\t{sha}\n' for name, sha in zip(names, shas)).encode()).hexdigest()
+    job = BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})
+    assert job['argv'][4] == f'--pdfs-sha256={approved}' and BL.content_fingerprint(BT.list_path(s, 'bb')) == approved
+    with open(paths[1], 'ab') as file:
+        file.write(b'another PDF')  # while the job waits: the list is the same
+    assert BL.content_fingerprint(BT.list_path(s, 'bb')) != approved
+    changed = BL.content_fingerprint(BT.list_path(s, 'bb'))
+    write_list(s, f'{names[1]} {paths[1]}\n{names[0]} {paths[0]}\n')
+    assert BL.content_fingerprint(BT.list_path(s, 'bb')) not in (approved, changed)  # the order counts too
+
+
+def test_a_finished_pdf_whose_file_is_gone_is_named_before_the_approval(ready):
+    """It isn't sent, but batch_api.sh starts only when every PDF of its list is there."""
+    s, names = ready
+    found = BL.checked(s, 'bb', names)
+    os.remove(found.paths[names[0]])
+    with pytest.raises(damage.Refused, match='is missing'):
+        BL.approved_contents(s, 'bb', found)
 
 
 def script(tmp_path, *args):

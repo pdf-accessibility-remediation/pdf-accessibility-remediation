@@ -36,7 +36,7 @@ LONG_FILES = {
     'decide.py': 2710,
     'intake.py': 4695,
     'lib/glance.py': 3478,
-    'report.py': 7302,
+    'report.py': 7299,
     'report_html.py': 2793,
     'verify.py': 2875,
     'webapp/runs.py': 2519,

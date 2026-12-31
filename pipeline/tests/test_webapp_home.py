@@ -426,6 +426,7 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     from webapp import jobs
 
     s = settings(setup)
+    (setup / 'runs' / 'bk' / 'r1').mkdir(parents=True)
     j = jobs.create(s['jobs'], 'estimate', 'bk/r1', ['true'], {}, R=str(setup / 'runs' / 'bk' / 'r1'))
     jobs.update(s['jobs'], j['id'], status='needs-spend')
     rows = [{'run': 'bk/r1', 'finished': False, 'status': 'Estimate Ready', 'words': 'Estimate Ready'}]

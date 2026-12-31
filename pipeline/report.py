@@ -2965,10 +2965,7 @@ L = [
         + ' · '
     )
     + (
-        (
-            'AI cost $0 for the work order'
-            + (f"; the AI's check of the hand edit cost ${cost_check:.3f}" if cost_check else '')
-        )
+        origin.hand_edit_line(ai)
         if run.get('no_model')
         else f'AI cost {origin.words(ai)[0]} · this run: no new AI request'
         + (' for the work order' if cost_ocr_lang else '')

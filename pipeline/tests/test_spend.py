@@ -492,7 +492,7 @@ def test_three_runs_at_once_and_a_batch_runs_alone(setup):
 def test_a_batch_runs_ten_books_at_once(setup):
     s = settings(setup, max_jobs=3, batch_jobs=10)
     total = costs.batch([str(run_folder(setup, name='batches', label='b/a', worst=0.5))])
-    a = SP.authorize_batch(s, 'b', '/x/books.txt', total, 'f', '0' * 64)
+    a = SP.authorize_batch(s, 'b', '/x/books.txt', total, 'f', '0' * 64, '1' * 64)
     assert a['env_set']['JOBS'] == '10' and 'slots' not in a['extra']
 
 

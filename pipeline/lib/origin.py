@@ -214,6 +214,18 @@ def words(ai):
     return part_words(ai, cost), model
 
 
+def hand_edit_line(ai: dict[str, Any]) -> str:
+    """The cost of a PDF edited by hand, for the top of its report: no AI wrote its work order, but the AI may have checked the edit, and that cost can
+    be damaged."""
+    check = ai.get('cost_usd')
+    said = 'AI cost $0 for the work order' + (f"; the AI's check of the hand edit cost ${check:.3f}" if check else '')
+    if not costread.is_part(ai):
+        return said
+    from lib import costs
+
+    return f'{said}, {costs.NOT_ALL_READ}' if check else f'{said}; other AI cost {costs.COST_NOT_KNOWN}'
+
+
 def _words(ai):
     from lib import dates as D
 

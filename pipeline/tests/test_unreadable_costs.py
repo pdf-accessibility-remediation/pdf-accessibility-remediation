@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from lib import costs, damage, requestbudget  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
 from test_batches import body, facts, ready_batch, refill  # noqa: E402
-from test_damaged_details import put  # noqa: E402
+from test_damaged_details import kept_job, put, queue  # noqa: E402
 from test_webapp import settings, setup  # noqa: E402,F401  (fixtures)
 from test_webapp_held import held_run  # noqa: E402
 from webapp import batches as BT  # noqa: E402
@@ -687,3 +687,57 @@ def test_a_finished_review_keeps_what_cant_be_read(tmp_path):
     )  # it has more than its cost, which the report shows
     costread.keep_all(R, run_too=True)
     assert json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8')) == step(cost_usd=None, model='x')
+
+
+# ------------------------------------------------------------------ damaged while a job waits in the queue
+def waiting_job(s, run, kind, **env):
+    """A queued job as the app would have made it: paid, or the free finish from the saved reply."""
+    free = kind == 'rerun'
+    env = {'SAVED_REPLY_ONLY': '1'} if free else {'AUTO': '1', **env}
+    return kept_job(
+        s,
+        1,
+        run,
+        kind=kind,
+        paid=not free,
+        env=env,
+        env_set=env,
+        fingerprint='f',
+        dir=os.path.join(s['runs'], *run.split('/')),
+    )
+
+
+@pytest.mark.parametrize('kind', ['spend', 'ai-retry', 'batch', 'rerun'])
+@pytest.mark.parametrize('damaged', [None, 'its own', "another PDF's", "the Trash's"])
+def test_a_job_that_waited_starts_only_while_the_costs_can_be_read(two_pdfs, monkeypatch, kind, damaged):
+    s, B, (one, two) = two_pdfs
+    jid = waiting_job(s, 'batches/bb' if kind == 'batch' else f'batches/bb/{two}', kind)
+    if damaged:
+        where, name = {
+            'its own': (two, 'attempts.json'),
+            "another PDF's": (one, 'run.json'),
+            "the Trash's": ('.', 'trashed.json'),
+        }[damaged]
+        put(os.path.join(B, where), name, '{')
+    started = queue(s, monkeypatch)
+    jobs.tick(s['jobs'], s)
+    job = jobs.load(s['jobs'], jid)
+    if damaged and kind != 'rerun':
+        assert started == [] and job['status'] == 'failed' and job['exit'] == 127
+        assert re.search('could not start: .*damaged.*', jobs.read_log(s['jobs'], jid)[0])
+        kept_job(s, 2, 'Other/t1')
+        jobs.tick(s['jobs'], s)
+        assert started == ['Other/t1']  # the queue goes on
+    else:
+        assert started == [job['run']] and job['status'] == 'running'
+
+
+def test_a_single_pdf_is_checked_again_at_its_start_too(setup, monkeypatch):  # noqa: F811
+    s = settings(setup)
+    R = str(setup / 'runs' / 'Atlas' / 't1')
+    put(R, 'run.json', '{"usage": {"cost_usd": 0.1}}')
+    jid = waiting_job(s, 'Atlas/t1', 'ai-retry')
+    put(R, 'attempts.json', '[{"cost_usd": "1"}]')
+    started = queue(s, monkeypatch)
+    jobs.tick(s['jobs'], s)
+    assert started == [] and jobs.load(s['jobs'], jid)['status'] == 'failed'

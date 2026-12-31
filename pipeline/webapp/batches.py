@@ -21,7 +21,8 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 """
 
 import contextlib, datetime, fcntl, hashlib, json, os, re, threading, urllib.parse
-from lib import costs, damage, verarules
+from lib import costs, damage, staffwords, verarules
+from . import allornone as AON
 from . import batchlist as BL, config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
 from . import savedfiles as SF, savedrun as SV
 
@@ -222,9 +223,7 @@ def saved(s, label, nm=None):
 
 
 def _write_meta(s, label, meta):
-    tmp = meta_path(s, label) + '.tmp'
-    json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
-    os.replace(tmp, meta_path(s, label))
+    AON.write_json(meta_path(s, label), meta)
 
 
 def start_saved(s, setup, label, plain):
@@ -266,29 +265,35 @@ def save_name(s, label, plain):
         raise ValueError('Enter a name for the batch.')
 
 
-def _back_to_uploads(s, p):
-    """A never-run PDF back to the upload list; a copy (the upload it came from is still listed: an older run needed it)
-    is removed instead, so the list never gets the same content twice."""
+def _listed_already(s, p):
+    """Whether the upload list has this never-run PDF: a batch's copy (an older run needed the upload) is then removed, not given back, so the
+    list never gets the same content twice."""
     sha = BK.hashes(s, [p]).get(p)
-    if sha and any(b['key'] == sha for b in BK.listing(s)):
-        os.remove(p)
-        try:
-            os.remove(p[:-4] + '.json')
-        except OSError:
-            pass
-        return None
-    return BK.take_back(s, p)
+    return bool(sha) and any(b['key'] == sha for b in BK.listing(s))
+
+
+def _remove_copy(p):
+    os.remove(p)
+    try:
+        os.remove(p[:-4] + '.json')
+    except OSError:
+        pass
+
+
+NOT_REMOVED = "The PDF couldn't be removed from the batch ({}), {}"
+LEFT_IN_LIST = f'but its file is in the upload list already. {staffwords.REPORT}'
 
 
 def remove_saved(s, label, name):
     """ "Remove from batch" while a saved batch hasn't started: the PDF goes back to the upload list (never run: nothing to
-    keep), out of the batch's record and book list, and its empty folder goes."""
+    keep), out of the batch's record and book list, and its empty folder goes. Refused for the same reasons as every other move
+    (trash.why_busy)."""
     with meta_lock(s, label):
         return _remove_saved(s, label, name)
 
 
 def _remove_saved(s, label, name):
-    from . import runs as RN
+    from . import runs as RN, trash as TR
 
     meta = BL.checked(s, label).record
     if not saved(s, label):
@@ -299,16 +304,28 @@ def _remove_saved(s, label, name):
     name = b['name']  # the record's own name, never the request's text (CodeQL py/path-injection)
     R = os.path.join(folder(s, label), name)
     p = RN.own_pdf(R)
-    back = _back_to_uploads(s, p) if p else None
-    for d in (os.path.join(R, 'source'), R):
-        try:
-            os.rmdir(d)
-        except OSError:
-            pass
     meta['books'] = [b for b in meta['books'] if b['name'] != name]
-    _write_meta(s, label, meta)
-    _drop_lines(list_path(s, label), {name}, ' ')
-    return back
+    given = []
+    try:
+        with BK._uploads_lock(s['uploads']):  # before the jobs' lock, as every move takes them
+            listed = bool(p) and _listed_already(s, p)
+            with TR._nothing_starts(s, lambda al, held: TR.why_busy(s, f'batches/{label}/{name}', R, al, held=held)):
+                if p:
+                    given.append((p, {'path': None if listed else BK.take_back_locked(s, p)}))
+                with AON.kept(meta_path(s, label), list_path(s, label)):
+                    _write_meta(s, label, meta)
+                    _drop_lines(list_path(s, label), {name}, ' ')
+                gave_back(given)
+    except TR.Refused as x:
+        raise ValueError(str(x)) from x
+    except OSError as x:
+        left = take_again(s, given)
+        raise ValueError(
+            NOT_REMOVED.format(type(x).__name__, LEFT_IN_LIST if left else 'so nothing was changed.')
+        ) from x
+    with contextlib.suppress(OSError):
+        os.rmdir(R)
+    return given[0][1]['path'] if given else None
 
 
 def _lines(path):
@@ -318,10 +335,7 @@ def _lines(path):
 
 
 def _write_lines(path, lines):
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
-        f.writelines(lines)
-    os.replace(tmp, path)
+    AON.write_text(path, ''.join(lines))
 
 
 def _drop_lines(path, names, sep):
@@ -330,24 +344,45 @@ def _drop_lines(path, names, sep):
         _write_lines(path, [l for l in _lines(path) if l.startswith('#') or l.split(sep, 1)[0] not in names])
 
 
-def give_back_all(s, label, base=None):
+def give_back_all(s, label, base, given):
     """A saved batch moved to the Trash (S7): its PDFs were never run, so they go back to the upload list, not the Trash.
-    base: where the batch folder is now (in the Trash: the PDFs are taken back from there, after the move, 18-L1).
-    Returns [{name, key, path}] for the move log (#96): where each PDF went in the upload list (path None: the list had
-    the same content already, so only that one is listed)."""
+    base: where the batch folder is now, in the Trash: the PDFs are taken back from there, after the move (18-L1).
+    given gets (where it was, {name, key, path}) for each: the second for the move log (#96), where the PDF went in the upload list
+    (path None: the list had the same content already, so only that one is listed; this copy goes with gave_back()). After an
+    error it has those given back so far, for take_again()."""
     from . import runs as RN
 
-    out = []
     for b in record_of(s, label).get('books') or []:
-        R = os.path.join(base or folder(s, label), b['name'])
-        p = RN.own_pdf(R)
+        p = RN.own_pdf(os.path.join(base, b['name']))
         if p:
-            out.append({'name': b['name'], 'key': b.get('key'), 'path': _back_to_uploads(s, p)})
-        try:
-            os.rmdir(os.path.join(R, 'source'))
-        except OSError:
-            pass
-    return out
+            path = None if _listed_already(s, p) else BK.take_back(s, p)
+            given.append((p, {'name': b['name'], 'key': b.get('key'), 'path': path}))
+
+
+def take_again(s, given):
+    """give_back_all() undone: each PDF, and its note, out of the upload list again. Returns the file names of those that couldn't be."""
+    left = []
+    for p, x in reversed(given):
+        if x['path']:
+            try:
+                os.rename(x['path'], p)
+            except OSError:
+                left.append(os.path.basename(x['path']))
+                continue
+            BK._seed(s, x['path'], p)
+            with contextlib.suppress(OSError):
+                os.rename(x['path'][:-4] + '.json', p[:-4] + '.json')
+    return left
+
+
+def gave_back(given):
+    """After give_back_all(), once the move is logged: the copies that the upload list has already, and the empty folders."""
+    for p, x in given:
+        with contextlib.suppress(OSError):
+            if x['path'] is None:
+                _remove_copy(p)
+        with contextlib.suppress(OSError):
+            os.rmdir(os.path.dirname(p))
 
 
 def estimate_jobs(s, label, names):
@@ -813,7 +848,8 @@ def _spend(s, label, body):
     if fingerprint(total, found.sha256) != st['fingerprint']:
         raise ValueError(SP.CHANGED)
     try:
-        a = SP.authorize_batch(s, label, list_path(s, label), total, st['fingerprint'], found.sha256)
+        contents = BL.approved_contents(s, label, found)
+        a = SP.authorize_batch(s, label, list_path(s, label), total, st['fingerprint'], found.sha256, contents)
     except SP.Refused as e:
         raise ValueError(str(e))
     env = dict(a['env_set'])
@@ -862,12 +898,16 @@ def again(s, label):
 def forget_books(s, label, names, moved):
     """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Get new estimates for the
     unfinished PDFs" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
-    ocr_langs.tsv; into the batch folder's trashed.json with their AI cost (summary.md's line and "Total Cost:"); then
-    summary.md and summary.html written again from the PDFs left (batch_api.sh SUMMARY_ONLY=1, a job of its own). Any
+    ocr_langs.tsv; into the batch folder's trashed.json with their AI cost (count_trashed()). summary_again() follows. Any
     estimate of the batch is stale from now on: its fingerprint covers the PDFs it was made for."""
     with meta_lock(s, label):  # the list, the record and the costs change together
         _forget_books(s, label, set(names), moved)
-    summary_again(s, label)
+
+
+def record_files(s, label):
+    """What forget_books() and restore_books() write (allornone.kept)."""
+    B = folder(s, label)
+    return list_path(s, label), meta_path(s, label), *(os.path.join(B, x) for x in ('ocr_langs.tsv', costs.TRASH_COSTS))
 
 
 def _forget_books(s, label, gone, moved):
@@ -881,19 +921,25 @@ def _forget_books(s, label, gone, moved):
             if f_ in meta:
                 meta[f_] = {k: v for k, v in meta[f_].items() if k not in gone}
         _write_meta(s, label, meta)
+    _drop_lines(os.path.join(folder(s, label), 'ocr_langs.tsv'), gone, '\t')
+    count_trashed(s, label, moved)
+
+
+def count_trashed(s, label, moved):
+    """The cost of these PDFs into the batch's trashed.json. The move writes it before it moves anything: costs.still_trashed() leaves out an entry
+    whose PDF is still in the batch, so nothing counts twice, and once the folder has gone its cost is there, whatever fails next."""
     B = folder(s, label)
-    _drop_lines(os.path.join(B, 'ocr_langs.tsv'), gone, '\t')
-    tp = os.path.join(B, 'trashed.json')
-    again = {
-        m['name'] for m in moved
-    }  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
+    tp = os.path.join(B, costs.TRASH_COSTS)
+    # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
+    again = {m['name'] for m in moved}
     SF.set_aside_trash_costs(B)
     d = (
-        [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and x.get('name') in again)]
+        [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and RM.text(x.get('name')) in again)]
         + [
             {
                 'name': m['name'],
                 'cost_usd': m['cost_usd'],
+                **({'ino': m['ino']} if m.get('ino') else {}),  # the folder that moved (costs.still_trashed)
                 **(
                     {'not_known_usd': m['not_known_usd']} if m.get('not_known_usd') else {}
                 ),  # still counts toward the batch limit
@@ -907,9 +953,7 @@ def _forget_books(s, label, gone, moved):
             for m in moved
         ]
     )
-    tmp = tp + '.tmp'
-    json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1)
-    os.replace(tmp, tp)
+    AON.write_json(tp, d)
 
 
 def summary_again(s, label):
@@ -929,7 +973,7 @@ def summary_again(s, label):
                 R=B,
                 what='Write the batch summary again',
             )
-        except ValueError:  # a job of the batch was queued meanwhile (review 12 N3): the files
+        except (ValueError, OSError):  # a job was queued meanwhile (review 12 N3), or the disk is full: the files
             pass  # wait for the next batch run, book apply or move (the batch page
             # reads the folders live); everything above is already right
 
@@ -1003,10 +1047,9 @@ def restore_books(s, label, saved):
     """Put Back (#96) of PDFs a partial move took out of this batch: what book_lines() read before the move comes back
     (the book list's line, the record's entry at its old place and its OCR language, the ocr_langs.tsv line), and each
     one's entry leaves trashed.json, so the batch's spend counts its folder again, once. saved: {name: book_lines entry}.
-    A part already there is never written twice. Then summary.md and summary.html again."""
+    A part already there is never written twice. summary_again() follows."""
     with meta_lock(s, label):
         _restore_books(s, label, saved)
-    summary_again(s, label)
 
 
 def _restore_books(s, label, saved):
@@ -1046,9 +1089,7 @@ def _restore_books(s, label, saved):
     if isinstance(d, list):  # one that can't be read stays as it is
         d = [x for x in d if not (isinstance(x, dict) and RM.text(x.get('name')) in names)]
         if d:
-            tmp = tp + '.tmp'
-            json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1)
-            os.replace(tmp, tp)
+            AON.write_json(tp, d)
         else:
             os.remove(tp)  # the move made it for these PDFs alone: the folder is as it was
 
@@ -1342,10 +1383,12 @@ def item(b, current):
 
     E = html.escape
     spin = '<span class="bn-spin" role="img" aria-label="Processing"></span>' if b.get('tone') == 'processing' else ''
+    # without a file name when the batch's own details, which have it, are damaged
+    file = f'<span class="hm-file">Source PDF: {E(b["file"])}</span>' if b['file'] else ''
     return (
         f'<li><a class="bn-t-{E(b.get("tone") or "new")}" href="{E(b["href"])}"'
         + (' aria-current="page"' if b['name'] == current else '')
-        + f' data-book="{E(b["name"])}"><span class="bn-name">{E(b["book"])}</span><span class="hm-file">Source PDF: {E(b["file"])}</span>'
+        + f' data-book="{E(b["name"])}"><span class="bn-name">{E(b["book"])}</span>{file}'
         f'<span class="bn-st">{E(b["status"])}</span>{spin}</a></li>'
     )
 

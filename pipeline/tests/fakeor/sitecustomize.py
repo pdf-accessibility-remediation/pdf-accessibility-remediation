@@ -40,8 +40,9 @@ if os.environ.get('FAKE_OR'):
     def _urlopen(req, timeout=None, *a, **k):
         url = req.full_url if hasattr(req, 'full_url') else req
         if _cfg.get('gets') and getattr(req, 'data', None) is None:
+            key = 'none' if os.environ.get('OPENROUTER_API_KEY') == 'none' else 'a-key'  # never the key itself
             with open(_cfg['gets'], 'a', encoding='utf-8') as f:
-                f.write(f'{url} {os.environ.get("OPENROUTER_API_KEY")} {os.environ.get("https_proxy")}\n')
+                f.write(f'{url} {key} {os.environ.get("https_proxy")}\n')
         if url.endswith('/models'):
             m_ = {
                 i: float((_cfg.get('prices') or {}).get(i, _cfg.get('price_mult', 1))) for i in MODELS

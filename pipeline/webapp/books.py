@@ -437,9 +437,10 @@ def receive(s, rfile, length, raw_name):
 
 # ------------------------------------------------------------------ a run's own PDF (R17, Patrick 2026-11-07)
 def _seed(s, old, new):
-    """A file renamed keeps its size and mtime: its cached sha256 moves with it (no second read of a large PDF)."""
+    """A file renamed keeps its size and mtime: its cached sha256 moves with it (no second read of a large PDF). Never an error: the file has moved
+    already, and without this it is only read again."""
     cache_p = os.path.join(s['jobs'], 'sha256-cache.json')
-    with _lock:
+    with _lock, contextlib.suppress(OSError):
         cur = _load(cache_p)
         if old in cur:
             cur[new] = cur[old]
@@ -507,25 +508,30 @@ def copy_into(s, src, sha, R):
 def take_back(s, p):
     """A PDF that was never run back into the upload list (a saved batch's "Remove from batch", or its Move to Trash): its
     own name, numbered when the name is taken ("name-2.pdf", as an upload is), never replacing a file. Returns the path."""
+    with _uploads_lock(s['uploads']):
+        return take_back_locked(s, p)
+
+
+def take_back_locked(s, p):
+    """take_back() for a caller that holds the uploads lock already."""
     U = s['uploads']
     name = os.path.basename(p)
     stem = name[:-4]
     n = 1
-    with _uploads_lock(U):
-        while True:
-            final = os.path.join(U, name if n == 1 else f'{stem}-{n}.pdf')
-            try:
-                os.link(p, final)
-                break
-            except FileExistsError:
-                n += 1
-        os.remove(p)
-        note = p[:-4] + '.json'
-        if os.path.isfile(note) and not os.path.exists(final[:-4] + '.json'):
-            try:
-                os.rename(note, final[:-4] + '.json')
-            except OSError:
-                pass
+    while True:
+        final = os.path.join(U, name if n == 1 else f'{stem}-{n}.pdf')
+        try:
+            os.link(p, final)
+            break
+        except FileExistsError:
+            n += 1
+    os.remove(p)
+    note = p[:-4] + '.json'
+    if os.path.isfile(note) and not os.path.exists(final[:-4] + '.json'):
+        try:
+            os.rename(note, final[:-4] + '.json')
+        except OSError:
+            pass
     _seed(s, p, final)
     return final
 

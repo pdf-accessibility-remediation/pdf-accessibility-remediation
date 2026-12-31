@@ -217,6 +217,9 @@ def _run_not_known(run: dict[str, Any]) -> float:
         return 0.0
     figures = _dict(run.get('figure_passes'))
     flying = _rows(figures.get('in_flight')) + _rows(figures.get('stopped_in_flight'))
+    if figures.get('in_flight') and not isinstance(figures['in_flight'], list):
+        # an older run has the number of its one request there
+        flying.append({'worst_usd': figures.get('in_flight_worst_usd'), 'paid_usd': figures.get('in_flight_paid_usd')})
     total = _worst_of(flying) + sum(row.get('paid_usd') or 0 for row in flying)
     passes = [row for row in _rows(run.get('passes')) if not _dict(row.get('usage')).get('reused')]
     if passes:  # the first request's row has its own (decide.py first_row)

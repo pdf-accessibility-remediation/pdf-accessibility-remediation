@@ -156,6 +156,7 @@ def test_state_and_test_mode_spend(two):
         'batch_api.sh',
         'bb',
         '--list-sha256=' + BL.fingerprint(s, 'bb'),
+        '--pdfs-sha256=' + BL.content_fingerprint(BT.list_path(s, 'bb')),
         BT.list_path(s, 'bb'),
     ]
 

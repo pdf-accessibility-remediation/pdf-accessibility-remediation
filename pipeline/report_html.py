@@ -1527,7 +1527,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                     ]
                 ),
                 (
-                    'AI cost $0'
+                    (origin.hand_edit_line(ai) if ai.get('cost_usd') or origin.costread.is_part(ai) else 'AI cost $0')
                     if run.get('no_model')
                     else f'AI cost {origin.words(ai)[0]} · this run: no new AI request'
                     if run.get('response_from')
