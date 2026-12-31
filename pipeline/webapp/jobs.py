@@ -28,7 +28,8 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 """
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
-from . import logs, config, runmeta as RM, savedfiles as SF
+from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF
+from .jobholds import related
 from lib import dates as D
 
 ACTIVE = ('queued', 'running')
@@ -50,11 +51,6 @@ PAID_KINDS = (
     'ai-retry',
     'ocr-lang',
 )  # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
-
-
-def related(a, b):
-    """The same run, or one inside the other (a batch and its books): never two jobs of them at once."""
-    return a == b or a.startswith(b + '/') or b.startswith(a + '/')
 
 
 def _sends(x):
@@ -108,7 +104,7 @@ def locked(J):
 
 def _read(p):
     """The job in this file (savedfiles.job), or None."""
-    return SF.job(RM.load(p), os.path.splitext(os.path.basename(p))[0])
+    return JH.remember(p)
 
 
 def load(J, jid):
@@ -132,11 +128,28 @@ def all_jobs(J):
     return [j for j in (_read(os.path.join(F, n)) for n in sorted(os.listdir(F)) if n.endswith('.json')) if j]
 
 
-def held_by_damaged(J, run):
-    """Whether a job file that can't be used names this run and doesn't say that its job has ended."""
-    F = folder(J)
-    names = [n[: -len('.json')] for n in os.listdir(F) if n.endswith('.json')] if os.path.isdir(F) else []
-    return any(SF.holds(RM.load(path(J, n)), n, run, related) for n in names)
+def held(J, run):
+    """Whether a job that may still be alive, and can't be told more about, holds this run (webapp/jobholds.py). all_jobs() has no such job, so
+    whatever moves, restores, starts or sends a run asks here too."""
+    return JH.Held(folder(J)).blocks(run)
+
+
+def refuse_held(J, run):
+    """ValueError for such a run, before anything of it is written."""
+    if held(J, run):
+        raise ValueError(RM.REFUSED)
+
+
+def names_run(J, run):
+    """Whether a job that can't be read says it is for this run: its label is taken."""
+    return JH.Held(folder(J)).names(run)
+
+
+def names_file(J, kind, name):
+    """Whether a job of this kind, whatever its state, has a file of this name in its command, or a job that can't be read has it anywhere."""
+    if any(os.path.basename(str(a)) == name for j in all_jobs(J) if j['kind'] == kind for a in j['argv']):
+        return True
+    return JH.Held(folder(J)).mentions(lambda text: os.path.basename(text) == name)
 
 
 def update(J, jid, **kw):
@@ -197,12 +210,13 @@ def group_alive(J, job):
     """Is any process of this job still running? Never calls a live job ended: the job's own command (its child pid,
     recorded by the wrapper) or any process of its group whose command line is this job's; and when ps shows no process
     of a group the system says exists, it cannot tell, so alive. A group whose processes are all something else (a
-    reused process-group id) is not this job. When its number can't be read, the job's wrapper is looked for by the job's id."""
+    reused process-group id) is not this job. When its number can't be read, the job's wrapper is looked for by the job's id: a running job
+    always has one (_start), so an empty number is damage too. One that ended without a number has ended."""
     from review import sessions as S
 
-    if not job.get('pgid'):
+    if not job.get('pgid') and job.get('status') != 'running':
         return False
-    pg = SF.process(job['pgid'])
+    pg = SF.process(job.get('pgid'))
     cp = SF.process(job.get('child_pid'))
     if cp:  # the command itself, by its own pid
         cmd = S.command_of(cp)
@@ -215,18 +229,14 @@ def group_alive(J, job):
         return False
     except PermissionError:
         pass
-    try:
-        out = subprocess.run(
-            ['ps', '-A', '-ww', '-o', 'pgid=,command='], capture_output=True, text=True, timeout=10
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
+    found = JH.commands()
+    if found is None:
         return True  # cannot tell: never call a live job interrupted
     marks, seen = (
         _marks(job) if pg else _marks(job)[:1],
         False,
     )  # among every process, only the wrapper's id is this job's alone
-    for line in out.splitlines():
-        g, _, cmd = line.strip().partition(' ')
+    for g, cmd in found:
         if pg and g != str(pg):
             continue
         seen = True
@@ -331,11 +341,12 @@ def stopped_in_batch(run, R, other, kind):
 
 def busy(J, run, R, kind=None, al=None):
     """Why nothing new may start for this run now, or None (in plain words: the pages show it). al: the jobs as a page
-    already read them (#93: what the page offers); every action that starts something reads them afresh (al None)."""
+    already read them (#93: what the page offers); every action that starts something reads them afresh (al None). A job that can't be read is
+    in no such list, so it is always asked for."""
     h = lock_holder(R)
     if h:
         return lock_words(h[1], h[2])
-    if al is None and held_by_damaged(J, run):
+    if held(J, run):
         return RM.REFUSED
     for j in al if al is not None else all_jobs(J):
         if j['kind'] == 'batch' and stopped_in_batch(run, R, j['run'], kind):
@@ -412,43 +423,91 @@ def create(
                     if kind == 'review' and j['status'] == 'running' and review_past_finish(R, j.get('started')):
                         continue
                     return j
-        jid = f'{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{kind}'
-        if supersede_waiting:
-            supersede(J, run, jid)
         if R is not None:
-            why = busy(J, run, R, kind)
-            if why:
-                raise ValueError(why)
-            RM.refuse(R)  # no job of any kind on a run whose own details can't be used, whatever asked for it
-        job = {
-            'id': jid,
-            'kind': kind,
-            'run': run,
-            'dir': os.path.abspath(R) if R is not None else None,
-            'argv': argv_,
-            'env': env,
-            'env_set': env_set or {},
-            'counted': counted,
-            'then': then,
-            'paid': paid,
-            'status': 'queued',
-            'created': now(),
-            'started': None,
-            'ended': None,
-            'exit': None,
-            'pid': None,
-            'pgid': None,
-            'log': os.path.basename(log_path(J, jid)),
-            **extra,
-        }
-        if slots != 1:
-            job['slots'] = int(slots)
-        if counted and kind != 'batch':
-            n_pages = book_pages(argv, R, ROOTS or [os.path.realpath(os.path.dirname(os.path.abspath(J)))])
-            if n_pages:
-                job['pages'] = n_pages
+            refuse_busy(J, run, R, kind, supersede_waiting)
+        else:
+            refuse_held(J, run)
+        job = _new(J, kind, run, argv_, env, env_set, counted, then, paid, R, slots, extra)
+        if supersede_waiting:
+            supersede(J, run, job['id'])
         save(J, job)
         return job
+
+
+def refuse_busy(J, run, R, kind, supersede_waiting=False, al=None):
+    """ValueError with the reason when no job of this kind may be queued for the run now. Inside locked(J); it writes nothing.
+    supersede_waiting: a job that waits for a new estimate doesn't count: this one is that estimate."""
+    refuse_held(J, run)
+    al = all_jobs(J) if al is None else al
+    why = busy(J, run, R, kind, al=[j for j in al if not (supersede_waiting and j['status'] == 'needs-spend')])
+    if why:
+        raise ValueError(why)
+    RM.refuse(R)  # no job of any kind on a run whose own details can't be used, whatever asked for it
+
+
+def _new(J, kind, run, argv, env, env_set, counted, then, paid, R, slots, extra):
+    """The queued job, not saved yet."""
+    jid = f'{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{kind}'
+    job = {
+        'id': jid,
+        'kind': kind,
+        'run': run,
+        'dir': os.path.abspath(R) if R is not None else None,
+        'argv': argv,
+        'env': env,
+        'env_set': env_set or {},
+        'counted': counted,
+        'then': then,
+        'paid': paid,
+        'status': 'queued',
+        'created': now(),
+        'started': None,
+        'ended': None,
+        'exit': None,
+        'pid': None,
+        'pgid': None,
+        'log': os.path.basename(log_path(J, jid)),
+        **extra,
+    }
+    if slots != 1:
+        job['slots'] = int(slots)
+    if counted and kind != 'batch':
+        n_pages = book_pages(argv, R, ROOTS or [os.path.realpath(os.path.dirname(os.path.abspath(J)))])
+        if n_pages:
+            job['pages'] = n_pages
+    return job
+
+
+def create_estimates(J, wanted):
+    """The free estimates of several PDFs of a batch, all or none. wanted: [{kind, run, argv, env, env_set, R, extra}]. Each ends the jobs of its
+    run that wait for a new estimate, as create() does with supersede_waiting."""
+    with locked(J):
+        al, made, saved = all_jobs(J), [], []
+        for x in wanted:
+            if not x['argv'] or not all(isinstance(a, str) for a in x['argv']):
+                raise ValueError(RM.REFUSED)
+            paid_rule(x['kind'], False, x['env'], x['env_set'], None, x['extra'])
+            refuse_busy(J, x['run'], x['R'], x['kind'], True, al)
+        for x in wanted:
+            job = _new(
+                J, x['kind'], x['run'], x['argv'], x['env'], x['env_set'], True, None, False, x['R'], 1, x['extra']
+            )
+            while any(job['id'] == other['id'] for other in made):  # two within a millionth of a second
+                job['id'] = f'{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{x["kind"]}'
+                job['log'] = os.path.basename(log_path(J, job['id']))
+            made.append(job)
+        try:
+            for job in made:
+                saved.append(job['id'])
+                save(J, job)
+        except BaseException:
+            for jid in saved:
+                with contextlib.suppress(OSError):
+                    os.remove(path(J, jid))
+            raise
+        for job in made:
+            supersede(J, job['run'], job['id'])
+        return made
 
 
 LONG_PAGES = 1000  # #167: a single run of a book over this many pages runs alone (the page loader keeps
@@ -647,11 +706,14 @@ def tick(J, s):
         batch_on = any(j['kind'] == 'batch' for j in running)  # a batch runs alone (D1, Patrick 2026-11-06)
         long_on = any(long_book(j) and counts(j, s['runs']) for j in running)  # #167: so does a book over LONG_PAGES
         busy_runs = [j['run'] for j in running]
+        unreadable = JH.Held(folder(J))
         held = held_est = False  # once a counted job waits for a place, newer ones of its pool wait behind it
         for j in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['id']):
             if _unreadable(j):
                 _end_unreadable(J, j)
                 continue
+            if unreadable.blocks(j['run']):
+                continue  # it waits for a job that may be running; the others go on
             if any(
                 related(j['run'], r)
                 and not (j['kind'] in PERSON and stopped_in_batch(j['run'], run_dir(j, s['runs']), r, j['kind']))
@@ -767,7 +829,7 @@ def interrupt(J, jid, runs=None):
     if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')):
         return False, 'this review is past Finish and is being applied: it cannot be stopped now'
     try:
-        pg = SF.process(job['pgid'])
+        pg = SF.process(job.get('pgid'))
         if not pg:
             return False, "the job could not be reached (its process number can't be read)"
         os.killpg(pg, signal.SIGINT)

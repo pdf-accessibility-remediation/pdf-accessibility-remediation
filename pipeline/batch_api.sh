@@ -11,6 +11,8 @@
 #   short names    the run folder: a folder holding a single PDF gives its folder name (samples/teika/x.pdf →
 #                  teika); a folder holding several gives each file's name without .pdf
 #   result name    <original file name>_remediated.pdf, unless a book list line names it after a |
+#   --list-sha256=<SHA-256>   the app's batches: run the one book list given only if this is still its fingerprint. A list
+#                  that changed after a person approved it starts nothing
 #
 #   JOBS=3           books processed at the same time (each needs about 0.5–1.5 GB of memory)
 #   BATCH_MAX_USD=400 refuse to start if what the batch has spent plus what it could cost is higher (default: lib/costs.py). Every PDF
@@ -60,7 +62,14 @@ if [[ -n ${FROM:-} ]]; then unset DECIDE ESTIMATE; fi
 [[ -z ${KEEP_CJK_PAGES:-} ]] || { echo "KEEP_CJK_PAGES names pages of one book: run that book alone (KEEP_CJK_PAGES=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
 [[ -z ${REOCR_PAGES:-} ]] || { echo "REOCR_PAGES names pages of one book: run that book alone (REOCR_PAGES=… OCR_LANG=… bash run_api.sh <the book> <name> <run name>), or list it in ocr_langs.tsv"; exit 1; }
 LABEL=${1:?run label used for every book, e.g. batch1}; shift
-SOURCES=("$@")
+SOURCES=(); LIST_SHA=
+for arg in "$@"; do
+  case $arg in
+    --list-sha256=*) LIST_SHA=${arg#--list-sha256=}
+      [[ $LIST_SHA =~ ^[0-9a-f]{64}$ ]] || { echo "--list-sha256 is the SHA-256 of the book list: 64 digits and letters a-f"; exit 1; } ;;
+    *) SOURCES+=("$arg") ;;
+  esac
+done
 START_DIR=$(pwd)
 abs_path() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }   # as in run_api.sh
 for v in RUNS_DIR COST_HISTORY; do               # a relative one is taken from where the batch runs (#144)
@@ -247,9 +256,11 @@ if [[ -n ${SUMMARY_ONLY:-} ]]; then             # no run, no cost: summary.md an
 fi
 
 # ---- the book list → books.tsv (name <TAB> absolute path <TAB> result name, or - for the default)
-python3 - "$START_DIR" "$HERE/../samples" ${SOURCES[@]+"${SOURCES[@]}"} > "$B/books.tsv" <<'PY'
+python3 - "$START_DIR" "$HERE/../samples" "$LIST_SHA" ${SOURCES[@]+"${SOURCES[@]}"} > "$B/books.tsv" <<'PY'
 import sys, os, re
-start, samples, sources = sys.argv[1], sys.argv[2], sys.argv[3:] or [sys.argv[2]]
+sys.path.insert(0, os.getcwd())
+from lib import booklist
+start, samples, approved, sources = sys.argv[1], sys.argv[2], sys.argv[3] or None, sys.argv[4:] or [sys.argv[2]]
 def stem(p): return re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(p))[0])
 books = []
 def from_folder(root):
@@ -260,13 +271,10 @@ def from_folder(root):
             name = re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.basename(os.path.normpath(d))) if len(pdfs) == 1 and os.path.normpath(d) != os.path.normpath(root) else stem(f)
             books.append((name, os.path.join(d, f), '-'))
 def from_list(lst):
-    for line in open(lst, encoding='utf-8'):
-        line = line.split('#', 1)[0].strip()
-        if not line: continue
-        name, rest = line.split(None, 1); path, _, out = rest.partition('|')
-        path = path.strip().strip('"'); out = out.strip().strip('"') or '-'
-        if '/' in out: sys.exit(f'{lst}: the result name is a file name, not a path: {out}')
-        books.append((name, path if os.path.isabs(path) else os.path.normpath(os.path.join(os.path.dirname(lst), path)), out))
+    try: books.extend(booklist.read(lst, approved))
+    except ValueError as e: sys.exit(str(e))
+if approved and (len(sources) != 1 or sources[0].lower().endswith('.pdf') or not os.path.isfile(os.path.join(start, sources[0]))):
+    sys.exit('--list-sha256 goes with one book list: ' + ', '.join(sources))
 for src in sources:
     p = src if os.path.isabs(src) else os.path.normpath(os.path.join(start, src))
     if os.path.isdir(p): from_folder(p)

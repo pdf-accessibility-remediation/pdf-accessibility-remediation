@@ -1003,12 +1003,7 @@ def discard_edited(s, name):
     )  # a name from the folder's listing only, never a path
     if not p or not name.lower().endswith('.pdf') or os.path.islink(p) or not os.path.isfile(p):
         return False
-    if any(
-        os.path.basename(str(a)) == name
-        for j in jobs.all_jobs(s['jobs'])
-        if j.get('kind') == 'bring_back'
-        for a in j.get('argv') or []
-    ):
+    if jobs.names_file(s['jobs'], 'bring_back', name):
         return False
     try:
         os.remove(p)

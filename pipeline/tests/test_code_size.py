@@ -39,7 +39,7 @@ LONG_FILES = {
     'report.py': 7302,
     'report_html.py': 2800,
     'verify.py': 2875,
-    'webapp/runs.py': 2524,
+    'webapp/runs.py': 2519,
 }
 
 # file: the functions in it, a function inside another one as outer.inner, each with the most (lines, statements) it may have

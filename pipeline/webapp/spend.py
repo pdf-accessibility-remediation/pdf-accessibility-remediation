@@ -680,9 +680,10 @@ def authorize_retry(s, run, R, fingerprint):
     return {'argv': ['bash', 'run_api.sh', src, name_, label_], 'env_set': env, 'extra': extra}
 
 
-def authorize_batch(s, label, books_list, total, fingerprint):
+def authorize_batch(s, label, books_list, total, fingerprint, list_sha256):
     """A batch's Spend: books_list is the app's book list file, total the costs.batch() shown (its fingerprint checked by
-    the caller against the one shown). Returns {argv, env_set, extra}."""
+    the caller against the one shown). list_sha256: the list's fingerprint, which the approval covers: batch_api.sh runs no other list.
+    Returns {argv, env_set, extra}."""
     test_from = s.get('test_batch_from')
     jobs_n = str(int(s.get('batch_jobs') or 10))  # books in progress at once inside the batch (one place of max_jobs)
     if test_from:
@@ -735,4 +736,5 @@ def authorize_batch(s, label, books_list, total, fingerprint):
         },
         'test': bool(test_from),
     }
-    return {'argv': ['bash', 'batch_api.sh', label, books_list], 'env_set': env, 'extra': extra}
+    argv = ['bash', 'batch_api.sh', label, f'--list-sha256={list_sha256}', books_list]
+    return {'argv': argv, 'env_set': env, 'extra': extra}

@@ -7,6 +7,8 @@ so and refuses "Review again" in plain words. No book, no model.
 """
 
 import io, os, re, sys, json, errno, shutil
+from pathlib import Path
+
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -652,6 +654,12 @@ def test_chosen_pdfs_of_a_batch_are_put_back_with_the_batchs_records(setup):
     s = S(setup)
     B = batch(setup, s)
     jobs_done(s)
+    kept, books = (
+        setup / 'c.pdf',
+        Path(BT.list_path(s, 'Spring')),
+    )  # an older batch: its PDF was read where it was uploaded
+    shutil.copy(next((B / 'c' / 'source').glob('*.pdf')), kept)
+    books.write_text(re.sub(r'(?m)^c .*$', f'c {kept}', books.read_text()))
     shutil.rmtree(B / 'c')  # c had no folder: the move only took it out of the batch
     meta = json.load(open(BT.meta_path(s, 'Spring')))
     meta['langs'] = {'b': 'jpn+eng', 'c': 'kor+eng'}

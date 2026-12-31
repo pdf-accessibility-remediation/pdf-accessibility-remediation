@@ -850,7 +850,7 @@ def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypa
             lambda: BT.save_name(s, 'bb', 'B'),
             lambda: BT.remove_saved(s, 'bb', name),
             lambda: BT.answer_language(s, 'bb', name, 'eng'),
-            lambda: BT.estimate_job(s, 'bb', {'name': name, 'key': None, 'file': 'x.pdf'}),
+            lambda: BT.estimate_jobs(s, 'bb', [name]),
         ):
             with pytest.raises(ValueError, match="batch's saved details can't be read"):
                 act()
@@ -916,7 +916,7 @@ def test_a_paid_batch_is_refused_for_its_damaged_costs_and_not_for_its_limit(set
     monkeypatch.setattr(SP, 'current_model_and_prompt', lambda: ('anthropic/x', 'p'))
     total = costs.batch([], limit=1000, folder=B)
     with pytest.raises(SP.Refused, match="batch limit can't be checked"):
-        SP.authorize_batch(s, 'bb', 'books.txt', total, 'f')
+        SP.authorize_batch(s, 'bb', 'books.txt', total, 'f', '0' * 64)
 
 
 def test_a_put_back_pdf_leaves_the_damaged_entries_of_others(setup):

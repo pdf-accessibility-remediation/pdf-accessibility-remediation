@@ -487,10 +487,7 @@ def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
     rows = [l for l in (B / 'ocr_langs.tsv').read_text().splitlines() if not l.startswith('#')]
     assert rows == ['a\tjpn+eng\t1\t-', 'b\t-\t-\t3']
     jobs.update(s['jobs'], j['id'], status='done')
-    assert (
-        BT.estimate_job(s, 'Spring', next(b for b in meta['books'] if b['name'] == 'b'))['env_set']['KEEP_CJK_PAGES']
-        == '3'
-    )  # kept on later estimates
+    assert BT.estimate_jobs(s, 'Spring', ['b'])[0]['env_set']['KEEP_CJK_PAGES'] == '3'  # kept on later estimates
     # batch_api.sh's per-PDF read of those rows (the same lines as in its each())
     src = open(
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'batch_api.sh'), encoding='utf-8'

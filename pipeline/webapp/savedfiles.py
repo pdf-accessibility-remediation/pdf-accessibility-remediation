@@ -1,7 +1,7 @@
 """webapp/savedfiles.py: the files the app keeps for itself (jobs, batches, credit) and the first look at a PDF's language, whatever they hold.
 
     job(data, jid)          a job file as the queue and the pages may read it, or None when it doesn't say which job it is
-    holds(data, jid, run)   whether a job file that can't be used may still be a job of this run that waits or runs
+    has_ended(data)         whether a job file says that its job has ended; one that can't be used and doesn't say so holds its run (webapp/jobholds.py)
     process(v)              a process number that may be asked about or signalled, or None
 
     batch(path)             a batch's record (batches/<label>.json), or {} when it is missing or can't be used
@@ -28,6 +28,7 @@ from lib.costs import amount
 from . import runmeta as RM
 
 ENDED = ('done', 'failed', 'interrupted', 'superseded')
+STATUSES = ('queued', 'running', 'needs-spend', *ENDED)  # every one that the app writes
 TEXTS = (
     'started',
     'ended',
@@ -135,6 +136,8 @@ def job(data: Any, jid: str) -> dict[str, Any] | None:
         return None
     if not all(isinstance(data.get(key), str) and data[key] for key in ('kind', 'run', 'status')):
         return None
+    if data['status'] not in STATUSES:
+        return None  # it may be running (webapp/jobholds.py)
     out = dict(data)
     for key in TEXTS:
         if key in out and not isinstance(out[key], str):
@@ -161,12 +164,9 @@ def job(data: Any, jid: str) -> dict[str, Any] | None:
     return out
 
 
-def holds(data: Any, jid: str, run: str, related: Any) -> bool:
-    """Whether this job file can't be used and names this run (or one related to it) without saying that the job has ended."""
-    if not isinstance(data, dict) or job(data, jid) is not None:
-        return False
-    name, status = data.get('run'), data.get('status')
-    return isinstance(name, str) and bool(name) and related(name, run) and status not in ENDED
+def has_ended(data: Any) -> bool:
+    """Whether a job file, one that can't be used included, says that its job has ended."""
+    return isinstance(data, dict) and isinstance(data.get('status'), str) and data['status'] in ENDED
 
 
 def process(value: Any) -> int | None:
@@ -182,11 +182,14 @@ def _own_name(value: Any) -> bool:
 def _batch_whole(data: Any) -> bool:
     if not RM.usable(data, BATCH):
         return False
-    for book in data.get('books') or []:
+    books = data.get('books') or []
+    for book in books:
         if not isinstance(book, dict) or not _own_name(book.get('name')):
             return False
-        if any(book.get(key) is not None and not isinstance(book[key], str) for key in ('key', 'file', 'book')):
-            return False
+        if not all(isinstance(book.get(key), str) and book[key] for key in ('key', 'file', 'book')):
+            return False  # the app has always written all four
+    if len({book['name'] for book in books}) != len(books):
+        return False
     if any(value is not None and not isinstance(value, str) for value in (data.get('langs') or {}).values()):
         return False
     if any(not _flag(value) for value in (data.get('reocr') or {}).values()):

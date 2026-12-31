@@ -35,10 +35,16 @@ REFUSED = (
     'the app to check it.'
 )
 BATCH_REFUSED = "The run details of {} can't be read, so this batch can't be sent. Move {} to the Trash, then start the batch again."
-BATCH_RECORD_REFUSED = (
-    "This batch's saved details can't be read, so nothing was started or changed. Start a new batch from the home page, or ask whoever looks after "
-    'the app to check it.'
+_NEW_BATCH = 'Upload its PDFs again and start a new batch, or ask whoever looks after the app to check it.'
+BATCH_RECORD_REFUSED = f"This batch's saved details can't be read, so nothing was started or changed. {_NEW_BATCH}"
+BATCH_LIST_REFUSED = (
+    f"This batch's list of PDFs doesn't match its saved details, so nothing was started or changed. {_NEW_BATCH}"
 )
+BATCH_PDF_REFUSED = (
+    'The file of "{}" is missing or doesn\'t match this batch\'s saved details, so nothing was started or changed. '
+    + _NEW_BATCH
+)
+BATCH_NOT_FROM_APP = "This batch wasn't made from the home page, so its settings aren't known here."
 BATCH_COSTS_REFUSED = (
     TRASH_REFUSED + ' Start a new batch from the home page, or ask whoever looks after the app to check it.'
 )

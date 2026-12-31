@@ -31,7 +31,8 @@ moved. The log gets a "put-back" entry naming the move. A move logged before #96
 enough (a run, a whole batch, an uploaded PDF); a partial batch move from then cannot, and the view says so.
 
 Locks: runs/.app/trash.lock around every move, every Put Back and every write of the log (re-entrant in a thread, the
-first in the order); then the names lock, the uploads lock, a batch record's lock, and last the record locks.
+first in the order); then the batch's lock (batches.meta_lock), held over the whole move or Put Back of its PDFs; then the
+names lock, the uploads lock and the jobs' lock; and last the record locks.
 
     plan_run / plan_batch / plan_pdf / plan_pdfs   what a confirmation names, and the refusal if one applies now
     move_run / move_batch / move_pdf / move_pdfs   the move (the same checks again, under the locks); returns its id
@@ -311,11 +312,21 @@ def _drop_name(s, kind, key):
 
 # ------------------------------------------------------------------ what blocks a move
 BEING_PROCESSED = 'It is being processed right now. Try again when it stops.'
+HELD = (
+    "The saved details of one of its jobs can't be read, so the app can't tell whether it is still being worked on, and nothing was moved. "
+    'Ask whoever looks after the app to check it.'
+)
 
 
-def why_busy(s, run, R, al=None, summary_ok=False):
+def _held(s):
+    """The jobs that can't be read and may be alive (webapp/jobholds.py), read once for several items."""
+    return jobs.JH.Held(jobs.folder(s['jobs']))
+
+
+def why_busy(s, run, R, al=None, summary_ok=False, held=None):
     """The plain reason this run can't be moved now, or None. al: the jobs as the caller read them; summary_ok (Put
-    Back): a batch's summary job waiting to start doesn't count (it runs after, and reads the folders as they are then)."""
+    Back): a batch's summary job waiting to start doesn't count (it runs after, and reads the folders as they are then).
+    held: _held(s) as the caller read it. A job that can't be read is never in al."""
     h = jobs.lock_holder(R) if R else None
     if h:
         return (
@@ -323,6 +334,8 @@ def why_busy(s, run, R, al=None, summary_ok=False):
             if h[1] in ('reopen', 'ocr review')
             else BEING_PROCESSED
         )
+    if (held or _held(s)).blocks(run):
+        return HELD
     for j in al if al is not None else jobs.all_jobs(s['jobs']):
         if not jobs.related(j['run'], run):
             continue
@@ -506,11 +519,12 @@ def plan_batch(s, label, names=None):
             'shipped': [],
             'refused': why_busy(s, f'batches/{label}', None),
         }
-    why = next((w for w in (why_busy(s, f'batches/{label}', None),) if w), None) or next(
+    held = _held(s)
+    why = next((w for w in (why_busy(s, f'batches/{label}', None, held=held),) if w), None) or next(
         (
             f'"{books[n]["book"]}": ' + w[0].lower() + w[1:]
             for n in pick
-            for w in [why_busy(s, f'batches/{label}/{n}', os.path.join(B, n))]
+            for w in [why_busy(s, f'batches/{label}/{n}', os.path.join(B, n), held=held)]
             if w
         ),
         None,
@@ -537,10 +551,18 @@ def plan_batch(s, label, names=None):
     }
 
 
+def _batch_lock(s, label):
+    """The batch's own lock, while its PDFs, its list and its record change: a start reads all of them before or after, never between."""
+    from . import batches as BT
+
+    _batch(s, label)  # refuses a label that is no batch's
+    return BT.meta_lock(s, label)
+
+
 def move_batch(s, label, names=None):
     refresh = []  # linked runs' pages, drawn again once every lock is released
     try:
-        with _log_lock(s):
+        with _log_lock(s), _batch_lock(s, label):
             return _move_batch(s, label, names, new_id(), refresh)
     finally:
         _refresh_linked(refresh)
@@ -714,7 +736,7 @@ def upload_still_needed(s, path, sha):
     for f in lists:
         label = f[: -len('.books.txt')]
         try:
-            lines = open(os.path.join(BD, f), encoding='utf-8').read().splitlines()
+            lines = open(os.path.join(BD, f), encoding='utf-8', errors='surrogateescape').read().splitlines()
         except OSError:
             continue
         for line in lines:
@@ -812,13 +834,23 @@ def plan_pdf(s, key):
     used = [
         u for u in runs_using(s, key) if not RN.own_pdf(u['R'])
     ]  # R17: a run with its own PDF isn't touched by this move
-    why = next(
-        (f'The run "{u["name"]}": ' + w[0].lower() + w[1:] for u in used for w in [why_busy(s, u['run'], u['R'])] if w),
-        None,
-    ) or (
-        'It is being read by a job right now. Try again when the job has stopped.'
-        if jobs_reading(s, b['path'])
-        else None
+    held = _held(s)
+    why = (
+        next(
+            (
+                f'The run "{u["name"]}": ' + w[0].lower() + w[1:]
+                for u in used
+                for w in [why_busy(s, u['run'], u['R'], held=held)]
+                if w
+            ),
+            None,
+        )
+        or (
+            'It is being read by a job right now. Try again when the job has stopped.'
+            if jobs_reading(s, b['path'])
+            else None
+        )
+        or (HELD if held.mentions(lambda text: text == key or jobs.path_in(text, b['path'])) else None)
     )
     from lib import dates as D
 
@@ -1089,9 +1121,9 @@ def _in_trash(s, e, k, later):
     return OTHER_ITEM if later.get(to, k) > k else None
 
 
-def _why(s, what, es, k, later, al, nm, groups):
+def _why(s, what, es, k, later, al, nm, groups, held):
     """Why this move can't be put back now, in plain words, or None. Cheap: no PDF is read (Put Back reads a PDF's
-    sha256 again, under the lock)."""
+    sha256 again, under the lock). held: _held(s)."""
     from . import batches as BT
 
     e = es[0]
@@ -1112,8 +1144,9 @@ def _why(s, what, es, k, later, al, nm, groups):
             return why
         if os.path.lexists(dest):
             return TAKEN_RUN if what == 'run' else TAKEN_BATCH
-        if why_busy(s, '/'.join(parts), None, al):
-            return BUSY_NAME
+        why = why_busy(s, '/'.join(parts), None, al, held=held)
+        if why:
+            return why if why == HELD else BUSY_NAME
         if what == 'batch' and e.get('saved'):
             if SF.batch_damaged(BT.meta_path(s, parts[1])):
                 return "The batch's saved details can't be read, so it can't be recovered. Its PDFs are in the upload list."
@@ -1150,7 +1183,7 @@ def _why(s, what, es, k, later, al, nm, groups):
                 side = []
             if any(os.path.lexists(os.path.join(B, f)) for f in side):
                 return TAKEN_PDF
-        w = why_busy(s, f'batches/{label}', None, al, summary_ok=True)
+        w = why_busy(s, f'batches/{label}', None, al, summary_ok=True, held=held)
         if w:
             return f'The batch "{_batch_name(nm, label, groups)}" is busy: ' + w[0].lower() + w[1:]
         return None
@@ -1187,7 +1220,7 @@ def listing(s, nm=None, q='', view=None):
     listed, saying so."""
     nm = nm or NM.snapshot(s)
     groups, back = _groups(_log(s))
-    later, al, out = _later(groups), nm.jobs(), []
+    later, al, held, out = _later(groups), nm.jobs(), _held(s), []
     for k, mid, what, es in _listed(groups, back, view):
         try:
             it = {
@@ -1195,7 +1228,7 @@ def listing(s, nm=None, q='', view=None):
                 'what': what,
                 'at': es[0].get('at'),
                 **_shown(s, what, es, nm, groups),
-                'why': _why(s, what, es, k, later, al, nm, groups),
+                'why': _why(s, what, es, k, later, al, nm, groups, held),
             }
         except Exception:
             continue  # an entry the log can't explain is left out, never fails the page
@@ -1264,7 +1297,7 @@ def _back_batch(s, es, refresh):
     dest = _norm(e['from'])
     listed = {}  # the book list names each PDF's own path: <batch>/<name>/source/<file>
     if e.get('saved') and os.path.isfile(BT.list_path(s, label)):
-        for l in open(BT.list_path(s, label), encoding='utf-8'):
+        for l in open(BT.list_path(s, label), encoding='utf-8', errors='surrogateescape'):
             if not l.startswith('#') and ' ' in l:
                 listed[l.split(' ', 1)[0]] = l.rstrip('\n').split(' ', 1)[1]
     _rename_back(e['to'], dest)
@@ -1382,6 +1415,17 @@ def _back_pdf(s, es, refresh):
     return {'to': done[0][1]} if len(done) == 1 else {'pdfs': [e.get('file') for e in es]}
 
 
+def _lock_of(s, what, es):
+    from . import batches as BT
+
+    label = es[0].get('label')
+    if (
+        what not in ('batch', 'batch-pdfs') or not label or label.startswith('.') or '/' in label
+    ):  # _why refuses such a label
+        return contextlib.nullcontext()
+    return BT.meta_lock(s, label)
+
+
 def put_back(s, mid):
     """Put Back (and the message's Undo) of the move named by its id, all or nothing, every check made again under the
     lock. Returns {put_back: the name shown, what, id, names}; raises Refused with the reason, changing nothing."""
@@ -1400,17 +1444,18 @@ def put_back(s, mid):
                 raise Refused(NO_SUCH)
             nm = NM.snapshot(s)
             k = list(groups).index(mid)
-            why = _why(s, what, es, k, _later(groups), jobs.all_jobs(s['jobs']), nm, groups)
-            if why:
-                raise Refused(why)
-            shown = _shown(s, what, es, nm, groups)
-            try:
-                done = {'run': _back_run, 'batch': _back_batch, 'batch-pdfs': _back_pdfs, 'pdf': _back_pdf}[what](
-                    s, es, refresh
-                )
-            except OSError as x:
-                raise Refused(f"It couldn't be recovered ({type(x).__name__}), so nothing was changed.")
-            log(s, {'what': 'put-back', 'move': mid, 'kind': what, **done})
+            with _lock_of(s, what, es):
+                why = _why(s, what, es, k, _later(groups), jobs.all_jobs(s['jobs']), nm, groups, _held(s))
+                if why:
+                    raise Refused(why)
+                shown = _shown(s, what, es, nm, groups)
+                try:
+                    done = {'run': _back_run, 'batch': _back_batch, 'batch-pdfs': _back_pdfs, 'pdf': _back_pdf}[what](
+                        s, es, refresh
+                    )
+                except OSError as x:
+                    raise Refused(f"It couldn't be recovered ({type(x).__name__}), so nothing was changed.")
+                log(s, {'what': 'put-back', 'move': mid, 'kind': what, **done})
     finally:
         _refresh_linked(refresh)
     _drop_home_cache(s)

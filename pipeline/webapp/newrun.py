@@ -79,7 +79,12 @@ def short_name(s, book, taken_jobs=None):
 
 
 def run_taken(s, R):
-    return os.path.exists(R) or any(j.get('dir') == os.path.abspath(R) for j in jobs.all_jobs(s['jobs']))
+    run = os.path.relpath(os.path.realpath(R), os.path.realpath(s['runs'])).replace(os.sep, '/')
+    return (
+        os.path.exists(R)
+        or any(j.get('dir') == os.path.abspath(R) for j in jobs.all_jobs(s['jobs']))
+        or jobs.names_run(s['jobs'], run)
+    )
 
 
 def check_untagged(s, setup, book):
@@ -232,6 +237,7 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
     from . import lang as LG
 
     RM.refuse(R)
+    jobs.refuse_held(s['jobs'], run)
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
     LG.check_stop(q, lang, confirmed)
@@ -362,6 +368,7 @@ def dict_estimate(s, run, R, body):
     if os.path.isfile(os.path.join(R, 'record.json')) or os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         raise ValueError('This run has moved past the estimate step.')
     RM.refuse(R)
+    jobs.refuse_held(s['jobs'], run)
     if any(j['run'] == run and j['status'] in jobs.ACTIVE for j in jobs.all_jobs(s['jobs'])):
         raise ValueError('A job is already running for this PDF. Wait for it to finish first.')
     scope_raw = str((body or {}).get('scope') or 'entries').strip().lower()
