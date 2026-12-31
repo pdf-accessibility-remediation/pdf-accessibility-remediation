@@ -6504,13 +6504,18 @@ function langAddRestore() {                              // a redraw keeps the p
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') { const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out); }
 }
-function langAddErr(msg, html, note) {                   // a message under the field, with the draft notice's dismiss button (round 12).
+function langAddErr(msg, html, note, quiet) {            // a message under the field, with the draft notice's dismiss button (round 12). quiet: said only, the person is in another field
   const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');   // an empty or not-found search marks the
   if (!msg) { f.removeAttribute('aria-invalid'); e.hidden = true; e.innerHTML = ''; e.classList.remove('field-err'); return; }   // field and keeps focus
   e.innerHTML = '<span>' + (html ? msg : esc(msg)) + '</span><button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>';
   e.hidden = false; e.classList.toggle('field-err', !note);   // note: a duplicate, not an error of the field: said in the status line
   if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) { st.classList.add('sr-only'); st.textContent = e.textContent.replace(/×$/, ''); } }   // said, not shown twice
-  else { f.setAttribute('aria-invalid', 'true'); f.focus(); }
+  else { f.setAttribute('aria-invalid', 'true'); if (quiet) langSay(e.textContent.replace(/×$/, '')); else f.focus(); }
+}
+function langSay(t) { const live = document.getElementById('langLive'); if (live) live.textContent = t; }
+function langTagRefused(f, err, b, back) {               // back: the focus may go to the field (langStay); else the refusal is said, and the person's own field keeps it
+  f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false;
+  if (back) f.focus(); else langSay(err.textContent);
 }
 function ctxHtml(p) {                                    // round 12: the place's words around the form, the form in bold
   const c = p.context;
@@ -6584,15 +6589,15 @@ async function langAddFind() {
   try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   if (!counts() || LADD !== asked) return;
   st.textContent = '';
-  if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.');
+  if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.', false, false, !stay());
   LADD.res = b;
-  if (b.state === 'empty') return langAddErr(LADD_EMPTY);
+  if (b.state === 'empty') return langAddErr(LADD_EMPTY, false, false, !stay());
   if (b.state === 'not_found') return langAddErr('This word form is not in the PDF\'s text. Check the spelling, or copy it from the PDF.' +
-    ((b.variants || []).length ? ' Found with different letters: ' + b.variants.map(v => '"' + esc(v) + '"').join(', ') + '.' : ''), true);
+    ((b.variants || []).length ? ' Found with different letters: ' + b.variants.map(v => '"' + esc(v) + '"').join(', ') + '.' : ''), true, false, !stay());
 
   if (b.state === 'held') {                              // review 07 §2.3: opened where it is listed, never added twice
     st.textContent = 'This word form is already listed, under "Word Forms Not Sent".';
-    const d = document.getElementById('langHeldList'); if (d) { d.open = true; d.querySelector('summary').focus(); }
+    const d = document.getElementById('langHeldList'); if (d) { d.open = true; if (stay()) d.querySelector('summary').focus(); }
     return;
   }
   if (b.state === 'listed') {                            // round 12 (Patrick): the reader stays here; "here" opens the row
@@ -6612,7 +6617,7 @@ async function langRowTag(row) {                         // round 14: an added r
   const stay = langStay(row), counts = langAsk(f, () => [f.value, ((find() || {}).value || {}).lang]); let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   const a = find(); if (!a || !counts()) return;
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { langTagRefused(f, err, b, stay()); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   const back = stay(); langSigned(a, Object.assign({}, a.value, { lang: b.tag })); persist(); langRedrawAdded(a);
   const sel = document.getElementById('card-' + aid(a))?.querySelector('select[data-ladd=rowlang]'); if (sel && back) sel.focus();
@@ -6626,7 +6631,7 @@ async function langAddCustomUse() {
   const stay = langStay(document.getElementById('langAddBox')), counts = langAsk(f, () => [f.value, document.getElementById('langAddLang').value]); let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   if (!counts() || !LADD || LADD !== asked) return;
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { langTagRefused(f, err, b, stay()); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   LADD.lang = b.tag;                                     // the places ticked meanwhile are in LADD.picked
   const back = stay(), out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out);
@@ -6734,9 +6739,9 @@ async function langCustom(row) {                         // "Confirm" (round 12;
   const stay = langStay(row), counts = langAsk(f, () => { const d = state.decisions[id] || {}; return [f.value, d.status, d.value]; }); let s, b;    // the places ticked meanwhile get the tag too
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   if (!counts()) return;
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { langTagRefused(f, err, b, stay()); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
-  if (langNeedsTicks(id)) { f.focus(); return; }          // round 24: no place ticked, nothing recorded
+  if (langNeedsTicks(id)) { if (stay()) f.focus(); return; }   // round 24: no place ticked, nothing recorded
   const back = stay(); langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel && back) nsel.focus();
 }
@@ -6877,9 +6882,10 @@ async function boxesFetch() {                            // the boxes' source an
 }
 function langFlagRow(id) {                              // a row drawn again on its own, not by the person: the tag they are typing in it, and their place on it, stay
   const row = document.getElementById('lang-' + id); if (!row || row.querySelector('.lang-custom:not([hidden])')) return;
-  const at = row.contains(document.activeElement) ? document.activeElement : null; langRedrawRow(id); if (!at) return;
-  const now = document.getElementById('lang-' + id), b = at.id ? document.getElementById(at.id) : at.dataset.lang && now ? now.querySelector('[data-lang="' + at.dataset.lang + '"]') : null;
-  if (b) b.focus(); else langRowFocus(id, 'keep');
+  const at = row.contains(document.activeElement) ? document.activeElement : null, list = x => x.closest('details').className, where = at && list(at);
+  const same = x => x.tagName === at.tagName && x.id === at.id && list(x) === where && ['lang', 'page', 'pexpand'].every(k => x.dataset[k] === at.dataset[k]);
+  langRedrawRow(id); const now = at && document.getElementById('lang-' + id); if (!now) return;
+  const b = [...now.querySelectorAll('button, select, input, summary, a')].find(same); if (b) b.focus({ preventScroll: true });      // the same control or none: never one that decides something else
 }
 async function acroOpen(page, form, all, range, quick) {
   const n = acroOpen.last = (acroOpen.last || 0) + 1;    // the line is about the last copy asked for
@@ -7325,16 +7331,21 @@ langBox.addEventListener('toggle', e => {
   else if (d.id === 'langMisreadsFold') DICT_OPEN.misreads = d.open;
   else if (d.id === 'langNoReadingFold') DICT_OPEN.noReading = d.open;
 }, true);
-let dictSearches = 0;                                    // a later search, or a change of its field, makes the answer under way late
+function langRedrawPart(html, sel) {                     // one part of the section from its new HTML, at the same scroll: a tag typed elsewhere, and the answer it waits for, stay
+  const t = document.createElement('div'), old = langBox.querySelector(sel), y = window.scrollY; t.innerHTML = html; const nu = t.querySelector(sel);
+  if (old && nu) old.replaceWith(nu); else renderLanguages();
+  window.scrollTo(0, y);
+}
+let dictSearches = 0;                                 // a later search, or a change of its field, makes the answer under way late
 async function dictSearchDo(q) {
   const n = ++dictSearches, over = langOver(), stay = langStay(document.getElementById('dictRuleCard') || langBox); let b;
   DICT_SEARCH_Q = String(q || '').trim(); DICT_SEARCH = null;
-  if (!DICT_SEARCH_Q) { renderLanguages(); return; }
+  if (!DICT_SEARCH_Q) { langRedrawPart(langDictRuleBlock(), '#dictOverrideFold'); const f = document.getElementById('dictSearchField'); if (f) f.focus(); return; }
   const out = document.getElementById('dictSearchResults'); if (out) out.innerHTML = '';      // the last search's word forms are not this one's
   try { const r = await fetch('/dict-search?q=' + encodeURIComponent(DICT_SEARCH_Q)); b = await r.json(); } catch (e) { b = { rows: [], total: 0 }; }
   if (n !== dictSearches || over()) return;
   DICT_SEARCH = b; DICT_OPEN.override = true;
-  const back = stay(); renderLanguages();
+  const back = stay(); langRedrawPart(langDictRuleBlock(), '#dictOverrideFold');
   const f = document.getElementById('dictSearchField'); if (f && back) f.focus();
 }
 langBox.addEventListener('click', async e => {
@@ -7343,15 +7354,19 @@ langBox.addEventListener('click', async e => {
     if (MISREAD_LOADING) return;
     const p = Number(mp.dataset.misreadPage) || 1;
     const per = LANG_PAGE || 25;
-    const y = window.scrollY, over = langOver();
-    MISREAD_LOADING = true; renderLanguages(); window.scrollTo(0, y);
+    const over = langOver(), stay = langStay(document.getElementById('langMisreads')), bars = () => [...langBox.querySelectorAll('#langMisreads .dict-rule-bar')], bar = bars().indexOf(mp.parentElement), word = mp.textContent;
+    const draw = () => langRedrawPart(langMisreadsBlock(LANGS.ocr_misreads), '#langMisreads');
+    MISREAD_LOADING = true; draw();
     try {
       const r = await fetch('/ocr-misreads.json?start=' + (p - 1) * per);
       if (!r.ok) throw new Error(r.status);
       const b = await r.json(); if (over()) return;      // the buttons come back below in any case
       MISREAD_PAGE = p; MISREAD_ROWS = b.rows || []; DICT_OPEN.misreads = true;
     } catch (err) { if (!over()) saveAlert('The suspected OCR misreads could not be loaded. Reload the page.'); }
-    finally { MISREAD_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
+    finally {
+      const back = stay() && !over(); MISREAD_LOADING = false; draw();
+      const bs = [...(bars()[bar] || langBox).querySelectorAll('button[data-misread-page]')], to = bs.find(x => x.textContent === word) || bs[0]; if (back && to) to.focus({ preventScroll: true });      // "Next" again, or "Previous" on the last page
+    }
     return;
   }
   const mt = e.target.closest('button[data-misread-tag]');
@@ -7370,15 +7385,15 @@ langBox.addEventListener('click', async e => {
   const act = db.dataset.dict;
   if (act === 'more-sample') {
     if (DICT_SAMPLE_LOADING) return;
-    const y = window.scrollY, over = langOver();
-    DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; renderLanguages(); window.scrollTo(0, y);
+    const over = langOver(), stay = langStay(document.getElementById('dictSampleFold')), draw = () => langRedrawPart(langDictRuleBlock(), '#dictSampleFold');
+    DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; draw();
     try {
       const r = await fetch('/dict-sample?seed=' + DICT_SEED);
       if (!r.ok) throw new Error(r.status);
       const b = await r.json(); if (over()) return;
       DICT_SAMPLE = b.sample || []; DICT_OPEN.sample = true;
     } catch (err) { if (!over()) saveAlert('Another sample could not be loaded. Reload the page.'); }
-    finally { DICT_SAMPLE_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
+    finally { const back = stay() && !over(); DICT_SAMPLE_LOADING = false; draw(); const m = langBox.querySelector('button[data-dict="more-sample"]'); if (back && m) m.focus({ preventScroll: true }); }
     return;
   }
   if (act === 'search') {
@@ -7407,7 +7422,7 @@ langBox.addEventListener('click', async e => {
     const stay = langStay(document.getElementById('dictRuleCard')), counts = langAsk(f, () => [f.value, dictRuleState()]); let s, b;
     try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (err_) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
     if (!counts()) return;
-    if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+    if (s !== 200) { langTagRefused(f, err, b, stay()); return; }
     if (b.name) CUSTOM_NAMES[b.tag] = b.name;
     dictRuleMutate(x => { x.lang = b.tag; x.confirmed = false; }, stay() && document.getElementById('dictRuleLang'));
     return;

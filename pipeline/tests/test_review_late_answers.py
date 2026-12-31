@@ -227,6 +227,26 @@ def test_rows_wait_for_their_own_answers(ran):
     assert out == [['pau', 'chk', 'haw'], ['yap', 'pon'], True, True, 'ga', True]
 
 
+@pytest.mark.parametrize('end', ['r.answer(400, { error: "Not a tag." })', 'r.fail()'])
+def test_a_refusal_never_takes_the_field_a_person_is_typing_in(ran, end):
+    """A tag refused or lost in two rows and in the panel, and each way a search can end: said, and shown at its own field, while the typing goes on elsewhere."""
+    out = ran(
+        """await openAll(); page.need('#langAddedFold').open = true; const seen = [], mine = () => page.need(addRow('lei') + ' input');
+    const typing = () => { page.choose(addRow('lei') + ' select', '__custom'); page.type(mine(), 'ga'); }, kept = w => { if (document.activeElement !== mine() || mine().value !== 'ga') seen.push([w, page.focus(), mine().value]); };
+    const ask = (at, ok) => { page.choose(at + ' select', '__custom'); page.type(at + ' .lang-custom input', 'pau'); page.click(at + ' ' + ok); return last('/lang-tag'); }, end = async r => { END; await page.wait(3); };
+    const errs = at => page.need(at).querySelectorAll('.field-err').filter(x => !x.hidden).length;
+    const a = ask(addRow('mele'), '[data-ladd=rowtaguse]'), b = ask(langRow('sensei'), '[data-lang=customuse]'); typing(); await end(b); kept('row'); await end(a); kept('added');
+    const shown = [errs(addRow('mele')), errs(langRow('sensei')), !!page.text('#langLive')];
+    await find('pono', ...found()); page.choose('#langAddLang', '__custom'); page.type('#langAddTag', 'pau'); page.click('[data-ladd=customuse]'); typing(); await end(last('/lang-tag')); kept('panel'); shown.push(errs('#langAddResult'));
+    const c = ask(langRow('Kalena'), '[data-lang=customuse]'); typing(); c.answer(200, { tag: 'pau', name: 'Palauan' }); await page.wait(3); kept('no place ticked');
+    LANGS.held_back = { count: 1, sentence: 'x', forms: ['kai'], by_kind: [] }; renderLanguages(); await page.wait(2);
+    for (const s of ['empty', 'not_found', 'held', 'listed', 'found']) { await find('kai'); typing(); last('/lang-find').answer(...(s === 'found' ? found() : [200, { state: s, form: 'kai' }])); await page.wait(3); kept(s); if (!page.text('#langAddStatus') && !page.text('#langAddErr') && !page.text('#langAddH')) seen.push([s, 'nothing said']); }
+    await find('kai'); typing(); await end(last('/lang-find')); kept('search'); shown.push(page.need('#langAddErr').hidden);
+    return [seen, shown];""".replace('END', end)
+    )
+    assert out == [[], [1, 1, True, 1, False]]
+
+
 def test_the_places_of_an_added_word_form_open_for_the_last_press_only(ran):
     out = ran("""page.need('#langAddedFold').open = true; const b = () => page.need(addRow('mele') + ' [data-ladd=rowplaces]'), box = () => page.need(addRow('mele') + ' .lang-row-places');
     page.click(b()); const one = last('/lang-find'); page.click(b()); const two = last('/lang-find'); one.answer(500, {}); await page.wait(2); const first = box().hidden; two.answer(...found()); await page.wait(2);
@@ -356,5 +376,33 @@ def test_boxes_prepared_meanwhile_leave_the_row_in_use_alone(ran):
     out = ran("""await openAll(); const f = { pages: [1], count: 1, lang: 'ja-Latn' }; page.answers['/boxes'] = () => [200, { state: 'ready', ranges: [], flags: { 'single|sensei': f, 'single|kimono': f, 'single|aloha': f } }];
     page.choose(langRow('kimono') + ' select', '__custom'); page.type(langRow('kimono') + ' .lang-custom input', 'pa'); const typed = page.at(langRow('kimono') + ' .lang-custom input');
     page.click(langRow('sensei') + ' [data-lang=drop]'); const old = page.at(langRow('sensei')); boxInFlight = false; await boxesLoad('choice'); await page.wait(2);
-    return [page.at(langRow('sensei')) !== old, page.focus(), typed.isConnected, typed.value];""")
-    assert out == [True, 'button drop language:single|sensei', True, 'pa']
+    const first = [page.at(langRow('sensei')) !== old, page.focus(), typed.isConnected, typed.value], wrong = []; page.click(langRow('sensei') + ' details summary'); await page.wait(3);
+    page.need(langRow('sensei') + ' [data-pexpand]').hidden = false; const all = () => page.need(langRow('sensei')).querySelectorAll('button, select, summary, input').filter(x => x.canFocus), n = all().length;
+    for (let i = 0; i < n; i++) {
+      const x = all()[i]; if (!x) continue; const what = e => [e.localName, e.id, e.textContent, { ...e.dataset }]; x.focus(); const was = tidy(what(x)); await boxesLoad('choice'); await page.wait(2); const a = document.activeElement;
+      if (x.isConnected || (a !== document.body && tidy(what(a)) !== was) || (a === document.body && !('pexpand' in x.dataset))) wrong.push([was, page.focus()]);
+    }
+    return [first, wrong, n > 9];""")
+    assert out == [[True, 'button drop language:single|sensei', True, 'pa'], [], True]
+
+
+def test_the_pagers_leave_the_rest_of_the_section_and_the_scroll_alone(ran, book):
+    """A tag being typed and one being checked elsewhere stay, through the misreads' pages, another sample and a search. "Next" keeps the focus unless the person has gone on."""
+    out = ran(
+        """await openAll(); page.need('#langAddedFold').open = page.need('#dictSampleFold').open = page.need('#langMisreadsFold').open = page.need('#dictOverrideFold').open = true; await page.wait(2);
+    page.choose(addRow('mele') + ' select', '__custom'); page.type(addRow('mele') + ' input', 'pau'); page.click(addRow('mele') + ' [data-ladd=rowtaguse]'); const t = last('/lang-tag');
+    page.choose(addRow('lei') + ' select', '__custom'); page.type(addRow('lei') + ' input', 'ga'); const mine = document.activeElement, f = [], word = i => page.text(page.need('#langMisreads').querySelectorAll('.misread-list strong')[i]);
+    const go = async (s, path, body) => { page.click(s); const r = last(path); await page.wait(); r.answer(200, body); await page.wait(3); };
+    await go('[data-misread-page]', '/ocr-misreads.json', { rows: [{ form: 'p2', places: 1 }] }); f.push(document.activeElement.textContent, word(0));
+    await go(page.need('#langMisreads').querySelectorAll('[data-misread-page]').find(b => b.textContent === 'Next'), '/ocr-misreads.json', { rows: [{ form: 'p3', places: 1 }] }); f.push(document.activeElement.textContent, word(0));
+    await go('[data-dict=more-sample]', '/dict-sample', { sample: [{ form: 'zz', places: 1 }] }); f.push(page.focus(), page.text('.dict-rule-sample strong'));
+    page.type('#dictSearchField', 'aa'); await go('[data-dict=search]', '/dict-search', { rows: [{ form: 'aa', key: 'single|aa', places: 1 }] }); f.push(page.focus());
+    page.click('[data-misread-page]'); window.scrollY = scrollY = 700; mine.focus(); last('/ocr-misreads.json').answer(200, { rows: [] }); await page.wait(3); f.push(document.activeElement === mine, mine.value, page.scrolled);
+    t.answer(200, { tag: 'pau', name: 'Palauan' }); await page.wait(2); return [f, state.additions[0].value.lang, document.activeElement === mine];""",
+        with_rule(book),
+    )
+    assert out == [
+        ['Next', 'p2', 'Previous', 'p3', 'button more-sample', 'zz', 'dictSearchField', True, 'ga', 700],
+        'pau',
+        True,
+    ]
