@@ -129,7 +129,7 @@ function refusalCard(c) {
 }
 // which PDFs "Start remediation" sends: after a start that ended, only those left, and none whose reply of the AI was saved whole before that
 function whatIsSent(T, all) {
-  const free = T.books_saved || 0, n = T.books_to_send - free, pdfs = k => k === 1 ? 'PDF' : k + ' PDFs';
+  const free = Number(T.books_saved) || 0, n = T.books_to_send - free, pdfs = k => k === 1 ? 'PDF' : k + ' PDFs';
   const saved = free === 1 ? '1 PDF continues from its saved AI reply, free.' : free + ' PDFs continue from their saved AI replies, free.';
   if (!n) return saved + ' "Start remediation" sends nothing to the AI service.';
   return '"Start remediation" sends ' + (n === all ? 'every PDF' : 'only the ' + pdfs(n) + ' still to be processed') + ' to the AI service.' + (free ? ' ' + saved : '');

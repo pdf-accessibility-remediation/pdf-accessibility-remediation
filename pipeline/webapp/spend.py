@@ -194,14 +194,14 @@ def _credit_p(s):
     return os.path.join(s['jobs'], SM.CREDIT_FILE)
 
 
-def credit_now(s):
+def credit_saved(s):
     """The last credit read by "Check credit again": {usd, why, at}, or {} (none, or older than sharedmoney.CREDIT_FRESH)."""
     return SM.saved_credit(s['jobs'])
 
 
 def credit_read(s):
     """A fresh read's dollars for the checks, or None (the estimates' own credit is used as before)."""
-    d = credit_now(s)
+    d = credit_saved(s)
     v = d.get('usd')
     return (costs.KeyLimit if d.get('key_limit') else float)(v) if isinstance(v, (int, float)) else None
 
@@ -230,7 +230,7 @@ def check_credit(s):
 
 def credit_words(s):
     """Why the credit isn't known, in plain words, for the run and batch pages."""
-    d = credit_now(s)
+    d = credit_saved(s)
     return CREDIT_WHY.get(d.get('why'), CREDIT_WHY['error']) if d else CREDIT_WHY[None]
 
 
@@ -245,7 +245,7 @@ def _read_at(*paths):
 
 def _credit_figure(s, usd=None, t=0.0):
     """The credit to compare with: a fresh "Check credit again", else the estimate's own (usd, read at t)."""
-    d, fresh = credit_now(s), credit_read(s)
+    d, fresh = credit_saved(s), credit_read(s)
     return SM.figure(fresh, d.get('t'), d.get('sent')) if fresh is not None else SM.figure(usd, t)
 
 

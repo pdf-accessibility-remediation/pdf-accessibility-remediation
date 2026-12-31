@@ -1012,7 +1012,7 @@ def test_a_damaged_credit_never_counts_as_credit(setup, usd):
 
     s = settings(setup)
     put(s['jobs'], 'credit.json', json.dumps({'usd': usd, 't': time.time()}))
-    assert SP.credit_now(s) == {} and SP.credit_read(s) is None and SP.credit_words(s) == SP.CREDIT_WHY[None]
+    assert SP.credit_saved(s) == {} and SP.credit_read(s) is None and SP.credit_words(s) == SP.CREDIT_WHY[None]
     put(s['jobs'], 'credit.json', json.dumps({'usd': 5, 'why': None, 'at': 'x', 't': time.time()}))
     assert SP.credit_read(s) == 5.0
 
@@ -1023,7 +1023,7 @@ def test_a_damaged_credit_never_counts_as_credit(setup, usd):
 def test_a_damaged_credit_file_reads_as_none(setup, text):
     s = settings(setup)
     put(s['jobs'], 'credit.json', text)
-    assert SP.credit_now(s) == {} and SP.credit_read(s) is None
+    assert SP.credit_saved(s) == {} and SP.credit_read(s) is None
 
 
 LOOK = {'needs_ocr': True, 'pages_to_ocr': 3, 'ask': True}
