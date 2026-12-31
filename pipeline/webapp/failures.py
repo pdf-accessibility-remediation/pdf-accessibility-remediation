@@ -12,7 +12,7 @@ _intake/intake.json (status and summary); the AI call's from run.json (error, fi
 """
 
 import os, re, json
-from . import jobs
+from . import jobs, runmeta as RM
 
 
 def _load(p):
@@ -96,8 +96,8 @@ def context(s, R, job, log=None):
         text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0] if job else ''
     started = [m.group(1) for m in re.finditer(r'^▶ (.+?)\s*$', text, re.M)]
     step = stop_step(text)
-    intake = _load(os.path.join(R, '_intake', 'intake.json')) or {}
-    run = _load(os.path.join(R, 'run.json')) or {}
+    intake = RM.intake(R)
+    run = RM.record(os.path.join(R, 'run.json'))
     env = (job or {}).get('env_set') or {}
     return {
         'job': job or {},
@@ -884,7 +884,7 @@ def explain(s, R, job, log=None):
     """The failure of a run's last job (failed or interrupted), or of intake when the run stopped there, or None. log: read this file instead of
     the job's own (of_batch)."""
     if not job or job.get('status') not in ('failed', 'interrupted'):
-        it = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+        it = RM.intake(R)
         if it.get('status') not in ('stopped', 'failed') or os.path.isfile(os.path.join(R, 'run.json')):
             return None
     c = context(s, R, job, log)

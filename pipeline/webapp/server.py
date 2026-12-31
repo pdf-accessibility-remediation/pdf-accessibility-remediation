@@ -78,7 +78,7 @@ from . import (
     names as NMS,
     lang as LG,
 )
-from . import pages as PG
+from . import pages as PG, runmeta as RM
 
 RUNS_MOD = runs  # find_run's own `runs` is the runs folder
 from review import manual as M, theme as TH
@@ -107,6 +107,14 @@ def segments(p):
         if x in ('.', '..') or x.startswith('.') or '\\' in x or '\x00' in x or '/' in x:
             return None
     return segs
+
+
+# the actions of a run's page (POST /api/run/<run>/<action>): of a run started from the home page before its result (#211, #162), of a waiting run
+# held because AI suggestions are missing (#151), and the others
+PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang', 'dict-estimate')
+HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')
+OTHERS = 'review apply stop stop-other discard ocr remove-older-pdfs ship withdraw replay clear bring-back ai-estimate ai-check ai-ask-estimate ai-ask'
+ACTIONS = PEND + HELD + tuple(OTHERS.split())
 
 
 def inside(root, p):
@@ -172,7 +180,7 @@ def served(d, runs):
     pdf = None
     if rec.startswith(base + os.sep):
         try:
-            pdf = (json.load(open(rec, encoding='utf-8')).get('document') or {}).get('output')
+            pdf = RM.part(json.load(open(rec, encoding='utf-8')), 'document').get('output')
         except (OSError, ValueError):
             pdf = None
     names = list(FILES)
@@ -826,57 +834,21 @@ def make(s, setup, code=None):
                 segs and len(segs) >= 3 and segs[-2] == 'checks' and segs[-1] in ('draft', 'record')
             ):  # two-segment actions: the run is segs[:-2]
                 return self.checks_post(segs[:-2], segs[-1], body)
-            PEND = (
-                'spend',
-                'estimate',
-                'dismiss',
-                'retry',
-                'language',
-                'ocr-lang-estimate',
-                'ocr-lang',
-                'dict-estimate',
-            )  # #211, #162
-            HELD = (
-                'ai-retry',
-                'ai-retry-estimate',
-                'review-without',
-            )  # #151: a waiting run held because AI suggestions are missing
-            if (
-                not segs
-                or len(segs) < 2
-                or segs[-1]
-                not in (
-                    'review',
-                    'apply',
-                    'stop',
-                    'stop-other',
-                    'discard',
-                    'ocr',
-                    'remove-older-pdfs',
-                    'ship',
-                    'withdraw',
-                    'replay',
-                    'clear',
-                    'bring-back',
-                    'ai-estimate',
-                    'ai-check',
-                    'ai-ask-estimate',
-                    'ai-ask',
-                )
-                + PEND
-                + HELD
-            ):
+            if not segs or len(segs) < 2 or segs[-1] not in ACTIONS:
                 return self.send(404, {'error': 'not found'})
             hit = find_run(
                 s['runs'],
                 segs[:-1],
                 waiting=segs[-1]
                 in ('review', 'apply', 'stop', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + HELD,
-                pending=(lambda d: runs.pending(s, d)) if segs[-1] in PEND else None,
+                pending=(lambda d: runs.pending(s, d)) if segs[-1] in PEND else RM.damaged,
             )
             if not hit or hit[2]:
                 return self.send(404, {'error': 'no such run'})
             run, R, _ = hit
+            # its own details can't be used: every action is refused here, whatever the page showed
+            if RM.refusal(R, segs[-1]):
+                return self.send(409, {'error': RM.REFUSED})
             if segs[-1] in PEND:  # a run started from the home page, before its result
                 if not runs.pending(s, R):
                     return self.send(409, {'error': 'This run has moved on: reload the page.'})
@@ -1308,7 +1280,7 @@ def make(s, setup, code=None):
                         r'cjk-page-[1-9][0-9]{0,5}\.png', rest[0]
                     ):  # review 06 H1: a CJK stop's page image
                         pg = int(rest[0][len('cjk-page-') : -len('.png')])
-                        ij = LG._load(os.path.join(R, '_intake', 'intake.json')) or {}
+                        ij = RM.intake(R)
                         if pg in (
                             ((ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') or []
                         ) and os.path.isfile(LG.cjk_image(R, pg)):
@@ -1563,26 +1535,8 @@ def make(s, setup, code=None):
                 return self.send(400, {'error': 'unknown section'})
             try:
                 if act == 'draft':
-                    at = M.save_draft(
-                        R,
-                        sec,
-                        body.get('data'),
-                        str(body.get('saved_at') or ''),
-                        body.get('for_sha256'),
-                        wait=runlock.REQUEST_WAIT,
-                    )
-                    return self.send(200, {'saved_at': at})
-                c = M.record(
-                    R,
-                    sec,
-                    MP.with_evidence(R, sec, body.get('data')),
-                    shown_sha=body.get('shown_sha256') or None,
-                    via='page',
-                    wait=runlock.REQUEST_WAIT,
-                    say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)),
-                    draft_saved_at=body.get('draft_saved_at'),
-                    batch=False,
-                )
+                    return self.send(200, M.page_draft(R, sec, body))
+                c = M.page_record(R, sec, body, say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)))
             except REL.Invalid as e:
                 return self.send(400, {'errors': [{'field': f, 'message': m} for f, m in e.errors]})
             except M.Stale as e:

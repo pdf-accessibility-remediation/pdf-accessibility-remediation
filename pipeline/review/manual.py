@@ -16,7 +16,7 @@ check, after checking it against the current session's own record of its PDF whe
 writing a check fails, the check is taken back (release/checks.json as it was) and the error raised.
 """
 
-import os, json, datetime, subprocess
+import os, re, json, hashlib, datetime, subprocess
 from lib import ocrpages as OP, release as REL, runlock
 from lib.glance import ASKS
 from . import sessions as S
@@ -25,7 +25,7 @@ from .ocr import put_json, put_text
 HERE = S.HERE
 PROMOTING = 'A new version was being put in place and did not finish. Whoever looks after the app can finish it.'
 MAKING = 'A new version of this book is being made. Check it once it is done.'
-CHANGED = 'The PDF changed since this page was opened. Check the new version, then record again.'
+CHANGED = 'The PDF changed since this page was opened. Reload the page, check the new version, then record again.'
 NOT_DESCRIBED = (
     "The remediated PDF on disk is not the one this book's report describes, so nothing can be recorded for it."
 )
@@ -35,6 +35,9 @@ DAMAGED = (
     "The record of Session {n} of this book can't be read, so it isn't known whether a newer version is waiting, and nothing can be recorded "
     'for this one. Whoever looks after the app can check it.'
 )  # sessions.Damaged: a session newer than the current result
+
+
+ANY = object()  # base_revision left out: a caller with no page to be out of date
 
 
 def now():
@@ -61,8 +64,6 @@ def code():  # module at start): after a `git pull` it still names the code runn
 
 def ship_words(why):
     """A refusal in Ship's own words (review 22 N1): being_made()'s and the disk checks' texts are written for Record."""
-    import re
-
     m = re.match(r'Session (\d+) is finished and not yet applied', why or '')
     if m:
         return f"Session {int(m.group(1))} is finished and not yet applied, so this version can't be marked as shipped now."
@@ -187,12 +188,15 @@ def record(
     say=print,
     draft_saved_at=None,
     batch=True,
+    base_revision=ANY,
 ):
     """Check and record one check of the current version. Raises S.Refused (the run, the lock, the file) or
     REL.Invalid (the fields, each tied to its field). Returns the check as recorded. Once the refresh has succeeded the
     check stands; the section's draft is then cleared, best effort, leaving a tombstone at `draft_saved_at` (the page's
     last draft time) so an auto-save handled late never brings the recorded answers back. batch=False: the caller
-    rebuilds the batch page itself (the app does it after replying)."""
+    rebuilds the batch page itself (the app does it after replying). base_revision: what the page showed for this part
+    (revision()); a page whose part, or whose PDF, changed since is refused (Stale). A caller with no page leaves it out,
+    and an unfinished draft that isn't its own then stays."""
     S.not_cleared(R)
     R = os.path.abspath(R)
     rj = os.path.join(R, 'record.json')
@@ -211,13 +215,17 @@ def record(
             if not out or not os.path.isfile(os.path.join(R, out)):
                 raise S.Refused("This book's remediated PDF is missing.")
             disk = REL.sha_file(os.path.join(R, out))
-            if shown_sha and shown_sha != disk:
-                raise S.Refused(CHANGED)
+            page = base_revision is not ANY
+            if shown_sha != disk and (page or shown_sha):
+                raise Stale(CHANGED)
             if not doc.get('output_sha256'):
                 adopt_hash(R, rec, disk)
             elif doc['output_sha256'] != disk:
                 raise S.Refused(NOT_DESCRIBED)
             rel = REL.load(R)
+            seen = stored(load_drafts(R), section) if page else None
+            if page:
+                _still_current(section, rel, seen, base_revision, data, draft_saved_at, disk)
             clean = REL.validate(section, data, {'n_pages': doc.get('pages')})
             xs = rel['checks'][section]
             sid = (rec.get('review') or {}).get('session')
@@ -245,7 +253,7 @@ def record(
                 raise
             try:
                 _clear_draft(
-                    R, section, draft_saved_at
+                    R, section, draft_saved_at, seen
                 )  # best effort: a stale draft is harmless, a rolled-back check is not
             except Exception as e:
                 say(f'note: the draft was not cleared ({type(e).__name__}: {e})')
@@ -261,7 +269,7 @@ STALE = 'This check was changed in another tab or window since. Reload the page 
 
 
 class Stale(S.Refused):
-    """A draft older than what is saved: sending it again can't work (a busy lock's refusal can)."""
+    """Answers from a page that no longer shows what is saved: sending them again can't work (a busy lock's refusal can)."""
 
 
 def drafts_path(R):
@@ -286,11 +294,74 @@ def load_drafts(R):
     return d
 
 
-def _clear_draft(R, section, saved_at):
-    """Under the record lock: the section's draft replaced by a tombstone; a later auto-save must be newer than it."""
+def stored(drafts, section):
+    """The section's entry in load_drafts(): {data, saved_at, for_sha256}, {cleared} after a recorded check, or {} when
+    there is none or it can't be read."""
+    d = drafts.get(section)
+    if not isinstance(d, dict):
+        return {}
+    if isinstance(d.get('data'), dict):
+        at = d.get('saved_at')
+        return {'data': d['data'], 'saved_at': at if isinstance(at, str) else '', 'for_sha256': d.get('for_sha256')}
+    return {'cleared': d['cleared']} if isinstance(d.get('cleared'), str) else {}
+
+
+def saved_time(entry):
+    """When a stored() entry was written: the draft's own time, or that of the check that cleared it ('' for none)."""
+    return entry.get('saved_at') or entry.get('cleared') or ''
+
+
+def _instant(at):
+    """A saved time as a moment, to compare: "10:00:00Z" and "10:00:00.500Z" don't compare as text. The earliest moment
+    for one that can't be read."""
+    try:
+        t = datetime.datetime.fromisoformat(at)
+        return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        return datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+
+
+def _digest(x):
+    return hashlib.sha256(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()[:32]
+
+
+def revision(section, rel, entry, sha):
+    """What a page shows of one part, as a mark it sends back with each save: "<recorded checks and PDF>.<draft>". It
+    changes when a check of this part is recorded, when its draft is written or cleared, and when the PDF is another one;
+    never because of the other part."""
+    xs = rel['checks'].get(section) or []
+    return _digest([section, sha, len(xs), xs[-1] if xs else None]) + '.' + _digest(entry)
+
+
+def _same_checks(base, now):
+    return isinstance(base, str) and base.split('.')[0] == now.split('.')[0]
+
+
+def _still_current(section, rel, entry, base, data, at, sha):
+    """Under the record lock, for a check sent by a page: Stale unless the page showed what is stored now. Its own last
+    auto-save, stored although the answer was lost, is no change; an older time, or the same time with other answers, is."""
+    now = revision(section, rel, entry, sha)
+    live = 'data' in entry and entry['for_sha256'] == sha
+    if base != now and not (_same_checks(base, now) and live and at and entry['saved_at'] == at):
+        raise Stale(STALE)
+    if at and entry:
+        mine, theirs = _instant(at), _instant(saved_time(entry))
+        if mine > theirs:
+            return
+        if mine < theirs or not live:
+            raise Stale(STALE)
+    if live and entry['data'] != REL.clean_draft(section, data):
+        raise Stale(STALE)
+
+
+def _clear_draft(R, section, saved_at, seen=None):
+    """Under the record lock: the section's draft replaced by a tombstone; a later auto-save must be newer than it. Only
+    the draft the check was made from goes: the one its page showed (seen), else the one saved at saved_at."""
     d = load_drafts(R)
-    cur = d.get(section) or {}
-    mark = max(str(saved_at or ''), str(cur.get('saved_at') or ''), str(cur.get('cleared') or ''))
+    cur = stored(d, section)
+    if 'data' in cur and (cur != seen if seen is not None else cur['saved_at'] != saved_at):
+        return
+    mark = max(str(saved_at or ''), saved_time(cur), key=_instant)
     if not mark and not cur:
         return
     d[section] = {'cleared': mark}
@@ -298,9 +369,16 @@ def _clear_draft(R, section, saved_at):
 
 
 def save_draft(R, section, data, saved_at, for_sha, wait=runlock.REQUEST_WAIT):
+    """_write_draft() for a caller with no page; returns the draft's time."""
+    return _write_draft(R, section, data, saved_at, for_sha, wait)['saved_at']
+
+
+def _write_draft(R, section, data, saved_at, for_sha, wait, base=ANY):
     """The page's auto-save: release/drafts.json {section: {data, saved_at, for_sha256}} (never a name) written whole under the record
     lock. A saved_at not newer than the stored draft's (or than a recorded check's tombstone) is refused (Stale(STALE))
-    and nothing is written; the stored draft itself, sent again because its answer was lost, is saved already. The data is cleaned and limited as a check is (REL.Invalid over the limits); nothing is required."""
+    and nothing is written; the stored draft itself, sent again because its answer was lost, is saved already. With a base (revision(), from a
+    page), a part or a PDF that changed since the page showed it is refused the same way. The data is cleaned and limited as a check is
+    (REL.Invalid over the limits); nothing is required. Returns {saved_at, base_revision}: the mark the page sends next."""
     R = os.path.abspath(R)
     if section not in REL.SECTIONS:
         raise ValueError(f'unknown section {section!r}')
@@ -311,18 +389,77 @@ def save_draft(R, section, data, saved_at, for_sha, wait=runlock.REQUEST_WAIT):
     try:
         with runlock.record_lock(R, wait):
             d = load_drafts(R)
-            cur = d.get(section) or {}
+            cur = stored(d, section)
             new = {'data': clean, 'saved_at': saved_at, 'for_sha256': for_sha}
+            rel = REL.load(R)
+            now = revision(section, rel, cur, for_sha)
+            if base is not ANY:
+                same = for_sha == _disk_sha(R)
+                if base != now and not (cur == new and same and _same_checks(base, now)):
+                    raise Stale(STALE if same else CHANGED)
+                if not same:
+                    raise Stale(CHANGED)
             if cur == new:
-                return saved_at
-            if saved_at <= max(str(cur.get('saved_at') or ''), str(cur.get('cleared') or '')):
+                return {'saved_at': saved_at, 'base_revision': now}
+            if cur and _instant(saved_at) <= _instant(saved_time(cur)):
                 raise Stale(STALE)
             d[section] = new
             os.makedirs(REL.paths(R)['dir'], exist_ok=True)
             put_json(drafts_path(R), d)
     except runlock.Busy as e:
         raise S.Refused(str(e))
-    return saved_at
+    return {'saved_at': saved_at, 'base_revision': revision(section, rel, new, for_sha)}
+
+
+# ------------------------------------------------------------------ what the page sends (webapp/server.py's two routes)
+PAGE_TIME = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z')
+
+
+def _disk_sha(R):
+    """The current PDF's hash, or None when it is missing: the page's own cached one, so an auto-save reads no whole PDF."""
+    from webapp import manualpage as MP
+
+    return MP.disk_state(R, S.load(os.path.join(R, 'record.json')) or {})['sha']
+
+
+def _page_time(at):
+    if not isinstance(at, str) or not PAGE_TIME.fullmatch(at) or _instant(at).year == datetime.MINYEAR:
+        raise ValueError('The time of these answers could not be read. Reload the page, then try again.')
+    return at
+
+
+def page_draft(R, section, body):
+    """POST …/checks/draft: {saved_at, base_revision}."""
+    from webapp import runmeta as RM
+
+    at = _page_time(body.get('saved_at'))
+    if RM.damaged(R):
+        raise S.Refused(RM.REFUSED)
+    return _write_draft(
+        R, section, body.get('data'), at, body.get('for_sha256'), runlock.REQUEST_WAIT, body.get('base_revision')
+    )
+
+
+def page_record(R, section, body, say):
+    """POST …/checks/record: the check as recorded."""
+    from webapp import manualpage as MP, runmeta as RM
+
+    at = body.get('draft_saved_at')
+    at = None if at is None else _page_time(at)
+    if RM.refusal(R, 'record'):  # also for an intake.json that can't be read: the page says so, and keeps drafts
+        raise S.Refused(RM.REFUSED)
+    return record(
+        R,
+        section,
+        MP.with_evidence(R, section, body.get('data')),
+        shown_sha=body.get('shown_sha256'),
+        via='page',
+        wait=runlock.REQUEST_WAIT,
+        say=say,
+        draft_saved_at=at,
+        batch=False,
+        base_revision=body.get('base_revision'),
+    )
 
 
 def refresh(R, wait=runlock.COMMAND_WAIT, say=print):

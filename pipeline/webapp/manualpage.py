@@ -24,7 +24,7 @@ import os, json, html, threading, urllib.parse
 from lib import release as REL, glance as G, contrast, evidence as V, langtag, dates as D, editlinks
 from lib.titles import title_case as TC
 from review import sessions as S, manual as M  # imported at the app's start: manual.CODE is the running code's
-from . import home as HM
+from . import home as HM, runmeta as RM
 
 
 def E(x):
@@ -160,6 +160,8 @@ def refusal(R, rec, disk):
         return why
     if disk['same'] is False:
         return CHANGED_BY_HAND
+    if not RM.whole_intake(R):
+        return RM.REFUSED
     if disk['same'] is None and not why:  # no recorded hash yet: the first Record's adopt_hash check, shown now (G6)
         sid = (rec.get('review') or {}).get('session')
         try:
@@ -440,6 +442,20 @@ def with_evidence(R, sec, data):
     return dict(data, items=out)
 
 
+def answers(sec, check):
+    """The newest recorded check's answers as manual.js answers() lists its own: only to tell whether what this browser kept
+    is what was recorded, never put in the form. None when they can't be read."""
+    try:
+        d = REL.clean_draft(sec, check)
+    except REL.Invalid:
+        return None
+    return [
+        sorted([k, v] for k, v in d['fields'].items() if v),
+        sorted([k, i['result'], i['note']] for k, i in d['items'].items() if i['result'] or i['note']),
+        d['notes'],
+    ]
+
+
 def state(R, run):
     return _state(R, run)[0]
 
@@ -469,7 +485,7 @@ def _state(R, run):
         earlier = [
             dict(c, version=ver_label(c, cur), failed=REL.issues(c, sec)) for c in reversed(xs) if c is not current
         ]
-        d = drafts.get(sec) or {}
+        d = M.stored(drafts, sec)
         draft = d if d.get('data') and d.get('for_sha256') == cur else None
         draft_earlier = d if d.get('data') and d.get('for_sha256') != cur else None
         parent = (par or {}).get('checks', {}).get(sec) or []
@@ -506,6 +522,9 @@ def _state(R, run):
             'draft': {'data': draft['data'], 'saved_at': draft['saved_at']} if draft else None,
             'draft_earlier': {'data': draft_earlier['data'], 'from': 'a previous version'} if draft_earlier else None,
             'tombstone': d.get('cleared'),
+            'stored_at': M.saved_time(d) or None,
+            'base_revision': M.revision(sec, rel, d, disk['sha']),
+            'recorded': answers(sec, xs[-1]) if xs and 'cleared' in d else None,
             'failed_last': REL.issues(current, sec) if current else [],
             'parent': parent,
         }
@@ -1070,6 +1089,9 @@ def page(R, run, recorded=None):
             'p': p_of[k],
             'draft_saved_at': (v['draft'] or {}).get('saved_at'),
             'tombstone': v['tombstone'],
+            'stored_at': v['stored_at'],
+            'base_revision': v['base_revision'],
+            'recorded': v['recorded'],
             'items': [
                 {'key': i['key'], 'label': i['label'], 'bulk': _bulk(i, set(v['failed_last']))} for i in v['items']
             ],

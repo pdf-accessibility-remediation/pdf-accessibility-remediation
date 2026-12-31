@@ -43,7 +43,7 @@ first in the order); then the names lock, the uploads lock, a batch record's loc
 
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
 from lib import runlock, costs, requestbudget, release as REL
-from . import config, jobs, books as BK, names as NM, home as HM
+from . import config, jobs, books as BK, names as NM, home as HM, runmeta as RM
 
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
 
@@ -57,12 +57,12 @@ def _has(R):
     from . import runs as RN
 
     d = lambda *p: os.path.exists(os.path.join(R, *p))
-    doc = (RN.load(os.path.join(R, 'record.json')) or {}).get('document') or {}
+    doc = RM.part(RN.load(os.path.join(R, 'record.json')), 'document')
     try:
         files = os.listdir(R)
     except OSError:
         return set()  # a batch's PDF that never got a folder
-    pdf = d(doc['output']) if doc.get('output') else any(f.lower().endswith('_remediated.pdf') for f in files)
+    pdf = d(doc['output']) if RM.text(doc.get('output')) else any(f.lower().endswith('_remediated.pdf') for f in files)
     review = any(
         d(*x)
         for x in (
@@ -729,13 +729,13 @@ def upload_still_needed(s, path, sha):
         if RN.own_pdf(R):
             continue
         rec = RN.load(os.path.join(R, 'record.json'))
-        if rec:
+        if rec and not RM.damaged(R):
             i = RN.input_of(R, rec)
             if (i['kind'] == 'path' and os.path.realpath(i['path']) == rp or i['kind'] == 'find') and not _other_copy(
                 s, sha, path
             ):
                 return u['run']
-        elif RN.waiting(R) and not _other_copy(s, sha, path):
+        elif (RN.waiting(R) or RM.damaged(R)) and not _other_copy(s, sha, path):
             return u['run']
     return None
 
@@ -757,7 +757,7 @@ def effect(s, u, sha, path):
 
     R = u['R']
     rec = RN.load(os.path.join(R, 'record.json'))
-    if rec:
+    if rec and not RM.damaged(R):
         i = RN.input_of(R, rec)
         if i['kind'] == 'copy':
             return STILL_WORKS

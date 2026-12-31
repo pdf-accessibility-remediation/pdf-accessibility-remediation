@@ -22,9 +22,9 @@ function msg(text, ok, focus = true, undo = null) {
   if (text && focus) m.focus();
 }
 // an upload under way: neutral, a spinner and nothing to dismiss; said in the polite live region, the focus stays where it is
-function progress(text) {
+function progress(text, also = '') {                               // also: files turned away meanwhile, kept in view and said by itself
   const m = $('hm-msg'); m.hidden = false; m.classList.add('pp-okmsg');
-  m.innerHTML = '<span class="pp-msg-t"><span class="pp-spin" aria-hidden="true"></span>' + esc(text) + '</span>'; live(text);
+  m.innerHTML = '<span class="pp-msg-t"><span class="pp-spin" aria-hidden="true"></span>' + esc(also ? text + ' ' + also : text) + '</span>'; live(also || text);
 }
 let saying = 0;
 const hush = () => { clearTimeout(saying); const l = $('hm-live'); if (l) l.textContent = ''; };
@@ -45,45 +45,88 @@ $('hm-msg').addEventListener('click', e => { if (e.target.closest('button.pp-x')
 // Several PDFs at once, chosen ("Choose PDFs", the keyboard path) or dropped. Each is sent on its own, one after the other,
 // with the server's checks (a PDF, the size limit, the same content already listed, the space left); a file that fails gets
 // its own plain sentence. Then the page is drawn again with the new PDFs first, highlighted, their name boxes open.
+// One upload at a time: files chosen or dropped while one is under way are turned away, and said so. An answer that doesn't
+// say whether the file was added (none at all, an error inside the app, "added" without the PDF's key) ends the upload: it
+// may be in the list already, so the person is told to look before adding it again, and how many files were never tried.
 const drop = $('hm-drop'), pick = $('hm-file');
 function isPdf(f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; }
+let uploading = null;                                              // {text: what is said now, turned: files turned away, lines: what the next page says}
+const NOTES = 'hm-upload-notes';
+const turnedWords = n => 'An upload was already in progress, so ' + (n === 1 ? '1 other file was' : n + ' other files were') + ' not added. Add ' + (n === 1 ? 'it' : 'them') + ' again once the upload ends.';
+function keepNotes(lines) { try { sessionStorage.setItem(NOTES, JSON.stringify(lines)); return true; } catch (err) { return false; } }
+function turnAway(n) {
+  const u = uploading; u.turned += n;
+  progress(u.text, turnedWords(u.turned));
+  if (u.lines) keepNotes([...u.lines, turnedWords(u.turned)]);    // the next page is on its way already
+}
+async function send(f) {                                           // {book}, {refused: why} or {unsure: the app didn't answer, or not clearly}
+  let r, d = null;
+  try {
+    r = await fetch('/api/upload', { method: 'POST', body: f,
+      headers: { 'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': encodeURIComponent(f.name) } });
+  } catch (err) { return { unsure: true, silent: true }; }
+  try { d = await r.json(); } catch (err) {}
+  const said = d && typeof d.error === 'string' ? d.error : '', book = d && d.book;
+  if (r.status === 201 && book && typeof book.key === 'string' && /^[\w-]+$/.test(book.key)) return { book };
+  // 507: no space left, found before the file is put in the list. Any other 5xx may have come after it
+  if ((r.status >= 400 && r.status < 500) || (r.status === 507 && said)) return { refused: said || 'it was not added.' };
+  return { unsure: true };
+}
+async function running() { try { return (await fetch('/api/ping', { cache: 'no-store' })).ok; } catch (err) { return false; } }
 async function upload(files) {
   files = [...files]; if (!files.length) return;
-  const ok = [], bad = [], notes = [];
-  $('hm-choose').disabled = true;
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    if (!isPdf(f)) { bad.push('"' + f.name + '" isn\'t a PDF.'); continue; }
-    progress('Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + '"' + f.name + '"…');
-    try {
-      const r = await fetch('/api/upload', { method: 'POST', body: f,
-        headers: { 'Content-Type': 'application/pdf', 'X-Pdfrem-Upload': '1', 'X-Pdfrem-Filename': encodeURIComponent(f.name) } });
-      let d = {}; try { d = await r.json(); } catch (err) {}
-      if (r.status === 201) {
-        ok.push(d.book.key);
-        if (d.book.locked) notes.push('"' + f.name + '" was added, but it is locked with a password: add an unlocked copy.');
-        else if (d.book.protected) notes.push('"' + f.name + '" was added, but it is protected: add an unprotected copy.');
-        else if (d.book.draft) notes.push('"' + f.name + '" was added, but it is a draft from a review: add the original PDF.');
-        else if (d.book.unreadable) notes.push('"' + f.name + '" was added, but it couldn\'t be read.');
-      } else bad.push('"' + f.name + '": ' + (d.error || 'it was not added.'));
-    } catch (err) { bad.push('"' + f.name + '": the app is not running. ' + START); break; }
+  if (uploading) { pick.value = ''; turnAway(files.length); return; }
+  const u = uploading = { text: '', turned: 0, lines: null };
+  try {
+    $('hm-choose').disabled = true;
+    try { sessionStorage.removeItem(NOTES); } catch (err) {}      // an earlier upload's, never shown with this one's
+    await uploadAll(files, u);
+  } finally {
+    $('hm-choose').disabled = false; pick.value = '';
+    if (!u.lines) uploading = null;                                // on its way to the next page: a file sent now would be cut off
   }
-  $('hm-choose').disabled = false; pick.value = '';
-  const lines = (bad.length ? ['Not added: ' + bad.join(' ')] : []).concat(notes);   // blind QA #18: 'Added 2 PDFs. Not added: "notes.txt" isn't a PDF.'
-  if (!ok.length) { msg(lines.join(' ') || 'Nothing was added.', false, true); return; }
-  const to = '/?added=' + ok.join(',');
-  if (lines.length) {
-    try { sessionStorage.setItem('hm-upload-notes', JSON.stringify(lines)); }
-    catch (err) {                                                  // no storage here: say it now, and offer the list
-      msg((ok.length === 1 ? '1 PDF was added. ' : ok.length + ' PDFs were added. ') + lines.join(' '), false, true);
-      $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the added PDFs</a>'); return;
+}
+async function uploadAll(files, u) {
+  const ok = [], bad = [], notes = [], stop = [];
+  let down = false;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i], name = '"' + f.name + '"';
+    if (!isPdf(f)) { bad.push(name + ' isn\'t a PDF.'); continue; }
+    u.text = 'Adding ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + name + '…';
+    progress(u.text, u.turned ? turnedWords(u.turned) : '');
+    const { book, refused, silent } = await send(f);
+    if (book) {
+      ok.push(book.key);
+      if (book.locked) notes.push(name + ' was added, but it is locked with a password: add an unlocked copy.');
+      else if (book.protected) notes.push(name + ' was added, but it is protected: add an unprotected copy.');
+      else if (book.draft) notes.push(name + ' was added, but it is a draft from a review: add the original PDF.');
+      else if (book.unreadable) notes.push(name + ' was added, but it couldn\'t be read.');
+    } else if (refused) bad.push(name + ': ' + refused);
+    else {
+      const left = files.length - i - 1;
+      down = !!silent && !await running();
+      stop.push('The app did not confirm whether ' + name + ' was added. Reload the home page and look for it there before you add it again.');
+      if (left) stop.push(left === 1 ? '1 remaining file was not uploaded.' : left + ' remaining files were not uploaded.');
+      if (down) stop.push('The app is not running. ' + START);
+      break;
     }
   }
+  const lines = (bad.length ? ['Not added: ' + bad.join(' ')] : []).concat(stop, notes);   // blind QA #18: 'Added 2 PDFs. Not added: "notes.txt" isn't a PDF.'
+  const all = () => u.turned ? [...lines, turnedWords(u.turned)] : lines;
+  if (!ok.length) { msg(all().join(' ') || 'Nothing was added.', false, true); return; }
+  const to = '/?added=' + ok.join(',');
+  const kept = !all().length || keepNotes(all());
+  if (!kept || down) {                                             // no storage here, or no app to draw the next page: say it now, and offer the list
+    msg((ok.length === 1 ? '1 PDF was added. ' : ok.length + ' PDFs were added. ') + all().join(' '), false, true);
+    $('hm-msg').insertAdjacentHTML('beforeend', ' <a class="pp-btn" href="' + esc(to) + '">Show the added PDFs</a>'); return;
+  }
+  u.lines = lines;
   location.assign(to);
 }
 if (drop) {
   $('hm-choose').addEventListener('click', () => pick.click());
   pick.addEventListener('change', () => upload(pick.files));
+  addEventListener('pageshow', e => { if (e.persisted) uploading = null; });   // Back to this page as it was left
   // a PDF dropped anywhere on the page never opens in this tab (the page would be lost); only the zone takes it
   ['dragover', 'drop'].forEach(k => addEventListener(k, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); }));
   drop.addEventListener('dragenter', e => { e.preventDefault(); drop.classList.add('hm-over'); });

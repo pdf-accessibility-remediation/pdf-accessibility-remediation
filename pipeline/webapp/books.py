@@ -248,14 +248,15 @@ def meta(s, sha, path, nm=None):
 
 def cached_pages(s, sha, nm=None):
     """A book's page count as read at upload (the books cache), or None; never opens the PDF."""
-    if not sha:
+    if not sha or not isinstance(sha, str):
         return None
     if nm is not None:
         c = nm.cache()
     else:
         with _lock:
             c = _load(os.path.join(s['jobs'], 'books-cache.json')) or {}
-    return (c.get(sha) or {}).get('pages')
+    m = c.get(sha) if isinstance(c, dict) else None
+    return m.get('pages') if isinstance(m, dict) else None
 
 
 # ------------------------------------------------------------------ the list

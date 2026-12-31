@@ -707,6 +707,17 @@ def credit_note(usd):
     return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
 
 
+def caution_of(hint: Any, excluded: Any) -> str | None:
+    """The kind of PDF to warn about before the AI is paid: "dictionary" or "catalog", or None. Only what the free language step
+    wrote counts (hint: its dictionary_hint; excluded: its count of the word forms not sent, whatever the total), never a title or
+    a file name. Words only: no limit, amount, fingerprint or gate reads it."""
+    if isinstance(hint, dict) and hint:
+        return 'dictionary'
+    if isinstance(excluded, dict) and excluded.get('catalog_mode') is True:
+        return 'catalog'
+    return None
+
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
     credit_read: a fresher credit read ("Check credit again", U8) used when the estimate's own couldn't be read; the same checks
@@ -787,6 +798,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'words': "The credit couldn't be checked, so the cost can't be compared with it.",
         }
     fp = hashlib.sha256(json.dumps(x['covered'], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    caution = caution_of(x.get('dictionary_hint'), x.get('language_excluded'))
     return {
         'schema': SCHEMA,
         'kind': kind,
@@ -825,6 +837,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         if le
         else None,
         'language_local': x.get('language_local') or 0,  # #123/#162: forms handled locally, at no cost
+        **({'caution': caution} if caution else {}),
         **({'dictionary_hint': x['dictionary_hint']} if x.get('dictionary_hint') else {}),
         **({'dictionary_settings': x['dictionary_settings']} if x.get('dictionary_settings') else {}),
         **(
@@ -1156,8 +1169,10 @@ def actual(R, rec=_READ, rd=None, call=True):
     rd = rd or _load
     if rec is _READ:
         rec = rd(os.path.join(R, 'record.json'))
-    if rec:
-        run = rec.get('run') or {}
+    if rec and isinstance(
+        rec, dict
+    ):  # a record that is something else tells no cost: what the run's own files say counts
+        run = rec['run'] if isinstance(rec.get('run'), dict) else {}
         nm = run.get('no_model') or None
         own = bool(run.get('own_reply'))
         saved = bool(run.get('response_from')) and not own
@@ -1182,7 +1197,11 @@ def actual(R, rec=_READ, rd=None, call=True):
             ai = origin.summary(rec) if call else {}
         except Exception:
             ai = {}
-        doc_pages = (rec.get('document') or {}).get('pages')
+        doc = rec.get('document')
+        doc_pages = doc.get('pages') if isinstance(doc, dict) else None
+        doc_pages = (
+            doc_pages if isinstance(doc_pages, int) else None
+        )  # a count that isn't a number gives no cost per page
         return {
             'usd': _rounded_up(this + earlier),
             'exact_usd': this + earlier,
@@ -1201,8 +1220,8 @@ def actual(R, rec=_READ, rd=None, call=True):
             'check_usd': _rounded_up(chk),
             'ocr_lang_usd': _rounded_up(ol),
         }
-    run = rd(os.path.join(R, 'run.json')) or {}
-    att = rd(os.path.join(R, 'attempts.json')) or []
+    run, att = rd(os.path.join(R, 'run.json')), rd(os.path.join(R, 'attempts.json'))
+    run, att = run if isinstance(run, dict) else {}, att if isinstance(att, list) else []
     saved = bool(run.get('response_from')) and not run.get('own_reply')
     pages, page_calls, pr = _page_money(rd(os.path.join(R, 'page_reads_run.json')))
     lr = rd(os.path.join(R, 'language_run.json'))
