@@ -36,6 +36,7 @@ from lib import (
     ocrpages,
     tablereview,
     textpages,
+    topics,
     morenumbers,
     autoclear,
     c2groups,
@@ -799,6 +800,8 @@ def decision_list(items, decisions, by=None, now=None, auto=()):
             continue  # #227 (291): a suggestion nobody decided
         st = core._status(it, d, auto)
         lab = it['label'] if isinstance(it['label'], str) else json.dumps(it['label'], ensure_ascii=False)
+        if it.get('key') in ('artifacts', 'adopt_orphans'):
+            lab = topics.staff_label(lab) or lab  # a review opened before its cards had the rule's name in plain words
         own = it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai')
         sid = pressed_in(d)
         kept = (

@@ -75,11 +75,15 @@ def test_a_first_review_and_ocr_only_say_nothing(tmp_path):
 @pytest.mark.parametrize(
     'sections, joined, captions',
     [
-        ([], '', 'decorative-captions'),
-        (None, '', 'decorative-captions'),
-        ('damaged', '', 'decorative-captions'),
-        ([*SECTIONS, *SECTIONS], '', 'decorative-captions'),
-        ([{'key': 'headings', 'anchor': 'a b#ʻ'}], 'a b#ʻ', 'decorative-captions'),
+        (SECTIONS, 'heading-corrections', 'captions-now'),
+        ([], '', ''),
+        (None, '', ''),
+        ('damaged', '', ''),
+        ([*SECTIONS, *SECTIONS], '', ''),
+        ([{'key': 'headings', 'anchor': 'a b#ʻ'}], 'a b#ʻ', ''),
+        ([*SECTIONS, SECTIONS[1]], 'heading-corrections', ''),
+        ([SECTIONS[0], {'key': 'decorative-captions'}], 'heading-corrections', ''),
+        ([None, 'x', {'key': 'decorative-captions', 'anchor': 7}, SECTIONS[1]], '', 'captions-now'),
     ],
 )
 def test_the_link_goes_to_the_one_section_or_to_the_report(tmp_path, sections, joined, captions):
@@ -204,10 +208,59 @@ def test_a_new_result_brings_its_own_notice(tmp_path):
     )
 
 
+def test_the_sessions_own_record_is_read_each_time(tmp_path, monkeypatch):
+    """Only the session's file changes: the record and the PDF stay as they are, and what was read from them stays kept."""
+    R, rec = finished(tmp_path)
+    own = os.path.join(S.P(R)['sessions'], '001.json')
+    os.makedirs(os.path.dirname(own), exist_ok=True)
+    files = [os.path.join(R, name) for name in ('record.json', 'book_remediated.pdf')]
+    marks = [notices._mark(f) for f in files]
+    sha = rec['document']['output_sha256']
+    read = []
+    real = notices.sha256_file
+    monkeypatch.setattr(notices, 'sha256_file', lambda path: (read.append(path), real(path))[1])
+
+    def session(version=None):
+        S.save(own, {'id': '001', 'status': 'applied', **({'version': version} if version is not None else {})})
+
+    there = said(R)
+    assert there[0] and there[1]
+    steps = [
+        (lambda: session(), there),
+        (lambda: session({'pdf_sha256': 'b' * 64}), (None, None)),
+        (lambda: session({'pdf_sha256': sha}), there),
+        (lambda: session({'pdf_sha256': ''}), (None, None)),
+        (lambda: session({'pdf_sha256': [sha]}), (None, None)),
+        (lambda: session('x'), (None, None)),
+        (lambda: open(own, 'w').write('{"id": "0'), (None, None)),
+        (lambda: session({'pdf_sha256': sha}), there),
+        (lambda: os.remove(own), there),
+    ]
+    for change, want in steps:
+        change()
+        assert said(R) == want
+    assert [notices._mark(f) for f in files] == marks and len(read) == 1  # the PDF itself was read once
+
+
+def test_a_conflict_seen_first_does_not_stay(tmp_path):
+    R, rec = finished(tmp_path)
+    sha = rec['document']['output_sha256']
+    asked = {'v': ('session 1', 'b' * 64)}
+    ask = lambda: notices.now(R, lambda _record: asked['v'])
+    assert ask() == notices.none()
+    asked['v'] = ('session 1', sha)
+    assert ask()[notices.JOINED]['version'] == 'session 1' and ask()[notices.CAPTIONS]
+    asked['v'] = ('session 2', None)
+    assert {ask()[key]['version'] for key in (notices.JOINED, notices.CAPTIONS)} == {'session 2'}
+    asked['v'] = ('session 2', 'b' * 64)
+    assert ask() == notices.none()
+
+
 def test_what_is_kept_is_not_the_callers_to_change(tmp_path):
     R, _ = finished(tmp_path)
     said(R)[0]['count'] = 99
-    assert said(R)[0]['count'] == 2
+    said(R)[0]['pages'].append(99)
+    assert said(R)[0]['count'] == 2 and said(R)[0]['pages'] == [3, 7]
 
 
 def test_the_open_page_asks_again_at_each_load_and_the_choices_never_hold_a_notice(tmp_path):
@@ -408,6 +461,11 @@ def test_no_notice_leaves_no_trace_and_no_path_or_fingerprint_is_shown(book, tmp
     both = look(book, tmp_path, joined_heading_check={'anchor': ''}, decorative_caption_note={'version': '<b>x</b>'})
     assert both[0][1] == ['/result/review.html'] and '<b>x</b>' in both[1][0]
     assert 'c' * 8 not in json.dumps(both[:3]) and '/Users/' not in json.dumps(both[:3])
+
+
+def test_a_notice_without_its_own_section_opens_the_whole_report(book, tmp_path):
+    got = look(book, tmp_path, joined_heading_check={'anchor': ''}, decorative_caption_note={'anchor': ''})
+    assert got[0][1] == got[1][1] == ['/result/review.html']
 
 
 def test_after_finish_the_notices_stay_without_their_links(book, tmp_path):

@@ -16,6 +16,7 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 """
 
 import os, json, html, hashlib, threading, datetime, urllib.parse
+from typing import Any
 from lib import applysource, dates as D, costs, release as REL
 from . import books as BK, jobs, lang as LG, runmeta as RM
 
@@ -46,7 +47,7 @@ WORDED = (
 def _load(p):
     try:
         return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
@@ -427,6 +428,34 @@ def settled():
             _ahead.wait()
 
 
+ROW_KINDS: dict[tuple[str, ...], tuple[type, ...]] = {
+    ('run', 'book', 'file', 'status', 'words', 'when'): (str,),
+    ('sha', 'batch', 'lang_kind'): (str, type(None)),
+    ('finished', 'session_open'): (bool,),
+    ('cost',): (int, float, type(None)),
+}
+
+
+def _whole(entry: Any) -> bool:
+    """Whether an entry of home-index.json is one ({'key': [code, …], 'row': row_of()'s}): a row of another shape is worked out again."""
+    if not isinstance(entry, dict) or not isinstance(entry.get('key'), list) or not entry['key']:
+        return False
+    row = entry.get('row')
+    if not isinstance(row, dict) or 'pages' not in row:  # a row cached before Q5 has no pages
+        return False
+    if any(not isinstance(row.get(name), kinds) for names, kinds in ROW_KINDS.items() for name in names):
+        return False
+    return not isinstance(row['cost'], bool) and (
+        row['pages'] is None or type(row['pages']) is int and row['pages'] > 0
+    )
+
+
+def kept_rows(s: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """home-index.json's rows by run, without what isn't one; {} when the file is missing or can't be used."""
+    kept = _load(os.path.join(s['jobs'], 'home-index.json'))
+    return {run: x for run, x in kept.items() if _whole(x)} if isinstance(kept, dict) else {}
+
+
 def index(s, nm=None):
     """Every run's row (cached by its records' mtimes and the version of the code that worked it out), newest first, with the app's jobs laid over them, and the batches.
     nm: the request's names snapshot (webapp/names.py), which reads each names file and the job files once."""
@@ -438,14 +467,14 @@ def index(s, nm=None):
         a, _ahead = _ahead, None
         more = a.rows() if a else {}
         nm = nm or NM.snapshot(s)
-        cache = _load(cp) or {}
+        cache = kept_rows(s)
         have = {**cache, **more}
         rows, fresh = [], {}
         for run, R in run_folders(s['runs']):
             k = key(R)
             c = have.get(run)
-            if c and c.get('key') == k and 'pages' in c['row']:
-                row = c['row']  # a row cached before Q5 has no pages: drawn again
+            if c and c.get('key') == k:
+                row = c['row']
             else:
                 try:
                     row = row_of(s, run, R, rd=reader(), nm=nm)  # the row's own reader: what it read goes with it

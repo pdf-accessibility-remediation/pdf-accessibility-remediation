@@ -590,3 +590,179 @@ put(k + ':v', { run: RUN, section: 'pac', for: 'f'.repeat(64), base: 'x', saved_
 const b = await Tab.open(); eq(b.read('pac', 'contrast')[0], 'fail', 'the draft'); ok(b.$('pac-kept').textContent.includes('earlier version'), 'said');
 b.click(b.offer('pac')[0]); eq([b.read('pac', 'contrast'), b.$('pac-by').value], [['', 'old copy'], ''], 'notes only'); await b.tick(); eq(k + ':v' in box.data, false, 'saved');""",
     )
+
+
+# ------------------------------------------------------------------ whose answers they are: the server's own reading of a text, and what was sent
+def test_a_text_is_compared_as_the_server_keeps_it(tmp_path):
+    """manual.js kept() and answers() beside review/core.py clean_text() and manualpage.py answers(): every character up to U+3000, and a few more."""
+    if js_runner() is None or 'node' not in os.path.basename(js_runner()[0]):
+        pytest.skip('node is not installed here')
+    marks = [*map(chr, range(0x3001)), '\ufeff', '\ufffd', '\r\n', '\n\r', '\\n', '\\t', ' \u202e ']
+    texts = [t for c in marks for t in (f'{c}1{c}{c}2 {c}', f'PDF{c}1')] + [
+        '',
+        ' ',
+        'PDF 1 2',
+        'PDF 12',
+        'a\nb',
+        'a b',
+        'ab',
+    ]
+    data = [
+        {'by': 'Kim', 'fields': {}, 'items': {}, 'notes': ''},
+        {'by': 'Lee', 'fields': {'pages_checked': ' 1,\t2 '}, 'items': {}, 'notes': '\u00a0\n'},
+        {
+            'fields': {'screen_reader': 'NVDA\n2026.1'},
+            'items': {'languages': {'result': 'fail', 'note': ' a \n b\ufeff'}, 'tables': {'result': '', 'note': '\t'}},
+            'notes': '\r\n a \r\n  b ',
+        },
+        {'items': {'reading_order': {'result': 'pass'}, 'languages': {'note': 'x'}}},
+    ]
+    src = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
+    code = src[src.index('const SPACES = ') : src.index('const many = ')]
+    given = f'const texts = {json.dumps(texts)}, data = {json.dumps(data)};\n'
+    said = 'console.log(JSON.stringify([texts.map(t => kept(t)), texts.map(t => kept(t, true)), data.map(d => JSON.parse(answers(d)))]));'
+    r = subprocess.run(js_file_cmd(code + given + said, tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    line, lines, listed = json.loads(r.stdout)
+    assert line == [core.clean_text(t, one_line=True) for t in texts]
+    assert lines == [core.clean_text(t) for t in texts]
+    assert listed == [json.loads(json.dumps(MP.answers('screen_reader', d))) for d in data]
+
+
+COPY = """
+const sha = (await checks()).sha, key = 'checks:' + RUN + ':screen_reader';
+const put = (n, data) => { box.data[key + ':' + n] = JSON.stringify({ run: RUN, section: 'screen_reader', for: sha, base: 'older.mark', saved_at: AT, sent: null, data }); };
+const there = n => key + ':' + n in box.data;
+"""
+
+
+@pytest.mark.parametrize('recorded', (False, True), ids=('a draft', 'a recorded check'))
+def test_a_copy_that_differs_by_a_space_or_a_line_is_not_what_was_saved(mapp, tmp_path, recorded):
+    """The time is the same: only the answers tell."""
+    R = mapp['R']
+    sec = 'screen_reader'  # the part with "Other Notes"
+    note = lambda text: {**SR['items'], 'languages': {'result': 'pass', 'note': text}}
+    stored = {**SR, 'items': note('see PDF 1 2'), 'notes': 'PDF 1 2\nPDF 3'}
+    base, sha = shown(R, sec)
+    base = draft(R, base, sha, stored, T(5), sec)
+    if recorded:
+        record(R, base, sha, stored, T(5), sec)
+    other = {
+        'joined': {**stored, 'notes': 'PDF 12\nPDF 3'},
+        'one line': {**stored, 'notes': 'PDF 1 2 PDF 3'},
+        'item': {**stored, 'items': note('see PDF 12')},
+        'field': {**stored, 'fields': {'screen_reader': 'NVDA 2026. 1'}},
+        'result': {**stored, 'items': {**stored['items'], 'languages': {'result': 'fail', 'note': 'see PDF 1 2'}}},
+    }
+    same = {
+        'the same': stored,
+        'the same, trimmed': {
+            'by': 'Kim',
+            'fields': {'screen_reader': ' NVDA \t2026.1'},
+            'items': note(' see  PDF 1\n2 '),
+            'notes': ' PDF 1 2\r\nPDF 3\n',
+        },
+    }
+    was = files(R)
+    tabs(
+        mapp,
+        tmp_path,
+        f"""
+const AT = {json.dumps(T(5))}, other = {json.dumps(other)}, same = {json.dumps(same)};
+{COPY}
+for (const [n, d] of Object.entries(same)) put(n, d);
+const a = await Tab.open(); eq([a.offer('sr').length, Object.keys(same).filter(there)], [0, []], 'saved already: nothing to bring back');
+for (const [n, d] of Object.entries(other)) {{
+  put(n, d); const b = await Tab.open();
+  eq([there(n), b.offer('sr').length, b.posts('draft').length], [true, 2, 0], n + ': kept, offered and not saved unasked');
+  b.click(b.offer('sr')[0]); eq(b.form('sr').all('[data-field]').find(f => f.dataset.field === 'notes').value, d.notes, n + ': comes back whole');
+  Object.keys(box.data).forEach(k => delete box.data[k]);
+}}""",
+    )
+    assert files(R) == was
+
+
+RACE = """
+const T0 = Date.parse('2026-11-01T10:00:00.000Z'), stored = async () => (await checks()).sections.pac.draft.data.items.contrast.note;
+const a = await Tab.open(T0), b = await Tab.open(T0);
+b.net = async (p, x, send) => { await send(); throw new Error('closed before the answer'); };
+"""
+
+
+def test_the_same_time_never_puts_one_tabs_answers_over_anothers(mapp, tmp_path):
+    """Both tabs edit at one time. The first saves; the second is refused, edits again and is closed before it learns that."""
+    tabs(
+        mapp,
+        tmp_path,
+        RACE
+        + """
+a.note('pac', 'contrast', 'from the first tab'); b.note('pac', 'contrast', 'from the second tab'); b.note('sr', 'languages', 'the other part');
+await a.tick(); eq(a.says('pac'), 'All changes saved', 'the first is saved'); await b.tick(); eq(b.posts('draft').length, 2, 'both parts sent');
+b.now = T0 + 1; b.note('pac', 'contrast', 'more from the second tab'); b.note('sr', 'languages', 'the other part and more');
+const [x] = copies('pac'); eq([x.sent, x.saved_at], ['2026-11-01T10:00:00.000Z', '2026-11-01T10:00:00.001Z'], 'sent, then edited again');
+ok(!JSON.stringify(box.data).includes('"by"'), 'no name in the browser');
+const c = await Tab.open(T0 + 10); eq(c.read('pac', 'contrast')[1], 'from the first tab', 'what is saved is shown');
+eq([c.posts('draft').filter(d => d.section === 'pac').length, c.offer('pac').length, c.waiting()], [0, 2, 0], 'nothing sent: offered');
+ok(c.$('pac-kept').textContent.includes('changed in another tab or window'), c.$('pac-kept').textContent);
+eq([await stored(), copies('pac').length], ['from the first tab', 1], 'neither is lost');
+eq([c.offer('sr').length, c.read('sr', 'languages')[1]], [0, 'the other part and more'], 'the other part had no such change: back in its form');
+eq((await checks()).sections.screen_reader.draft.data.items.languages.note, 'the other part and more', 'and saved');
+c.click(c.offer('pac')[0]); await c.tick(); eq([await stored(), copies('pac').length], ['more from the second tab', 0], 'saved once a person chose it');""",
+    )
+
+
+def test_discarding_an_offered_copy_leaves_what_is_saved(mapp, tmp_path):
+    tabs(
+        mapp,
+        tmp_path,
+        RACE
+        + """
+a.note('pac', 'contrast', 'first'); b.note('pac', 'contrast', 'second'); await a.tick(); await b.tick(); b.now = T0 + 1; b.note('pac', 'contrast', 'second and more');
+const c = await Tab.open(T0 + 10); c.click(c.offer('pac')[1]); await c.idle();
+eq([await stored(), copies('pac').length, c.posts('draft').length, c.read('pac', 'contrast')[1]], ['first', 0, 0, 'first'], 'discarded');""",
+    )
+
+
+@pytest.mark.parametrize(
+    'first, second, back',
+    [('the same', ' the  same ', True), ('PDF 1 2', 'PDF 12', False)],
+    ids=('the same answers', 'a space apart'),
+)
+def test_a_later_edit_comes_back_only_on_the_very_answers_it_followed(mapp, tmp_path, first, second, back):
+    tabs(
+        mapp,
+        tmp_path,
+        RACE
+        + f"""
+const back = {json.dumps(back)}; a.note('pac', 'contrast', {json.dumps(first)}); b.note('pac', 'contrast', {json.dumps(second)}); await a.tick(); await b.tick();
+b.now = T0 + 1; b.note('pac', 'contrast', 'and more'); const c = await Tab.open(T0 + 10);
+eq([c.offer('pac').length, c.posts('draft').length, await stored()], back ? [0, 1, 'and more'] : [2, 0, {json.dumps(first)}], 'by the answers');""",
+    )
+
+
+def test_a_copy_that_does_not_hold_what_was_sent_is_offered(mapp, tmp_path):
+    """A copy kept before copies held it, or a damaged one: its time alone proves nothing."""
+    tabs(
+        mapp,
+        tmp_path,
+        RACE
+        + """
+b.note('pac', 'contrast', 'sent'); await b.tick(); b.now = T0 + 1; b.note('pac', 'contrast', 'sent and more');
+const k = Object.keys(box.data).find(x => x.includes(':pac:')), whole = JSON.parse(box.data[k]); eq(await stored(), 'sent', 'stored');
+for (const bad of [undefined, null, 'x', 5, {}, { items: { contrast: { note: 'other' } } }]) {
+  box.data[k] = JSON.stringify({ ...whole, sent_data: bad }); const c = await Tab.open(T0 + 10);
+  eq([c.offer('pac').length, c.posts('draft').length, k in box.data], [2, 0, true], JSON.stringify(bad));
+}
+box.data[k] = JSON.stringify(whole); const d = await Tab.open(T0 + 10); eq([d.offer('pac').length, await stored(), k in box.data], [0, 'sent and more', false], 'whole: back and saved');""",
+    )
+
+
+def test_answers_entered_from_what_is_still_shown_come_back(mapp, tmp_path):
+    """Never sent, and nothing changed since."""
+    tabs(
+        mapp,
+        tmp_path,
+        """
+const a = await Tab.open(); a.note('pac', 'contrast', 'never sent');
+const b = await Tab.open(); eq([b.offer('pac').length, b.read('pac', 'contrast')[1], copies('pac').length], [0, 'never sent', 0], 'back in the form and saved');""",
+    )

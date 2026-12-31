@@ -2551,14 +2551,18 @@ const FIELD_NAMES = { regex: 'Pattern', band: 'Where on the page', where: 'Where
 const NOT_SHOWN = new Set(['obj', 'objs', 'mcid', 'id', 'id_prefix', 'sha', 'confidence', 'why']);      // numbers for the pipeline; the reason has its own row
 const LIST_MARKS = { Decimal: 'numbered 1, 2, 3', UpperRoman: 'numbered I, II, III', LowerRoman: 'numbered i, ii, iii', UpperAlpha: 'lettered A, B, C', LowerAlpha: 'lettered a, b, c',
   Disc: 'with bullets', None: 'without numbers or bullets' };
+// the AI's name of a hiding rule as staff read it, the same as in the report (lib/topics.py staff_label(); tests/test_card_words.py keeps the two alike):
+// its mark for text with or without a tag in plain words. '' for a name that is such a mark alone. The rule itself keeps the AI's name
+const TAG_MARK = /\s*\((un)?tagged(?:[-_ ]owner)?\)/gi;
+const staffLabel = s => { const t = String(s || ''); return t.replace(TAG_MARK, '').trim() && t.replace(TAG_MARK, (_m, no) => ' (where it has ' + (no ? 'no' : 'a') + ' tag)').trim(); };
 const isTagNo = v => typeof v === 'string' && /^\d+ \d+$/.test(v);
 const quoted = s => '“' + s + '”', isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), asList = v => Array.isArray(v) ? v : v == null || v === '' ? [] : [v];
 function itemName(it) {                                // the name of a card's subject: "Figure 12 0" is the figure on its page
-  const s = String(it.label), no = it.key === 'move_to_document_start' ? String(it.ai) : (String(it.id).match(/:(\d+ \d+)$/) || [])[1];
+  const own = /^(artifacts\.|adopt_orphans:)/.test(it.id), s = own ? staffLabel(it.label) : String(it.label), no = it.key === 'move_to_document_start' ? String(it.ai) : (String(it.id).match(/:(\d+ \d+)$/) || [])[1];
   if (String(it.id).startsWith('key:')) return KEY_NAMES[it.key] || upper(String(it.key).replace(/_/g, ' '));
   if (it.key === 'document') return KEY_NAMES[s] || s;
-  if (it.key === 'adopt_orphans' && s === 'Orphan text') return 'Text in no tag';
-  if (/^(artifacts\.(text_rules|untagged)|adopt_orphans):/.test(it.id)) return ruleName(s);
+  if (it.key === 'adopt_orphans' && (!s || s === 'Orphan text')) return 'Text in no tag';
+  if (/^(artifacts\.(text_rules|untagged)|adopt_orphans):/.test(it.id)) return ruleName(s) || (String(it.id).startsWith('artifacts.untagged:') ? 'Untagged content' : 'Text rule');
   if (!no || !s.includes(no)) return s;
   if (s === no) return 'No readable text';
   const m = s.match(/^([A-Za-z_]+) (\d+ \d+)( .*)?$/); if (!m || m[2] !== no) return s;
@@ -2587,7 +2591,7 @@ function valueWords(v, k) {                            // any value in words, fo
   if (isTagNo(v)) return tagWords([v]);
   if (Array.isArray(v)) return !v.length ? 'None' : v.every(isTagNo) ? tagWords(v) : k === 'pages' && isPages(v) ? pagesFromTo(v) : v.map(x => valueWords(x, '')).join(isObj(v[0]) ? '; ' : ', ');
   if (isObj(v)) return Object.keys(v).filter(x => !NOT_SHOWN.has(x)).map(x => (FIELD_NAMES[x] || upper(x.replace(/_/g, ' '))) + ': ' + valueWords(v[x], x)).join(' · ') || 'No details';
-  return k === 'page' ? 'PDF p. ' + v : String(v);
+  return k === 'page' ? 'PDF p. ' + v : k === 'label' ? staffLabel(v) || 'None' : String(v);
 }
 function plainPattern(rx) {                            // a pattern of plain words only → the texts it stands for; a real pattern → null
   const m = String(rx).match(/^\^?\((?:\?:)?((?:[^()\\]|\\[^])*)\)\$?$/), xs = [''];
@@ -2765,9 +2769,10 @@ function settledBy(x) {
   if (cl.length && cl.every(per => per.every(ids => ids.some(live)))) return { clear: true, id: cl.flat(2).find(live) };
   return null;
 }
+const ruleSaid = r => staffLabel(r.label) || 'text rule';
 const settleWords = st => st.clear ? 'the AI\'s decoration rules remove the text read around it, so after the changes it is read in its place, if you approve them'
   : st.tie ? 'the AI\'s captions decision (' + stateNow(st.id) + ') ties it to its figure if you approve it'
-  : (st.rules.length === 1 ? 'the AI\'s rule “' + esc(st.rules[0].label) + '” (' + stateNow(st.id) + ') removes it' : 'the AI\'s rules ' + st.rules.map(r => '“' + esc(r.label) + '” (' + stateNow(r.id) + ')').join(' and ') + ' remove it') +
+  : (st.rules.length === 1 ? 'the AI\'s rule “' + esc(ruleSaid(st.rules[0])) + '” (' + stateNow(st.id) + ') removes it' : 'the AI\'s rules ' + st.rules.map(r => '“' + esc(ruleSaid(r)) + '” (' + stateNow(r.id) + ')').join(' and ') + ' remove it') +
     ' from the reading order if you approve ' + (st.rules.length === 1 ? 'the rule' : 'them');
 const unsettled = x => (x.hidden_by_rules || []).length || x.tied_by ? ' The AI\'s decision that would take care of it is rejected.' : '';
 const HANDFIX = '<a href="https://pdf-accessibility-remediation.github.io/review-reading-order.html#fixing-the-reading-order-by-hand" target="_blank" rel="noopener">How to fix it by hand</a> (opens the documentation in a new tab).';
@@ -4406,7 +4411,7 @@ function sgBody(g, r, lv) {
   }
   if (g.kind === 'ocr_words') return '<p>OCR read: <b>' + esc(r.ocr) + '</b> · AI reads: <b>' + esc(r.reads) + '</b> · ' + (r.count === 1 ? '1 place' : fmtN(r.count) + ' places') + '</p>';
   if (g.kind === 'running_heads') return '<p>' + esc(BANDS[r.band] || 'On the page') + ' · ' + (r.lines.length === 1 ? '1 line' : fmtN(r.lines.length) + ' lines') + '</p><ul class="sg-lines">' + r.lines.map(l => '<li>' + sgWhere(l.page) + ': “' + esc(l.text) + '”' + (l.odd ? ' <b>Something to Check</b>: this line differs from the others.' : '') + '</li>').join('') + '</ul>';
-  if (g.kind === 'picture') return '<p>' + sgWhere(r.page) + (r.label ? ' · AI\'s label: ' + esc(r.label) : '') + (r.state ? ' · Now: ' + esc(r.state) : '') + (r.caption ? ' · <b>A Caption May Belong to It</b>' : '') + '</p><p class="ctx">Before it: ' + (esc(r.before || '') || 'nothing') + ' · After it: ' + (esc(r.after || '') || 'nothing') + ' · Printed beside it: ' + (esc(r.near || '') || 'nothing') + '</p>';
+  if (g.kind === 'picture') return '<p>' + sgWhere(r.page) + (staffLabel(r.label) ? ' · AI\'s label: ' + esc(staffLabel(r.label)) : '') + (r.state ? ' · Now: ' + esc(r.state) : '') + (r.caption ? ' · <b>A Caption May Belong to It</b>' : '') + '</p><p class="ctx">Before it: ' + (esc(r.before || '') || 'nothing') + ' · After it: ' + (esc(r.after || '') || 'nothing') + ' · Printed beside it: ' + (esc(r.near || '') || 'nothing') + '</p>';
   return '<p>' + (r.places === 1 ? '1 place' : fmtN(r.places) + ' places') + ': ' + (r.pages || []).map(p => sgWhere(p)).join(', ') + '</p><p class="ctx">' + sgMark(r.sentence, r.form) + '</p>' + (r.evidence ? '<p class="ctx">The AI\'s explanation: ' + esc(r.evidence) + '</p>' : '');
 }
 const sgName = (g, r) => g.kind === 'headings' ? r.text : g.kind === 'ocr_words' ? r.ocr + ' → ' + r.reads : g.kind === 'spellings' ? r.form : g.kind === 'clean_rules' ? 'Hiding Rule: “' + r.lines[0].text + '”' : g.kind === 'running_heads' ? itemName(byId[r.id]) : 'PDF ' + r.page + (r.label ? ', ' + r.label : '');

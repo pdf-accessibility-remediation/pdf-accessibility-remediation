@@ -8,6 +8,7 @@ import json, os, re
 import pytest
 from lib import keeplines as K, plainwhy, topics
 from review import core
+from review import sessions as S
 from test_hidden_lines_list import AUDIT, FOUND, FULL, PAGE, PARTS, drawn, ran
 
 STYLES = [f'Entry_{n}' for n in range(1, 9)]
@@ -219,6 +220,89 @@ def test_what_a_hiding_rule_does_is_said_in_full(tmp_path, monkeypatch):
 )
 def test_the_name_of_a_rule_begins_with_a_capital(tmp_path, name, said):
     assert block(tmp_path, f'ruleName({json.dumps(name)})') == said
+
+
+TWINS = [
+    {'label': 'hidden filler text (tagged)', 'pages': [1, 2], 'regex': 'x', 'band': 'any'},
+    {'label': 'hidden filler text (untagged-owner)', 'pages': [1, 2], 'regex': 'x', 'band': 'any', 'orphans': True},
+]
+TWIN_NAMES = ['hidden filler text (where it has a tag)', 'hidden filler text (where it has no tag)']
+RAW_MARK = re.compile(r'owner|untagged-|\((?:un)?tagged\)', re.I)
+
+
+def test_two_rules_for_one_text_are_told_apart_on_their_cards(tmp_path, monkeypatch):
+    """As in the report. The rule keeps the AI's own name, and the choices their ids."""
+    wo = {
+        'artifacts': {
+            'text_rules': TWINS,
+            'untagged': TWINS[1:],
+            'elements': [{'obj': '9 0', 'label': 'a line (untagged-owner)'}],
+        },
+        'adopt_orphans': [{'pages': [1, 2], 'label': 'notes (untagged owner)'}],
+    }
+    was = json.dumps(wo)
+    items = core.build_items(wo, AUDIT, PARTS, FOUND)
+    by_id = {it['id']: it for it in items}
+    assert [by_id[RULE + str(n)]['label'] for n in (0, 1)] == TWIN_NAMES
+    assert [by_id[RULE + str(n)]['ai'] for n in (0, 1)] == TWINS and json.dumps(wo) == was
+    choices = {RULE + '0': {'status': 'approved'}, RULE + '1': {'status': 'rejected'}}
+    rows = {d['id']: d for d in S.decision_list(items, choices)}
+    assert [(rows[RULE + str(n)]['label'], rows[RULE + str(n)]['status']) for n in (0, 1)] == list(
+        zip(TWIN_NAMES, ('approved', 'rejected'))
+    )
+    by, html = cards(tmp_path, monkeypatch, wo)
+    names = {
+        i: re.sub(
+            '<[^>]+>',
+            '',
+            rows[next(k for k in rows if k in ('Rule', 'Decision', 'Element', 'Pages') or 'b>' in rows[k])],
+        )
+        for i, rows in by.items()
+    }
+    assert [names[RULE + str(n)] for n in (0, 1)] == ['Hidden' + name[6:] for name in TWIN_NAMES]
+    assert not RAW_MARK.search(html)
+
+
+def test_a_review_opened_before_has_the_plain_names_too(tmp_path, monkeypatch):
+    """Its cards and the decisions of earlier runs keep the AI's own name in their files."""
+    wo = {'artifacts': {'text_rules': TWINS}}
+    items = core.build_items(wo, AUDIT, PARTS, FOUND)
+    for it, rule in zip(items, TWINS, strict=False):
+        it['label'] = rule['label']
+    listed = [d['label'] for d in S.decision_list(items, {}) if d['id'].startswith(RULE)]
+    assert listed == TWIN_NAMES
+    html = drawn(tmp_path, monkeypatch, items=items)[1]
+    assert not RAW_MARK.search(html) and all('Hidden' + name[6:] in html for name in TWIN_NAMES)
+    value = json.dumps(TWINS[1])
+    said = block(
+        tmp_path, f'[plainLabel({json.dumps(TWINS[1]["label"])}, "{RULE}1"), earlierValue({json.dumps(value)})]'
+    )
+    assert said[0] == 'Hidden' + TWIN_NAMES[1][6:] and TWIN_NAMES[1] in said[1] and not RAW_MARK.search(' '.join(said))
+
+
+def test_the_page_and_the_report_name_a_rule_alike(tmp_path):
+    marks = [
+        'tagged',
+        'untagged',
+        'Tagged owner',
+        'untagged-owner',
+        'UNTAGGED_OWNER',
+        'tagged by hand',
+        'owner',
+        'untagged-owners',
+    ]
+    names = [
+        f.replace('{}', m)
+        for m in marks
+        for f in ('({})', 'folio ({})', 'folio({}) at the foot', ' folio  ({}) ({}) ', '{} folio')
+    ]
+    names += ['', ' ', 'folio', 'vii', 'folio ()']
+    assert block(tmp_path, f'{json.dumps(names)}.map(staffLabel)') == [topics.staff_label(n) for n in names]
+    said = block(
+        tmp_path,
+        f'["{RULE}0", "artifacts.untagged:0", "adopt_orphans:0"].map(id => itemName({{ id, key: id.split(/[.:]/)[0], label: "(untagged-owner)" }}))',
+    )
+    assert said == ['Text rule', 'Untagged content', 'Text in no tag']
 
 
 # "readable" where it doesn't say what screen readers do with a line (a file, a form, a request), and the names of older results

@@ -10,7 +10,7 @@ import os, re
 from collections.abc import Collection
 from typing import Any
 
-from lib import gaptext, readorder, workorder_check
+from lib import gaptext, readorder, topics, workorder_check
 from review.basics import _int, load
 from review.choices import still_earlier
 
@@ -42,7 +42,7 @@ def reading_order(digest: dict, fulltext: dict | None = None, wo: dict | None = 
     late = readorder.read_late(es, [x['i'] for x in fl])
     trs = ((wo or {}).get('artifacts') or {}).get('text_rules') or []
     labels = {
-        f'artifacts.text_rules:{i}': (r.get('label') if isinstance(r, dict) else None) or 'text rule'
+        f'artifacts.text_rules:{i}': topics.staff_label(r.get('label') if isinstance(r, dict) else None) or 'text rule'
         for i, r in enumerate(trs)
     }
     cap = ((wo or {}).get('captions') or {}).get('style') if isinstance((wo or {}).get('captions'), dict) else None
@@ -136,7 +136,7 @@ def removed_ids(entries: list[dict] | None, wo: dict | None) -> dict[str, list[s
     {entry id: [rule labels]}."""
     trs = ((wo or {}).get('artifacts') or {}).get('text_rules') or []
     labels = {
-        f'artifacts.text_rules:{i}': (r.get('label') if isinstance(r, dict) else None) or 'text rule'
+        f'artifacts.text_rules:{i}': topics.staff_label(r.get('label') if isinstance(r, dict) else None) or 'text rule'
         for i, r in enumerate(trs)
     }
     out = {}

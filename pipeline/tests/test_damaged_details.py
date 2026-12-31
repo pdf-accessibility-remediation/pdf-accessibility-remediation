@@ -4,6 +4,7 @@ and says so, and nothing can be started, sent or shipped from it, by the page or
     python -m pytest tests/test_damaged_details.py -q
 """
 
+import io
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from test_batches import body as card, ready_batch, refill  # noqa: E402
 from test_spend import run_folder  # noqa: E402
 from test_webapp import app, free_port, get, settings, setup, unver, wait  # noqa: E402,F401  (fixtures)
 from test_webapp_checks import js  # noqa: E402
+from test_webapp_home import pdf_bytes  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
 from webapp import home as HM  # noqa: E402
@@ -177,6 +179,151 @@ def test_the_kept_list_of_pdfs_may_hold_anything(setup, entry):
     assert HM.row_of(s, 'The_Atlas/t1', R)['pages'] is None
 
 
+# ------------------------------------------------------------------ the kept details of the uploaded PDFs (books-cache.json and the lists beside it)
+COUNTS = ['1,234', [10], [], {'n': 3}, True, False, None, -5, 0, 2.5, 'x', '']
+ENTRIES = [None, 3, True, 'draft', ['draft'], [], {}] + [{'pages': n, 'draft': False} for n in COUNTS]
+TOPS = ['null', '3', 'true', '"text"', '[]', '[{"draft": 1}]', '{', '[' * 100_000]
+
+
+def uploads(s, setup, *names):
+    """These uploaded PDFs, each a small real one, and the path of the file that keeps their details."""
+    for n, name in enumerate(names, 1):
+        with open(os.path.join(s['uploads'], f'{name}.pdf'), 'wb') as f:
+            f.write(pdf_bytes(n, f'The {name.title()} Book'))
+    assert {b['name'] for b in BK.listing(s)} >= {f'The {name.title()} Book' for name in names}
+    return os.path.join(s['jobs'], 'books-cache.json')
+
+
+def whole(**changed):
+    return {
+        'pages': 7,
+        'title': 'Kept Title',
+        'locked': False,
+        'protected': False,
+        'draft': False,
+        'unreadable': False,
+        **changed,
+    }
+
+
+@pytest.mark.parametrize('entry', ENTRIES + [whole(pages=n) for n in COUNTS], ids=repr)
+def test_a_damaged_entry_leaves_the_upload_list_and_the_home_page_whole(setup, entry):
+    s = settings(setup)
+    kept = uploads(s, setup, 'damaged', 'healthy')
+    cache = json.load(open(kept, encoding='utf-8'))
+    sha = {b['name']: b['key'] for b in BK.listing(s)}
+    healthy = {**cache[sha['The Healthy Book']], 'pages': 1234, 'title': 'The Healthy Book'}
+    put(
+        s['jobs'],
+        'books-cache.json',
+        json.dumps({**cache, sha['The Damaged Book']: entry, sha['The Healthy Book']: healthy}),
+    )
+    page = HM.page(s)
+    rows = {b['key']: b for b in BK.listing(s)}
+    damaged = rows[sha['The Damaged Book']]
+    assert rows[sha['The Healthy Book']]['pages'] == 1234 and '<td>1234</td>' in page
+    held = repr(entry['pages']) if isinstance(entry, dict) and 'title' in entry else ''
+    assert damaged['pages'] == {"'1,234'": 1234, 'None': None, '0': None}.get(
+        held, 1
+    )  # anything else: counted in the PDF again
+    assert type(damaged['pages']) in (int, type(None)) and BK.cached_pages(s, damaged['key']) == damaged['pages']
+    assert damaged['name'] in page
+
+
+@pytest.mark.parametrize('text', TOPS, ids=lambda t: t[:12])
+@pytest.mark.parametrize('file', ['books-cache.json', 'sha256-cache.json', 'home-index.json'])
+def test_a_kept_list_of_another_kind_is_made_again(setup, file, text):
+    s = settings(setup)
+    uploads(s, setup, 'one')
+    folder(setup, RM.INTAKE, json.dumps(GOOD))
+    before = HM.index(s)['runs']
+    put(s['jobs'], file, text)
+    assert 'The One Book' in HM.page(s) and HM.index(s)['runs'] == before
+    (one,) = [b for b in BK.listing(s) if b['name'] == 'The One Book']
+    assert one['pages'] == 1 and one['key'] == BK.sha_file(one['path'])
+    assert isinstance(json.load(open(os.path.join(s['jobs'], file), encoding='utf-8')), dict)
+
+
+@pytest.mark.parametrize('mark', ['locked', 'protected', 'draft', 'unreadable'])
+@pytest.mark.parametrize('value', [None, 0, '', 'no', [], 'missing'], ids=repr)
+def test_a_damaged_mark_never_lets_a_protected_pdf_start(setup, mark, value):
+    """The marks say whether a PDF may start a run: one that isn't yes or no is read from the PDF again."""
+    s = settings(setup)
+    with open(os.path.join(s['uploads'], 'shut.pdf'), 'wb') as f:
+        f.write(pdf_bytes(1, 'Shut Book', password=''))
+    uploads(s, setup, 'one')
+    (book,) = [b for b in BK.listing(s) if b['file'] == 'shut.pdf']
+    (other,) = [b for b in BK.listing(s) if b['name'] == 'The One Book']
+    entry = whole(**{mark: value})
+    if value == 'missing':
+        del entry[mark]
+    put(s['jobs'], 'books-cache.json', json.dumps({book['key']: entry}))
+    assert BK.cant_start(BK.by_key(s, book['key']))
+    with pytest.raises(ValueError, match='is protected'):
+        BT.start(s, [], [other['key'], book['key']], 'b1')
+
+
+SHA_ENTRIES = [None, 3, 'x', {}, [], [1, 2], [1, 2, 3, 4]]
+
+
+@pytest.mark.parametrize('entry', SHA_ENTRIES + ['no sha', 'cut sha', 'a list for a sha'], ids=repr)
+def test_a_damaged_fingerprint_is_worked_out_again(setup, entry):
+    s = settings(setup)
+    uploads(s, setup, 'one')
+    (book,) = [b for b in BK.listing(s) if b['name'] == 'The One Book']
+    at = os.stat(book['path'])
+    own = {'no sha': None, 'cut sha': book['key'][:40], 'a list for a sha': [book['key']]}
+    if isinstance(entry, str) and entry in own:
+        entry = [at.st_size, at.st_mtime_ns, own[entry]]
+    put(s['jobs'], 'sha256-cache.json', json.dumps({book['path']: entry}))
+    assert BK.hashes(s, [book['path']]) == {book['path']: book['key']} and BK.by_key(s, book['key'])
+
+
+@pytest.mark.parametrize('name', ['books-cache.json', 'sha256-cache.json'])
+def test_an_upload_and_a_move_write_over_a_damaged_list(setup, name):
+    s = settings(setup)
+    for n, text in enumerate(('[1]', 'null', '"x"', '{'), 1):
+        put(s['jobs'], name, text)
+        data = pdf_bytes(n, f'Upload Number {"One Two Three Four".split()[n - 1]}')
+        book = BK.receive(s, io.BytesIO(data), len(data), f'up{n}.pdf')
+        put(s['jobs'], name, text)
+        R = setup / 'runs' / f'moved{n}' / 'l1'
+        assert os.path.isfile(BK.move_into(s, book, str(R)))
+
+
+@pytest.mark.parametrize(
+    'entry', [None, 3, [], {}, {'key': 'x'}, {'key': []}, 'row'] + [{'row': x} for x in (None, 3, [], {})], ids=repr
+)
+def test_a_damaged_row_of_the_home_list_is_worked_out_again(setup, entry):
+    from webapp import ahead
+
+    s = settings(setup)
+    R = folder(setup, RM.INTAKE, json.dumps(GOOD))
+    folder(setup, RM.INTAKE, json.dumps(GOOD), 't2')
+    want = HM.index(s)['runs']
+    kept = os.path.join(s['jobs'], 'home-index.json')
+    saved = json.load(open(kept, encoding='utf-8'))
+    if entry == 'row':
+        rows = [
+            {**saved['The_Atlas/t1']['row'], k: x}
+            for k in saved['The_Atlas/t1']['row']
+            if k != 'reused'
+            for x in ([10], -1, True)
+        ]
+        entries = [
+            {'key': HM.key(R), 'row': r}
+            for r in rows
+            if r['finished'] is not True and r['session_open'] is not True and r['cost'] != -1
+        ]
+    else:
+        entries = [{'key': HM.key(R), **entry} if isinstance(entry, dict) and 'row' in entry else entry]
+    for x in entries:
+        put(s['jobs'], 'home-index.json', json.dumps({**saved, 'The_Atlas/t1': x}))
+        assert ahead.missing(s) in ([], ['The_Atlas/t1'])
+        assert HM.index(s)['runs'] == want and HM.page(s)
+        assert json.load(open(kept, encoding='utf-8')) == saved
+
+
 def test_a_name_is_escaped_and_never_a_path(setup):
     s = settings(setup)
     put(folder(setup, RM.INTAKE, '[]'), RM.RUN, json.dumps({'source': {'file': '/private/kim/<b>x</b>.pdf'}}))
@@ -243,6 +390,31 @@ def test_a_batch_with_such_a_pdf_is_never_sent(setup, monkeypatch, file, text):
     assert not [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'batch']
     with_new = {j['run'].split('/')[-1] for j in BT.again(s, 'bb')}
     assert name not in with_new and len(with_new) == 1
+
+
+@pytest.mark.parametrize('entry', ENTRIES + [whole(pages=n) for n in COUNTS] + [whole(pages=9999)], ids=repr)
+def test_a_batch_shows_every_pdf_whatever_the_list_kept_of_one(setup, monkeypatch, entry):
+    """The page count only says that a PDF takes long: the rows, what may be sent and its fingerprint stay the same."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    refill(setup)
+    s = settings(setup, test_batch_from='v8-p7a')
+    ready_batch(setup, s)
+    before = BT.state(s, 'bb')
+    damaged, healthy = [b['key'] for b in before['books']]
+    long = {'pages': RN.LONG_BOOK + 1, 'title': None}
+    put(s['jobs'], 'books-cache.json', json.dumps({damaged: entry, healthy: long}))
+    st = BT.state(s, 'bb')
+    count = entry.get('pages') if isinstance(entry, dict) else None
+    assert [b['long'] for b in st['books']] == [count in ('1,234', 9999), True]
+    page = BT.page(s, 'bb')
+    assert all(b['file'] in page for b in st['books'])
+    assert {k: st[k] for k in ('phase', 'fingerprint', 'spend', 'damaged')} == {
+        k: before[k] for k in ('phase', 'fingerprint', 'spend', 'damaged')
+    }
+    for text in TOPS:
+        put(s['jobs'], 'books-cache.json', text)
+        assert [b['long'] for b in BT.state(s, 'bb')['books']] == [False, False]
+        assert BT.page(s, 'bb')
 
 
 STOPPED = json.dumps({**GOOD, 'status': 'stopped', 'flags': []})

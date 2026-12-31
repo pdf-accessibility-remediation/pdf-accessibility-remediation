@@ -26,7 +26,7 @@ WAIT = 15  # seconds without a new row: then the pass goes on with the rows it h
 
 def missing(s):
     """The runs whose rows this version hasn't worked out, the largest records first. The saved list is asked first: with none to do, no folder is read."""
-    kept = HM._load(os.path.join(s['jobs'], 'home-index.json')) or {}
+    kept = HM.kept_rows(s)
     done = {run for run, x in kept.items() if x['key'][0] == HM.code()}
     if kept and len(done) == len(kept):
         return []
