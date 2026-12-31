@@ -239,6 +239,13 @@ def credit_words(s):
     return CREDIT_WHY.get(d.get('why'), CREDIT_WHY['error']) if d else CREDIT_WHY[None]
 
 
+def credit_unread(why):
+    """The refusal of a click whose credit read failed (why: its reason). The same words, but the way on is the button that was selected, which
+    reads the credit again: "Check credit again" isn't on these pages."""
+    words = CREDIT_WHY.get(why or 'error', CREDIT_WHY['error'])
+    return 'Nothing was started. ' + words.replace('"Check credit again"', 'the button again')
+
+
 # ------------------------------------------------------------------ beside the other paid jobs (webapp/sharedmoney.py)
 def _read_at(*paths):
     """When an estimate was made, so also when it read the credit: the oldest of its files; 0 when that can't be told."""
@@ -257,24 +264,27 @@ def _credit_figure(s, usd=None, t=0.0):
 def beside_others(s, job, a, usd=None, t=0.0):
     """The approval `a` ({argv, env_set, extra}) with what jobs.create() checks again under its lock, or Refused: the job has to fit its batch's
     limit and the credit together with what the other waiting and running jobs may still spend. When the figure for the credit was read before one
-    of them was charged, or is too low, the credit is read again first (free)."""
+    of them was charged, or is too low, the credit is read again first (free). When that fails, the last figure still counts, with every running job at
+    its maximum; but once a job has ended since that figure, nothing tells what is left, so nothing is started."""
     if a['extra']['test']:
         return a
     J, L = s['jobs'], costs.limits_of(s)
     al, credit = jobs.all_jobs(J), _credit_figure(s, usd, t)
-    when, over = 'asked', jobs.beside_others(J, job, al, L, credit)
-    old = credit and SM.stale(al, credit)
-    if old or (over and over.credit):
+    over = jobs.beside_others(J, job, al, L, credit)
+    # a job of $0 goes on from saved replies: no credit is needed
+    if SM.approved(job) and ((credit and SM.stale(al, credit)) or (over and over.credit)):
         for _ in range(2):  # when a job ended during the read, the figure may lack its charge: both are read once more
-            again, al = SM.read_figure(check_credit(s)), jobs.all_jobs(J)
-            # when it can't be read, the older figure counts for the jobs that still wait or run; the step reads the credit itself before it sends
-            credit, when = again or credit, 'page' if old and not again else 'asked'
-            over = jobs.beside_others(J, job, al, L, credit, when)
+            read = check_credit(s)
+            again, al = SM.read_figure(read), jobs.all_jobs(J)
+            if not again and SM.ended_since(al, credit):
+                raise Refused(credit_unread(read.get('why')))
+            credit = again or credit
+            over = jobs.beside_others(J, job, al, L, credit)
             if not (again and over and over.credit and SM.ended_since(al, credit)):
                 break
     if over:
         raise Refused(over.words)
-    a['extra']['money'] = {'limits': L, 'credit': credit if when == 'asked' else None}
+    a['extra']['money'] = {'limits': L, 'credit': credit}
     return a
 
 
@@ -653,9 +663,10 @@ def retry_check(s, run, R, worst, per_call):
         raise Refused(over.words)
     credit = credit_read(s)  # a fresh "Check credit again" read, else one now (free: nothing of the book is sent)
     if credit is None or worst > credit:  # credit may have been added since
-        credit = check_credit(s).get('usd')
-    if credit is None:
-        raise Refused(credit_words(s))
+        read = check_credit(s)
+        credit = read.get('usd')
+        if credit is None:
+            raise Refused(credit_unread(read.get('why')))
     if worst > credit:
         raise Refused(
             f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${credit:.2f} of credit left.'

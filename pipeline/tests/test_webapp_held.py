@@ -305,7 +305,9 @@ def test_the_credit_and_the_pdf_limit_are_checked(setup, credit):
     with pytest.raises(SP.Refused, match=r'could cost up to \$0.83, more than the \$0.50 of credit left'):
         SP.authorize(s, 'retry', 'book/rv', str(W), fp)
     credit['usd'] = None
-    with pytest.raises(SP.Refused, match="The credit couldn't be checked"):
+    with pytest.raises(
+        SP.Refused, match="^Nothing was started. OpenRouter didn't give the credit. Select the button again"
+    ):
         SP.authorize(s, 'retry', 'book/rv', str(W), fp)
     credit['usd'] = 50.0
     s2 = settings(setup, limits={'per_book_usd': 0.5})

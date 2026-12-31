@@ -45,6 +45,8 @@ def suite(root, conftest=os.path.join(HERE, 'conftest.py'), **files):
     T = root / 'pipeline' / 'tests'
     T.mkdir(parents=True)
     shutil.copy(conftest, T / 'conftest.py')
+    (T.parent / 'webapp').mkdir()  # conftest.py guards the app's credit read for every test
+    (T.parent / 'webapp' / 'credit.py').write_text('def check(timeout=30): ...\n')
     for n, text in files.items():
         (T / f'test_{n}.py').write_text(text)
     return T

@@ -35,7 +35,10 @@ UNREAD = (
     "The approved amount of an AI request that is waiting or running can't be read, so the app can't tell whether this one fits beside it. "
     'To continue, wait until it has finished, then reload the page.'
 )
-MOVED = 'The credit changed while it was being checked, so nothing was started. To continue, select the button again.'
+MOVED = (
+    "Another job finished while the app was checking the credit, so the app couldn't confirm how much credit is left. Nothing was started. "
+    'To continue, select the button again.'
+)
 
 
 @dataclass(frozen=True)
@@ -374,5 +377,5 @@ def why_not(
     ended = [j for j in ended_since(al, credit) if j['id'] != job['id'] and j not in others] if when == 'asked' else []
     room = credit_room([*others, *ended], credit)
     if ended and not (room and room.fits(most)):  # the figure may lack their charges
-        return Refusal(MOVED, 'the credit changed while it was being checked', credit=True)
+        return Refusal(MOVED, 'another job finished while the credit was being checked', credit=True)
     return None

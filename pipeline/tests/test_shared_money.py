@@ -583,7 +583,7 @@ def test_a_job_that_ends_in_the_second_of_the_credit_read(setup, monkeypatch, en
     if ends == 'before the read':
         single(s, setup, 'b/r', 0.62, credit)
     else:  # it may have been charged since
-        with pytest.raises(ValueError, match='^The credit changed while it was being checked'):
+        with pytest.raises(ValueError, match='^Another job finished while the app was checking the credit'):
             single(s, setup, 'b/r', 0.62, credit)
 
 
@@ -596,7 +596,7 @@ def test_a_job_marked_as_interrupted_while_it_runs_counts_after_the_read(setup, 
     jobs.update(s['jobs'], first['id'], status='interrupted', started=now, ended=now, pgid=99)
     SP.check_credit(s)
     jobs.update(s['jobs'], first['id'], status='failed', exit=1, ended=now)
-    with pytest.raises(ValueError, match='^The credit changed while it was being checked'):
+    with pytest.raises(ValueError, match='^Another job finished while the app was checking the credit'):
         single(s, setup, 'b/r', 0.62, SM.last_credit(s['jobs']))
 
 
@@ -684,6 +684,54 @@ BUTTONS = {
     'ask again: pages': a_retry('pages'),
     'batch': a_batch,
 }
+
+
+@pytest.mark.parametrize('running', [False, True], ids=['none runs', 'one runs'])
+@pytest.mark.parametrize('ended', [False, True], ids=['none ended', 'one ended'])
+@pytest.mark.parametrize('button', BUTTONS)
+def test_every_button_when_the_credit_cannot_be_read(setup, monkeypatch, button, ended, running):  # noqa: F811
+    """A job that ended since the last figure may have been charged, so nothing is started. One that runs counts at its maximum."""
+    s, go, _ = BUTTONS[button](setup, monkeypatch)
+    monkeypatch.setattr(jobs, 'group_alive', lambda J, j: j['status'] == 'running')
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (50.0, None))
+    SP.check_credit(s)  # the last figure
+    later = (jobs.datetime.datetime.now() + jobs.datetime.timedelta(seconds=2)).isoformat()
+    if ended:
+        other = single(s, setup, 'other/r', 3.0, None)
+        jobs.update(s['jobs'], other['id'], status='done', started=jobs.now(), ended=later)
+    if running:
+        started(s, single(s, setup, 'third/r', 3.0, None), jobs.now())
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (None, 'unreachable'))
+    before = len(jobs.all_jobs(s['jobs']))
+    if not ended:
+        assert SM.draws(go())
+        return
+    for _ in range(2):  # the failed read is saved, and never makes room for the next click
+        with pytest.raises(ValueError) as x:
+            go()
+        assert str(x.value) == (
+            "Nothing was started. OpenRouter couldn't be reached. Check this computer's connection, then select the button again."
+        )
+    assert len(jobs.all_jobs(s['jobs'])) == before
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (47.0, None))
+    assert SM.draws(go())
+
+
+@pytest.mark.parametrize('why', [*SP.CREDIT_WHY, 'something new'])
+def test_the_words_for_a_credit_that_cannot_be_read_name_no_missing_button(why):
+    words = SP.credit_unread(why)
+    assert words.startswith('Nothing was started. ') and words.count('elect the button again') == 1
+    assert 'Check credit again' not in words and 'when the estimate was made' not in words
+
+
+def test_a_batch_that_sends_nothing_needs_no_credit(setup, monkeypatch):  # noqa: F811
+    s = settings(setup)
+    other = single(s, setup, 'a/r', 3.0, None)
+    later = (jobs.datetime.datetime.now() + jobs.datetime.timedelta(seconds=2)).isoformat()
+    jobs.update(s['jobs'], other['id'], status='done', started=jobs.now(), ended=later)
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: pytest.fail('the credit was read'))
+    job = SM.asked('batch', 'batches/bb', str(setup / 'runs' / 'batches' / 'bb'), 0.0)
+    assert SP.beside_others(s, job, {'argv': [], 'env_set': {}, 'extra': {'test': False}}, 1.0, 0.0)
 
 
 @pytest.mark.parametrize('button', BUTTONS)

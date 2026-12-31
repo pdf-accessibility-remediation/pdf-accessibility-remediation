@@ -27,6 +27,7 @@ from webapp import newrun as NR  # noqa: E402
 from webapp import runs as RN  # noqa: E402
 from webapp import savedfiles as SF  # noqa: E402
 from webapp import sharedmoney as SM  # noqa: E402
+from webapp import spend as SP  # noqa: E402
 
 GONE = object()
 VALUES = (GONE, None, [], {}, 0, 1, -1, '', 'x', True, False)
@@ -343,7 +344,7 @@ def test_two_jobs_that_end_one_after_the_other_during_both_reads(click):
     with pytest.raises(ValueError) as x:
         start()
     assert str(x.value) == SM.MOVED and len(asked) == 2
-    assert not re.search('waiting|running', SM.MOVED) and 'nothing was started' in SM.MOVED
+    assert not re.search('waiting|running|changed', SM.MOVED) and 'Nothing was started.' in SM.MOVED
     assert all(j['kind'] != 'spend' or j['status'] == 'failed' for j in jobs.all_jobs(s['jobs']))
     reads.clear()
     assert start()['kind'] == 'spend'
@@ -387,13 +388,40 @@ def test_a_job_that_ends_between_the_last_look_and_the_queue(click, monkeypatch)
     assert start()['kind'] == 'spend'
 
 
-def test_a_credit_that_cannot_be_read_says_nothing_of_a_job_that_has_ended(click, monkeypatch):
+@pytest.mark.parametrize(
+    'first', [None, 0.65, 1.0], ids=['no read works', 'the first has one charge', 'the first has none']
+)
+def test_a_charge_is_never_missed_when_the_credit_cannot_be_read(click, monkeypatch, first):
+    """One job ends during each read, each charged $0.35: $0.30 of $1.00 is left. The last read fails."""
     s, start, reads, asked, end = click
-    end(1)()
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (1.0, None))
+    SP.check_credit(s)
+    left = [first] if first else []
 
     def check(timeout=30):
-        end(0)()
-        return None, 'unreachable'
+        n = len(asked)
+        asked.append(1)
+        if n < 2:
+            end(n, paid=0.35)()
+        return (left.pop(), None) if left else (None, 'unreachable')
 
     monkeypatch.setattr(CR, 'check', check)
-    assert start()['kind'] == 'spend'  # the step reads the credit itself before it sends
+    for reads_now in (len(left) + 1, 1):  # the second click has an older figure only: refused again
+        with pytest.raises(ValueError) as x:
+            start()
+        assert str(x.value) == SP.credit_unread('unreachable') and len(asked) == reads_now
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (0.3, None))
+    with pytest.raises(ValueError, match=r'more than the \$0.30 of credit left\.$'):
+        start()
+
+
+def test_a_running_job_counts_at_its_maximum_when_the_credit_cannot_be_read(click, monkeypatch):
+    """What it was charged since the last figure isn't in that figure: $0.35 of it is gone, and it may still cost $0.25."""
+    s, start, reads, asked, end = click
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (1.0, None))
+    end(1)()
+    SP.check_credit(s)
+    (Path(s['runs']) / 'a' / 'r' / 'run.json').write_text(json.dumps({'usage': {'cost_usd': 0.35}}))
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (None, 'unreachable'))
+    with pytest.raises(ValueError, match=r'more than the \$0.40 of credit left\. Another \$0.60 is held'):
+        start()
