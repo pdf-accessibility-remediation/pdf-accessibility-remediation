@@ -91,7 +91,9 @@ def test_a_move_that_fails_moves_nothing(setup, monkeypatch):
         return real(a, c)
 
     monkeypatch.setattr(os, 'rename', refuse)
-    with pytest.raises(ValueError, match="couldn't be moved into the run's folder .*nothing was moved"):
+    with pytest.raises(
+        ValueError, match=r"couldn't be moved into the run's folder\. Nothing was started or moved\. Try again\. "
+    ):
         NR.start_estimate(s, [], b['key'], 'First')
     assert (
         (setup / 'uploads' / 'bk.pdf').is_file()
@@ -205,7 +207,7 @@ def test_a_batch_that_cannot_move_one_pdf_moves_none(setup, monkeypatch):
         return real(a, c)
 
     monkeypatch.setattr(os, 'rename', refuse)
-    with pytest.raises(ValueError, match='nothing was moved'):
+    with pytest.raises(ValueError, match='Nothing was started or moved'):
         BT.start(s, [], keys, 'Spring')
     monkeypatch.undo()
     assert (

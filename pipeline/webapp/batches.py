@@ -21,10 +21,10 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 """
 
 import contextlib, datetime, fcntl, hashlib, json, os, re, threading, urllib.parse
-from lib import costs, damage, staffwords, verarules
+from lib import costs, damage, plainerrors, staffwords, verarules
 from . import allornone as AON
 from . import batchlist as BL, config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
-from . import savedfiles as SF, savedrun as SV
+from . import failures, savedfiles as SF, savedrun as SV
 
 
 def meta_path(s, label):
@@ -280,8 +280,8 @@ def _remove_copy(p):
         pass
 
 
-NOT_REMOVED = "The PDF couldn't be removed from the batch ({}), {}"
-LEFT_IN_LIST = f'but its file is in the upload list already. {staffwords.REPORT}'
+NOT_REMOVED = "The PDF couldn't be removed from the batch"
+LEFT_IN_LIST = f', but its file is in the upload list already. {staffwords.REPORT}'
 
 
 def remove_saved(s, label, name):
@@ -319,10 +319,9 @@ def _remove_saved(s, label, name):
     except TR.Refused as x:
         raise ValueError(str(x)) from x
     except OSError as x:
-        left = take_again(s, given)
-        raise ValueError(
-            NOT_REMOVED.format(type(x).__name__, LEFT_IN_LIST if left else 'so nothing was changed.')
-        ) from x
+        then = LEFT_IN_LIST if take_again(s, given) else f'. Nothing was changed. {plainerrors.again(x)}'
+        plainerrors.note(NOT_REMOVED, x)
+        raise ValueError(f'{NOT_REMOVED}{plainerrors.because(x)}{then}') from x
     with contextlib.suppress(OSError):
         os.rmdir(R)
     return given[0][1]['path'] if given else None
@@ -693,7 +692,7 @@ def state(s, label, nm=None, with_dashboard=True):
     ]
     # a part of the batch's costs can't be read: nothing more is sent for it. The PDFs that can be finished from their saved reply are named
     own = BL.refusal(s, label) if total.get('unreadable') or Rs else None  # the batch's own files can't be used
-    lost, ready = SV.batch_costs(B, titles, under_way(label, jl), not own) if total.get('unreadable') else (None, [])
+    lost, ready = SV.batch_costs(s, label, B, titles, under_way(label, jl)) if total.get('unreadable') else (None, [])
     held = jobs.held_message(s['jobs'], f'batches/{label}')  # a job that may still be running: nothing is started
     active = batch_job and batch_job['status'] in jobs.ACTIVE
     shown = (batch_job or {}).get(
@@ -751,6 +750,7 @@ def state(s, label, nm=None, with_dashboard=True):
         }
     meta = record_of(s, label)
     dash = dashboard(s, label, out, al=jl) if with_dashboard else None
+    refused = not_started(s, label, batch_job, out) if phase == 'stopped' and not (lost or held) else None
     return {
         'label': label,
         'phase': phase,
@@ -768,6 +768,7 @@ def state(s, label, nm=None, with_dashboard=True):
         'trashed': costs.trash_shown(B),
         'costs_refused': {**lost.card(), 'finish': len(ready)} if lost else None,
         'job_held': held.card() if held else None,
+        'not_started': refused,
         'totals': {
             'ceiling_usd': total['ceiling_usd'],
             'limit_usd': total['limit_usd'],
@@ -799,10 +800,27 @@ def state(s, label, nm=None, with_dashboard=True):
         'again': bool(meta)
         and not lost
         and not held
+        and (
+            not refused or refused['todo'] == failures.START_AGAIN
+        )  # with another file in its place, the start stays refused
         and phase in ('stopped', 'finished')
         and finished + len(reviewing) + len(damaged) < len(out),
         'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None),
     }
+
+
+def not_started(s, label, job, books):
+    """The card of a batch whose start was refused (failures.of_batch_job), or None. books: its rows, as state() has them."""
+
+    def replaced():
+        try:
+            BL.checked(s, label, [b['name'] for b in books if not b['finished']])
+        except damage.Refused as e:
+            return e.message
+        except ValueError:
+            return None
+
+    return failures.of_batch_job(s, job, replaced)
 
 
 # ------------------------------------------------------------------ Spend, and again
@@ -811,7 +829,7 @@ def refuse_costs(s, label):
     B = folder(s, label)
     if costs.batch_unreadable(B):
         titles = titles_of(s, label, books_of(s, label))
-        raise damage.Refused(SV.batch_costs(B, titles, under_way(label, jobs.all_jobs(s['jobs'])))[0])
+        raise damage.Refused(SV.batch_costs(s, label, B, titles, under_way(label, jobs.all_jobs(s['jobs'])))[0])
 
 
 def spend(s, label, body):
@@ -843,12 +861,13 @@ def _spend(s, label, body):
         )  # as in state(): it waits for its review
     ]
     total = costs.batch(Rs, limits=costs.limits_of(s), credit_read=SP.credit_read(s), folder=B)  # U8
-    found = BL.checked(s, label, [os.path.basename(R) for R in Rs])  # read again: this list is the one the script gets
+    names = [os.path.basename(R) for R in Rs]
+    found = BL.checked(s, label, names)  # read again: this list is the one the script gets
     meta = found.record
     if fingerprint(total, found.sha256) != st['fingerprint']:
         raise ValueError(SP.CHANGED)
     try:
-        contents = BL.approved_contents(s, label, found)
+        contents = BL.approved_contents(s, label, found, names)
         a = SP.authorize_batch(s, label, list_path(s, label), total, st['fingerprint'], found.sha256, contents)
     except SP.Refused as e:
         raise ValueError(str(e))

@@ -232,7 +232,9 @@ function body(s) {
     });
   }
   if (s.phase === 'running') h += '<p>You can leave this page while processing continues in the background.</p>';   // each PDF's own status says where it is
-  if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>' +
+  if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail">' + (s.not_started ?      // refused before any PDF was started (webapp/failures.py)
+    '<h4>' + esc(s.not_started.heading) + '</h4><p>' + esc(s.not_started.meaning) + '</p><h4>Next Steps</h4><p>' + esc(s.not_started.todo) + '</p>' :
+    '<h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>') +
     '<details><summary>Details</summary><ul class="pp-note">' + (s.job.exit != null ? '<li>Exit code: ' + esc(s.job.exit) + '</li>' : '') + '<li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
   if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates for the unfinished PDFs</button>' +
     '<span class="pp-note">Free. Then "Start remediation" sends those PDFs.</span></div>';

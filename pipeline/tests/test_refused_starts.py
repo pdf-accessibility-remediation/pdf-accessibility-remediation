@@ -155,6 +155,7 @@ def test_a_refused_batch_start_changes_nothing(batch, what, lists):
     done = start(B, *args, **env)
     out = done.stdout + done.stderr
     assert done.returncode != 0 and why in out and 'Traceback' not in out, out
+    assert 'import sys' not in out and 'sys.exit' not in out, out  # the message, never the script's own code after it
     assert all_of(B) == before, sorted(set(all_of(B)) ^ set(before))
     assert total(B) == said
     if what != "costs that can't be read":

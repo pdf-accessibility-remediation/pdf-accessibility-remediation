@@ -4,7 +4,7 @@
 reply that is paid for and whole needs no AI request. The app and run_api.sh (SAVED_REPLY_ONLY=1) ask here.
 
     why_not(R)      None when the saved reply is enough to go on, else the reason, in words for a person
-    ready(R)        whether it is. It doesn't know which PDF the run would be started with: whoever offers this asks other_pdf() too (2)
+    ready(R)        whether it is. It doesn't know which PDF the run would be started with: whoever offers this asks finish_other() too (2)
 
 Enough means that no answer is missing: the reply itself, which must have ended by itself, and the answers of the PDF's figure and additional
 requests, which are all in the work order once they are merged. When run.json can't be read, nothing says whether such requests were planned, so the
@@ -15,6 +15,7 @@ run_api.sh asks before it writes anything, however it was started, and again onc
 
     other_pdf(R, src, reply)     None when the folder's answers may be used for this original PDF, or a start would use none; else the reason
     other_input(R, pdf, reply)   the same for the file the steps work on (the copy that intake prepared, when there is one)
+    finish_other(R, src, given)  the same for finishing the PDF from its saved reply (1)
     original_of(R)               the SHA-256 of the original PDF that the run was started with, or None
     audited(R, sha)              whether the run's audit is of this original, or of the copy that intake or an edit made of it
 
@@ -213,6 +214,14 @@ def other_input(R: str, pdf: str, reply: str = '') -> str | None:
     return "this run's AI work order was written for a different file: another version of this PDF (before or after OCR and tagging)"
 
 
+def finish_other(R: str, src: str, given: str = '') -> str | None:
+    """other_pdf() for finishing a PDF from its saved reply (SAVED_REPLY_ONLY=1), which uses the reply whatever run.json says of it, so the folder has
+    to say which PDF it is for. given: the file the steps will work on, if known."""
+    if not _made_for(R):
+        return "this run doesn't say which PDF its AI answers were made for"
+    return _why_other(R, src) or (other_input(R, given) if given else None)
+
+
 def original_of(R: str) -> str | None:
     """For the words of a refusal: a folder without an intake record may give the prepared copy that it worked on."""
     original = _hash(R, INTAKE, 'original') or _hash(R, EDIT, 'edited')
@@ -332,9 +341,7 @@ def main(args: list[str]) -> None:
     why = why_not(R)
     if why:
         sys.exit(f"refused: {why}, so this PDF can't be finished from a saved reply. Nothing was sent or changed.")
-    if not _made_for(R):
-        refuse("this run doesn't say which PDF its AI answers were made for", 'Nothing was sent or changed.')
-    why = _why_other(R, pdf) or (other_input(R, more[0]) if more and more[0] else None)
+    why = finish_other(R, pdf, *more)
     if why:
         refuse(why, 'Nothing was sent or changed.')
     keep_both(R)

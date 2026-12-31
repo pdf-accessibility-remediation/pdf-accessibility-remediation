@@ -352,7 +352,9 @@ def test_a_page_whose_answer_breaks_off_is_asked_for_once_more_and_the_others_go
     assert e['worst_usd'] == pytest.approx(times * e['calls'][0]['worst_usd'], abs=0.001) and e['cost_usd'] == (
         0.01 if times == 1 else 0
     )
-    assert 'the reply broke off or could not be read (IncompleteRead)' in e['calls'][0]['why']
+    broke = e['calls'][0]
+    assert 'the reply broke off or could not be read; any charge' in broke['why']  # no error's name in the words
+    assert broke['error']['cause'] == 'IncompleteRead'
     assert [x['page'] for x in load(R / 'workorder.json')['page_readings']] == ([1, 2] if times == 1 else [2])
 
 

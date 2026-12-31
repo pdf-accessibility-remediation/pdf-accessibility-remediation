@@ -247,7 +247,8 @@ finish() {
 # that is refused leaves the batch's files as they were; then the batch's folder
 NEW_LISTS=
 trap finish EXIT
-trap 'FAILED_AT="line $LINENO: $BASH_COMMAND"' ERR
+LINE_END=$'\n'
+trap 'FAILED_AT="line $LINENO: ${BASH_COMMAND%%$LINE_END*}"' ERR   # its first line: a Python part would print all its code after the message
 trap 'exit 130' INT TERM
 NEW_LISTS=$(mktemp -d "${TMPDIR:-/tmp}/batch-lists.XXXXXX"); LISTS=$NEW_LISTS
 keep_lists() {

@@ -66,6 +66,8 @@ It stops before any AI request if:
 
 The audits are kept, so a rerun with a higher limit reuses them.
 
+A batch start that is refused leaves the batch's lists, agreed amounts and summary as they were. Estimates made before a limit is found to be too low are kept. `JOBS` must be a whole number from 1, and `BATCH_MAX_USD` a number of dollars such as 0.5.
+
 **What each PDF's Max Estimated Cost holds** (and so the batch total, the limit check and the credit check):
 - the work order with its figure requests and additional requests, at the worst case of their estimate;
 - with `PAGE_READS` on, the AI readings of scanned pages, at their estimate's worst case;
@@ -235,6 +237,7 @@ These are set by the app's batches (#45). With none of them set, `batch_api.sh` 
 - **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>` ("1" or "-", then two page lists or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6, #227). A row with fewer columns is read as before. The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
 - **`prompts.tsv`** in the batch folder gives a run its own work-order prompt, one line each: `<short name> <TAB> <prompt file>` (a bare name such as `workorder_v21.md` is taken from `prompts/`; any other `workorder_vN.md` file may be given by its path). It is for a paired prompt test (#227, 130b): the same PDF listed several times under different short names, each with its prompt, in one batch under one `BATCH_MAX_USD`. It is passed to `run_api.sh` as `WORKORDER_PROMPT`. Before any estimate the batch stops if a line names a run that isn't in the batch or a file that isn't a `workorder_vN.md` prompt, or if a run of the batch has no line: once a batch has `prompts.tsv`, every run names its prompt there, and none takes the default unseen. A batch without `prompts.tsv` uses `decide.py`'s default prompt (or `WORKORDER_PROMPT`).
 - **`--list-sha256=<sha256>`** is the fingerprint of the list of PDFs a person approved in the app. When the list has changed since, the batch stops before it makes or sends anything.
+- **`--pdfs-sha256=<sha256>`** is the fingerprint of the PDFs a person approved. When one was replaced since, the batch starts nothing. Each PDF is checked again right before it is sent.
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
 - **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 

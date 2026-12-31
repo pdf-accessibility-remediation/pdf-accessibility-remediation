@@ -16,7 +16,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs, savedreply  # noqa: E402
+from lib import costs, damage, savedreply  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_refused_starts import start  # noqa: E402
 from test_saved_reply_only import copies, damaged, free, go, paid_run, stopped  # noqa: E402,F401  (two fixtures)
@@ -77,8 +77,12 @@ def test_two_amounts_that_differ_are_both_kept_and_nothing_is_sent(stopped, tmp_
     done, calls, _ = go(tmp_path, src, R, REVIEW='1')
     said = done.stdout + done.stderr
     assert done.returncode != 0 and calls == '' and 'Traceback' not in said, said[-3000:]
-    assert 'The saved cost record of this PDF is damaged' in said and 'At least $1.14 was spent on this PDF' in said
+    assert f'The saved cost record of this PDF is damaged: {damage.DIFFERENT}. ' in said
+    assert 'At least $1.14 was spent on this PDF' in said
     both_kept(R, run, reply)
+    damaged(R, 'attempts.json', '[{"cost_usd": 0.2')
+    assert damage.costs_reason(str(R)) == damage.SEVERAL
+    (R / 'attempts.json').unlink()
     assert costs.unreadable(str(R)) and costs.batch_unreadable(str(R.parent)) and savedreply.ready(str(R))
     before = all_of(R)
     for env in ({}, {'ESTIMATE': '1'}):

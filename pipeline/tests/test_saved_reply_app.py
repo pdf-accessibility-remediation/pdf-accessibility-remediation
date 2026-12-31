@@ -24,8 +24,10 @@ from test_saved_reply_only import paid_run  # noqa: E402,F401  (a fixture)
 from test_unreadable_costs import nothing_is_sent, two_pdfs  # noqa: E402,F401  (a fixture)
 from test_webapp import settings, setup  # noqa: E402,F401  (fixtures)
 from webapp import batches as BT  # noqa: E402
+from webapp import books as BK  # noqa: E402
 from webapp import jobs  # noqa: E402
 from webapp import newrun as NR  # noqa: E402
+from webapp import runmeta as RM  # noqa: E402
 from webapp import runs as RN  # noqa: E402
 from webapp import savedrun as SV  # noqa: E402
 
@@ -35,7 +37,9 @@ ORDER = '{"document": {"lang": "en"}}'
 def answered(R, finish='stop', text=ORDER):
     """The folder of a PDF whose AI request was paid for and answered, before its review."""
     choice = {'message': {'content': text}, 'finish_reason': finish}
-    put(R, 'run.json', json.dumps({'model': 'anthropic/x', 'estimate': {}, 'usage': {'cost_usd': 1.14}}))
+    source = {'sha256': RM.original(R)['sha256'] or BK.sha_file(RN.own_pdf(R))}  # the PDF that the answer is for
+    run = {'model': 'anthropic/x', 'estimate': {}, 'usage': {'cost_usd': 1.14}, 'source': source}
+    put(R, 'run.json', json.dumps(run))
     put(R, 'response.json', json.dumps({'model': 'anthropic/x', 'choices': [choice]}))
 
 
@@ -99,10 +103,10 @@ def test_a_reply_that_is_not_enough_is_not_offered_and_starts_nothing(setup, wha
     R = alone(setup, s)
     answered(R)
     put(R, 'attempts.json', '{')
-    assert SV.offered('Alone/one', R)
+    assert SV.offered(s, 'Alone/one', R)
     NOT_ENOUGH[what](R)
     made, before = len(jobs.all_jobs(s['jobs'])), files(R)
-    assert not SV.offered('Alone/one', R) and 'saved reply' not in damage.pdf_costs(R).steps
+    assert not SV.offered(s, 'Alone/one', R) and 'saved reply' not in damage.pdf_costs(R).steps
     with pytest.raises(ValueError, match="can't be finished from a saved reply: .* Nothing was started or changed"):
         SV.start(s, 'Alone/one', R)
     assert len(jobs.all_jobs(s['jobs'])) == made and files(R) == before
@@ -115,9 +119,47 @@ def test_a_pdf_whose_costs_can_be_read_goes_the_usual_way(setup, monkeypatch):  
     answered(R)
     run = json.load(open(os.path.join(R, 'run.json'), encoding='utf-8'))
     put(R, 'run.json', json.dumps({**run, 'finish_reason': 'stop'}))
-    assert not SV.offered('Alone/one', R) and SV.costs_card('Alone/one', R) is None
+    assert not SV.offered(s, 'Alone/one', R) and SV.costs_card(s, 'Alone/one', R) is None
     job = SV.retry(s, 'Alone/one', R)
     assert job['kind'] == 'rerun' and savedreply.NAME not in job['env']
+
+
+OTHER_FILE = {
+    'another PDF': lambda R, pdf: open(pdf, 'ab').write(b'another'),
+    'no PDF any more': lambda R, pdf: os.remove(pdf),
+    'nothing says which PDF': lambda R, pdf: put(R, 'run.json', json.dumps({'usage': {'cost_usd': 1.14}})),
+}
+
+
+@pytest.mark.parametrize('damaged_costs', [True, False], ids=['the free finish', 'the usual second try'])
+@pytest.mark.parametrize('what', OTHER_FILE)
+def test_a_reply_for_another_file_is_not_offered_and_starts_nothing(setup, what, damaged_costs, tmp_path, monkeypatch):  # noqa: F811
+    """Also when the file was replaced after the page was shown."""
+    credit(monkeypatch, 50.0)
+    s = settings(setup)
+    R = alone(setup, s)
+    answered(R)
+    if damaged_costs:
+        put(R, 'attempts.json', '{')
+        assert SV.costs_card(s, 'Alone/one', R)['finish'] is True
+    else:
+        run = json.load(open(os.path.join(R, 'run.json'), encoding='utf-8'))
+        put(R, 'run.json', json.dumps({**run, 'finish_reason': 'stop'}))
+        put(R, 'workorder.json', ORDER)
+    OTHER_FILE[what](R, os.path.join(s['samples'], 'alone.pdf'))
+    if what == 'nothing says which PDF' and not damaged_costs:
+        return  # the script says so and goes on: such a folder was made by hand
+    made, before = len(jobs.all_jobs(s['jobs'])), files(R)
+    if damaged_costs:
+        card = SV.costs_card(s, 'Alone/one', R)
+        assert card['finish'] is False and 'saved reply' not in card['todo'] and not SV.offered(s, 'Alone/one', R)
+        assert card['todo'].startswith('To continue, start a new run of this PDF')
+        (html,) = drawn(tmp_path, 'pendingBlock', [RN.pending_state(s, 'Alone/one', R)])
+        assert 'data-act="retry"' not in html
+    said = 'is no longer in its place' if what == 'no PDF any more' else 'was made for another file'
+    with pytest.raises(ValueError, match=f'{said}.* Nothing was started or changed. To continue, start a new run'):
+        SV.retry(s, 'Alone/one', R)
+    assert len(jobs.all_jobs(s['jobs'])) == made and files(R) == before
 
 
 @pytest.mark.parametrize(
@@ -203,6 +245,23 @@ def test_all_of_a_batch_or_none(two_pdfs, monkeypatch):  # noqa: F811
     assert {j['run'].split('/')[-1] for j in both} == set(names)
     for job in both:
         sends_nothing(job)
+
+
+def test_a_batchs_pdf_that_was_replaced_is_left_out(two_pdfs):  # noqa: F811
+    s, B, names = two_pdfs
+    for name in names:
+        answered(os.path.join(B, name))
+        put(os.path.join(B, name), 'attempts.json', '{')
+    open(RN.own_pdf(os.path.join(B, names[1])), 'ab').write(b'another')
+    st = BT.state(s, 'bb')
+    titles = {b['name']: b['book'] for b in st['books']}
+    assert st['costs_refused']['finish'] == 1
+    assert st['costs_refused']['todo'].startswith(f'To finish "{titles[names[0]]}" from ')
+    open(RN.own_pdf(os.path.join(B, names[0])), 'ab').write(b'another')  # after the page was shown
+    made = len(jobs.all_jobs(s['jobs']))
+    with pytest.raises(ValueError, match='No PDF of this batch has a saved reply'):
+        SV.start_batch(s, 'bb')
+    assert len(jobs.all_jobs(s['jobs'])) == made
 
 
 def test_a_batch_whose_own_files_are_damaged_offers_nothing(two_pdfs):  # noqa: F811

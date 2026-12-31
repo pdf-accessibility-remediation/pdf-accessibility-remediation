@@ -2446,7 +2446,9 @@ def test_a_claim_left_starting_is_recovered_and_any_error_is_refused(setup, monk
     monkeypatch.setattr(runs, 'start_first_apply', boom)
     runs.auto_apply(s)
     x = jobs.load(s['jobs'], j['id'])
-    assert x['then_job'] == 'refused' and 'problem in the app' in x['then_why']
+    assert x['then_job'] == 'refused' and x['then_why'].startswith(
+        "The reviewed decisions couldn't be applied. Try again. "
+    )
     jobs.update(s['jobs'], j['id'], then_job='starting', then_why=None)
     jobs.recover(s['jobs'])
     assert jobs.load(s['jobs'], j['id'])['then_job'] is None

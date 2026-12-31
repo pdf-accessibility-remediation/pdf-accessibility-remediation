@@ -428,7 +428,9 @@ def test_a_server_error_may_have_been_charged(monkeypatch, error):
 def test_a_connection_that_broke_while_the_request_went_out_may_have_been_charged(monkeypatch, cause):
     """urllib wraps it in a URLError, as it does with a refused connection."""
     r, b = over_http(monkeypatch, raising(urllib.error.URLError(cause)))
-    assert r['worst_usd'] == b.spent == 1.0 and type(cause).__name__ in r['final']['error']['message']
+    error = r['final']['error']
+    assert r['worst_usd'] == b.spent == 1.0 and 'the reply broke off or could not be read' in error['message']
+    assert error['cause'] == type(cause).__name__ and error['cause'] not in error['message']  # staff read the message
     r, b = over_http(monkeypatch, raising(urllib.error.URLError(TimeoutError('timed out'))))
     assert r['worst_usd'] == b.spent == 1.0 and 'no reply in time' in r['final']['error']['message']
 

@@ -440,8 +440,8 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
     ej = last_estimate_job(s, run)
     if not ej:
         raise Refused('There is no estimate for this run yet: select "Get a new estimate".')
-    argv = list(ej['argv'])
-    src = argv[2] if len(argv) > 2 else None
+    argv = [*ej['argv'], f'--pdf-sha256={ej.get("book_sha")}']  # the script asks again right before it sends
+    src = argv[2] if len(ej['argv']) > 2 else None
     if not src or not os.path.isfile(src) or BK.hashes(s, [src]).get(src) != ej.get('book_sha'):
         back = uploaded_again(s, ej)  # moved to the Trash, then uploaded again: the copy is used
         if back:
@@ -636,6 +636,8 @@ def authorize_retry(s, run, R, fingerprint):
     src, why = RN.first_original(s, R)
     if why:
         raise Refused(why.replace('Applying the reviewed decisions requires', 'Asking the AI again requires'))
+    # what first_original() has just found the file by
+    sha = RM.original(R)['sha256'] or RM.source(_load(os.path.join(R, '_audit', 'digest.json')))['sha256']
     stop = applysource.stopped_for_retry(R)
     se = stop.get('env', {})
     cap = f'{costs.round_up(worst):.2f}'
@@ -676,8 +678,13 @@ def authorize_retry(s, run, R, fingerprint):
             'model': model,
         },
         'test': False,
+        'book_sha': sha,
     }
-    return {'argv': ['bash', 'run_api.sh', src, name_, label_], 'env_set': env, 'extra': extra}
+    return {
+        'argv': ['bash', 'run_api.sh', src, name_, label_, f'--pdf-sha256={sha}'],
+        'env_set': env,
+        'extra': extra,
+    }
 
 
 def authorize_batch(s, label, books_list, total, fingerprint, list_sha256, pdfs_sha256):

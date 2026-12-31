@@ -573,7 +573,8 @@ def test_spend_binds_the_estimate_shown(setup):
         ),
     }  # round 20
     assert (
-        a['argv'][1:] == ['run_api.sh', str(setup / 'samples' / 'bk.pdf'), 'bk', 'l1']
+        a['argv'][1:]
+        == ['run_api.sh', str(setup / 'samples' / 'bk.pdf'), 'bk', 'l1', f'--pdf-sha256={a["extra"]["book_sha"]}']
         and a['extra']['fingerprint'] == est['fingerprint']
     )
     j = NR.start_spend(s, 'bk/l1', str(R), {'kind': 'workorder', 'fingerprint': est['fingerprint']})
@@ -660,7 +661,7 @@ def test_spend_goes_on_with_the_pdf_uploaded_again_under_another_name(setup):
     open(back, 'wb').write(data)
     a = SP.authorize(s, 'workorder', 'bk/l1', str(R), est['fingerprint'])
     assert (
-        a['argv'][1:] == ['run_api.sh', back, 'bk', 'l1']
+        a['argv'][1:] == ['run_api.sh', back, 'bk', 'l1', f'--pdf-sha256={sha}']
         and a['extra']['fingerprint'] == est['fingerprint']
         and a['extra']['book_sha'] == sha
     )

@@ -27,6 +27,7 @@ CUT = 'it is incomplete'
 UNREADABLE = "it is incomplete or can't be read"
 AMOUNT = "it holds an amount that isn't valid"
 INVALID = "it holds information that isn't valid"
+DIFFERENT = "it holds two amounts for the same AI request that don't match"
 MISSING = 'required information is missing'
 NOT_WHOLE = "required information is missing or isn't valid"
 SEVERAL = 'more than one part of it is damaged'
@@ -38,6 +39,7 @@ REASONS = (
     UNREADABLE,
     AMOUNT,
     INVALID,
+    DIFFERENT,
     MISSING,
     SEVERAL,
     AT_FINISH,
@@ -120,17 +122,27 @@ def _one(reasons: Iterable[str]) -> str:
     return found[0] if len(found) == 1 else SEVERAL
 
 
+def _two_amounts(fault: costread.Fault) -> bool:
+    """Whether it is the copy of a sound run.json that lib/savedreply.py kept beside the reply's, because the reply names another cost."""
+    name, _, stamp = os.path.basename(fault.path).partition(costread.UNREADABLE)
+    reply = os.path.join(os.path.dirname(fault.path), f'response.json{costread.UNREADABLE}{stamp}')
+    return name == 'run.json' and bool(stamp) and fault.held == fault.good and os.path.isfile(reply)
+
+
+def _fault_reason(fault: costread.Fault) -> str:
+    if fault.held is None:
+        return file_reason(fault.path) or INVALID
+    if _two_amounts(fault):
+        return DIFFERENT
+    return AMOUNT if _bad_amount(fault.held, fault.good) else INVALID
+
+
 def costs_reason(R: str) -> str | None:
     """What is wrong with a PDF's saved cost record, None when nothing is."""
     if not costread.unreadable(R):
         return None
     faults = costread.faults(R)
-    if not faults:
-        return AT_FINISH
-    return _one(
-        (file_reason(x.path) or INVALID) if x.held is None else AMOUNT if _bad_amount(x.held, x.good) else INVALID
-        for x in faults
-    )
+    return _one(_fault_reason(x) for x in faults) if faults else AT_FINISH
 
 
 # ------------------------------------------------------------------ costs
@@ -145,10 +157,11 @@ def _money(usd: float, where: str, limit: str) -> str:
     return f"{_spent(usd, where)}, so {limit} can't be checked and no additional AI requests can be sent. {CHARGES}"
 
 
-def pdf_costs(R: str, terminal: bool = False) -> Message:
+def pdf_costs(R: str, terminal: bool = False, finish: bool | None = None) -> Message:
+    """finish: whether the PDF can be finished from its saved reply, where the PDF of the run is known too (webapp/savedrun.py)."""
     what = f'The saved cost record of this PDF is damaged: {costs_reason(R)}. {CAUSE}'
     money = _money(costs.actual(R)['usd'], 'on this PDF', 'its cost limit')
-    ready = savedreply.ready(R)
+    ready = savedreply.ready(R) if finish is None else finish
     if terminal:
         free = (
             f'To finish it from its saved reply, at no cost, put {savedreply.NAME}=1 before the same command. '

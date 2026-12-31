@@ -1,9 +1,9 @@
 """webapp/savedrun.py: what a run's page and a batch's page offer while a damaged file keeps their PDFs from being sent.
 
-    offered(run, R)             whether a PDF whose costs can't be read can be finished from the AI's saved reply, free (lib/savedreply.py)
-    costs_card(run, R)          the card for such a PDF: what is damaged, and that step where it works; or None
+    offered(s, run, R)          whether a PDF whose costs can't be read can be finished from the AI's saved reply, free (lib/savedreply.py)
+    costs_card(s, run, R)       the card for such a PDF: what is damaged, and that step where it works; or None
     costs_words(run, R)         why the AI can't be asked again, on the card of a run with missing suggestions; or None
-    batch_costs(B, …)           the message for a batch, its PDFs by the names on its page, and the PDFs that can be finished so
+    batch_costs(s, label, …)    the message for a batch, its PDFs by the names on its page, and the PDFs that can be finished so
     held_card(s, run)           the card for a run that a damaged job file holds (webapp/jobholds.py), or None
     refused(s, run, R)          both cards, for a run page's state
     start(s, run, R)            the step for one PDF; retry(s, run, R): "Try again" and "Continue", whichever way on the run has
@@ -25,18 +25,31 @@ from . import runmeta as RM
 
 
 # ------------------------------------------------------------------ what can be offered
-def _ready(R: str) -> bool:
+def _enough(R: str) -> bool:
     return not RM.reviewed(R) and not RM.damaged(R) and savedreply.ready(R)
 
 
-def offered(run: str, R: str) -> bool:
-    lost = costs.unreadable(R) or RM.in_batch(run) and costs.batch_unreadable(os.path.dirname(R))
-    return bool(lost) and _ready(R)
+def _ready(R: str, src: str | None) -> bool:
+    """src: the PDF that the step would start with. The reply is only for the PDF it was made for."""
+    return bool(src) and os.path.isfile(src) and _enough(R) and not savedreply.finish_other(R, src)
 
 
-def costs_card(run: str, R: str) -> dict[str, Any] | None:
+def _source(s: dict[str, Any], run: str) -> str | None:
+    return NR.pdf_of(NR.last_start(s, run))
+
+
+def offered(s: dict[str, Any], run: str, R: str) -> bool:
+    return RM.costs_message(run, R) is not None and _ready(R, _source(s, run))
+
+
+def costs_card(s: dict[str, Any], run: str, R: str) -> dict[str, Any] | None:
     lost = None if RM.reviewed(R) else RM.costs_message(run, R)
-    return {**lost.card(), 'finish': _ready(R)} if lost else None
+    if not lost:
+        return None
+    finish = _enough(R) and _ready(R, _source(s, run))
+    if not RM.in_batch(run):
+        lost = damage.pdf_costs(R, finish=finish)
+    return {**lost.card(), 'finish': finish}
 
 
 def costs_words(run: str, R: str) -> str | None:
@@ -45,16 +58,21 @@ def costs_words(run: str, R: str) -> str | None:
     return f'{lost.meaning} To continue, select "Review without the missing suggestions".' if lost else None
 
 
-def _ready_names(B: str, busy: set[str]) -> list[str]:
-    folders = [R for R in costs.pdf_folders(B) if os.path.basename(R) not in busy]
-    return [os.path.basename(R) for R in folders if _ready(R)]
+def _ready_names(s: dict[str, Any], label: str, B: str, busy: set[str]) -> list[str]:
+    """Empty when the batch's own files can't be used, because nothing of it can be started then."""
+    try:
+        paths = BL.checked(s, label).paths
+    except ValueError:
+        return []
+    names = [os.path.basename(R) for R in costs.pdf_folders(B)]
+    return [name for name in names if name not in busy and _ready(os.path.join(B, name), paths.get(name))]
 
 
 def batch_costs(
-    B: str, titles: Mapping[str, str], busy: set[str], offer: bool = True
+    s: dict[str, Any], label: str, B: str, titles: Mapping[str, str], busy: set[str]
 ) -> tuple[damage.Message, list[str]]:
-    """busy: the short names of the PDFs that have a job under way. offer: False when the batch's own files can't be used, so nothing of it starts."""
-    ready = _ready_names(B, busy) if offer else []
+    """busy: the short names of the PDFs that have a job under way."""
+    ready = _ready_names(s, label, B, busy)
     free = [titles.get(os.path.join(B, name)) or name for name in ready]
     return damage.batch_costs(B, titles, free), ready
 
@@ -66,7 +84,7 @@ def held_card(s: dict[str, Any], run: str) -> dict[str, str] | None:
 
 
 def refused(s: dict[str, Any], run: str, R: str) -> dict[str, Any]:
-    return {'costs_refused': costs_card(run, R), 'job_held': held_card(s, run)}
+    return {'costs_refused': costs_card(s, run, R), 'job_held': held_card(s, run)}
 
 
 # ------------------------------------------------------------------ the step itself
@@ -75,7 +93,7 @@ def start(s: dict[str, Any], run: str, R: str) -> dict[str, Any]:
 
 
 def retry(s: dict[str, Any], run: str, R: str) -> dict[str, Any]:
-    if offered(run, R):
+    if RM.costs_message(run, R) and _enough(R):  # start() says when the reply is for another PDF than the run's
         return start(s, run, R)
     return NR.start_rerun(s, run, R) if NR.retry_kind(R) == 'rerun' else NR.again_estimate(s, run, R)
 
@@ -88,7 +106,8 @@ def start_batch(s: dict[str, Any], label: str) -> list[dict[str, Any]]:
         jobs.refuse_held(s['jobs'], f'batches/{label}')
         if not costs.batch_unreadable(B):
             raise ValueError('The costs of this batch can be read, so it continues in the usual way. Reload the page.')
-        names = _ready_names(B, BT.under_way(label, jobs.all_jobs(s['jobs'])))
+        BL.checked(s, label)  # the batch's own files, before what its PDFs have
+        names = _ready_names(s, label, B, BT.under_way(label, jobs.all_jobs(s['jobs'])))
         found = BL.checked(s, label, names)
         books = [book for book in found.record['books'] if book['name'] in names]
         if not books:

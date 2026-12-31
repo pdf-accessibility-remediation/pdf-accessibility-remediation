@@ -13,7 +13,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
-from lib import applysource, dates as D, release as REL, costs, staffwords as SW
+from lib import applysource, dates as D, plainerrors, release as REL, costs, staffwords as SW
 from . import config, failures, jobs, logs, books as BK, runmeta as RM, savedfiles as SF, savedrun as SV
 
 
@@ -618,7 +618,7 @@ def reason(v, text=''):
     out = v.get('outcome') or ''
     if S.FALLBACK.split('.')[0] in out:
         return S.FALLBACK_PAGE  # the pin refused: the command stays in the job's log
-    if out.startswith('refused: '):  # the tool's own words, without its exit code (under "Details", U4)
+    if out.startswith('refused: ') and not failures.refusal(text):  # the tool's own words, no exit code (U4)
         x = re.sub(r'\s*\(exit \d+\)', '', out[len('refused: ') :])
         return x[:1].upper() + x[1:]
     return (
@@ -1921,7 +1921,7 @@ def auto_apply(s):
                 J,
                 j['id'],
                 then_job='refused',
-                then_why=f"The apply couldn't start because of a problem in the app ({type(e).__name__}). Try again.",
+                then_why=plainerrors.failed("The reviewed decisions couldn't be applied", e),
             )
             continue
         jobs.update(J, j['id'], then_job=a['id'])

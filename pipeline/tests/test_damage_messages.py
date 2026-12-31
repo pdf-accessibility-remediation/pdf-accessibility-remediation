@@ -191,7 +191,7 @@ def test_a_missing_or_older_file_is_never_called_damaged(two_pdfs):  # noqa: F81
     for name in ('attempts.json', 'language_run.json', 'page_reads_run.json'):
         assert not os.path.exists(os.path.join(R, name))
     put(R, 'run.json', '{"usage": {"cost_usd": null}}')  # an older version's
-    assert not costs.unreadable(R) and RM.damaged(R) is None and SV.costs_card(run, R) is None
+    assert not costs.unreadable(R) and RM.damaged(R) is None and SV.costs_card(s, run, R) is None
     assert 'damaged' not in body_of(BT.state(s, 'bb')) and SV.held_card(s, run) is None
 
 
@@ -368,7 +368,7 @@ def alone(t, s, **changed):
     source.write_bytes(b'%PDF-1.4 alone')
     R = t / 'runs' / 'Alone' / 'one'
     put(R, RM.INTAKE, json.dumps({'original': {'file': 'alone.pdf', 'sha256': BK.sha_file(str(source)), 'pages': 1}}))
-    kept_job(s, 1, 'Alone/one', status='done', exit=0)
+    kept_job(s, 1, 'Alone/one', argv=['bash', 'run_api.sh', str(source), 'Alone', 'one'], status='done', exit=0)
     if changed:
         kept_job(s, 2, 'Alone/one', **changed)
     return str(R)

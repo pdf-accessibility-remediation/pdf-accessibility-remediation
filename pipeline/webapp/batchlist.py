@@ -9,7 +9,7 @@ checked() first, under the batch's lock (batches.meta_lock), and goes by what it
                               the ones in the record
     refusal(s, label)         why the page can't offer "Start remediation" (a damage.Message, or words), or None. It reads no PDF
     fingerprint(s, label)     the list's fingerprint, '' without one: part of what a person approves
-    approved_contents(s, label, found)      the fingerprint of the PDFs themselves, which the approval covers too
+    approved_contents(s, label, found, send)    the fingerprint of the PDFs themselves, which the approval covers too
 """
 
 import os
@@ -85,21 +85,20 @@ def refusal(s: dict[str, Any], label: str) -> damage.Message | str | None:
     return None
 
 
-def content_fingerprint(list_path: str) -> str:
-    """The fingerprint of the PDFs that the list names, in its order: SHA-256 over "<short name><tab><SHA-256 of the file's bytes>" and a line end for
-    each. Read from the files now, never from a cache."""
-    rows = booklist.read(list_path)
-    return booklist.digest(''.join(f'{name}\t{BK.sha_file(path)}\n' for name, path, _ in rows).encode())
-
-
-def approved_contents(s: dict[str, Any], label: str, found: Checked) -> str:
-    """content_fingerprint() of the batch as it is approved: batch_api.sh starts only with these very PDFs, however long the job waits. found:
-    checked(), for the PDFs that are sent. Every PDF of the list has to be there, as batch_api.sh asks."""
-    books = {book['name']: book['book'] for book in found.record['books']}
+def approved_contents(s: dict[str, Any], label: str, found: Checked, send: Iterable[str]) -> str:
+    """The fingerprint of the PDFs as they are approved (booklist.content_fingerprint): batch_api.sh starts only with these very files, however long
+    the job waits. found: checked(). Each file is read once, now and never from a cache, and what was read is both compared with the batch's record,
+    for the PDFs in send, and covered by the fingerprint. Every PDF of the list has to be there, as batch_api.sh asks."""
+    books, wanted = {book['name']: book for book in found.record['books']}, set(send)
+    shas = []
     for name, path in found.paths.items():
-        if not os.access(path, os.R_OK):
-            raise damage.Refused(damage.batch_file(books[name], not os.path.lexists(path)))
-    return content_fingerprint(_paths(s, label)[1])
+        try:
+            shas.append(booklist.content(path))
+        except OSError:
+            raise damage.Refused(damage.batch_file(books[name]['book'], not os.path.lexists(path))) from None
+        if name in wanted and shas[-1] != books[name]['key']:
+            raise damage.Refused(damage.batch_file(books[name]['book'], False))
+    return booklist.fingerprint_of(found.paths, shas)
 
 
 def checked(s: dict[str, Any], label: str, send: Iterable[str] = ()) -> Checked:

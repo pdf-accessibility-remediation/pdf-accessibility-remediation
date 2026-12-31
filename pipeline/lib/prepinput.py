@@ -16,6 +16,7 @@ A page whose text can't be put back safely is left as it is, with the reason in 
 
 import atexit, collections, contextlib, hashlib, json, os, re, tempfile, zlib
 from lib import pikeloops, plumb_fix, orphans, keptscans, support  # noqa: F401  (pikeloops: loops over a PDF's own lists; plumb_fix before pdfplumber: each character then carries the number of its marked content)
+from lib import plainerrors
 import pdfplumber, pikepdf
 
 VERSION, FILE, BOXES = 1, 'no_text_kept.pdf', 'no_text_kept.json'
@@ -638,14 +639,12 @@ def prepare(src):
                 write_update(src, pdf, target)
         except (Refused, pikepdf.PdfError, KeyError, AttributeError, IndexError, TypeError, ValueError) as e:
             n = re.match(r'PDF (\d+): ', str(e)) if isinstance(e, Refused) else None
+            if not isinstance(e, Refused):
+                plainerrors.note('the text could not be put back', e)
             for q in [int(n.group(1))] if n else list(wanted):
                 no(
                     q,
-                    str(e)[n.end() :]
-                    if n
-                    else str(e)
-                    if isinstance(e, Refused)
-                    else f'the text could not be put back ({type(e).__name__})',
+                    str(e)[n.end() :] if n else str(e) if isinstance(e, Refused) else 'the text could not be put back',
                 )
                 wanted.pop(q)
             continue

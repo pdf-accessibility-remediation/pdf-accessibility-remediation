@@ -49,7 +49,7 @@ last the jobs' lock, for the last check and the renames only. Nothing waits for 
 """
 
 import os, re, errno, fcntl, secrets, datetime, threading, contextlib
-from lib import runlock, costs, damage, requestbudget, release as REL, staffwords
+from lib import runlock, costs, damage, plainerrors, requestbudget, release as REL, staffwords
 from . import allornone as AON, config, jobs, books as BK, names as NM, home as HM, runmeta as RM, savedfiles as SF
 
 SIDE = '_batch-files'  # in a PDF's folder in the Trash: its files that were beside it in the batch's folder
@@ -159,17 +159,17 @@ NEVER_DELETES = (
 NO_SUCH = 'There is no such item in the Trash. Reload the page.'
 
 
-# A move that failed and couldn't be undone (_undone): {error} its error, {names} what isn't where it was
+# A move that failed and couldn't be undone (_undone): {why} its cause when it is known (lib/plainerrors.py), {names} what isn't where it was
 STUCK_IN_TRASH = (
-    "The move to the Trash failed ({error}) and couldn't be undone. In the computer's Trash, but not listed here: {names}. "
+    "The files couldn't be moved to the Trash{why}, and the move couldn't be undone. In the computer's Trash, but not listed here: {names}. "
     + staffwords.REPORT
 )
 STUCK_UPLOADS = (
-    "The move to the Trash failed ({error}) and couldn't be undone. In the upload list, and no longer in the batch: {names}. "
+    "The files couldn't be moved to the Trash{why}, and the move couldn't be undone. In the upload list, and no longer in the batch: {names}. "
     + staffwords.REPORT
 )
 STUCK_BACK = (
-    "It couldn't be recovered ({error}), and what had already moved couldn't be returned to the Trash: {names}. "
+    "The files couldn't be recovered{why}, and those that had already moved couldn't be returned to the Trash: {names}. "
     + staffwords.REPORT
 )
 
@@ -356,14 +356,22 @@ def _undone(x, pairs, stuck_words, stuck=()):
             os.rename(at, was)
         except OSError:
             stuck.append(os.path.basename(at))
-    return Refused(stuck_words.format(error=type(x).__name__, names=_names(f'"{n}"' for n in stuck))) if stuck else x
+    return _stuck(x, stuck_words, stuck) if stuck else x
+
+
+def _stuck(x, stuck_words, names):
+    plainerrors.note("a move to or from the Trash failed and couldn't be undone", x)
+    return Refused(stuck_words.format(why=plainerrors.because(x), names=_names(f'"{n}"' for n in names)))
 
 
 def _not_moved(x):
     """The error of a move that was undone, in plain words."""
     if not isinstance(x, OSError):
         return x
-    return Refused(f'The move to the Trash failed ({type(x).__name__}), so nothing was moved.')
+    plainerrors.note('a move to the Trash failed and was undone', x)
+    return Refused(
+        f"The files couldn't be moved to the Trash{plainerrors.because(x)}. Nothing was moved. {plainerrors.again(x)}"
+    )
 
 
 # ------------------------------------------------------------------ what blocks a move
@@ -670,7 +678,7 @@ def _whole_batch(s, B, label, pl, mid):
             left = BT.take_again(s, given)
             error = _undone(x, [(to, B)], STUCK_IN_TRASH)
             if left and error is x:
-                error = Refused(STUCK_UPLOADS.format(error=type(x).__name__, names=_names(f'"{n}"' for n in left)))
+                error = _stuck(x, STUCK_UPLOADS, left)
             raise _not_moved(error) from x
         BT.gave_back(given)
     _drop_name(s, 'batches', label)
@@ -1556,7 +1564,10 @@ def put_back(s, mid):
                 try:
                     back(s, es, refresh, lambda done: log(s, {'what': 'put-back', 'move': mid, 'kind': what, **done}))
                 except OSError as x:
-                    raise Refused(f"It couldn't be recovered ({type(x).__name__}), so nothing was changed.") from x
+                    plainerrors.note('a recovery from the Trash failed and was undone', x)
+                    raise Refused(
+                        f"The files couldn't be recovered{plainerrors.because(x)}. Nothing was changed. {plainerrors.again(x)}"
+                    ) from x
     finally:
         _refresh_linked(refresh)
     _drop_home_cache(s)

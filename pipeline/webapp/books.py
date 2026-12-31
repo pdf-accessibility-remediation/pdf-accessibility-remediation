@@ -17,7 +17,8 @@ back to the file name, and a password-locked PDF is listed as locked. A protecte
 its settings restrict how it may be used) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
 """
 
-import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
+import os, re, json, errno, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
+from lib import plainerrors
 
 PDF_HEAD = b'%PDF-'
 NAME_MAX_BYTES = 200
@@ -462,12 +463,13 @@ def move_into(s, b, R):
     try:
         os.makedirs(d, exist_ok=True)
         if os.path.exists(dst):
-            raise FileExistsError(dst)
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), dst)
         os.rename(src, dst)
     except OSError as e:
+        plainerrors.note("a PDF couldn't be moved into its run's folder", e)
         raise Refused(
             409,
-            f"The PDF couldn't be moved into the run's folder ({type(e).__name__}), so nothing was started and nothing was moved.",
+            f"The PDF couldn't be moved into the run's folder{plainerrors.because(e)}. Nothing was started or moved. {plainerrors.again(e)}",
         )
     _seed(s, src, dst)
     n = note_of(src)

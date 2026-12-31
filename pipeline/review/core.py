@@ -54,6 +54,7 @@ from lib import (  # noqa: E402
     labeljoin,
     latetext,
     morenumbers,
+    plainerrors,
     plainwhy,
     prepinput,
     provennumbers,
@@ -298,13 +299,14 @@ def session_fields(body: dict, sid: str) -> tuple[str | None, str | None]:
 # ------------------------------------------------------------------ the trial run of apply.py
 # apply.py's check mode (APPLY_TREE_CHECK=1) prints it when its kept tag-tree index is wrong
 TREE_STALE_MARK = 'TREE INDEX STALE:'
+NOT_BUILT = "The draft couldn't be built"
 
 
 class TreeIndexStale(RuntimeError):
     """apply.py stopped in its check mode (#93 Part 3, C2). Not an OSError, ValueError or SubprocessError, so dry_run() and
     the draft don't turn it into a soft "the trial run stopped": in tests it fails loudly (review 12 M3). One place does
     catch it: the draft's build thread in review/server.py (its `except Exception`, about line 427) reports a stop there as a
-    failed draft ("The draft could not be built (TreeIndexStale)."). The stop is still written to APPLY_TREE_STALE_LOG, and
+    failed draft ("The draft couldn't be built.", with the error's name in the job's log). The stop is still written to APPLY_TREE_STALE_LOG, and
     tests/conftest.py fails the test and, at the end, the whole session on any line in it: that log is the backstop
     (review 14 L3)."""
 
@@ -476,14 +478,16 @@ def dry_run(R: str, pdf: str) -> dict[str, Any]:
             pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role
         )
         if code != 0 or log is None:
-            return {'figure_moves': None, 'why': f'the trial run of apply.py stopped (exit {code})'}
+            print(f'note: the trial run of apply.py stopped (exit {code})', file=sys.stderr, flush=True)
+            return {'figure_moves': None, 'why': 'the trial run on a copy stopped with an error'}
         res = trial_result(log, round(time.time() - t, 1), key)
         if trial_lp is not None:
             langtrial.save_trial(R, pdf, ai, trial_lp, log, res['seconds'])
         print(f'  figure moves: {len(res["figure_moves"])} ({res["seconds"]}s)', flush=True)
         return res
     except (OSError, ValueError, subprocess.SubprocessError) as e:
-        return {'figure_moves': None, 'why': f'the trial run of apply.py could not run ({type(e).__name__})'}
+        plainerrors.note('the trial run of apply.py could not run', e)
+        return {'figure_moves': None, 'why': f"the trial run on a copy couldn't be made{plainerrors.because(e)}"}
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -663,8 +667,7 @@ def draft_pdf(
             on_start=on_start,
         )
     except (OSError, subprocess.SubprocessError) as e:
-        code, log = None, None
-        err = type(e).__name__
+        code, log, err = None, None, e
     else:
         err = None
     if code != 0 or log is None or not os.path.isfile(out):
@@ -673,9 +676,10 @@ def draft_pdf(
                 os.remove(f)
         if code is not None and code < 0:
             raise ValueError('The draft was stopped before it was built.')
-        raise ValueError(
-            'The draft could not be built' + (f' ({err}).' if err else f' (the pipeline stopped, exit {code}).')
-        )
+        if err:
+            raise ValueError(plainerrors.failed(NOT_BUILT, err))
+        print(f'note: {NOT_BUILT}: apply.py stopped (exit {code})', file=sys.stderr, flush=True)
+        raise ValueError(f'{NOT_BUILT}. {plainerrors.again()}')
     # each move apply.py was given, back to its card: the reviewed moves in the executor's order, as the check left them
     specs = move_specs(items, decisions or {}, additions)
     moves = []

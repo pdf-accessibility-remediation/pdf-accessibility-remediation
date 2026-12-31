@@ -19,7 +19,7 @@ is, whether it belongs to the group and what it would change are read here again
 import collections, contextlib, datetime, difflib, hashlib, json, os, re, secrets, shutil, subprocess, sys, types, unicodedata
 from collections.abc import Callable
 from typing import Any
-from lib import autoclear, langtag, ocrwords, picidentity, rankgroups
+from lib import autoclear, langtag, ocrwords, picidentity, plainerrors, rankgroups
 
 VERSION = 5  # of the rules below: a new number reads every book again
 FILE, FOLDER = 'suggested_groups.json', 'suggested'
@@ -59,6 +59,11 @@ APPROVE, REJECT = (
     'approve',
     'reject',
 )  # what a press does with its rows; a press saved without an `action` approved them
+
+
+def _unread(what: str, e: Exception) -> str:
+    plainerrors.note(f'{what} could not be read', e)
+    return 'could not be read'
 
 
 def _l(x):
@@ -524,7 +529,7 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
         try:
             mine[it['id']] = (it, *one(it))
         except Exception as e:
-            why[it['id']] = str(e) if type(e) is ValueError else f'could not be read ({type(e).__name__})'
+            why[it['id']] = str(e) if type(e) is ValueError else _unread(it['id'], e)
     sets, decided = collections.defaultdict(list), {(v[1], (None, v[2])) for v in mine.values()}
     for v in mine.values():
         firsts = [k for k in sets if k[0] == v[4] and picidentity.alike(sets[k][0][5], v[5])]
@@ -561,14 +566,8 @@ def picture_groups(items, digest, ai, pdf, tags, pages_of, taken, named, why):
                 why.update({it['id']: 'the only place of this picture that looks like this' for it in own.values()})
                 continue
         except Exception as e:
-            why.update(
-                {
-                    v[0]['id']: f'a page could not be read ({e})'
-                    if type(e) is ValueError
-                    else f'could not be read ({type(e).__name__})'
-                    for v in vs
-                }
-            )
+            said = f'a page could not be read ({e})' if type(e) is ValueError else _unread('a repeated picture', e)
+            why.update({v[0]['id']: said for v in vs})
             continue
         rows, rest, words = [], [], False
         for k, (n, box, mark) in enumerate(places):
@@ -928,7 +927,7 @@ def build(
         try:
             groups += clean_rule_groups(items, trial, digest, ai, finished, lines, beside, why)
         except Exception as e:  # noqa: BLE001  a result that can't be read proves nothing: its rules stay cards
-            why[CLEAN] = f'the finished PDF could not be read ({type(e).__name__})'
+            why[CLEAN] = f'the finished PDF {_unread("the finished PDF", e)}'
         if deco:
             tags = None  # a PDF without the list from its runs to their tags: the other places are said to be left as they are
             with contextlib.suppress(Exception):

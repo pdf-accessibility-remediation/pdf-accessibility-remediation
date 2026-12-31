@@ -83,7 +83,7 @@ from . import pages as PG, runmeta as RM, savedrun as SV
 
 RUNS_MOD = runs  # find_run's own `runs` is the runs folder
 from review import manual as M, theme as TH
-from lib import release as REL, runlock
+from lib import plainerrors, release as REL, runlock
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 FILES = ('review.html', 'review.md')
@@ -498,6 +498,7 @@ def make(s, setup, code=None):
         with open(os.path.join(J, 'server.log'), 'a', encoding='utf-8') as f:
             f.write(f'{datetime.datetime.now().isoformat(timespec="seconds")} {msg}\n')
 
+    plainerrors.log_to(applog)
     RUNS = os.path.realpath(s['runs'])  # every file the server reads for a request is inside this folder
     assets = {
         n: (open(p, 'rb').read(), TYPES.get(os.path.splitext(p)[1].lower(), 'application/octet-stream'))
@@ -1146,7 +1147,7 @@ def make(s, setup, code=None):
                 return self.send(400, {'error': 'The upload stopped before the end of the file.'})
             except OSError as e:
                 try:
-                    return self.send(500, {'error': f'The PDF could not be saved ({e.strerror or e}).'})
+                    return self.send(500, {'error': plainerrors.failed("The PDF couldn't be saved", e)})
                 except OSError:
                     return None  # the browser has gone (Cancel): nothing to answer
             finally:

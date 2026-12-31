@@ -166,7 +166,8 @@ def test_an_answer_that_breaks_off_is_asked_for_once_more_and_the_other_requests
     broke, whole = lang_rec(R)['requests']
     assert broke['worst_usd'] > 0 and not broke.get('cost_usd') and whole['cost_usd'] == 0.004
     assert (
-        'the reply broke off or could not be read (IncompleteRead)' in json.dumps(broke)
+        'the reply broke off or could not be read; any charge' in json.dumps(broke)
+        and 'IncompleteRead' in json.dumps(broke)
         and aistatus.status(str(R))['steps']['language']['count'] == 1
     )
 

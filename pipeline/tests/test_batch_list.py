@@ -204,13 +204,11 @@ def test_the_approval_is_for_the_very_pdfs(ready):
     shas = [hashlib.sha256(open(path, 'rb').read()).hexdigest() for path in paths]
     approved = hashlib.sha256(''.join(f'{name}\t{sha}\n' for name, sha in zip(names, shas)).encode()).hexdigest()
     job = BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})
-    assert job['argv'][4] == f'--pdfs-sha256={approved}' and BL.content_fingerprint(BT.list_path(s, 'bb')) == approved
+    assert job['argv'][4] == f'--pdfs-sha256={approved}'
+    assert booklist.content_fingerprint(BT.list_path(s, 'bb')) == approved
     with open(paths[1], 'ab') as file:
         file.write(b'another PDF')  # while the job waits: the list is the same
-    assert BL.content_fingerprint(BT.list_path(s, 'bb')) != approved
-    changed = BL.content_fingerprint(BT.list_path(s, 'bb'))
-    write_list(s, f'{names[1]} {paths[1]}\n{names[0]} {paths[0]}\n')
-    assert BL.content_fingerprint(BT.list_path(s, 'bb')) not in (approved, changed)  # the order counts too
+    assert booklist.content_fingerprint(BT.list_path(s, 'bb')) != approved
 
 
 def test_a_finished_pdf_whose_file_is_gone_is_named_before_the_approval(ready):
@@ -219,7 +217,40 @@ def test_a_finished_pdf_whose_file_is_gone_is_named_before_the_approval(ready):
     found = BL.checked(s, 'bb', names)
     os.remove(found.paths[names[0]])
     with pytest.raises(damage.Refused, match='is missing'):
-        BL.approved_contents(s, 'bb', found)
+        BL.approved_contents(s, 'bb', found, names[1:])
+
+
+@pytest.mark.parametrize('same_time', [False, True], ids=['a new file', 'with its size and time'])
+def test_a_pdf_replaced_between_the_check_and_the_fingerprint_is_not_approved(ready, monkeypatch, same_time):
+    """The bytes that are compared with the batch's record are the ones that the fingerprint covers: they are read once."""
+    s, names = ready
+    real = BL.checked
+
+    def then_replaced(s, label, send=()):
+        found = real(s, label, send)
+        if send:  # the check of the PDFs to be sent has just passed
+            path = found.paths[names[1]]
+            before = os.stat(path)
+            data = open(path, 'rb').read()
+            open(path, 'wb').write(data[:-1] + b'#' if same_time else b'%PDF-1.4 another')
+            if same_time:
+                os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        return found
+
+    monkeypatch.setattr(BL, 'checked', then_replaced)
+    shown, made = BT.state(s, 'bb')['fingerprint'], len(jobs.all_jobs(s['jobs']))
+    with pytest.raises(damage.Refused, match='is not the one this batch was made with'):
+        BT.spend(s, 'bb', {'fingerprint': shown})
+    assert len(jobs.all_jobs(s['jobs'])) == made
+
+
+def test_each_pdf_is_read_once_for_the_approval(ready, monkeypatch):
+    s, names = ready
+    found, read, real = BL.checked(s, 'bb', names), [], booklist.content
+    monkeypatch.setattr(booklist, 'content', lambda path: read.append(path) or real(path))
+    approved = BL.approved_contents(s, 'bb', found, names)
+    assert read == [found.paths[name] for name in names]
+    assert approved == booklist.content_fingerprint(BT.list_path(s, 'bb'))
 
 
 def script(tmp_path, *args):

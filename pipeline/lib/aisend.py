@@ -405,8 +405,10 @@ def _read_call(out, worst):
         'output_tokens': u.get('completion_tokens'),
     }
     if out.get('timeout'):
-        why = f'the reply broke off or could not be read ({out["broke"]})' if out.get('broke') else 'no reply in time'
-        c.update(error={'code': 'timeout', 'message': f'{why}; any charge is not known'}, worst_usd=rounded_up(worst))
+        why = 'the reply broke off or could not be read' if out.get('broke') else 'no reply in time'
+        cause = {'cause': out['broke']} if out.get('broke') else {}
+        said = {'code': 'timeout', 'message': f'{why}; any charge is not known', **cause}
+        c.update(error=said, worst_usd=rounded_up(worst))
         return c
     if resp is None or not (resp.get('choices') or []) or failed_reply(resp):
         er = failed_reply(resp) or (resp or {}).get('error') or {}

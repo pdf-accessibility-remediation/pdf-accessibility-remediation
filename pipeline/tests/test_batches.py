@@ -10,7 +10,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs  # noqa: E402
+from lib import booklist, costs  # noqa: E402
 from webapp import batches as BT, batchlist as BL, jobs, books as BK  # noqa: E402
 from test_webapp import setup, settings  # noqa: E402,F401
 from test_webapp_home import pdf_bytes  # noqa: E402
@@ -156,7 +156,7 @@ def test_state_and_test_mode_spend(two):
         'batch_api.sh',
         'bb',
         '--list-sha256=' + BL.fingerprint(s, 'bb'),
-        '--pdfs-sha256=' + BL.content_fingerprint(BT.list_path(s, 'bb')),
+        '--pdfs-sha256=' + booklist.content_fingerprint(BT.list_path(s, 'bb')),
         BT.list_path(s, 'bb'),
     ]
 

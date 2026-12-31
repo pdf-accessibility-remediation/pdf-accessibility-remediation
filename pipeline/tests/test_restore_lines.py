@@ -267,7 +267,7 @@ def test_the_draft_pdf_gets_the_choices_and_the_ai_order_never_does(tmp_path, mo
     monkeypatch.setattr(core, 'check', lambda R, wo: [])
     pdf = tmp_path / 'a.pdf'
     pdf.write_bytes(b'x')
-    with pytest.raises(ValueError, match='could not be built'):
+    with pytest.raises(ValueError, match="The draft couldn't be built"):
         core.draft_pdf(str(tmp_path), str(pdf), {}, {}, str(tmp_path / 'draft.pdf'), restored=[choice(EDGE)])
     assert given[RL.KEY] == [choice(EDGE)]
     assert RL.KEY not in S.ai_order({'workorder': {'schema': 1, RL.KEY: [choice(EDGE)]}})

@@ -25,7 +25,7 @@ Every test fails closed: what can't be read, isn't proven or is contradicted any
 import collections, hashlib, json, os, re, tempfile
 from collections.abc import Iterable
 from typing import Any, NamedTuple
-from lib import bands, gaptext, keeplines, pagenums
+from lib import bands, gaptext, keeplines, pagenums, plainerrors
 from lib.workorder_check import pages_named
 
 VERSION = 2  # of the rules below: a new number reads every book again
@@ -618,10 +618,8 @@ def optional_numbers(
                 except No as e:
                     out['left'].append({**_shown(x), 'why': str(e)})
     except Exception as e:  # what can't be read isn't proven
-        return {
-            'proven': [],
-            'left': [{**_shown(x), 'why': f'could not be read ({type(e).__name__})'} for x in offered],
-        }
+        plainerrors.note('the numbers offered to be hidden could not be read', e)
+        return {'proven': [], 'left': [{**_shown(x), 'why': 'could not be read'} for x in offered]}
     for one in found:
         try:
             why = _backing(one, found)
@@ -715,7 +713,8 @@ def evidence(items, digest, ai, trial, path=None, adds=(), labels=None, last=Non
             why[it['id']] = str(e)
             return
         except Exception as e:
-            why[it['id']] = f'could not be read ({type(e).__name__})'
+            plainerrors.note(f'{it["id"]} could not be read', e)
+            why[it['id']] = 'could not be read'
             return
         out[it['id']] = {
             'rule': rule,
@@ -781,9 +780,10 @@ def evidence(items, digest, ai, trial, path=None, adds=(), labels=None, last=Non
                     lambda: page_numbers(it, n, rules, trial, pages, tags, given, digest, set(named) | set(elements)),
                 )
     except Exception as e:
+        plainerrors.note('the blank pictures and page numbers could not be read', e)
         for it in [*blanks, *(i for i, _ in numbers)]:
             out.pop(it['id'], None)
-            why[it['id']] = f'could not be read ({type(e).__name__})'
+            why[it['id']] = 'could not be read'
         return out
     for k, row in out.items():
         at = {(x['page'], x['edge'], _bare(x['text'])) for x in row.get('lines') or []}
@@ -1064,7 +1064,8 @@ def _pictures_seen(pdf: Any, path: str, pages: dict[int, Any], pictures: list[di
         except No as why:
             not_blank.append({**named, 'why': str(why)})
         except Exception as e:
-            not_blank.append({**named, 'why': f'it could not be read ({type(e).__name__})'})
+            plainerrors.note(f'the picture {x["obj"]} could not be read', e)
+            not_blank.append({**named, 'why': 'it could not be read'})
     return {'checked': len(pictures), 'problems': problems, 'blank': blank, 'not_blank': not_blank}
 
 

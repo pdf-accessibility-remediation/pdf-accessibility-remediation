@@ -17,7 +17,7 @@ of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folde
 
 import os, re, sys
 from lib import costs, damage, savedreply
-from lib.staffwords import REPORT
+from lib.staffwords import PERSISTS, REPORT
 from . import config, jobs, books as BK, spend as SP, runmeta as RM
 
 RUN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
@@ -461,15 +461,40 @@ def retry_kind(R):
     return 'estimate'
 
 
+def last_start(s, run):
+    """The job that a rerun takes its PDF and settings from, or None."""
+    ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
+    return ej[-1] if ej else None
+
+
+def pdf_of(job):
+    """The PDF that a job of run_api.sh is started with, or None when it is no longer there."""
+    argv = job['argv'] if job else []
+    path = argv[2] if len(argv) > 2 and argv[1] == 'run_api.sh' else None
+    return path if path and os.path.isfile(path) else None
+
+
+def refuse_other_pdf(R, src, saved_only):
+    """ValueError when the AI's saved answers can't be used for the PDF of the rerun, as run_api.sh refuses it once it starts."""
+    if not src:
+        said = "This PDF's file is no longer in its place, so it can't be processed."
+    elif (savedreply.finish_other if saved_only else savedreply.other_pdf)(R, src):
+        said = "The AI's saved reply can't be used: it was made for another file than the one this PDF has now."
+    else:
+        return
+    raise ValueError(f'{said} {damage.NOTHING} To continue, {damage.NEW_RUN} {PERSISTS}')
+
+
 def start_rerun(s, run, R, saved_only=False):
     """ "Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE). saved_only: a part of what the PDF has cost can't be
     read, so run_api.sh may send nothing at all (webapp/savedrun.py; jobs.refuse_busy asks lib/savedreply.py whether the reply is enough)."""
     if not saved_only and retry_kind(R) != 'rerun':
         raise ValueError('A new AI request is needed. Get a new estimate first.')
-    ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
-    if not ej:
+    e = last_start(s, run)
+    if not e:
         raise ValueError("This run wasn't started from the home page, so its settings aren't known here.")
-    e = ej[-1]
+    if not saved_only or savedreply.ready(R):  # else jobs.create says what the reply lacks
+        refuse_other_pdf(R, pdf_of(e), saved_only)
     env = {
         k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES')
     }  # #121, review 06: the intake it was estimated on

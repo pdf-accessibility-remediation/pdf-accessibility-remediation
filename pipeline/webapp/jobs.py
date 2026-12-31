@@ -28,9 +28,9 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 """
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
-from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF
+from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF, stillapproved
 from .jobholds import PAID_KINDS, related
-from lib import costs, damage, dates as D, savedreply
+from lib import costs, damage, dates as D, plainerrors, savedreply
 
 ACTIVE = ('queued', 'running')
 
@@ -799,7 +799,7 @@ def tick(J, s):
                     n += 1
                     batch_on = batch_on or alone
                     long_on = long_on or lone
-            lost = _costs_lost(j, s['runs'])
+            lost = _costs_lost(j, s['runs']) or stillapproved.changed(J, j)
             if lost:  # the place it had is free again at the next pass
                 _end_not_started(J, j, lost)
                 continue
@@ -896,4 +896,5 @@ def interrupt(J, jid, runs=None):
         os.killpg(pg, signal.SIGINT)
         return True, None
     except OSError as e:
-        return False, f'the job could not be reached ({e})'
+        plainerrors.note('the job could not be reached', e)
+        return False, 'the job could not be reached'

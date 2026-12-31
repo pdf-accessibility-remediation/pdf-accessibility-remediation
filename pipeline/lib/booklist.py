@@ -16,7 +16,7 @@ import hashlib
 import os
 from collections.abc import Iterable
 
-CHANGED = 'the list of PDFs changed after it was approved: nothing was started. Look at the batch again and start it from its page'
+CHANGED = 'refused: the list of PDFs changed after it was approved. Nothing was started. Look at the batch again and start it from its page'
 
 
 def digest(data: bytes) -> str:

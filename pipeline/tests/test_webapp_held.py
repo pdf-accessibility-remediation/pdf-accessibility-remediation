@@ -9,7 +9,7 @@ No book, no model, no network: the outcome files are synthetic, the credit is pa
 estimate job's own command) runs against tests/fakeor's fake OpenRouter.
 """
 
-import os, sys, json, subprocess
+import hashlib, os, sys, json, subprocess
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -207,7 +207,8 @@ def test_ask_again_starts_a_bound_paid_job(setup, credit):
         j['kind'] == 'ai-retry'
         and j['paid']
         and j['fingerprint'] == fp
-        and j['argv'] == ['bash', 'run_api.sh', str(src), 'book', 'rv']
+        and j['argv'] == ['bash', 'run_api.sh', str(src), 'book', 'rv', f'--pdf-sha256={j["book_sha"]}']
+        and j['book_sha'] == hashlib.sha256(open(src, 'rb').read()).hexdigest()
     )
     assert j['env_set'] == {
         'RUN_DIR': str(W),
@@ -287,7 +288,10 @@ def test_a_batch_pdf_must_fit_what_is_left_of_the_batch_limit(setup, credit, mon
     )
     monkeypatch.setattr(costs, 'batch_spent', lambda B_, rd=None: {'usd': 1.0})
     a = SP.authorize(s, 'retry', 'batches/b1/bk', str(W), fp)
-    assert a['argv'][3:] == ['bk', 'b1'] and a['env_set']['LANGUAGE_MAX_USD'] == '0.83'
+    assert (
+        a['argv'][3:] == ['bk', 'b1', f'--pdf-sha256={a["extra"]["book_sha"]}']
+        and a['env_set']['LANGUAGE_MAX_USD'] == '0.83'
+    )
 
 
 def test_the_credit_and_the_pdf_limit_are_checked(setup, credit):

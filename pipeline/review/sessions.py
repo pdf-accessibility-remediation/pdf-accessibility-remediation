@@ -34,6 +34,7 @@ from lib import (
     labeljoin,
     latetext,
     ocrpages,
+    plainerrors,
     tablereview,
     textpages,
     topics,
@@ -392,7 +393,9 @@ def replay_to(R, D):
     try:
         replay.export(rec, reply)
         replay.copy_intake(os.path.join(R, '_intake'), os.path.join(D, '_intake'))
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except OSError as exc:
+        raise Refused(plainerrors.failed("The saved reply couldn't be copied into the new run", exc)) from exc
+    except (ValueError, TypeError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     import shlex
 

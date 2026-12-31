@@ -384,7 +384,7 @@ def test_what_the_check_could_not_do_is_no_pass(blank, monkeypatch):
 
     monkeypatch.setattr(autoclear, '_white', stop)
     found = seen(blank.out, blank.log)
-    assert found == pictures(obj=blank.obj, not_blank=['it could not be read (OSError)'])
+    assert found == pictures(obj=blank.obj, not_blank=['it could not be read'])
     ((why),) = said(blank.row, blank.log, found)
     assert why.startswith('unknown') and 'could not be read' in why
 

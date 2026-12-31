@@ -87,12 +87,13 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from collections.abc import Callable
 from typing import Any
 from . import core, acrobat as AC, ahead, boxes as BX, leftasis, restorelines, theme as TH
-from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, runlock, settings
+from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, plainerrors, runlock, settings
 from .workers import Workers
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
+NOT_KEPT = ("The correction couldn't be saved", "The correction couldn't be removed")
 
 
 def in_look(page):
@@ -1458,7 +1459,7 @@ def _serve(
                         },
                     )
                 except Exception as e:
-                    return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
+                    return self.send(500, {'error': plainerrors.failed(f"The text of PDF {n} couldn't be read", e)})
             if path in page_urls or path in word_urls or path in large_urls:
                 f = (
                     page_image(page_urls[path])
@@ -1872,12 +1873,7 @@ def _serve(
                     except ValueError as e:
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
                     except Exception as e:
-                        return self.send(
-                            500,
-                            {
-                                'error': f'The correction was not {"removed" if fields["remove"] else "saved"} ({type(e).__name__}).'
-                            },
-                        )
+                        return self.send(500, {'error': plainerrors.failed(NOT_KEPT[bool(fields['remove'])], e)})
                     correction_rows()  # #215: the words it holds as "Languages" rows, at once
                     return self.send(
                         200,
@@ -2164,7 +2160,7 @@ def _serve(
                     probs = checked()[0]  # what is left out, worded as on the cards (core.problems)
                 except Exception as e:
                     with draft_lock:
-                        draft.update(state='failed', error=f'The draft could not be started ({type(e).__name__}).')
+                        draft.update(state='failed', error=plainerrors.failed("The draft couldn't be started", e))
                     return self.send(500, {**draft_state(), **ver})
 
                 def started(p):  # a stop that came before apply.py started stops it too
@@ -2211,9 +2207,7 @@ def _serve(
                         with draft_lock:
                             draft.update(
                                 state='failed',
-                                error=str(e)
-                                if isinstance(e, ValueError)
-                                else f'The draft could not be built ({type(e).__name__}).',
+                                error=str(e) if isinstance(e, ValueError) else plainerrors.failed(core.NOT_BUILT, e),
                             )
                     finally:
                         if jobs.closing():

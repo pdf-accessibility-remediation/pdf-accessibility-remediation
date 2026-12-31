@@ -13,7 +13,7 @@ _intake/intake.json (status and summary); the AI call's from run.json (error, fi
 
 import os, re, json
 from . import jobs, runmeta as RM
-from lib import costread
+from lib import costread, damage
 from lib.staffwords import ADD_CREDIT, CHARGES, PERSISTS, REPORT
 
 
@@ -85,6 +85,8 @@ def stop_step(text):
 def stop_reason(text):
     """A failed job in one sentence, from its log alone: "It stopped at the AI request: the saved reply doesn't fit this PDF." None when the
     log names no step."""
+    if refused := refusal(text):
+        return refused[5]
     at = STOPPED_AT.get(stop_step(text))
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
@@ -160,12 +162,107 @@ def at(step, pred):
     return lambda c: c['step'] == step and pred(c)
 
 
+REFUSED = r'^(?:refused(?: before any AI request)?|stopped|could not start): '
+
+
+def ended_with(text, pat):
+    """Whether a refusal whose line holds pat ended the run: a step that goes on without the AI's answer prints one too, and the run continues."""
+    found = [m for m in re.finditer(REFUSED + r'.*$', text, re.M) if re.search(pat, m.group())]
+    rest = text[found[-1].end() :] if found else ''
+    return bool(found) and not re.search(r'^▶ |goes on without them', rest, re.M)
+
+
+def refused_with(pat):
+    return lambda c: c['status'] == 'failed' and ended_with(c['text'], pat)
+
+
+COSTS_DAMAGED = r'The saved cost records? of .* (?:is|are) damaged: '
+COSTS_REFUSED = refused_with(COSTS_DAMAGED)
+
 REPORT_IT = f'{REPORT} "Details" says what happened.'
 
 # ------------------------------------------------------------------ the table, in the order rows are tried (first match wins)
 # (code, step, matcher, (source file, pinned text) or None, headline, meaning, todo, next buttons, details' command or None)
 RETRY_TODO = 'Select "Get a new estimate", then "Ask the AI again", or select "Review without the missing suggestions".'
 ROWS = [
+    # --- a check that ended the run before anything was sent (run_api.sh, batch_api.sh, lib/sendcheck.py, and the app's own right before the start)
+    (
+        'P1',
+        'start',
+        refused_with(r'changed after it was approved'),
+        ('lib/sendcheck.py', 'changed after it was approved'),
+        "The PDF isn't the one that was approved.",
+        'The file of this PDF was replaced after the start was approved. Nothing was sent to the AI service for the new file.',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P6',
+        'start',
+        refused_with(r': no such PDF: '),
+        ('webapp/stillapproved.py', 'no such PDF: '),
+        "The PDF's file couldn't be found.",
+        'The PDF this run was started from is no longer in its place. Nothing was sent to the AI service.',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P2',
+        'start',
+        refused_with(r'answers for one file are never used for another|work order was written for a different file'),
+        ('lib/savedreply.py', "The AI's answers for one file are never used for another."),
+        "The AI's saved answers are for another file.",
+        "This run's PDF isn't the one that the saved answers were made for, or the run doesn't say which one it was. Nothing was sent to the AI service.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P3',
+        'start',
+        refused_with(r"can't be finished from"),
+        ('lib/savedreply.py', "so this PDF can't be finished from a saved reply"),
+        "This PDF can't be finished from the AI's saved reply.",
+        "The saved reply is incomplete or can't be used. Nothing was sent to the AI service.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P4',
+        'start',
+        refused_with(r"can't be kept"),
+        ('lib/costread.py', "a damaged file of costs can't be kept under another name"),
+        "The PDF's saved cost record couldn't be copied.",
+        'The app keeps a copy of a damaged cost record before it goes on. Nothing was sent or changed.',
+        f'Select "Try again". {PERSISTS}',
+        ['retry'],
+        None,
+    ),
+    (
+        'P5r',
+        'retry',
+        lambda c: str(c['job'].get('kind')).startswith('ai-retry') and COSTS_REFUSED(c),
+        ('lib/damage.py', 'The saved cost record of this PDF is damaged: '),
+        "The saved costs couldn't be read.",
+        "A saved cost record was damaged when this step started, so the cost limits couldn't be checked. Nothing was sent to the AI service.",
+        RETRY_TODO,
+        [],
+        None,
+    ),
+    (
+        'P5',
+        'start',
+        lambda c: COSTS_REFUSED(c),
+        ('lib/damage.py', 'The saved cost record of this PDF is damaged: '),
+        "The saved costs couldn't be read.",
+        "A saved cost record was damaged when this step started, so the cost limits couldn't be checked. Nothing was sent to the AI service.",
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
+        None,
+    ),
     # --- #151: "Ask the AI again" and its estimate, on a run held at its review stop (the card's own buttons, no `next`)
     (
         'R2',
@@ -821,6 +918,16 @@ ROWS = [
 ]
 
 
+CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6')
+
+
+def refusal(text):
+    """The row of the check that ended a failed job before anything was sent, from its log alone; None when none did. The scripts' own words name
+    folders and settings, which stay in the log and under "Details"."""
+    c = {'text': text, 'status': 'failed', 'job': {}}
+    return next((row for row in ROWS if row[0] in CHECKED and row[2](c)), None)
+
+
 def _details(s, c, row):
     d = {
         'step': STEP_WORDS.get(c['step'], c['step']),
@@ -858,6 +965,30 @@ def _details(s, c, row):
     if row and row[0] == 'C5r':
         d['note'] = 'For a run started outside the app, see docs/intake.md.'
     return d
+
+
+START_AGAIN = (
+    f'To continue, select "Get new estimates for the unfinished PDFs", then "Start remediation" again. {PERSISTS}'
+)
+NOT_STARTED = 'Batch Not Started'
+
+
+def of_batch_job(s, job, replaced):
+    """The card for a batch that ended before any of its PDFs was started, or None: a file of it had changed, or its costs couldn't be read.
+    replaced(): the message for the PDF whose file isn't the batch's own now, or None."""
+    if not job or job['status'] != 'failed':
+        return None
+    text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0]
+    if ended_with(text, r'changed after it was approved|no such PDF: ') or 'no such PDF: ' in text and '▶ ' not in text:
+        other = replaced()
+        said = 'A PDF of this batch, or its list of PDFs, was changed after the start was approved.'
+        return (other or damage.Message(NOT_STARTED, f'{said} {damage.NOTHING}', START_AGAIN)).card()
+    if ended_with(text, COSTS_DAMAGED):
+        said = (
+            "A saved cost record was damaged when the batch was about to start, so the batch limit couldn't be checked."
+        )
+        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
+    return None
 
 
 BATCH_TODO = f'Start a new run of this PDF from the home page. {PERSISTS}'

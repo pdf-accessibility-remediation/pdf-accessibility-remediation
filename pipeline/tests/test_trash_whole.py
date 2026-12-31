@@ -7,6 +7,7 @@ whichever write or rename fails, and no job is made or started between the check
 import contextlib
 import json
 import os
+import re
 import resource
 import subprocess
 import sys
@@ -129,7 +130,7 @@ def each_write_fails(monkeypatch, t, act, least):
             try:
                 done = act()
             except TR.Refused as x:
-                assert 'so nothing was' in str(x)
+                assert re.search(r'because the disk is full\. Nothing was (moved|changed)\. Make some space ', str(x))
             else:
                 assert failed >= least, seen
                 return done
@@ -162,13 +163,13 @@ def test_a_full_disk_changes_nothing(setup, kind):
     move = kind(setup, s)
     BK.listing(s)  # the sha256 of each PDF is known, as after any page
     before = everything(setup)
-    with full_disk(), pytest.raises(TR.Refused, match='so nothing was moved'):
+    with full_disk(), pytest.raises(TR.Refused, match=r'\. Nothing was moved\. '):
         move()
     assert everything(setup) == before
     mid = move()['id']
     jobs_done(s)
     before = everything(setup)
-    with full_disk(), pytest.raises(TR.Refused, match='so nothing was changed'):
+    with full_disk(), pytest.raises(TR.Refused, match=r'\. Nothing was changed\. '):
         TR.put_back(s, mid)
     assert everything(setup) == before
 
@@ -443,7 +444,7 @@ def test_a_pdf_that_cannot_be_removed_stays_in_its_saved_batch(setup, monkeypatc
     before = everything(setup)
     with (
         full_disk(),
-        pytest.raises(ValueError, match=r"couldn't be removed from the batch \(OSError\), so nothing was changed"),
+        pytest.raises(ValueError, match=r"couldn't be removed from the batch\. Nothing was changed\. Try again\. "),
     ):
         BT.remove_saved(s, 'bb', 'a')
     assert everything(setup) == before

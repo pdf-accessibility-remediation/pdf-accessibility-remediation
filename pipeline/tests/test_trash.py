@@ -358,7 +358,9 @@ def test_a_partial_move_that_errors_halfway_moves_nothing(setup, monkeypatch):
         return real(s_, src, base)
 
     monkeypatch.setattr(TR, '_rename', failing)
-    with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'):
+    with pytest.raises(
+        TR.Refused, match=r"^The files couldn't be moved to the Trash\. Nothing was moved\. Try again\. "
+    ):
         TR.move_batch(s, 'Spring', ['a', 'c'])
     assert tree(B) == before and records(s, 'Spring') == recs and _listed(s) == ['a', 'b', 'c']
     assert in_trash(setup) == [] and not os.path.exists(os.path.join(s['jobs'], 'trash-log.json'))
@@ -813,14 +815,16 @@ def test_several_uploaded_pdfs_stay_together_when_a_step_fails(setup, monkeypatc
 
     with monkeypatch.context() as m:
         m.setattr(TR, '_rename', second_fails(TR._rename, []))  # a.pdf, a.json, then b.pdf fails
-        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'):
+        with pytest.raises(
+            TR.Refused, match=r"^The files couldn't be moved to the Trash\. Nothing was moved\. Try again\. "
+        ):
             TR.move_pdfs(s, ks)
     assert tree(setup / 'uploads') == ups and in_trash(setup) == []
     mid = TR.move_pdfs(s, ks)['id']
     trash, log = tree(setup / 'Trash'), the_log(s)
     with monkeypatch.context() as m:
         m.setattr(TR, '_rename_back', second_fails(TR._rename_back, [0]))  # a.pdf, then b.pdf fails
-        with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"):
+        with pytest.raises(TR.Refused, match=r"^The files couldn't be recovered\. Nothing was changed\. Try again\. "):
             TR.put_back(s, mid)
     assert tree(setup / 'uploads') == {} and tree(setup / 'Trash') == trash and the_log(s) == log
     shutil.copyfile(setup / 'Trash' / 'b.pdf', setup / 'uploads' / 'again.pdf')
@@ -854,8 +858,11 @@ def test_several_uploaded_pdfs_stay_in_the_list_when_the_log_cannot_be_written(s
 
     with monkeypatch.context() as m:
         m.setattr(TR.AON, 'open', full, raising=False)
-        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'):
+        with pytest.raises(TR.Refused) as x:
             TR.move_pdfs(s, ks)
+    assert str(x.value).startswith(
+        "The files couldn't be moved to the Trash because the disk is full. Nothing was moved. Make some space on this computer, then try again. "
+    )
     assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and the_log(s) == log and TR.count(s) == 1
     mid = TR.move_pdfs(s, ks)['id']  # room again: the same move works
     assert [e['file'] for e in the_log(s) if e['move'] == mid] == ['a.pdf', 'b.pdf', 'c.pdf']
@@ -958,7 +965,7 @@ def test_a_put_back_that_fails_halfway_returns_everything_to_the_trash(setup, mo
         return real(src, dst)
 
     monkeypatch.setattr(TR, '_rename_back', failing)
-    with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"):
+    with pytest.raises(TR.Refused, match=r"^The files couldn't be recovered\. Nothing was changed\. Try again\. "):
         TR.put_back(s, r['id'])
     assert tree(B) == before and records(s, 'Spring') == recs and tree(setup / 'Trash') == trash and the_log(s) == log
 

@@ -2768,8 +2768,8 @@ def reuse_earlier(job: IntakeRun) -> int | None:
         other = [k for k in ('REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES') if settings.get(k) and was(k) != job.settings[k]]
         if other:  # #227: a choice of pages is never applied to an intake made for another one
             print(
-                f'intake: stopped: the saved intake was made with another choice of pages ({", ".join(other)}). It is left as it is. Run this PDF again '
-                'without INTAKE_REUSE=1: its AI decisions are then made anew'
+                f'intake: stopped: the saved intake was made with another choice of pages ({", ".join(other)}). It is left as it is. To use the '
+                'new choice, start a new run of this PDF, under another name: its AI decisions are then made anew'
             )
             return 3
         same = True  # FROM= rerun: the saved reply was written for this intake result
