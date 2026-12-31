@@ -565,7 +565,7 @@ def test_a_standing_refusal_is_said_once_on_the_strip(tmp_path):
     s = MP.strip(R, rec)
     assert s['ship']['why'] is None and s['refusal'] == (
         "The book's PDF has changed since this report was made, so no results can be recorded for it "
-        "and it can't be marked as shipped. Whoever looks after the app can check it."
+        "and it can't be marked as shipped. Report the issue to the app's developers."
     )
     assert MP.state(R, 'r')['refusal'] == MP.CHANGED_BY_HAND  # the evaluation page keeps Record's words
     core.save(
@@ -754,5 +754,7 @@ def test_a_draft_never_keeps_checked_by(tmp_path):
     assert 'Lee' not in page and len(forms) == 2 and 'Kim' not in ''.join(forms)
     mj = open(os.path.join(os.path.dirname(MP.__file__), 'manual.js'), encoding='utf-8').read()
     assert (
-        'const kept = sec.collect(); delete kept.by;' in mj and 'delete mine.data.by;' in mj
+        'const bare = d => { const x = { ...d }; delete x.by; return x; };' in mj
+        and 'data: bare(sec.collect())' in mj
+        and 'delete mine.data.by;' in mj
     )  # the browser's copy: none kept, an old one dropped

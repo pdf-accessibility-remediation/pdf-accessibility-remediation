@@ -15,7 +15,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs, requestbudget  # noqa: E402
+from lib import costs, damage, requestbudget  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
 from test_batches import body, facts, ready_batch, refill  # noqa: E402
 from test_damaged_details import put  # noqa: E402
@@ -113,13 +113,14 @@ def never_nothing(R, what):
     assert costs.cost_words(a).endswith(costs.NOT_ALL_READ) and costs.after_line(R).endswith(costs.NOT_ALL_READ), what
     assert costs.unreadable(R) and costs.batch_unreadable(B), what
     assert requestbudget.not_known(R) >= 0 and requestbudget.batch_not_known(B) >= 0, what
-    with pytest.raises(ValueError, match="can't be read"):
+    with pytest.raises(ValueError, match='The saved cost record of this PDF is damaged: '):
         costs.book_spent(R)
     spent, total = costs.batch_spent(B), costs.batch([], limit=1000, folder=B)
     assert spent['unreadable'] is True and spent['usd'] >= 0, what
     assert total['unreadable'] is True and total['fits']['batch'] is False and total['fit_n'] == 0, what
     assert costs.batch([R], limit=1000)['fits']['batch'] is False, what
-    assert costs.batch_over_words(total) == costs.BATCH_REFUSED, what
+    assert costs.batch_over_words(total) == damage.batch_costs(B).text, what
+    assert damage.costs_reason(R) in damage.REASONS, what
     assert costs.shown_words(B, {}).endswith(costs.NOT_ALL_READ), what
 
 
@@ -271,12 +272,14 @@ def nothing_is_sent(s, B, names):
             if os.path.isdir(os.path.join(B, n))
         ],
     ):
-        with pytest.raises((ValueError, SP.Refused), match="can't be read"):
+        with pytest.raises((ValueError, SP.Refused), match='saved cost records? of .* damaged: '):
             act()
     assert len(jobs.all_jobs(s['jobs'])) == made
-    assert st['spend'] is None or st['spend']['why'] == RM.BATCH_COSTS_REFUSED
+    why = st['costs_refused']
+    assert why['heading'] == damage.COSTS_HEADING and 'New run of this PDF' in why['todo']
+    assert st['spend'] is None or st['spend']['why'] == f'{why["meaning"]} {why["todo"]}'
     page = BT.page(s, 'bb')
-    assert 'New run of this PDF' in RM.BATCH_COSTS_REFUSED and RM.BATCH_COSTS_REFUSED.split('"')[0] in page
+    assert json.dumps(why['meaning'])[1:-1] in page
     assert costs.NOT_ALL_READ in st['totals']['cost_words']
     return st
 
@@ -344,13 +347,13 @@ def test_a_single_run_whose_cost_cant_be_read_sends_nothing(two_pdfs, monkeypatc
     R = os.path.join(B, names[1])
     put(R, 'attempts.json', '{')
     e = costs.estimate(R, limits=costs.limits_of(s), credit_read=50.0)
-    assert e['blocked'] == {'code': 'costs', 'words': costs.PDF_REFUSED} and e['fits']['per_book'] is False
+    assert e['blocked'] == {'code': 'costs', 'words': damage.pdf_costs(R).text} and e['fits']['per_book'] is False
     made = len(jobs.all_jobs(s['jobs']))
     for kind in ('estimate', 'batch-estimate', 'spend', 'ai-retry', 'ai-estimate', 'ai-retry-estimate', 'ocr-lang'):
-        with pytest.raises(ValueError, match="can't be read"):
+        with pytest.raises(ValueError, match='saved cost record of .* is damaged: it is incomplete'):
             jobs.create(s['jobs'], kind, f'batches/bb/{names[1]}', ['true'], {}, R=R, paid=kind in jobs.PAID_KINDS)
     for kind in ('spend', 'ai-retry', 'ocr-lang'):  # nor for the other PDF of its batch, whose own costs are whole
-        with pytest.raises(ValueError, match='this batch has cost'):
+        with pytest.raises(ValueError, match="the batch limit can't be checked"):
             other = os.path.join(B, names[0])
             jobs.create(s['jobs'], kind, f'batches/bb/{names[0]}', ['true'], {}, R=other, paid=True)
     assert len(jobs.all_jobs(s['jobs'])) == made
@@ -360,6 +363,12 @@ def test_a_single_run_whose_cost_cant_be_read_sends_nothing(two_pdfs, monkeypatc
 # ------------------------------------------------------------------ what a person reads
 def plain(html):
     return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html))
+
+
+def card_words(st):
+    """The card about a batch's costs as its page shows it, without its button."""
+    why = st['costs_refused']
+    return f'{why["heading"]} {why["meaning"]} Next Steps {why["todo"]}'
 
 
 def test_the_batch_page_says_that_a_part_cant_be_read(two_pdfs, tmp_path):
@@ -372,13 +381,13 @@ def test_the_batch_page_says_that_a_part_cant_be_read(two_pdfs, tmp_path):
     top = dict(facts(tmp_path, **st))
     assert top['Already Spent in This Batch'] == f'$1.00, {costs.NOT_ALL_READ}'
     said = plain(body(tmp_path, st))
-    assert "2 PDFs moved to the Trash (AI cost $1.00, counted in the cost above; the cost of 1 can't be read)" in said
-    assert plain(RM.BATCH_COSTS_REFUSED) in said and 'Get new estimates' not in said
+    trashed = '2 PDFs moved to the Trash (AI cost $1.00, counted in the cost above; the cost record of 1 is damaged)'
+    assert trashed in said and card_words(st) in said and 'Get new estimates' not in said
     put(B, 'trashed.json', '{')
     st = BT.state(s, 'bb')
     said = plain(body(tmp_path, st))
     assert st['trashed'] == {'n': 0, 'cost_usd': 0, 'unread': None}
-    assert "The AI cost of this batch's PDFs in the Trash can't be read." in said
+    assert "The saved cost record of this batch's PDFs in the Trash is damaged." in said
     assert dict(facts(tmp_path, **st))['Already Spent in This Batch'] == f'$0.00, {costs.NOT_ALL_READ}'
 
 
@@ -388,11 +397,11 @@ def test_every_phase_of_the_batch_page_gives_the_next_step(two_pdfs, tmp_path):
     st = BT.state(s, 'bb')
     for phase in ('language', 'estimating', 'missing', 'needs-spend', 'ready', 'stopped', 'review'):
         said = plain(body(tmp_path, {**st, 'phase': phase, 'spend': st['spend'] if phase == 'ready' else None}))
-        assert said.count(plain(RM.BATCH_COSTS_REFUSED)) == 1, phase
+        assert said.count(card_words(st)) == 1, phase
         assert "Each PDF's page says more." not in said, phase
         assert dict(facts(tmp_path, **{**st, 'phase': phase})) and 'Get new estimates' not in said, phase
     said = plain(body(tmp_path, {**st, 'phase': 'finished', 'spend': None}))
-    assert plain(RM.BATCH_COSTS_REFUSED) not in said  # nothing is left to send
+    assert st['costs_refused']['meaning'] not in said and damage.COSTS_HEADING not in said  # nothing is left to send
     assert costs.NOT_ALL_READ in dict(facts(tmp_path, **{**st, 'phase': 'finished'}))['Total Cost']
 
 
@@ -415,11 +424,12 @@ def test_the_run_page_offers_no_step_that_would_be_refused(two_pdfs, tmp_path):
     put(R, 'run.json', '{"estimate": {}, "usage": {"cost_usd": "1"}}')
     jobs.create(s['jobs'], 'review', 'Alone/one', ['true'], {}, R=R)
     st = RN.pending_state(s, 'Alone/one', R)
-    assert st['costs_refused'] == costs.PDF_REFUSED
+    why = damage.pdf_costs(R)
+    assert st['costs_refused'] == {**why.card(), 'finish': False}
     put(R, 'run.json', '{"estimate": {}}')
     assert RN.pending_state(s, 'Alone/one', R)['costs_refused'] is None
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    cut = js[js.index('function pendingBlock(s)') : js.index('// "Language of the Scanned Pages" (D4)')]
+    cut = js[js.index('const NEXT = {') : js.index('// "Language of the Scanned Pages" (D4)')]
     phases = ('needs-spend', 'language', 'stopped', 'saved-reply', 'estimate', 'new')
     drawn = [{**st, 'phase': phase, 'failure': None, 'batch': None} for phase in phases]
     code = (
@@ -433,7 +443,7 @@ def test_the_run_page_offers_no_step_that_would_be_refused(two_pdfs, tmp_path):
     out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     for phase, html in zip(phases, json.loads(out.stdout)):
-        assert html.count(costs.PDF_REFUSED) == 1, phase
+        assert html.count(why.meaning) == html.count(why.steps) == html.count('<h4>Next Steps</h4>') == 1, phase
         assert re.findall('data-act="(.*?)"', html) == (['dismiss'] if phase == 'needs-spend' else []), phase
 
 
@@ -443,7 +453,7 @@ def test_the_dashboard_says_which_pdf(two_pdfs, tmp_path):
     rows = BT.state(s, 'bb', with_dashboard=True)['dashboard']
     assert {r['name']: r['cost_unread'] for r in rows} == {names[0]: True, names[1]: False}
     result = {'needs': 0, 'ai': 0, 'safety': 'ok', 'vb': 0, 'va': 0, 'new': 0, 'pages': 1, 'reviewed': True}
-    for cost, unread, cell in ((1.14, True, 'at least $1.14'), (0, True, "can't be read"), (1.14, False, '$1.14')):
+    for cost, unread, cell in ((1.14, True, 'at least $1.14'), (0, True, costs.COST_NOT_KNOWN), (1.14, False, '$1.14')):
         row = {**rows[0], 'result': {**result, 'cost': cost}, 'cost_unread': unread}
         assert f'<td>{cell}</td>' in dash(tmp_path, {'phase': 'finished', 'dashboard': [row]}).replace('&#39;', "'")
 
@@ -498,7 +508,8 @@ def test_the_script_never_writes_over_costs_it_cant_read(tmp_path, env):
         put(str(R), 'workorder.ai.json', '{}')
     before = all_of(R)
     out = script('run_api.sh', str(pdf), 'a', 'one', RUNS_DIR=str(tmp_path / 'runs'), **env)
-    assert out.returncode != 0 and "can't be read" in out.stdout + out.stderr, out.stdout + out.stderr
+    said = out.stdout + out.stderr
+    assert out.returncode != 0 and 'The saved cost record of this PDF is damaged: it is incomplete.' in said, said
     assert 'Traceback' not in out.stdout + out.stderr and all_of(R) == before
 
 
@@ -510,7 +521,8 @@ def test_a_batch_from_the_terminal_stops_before_its_estimates(tmp_path):
     (tmp_path / 'books.txt').write_text(f'one {pdf}\n')
     out = script('batch_api.sh', 'bx', str(tmp_path / 'books.txt'), RUNS_DIR=str(tmp_path / 'runs'))
     said = out.stdout + out.stderr
-    assert out.returncode != 0 and costs.BATCH_REFUSED in said and 'Traceback' not in said, said
+    why = damage.batch_costs(str(B), terminal=True).text
+    assert out.returncode != 0 and why in said and 'Traceback' not in said, said
     assert not (B / 'one').exists()
 
 
@@ -524,20 +536,22 @@ def test_the_summary_says_that_a_part_cant_be_read(tmp_path):
     text = (B / 'summary.md').read_text()
     assert '| two |' in text and '$0.500' in text and '| one |' in text
     assert f'AI cost $0.500, {costs.NOT_ALL_READ}' in text
-    assert "2 PDFs moved to the Trash (AI cost $1.000; the cost of 1 can't be read), not counted above" in text
+    part = 'AI cost $1.000; the cost record of 1 is damaged'
+    assert f'2 PDFs moved to the Trash ({part}), not counted above' in text
+    assert damage.batch_costs(str(B), terminal=True).meaning in text
     put(str(B), '.shown.json', json.dumps({'ceiling_usd': 2, 'spent_usd': 0}))
     assert script('batch_api.sh', 'bx', RUNS_DIR=str(tmp_path / 'runs'), SUMMARY_ONLY='1').returncode == 0
     text = (B / 'summary.md').read_text()
     assert re.search(r'Total Cost: \$1\.50.*' + re.escape(costs.NOT_ALL_READ), text)
-    assert "(AI cost $1.000; the cost of 1 can't be read), counted above" in text
+    assert f'({part}), counted above' in text
     put(str(B), 'trashed.json', json.dumps([{'name': 'gone', 'cost_usd': 1}]))
     assert costs.trash_line(str(B), True) == '1 PDF moved to the Trash (AI cost $1.000), counted above'  # as before
     put(str(B), 'trashed.json', '[]')
     assert costs.trash_line(str(B), True) == ''
     put(str(B), 'trashed.json', json.dumps([{'name': 'lost', 'cost_usd': None}]))
-    assert costs.trash_line(str(B), True) == "1 PDF moved to the Trash (AI cost can't be read)"
+    assert costs.trash_line(str(B), True) == f'1 PDF moved to the Trash (AI cost {costs.COST_NOT_KNOWN})'
     put(str(B), 'trashed.json', '{')
-    assert "in the Trash can't be read" in costs.trash_line(str(B), True)
+    assert costs.trash_line(str(B), True) == costs.TRASH_NOT_KNOWN
 
 
 @pytest.mark.parametrize('run', [3, 'x', [1], True])
@@ -555,7 +569,7 @@ def test_the_summary_takes_a_finished_pdf_whose_run_cant_be_read(tmp_path, run):
     text = (B / 'summary.md').read_text()
     rows = {line.split('|')[1].strip(): line for line in text.splitlines() if line.startswith('| ')}
     assert '| done |' in rows['one'] and '| done |' in rows['two'] and '$0.500' in rows['two']
-    assert 'at least $' in rows['one'] or "can't be read" in rows['one']
+    assert 'at least $' in rows['one'] or costs.COST_NOT_KNOWN in rows['one']
     assert costs.NOT_ALL_READ in text
 
 
@@ -575,7 +589,8 @@ def test_the_batch_dashboard_says_that_a_part_cant_be_read(tmp_path):
     cells = {n: re.search(rf'href="{n}/review.html".*', page)[0] for n in ('whole', 'part', 'none')}
     assert '$0.500<br><span class="note">$0.250 per page</span>' in cells['whole']
     assert f'$0.500<br><span class="note">{costs.NOT_ALL_READ}</span>' in cells['part']
-    assert ">can't be read</td>" in cells['none'] and '$' not in cells['none']
+    assert f'>{costs.COST_NOT_KNOWN}</td>' in cells['none'] and '$' not in cells['none']
+    assert 'The app can&#x27;t tell what caused this.' in page or "The app can't tell what caused this." in page
 
 
 @pytest.mark.parametrize('value', AMOUNTS)
@@ -624,7 +639,8 @@ def test_a_held_review_offers_no_second_try_that_would_be_refused(setup):  # noq
     assert before['retry'] and before['why'] is None and before['estimate'] is True
     put(str(R), 'attempts.json', '{')
     after = RN.held_view(s, run, str(R))
-    assert after['retry'] is None and after['why'] == costs.PDF_REFUSED and after['estimate'] is False
+    assert after['retry'] is None and after['why'].startswith(damage.pdf_costs(str(R)).meaning)
+    assert after['why'].endswith('select "Review without the missing suggestions".') and after['estimate'] is False
     assert after['without']  # the review can still start without the missing suggestions
 
 

@@ -21,9 +21,9 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 """
 
 import contextlib, datetime, fcntl, hashlib, json, os, re, threading, urllib.parse
-from lib import costs, verarules
+from lib import costs, damage, verarules
 from . import batchlist as BL, config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
-from . import savedfiles as SF
+from . import savedfiles as SF, savedrun as SV
 
 
 def meta_path(s, label):
@@ -357,10 +357,11 @@ def estimate_jobs(s, label, names):
         found = BL.checked(s, label, names)
         refuse_costs(s, label)
         books = [b for b in found.record['books'] if b['name'] in names]
-        return jobs.create_estimates(s['jobs'], [_estimate(s, label, b, found) for b in books])
+        return jobs.create_estimates(s['jobs'], [estimate_of(s, label, b, found) for b in books])
 
 
-def _estimate(s, label, b, found):
+def estimate_of(s, label, b, found):
+    """The free estimate of one of its PDFs, as jobs.create_estimates() takes it. found: batchlist.checked()."""
     from . import lang as LG
 
     R, meta = os.path.join(folder(s, label), b['name']), found.record
@@ -414,7 +415,7 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
             else 'Writing the Batch Summary'
             if k == 'summary'
             else 'Running'
-            if k == 'ai-retry'
+            if k in ('ai-retry', 'rerun')
             else 'Estimating'
         )  # #151: "Ask the AI again" (its estimate: Estimating)
     elif batch_job and batch_job['status'] == 'running' and not row['finished']:
@@ -523,6 +524,26 @@ def dashboard(s, label, out, al):
     return rows
 
 
+def titles_of(s, label, books, nm=None):
+    """What the lines about one PDF call it, by its folder: its name on the page, never its folder's. books: books_of()."""
+    from . import names as NM
+
+    nm = nm or NM.snapshot(s)
+    B = folder(s, label)
+    return {
+        os.path.join(B, b['name']): nm.book_name(b.get('key'), b.get('file') or '')
+        if b.get('key')
+        else b.get('book') or b['name']
+        for b in books
+    }
+
+
+def under_way(label, jl):
+    """The short names of the batch's PDFs that have a job waiting or running. jl: every job."""
+    inside = f'batches/{label}/'
+    return {j['run'][len(inside) :] for j in jl if j['run'].startswith(inside) and j['status'] in jobs.ACTIVE}
+
+
 def fingerprint(total, listed):
     """What a person approves with "Start remediation": each PDF's estimate, and the list that batch_api.sh is given (its fingerprint)."""
     books = [[b['R'], (b['estimate'] or {}).get('fingerprint'), b['adds_usd']] for b in total['books']]
@@ -557,13 +578,7 @@ def state(s, label, nm=None, with_dashboard=True):
         [],
     )
     damaged = []  # the PDFs whose own details can't be used (webapp/runmeta.py): never sent, whatever else their folders say
-    # what the lines about one PDF call it: its name on the page, never its folder's
-    titles = {
-        os.path.join(B, b['name']): nm.book_name(b.get('key'), b.get('file') or '')
-        if b.get('key')
-        else b.get('book') or b['name']
-        for b in bs
-    }
+    titles = titles_of(s, label, bs, nm)
     for b in bs:
         R = os.path.join(B, b['name'])
         row = _book_status(s, label, b, R, jl, batch_job, rd, nm)
@@ -573,7 +588,7 @@ def state(s, label, nm=None, with_dashboard=True):
             est_active = True
         q = None if row['finished'] or (mine and mine[-1]['status'] in jobs.ACTIVE) else LG.question(s, R, mine, nm)
         if RM.damaged(R, rd):
-            damaged.append(titles[R])
+            damaged.append((titles[R], RM.why(R) or damage.MISSING))
             flagged.append(b['name'])
         elif os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not row['finished']:
             reviewing.append(b['name'])  # D2a: never sent again
@@ -641,7 +656,10 @@ def state(s, label, nm=None, with_dashboard=True):
         for x in total['books']
         if (x['estimate'] or {}).get('caution')
     ]
-    lost = bool(total.get('unreadable'))  # a part of the batch's costs can't be read: nothing more is sent for it
+    # a part of the batch's costs can't be read: nothing more is sent for it. The PDFs that can be finished from their saved reply are named
+    own = BL.refusal(s, label) if total.get('unreadable') or Rs else None  # the batch's own files can't be used
+    lost, ready = SV.batch_costs(B, titles, under_way(label, jl), not own) if total.get('unreadable') else (None, [])
+    held = jobs.held_message(s['jobs'], f'batches/{label}')  # a job that may still be running: nothing is started
     active = batch_job and batch_job['status'] in jobs.ACTIVE
     shown = (batch_job or {}).get(
         'shown'
@@ -674,8 +692,9 @@ def state(s, label, nm=None, with_dashboard=True):
     test = bool(s.get('test_batch_from'))
     spend = None
     if phase == 'ready':
-        why = BL.refusal(s, label) or (RM.BATCH_COSTS_REFUSED if lost else None) or RM.batch_refusal(damaged)
-        code = 'damaged' if why else None
+        why = own or held or lost or (damage.batch_runs(damaged) if damaged else None)
+        code, card = 'damaged' if why else None, why.card() if isinstance(why, damage.Message) else None
+        why = why.text if isinstance(why, damage.Message) else why
         if not test and not why:
             if total['blocked']:
                 why, code = total['blocked'][0][1]['words'], total['blocked'][0][1]['code']
@@ -692,6 +711,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'ok': not why,
             'why': why,
             'code': code,
+            **({'card': card} if card else {}),
             **({'advice': costs.batch_advice(total['fit_n'])} if code == 'limit' else {}),
         }
     meta = record_of(s, label)
@@ -701,7 +721,7 @@ def state(s, label, nm=None, with_dashboard=True):
         'phase': phase,
         'books': out,
         'flagged': flagged,
-        'damaged': damaged,
+        'damaged': [title for title, _ in damaged],
         'missing': missing,
         'test': test,
         'reviewing': reviewing,
@@ -711,7 +731,8 @@ def state(s, label, nm=None, with_dashboard=True):
         'from_app': bool(meta),
         'ocr_name': meta.get('ocr_name'),  # a batch made before D4: its one OCR language
         'trashed': costs.trash_shown(B),
-        'costs_refused': RM.BATCH_COSTS_REFUSED if lost else None,
+        'costs_refused': {**lost.card(), 'finish': len(ready)} if lost else None,
+        'job_held': held.card() if held else None,
         'totals': {
             'ceiling_usd': total['ceiling_usd'],
             'limit_usd': total['limit_usd'],
@@ -742,6 +763,7 @@ def state(s, label, nm=None, with_dashboard=True):
         ),  # #227: the rules veraPDF could not run
         'again': bool(meta)
         and not lost
+        and not held
         and phase in ('stopped', 'finished')
         and finished + len(reviewing) + len(damaged) < len(out),
         'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None),
@@ -751,8 +773,10 @@ def state(s, label, nm=None, with_dashboard=True):
 # ------------------------------------------------------------------ Spend, and again
 def refuse_costs(s, label):
     """ValueError when a part of what the batch has cost can't be read: for whatever leads to sending any of its PDFs, before anything is written."""
-    if costs.batch_unreadable(folder(s, label)):
-        raise ValueError(RM.BATCH_COSTS_REFUSED)
+    B = folder(s, label)
+    if costs.batch_unreadable(B):
+        titles = titles_of(s, label, books_of(s, label))
+        raise damage.Refused(SV.batch_costs(B, titles, under_way(label, jobs.all_jobs(s['jobs'])))[0])
 
 
 def spend(s, label, body):
@@ -764,12 +788,13 @@ def _spend(s, label, body):
     from . import spend as SP
 
     BL.checked(s, label)
+    jobs.refuse_held(s['jobs'], f'batches/{label}')
     refuse_costs(s, label)
     st = state(s, label)
     if st['phase'] != 'ready':
         raise ValueError("This batch isn't ready to send: reload the page.")
-    if st['damaged']:
-        raise ValueError(RM.batch_refusal(st['damaged']))
+    if st['spend']['code'] == 'damaged':  # a PDF's own details, or a job that may still be running
+        raise ValueError(st['spend']['why'])
     if str(body.get('fingerprint') or '') != st['fingerprint']:
         raise ValueError(SP.CHANGED)
     B = folder(s, label)
@@ -816,6 +841,7 @@ def again(s, label):
     review is never sent again (run_api.sh refuses it), so it gets none."""
     with meta_lock(s, label):
         meta, B = BL.checked(s, label).record, folder(s, label)
+        jobs.refuse_held(s['jobs'], f'batches/{label}')
         refuse_costs(s, label)
         todo = [b['name'] for b in meta['books'] if not os.path.isfile(os.path.join(B, b['name'], 'record.json'))]
         if not todo:
@@ -825,9 +851,11 @@ def again(s, label):
             raise ValueError(
                 'The PDFs left in this batch are waiting for their reviews, so there is nothing to estimate.'
             )
+        titles = titles_of(s, label, meta['books'])
+        lost = [(titles[R], why) for R in (os.path.join(B, n) for n in todo) if RM.damaged(R) for why in [RM.why(R)]]
         todo = [n for n in todo if not RM.damaged(os.path.join(B, n))]
         if not todo:
-            raise ValueError(RM.REFUSED)
+            raise damage.Refused(damage.batch_runs(lost, others=False))
         return estimate_jobs(s, label, todo)
 
 
@@ -860,20 +888,25 @@ def _forget_books(s, label, gone, moved):
         m['name'] for m in moved
     }  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
     SF.set_aside_trash_costs(B)
-    d = [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and x.get('name') in again)] + [
-        {
-            'name': m['name'],
-            'cost_usd': m['cost_usd'],
-            **(
-                {'not_known_usd': m['not_known_usd']} if m.get('not_known_usd') else {}
-            ),  # still counts toward the batch limit
-            **(
-                {'cost_unreadable': True} if m.get('cost_unreadable') else {}
-            ),  # cost_usd is then only the part that could be read
-            'moved': datetime.datetime.now().isoformat(timespec='seconds'),
-        }
-        for m in moved
-    ]
+    d = (
+        [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and x.get('name') in again)]
+        + [
+            {
+                'name': m['name'],
+                'cost_usd': m['cost_usd'],
+                **(
+                    {'not_known_usd': m['not_known_usd']} if m.get('not_known_usd') else {}
+                ),  # still counts toward the batch limit
+                **(
+                    {'cost_unreadable': True, 'cost_damage': m.get('cost_damage'), 'pdf': m.get('pdf')}
+                    if m.get('cost_unreadable')
+                    else {}
+                ),  # cost_usd is then only the part that could be read; for the batch's message: what was wrong, and the PDF's name
+                'moved': datetime.datetime.now().isoformat(timespec='seconds'),
+            }
+            for m in moved
+        ]
+    )
     tmp = tp + '.tmp'
     json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1)
     os.replace(tmp, tp)

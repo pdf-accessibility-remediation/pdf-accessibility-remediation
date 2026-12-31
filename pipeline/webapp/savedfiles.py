@@ -22,7 +22,7 @@ import datetime
 import os
 from typing import Any
 
-from lib import costs
+from lib import costs, damage
 from lib.costs import amount
 
 from . import runmeta as RM
@@ -209,7 +209,7 @@ def batch_damaged(path: str) -> bool:
 
 def refuse_batch(path: str) -> None:
     if batch_damaged(path):
-        raise ValueError(RM.BATCH_RECORD_REFUSED)
+        raise damage.Refused(damage.batch_details(damage.file_reason(path) or damage.NOT_WHOLE))
 
 
 def set_aside_trash_costs(folder: str) -> None:

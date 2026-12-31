@@ -62,7 +62,7 @@ A batch is Queued while it waits to start, Processing while it runs, Failed when
 - Ready to Review, Waiting for a Language
 - Estimating, Estimate Ready, Running, Queued (with its place in line, "Queued (#2)", when it has one)
 - Stopped: Needs a Person, Failed, Cleared
-- Run Details Unavailable: a file of the run (`record.json`, `run.json` or `_intake/intake.json`) is damaged. The row has the folder's name and no cost, and nothing can be started, approved or shipped from that run. Its page says why. Start a new run of the PDF, or ask whoever looks after the app. A batch that holds such a PDF can't be sent until the PDF is moved to the Trash
+- Run Details Unavailable: a file of the run (`record.json`, `run.json` or `_intake/intake.json`) is damaged. The row has the folder's name and no cost, and nothing can be started, approved or shipped from that run. Its page says which details are damaged and what is wrong with them. Start a new run of the PDF, which is charged again if it uses the AI. A batch that holds such a PDF can't be sent until the PDF is moved to the Trash
 
 ### PDF names
 
@@ -124,7 +124,7 @@ After **Move selected to Trash** moves only some of a batch's PDFs, the batch pa
 **A batch, or PDFs in it:** each PDF is named. After a partial move:
 - The PDFs are out of the batch's list of PDFs, its record and its OCR languages, so nothing sends them again.
 - summary.md, summary.html and the page's dashboard are drawn from the PDFs left.
-- **Total Cost:** counts those, and a line follows: "1 PDF moved to the Trash (AI cost $0.45)", so the spend is never hidden. summary.md has the same line. When a PDF's cost can't be read, the line says for how many, and nothing more of the batch is sent.
+- **Total Cost:** counts those, and a line follows: "1 PDF moved to the Trash (AI cost $0.45)", so the spend is never hidden. summary.md has the same line. When a PDF's cost record is damaged, the line says for how many, and nothing more of the batch is sent.
 - Moving every PDF moves the batch.
 
 **An added PDF:** when runs were made from it (by sha256), each is listed under "These runs were made from:" with its date and status, then "These runs keep their remediated PDF, report and downloads." Each run gets a line on what the move changes for it:

@@ -1152,8 +1152,8 @@ def test_steps_in_plain_words():
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
     assert (
-        "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :"
-        in src('webapp/panel.js')
+        "!st.waiting.reviewed ? (working ? 'In progress' : st.job_held && !st.live_review ? 'Not ready to review' : "
+        "st.held ? 'AI suggestions missing' : 'Ready to review') :" in src('webapp/panel.js')
     )  # #151; "Ready to Review" only once the job has ended
     assert "(j.first ? 'Stop reviewing (your choices are saved)' : 'Stop reviewing (the session stays open)')" in src(
         'webapp/panel.js'
@@ -1229,7 +1229,7 @@ def test_the_page_shows_no_log_or_command_and_every_job(app):
         'Log and command' not in js
         and 'The same from a terminal' not in js
         and 'Previous Jobs (' in js
-        and "<li>The job\\'s full output, for whoever looks after the app: ' + esc(d.log)" in js
+        and "<li>The job\\'s full output: ' + esc(d.log)" in js
     )
     assert 'Earlier jobs' not in js and v['action'] == 'Apply 11' and v['result'] == 'failed (10:00 AM)'
     assert 'aria-hidden="true"></span>' in js and 'pp-spin' in js

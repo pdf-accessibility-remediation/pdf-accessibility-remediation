@@ -116,7 +116,7 @@ write_summary() {
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
 python3 - "$LISTS/books.tsv" "$LISTS/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
-from lib import origin, costread, costs, verarules       # the AI call's real cost per page, also for a reused reply (11.5)
+from lib import origin, costread, costs, damage, verarules     # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
 rate_limited = False
 def fmt(s): return f'{s:.0f}s' if s < 60 else f'{int(s // 60)}m {s % 60:02.0f}s'
@@ -144,7 +144,7 @@ for line in open(books):
     if name in ran:                                       # the credit seen before its calls, for the credit line
         c0 = (run.get('estimate') or {}).get('credit_available_usd')
         if c0 is not None: starts.append(c0)
-    cost = f'${spent:.3f}' if found.whole else f'at least ${spent:.3f}' if spent else "can't be read"
+    cost = f'${spent:.3f}' if found.whole else f'at least ${spent:.3f}' if spent else costs.COST_NOT_KNOWN
     ij, intake = intake_of(R)
     if not rec:
         if ij.get('status') == 'stopped':                 # flagged at intake: not sent to the model, nothing spent
@@ -173,7 +173,7 @@ for line in open(books):
     pages = rec['document']['pages'] or 0; done_pages += pages
     ai = origin.summary(rec)
     if ai['cost_usd'] is not None and pages: call_cost += ai['cost_usd']; call_pages += pages
-    per_page = origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded'
+    per_page = origin.money(ai['cost_per_page_usd']) if ai['cost_per_page_usd'] is not None else 'not recorded' if found.whole else 'not known'
     vb, va = ((rec.get('verapdf') or {}).get(k) or {} for k in ('before', 'after')); skipped[len(L)] = len(verarules.not_run(va))
     if verarules.comparable(vb, va):          # WCAG rules only
         wb, wa = ([r for r in v['rules'] if r.get('scope') == 'wcag'] for v in (vb, va))
@@ -207,8 +207,10 @@ elif live is not None: L.append(f'Credit left: {up_to}${live:.2f}{note}')
 elif only: L.append('Credit left: not checked (the summary was written again without a run)')
 else: L.append('Credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)')
 if (tr := costs.trash_line(B, bool(shown))): L.append(tr)      # PDFs a person moved to the Trash from the app (#45 D8): their spend stays shown
+harm = damage.batch_costs(B, terminal=True) if costs.batch_unreadable(B) else None
+if harm: L += ['', f'**{harm.heading}:** {harm.text}']
 L.append('')
-if failed:
+if failed and not harm:                                  # it would be refused
     jobs = 'JOBS=1 ' if rate_limited else ''
     L += [f'To run only the {len(failed)} unfinished book(s) again, from pipeline'
           + (' (wait a few minutes first: the model was rate-limited)' if rate_limited else '') + ':', '', f'    RETRY=1 {jobs}{again}', '']
@@ -411,16 +413,16 @@ else
 # before any PDF's files are written: what this batch has cost must be known (lib/costread.py). A FROM= rerun sends nothing
 python3 - "$B" <<'PY' || exit 1
 import sys
-from lib import costs
+from lib import costs, damage
 B = sys.argv[1]
-if costs.batch_unreadable(B): sys.exit(f'stopped: {costs.BATCH_REFUSED} {costs.batch_unread_help(B)}')
+if costs.batch_unreadable(B): sys.exit(f'stopped: {damage.batch_costs(B, terminal=True).text}')
 PY
 echo; echo "1/3 audit + cost estimate for every book (no model)"
 mkdir -p "$B"
 STEP=estimate each
 python3 - "$LISTS/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
 import sys, json, os, math
-from lib import costs, costhistory, firstrequest, requestbudget
+from lib import costs, costhistory, damage, firstrequest, requestbudget
 books, runs, label, cap = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
 total, credit, rows, bad, capped_n, flagged = 0.0, None, [], [], 0, []; limit_only = False
 exp_usd, exp_n, exp_of, exp_seen, requests, earlier = 0.0, 0, 0, False, 0, False
@@ -488,7 +490,7 @@ if flagged:                                      # not run: drop them from the t
     keep = [l for l in open(books) if l.split('\t')[0] not in flagged]
     open(books, 'w').writelines(keep)
     if not keep: sys.exit(f'stopped: every book was flagged at intake or needs a language ({", ".join(flagged)})')
-if total and sp.get('unreadable'): sys.exit(f'stopped: {costs.BATCH_REFUSED} {costs.batch_unread_help(B)}')
+if total and sp.get('unreadable'): sys.exit(f'stopped: {damage.batch_costs(B, terminal=True).text}')
 if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${costs.up(could):.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
                                    + (f', including up to ${costs.up(unknown):.2f} for earlier AI requests whose charge is not known' if unknown else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')

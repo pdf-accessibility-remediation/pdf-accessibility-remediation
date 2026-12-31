@@ -178,6 +178,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 - **Try again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Otherwise the app gets a new estimate first, and a new request needs **Start remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
 - **When a run stopped during its figure requests,** "Try again" asks for a new estimate first: what it spent is logged and counted toward the PDF's limit.
 - **Continue** appears when the estimate found a saved reply: "No AI request is needed".
+- **Finish from the saved reply** appears when a cost record of the PDF or its batch is damaged and the AI's reply is saved. It is free and sends nothing. The heading then says "Not Ready to Start", because nothing else can be started from that run (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)).
 - **Get a new estimate** appears when the estimate is stale (the app restarted before the paid request started; the card is then headed "Waiting for a New Estimate"), when the run can't be sent under the limits or the credit, and beside "Start remediation" when a step is left out for its own limit (see [above](#when-an-optional-ai-step-is-left-out)).
 - **New run from the saved reply** appears on a finished run that can no longer be reviewed, because the pipeline changed since. It makes a new run of the PDF from its saved reply, free, on today's code, stopping for review. It is refused for a cleared PDF.
 - **A run made from the terminal** (an estimate-only folder, for example) is listed and opens, but its page offers no "Start remediation", Get a new estimate or Try again: its settings are not known to the app. It says to start a new run of the PDF from the home page.
@@ -185,7 +186,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 
 ## When a run stops
 
-The card says "Stopped:" with the reason in plain words, or the step and the reason ("Stopped at the AI request: the saved reply doesn't fit this PDF"), one sentence on what it means, and **What You Can Do** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
+The card says "Stopped:" with the reason in plain words, or the step and the reason ("Stopped at the AI request: the saved reply doesn't fit this PDF"), one sentence on what it means, and **Next Steps** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
 
 ## For developers
 

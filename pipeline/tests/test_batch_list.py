@@ -16,7 +16,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import booklist  # noqa: E402
+from lib import booklist, damage  # noqa: E402
 from test_batches import ready_batch, refill  # noqa: E402
 from test_damaged_details import kept_job, put  # noqa: E402
 from test_spend import run_folder  # noqa: E402
@@ -83,7 +83,7 @@ def refused(s, names, saved=False):
     if not saved:
         acts = {k: acts[k] for k in ('spend', 'again', 'language')}
     for name, act in acts.items():
-        with pytest.raises(ValueError, match="can't be read|doesn't match|isn't ready"):
+        with pytest.raises(ValueError, match="damaged|is missing|not the one this batch was made with|isn't ready"):
             act()
         assert files(s) == before, name
 
@@ -165,10 +165,15 @@ def test_the_page_says_why_and_what_to_do(ready):
     s, names = ready
     write_list(s, listed(s).rsplit('\n', 2)[0] + '\n')
     st = BT.state(s, 'bb')
-    assert st['phase'] == 'ready' and st['spend'] == {'ok': False, 'why': RM.BATCH_LIST_REFUSED, 'code': 'damaged'}
-    assert RM.BATCH_LIST_REFUSED in BT.page(s, 'bb')
-    for words in (RM.BATCH_LIST_REFUSED, RM.BATCH_RECORD_REFUSED):
-        assert 'upload' in words.casefold() and '.json' not in words and '.txt' not in words
+    why = damage.batch_list()
+    assert st['phase'] == 'ready'
+    assert st['spend'] == {'ok': False, 'why': why.text, 'code': 'damaged', 'card': why.card()}
+    assert why.meaning in BT.page(s, 'bb')
+    for message in (why, damage.batch_list(damage.EMPTY), damage.batch_details(damage.CUT), damage.batch_details(None)):
+        words = message.text
+        assert 'upload its PDFs again and start a new batch' in words and '.json' not in words and '.txt' not in words
+    os.remove(BT.list_path(s, 'bb'))
+    assert BT.state(s, 'bb')['spend']['why'] == damage.batch_list(missing=True).text  # gone: never called damaged
 
 
 def test_a_pdf_that_changed_after_its_estimate_is_not_sent(ready):

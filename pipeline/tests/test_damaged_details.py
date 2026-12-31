@@ -14,7 +14,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs, requestbudget  # noqa: E402
+from lib import costs, damage, requestbudget  # noqa: E402
 from test_batches import body as card, ready_batch, refill  # noqa: E402
 from test_spend import run_folder  # noqa: E402
 from test_webapp import app, free_port, get, settings, setup, unver, wait  # noqa: E402,F401  (fixtures)
@@ -95,7 +95,7 @@ def test_every_wrong_shape_is_damaged_and_still_listed(setup, file, text):
     ):
         with pytest.raises(ValueError):
             call()
-    with pytest.raises(SP.Refused, match="details can't be read"):
+    with pytest.raises(SP.Refused, match='The saved details of this run are damaged: '):
         SP.authorize(s, 'workorder', 'The_Atlas/t1', R, 'x')
 
 
@@ -130,7 +130,9 @@ def test_a_finished_run_is_described_by_its_record(setup, text):
     RN.ocr_recorded(R)
     W.no_dashboard('The_Atlas/t1', R, s=s)
     assert RM.refusal(R, 'withdraw') is None and RM.refusal(R, 'stop') is None
-    assert all(RM.refusal(R, x) == RM.REFUSED for x in ('review', 'apply', 'ship', 'replay', 'ocr'))
+    said = RM.message(R).text
+    assert 'The saved details of this run are damaged: ' in said and damage.CAUSE in said
+    assert all(RM.refusal(R, x) == said for x in ('review', 'apply', 'ship', 'replay', 'ocr'))
 
 
 # ------------------------------------------------------------------ the original PDF, for an action
@@ -146,9 +148,9 @@ def test_the_audit_names_the_original_only_when_there_was_no_intake(setup, text)
     os.remove(os.path.join(R, RM.INTAKE))
     assert RN.first_original(s, R) == (str(pdf), None)
     put(R, RM.INTAKE, text)
-    assert RN.first_original(s, R) == (None, RM.REFUSED)
+    assert RN.first_original(s, R) == (None, RM.message(R).text)
     put(R, 'review.json', '{}')
-    with pytest.raises(ValueError, match="details can't be read"):
+    with pytest.raises(ValueError, match='The saved details of this run are damaged: '):
         RN.start_first_apply(s, 'The_Atlas/t1', R)
 
 
@@ -386,14 +388,15 @@ def test_a_batch_with_such_a_pdf_is_never_sent(setup, monkeypatch, file, text):
     lost = (
         file == RM.RUN
     )  # what the PDF has cost can't be read either: moving it wouldn't help, so the page says something else
-    why = RM.BATCH_COSTS_REFUSED if lost else before['books'][0]['book']
-    assert st['spend']['ok'] is False and why in st['spend']['why']
+    heading = damage.COSTS_HEADING if lost else damage.RUN_HEADING
+    assert st['spend']['ok'] is False and before['books'][0]['book'] in st['spend']['why']
+    assert st['spend']['card']['heading'] == heading and bool(st['costs_refused']) is lost
     assert st['books'][0]['status'] == RM.UNAVAILABLE and st['books'][0]['tone'] == 'person'
     assert RM.UNAVAILABLE in BT.page(s, 'bb') and NR.folder_shas(str(setup / 'runs' / 'batches' / 'bb'))[0] is not None
     for fingerprint in (before['fingerprint'], st['fingerprint']):
-        with pytest.raises(ValueError, match="can't be read, so th(is|e) batch (limit )?can't be"):
+        with pytest.raises(ValueError, match='(is|are) damaged: .* AI requests can be sent'):
             BT.spend(s, 'bb', {'fingerprint': fingerprint})
-    with pytest.raises(ValueError, match="can't be read"):
+    with pytest.raises(ValueError, match='(is|are) damaged: '):
         BT.answer_language(s, 'bb', name, 'eng')
     assert not [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'batch']
     if lost:
@@ -474,7 +477,9 @@ def test_a_batch_that_cannot_be_sent_never_implies_that_the_rest_is(setup, monke
     st, h = three(setup, monkeypatch, first, second)
     assert st['phase'] == 'ready' and st['spend']['ok'] is False and st['totals']['books_to_send'] >= 1
     assert f'<p>{said}</p>' in h and 'not sent' not in h and 'bt-spend' not in h
-    assert "so this batch can't be sent" in re.search(r'id="bt-why">(.*?)</p>', h).group(1)
+    shown = re.search(r'id="bt-refused">.*?<h4 .*?>(.*?)</h4><p>(.*?)</p><h4>Next Steps</h4><p>(.*?)</p>', h).groups()
+    assert shown[0] == damage.RUN_HEADING and 'No AI requests can be sent for this batch.' in shown[1]
+    assert 'move' in shown[2] and h.count('damaged: ') == 1 and '>Not Ready to Start</h3>' in h
 
 
 @pytest.mark.parametrize('damaged', [[], ['A']])
@@ -644,7 +649,7 @@ def test_nothing_is_made_from_an_earlier_job_that_cannot_be_read(setup, changed)
     R = folder(setup, RM.INTAKE, json.dumps(GOOD))
     kept_job(s, 1, 'The_Atlas/t1', status='done', exit=0, **changed)
     before = jobs.all_jobs(s['jobs'])
-    with pytest.raises(ValueError, match="details can't be read"):
+    with pytest.raises(ValueError, match="details of an earlier job of this PDF can't be used"):
         NR.again_estimate(s, 'The_Atlas/t1', R)
     monkey = pytest.MonkeyPatch()
     try:
@@ -668,11 +673,12 @@ def test_a_job_that_cannot_be_told_apart_keeps_its_run_from_starting(setup, chan
     R = folder(setup, RM.INTAKE, json.dumps(GOOD))
     kept_job(s, 1, 'The_Atlas/t1', **{'status': 'running', **changed})
     assert jobs.all_jobs(s['jobs']) == []
-    assert jobs.busy(s['jobs'], 'The_Atlas/t1', R) == (RM.REFUSED if held else None)
+    said = jobs.busy(s['jobs'], 'The_Atlas/t1', R)
+    assert "one of this PDF's jobs are damaged: " in said if held else said is None
     assert jobs.busy(s['jobs'], 'Other/t1', R) is None
     HM.page(s)
     if held:
-        with pytest.raises(ValueError, match="details can't be read"):
+        with pytest.raises(ValueError, match="one of this PDF's jobs are damaged: "):
             jobs.create(s['jobs'], 'estimate', 'The_Atlas/t1', ['true'], {}, R=R)
 
 
@@ -848,7 +854,7 @@ def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypa
         put(s['jobs'], os.path.join('batches', 'bb.json'), text)
         st = BT.state(s, 'bb')
         assert {b['name'] for b in st['books']} == {b['name'] for b in before['books']}, text
-        assert st['spend'] is None or st['spend']['ok'] is False and "can't be read" in st['spend']['why'], text
+        assert st['spend'] is None or st['spend']['ok'] is False and 'batch are damaged: ' in st['spend']['why'], text
         assert BT.page(s, 'bb') and any(b['label'] == 'bb' for b in HM.batches(s, HM.index(s)['runs']))
         assert BT.saved(s, 'bb') is False and BT.form_part(s, [], saved='bb')
         for act in (
@@ -860,7 +866,7 @@ def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypa
             lambda: BT.answer_language(s, 'bb', name, 'eng'),
             lambda: BT.estimate_jobs(s, 'bb', [name]),
         ):
-            with pytest.raises(ValueError, match="batch's saved details can't be read"):
+            with pytest.raises(ValueError, match='The saved details of this batch are damaged: '):
                 act()
         lines = BT.book_lines(s, 'bb', [name])
         BT.forget_books(s, 'bb', [name], [])
@@ -899,7 +905,9 @@ def test_damaged_costs_in_the_trash_are_never_counted_as_nothing(tmp_path):
         assert spent['unreadable'] is True and spent['usd'] == (0.25 if known else 0), text[:80]
         assert requestbudget.batch_not_known(B) == (0.5 if known else 0), text[:80]
         assert total['fits']['batch'] is False and total['fit_n'] == 0 and total['unreadable'] is True, text[:80]
-        assert costs.batch_over_words(total) == costs.BATCH_REFUSED
+        assert (
+            costs.batch_over_words(total) == damage.batch_costs(B).text and ' damaged: ' in damage.batch_costs(B).text
+        )
         assert costs.shown_words(B, {}).endswith(costs.NOT_ALL_READ)
     os.remove(os.path.join(B, 'trashed.json'))
     assert not costs.trash_costs_damaged(B) and not costs.trash_costs_damaged(B + '-none')
@@ -920,7 +928,8 @@ def test_a_paid_batch_is_refused_for_its_damaged_costs_and_not_for_its_limit(set
     ready_batch(setup, s)
     B = BT.folder(s, 'bb')
     put(B, 'trashed.json', '3')
-    assert BT.state(s, 'bb')['spend'] == {'ok': False, 'why': RM.BATCH_COSTS_REFUSED, 'code': 'damaged'}
+    why = damage.batch_costs(B)
+    assert BT.state(s, 'bb')['spend'] == {'ok': False, 'why': why.text, 'code': 'damaged', 'card': why.card()}
     monkeypatch.setattr(SP, 'current_model_and_prompt', lambda: ('anthropic/x', 'p'))
     total = costs.batch([], limit=1000, folder=B)
     with pytest.raises(SP.Refused, match="batch limit can't be checked"):
@@ -948,7 +957,7 @@ def test_a_batch_whose_costs_in_the_trash_are_damaged_is_never_sent(setup, monke
         put(B, 'trashed.json', text)
         assert costs.trash_costs_damaged(B), text
         shown = BT.state(s, 'bb')
-        assert shown['spend']['ok'] is False and shown['spend']['why'] == RM.BATCH_COSTS_REFUSED, text
+        assert shown['spend']['ok'] is False and shown['spend']['why'] == damage.batch_costs(B).text, text
         assert shown['totals']['cost_words'].endswith(costs.NOT_ALL_READ), text
         assert "batch limit can't be checked" in BT.page(s, 'bb'), text
         with pytest.raises(ValueError, match="batch limit can't be checked"):
@@ -1067,6 +1076,7 @@ def test_the_page_opens_and_every_request_is_refused(app, setup):
     for label, (file, text, extra) in cases.items():
         R = folder(setup, file, text, label, **extra)
         before = {n: os.stat(os.path.join(R, n)).st_mtime_ns for n in os.listdir(R)}
+        why = RM.message(R).text
         status, page = js_page(port, f'/run/The_Atlas/{label}/')
         assert status == 200 and '>The Atlas<' in page, label
         status, st = js(port, 'GET', f'/api/run/The_Atlas/{label}')
@@ -1076,9 +1086,9 @@ def test_the_page_opens_and_every_request_is_refused(app, setup):
                 port, 'POST', f'/api/run/The_Atlas/{label}/{act}', {'by': 'Kim', 'confirm': 'x', 'reason': 'x'}
             )
             if act in RM.FREE:
-                assert status in (200, 409) and d.get('error') != RM.REFUSED, (label, act)
+                assert status in (200, 409) and d.get('error') != why, (label, act)
             else:
-                assert (status, d) == (409, {'error': RM.REFUSED}), (label, act)
+                assert (status, d) == (409, {'error': why}), (label, act)
         assert before == {n: os.stat(os.path.join(R, n)).st_mtime_ns for n in os.listdir(R)}
     status, page = js_page(port, '/')
     assert status == 200 and len(re.findall(f'>{RM.UNAVAILABLE}<', page)) == len(cases)
@@ -1099,11 +1109,14 @@ def test_the_panel_offers_nothing(tmp_path):
 
     src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     cut = lambda a, b: src[src.index(a) : src.index(b, src.index(a))]
-    st = RM.state({'test': False, 'batch': None}, None)
-    batch = RM.state({'test': False, 'batch': 'b 1'}, 'b 1')
+    alone, of_batch = tmp_path / 'one', tmp_path / 'batches' / 'b 1' / 'one'
+    for R in (alone, of_batch):
+        put(R, RM.INTAKE, '{')
+    st = RM.state({'test': False, 'batch': None}, str(alone))
+    batch = RM.state({'test': False, 'batch': 'b 1'}, str(of_batch))
     code = (
         'const NEXT = {}, esc = x => String(x);\n'
-        + cut('function failureCard(f)', 'function dictEstimateBlock')
+        + cut('function failureCard(f', 'function dictEstimateBlock')
         + cut('function pendingBlock(s)', "  if (s.phase === 'outside')")
         + '}\n'
         + f'console.log(pendingBlock({json.dumps(st)}) + "\\n" + pendingBlock({json.dumps(batch)}));'
@@ -1111,6 +1124,9 @@ def test_the_panel_offers_nothing(tmp_path):
     out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, check=True).stdout
     assert out.count(RM.UNAVAILABLE) == 2 and '<button' not in out and out.count('/batch/b%201/') == 1
     assert '<details' not in out and 'Details</summary>' not in out  # it holds no detail, so there is no fold to open
+    assert out.count('run are damaged: the file is incomplete. ') == out.count('<h4>Next Steps</h4>') == 2
+    assert 'start a new run of this PDF from the home page' in out.splitlines()[0]
+    assert 'move this PDF to the Trash on the batch page' in out.splitlines()[1]
 
 
 @pytest.mark.parametrize(
@@ -1134,13 +1150,13 @@ def test_a_failure_has_a_fold_only_for_details_it_holds(tmp_path, details, items
     from test_dates import js_file_cmd
 
     src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    start = src.index('function failureCard(f)')
+    start = src.index('function failureCard(f')
     code = (
         'const NEXT = {}, esc = x => String(x);\n'
         + src[start : src.index('function dictEstimateBlock', start)]
         + f'console.log(failureCard({json.dumps({"headline": "It stopped", "todo": "Try again.", "details": details})}));'
     )
     out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, check=True).stdout
-    assert '<h4>What You Can Do</h4><p>Try again.</p>' in out and out.count('<div') == out.count('</div>') == 1
+    assert '<h4>Next Steps</h4><p>Try again.</p>' in out and out.count('<div') == out.count('</div>') == 1
     assert out.count('<details id="pp-fail-d"><summary>Details</summary>') == out.count('</details>') == bool(items)
     assert re.findall('<li>(.*?)</li>', out) == items

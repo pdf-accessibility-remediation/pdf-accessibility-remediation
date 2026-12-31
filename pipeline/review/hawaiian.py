@@ -13,6 +13,7 @@ import os, datetime, hashlib, traceback
 import pikepdf
 from . import core, ocr as O, ocrcover
 from lib import glance as G, ocrtext
+from lib.staffwords import REPORT
 
 
 def _haw(r):
@@ -40,8 +41,11 @@ def _reads_as(x, sha):
     return sha in (_sha(x), ocrcover.text_sha(x.get('drawn') or x['all']))
 
 
-UNREADABLE = 'The finished PDF could not be read, so these pages cannot be checked here. Ask the person who looks after this app to check the file.'
-APP_ERROR = 'These pages cannot be shown because of an error in the app. The finished PDF itself may be sound. Ask the person who looks after this app to look at its log.'
+UNREADABLE = f'The finished PDF could not be read, so these pages cannot be checked here. {REPORT}'
+APP_ERROR = (
+    "These pages cannot be shown because of an error in the app. The finished PDF itself may be sound. The details are in the app's log. "
+    + REPORT
+)
 
 
 def _why(e, did):

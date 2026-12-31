@@ -99,7 +99,8 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/pages.py` | A run's report page as the app shows it, built from that run's own `record.json` and `review.md` with the current code and kept in `runs/.app/pages/`, so an old run gets the new page too |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/batchlist.py` | Whether the PDFs a batch's page shows are the ones `batch_api.sh` would be given: the batch's record and its list must name the same PDFs, each with the content it had when it was added. Everything that starts, sends or writes something of a batch asks it first |
-| `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right |
+| `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right ([how](troubleshooting.md#ending-the-hold-of-a-damaged-job-file)) |
+| `webapp/savedrun.py` | What a run's page and a batch's page offer while a damaged file keeps their PDFs from being sent: the card with the reason, and "Finish from the saved reply" |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |
 | `webapp/failures.py` | Why a run stopped, in plain words, as a table by step, with the tool's own words only under "Details" |
 
@@ -451,6 +452,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |
 | `lib/costs.py` | The money rules in one place (see [lib/costs.py](#libcostspy)) |
 | `lib/costread.py` | What a run's files say that its AI requests cost, and whether all of it can be read (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
+| `lib/savedreply.py` | Whether a PDF can be finished from the AI's reply saved in its run folder, with no request (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
+| `lib/damage.py` | What a person reads about a damaged file, on every page and in the terminal: which file, what is wrong with it, the money, and a next step that works |
+| `lib/staffwords.py` | The sentences many of the app's messages end with, such as where to report a problem |
 | `lib/booklist.py` | A batch's list of PDFs, read the same way by `batch_api.sh` and by the app, and its fingerprint |
 | `lib/costhistory.py` | The Expected Cost, learned from past AI requests (see [lib/costhistory.py](#libcosthistorypy)) |
 | `lib/cost_seed.json` | The Expected Cost's committed starting history, numbers only. Built by `tools/cost_seed.py`; `tools/cost_backtest.py` tests the method on it |
@@ -612,12 +616,13 @@ The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every 
 
 A cost that can't be read is never taken for $0 (`lib/costread.py`). It can't be read when its file is there but isn't the JSON it should be, when a value in it is of another kind, or when an amount is not a sum of money (a text, `true`, less than 0). A file that was never there, a run with no request yet and a reused reply are no damage. The files are `run.json`, `attempts.json`, `page_reads_run.json`, `language_run.json`, `_handedit/ai_check.json` and `_intake/ai_lang_suggestion.json`. A finished PDF's `record.json` has the same costs, so it stands for a damaged working file.
 
-- **What is shown:** the part that can be read, then "not including some charges that can't be read", on the run page, the batch page, in the terminal, in summary.md and in summary.html. An AI request's own cost that can't be read is "not recorded" in the reports.
+- **What is shown:** the part that can be read, then "not including some charges in a damaged record", on the run page, the batch page, in the terminal, in summary.md, in summary.html and in the PDF's own report. When no part of it can be read: "not known (damaged record)". The message says which PDF, and what is wrong as far as the file shows it: empty, incomplete, an amount that isn't valid (`lib/damage.py`).
 - **What stops:** every new estimate and AI request for that PDF, and for the whole batch it is in, because the limits can't be checked. Reviews go on, because they send nothing.
+- **What still works, free:** finishing a PDF whose AI reply is saved and whole. The page then offers **Finish from the saved reply**, for the PDF or for every such PDF of the batch. It runs `run_api.sh` with `SAVED_REPLY_ONLY=1`, which checks the reply again (`lib/savedreply.py`), keeps the damaged files under another name, and sends no request at all (see [Resuming](options.md#finishing-from-a-saved-reply)). The PDF then waits for its review. Its cost stays unknown, in its record too (`ai_call.cost_not_all_read`), and nothing more is sent for it or its batch.
 - **Moving the PDF to the Trash is allowed, but doesn't free the batch.** Its entry in the batch folder's `trashed.json` gets `cost_unreadable: true`, and its `cost_usd` is then only the part that could be read. The rest of the batch stays stopped, also after the PDF is recovered.
 - **What to do:** select **New run of this PDF** for each PDF that is left, or upload the PDFs again and start a new batch. No file has to be changed for this.
 
-**Damaged files are kept, never written over.** When `trashed.json` can't be read and another PDF is moved, the damaged one is kept beside the new one as `trashed.json.unreadable-<date and time>`. While that file is in the batch folder, the batch stays stopped, even when the new `trashed.json` is whole. Only a person can end that, by working out what the PDFs in the damaged file have cost, adding their entries to `trashed.json`, and then removing the kept file. In the same way, a review that is applied keeps a step's damaged file in the run folder as `<file name>.unreadable-<date and time>`, and the run's cost goes on saying that a part is missing.
+**Damaged files are kept, never written over.** When `trashed.json` can't be read and another PDF is moved, the damaged one is kept beside the new one as `trashed.json.unreadable-<date and time>`. While that file is in the batch folder, the batch stays stopped, even when the new `trashed.json` is whole. Only a person can end that, by working out what the PDFs in the damaged file have cost, adding their entries to `trashed.json`, and then removing the kept file. In the same way, a review that is applied, or a PDF finished from its saved reply, keeps a step's damaged file in the run folder as `<file name>.unreadable-<date and time>`, and the run's cost goes on saying that a part is missing.
 
 ### lib/costhistory.py
 

@@ -38,8 +38,8 @@ from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thre
 from review import core, sessions, server  # noqa: E402
 
 RECORD_UNREADABLE = (
-    "This book's run record can't be read now: it is missing or damaged. Nothing was changed. Whoever looks after the app "
-    'can restore it; then run the same step again.'
+    "This book's run record can't be read now: it is missing or damaged. Nothing was changed. The record can only be restored "
+    'from a backup, outside the app. Then do the same step again.'
 )
 
 

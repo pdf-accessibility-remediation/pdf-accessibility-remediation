@@ -41,6 +41,7 @@ from lib import (
     autoclear,
     c2groups,
 )
+from lib.staffwords import PERSISTS, REPORT
 from lib import captionlevels  # #227: a caption whose level differs from its card in the current result
 
 HERE = core.HERE  # pipeline/
@@ -165,7 +166,7 @@ class Damaged(Refused, ValueError):
         n = [f'Session {int(i)}' for i in x.sids]
         super().__init__(
             f"The record of {' and '.join([', '.join(n[:-1]), n[-1]] if len(n) > 1 else n)} of this book can't be read, so this can't be done now. "
-            'Nothing was changed. Whoever looks after the app can check it.'
+            f'Nothing was changed. {REPORT}'
         )
 
 
@@ -178,7 +179,7 @@ FALLBACK = (
 # the same for the app's pages (library staff): no command there; it is in the job's log and in docs/review-again.md
 FALLBACK_PAGE = (
     "This run can't be reviewed again: the pipeline has changed since it was made. A new run of the book from "
-    'its saved AI reply is needed (free, no AI request); whoever looks after the app can make it.'
+    'its saved AI reply is required instead (free, no AI request): select "New run from the saved reply". ' + PERSISTS
 )
 
 
@@ -672,12 +673,12 @@ def next_id(R):
 
 
 FULL = (
-    "This book has 999 review sessions, the most one book can keep, so a new one can't be started. Nothing was changed. Whoever looks after "
-    'the app can check it.'
+    "This book has 999 review sessions, the most one book can keep, so a new one can't be started. Nothing was changed. "
+    + REPORT
 )
 LOST = (
     "The records of this book's earlier review sessions are missing, so a new review can't start: it would have no history to rest on. "
-    'Nothing was changed. Whoever looks after the app can restore them from a backup.'
+    'Nothing was changed. The records can only be restored from a backup, outside the app. ' + REPORT
 )
 
 
@@ -1260,8 +1261,8 @@ def history_blocked(R, rec):
 
 
 SAVE_WAITING = (
-    "Saving a new version of this book was interrupted, and it waits until the book's review records can be read again. Whoever looks "
-    "after the app can restore them; the save then finishes. Until then this version can't be marked as shipped."
+    "Saving a new version of this book was interrupted, and it waits until the book's review records can be read again. The save finishes "
+    "once they are restored. Until then this version can't be marked as shipped."
 )
 
 
@@ -1284,7 +1285,7 @@ def may_reopen(R, rec, src=None, discard_open=False):
     ):
         raise Refused(
             f"The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can't carry on from it. "
-            'Nothing was changed. A review can still start from a previous session or from the beginning; whoever looks after the app can check it.'
+            f'Nothing was changed. A review can still start from a previous session or from the beginning. {PERSISTS}'
         )
     if src is not None and src != 'ai':
         want = f'{int(src):03d}' if str(src).isdigit() else str(src)

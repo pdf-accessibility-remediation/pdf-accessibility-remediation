@@ -30,11 +30,12 @@ verdict, the evaluation's Record, Ship and Clean up space are refused; withdrawi
 
 import os, datetime
 from lib import release as REL, runlock
+from lib.staffwords import REPORT
 from . import sessions as S
 from .ocr import put_json
 
 SCHEMA = 'cleared/1'
-UNREADABLE = "This PDF's clearing record can't be read. Whoever looks after the app can check it."
+UNREADABLE = f"This PDF's clearing record can't be read. {REPORT}"
 CONFIRM = 'CLEAR'
 IMAGES = ('.png', '.jpg', '.jpeg')
 WHAT = {

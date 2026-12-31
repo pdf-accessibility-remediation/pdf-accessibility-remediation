@@ -522,6 +522,13 @@ def book_spent(R):
     return _known_spent(R)
 
 
+def _costs_blocked(R: str) -> dict[str, str]:
+    """Why an estimate can't be sent while a part of what its PDF has cost can't be read."""
+    from lib import damage
+
+    return {'code': 'costs', 'words': damage.pdf_costs(R).text}
+
+
 def _workorder(R):
     """The work-order call (decide.py): run.json's estimate; the fingerprint covers the estimate without the credit,
     request.json's sha256, the digest's sha256, the model and the prompt's sha256."""
@@ -803,7 +810,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     }
     blocked = None
     if costs_lost:
-        blocked = {'code': 'costs', 'words': PDF_REFUSED}
+        blocked = _costs_blocked(R)
     elif not claude:
         blocked = {
             'code': 'model',
@@ -933,7 +940,7 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
     }
     blocked = None
     if costs_lost:
-        blocked = {'code': 'costs', 'words': PDF_REFUSED}
+        blocked = _costs_blocked(R)
     elif not claude:
         blocked = {
             'code': 'model',
@@ -1023,7 +1030,7 @@ def ocr_lang_estimate(R, limits=None, credit_read=None):
     }
     blocked = None
     if costs_lost:
-        blocked = {'code': 'costs', 'words': PDF_REFUSED}
+        blocked = _costs_blocked(R)
     elif not claude:
         blocked = {
             'code': 'model',
@@ -1290,11 +1297,8 @@ def actual(R, rec=_READ, rd=None, call=True):
     }
 
 
-PDF_REFUSED = costread.REFUSED
-BATCH_REFUSED = (
-    "Some of what this batch has cost can't be read, so the batch limit can't be checked and nothing was sent."
-)
-NOT_ALL_READ = "not including some charges that can't be read"  # after every amount that is only a part of the cost
+NOT_ALL_READ = 'not including some charges in a damaged record'  # after every amount that is only a part of the cost
+COST_NOT_KNOWN = 'not known (damaged record)'  # in place of an amount when no part of it can be read
 NO_MODEL_WORDS = 'none (no AI request: a PDF edited by hand)'  # "AI Cost: …" for a run with no AI request at all
 CHECK_WORDS = (
     "the AI's check of a hand edit; no AI request for the decisions"  # #100: a hand edit that was checked by the AI
@@ -1348,6 +1352,7 @@ def after_line(R):
 
 
 TRASH_COSTS = 'trashed.json'  # in the batch's folder: its PDFs in the Trash and what each has cost
+TRASH_NOT_KNOWN = "The AI cost of this batch's PDFs in the Trash isn't known: their cost record is damaged"
 
 
 def _trash_entry(row: Any) -> bool:
@@ -1371,32 +1376,35 @@ def trash_file_damaged(B: str) -> bool:
     return not isinstance(data, list) or not all(_trash_entry(row) for row in data)
 
 
-def trash_costs_damaged(B: str) -> bool:
-    """Whether what the batch's PDFs in the Trash have cost can't be read, now, when one was moved, or before (a damaged file kept beside the new one).
-    It counts toward the batch limit, so nothing of the batch is sent then."""
+def trash_lists_kept(B: str) -> list[str]:
+    """The damaged ones that were kept beside a new one (webapp/savedfiles.py). OSError when the batch's folder can't be looked into."""
     try:
-        kept = any(name.startswith(TRASH_COSTS + UNREADABLE) for name in os.listdir(B))
+        return sorted(name for name in os.listdir(B) if name.startswith(TRASH_COSTS + UNREADABLE))
     except (FileNotFoundError, NotADirectoryError):  # no folder yet
-        return False
+        return []
+
+
+def trash_list_damaged(B: str) -> bool:
+    """Whether the batch's list of what its PDFs in the Trash have cost can't be read, now or before."""
+    try:
+        return bool(trash_lists_kept(B)) or trash_file_damaged(B)
     except OSError:
         return True
-    return kept or trash_file_damaged(B) or any(row.get('cost_unreadable') for row in still_trashed(B))
+
+
+def trash_costs_damaged(B: str) -> bool:
+    """Whether what the batch's PDFs in the Trash have cost can't be read: that list, or the costs of one when it was moved. It counts toward the
+    batch limit, so nothing of the batch is sent then."""
+    return trash_list_damaged(B) or any(row.get('cost_unreadable') for row in still_trashed(B))
 
 
 def batch_unreadable(B: str, rd: costread.Reader | None = None) -> bool:
     """Whether a part of what the whole batch has cost can't be read: of a PDF in it, whatever its state, or of one in the Trash. Whoever would send
     something of the batch asks this first."""
-    return trash_costs_damaged(B) or any(unreadable(R, rd) for R in _pdf_folders(B))
+    return trash_costs_damaged(B) or any(unreadable(R, rd) for R in pdf_folders(B))
 
 
-def batch_unread_help(B: str) -> str:
-    """After BATCH_REFUSED in the terminal: which part can't be read, and what works without touching any file."""
-    where = [os.path.basename(R) for R in _pdf_folders(B) if unreadable(R)]
-    where += ["its list of the Trash's costs (trashed.json)"] if trash_costs_damaged(B) else []
-    return f"Can't be read: {', '.join(where)}, in {B}. Run the PDFs that are left as a new batch, under another name"
-
-
-def _pdf_folders(B: str) -> list[str]:
+def pdf_folders(B: str) -> list[str]:
     try:
         return sorted(e.path for e in os.scandir(B) if e.is_dir() and not e.name.startswith('.'))
     except OSError:  # no folder yet; or it can't be looked into: trash_costs_damaged() says so
@@ -1411,9 +1419,9 @@ def trash_shown(B: str) -> dict[str, Any]:
     if not trash_costs_damaged(B):
         return shown
     data = _load(os.path.join(B, TRASH_COSTS))
-    if not isinstance(data, list) or any(name.startswith(TRASH_COSTS + UNREADABLE) for name in os.listdir(B)):
+    if not isinstance(data, list) or trash_lists_kept(B):
         return {**shown, 'unread': None}
-    here = {os.path.basename(R) for R in _pdf_folders(B)}
+    here = {os.path.basename(R) for R in pdf_folders(B)}
     lost = [x for x in data if not _trash_entry(x) and not (isinstance(x, dict) and x.get('name') in list(here))]
     return {**shown, 'n': len(rows) + len(lost), 'unread': len(lost) + sum(1 for x in rows if x.get('cost_unreadable'))}
 
@@ -1423,21 +1431,14 @@ def trash_line(B: str, counted: bool) -> str:
     shown = trash_shown(B)
     n, unread = shown['n'], shown.get('unread', 0)
     if not n:
-        return '' if unread == 0 else "The AI cost of this batch's PDFs in the Trash can't be read"
-    cost = f'AI cost ${shown["cost_usd"]:.3f}'
-    if unread is None:
-        cost += "; some of their cost can't be read"
-    elif unread:
-        cost = (
-            f"{cost}; the cost of {unread} can't be read"
-            if shown['cost_usd'] or unread < n
-            else "AI cost can't be read"
-        )
-    if cost == "AI cost can't be read":
-        return f'{n} PDF{"" if n == 1 else "s"} moved to the Trash ({cost})'
-    return (
-        f'{n} PDF{"" if n == 1 else "s"} moved to the Trash ({cost}), {"counted" if counted else "not counted"} above'
-    )
+        return '' if unread == 0 else TRASH_NOT_KNOWN
+    moved = f'{n} PDF{"" if n == 1 else "s"} moved to the Trash'
+    if unread == n and not shown['cost_usd']:
+        return f'{moved} (AI cost {COST_NOT_KNOWN})'
+    part = '; some of their cost records are damaged' if unread is None else ''
+    if unread:
+        part = f'; the cost record{" of 1 is" if unread == 1 else f"s of {unread} are"} damaged'
+    return f'{moved} (AI cost ${shown["cost_usd"]:.3f}{part}), {"counted" if counted else "not counted"} above'
 
 
 def still_trashed(B: str) -> list[dict[str, Any]]:
@@ -1461,7 +1462,7 @@ def batch_spent(B, rd=None):
     then only the least it was."""
     usd = earlier = retry = 0.0
     lost = trash_costs_damaged(B)
-    for R in _pdf_folders(B):
+    for R in pdf_folders(B):
         a = actual(R, rd(os.path.join(R, 'record.json'))) if rd else actual(R)
         lost = lost or 'unreadable' in a
         usd += a['exact_usd']
@@ -1528,7 +1529,9 @@ def batch_over_words(total):
     """Why a batch over its limit is refused: the most it could cost (with what it already spent, and what earlier requests may
     have cost), the limit named, and the amount to set (over_limit_words). Or that what it has spent can't be read."""
     if total.get('unreadable'):
-        return BATCH_REFUSED
+        from lib import damage
+
+        return damage.batch_costs(total['folder']).text
     return over_limit_words(
         'per_batch', total['ceiling_usd'], total['limit_usd'], total['spent_usd'], total['not_known_usd']
     )
@@ -1634,7 +1637,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         'retry_usd': sp['retry_usd'],
         'could_cost_usd': could,
         'fit_n': 0 if costs_lost else fit_n,
-        **({'unreadable': True} if costs_lost else {}),
+        **({'unreadable': True, 'folder': folder or os.path.dirname(Rs[0])} if costs_lost else {}),
         'credit_usd': credit,
         **credit_note(credit),
         'limit_usd': lim,

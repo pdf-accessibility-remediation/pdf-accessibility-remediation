@@ -1,7 +1,9 @@
 """webapp/runmeta.py: a run's own details (record.json, run.json, _intake/intake.json) as the app may use them, whatever the files hold.
 
     damaged(R, rd)         which of the files can't be used ('record.json', …), or None. The one test that decides what may be started
-    refuse(R)              ValueError(REFUSED) for such a run: called where a job is made and where an original PDF is looked for
+    why(R)                 what is wrong with that file, for the words a person reads (lib/damage.py, as every message here)
+    message(R)             those words
+    refuse(R)              damage.Refused, a ValueError, for such a run: called where a job is made and where an original PDF is looked for
     refusal(R, action)     the words for an action of the run's page, or None when it may go on
     state(...)             the run page's view of such a run: its name, what happened, and nothing to start
 
@@ -22,33 +24,14 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from lib import costs
-from lib.titles import title_case
+from lib import costs, damage
 from . import books as BK
 
 Reader = Callable[[str], Any]
 
 RECORD, RUN, INTAKE = 'record.json', 'run.json', os.path.join('_intake', 'intake.json')
-UNAVAILABLE = title_case('Run details unavailable')
-REFUSED = (
-    "This run's details can't be read, so nothing was started or changed. Start a new run of this PDF from the home page, or ask whoever looks after "
-    'the app to check it.'
-)
-BATCH_REFUSED = "The run details of {} can't be read, so this batch can't be sent. Move {} to the Trash, then start the batch again."
-_NEW_BATCH = 'Upload its PDFs again and start a new batch, or ask whoever looks after the app to check it.'
-BATCH_RECORD_REFUSED = f"This batch's saved details can't be read, so nothing was started or changed. {_NEW_BATCH}"
-BATCH_LIST_REFUSED = (
-    f"This batch's list of PDFs doesn't match its saved details, so nothing was started or changed. {_NEW_BATCH}"
-)
-BATCH_PDF_REFUSED = (
-    'The file of "{}" is missing or doesn\'t match this batch\'s saved details, so nothing was started or changed. '
-    + _NEW_BATCH
-)
+UNAVAILABLE = damage.RUN_HEADING
 BATCH_NOT_FROM_APP = "This batch wasn't made from the home page, so its settings aren't known here."
-BATCH_COSTS_REFUSED = (
-    f'{costs.BATCH_REFUSED} To go on with the PDFs that are left, select "New run of this PDF" in the "⋯" menu of each one, or upload them again and start a '
-    'new batch.'
-)
 FREE = (
     'stop',
     'stop-other',
@@ -154,39 +137,37 @@ def in_batch(run: str) -> bool:
     return run.startswith('batches/') and len(run.split('/')) == 3
 
 
-def costs_refusal(run: str, R: str) -> str | None:
-    """Why nothing more may be sent for this run while a part of what it, or its batch, has cost can't be read; or None."""
+def costs_message(run: str, R: str) -> damage.Message | None:
+    """Why nothing more may be sent for this run while a part of what it, or its batch, has cost can't be read; or None. It names a batch's PDFs by
+    their folders: the pages, which know their titles, say it first (batches.costs_message)."""
     if in_batch(run) and costs.batch_unreadable(os.path.dirname(R)):
-        return BATCH_COSTS_REFUSED
-    return costs.PDF_REFUSED if costs.unreadable(R) else None
+        return damage.batch_costs(os.path.dirname(R))
+    return damage.pdf_costs(R) if costs.unreadable(R) else None
+
+
+def why(R: str) -> str | None:
+    """What is wrong with the file that makes the run's details unusable, a finished run's intake.json included; None when nothing is."""
+    file = _bad(R, (RECORD, INTAKE), None) or damaged(R)
+    return file and (damage.file_reason(os.path.join(R, file)) or damage.INVALID)
+
+
+def message(R: str, acted: bool = True) -> damage.Message:
+    """acted: the answer to something a person did, not what a page says on its own."""
+    of_batch = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(R)))) == 'batches'
+    return damage.run_details(R, why(R) or damage.MISSING, of_batch, acted)
 
 
 def refuse(R: str) -> None:
     """ValueError when any of the run's files can't be used: for whatever starts work on the run. Also a finished run's intake.json, which its reviews read."""
-    if _bad(R, (RECORD, INTAKE), None) or damaged(R):
-        raise ValueError(REFUSED)
+    if why(R):
+        raise damage.Refused(message(R))
 
 
 def refusal(R: str, action: str) -> str | None:
     """Why this action of the run's page can't be taken, or None. "Withdraw this shipment" corrects the shipments alone, so it needs the record only."""
-    if action in FREE:
+    if action in FREE or action == 'withdraw' and not damaged(R):
         return None
-    if action == 'withdraw':
-        return REFUSED if damaged(R) else None
-    try:
-        refuse(R)
-    except ValueError as e:
-        return str(e)
-    return None
-
-
-def batch_refusal(names: list[str]) -> str | None:
-    """Why a batch that holds these PDFs with damaged details can't be sent: batch_api.sh is given the whole batch, so none of it is."""
-    if not names:
-        return None
-    return BATCH_REFUSED.format(
-        names[0] if len(names) == 1 else f'{len(names)} PDFs', 'it' if len(names) == 1 else 'them'
-    )
+    return message(R).text if why(R) else None
 
 
 # ------------------------------------------------------------------ one value, for showing only
@@ -286,13 +267,8 @@ def known(R: str, rd: Reader | None = None) -> dict[str, Any]:
     return {key: next((x[key] for x in held if x[key]), None) for key in ('file', 'sha256', 'pages')}
 
 
-def state(base: dict[str, Any], batch: str | None) -> dict[str, Any]:
+def state(base: dict[str, Any], R: str) -> dict[str, Any]:
     """The run page's view of a run whose details can't be used. base: its names, facts and jobs (runs.pending_state)."""
-    todo = (
-        'Move this PDF to the Trash on the batch page, then upload it again and start a new run.'
-        if batch
-        else 'Start a new run of this PDF from the home page. If its details are needed, whoever looks after the app can check them.'
-    )
     return {
         **base,
         'phase': 'damaged',
@@ -304,9 +280,7 @@ def state(base: dict[str, Any], batch: str | None) -> dict[str, Any]:
         'failure': {
             'code': 'D',
             'headline': UNAVAILABLE,
-            'heading': UNAVAILABLE,
-            'meaning': "The app can't read this run's saved details, so nothing can be started, sent or shipped from here. Its files weren't changed.",
-            'todo': todo,
+            **message(R, acted=False).card(),
             'next': [],
             'details': {},
         },

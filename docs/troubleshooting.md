@@ -34,7 +34,7 @@ OpenRouter sometimes sends an error inside a normal-looking reply (for example a
 | `the answers kept from the stopped run can't be used again, because …` | The PDF, its data, a setting, the instructions to the AI or the model changed since the run stopped, the files it kept were changed, or their cost isn't in `attempts.json` | The estimate covers every request again, and nothing is sent before it was shown. To keep what was paid for, go back to the model and settings of the stopped run, or use `REPLY=` with the kept file |
 | `nothing was sent: answers kept from the stopped run can't be used again` | The start would have paid for requests that no estimate had shown | Read the reason and the cost in the log, then run the same command again to go on |
 | `the answers and costs of the stopped run could not be saved` | The disk is full, a file in the run folder can't be read or written, or `attempts.json` gives another cost for a request than `run.json` | Nothing was removed or sent. Make room and run the same command again. If the message comes back, look at the two files it names. When it says that the costs differ, compare them with OpenRouter's activity page and correct `attempts.json` |
-| `Some of what this PDF has already cost can't be read, …` or `Some of what this batch has cost can't be read, …` | A file with the costs of earlier AI requests is damaged, so the limits can't be checked | Nothing was sent. Run the PDF under another run name, or the PDFs that are left as a new batch: see [When a cost can't be read](files.md#when-a-cost-cant-be-read) |
+| `The saved cost record of this PDF is damaged: …` or `The saved cost record of "…" is damaged: …` | A file with the costs of earlier AI requests is damaged, so the limits can't be checked | No additional request was sent. A PDF whose AI reply is saved can be finished at no cost: put `SAVED_REPLY_ONLY=1` before the same command. Otherwise run the PDF under another run name, or the remaining PDFs as a new batch: see [When a cost can't be read](files.md#when-a-cost-cant-be-read) |
 | `refusing: this reply was made with N figure requests, and their answers (reply.txt.passes.json) are not beside it` | A replay (`REPLY=`, `FROM=`) of a run with figure requests, without its answers file | Copy `reply.txt.passes.json` from where the reply came (`FROM=` and `--replay-to` write it); a replay never makes a new request |
 | `refusing verify: saved replies: what the AI was shown has changed (…)` | A replay (`REPLY=`, `FROM=`) of a PDF whose audit now differs from the one the AI answered, in the parts named | If the code was meant to change them, run it with `REPLAY_MODE=compare` to use the answers that still fit. If not, find out why the audit changed. No request was sent |
 | `saved replies: wrong original PDF`, `wrong pipeline input`, `wrong work order`, `missing, extra or switched reply`, `damaged metadata` | A saved reply, or a file beside it, belongs to another PDF or another intake result, or was changed or lost. `REPLAY_MODE=compare` refuses these too | Write the reply again from its run (`FROM=`, `--replay-to`) and use the PDF that run used |
@@ -84,6 +84,20 @@ end. The audit stops such a PDF before any AI request: exit 3, flagged for a rev
 to a tag that they stand in, …`. `apply.py` and `verify.py` stop as well when they are run on such a file by themselves. A person must repair the tag
 tree, for example in Adobe Acrobat's "Tags" panel, and the repaired PDF is then run as a new one.
 All three stop in the same way when an index of the tags (`/ParentTree`, or `/IDTree` for their IDs) leads back to itself: `audit: stopped: the index of the PDF's tags leads back to itself, …`.
+
+### Ending the hold of a damaged job file
+
+**"Job Details Unavailable"** means that a file of a job is damaged, so the app can't tell whether the job is still running. Until that is put right, its PDF, and the batch the PDF is in, can't be started, sent, moved or recovered. A new run of the PDF works meanwhile. Ending the hold takes a person at the computer that runs the app. Nothing on the app's pages does it.
+
+1. **Find the job.** In `pipeline/`, with its Python environment on, this lists the damaged job files that hold something. Each line is a job's id, which is also its file's name without `.json`:
+
+   ```bash
+   python3 -c "import sys; from webapp.jobholds import Held; print(*[job for job, _ in Held(sys.argv[1]).rows], sep='\n')" ../runs/.app/jobs
+   ```
+
+2. **See whether it is still running.** `ps -A -ww -o command= | grep '[j]obrun.py'` lists the jobs that are, each with its id. If the job is there, wait until it ends: it may be sending AI requests, and its file may be written again.
+3. **When it isn't running,** move its `.json` file out of `runs/.app/jobs/` into another folder, for example `runs/.app/jobs-set-aside/`. Don't delete it. Its `.log`, in the same folder, says what the job did.
+4. **Reload the page.** The hold is gone, with no restart. If the job was one that sends AI requests (its id ends in `spend`, `batch`, `ai-retry` or `ocr-lang`), compare the PDF's cost with the AI service's activity page before starting it again.
 
 ## Not supported yet: PDF 2.0
 
