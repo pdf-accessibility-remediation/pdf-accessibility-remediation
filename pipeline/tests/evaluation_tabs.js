@@ -74,6 +74,7 @@ class El {
   contains(x) { for (let e = x; e; e = e.parent) if (e === this) return true; return false; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   focus() { if (!this.disabled && !this.hidden) this.tab.document.activeElement = this; }
+  reset() { for (const e of this.walk()) { if (e.tagName === 'TEXTAREA' || e.attrs.type === 'text') delete e.typed; else if (e.attrs.type === 'radio') e.is = 'checked' in e.attrs; } }
   scrollIntoView() {} getBoundingClientRect() { return { top: 0, bottom: 0 }; }
 }
 function parse(tab, h, into) {
@@ -132,7 +133,7 @@ class Tab {
       (f, ms) => { this.timers.set(++n, [f, ms]); return n; }, i => this.timers.delete(i), fakeDate, listen, f => f(), () => {}, 800);
     parse(this, h, this.root);
   }
-  scriptRead(e) { if (this.root && e.textContent === 'Pdfrem.checks()') this.window.Pdfrem.checks(); }
+  scriptRead(e) { if (this.root && e.textContent === 'Pdfrem.checks()' && this.restore) this.restore(); if (this.root && e.textContent === 'Pdfrem.checks()') this.window.Pdfrem.checks(); }
   $(id) { return this.document.getElementById(id); }
   // until no request of this page is on its way and nothing follows (however busy the computer is; a held answer doesn't count)
   async idle() { for (let calm = 0; calm < 3;) { await settle(); calm = this.flying ? 0 : calm + 1; if (this.flying) await new Promise(r => setTimeout(r, 5)); } }

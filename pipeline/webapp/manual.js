@@ -33,9 +33,18 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'nul
                 all(p) { try { return Object.keys(localStorage).filter(k => k === p || k.startsWith(p + ':')).map(k => [k, store.get(k)]); } catch (e) { return []; } } };
 // each opening of the page keeps its own copy, so two tabs never write over each other's
 const OPENED = Date.now().toString(36) + Math.random().toString(36).slice(2);
-// the answers alone, to compare: in one order (manualpage.py answers()), the empty ones left out, whatever the spaces the server trims
-const flat = x => JSON.stringify(x).replace(/\\[nrt]|\s/g, '');
-const answers = d => flat([Object.entries(d.fields || {}).filter(([, v]) => v).sort(), Object.entries(d.items || {}).map(([k, i]) => [k, i.result || '', i.note || '']).filter(([, r, n]) => r || n).sort(), d.notes || '']);
+// a text as the server keeps it (review/core.py clean_text): the same characters left out, and only what Python counts as white space (never \s, which
+// also holds U+FEFF) trimmed or, on one line, made one space
+const SPACES = '[\\t\\n \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+';
+const RUNS = new RegExp(SPACES, 'g'), ENDS = new RegExp('^' + SPACES + '|' + SPACES + '$', 'g');
+function kept(v, lines) {
+  const s = String(v || '').replace(/\r\n?/g, '\n').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\0-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+  return (lines ? s : s.replace(RUNS, ' ')).replace(ENDS, '');
+}
+// the answers alone, to compare: in one order, as manualpage.py answers() lists them, the empty ones and the name left out. Two are the same only
+// when the server would store the same
+const answers = d => JSON.stringify([Object.entries(d.fields || {}).map(([k, v]) => [k, kept(v)]).filter(([, v]) => v).sort(),
+  Object.entries(d.items || {}).map(([k, i]) => [k, (i || {}).result || '', kept((i || {}).note)]).filter(([, r, n]) => r || n).sort(), kept(d.notes, true)]);
 const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
 let D = null, API = null, leaving = false, once = false;
 document.documentElement.classList.add('js');                   // evaluation.css: one part at a time and the progress bar, only with the script
@@ -76,6 +85,7 @@ showPart(partOfHash() || part);
 for (const [key, cfg] of Object.entries(D.sections)) {
   const form = document.querySelector('form[data-section="' + key + '"]'); if (!form || form.dataset.mcOn) continue;
   form.dataset.mcOn = '1';                                      // set up once, at the first call after it
+  form.reset();                                                 // what is saved, never what the browser put back from before a reload: the copies below bring that
   const sec = { key, cfg, form, p: cfg.p, ls: 'checks:' + D.run + ':' + key + ':' + OPENED, saved_at: cfg.draft_saved_at || null,
                 base: cfg.base_revision, stale: null,            // the mark of what this page shows; stale: why nothing more can be saved from it
                 pend: null, doubt: false, copy: null, from: [],  // the save not answered yet, and whether it may be stored all the same; the browser's copy of what is not saved; the copies it came from
@@ -247,8 +257,9 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   };
   // the browser's copy: what is entered here and not saved yet, with the mark it was entered from. It goes once it is saved
   sec.keep = () => {
-    const kept = sec.collect(); delete kept.by;                  // the browser's copy carries no name either
-    sec.copy = { run: D.run, section: key, for: D.sha, base: sec.base, saved_at: sec.saved_at, sent: sec.pend ? sec.pend.saved_at : null, data: kept };
+    const bare = d => { const x = { ...d }; delete x.by; return x; };   // the browser's copy carries no name either
+    sec.copy = { run: D.run, section: key, for: D.sha, base: sec.base, saved_at: sec.saved_at, data: bare(sec.collect()),
+                 sent: sec.pend ? sec.pend.saved_at : null, sent_data: sec.pend ? bare(sec.pend.data) : null };   // the save on its way, whole: only its own answers prove that it was stored
     return store.set(sec.ls, sec.copy);
   };
   sec.saved = at => {                                            // everything entered up to then is saved or recorded
@@ -280,19 +291,22 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   sec.open = () => { const f = $(sec.p + '-again'); if (f) f.open = true; };   // "Record Again" on a part already completed
 
   // what was entered in this browser and never saved. Entered from what this page shows now: back in the form, and saved. The
-  // part or the PDF changed since: only offered. A copy from before copies named their run is the same when nothing is saved yet
+  // part or the PDF changed since: only offered. A copy from before copies named their run is the same when nothing is saved yet.
+  // The one change that is no other's: the copy's own last save, stored although its answer was lost. The time alone doesn't tell (another tab can
+  // have saved at the very same one), so what is stored must be what was sent
   const old = 'checks:' + D.run + ':' + key;
+  const shown = answers(sec.collect());                          // what is stored now, as the page came
   const copies = store.all(old).filter(([k, c]) => c && c.data && typeof c.data === 'object' && typeof c.saved_at === 'string' &&
     (k === old && !c.run ? c.for === D.sha && c.saved_at > (cfg.stored_at || '') : c.run === D.run && c.section === key)).filter(([k, c]) => {
-    const now = sec.collect(); delete now.by;
-    const there = c.for === D.sha && ((c.saved_at === cfg.tombstone && !!cfg.recorded && flat(cfg.recorded) === answers(c.data)) ||
-      (c.saved_at === cfg.draft_saved_at && answers(now) === answers(c.data)));
+    const there = c.for === D.sha && ((c.saved_at === cfg.tombstone && !!cfg.recorded && JSON.stringify(cfg.recorded) === answers(c.data)) ||
+      (c.saved_at === cfg.draft_saved_at && shown === answers(c.data)));
     if (there) store.drop(k, c);                                 // it was saved or recorded, and only the answer was lost
     return !there;
   }).sort((a, b) => a[1].saved_at < b[1].saved_at ? 1 : -1);
   const checks = b => String(b).split('.')[0];                   // the mark's half for the recorded checks and the PDF
   const fits = c => c.for === D.sha && (!c.run ? !cfg.stored_at : c.base === cfg.base_revision ||
-    (!!c.sent && c.sent === cfg.draft_saved_at && c.saved_at > c.sent && checks(c.base) === checks(cfg.base_revision)));
+    (!!c.sent && c.sent === cfg.draft_saved_at && c.saved_at > c.sent && checks(c.base) === checks(cfg.base_revision) &&
+      !!c.sent_data && typeof c.sent_data === 'object' && answers(c.sent_data) === shown));
   const own = copies.find(([, c]) => fits(c));
   if (own) {
     const mine = JSON.parse(JSON.stringify(own[1])); delete mine.data.by;   // an old copy's name is dropped

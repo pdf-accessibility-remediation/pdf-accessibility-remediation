@@ -33,7 +33,7 @@ def _load(p):
     try:
         d = json.load(open(p, encoding='utf-8'))
         return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
 
 

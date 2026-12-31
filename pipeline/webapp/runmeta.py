@@ -6,6 +6,7 @@
     state(...)             the run page's view of such a run: its name, what happened, and nothing to start
 
     part(d, key), sha(v), text(v), name(v), pages(v)     one value in the shape a page needs, or an empty one
+    book_details(v)                                      a PDF's entry of books-cache.json, or None when it must be read from the PDF again
     intake(R, rd), original(R, rd), document(rec), source(run)     the same for the parts most pages read
 
 The second group is for showing a run and never raises. A value it leaves out is only left out of the page, so nothing may be started, sent or shipped
@@ -190,6 +191,22 @@ def pages(value: Any) -> int | None:
         digits = value.strip().replace(',', '')
         value = int(digits) if digits.isascii() and digits.isdigit() and len(digits) < 10 else None
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+BOOK_MARKS = ('locked', 'protected', 'draft', 'unreadable')  # what books.cant_start() goes by
+
+
+def book_details(value: Any) -> dict[str, Any] | None:
+    """A PDF's kept {title, pages, locked, protected, draft, …} (books-cache.json), its page count as pages() has it. None for an entry of another
+    kind, or one from before #227, which has no `draft`: the PDF is read again, so a damaged mark never lets a protected PDF start a run."""
+    if not isinstance(value, dict) or any(not isinstance(value.get(key), bool) for key in BOOK_MARKS):
+        return None
+    title, count = value.get('title'), value.get('pages')
+    if not (title is None or isinstance(title, str)):
+        return None
+    if pages(count) is None and count is not None and (type(count) is not int or count < 0):
+        return None
+    return {**value, 'pages': pages(count)}
 
 
 def record(path: str, rd: Reader | None = None) -> dict[str, Any]:

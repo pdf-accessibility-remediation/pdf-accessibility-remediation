@@ -34,10 +34,13 @@ class Refused(Exception):
 
 
 def _load(p):
+    """A cache file's object; {} when it is missing, can't be read or holds anything else: what it kept is worked out again."""
     try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def _save(p, d):
@@ -57,12 +60,23 @@ def sha_file(p):
 
 
 # ------------------------------------------------------------------ hashes (shared with runs.find_original)
+def _hashed(entry):
+    """Whether a sha256-cache.json entry is one: [size, mtime_ns, sha256]. Anything else is worked out from the file again."""
+    return (
+        isinstance(entry, list)
+        and len(entry) == 3
+        and all(type(n) is int for n in entry[:2])
+        and isinstance(entry[2], str)
+        and bool(re.fullmatch('[0-9a-f]{64}', entry[2]))
+    )
+
+
 def hashes(s, paths, stop=None):
     """{path: sha256} for the given files, through runs/.app/sha256-cache.json ({path: [size, mtime_ns, sha256]}). stop(path,
     sha) → True ends the walk early (find_original stops at its match). Files that cannot be read are left out."""
     cache_p = os.path.join(s['jobs'], 'sha256-cache.json')
     with _lock:
-        cache = _load(cache_p) or {}
+        cache = _load(cache_p)
     out, dirty = {}, False
     for p in paths:
         try:
@@ -71,7 +85,7 @@ def hashes(s, paths, stop=None):
             continue
         key = [st.st_size, st.st_mtime_ns]
         c = cache.get(p)
-        if not c or c[:2] != key:
+        if not _hashed(c) or c[:2] != key:
             try:
                 c = key + [sha_file(p)]
             except OSError:
@@ -83,7 +97,7 @@ def hashes(s, paths, stop=None):
             break
     if dirty:
         with _lock:
-            cur = _load(cache_p) or {}
+            cur = _load(cache_p)
             cur.update({p: cache[p] for p in out})
             _save(cache_p, cur)
     return out
@@ -227,18 +241,21 @@ def cant_start(b):
 def meta(s, sha, path, nm=None):
     """A PDF's cached {title, pages, …}, read once per sha256 into books-cache.json. nm: the request's names snapshot
     (webapp/names.py): the cache is read through it, and an entry written here is written into it too (review 02 M1), so
-    a row drawn later in the same request sees it."""
+    a row drawn later in the same request sees it. An entry that isn't one (runmeta.book_details()) is read from the PDF again."""
+    from . import runmeta as RM
+
     cp = os.path.join(s['jobs'], 'books-cache.json')
     if nm is not None:
         c = nm.cache()
     else:
         with _lock:
-            c = _load(cp) or {}
-    if sha in c and 'draft' in c[sha]:
-        return c[sha]  # an entry from before #227 doesn't say protected or draft: read again
+            c = _load(cp)
+    known = RM.book_details(c.get(sha))
+    if known:
+        return known
     m = read_meta(path)
     with _lock:
-        cur = _load(cp) or {}
+        cur = _load(cp)
         cur[sha] = m
         _save(cp, cur)
     if nm is not None:
@@ -247,16 +264,17 @@ def meta(s, sha, path, nm=None):
 
 
 def cached_pages(s, sha, nm=None):
-    """A book's page count as read at upload (the books cache), or None; never opens the PDF."""
+    """A book's page count as read at upload (the books cache), a whole number above 0, or None; never opens the PDF. For showing only."""
+    from . import runmeta as RM
+
     if not sha or not isinstance(sha, str):
         return None
     if nm is not None:
         c = nm.cache()
     else:
         with _lock:
-            c = _load(os.path.join(s['jobs'], 'books-cache.json')) or {}
-    m = c.get(sha) if isinstance(c, dict) else None
-    return m.get('pages') if isinstance(m, dict) else None
+            c = _load(os.path.join(s['jobs'], 'books-cache.json'))
+    return RM.pages(RM.part(c, sha).get('pages'))
 
 
 # ------------------------------------------------------------------ the list
@@ -391,7 +409,7 @@ def receive(s, rfile, length, raw_name):
             m = read_meta(final)
             with _lock:
                 cp = os.path.join(s['jobs'], 'books-cache.json')
-                cur = _load(cp) or {}
+                cur = _load(cp)
                 cur[sha] = m
                 _save(cp, cur)
             side = {
@@ -422,7 +440,7 @@ def _seed(s, old, new):
     """A file renamed keeps its size and mtime: its cached sha256 moves with it (no second read of a large PDF)."""
     cache_p = os.path.join(s['jobs'], 'sha256-cache.json')
     with _lock:
-        cur = _load(cache_p) or {}
+        cur = _load(cache_p)
         if old in cur:
             cur[new] = cur[old]
             _save(cache_p, cur)
