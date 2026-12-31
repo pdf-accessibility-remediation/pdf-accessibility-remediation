@@ -345,9 +345,9 @@ stage() {                      # stage "label" command…  → runs it and print
   d=$(python3 -c "print(f'{$e-$s:.2f}')"); TIMES+=("$label|$d"); [[ -n $pk ]] && PEAKS+=("$label|$pk"); echo "  ✓ $label: $(fmt "$d")"
 }
 write_timing() {               # timing.json: this call's steps; applying a reviewed order adds them to the first call's,
-  python3 -c "import json,os,sys; p=sys.argv[1]; t=json.load(open(p)) if sys.argv[2] and os.path.exists(p) else {}; t.update({l.split('|')[0]: round(float(l.split('|')[1]), 1) for l in sys.argv[3:]}); json.dump(t, open(p, 'w'), indent=1)" \
+  python3 -c "import json,os,sys; from lib.resumepass import write_atomic; p=sys.argv[1]; t=json.load(open(p)) if sys.argv[2] and os.path.exists(p) else {}; t.update({l.split('|')[0]: round(float(l.split('|')[1]), 1) for l in sys.argv[3:]}); write_atomic(p, json.dumps(t, indent=1))" \
     "$R/timing.json" "${REVIEWED:-}${RETRY:-}" "${TIMES[@]}"   # kept at the review stop, so the record has the whole run (report.py removes it)
-  python3 -c "import json,os,sys; p=sys.argv[1]; t=json.load(open(p)) if sys.argv[2] and os.path.exists(p) else {}; t.update({l.rsplit('|', 1)[0]: int(l.rsplit('|', 1)[1]) for l in sys.argv[3:] if l.rsplit('|', 1)[1].isdigit()}); json.dump(t, open(p, 'w'), indent=1)" \
+  python3 -c "import json,os,sys; from lib.resumepass import write_atomic; p=sys.argv[1]; t=json.load(open(p)) if sys.argv[2] and os.path.exists(p) else {}; t.update({l.rsplit('|', 1)[0]: int(l.rsplit('|', 1)[1]) for l in sys.argv[3:] if l.rsplit('|', 1)[1].isdigit()}); write_atomic(p, json.dumps(t, indent=1))" \
     "$R/timing_peak.json" "${REVIEWED:-}${RETRY:-}" ${PEAKS[@]+"${PEAKS[@]}"}   # #167: each step's peak memory in bytes, beside its time
 }
 summary() {
@@ -642,7 +642,7 @@ if [[ -n ${REPLY:-} && -z $OWN_REPLY && -z $REVIEWED ]]; then
   python3 -m lib.replay outcomes "$REPLY" "$R"
 fi
 if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews the AI's decisions before anything is applied
-  cp "$R/workorder.json" "$R/workorder.ai.json"
+  cp "$R/workorder.json" "$R/.workorder.ai.json.part"; mv -f "$R/.workorder.ai.json.part" "$R/workorder.ai.json"   # whole or not at all, however this script ends
   if [[ $ROLE == handedit && -z $RETRY ]]; then  # #227: an edit of alt texts only: do the pipeline's own steps change more? (no model)
     python3 -m review.altapplied "$R" "$PSRC" || echo "note: whether only alt texts changed could not be checked, so the review opens in full"
   fi
@@ -667,7 +667,7 @@ if [[ -n ${REVIEW:-} && -z $REVIEWED ]]; then     # stop here: a person reviews 
   rm -f "$R/.held.txt"
   # what the app's "Apply" needs to run this same script's second call (webapp/runs.py start_first_apply); report.py removes it
   # (#151: and what "Ask the AI again" runs with: the models and the limits this run had)
-  [[ -n $RETRY ]] || python3 -c "import json,sys; ks=('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT', 'MODEL', 'LANGUAGE_MODEL', 'BOOK_MAX_USD', 'LANGUAGE_MAX_USD', 'PAGE_READS_MAX_USD', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI'); json.dump({'src': sys.argv[1], 'name': sys.argv[2], 'env': {k: v for k, v in zip(ks, sys.argv[3:15]) if v}}, open(sys.argv[15], 'w'), indent=1)" \
+  [[ -n $RETRY ]] || python3 -c "import json,sys; ks=('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT', 'MODEL', 'LANGUAGE_MODEL', 'BOOK_MAX_USD', 'LANGUAGE_MAX_USD', 'PAGE_READS_MAX_USD', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI'); from lib.resumepass import write_atomic; write_atomic(sys.argv[15], json.dumps({'src': sys.argv[1], 'name': sys.argv[2], 'env': {k: v for k, v in zip(ks, sys.argv[3:15]) if v}}, indent=1))" \
     "$SRC" "$NAME" "${OCR_LANG:-}" "${INTAKE_REUSE:-}" "${INTAKE:-}" "$USER_OUT" "${MODEL:-}" "${LANGUAGE_MODEL:-}" "${BOOK_MAX_USD:-}" "${LANGUAGE_MAX_USD:-}" "${PAGE_READS_MAX_USD:-}" "${DICT_SCOPE:-}" "${DICT_LANG:-}" "${DICT_BRACKETS_AI:-}" "$R/review_stop.json"
   [[ -z $RETRY ]] || python3 -m lib.aistatus keep-models "$R"      # 237c F6: a model named on this retry, for the next one and the app's
   summary

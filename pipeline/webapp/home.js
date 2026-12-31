@@ -270,7 +270,7 @@ const CAN_CHANGE = ['queued', 'running', 'needs-spend', 'interrupted'];
 function words(j) {
   if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');
   if (j.status === 'needs-spend') return 'The app restarted before the AI request started: open it to get a new estimate';
-  if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
+  if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : j.step ? stepOf(j) + '. This usually takes less than a minute.' : 'Opening the review page';
   if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
   return stepOf(j) || 'Running';                                   // the step alone (Patrick, 2026-12-26): never "Running: …" after the action
 }

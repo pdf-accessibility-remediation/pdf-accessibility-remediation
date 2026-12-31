@@ -315,6 +315,8 @@ def test_the_card_of_a_batch_that_no_longer_fits(two_ready, tmp_path, log):
     card = st['not_started']
     assert card['heading'] == F.NOT_STARTED and 'Nothing was sent' in card['meaning']
     assert F.AGAIN in card['todo'] and st['again']  # the button it names is there
+    if 'limit' in log:  # new estimates alone would meet the same limit
+        assert card['todo'].startswith('To continue, raise the limit per batch on the Settings page. Then select')
     assert not PLAIN.search(' '.join((card['heading'], card['meaning'], card['todo'])))
 
 

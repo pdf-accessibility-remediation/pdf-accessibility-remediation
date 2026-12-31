@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 from lib import langrecord
-from review import core, sessions, server  # noqa: E402
+from review import core, prepared, sessions, server  # noqa: E402
 
 RECORD_UNREADABLE = (
     "This book's run record can't be read now: it is missing or damaged. Nothing was changed. The record can only be restored "
@@ -254,6 +254,11 @@ def main():
     ap.add_argument('--prepare', action='store_true', help='write review_items.json and the page images')
     ap.add_argument('--pdf', help='with --prepare: the PDF the pipeline works on (the original, or _intake/intake.pdf)')
     ap.add_argument('--serve', action='store_true', help='open the review page on this computer')
+    ap.add_argument(
+        '--original',
+        metavar='PDF',
+        help='with --serve: the PDF that the run was made from. A review page that an interruption left unprepared is prepared first (no model)',
+    )
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true')
     ap.add_argument(
@@ -376,6 +381,8 @@ def main():
         sys.exit(f'{R} is not a finished run (no record.json)')
     if not os.path.exists(ai_path):
         sys.exit(f'{R} is not waiting for a review: run run_api.sh with REVIEW=1 first (no workorder.ai.json)')
+    if a.serve and a.original and not prepared.ready(R):
+        prepared.make(R, a.original)
     ai = core.load(ai_path)
     rerun = (
         f'from the app, "Finish review" applies it by itself (the run page: python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")} "{R}")\n'
@@ -385,10 +392,7 @@ def main():
     if a.prepare:
         if not a.pdf or not os.path.isfile(a.pdf):
             sys.exit('--prepare needs --pdf <the PDF the pipeline works on>')
-        d = core.prepare(R, a.pdf)
-        b = sessions.first_basis(R, a.pdf)  # the run id: the page's browser draft is this run's alone
-        d['session'] = {'key': f'{b["run_id"]}:001', 'id': '001', 'first': True, 'name_default': 'Session 1'}
-        core.save(os.path.join(R, 'review_items.json'), d)
+        d = prepared.page(R, a.pdf)
         n = sum(1 for it in d['items'] if it['priority'])
         print(
             f'review ready: {len(d["items"])} decisions, {n} to check first · page images are made as the reviewer scrolls to them'

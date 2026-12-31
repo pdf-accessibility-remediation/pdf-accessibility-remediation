@@ -23,7 +23,7 @@ Not Done' and can't be Ready. Add LANG_TAGS=on to include them." Batches started
 
 ### Names a batch can't use
 
-- **A tab, a line break or another invisible character** in a file name, folder name or short name stops the batch before it starts. The message shows where the character is. Rename the file or folder, then start again.
+- **A tab, a line break or another invisible character** in a file name, folder name or short name stops the batch before it starts. The message shows where the character is. Rename the file or folder, then start again. In a list, a tab at the start or the end of a line belongs to no name and is ignored.
 - **`#` and `|` in a list** have a meaning of their own: `#` starts a comment, and `|` comes before the result's name. A path with one of them can't be used in a list. Give the folder instead of a list, or rename the file. From a folder, both work.
 
 A PDF uploaded in the app gets a name that a batch can use: these characters are left out, or replaced with `_`. When the app's own folder has such a name, the app can't make a batch. It says so, and each PDF can be started as a run of its own.

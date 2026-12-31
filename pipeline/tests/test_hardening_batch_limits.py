@@ -437,6 +437,20 @@ def test_a_batch_adds_up_what_was_paid_before_it_rounds(tmp_path, cost, total):
     assert not costs.batch(places, limit=RB.rounded_down(total - 1e-6), folder=str(tmp_path))['fits']['batch']
 
 
+@pytest.mark.parametrize('estimate', [None, '', '{"schema": ', '[]'], ids=['missing', 'empty', 'cut off', 'a list'])
+def test_only_a_pdf_with_its_saved_answer_adds_nothing(tmp_path, estimate):
+    """A batch over its limit goes on when the PDFs left send nothing. One whose estimate is missing or can't be read may send something."""
+    folder(tmp_path / 'done', record={'run': {'usage': {'cost_usd': 2}}, 'cost_total_usd': 2, 'document': {}})
+    saved, unknown = folder(tmp_path / 'saved', workorder={}, response={}), folder(tmp_path / 'unknown')
+    if estimate is not None:
+        (tmp_path / 'unknown' / 'estimate.json').write_text(estimate)
+    free = costs.batch([saved], limit=1, folder=str(tmp_path))
+    assert (free['spent_usd'], free['sends'], free['fits']['batch']) == (2, False, True)
+    for left in ([unknown], [saved, unknown]):
+        at = costs.batch(left, limit=1, folder=str(tmp_path))
+        assert at['books'][-1]['adds_usd'] is None and at['sends'] and not at['fits']['batch']
+
+
 def test_several_requests_are_added_up_from_their_own_charges(tmp_path):
     """run.usage and each later request's row are rounded up (figpasses.add_usage); the calls are not, and report.py's total isn't either. Here
     the third request was sent twice."""

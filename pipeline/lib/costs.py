@@ -1623,6 +1623,8 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         room -= c
         fit_n += 1
     costs_lost = bool(sp.get('unreadable')) or any(unreadable(R, rd) for R in Rs)
+    # False: every PDF left goes on from its complete saved reply, free, so no limit or credit is in its way. One without an estimate may send
+    sends = any(b['estimate'] or b['adds_usd'] is None for b in books)
     return {
         'schema': SCHEMA,
         'books': books,
@@ -1651,11 +1653,9 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         **credit_note(credit),
         'limit_usd': lim,
         'language_local': local,
-        'sends': bool(
-            adds
-        ),  # False: every PDF left goes on from its complete saved reply, free, so no limit or credit is in its way
+        'sends': sends,
         'fits': {
-            'batch': (could <= lim or not adds) and not costs_lost,
+            'batch': (could <= lim or not sends) and not costs_lost,
             'credit': None if credit is None else ceiling <= credit,
         },
         'blocked': blocked,

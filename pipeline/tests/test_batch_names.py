@@ -198,12 +198,15 @@ def test_a_tab_is_white_space_only_beside_the_marks_of_the_list(tmp_path):
         f'  one {path}\t|\tx.pdf',
         f'one {path} | x.pdf\t# said',
         f'one {path}\t# x\ty',
+        f'one {path}\t',
+        f'\tone {path} \t ',
+        f'one {path} | x.pdf\t',
     ):
         ((name, found, result),) = booklist.parse(f'{line}\r\n'.encode(), str(tmp_path / 'books.txt'))
         assert (name, found) == ('one', path) and result in ('-', 'x.pdf'), line
     for line in (
-        f'one {path}\t',
         f'one {tmp_path}/a\tb.pdf',
+        f'one {tmp_path}/a\tb.pdf\t',
         f'one {path} | x\ty.pdf',
         f'one {path}\x0b',
         f'one {path}\r\r',

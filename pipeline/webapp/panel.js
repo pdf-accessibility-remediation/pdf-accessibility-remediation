@@ -246,6 +246,7 @@ function jobWords(j) {
   if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');   // as home.js
   if (j.status === 'running') {
     if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
+    if (j.kind === 'review' && !j.past_finish && !j.url && j.step) return stepWords(j) + '. This usually takes less than a minute.';   // review/prepared.py
     if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
     return 'Running' + (j.step ? ': ' + stepWords(j) : '');
   }

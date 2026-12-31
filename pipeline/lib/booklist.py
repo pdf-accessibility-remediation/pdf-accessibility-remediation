@@ -54,11 +54,12 @@ def usable(books: Iterable[tuple[str, str, str]]) -> None:
 
 
 def _book(line: str, where: str) -> tuple[str, str, str]:
-    """One line without its comment."""
+    """One line without its comment. White space at its ends belongs to no name, as beside the marks."""
+    line = line.strip('\t ')
     if invisible(
         line.replace('\t', ' ')
     ):  # before anything is cut off: "book.pdf" and "book.pdf" with a line break after it are two files
-        usable([(line.strip('\t '), '', '')])
+        usable([(line, '', '')])
     name, *rest = line.split(None, 1)
     if not rest:
         raise ValueError(f'{where}: no path after the short name: {name}')

@@ -214,6 +214,8 @@ Every run the app starts, single or in a batch, stops after the AI's decisions f
 
 **Before the first review.** A run stopped before its first review gets a page with **Open the review page** ("Ready to Review"); `python3 app.py <run>` opens it too. Until the first apply, only that page, its state and those buttons answer for the run: no evaluation, downloads or files. See [Review step](review-page.md#steps).
 
+**When the run was interrupted before its review page was prepared,** **Open the review page** prepares it first: the same local step as the run's own, with no AI request and no cost. The job's card says "Preparing the review page. This usually takes less than a minute." If that fails, the card says why, and the button is there again. While a job of the run may still be working, the button says so and starts nothing.
+
 **"Finish review" applies at once.** When the review page closes with its review written, the app starts the apply once, in the run's own folder, with the original PDF looked up at that moment. The run page shows "Applying the reviewed decisions", or "Queued", with its place in line, while other runs hold the places. For a PDF in a batch, the apply writes the batch's summary again after it.
 
 There is no **Apply** button. When the apply can't start (the original PDF is gone, for example) or fails, the page says why, with **Try again**. While a Try again is waiting or running, the page shows it applying; if it fails too, the page shows its own reason (the page follows the newest apply). A review finished before this change, never applied, still offers **Apply the reviewed decisions**.

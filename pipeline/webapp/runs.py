@@ -14,7 +14,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
 from lib import applysource, dates as D, plainerrors, release as REL, costs, staffwords as SW
-from . import config, failures, jobs, logs, books as BK, runmeta as RM, savedfiles as SF, savedrun as SV
+from . import config, failures, firstreview, jobs, logs, books as BK, runmeta as RM, savedfiles as SF, savedrun as SV
 
 
 def load(p):
@@ -669,6 +669,8 @@ def after_interrupt(R, j):
             'state': 'continue',
             'text': f'{S.label(op[-1]["id"]).capitalize()} stays open: Continue review carries on with it.',
         }
+    if j['kind'] == 'review' and j.get('first') and not os.path.isfile(os.path.join(R or '', 'review.json')):
+        return {'state': 'none', 'text': firstreview.STOPPED}
     return {'state': 'none', 'text': 'The run shows no change from this job: start it again.'}
 
 
@@ -1853,22 +1855,20 @@ def start_first_review(s, run, R, port, app_pid=None):
     why = held_refusal(s, R)
     if why:
         raise ValueError(why)
-    if not os.path.isfile(os.path.join(R, 'review_items.json')):
-        raise ValueError(
-            "The review page was not prepared when this run stopped, so it can't be opened. Run the book again."
-        )
     back = (
         f'http://127.0.0.1:{port}/run/'
         + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/'))
         + '/?after=finish'
     )
     argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back] + reviewer_arg(s)
+    argv, env = firstreview.command(s, run, R, argv, lambda: first_original(s, R))
     return jobs.create(
         s['jobs'],
         'review',
         run,
         argv,
-        config.child_env(s),
+        config.child_env(s, env),
+        env_set=env,
         counted=False,
         R=R,
         what='Review the edited PDF' if S.no_model(R) else "Review the AI's decisions",

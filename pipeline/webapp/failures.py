@@ -94,6 +94,8 @@ def stop_reason(text, kind=None):
             else said
         )
     at = STOPPED_AT.get(stop_step(text))
+    if kind == 'review' and stop_step(text) == 'review':  # review/prepared.py was ended before it could say why
+        return f'It stopped {at}. To continue, select "Open the review page" again. {PERSISTS}'
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
     )
@@ -1173,7 +1175,8 @@ def of_batch_job(s, job, replaced):
         return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
     if ended_with(text, OVER_BATCH):
         said = "What is left of the batch's limit is less than the batch could cost."
-        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
+        steps = f'To continue, raise the limit per batch on the Settings page. Then select {AGAIN}, and "Start remediation" again. {PERSISTS}'
+        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', steps).card()
     if ended_with(text, OVER_CREDIT):
         steps = f'{ADD_CREDIT} Then select {AGAIN}, and "Start remediation" again.'
         return damage.Message(NOT_STARTED, NOT_ENOUGH.replace('this step', 'this batch'), steps).card()
