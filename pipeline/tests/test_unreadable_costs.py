@@ -7,6 +7,7 @@ is shown with a note, and nothing more is sent for the PDF, or for its batch, wh
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -15,9 +16,11 @@ import pytest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 from lib import costs, requestbudget  # noqa: E402
+from test_band_whole_lines import report  # noqa: E402
 from test_batches import body, facts, ready_batch, refill  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_webapp import settings, setup  # noqa: E402,F401  (fixtures)
+from test_webapp_held import held_run  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
 from webapp import home as HM  # noqa: E402
@@ -535,6 +538,94 @@ def test_the_summary_says_that_a_part_cant_be_read(tmp_path):
     assert costs.trash_line(str(B), True) == "1 PDF moved to the Trash (AI cost can't be read)"
     put(str(B), 'trashed.json', '{')
     assert "in the Trash can't be read" in costs.trash_line(str(B), True)
+
+
+@pytest.mark.parametrize('run', [3, 'x', [1], True])
+def test_the_summary_takes_a_finished_pdf_whose_run_cant_be_read(tmp_path, run):
+    """A record.json that is whole but for the part about its AI request: its row says so, and the other PDFs keep theirs."""
+    B = tmp_path / 'runs' / 'batches' / 'bx'
+    B.mkdir(parents=True)
+    report(tmp_path, [], {}, run={'usage': {'cost_usd': 0.5}, 'model': 'anthropic/x'})
+    for name in ('one', 'two'):
+        shutil.copytree(tmp_path / 'run', B / name)
+    rec = json.loads((B / 'one' / 'record.json').read_text())
+    put(str(B / 'one'), 'record.json', json.dumps({**rec, 'run': run}))
+    out = script('batch_api.sh', 'bx', RUNS_DIR=str(tmp_path / 'runs'), SUMMARY_ONLY='1')
+    assert out.returncode == 0, out.stdout + out.stderr
+    text = (B / 'summary.md').read_text()
+    rows = {line.split('|')[1].strip(): line for line in text.splitlines() if line.startswith('| ')}
+    assert '| done |' in rows['one'] and '| done |' in rows['two'] and '$0.500' in rows['two']
+    assert 'at least $' in rows['one'] or "can't be read" in rows['one']
+    assert costs.NOT_ALL_READ in text
+
+
+def test_the_batch_dashboard_says_that_a_part_cant_be_read(tmp_path):
+    import report_html
+
+    B = tmp_path / 'bx'
+    B.mkdir()
+    report(tmp_path, [], {}, run={'usage': {'cost_usd': 0.5}, 'model': 'anthropic/x'})
+    for name in ('whole', 'part', 'none'):
+        shutil.copytree(tmp_path / 'run', B / name)
+    rec = json.loads((B / 'part' / 'record.json').read_text())
+    put(str(B / 'part'), 'attempts.json.unreadable-20261230-100000-000000', '{')
+    bad = {'cost_total_usd': -1, 'ai_call': {**rec['ai_call'], 'cost_usd': -1}}
+    put(str(B / 'none'), 'record.json', json.dumps({**rec, **bad}))
+    page = open(report_html.summary_html(str(B)), encoding='utf-8').read()
+    cells = {n: re.search(rf'href="{n}/review.html".*', page)[0] for n in ('whole', 'part', 'none')}
+    assert '$0.500<br><span class="note">$0.250 per page</span>' in cells['whole']
+    assert f'$0.500<br><span class="note">{costs.NOT_ALL_READ}</span>' in cells['part']
+    assert ">can't be read</td>" in cells['none'] and '$' not in cells['none']
+
+
+@pytest.mark.parametrize('value', AMOUNTS)
+def test_the_reports_never_show_an_amount_that_cant_be_read(value):
+    """summary.html, review.html and review.md take the AI request's cost from origin.summary(): "not recorded", never an amount or $0."""
+    from lib import origin
+
+    pages = {'document': {'pages': 4}}
+    call = {'cost_usd': 0.5, 'cost_per_page_usd': 0.125, 'model': 'anthropic/x'}
+    for rec in (
+        {**pages, 'ai_call': {**call, 'cost_usd': value}},
+        {**pages, 'run': {'response_from': 'x', 'original_call': {**call, 'cost_usd': value}}},
+        {**pages, 'run': {'model': 'anthropic/x', 'usage': {'cost_usd': value}}},
+    ):
+        ai = origin.summary(rec)
+        assert ai['cost_usd'] is None and ai['cost_per_page_usd'] is None and ai['model'] == 'anthropic/x'
+        assert 'not recorded' in origin.words(ai)[0]
+    whole = {**pages, 'ai_call': call}
+    assert origin.summary(whole) is call
+
+
+def test_a_held_review_offers_no_second_try_that_would_be_refused(setup):  # noqa: F811
+    s = settings(setup)
+    R, _ = held_run(setup)
+    run = os.path.relpath(R, s['runs'])
+    before = RN.held_view(s, run, str(R))
+    assert before['retry'] and before['why'] is None and before['estimate'] is True
+    put(str(R), 'attempts.json', '{')
+    after = RN.held_view(s, run, str(R))
+    assert after['retry'] is None and after['why'] == costs.PDF_REFUSED and after['estimate'] is False
+    assert after['without']  # the review can still start without the missing suggestions
+
+
+def test_the_reports_clean_up_leaves_the_kept_files(tmp_path):
+    """report.py removes the working files when the record is written: not the ones that couldn't be read, and the cost still says so."""
+    from lib import costread
+
+    report(tmp_path, [], {}, run={'usage': {'cost_usd': 0.5}})
+    R = tmp_path / 'run'
+    (R / 'record.json').unlink()
+    for name in ('attempts.json', 'language_run.json'):
+        put(str(R), name, '{')
+    kept = costread.keep_unreadable(str(R))
+    assert len(kept) == 2
+    done = subprocess.run(
+        [sys.executable, 'report.py', R, tmp_path / 'audit'], cwd=HERE, capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stderr
+    assert not (R / 'run.json').exists() and all((R / name).read_text() == '{' for name in kept)
+    never_nothing(str(R), 'after the report')
 
 
 def test_a_finished_review_keeps_what_cant_be_read(tmp_path):

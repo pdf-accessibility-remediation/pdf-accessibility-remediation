@@ -612,7 +612,7 @@ The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every 
 
 A cost that can't be read is never taken for $0 (`lib/costread.py`). It can't be read when its file is there but isn't the JSON it should be, when a value in it is of another kind, or when an amount is not a sum of money (a text, `true`, less than 0). A file that was never there, a run with no request yet and a reused reply are no damage. The files are `run.json`, `attempts.json`, `page_reads_run.json`, `language_run.json`, `_handedit/ai_check.json` and `_intake/ai_lang_suggestion.json`. A finished PDF's `record.json` has the same costs, so it stands for a damaged working file.
 
-- **What is shown:** the part that can be read, then "not including some charges that can't be read", on the run page, the batch page, in the terminal and in summary.md.
+- **What is shown:** the part that can be read, then "not including some charges that can't be read", on the run page, the batch page, in the terminal, in summary.md and in summary.html. An AI request's own cost that can't be read is "not recorded" in the reports.
 - **What stops:** every new estimate and AI request for that PDF, and for the whole batch it is in, because the limits can't be checked. Reviews go on, because they send nothing.
 - **Moving the PDF to the Trash is allowed, but doesn't free the batch.** Its entry in the batch folder's `trashed.json` gets `cost_unreadable: true`, and its `cost_usd` is then only the part that could be read. The rest of the batch stays stopped, also after the PDF is recovered.
 - **What to do:** select **New run of this PDF** for each PDF that is left, or upload the PDFs again and start a new batch. No file has to be changed for this.

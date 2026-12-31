@@ -2095,7 +2095,7 @@ def held_view(s, run, R, js=None):
     part = AS.retry_parts(st)
     test = bool(s.get('test_reply_dir') or s.get('test_batch_from'))
     restarted = any(j['kind'] == 'ai-retry' and j['status'] == 'needs-spend' for j in js)
-    retry, why = None, RM.costs_refusal(run, R) if part else None
+    retry, why = None, (lost := RM.costs_refusal(run, R) if part else None)
     if part and not why and not test and not restarted:
         est = SP.retry_estimate(R, part)
         n = int((est or {}).get('to_read' if part == 'pages' else 'to_send') or 0)
@@ -2124,7 +2124,7 @@ def held_view(s, run, R, js=None):
         'parts': held_parts(R, st),
         'retry': retry,
         'why': why,
-        'estimate': bool(part) and not test,
+        'estimate': bool(part) and not test and not lost,
         'test': HELD_TEST if part and test else None,
         'restarted': HELD_RESTARTED if part and restarted and not test else None,
         'failure': fail,

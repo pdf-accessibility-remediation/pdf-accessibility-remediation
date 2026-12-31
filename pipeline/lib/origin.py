@@ -107,9 +107,13 @@ def carried(rec):
 
 
 def summary(rec, here=None):
-    """record.json `ai_call`: the stored one when the record has it, else worked out now (a record made before)."""
+    """record.json `ai_call`: the stored one when the record has it, else worked out now (a record made before). A cost that can't be read is not
+    recorded: never shown as an amount."""
     if isinstance(rec.get('ai_call'), dict):
-        return rec['ai_call']
+        ai = rec['ai_call']
+        if ai.get('cost_usd') is None or costread.is_cost(ai['cost_usd']):
+            return ai
+        return {**ai, 'cost_usd': None, 'cost_per_page_usd': None}
     if (rec.get('run') or {}).get(
         'no_model'
     ):  # decide.py --no-model (a PDF edited by hand): there was no work-order call
@@ -139,7 +143,7 @@ def summary(rec, here=None):
         return out
     oc = of_record(rec, here) or {}
     pages = (rec.get('document') or {}).get('pages')
-    cost = oc.get('cost_usd')
+    cost = oc.get('cost_usd') if costread.is_cost(oc.get('cost_usd')) else None
     # a replay's run.model is already the reply's own (decide.py takes it from the meta); its prompt_file is today's, never shown
     return {
         'cost_usd': cost,
@@ -156,6 +160,17 @@ def summary(rec, here=None):
 def money(x):
     """$0.256, or $0.0006 for an amount under a cent (a cost per page)."""
     return f'${x:.3f}' if x >= 0.01 or x == 0 else f'${x:.4f}'
+
+
+def cost_cell(cost: float | None, pages: int | None, unread: bool) -> str:
+    """The "AI Cost" of one PDF in summary.html, as HTML. unread: a part of what the PDF has cost can't be read."""
+    from lib import costs
+
+    if unread:  # what a page costs isn't known then
+        return "can't be read" if cost is None else f'{money(cost)}<br><span class="note">{costs.NOT_ALL_READ}</span>'
+    if cost is None:
+        return 'not recorded'
+    return money(cost) + (f'<br><span class="note">{money(cost / pages)} per page</span>' if pages else '')
 
 
 def words(ai):

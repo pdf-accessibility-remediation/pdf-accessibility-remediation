@@ -131,7 +131,7 @@ models, prompts, runs_at, skipped = collections.Counter(), collections.Counter()
 for line in open(books):
     name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
     found = costread.read(R); rec = found.record          # without what can't be read of its costs
-    run = rec['run'] if rec else found.parts['run'] or {}      # not finished: a paid call may still have happened
+    run = (rec.get('run') if rec else found.parts['run']) or {}      # not finished: a paid call may still have happened
     paid = costs.actual(R)                                # every AI step's money (lib/costs.py, as the app and the limit count it), cut-off attempts once
     lost = lost or not found.whole; spent = paid['usd']; wasted += paid['earlier_usd']; total += spent
     if not rec and run.get('finish_reason') == 'length' and not (run.get('response_from') and not run.get('own_reply')):

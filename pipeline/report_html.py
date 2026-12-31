@@ -17,7 +17,7 @@ from lib import autoclear, c2groups  # noqa: E402   (#227: what was applied auto
 from lib import glance as G  # noqa: E402
 from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
-from lib import origin  # noqa: E402
+from lib import costread, origin  # noqa: E402
 from lib import keptscans  # noqa: E402   (#227: whose choice a kept alt text is)
 from lib import report_html_helpers as H, samerows  # noqa: E402  (#227: a joined row's sources)
 from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
@@ -2573,6 +2573,7 @@ def summary_rows(Bdir, build=False):
                     'new': len(vg.get('newly_failing') or []),
                     'skipped': len(verarules.not_run((rec.get('verapdf') or {}).get('after'))),
                     'cost': origin.summary(rec)['cost_usd'],
+                    'cost_unread': costread.unreadable(R),
                     'pages': (rec.get('document') or {}).get('pages'),  # the AI call's cost (11.5)
                     'edited': [
                         {
@@ -2699,15 +2700,7 @@ def _summary_html(Bdir):
                 else ''
             )
             + '</td>'
-            f'<td class="num" data-v="{r["cost"] or 0}">'
-            + (
-                f'{origin.money(r["cost"])}<br><span class="note">{origin.money(r["cost"] / r["pages"])} per page</span>'
-                if r['cost'] is not None and r['pages']
-                else f'{origin.money(r["cost"])}'
-                if r['cost'] is not None
-                else 'not recorded'
-            )
-            + '</td>'
+            f'<td class="num" data-v="{r["cost"] or 0}">{origin.cost_cell(r["cost"], r["pages"], r["cost_unread"])}</td>'
             f'<td class="num" data-v="{r["pages"] or 0}">{r["pages"] or "not counted"}</td></tr>'
         )
     B.append('</tbody></table></div></main>')
