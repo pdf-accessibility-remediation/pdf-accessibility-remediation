@@ -15,7 +15,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs, replay  # noqa: E402
+from lib import replay  # noqa: E402
 from test_ai_retry import book, fake_env  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_unreadable_costs import all_of, script  # noqa: E402
@@ -120,7 +120,7 @@ def another_intake(B, books):
 
 def unreadable_costs(B, books):
     put(str(B / 'two'), 'run.json', '{"usage": {"cost_usd": -1}}')
-    return [books], {}, costs.BATCH_REFUSED
+    return [books], {}, 'The saved cost record of "two" is damaged'
 
 
 REFUSED = {

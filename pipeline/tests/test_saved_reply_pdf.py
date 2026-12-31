@@ -217,6 +217,20 @@ def test_the_prepared_copy_is_not_made_again_under_the_answers(tagged_run, tmp_p
 
 
 @NEEDS_JAVA
+def test_other_pages_to_read_again_stop_the_retry_and_it_says_what_works(tagged_run, tmp_path):
+    src, paid = tagged_run
+    R = tmp_path / 'one'
+    shutil.copytree(paid, R)
+    after_a_failed_step(R)
+    names = ('run.json', 'response.json', 'workorder.json', '_intake/intake.pdf', '_intake/intake.json')
+    before = {name: (R / name).read_bytes() for name in names}
+    done, calls, _ = go(tmp_path, src, R, INTAKE='', REOCR_PAGES='1')
+    assert done.returncode != 0 and calls == '', done.stdout[-3000:]
+    assert 'To use other OCR settings, start a new run of this PDF' in done.stdout
+    assert {name: (R / name).read_bytes() for name in names} == before
+
+
+@NEEDS_JAVA
 @pytest.mark.parametrize('way', [way for way in WAYS if way != 'answers that arrived before a stop'])
 def test_the_answers_for_the_prepared_copy_are_not_used_for_the_original(tagged_run, tmp_path, way):
     src, paid = tagged_run

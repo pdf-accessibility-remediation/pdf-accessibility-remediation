@@ -5,12 +5,16 @@
     parse(data, where)      [(name, path, result name or '-')] from the file's bytes; a relative path counts from the folder of `where`
     digest(data)            the list's fingerprint: the app gives it to batch_api.sh with the list that a person approved
     read(path, approved)    parse() of the file, refused when it isn't the approved one. The bytes that are checked are the ones that are read
+    content(path)           the SHA-256 of a file's bytes
+    content_fingerprint(path)   the fingerprint of the listed PDFs themselves: SHA-256 over one line for each, "<name>\t<SHA-256 of its bytes>\n",
+                                in the list's order. The app gives this one too, so that a PDF replaced after the approval is never sent
 
 ValueError says, in words for the terminal, why a list can't be used.
 """
 
 import hashlib
 import os
+from collections.abc import Iterable
 
 CHANGED = 'the list of PDFs changed after it was approved: nothing was started. Look at the batch again and start it from its page'
 
@@ -48,3 +52,23 @@ def read(path: str, approved: str | None = None) -> list[tuple[str, str, str]]:
     if approved is not None and digest(data) != approved:
         raise ValueError(CHANGED)
     return parse(data, path)
+
+
+def content(path: str) -> str:
+    with open(path, 'rb') as file:
+        return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def fingerprint_of(names: Iterable[str], shas: Iterable[str]) -> str:
+    return digest(''.join(f'{name}\t{sha}\n' for name, sha in zip(names, shas, strict=True)).encode())
+
+
+def content_fingerprint(list_path: str) -> str:
+    books = read(list_path)
+    shas = []
+    for _, path, _ in books:
+        try:
+            shas.append(content(path))
+        except OSError:
+            raise ValueError(f'no such PDF: {path}') from None
+    return fingerprint_of((name for name, _, _ in books), shas)

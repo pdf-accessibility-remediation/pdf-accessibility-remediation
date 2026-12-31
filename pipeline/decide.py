@@ -160,7 +160,7 @@ if sys.argv[1:] == ['--check-key']:
             sys.exit(f'could not reach OpenRouter: {e}')
     sys.exit('could not check the key')
 sys.path.insert(0, HERE)
-from lib import costs, costhistory, costread  # the dollar limits, each kind's max tokens, the expected cost (#65)
+from lib import costs, costhistory, costread, savedreply  # the limits, each kind's max tokens, the expected cost (#65)
 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir')
@@ -418,7 +418,7 @@ def encode(path, side, quality):
 
 for pf in digest.get('page_figures') or []:
     pf['obj'] = f'page {pf["page"]}'  # sent like figures, after them
-reused, kept = None, {}
+reused, kept, own_prev = None, {}, None
 if args.response_file:  # a saved reply: no call, so model and temperature are the original run's
     try:
         reused = json.load(open(args.response_file, encoding='utf-8')).get('model')
@@ -458,7 +458,6 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
     # run, unlike a reply from anywhere else. Decided here and stored (run.own_reply), so moving or copying the folder can't change
     # it. Its path alone isn't enough: a replay of another run's reply also writes response.json here, so the run.json it replaces
     # must itself be this folder's paid call.
-    own_prev = None
     try:
         if own_file:
             _pr = json.load(open(prev, encoding='utf-8'))
@@ -469,6 +468,7 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
         pass
     if own_prev:
         run['own_reply'] = True
+        savedreply.keep_both(args.run_dir)  # when the reply names another cost than run.json
         if own_prev.get('charge_not_known'):  # an answer that did not say what it cost
             run['charge_not_known'] = own_prev['charge_not_known']
         if own_prev.get('first_request'):  # sent twice: the record says so after the reply is read again too
@@ -1709,7 +1709,7 @@ if 'choices' not in resp:  # OpenRouter can send an error (e.g. 429) inside a no
     openrouter_error(er.get('code', '?'), er.get('message') or 'no choices in the response', resp.get('usage'))
 reply = figpasses.text_of(resp['choices'][0])
 save('reply.txt', reply)
-run['usage'] = firstrequest.usage_of(resp.get('usage') or {})
+run['usage'] = savedreply.usage_of(own_prev, resp.get('usage'))  # own_prev: the charge on record stays
 if back:
     run['usage'] = {'cost_usd': 0}  # run.usage counts what this start pays; the stopped run's cost is in attempts.json
 run['finish_reason'] = resp['choices'][0].get('finish_reason')
