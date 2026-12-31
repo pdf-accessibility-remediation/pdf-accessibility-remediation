@@ -24,13 +24,16 @@ from test_job_holds import alive, ended  # noqa: E402
 from test_spend import MODEL, PROMPT  # noqa: E402
 from test_trash import S, finished_run, in_trash, jobs_done, pdf_bytes, tree  # noqa: E402
 from test_unreadable_costs import two_pdfs  # noqa: E402,F401  (fixture)
-from test_webapp import setup  # noqa: E402,F401  (fixture)
+import app as APP  # noqa: E402
+from test_webapp import free_port, settings, setup  # noqa: E402,F401  (setup: a fixture)
+from test_webapp_panel import post  # noqa: E402
 from webapp import allornone as AON  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
 from webapp import credit as CR  # noqa: E402
 from webapp import home as HM  # noqa: E402
 from webapp import jobholds, jobs  # noqa: E402
+from webapp import server as W  # noqa: E402
 from webapp import spend as SP  # noqa: E402
 from webapp import trash as TR  # noqa: E402
 
@@ -195,9 +198,69 @@ def test_a_job_that_cannot_be_saved_does_not_start(setup, monkeypatch):
     job, path = a_waiting_job(setup, s)
     before, begun = open(path).read(), []
     monkeypatch.setattr(jobs.subprocess, 'Popen', lambda *a, **k: begun.append(a))
-    with full_disk(), pytest.raises(OSError):
+    with full_disk():
         jobs.tick(s['jobs'], s)
     assert begun == [] and open(path).read() == before  # whole, and it still waits
+
+
+def test_a_job_whose_process_cannot_start_waits_again(setup, monkeypatch):
+    s = S(setup)
+    job, _ = a_waiting_job(setup, s)
+    monkeypatch.setattr(jobs.subprocess, 'Popen', lambda *a, **k: (_ for _ in ()).throw(OSError(35, 'too many')))
+    jobs.tick(s['jobs'], s)
+    assert jobs.load(s['jobs'], job['id'])['status'] == 'queued'
+
+
+def test_the_queue_goes_on_once_there_is_space_again(setup, monkeypatch):
+    s = S(setup)
+    job, _ = a_waiting_job(setup, s)
+    begun = []
+    monkeypatch.setattr(APP.runs, 'auto_apply', lambda s_: (_ for _ in ()).throw(OSError(28, 'full')))  # another error
+
+    class Stop:
+        """The disk is full for the first two passes."""
+
+        def __init__(self):
+            self.passes, self.full = 0, full_disk()
+
+        def wait(self, seconds):
+            self.passes += 1
+            if self.passes == 1:
+                self.full.__enter__()
+            if self.passes == 3:
+                self.full.__exit__(None, None, None)
+                monkeypatch.setattr(jobs, '_start', lambda J, j: begun.append(j['id']))
+                assert jobs.load(s['jobs'], job['id'])['status'] == 'queued'
+            return self.passes > 3
+
+    APP.dispatcher(s, Stop())
+    assert begun == [job['id']]
+
+
+def test_a_click_on_a_full_disk_is_answered_in_plain_words(setup, monkeypatch):
+    s = settings(setup, port=free_port())
+    uploads(setup, 'a')
+    key = BK.listing(s)[0]['key']
+    srv = W.make(s, [])
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        port = srv.server_address[1]
+
+        def click():
+            return post(port, '/api/new/estimate', {'book': key, 'run_name': 'First'}, f'http://127.0.0.1:{port}')
+
+        with full_disk():
+            status, answer = click()
+        assert (status, answer) == (500, {'error': W.ERROR_500})  # this limit isn't an error the app knows by name
+        named = W.request_failed(s['jobs'], 'POST /', OSError(28, 'full'))
+        assert named.startswith("The app couldn't do this because the disk is full. Make some space on this computer")
+        assert [b['key'] for b in BK.listing(s)] == [key] and jobs.all_jobs(s['jobs']) == []  # nothing was taken
+        monkeypatch.setattr(jobs, '_start', lambda J, j: (_ for _ in ()).throw(OSError(28, 'full')))
+        status, answer = click()
+        assert status == 202 and answer['job']['status'] == 'queued'  # it is saved, and it starts later
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_a_job_whose_number_cannot_be_saved_never_starts_twice(setup, monkeypatch):
@@ -213,8 +276,7 @@ def test_a_job_whose_number_cannot_be_saved_never_starts_twice(setup, monkeypatc
             monkeypatch.setattr(jobs.AON, 'write_json', lambda *a: (_ for _ in ()).throw(OSError(28, 'full')))
 
     monkeypatch.setattr(jobs.subprocess, 'Popen', Started)
-    with pytest.raises(OSError):
-        jobs.tick(s['jobs'], s)
+    jobs.tick(s['jobs'], s)
     monkeypatch.setattr(jobs.AON, 'write_json', real)
     monkeypatch.setattr(jobs, 'group_alive', lambda J, j: True)
     jobs.tick(s['jobs'], s)

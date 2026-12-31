@@ -1068,9 +1068,8 @@ def _details(s, c, row):
     return d
 
 
-START_AGAIN = (
-    f'To continue, select "Get new estimates for the unfinished PDFs", then "Start remediation" again. {PERSISTS}'
-)
+AGAIN = '"Get new estimates for the unfinished PDFs"'  # the batch page's button: shown when a card names it
+START_AGAIN = f'To continue, select {AGAIN}, then "Start remediation" again. {PERSISTS}'
 NOT_STARTED = 'Batch Not Started'
 
 
@@ -1093,7 +1092,7 @@ def of_batch_job(s, job, replaced):
         said = "What is left of the batch's limit is less than the batch could cost."
         return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
     if ended_with(text, OVER_CREDIT):
-        steps = f'{ADD_CREDIT} Then select "Get new estimates for the unfinished PDFs", and "Start remediation" again.'
+        steps = f'{ADD_CREDIT} Then select {AGAIN}, and "Start remediation" again.'
         return damage.Message(NOT_STARTED, NOT_ENOUGH.replace('this step', 'this batch'), steps).card()
     if ended_with(text, AMOUNT_UNREAD):
         return damage.Message(NOT_STARTED, NO_AMOUNT, START_AGAIN).card()

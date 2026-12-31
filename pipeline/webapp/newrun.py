@@ -205,11 +205,10 @@ def start_estimate(s, setup, key, plain, from_run=None):
         except OSError:
             pass
         raise
-    if plain:
-        NM.set_run_name(s, f'{name}/{run_name}', plain)
     env = {'ESTIMATE': '1', 'ASK_LANG': '1'}  # D4: the OCR language is asked only when pages need OCR (webapp/lang.py)
     argv = ['bash', 'run_api.sh', path, name, run_name]
     try:
+        NM.set_run_name(s, f'{name}/{run_name}', plain)
         return jobs.create(
             s['jobs'],
             'estimate',

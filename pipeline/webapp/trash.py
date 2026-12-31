@@ -736,11 +736,11 @@ def _some_of_batch(s, B, label, pl, mid):
         return _busy_in(s, label, B, shown, al, held)
 
     with _locks([os.path.join(B, n) for n in have]):
-        lines = BT.book_lines(s, label, list(shown))
-        rows = {n: _cost_row(os.path.join(B, n), n, shown[n]['pdf']) for n in have}
         failed = None
         try:
             with _nothing_starts(s, busy), AON.kept(*files):  # kept() returns the files before a job can start
+                lines = BT.book_lines(s, label, list(shown))
+                rows = {n: _cost_row(os.path.join(B, n), n, shown[n]['pdf']) for n in have}  # no job adds to them now
                 if rows:
                     BT.count_trashed(s, label, list(rows.values()))
                 try:

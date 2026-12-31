@@ -59,7 +59,7 @@ with realpath and must stay inside the runs folder, and a file is served only wh
 Nothing outside the runs folder is ever served (.env, samples/, pipeline/).
 """
 
-import os, re, json, html, base64, hashlib, tempfile, threading, traceback, urllib.parse, datetime
+import os, re, json, html, base64, hashlib, tempfile, threading, traceback, urllib.parse, datetime, contextlib
 from http.server import BaseHTTPRequestHandler
 from html.parser import HTMLParser
 from review.server import local_request, Server
@@ -228,6 +228,19 @@ FRAME = {
 }  # every response: never in a frame
 # an error in the app itself, as the page says it; the details (and where they are) are in runs/.app/server.log only
 ERROR_500 = f"The app hit an error and couldn't do this. Try again. {PERSISTS}"
+
+
+def write_log(J: str, msg: str) -> None:
+    with open(os.path.join(J, 'server.log'), 'a', encoding='utf-8') as f:
+        f.write(f'{datetime.datetime.now().isoformat(timespec="seconds")} {msg}\n')
+
+
+def request_failed(J: str, what: str, e: Exception) -> str:
+    """An error nothing else caught, in the log when that can be written; returns what the page says, with the cause when it is a known one."""
+    with contextlib.suppress(OSError):
+        write_log(J, f'{what}\n{traceback.format_exc()}')
+    cause = plainerrors.because(e)
+    return f"The app couldn't do this{cause}. {plainerrors.again(e)}" if cause else ERROR_500
 
 
 class Scripts(HTMLParser):
@@ -495,10 +508,10 @@ def make(s, setup, code=None):
     jobs.set_roots(s)  # book_pages reads PDFs and run folders inside the app's own folders only
 
     def applog(msg):  # a writer's note (a draft not cleared, G3): runs/.app/server.log
-        with open(os.path.join(J, 'server.log'), 'a', encoding='utf-8') as f:
-            f.write(f'{datetime.datetime.now().isoformat(timespec="seconds")} {msg}\n')
+        with contextlib.suppress(OSError):  # what it notes is done already
+            write_log(J, msg)
 
-    plainerrors.log_to(applog)
+    plainerrors.log_to(lambda msg: write_log(J, msg))  # it goes to the terminal when the log can't be written
     RUNS = os.path.realpath(s['runs'])  # every file the server reads for a request is inside this folder
     assets = {
         n: (open(p, 'rb').read(), TYPES.get(os.path.splitext(p)[1].lower(), 'application/octet-stream'))
@@ -580,24 +593,16 @@ def make(s, setup, code=None):
                 self.get()
             except BrokenPipeError:
                 pass
-            except Exception:
-                with open(os.path.join(J, 'server.log'), 'a', encoding='utf-8') as f:
-                    f.write(
-                        f'{datetime.datetime.now().isoformat(timespec="seconds")} GET {self.path}\n{traceback.format_exc()}\n'
-                    )
-                self.send(500, {'error': ERROR_500})
+            except Exception as e:
+                self.send(500, {'error': request_failed(J, f'GET {self.path}', e)})
 
         def do_POST(self):
             try:
                 self.post()
             except BrokenPipeError:
                 pass
-            except Exception:
-                with open(os.path.join(J, 'server.log'), 'a', encoding='utf-8') as f:
-                    f.write(
-                        f'{datetime.datetime.now().isoformat(timespec="seconds")} POST {self.path}\n{traceback.format_exc()}\n'
-                    )
-                self.send(500, {'error': ERROR_500})
+            except Exception as e:
+                self.send(500, {'error': request_failed(J, f'POST {self.path}', e)})
 
         def post(self):
             if not self.ours():

@@ -312,7 +312,7 @@ def test_the_card_of_a_batch_that_no_longer_fits(two_ready, tmp_path, log):
     st = BT.state(s, 'bb')
     card = st['not_started']
     assert card['heading'] == F.NOT_STARTED and 'Nothing was sent' in card['meaning']
-    assert '"Get new estimates' in card['todo']
+    assert F.AGAIN in card['todo'] and st['again']  # the button it names is there
     assert not PLAIN.search(' '.join((card['heading'], card['meaning'], card['todo'])))
 
 

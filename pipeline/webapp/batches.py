@@ -815,8 +815,8 @@ def state(s, label, nm=None, with_dashboard=True):
         and not lost
         and not held
         and (
-            not refused or refused['todo'] == failures.START_AGAIN
-        )  # with another file in its place, the start stays refused
+            not refused or failures.AGAIN in refused['todo']
+        )  # the card names this button; with another file in its place, the start stays refused
         and phase in ('stopped', 'finished')
         and finished + len(reviewing) + len(damaged) < len(out),
         'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None),

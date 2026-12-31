@@ -13,7 +13,7 @@ wait for the next start; a review page this app opened gets Ctrl+C too, as in a 
 it is past Finish (then it is applying, and is left to finish).
 """
 
-import os, sys, json, signal, argparse, threading, webbrowser, urllib.request, urllib.parse, datetime, traceback
+import os, sys, json, signal, argparse, threading, webbrowser, urllib.request, urllib.parse, contextlib, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import pdfium_fix  # noqa: E402,F401  #227: PDFium's pages close in the thread that used them
@@ -48,10 +48,8 @@ def dispatcher(s, stop):
                 HM.warm(s)  # U3: a job ended: refresh the home list in the background
             ended = now
         except Exception:
-            with open(os.path.join(s['jobs'], 'server.log'), 'a', encoding='utf-8') as f:
-                f.write(
-                    f'{datetime.datetime.now().isoformat(timespec="seconds")} dispatcher\n{traceback.format_exc()}\n'
-                )
+            with contextlib.suppress(OSError):  # a full disk: the queue goes on once there is space
+                server.write_log(s['jobs'], f'dispatcher\n{traceback.format_exc()}')
 
 
 def main():

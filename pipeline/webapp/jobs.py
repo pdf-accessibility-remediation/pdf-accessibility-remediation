@@ -701,23 +701,37 @@ def _start(J, job):
     lp = log_path(J, job['id'])
     open(lp, 'ab').close()
     save(J, {**job, 'status': 'running', 'started': now()})
-    p = subprocess.Popen(
-        [sys.executable, WRAPPER, J, job['id']],
-        cwd=PIPELINE,
-        env=job['env'],
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    try:
+        p = subprocess.Popen(
+            [sys.executable, WRAPPER, J, job['id']],
+            cwd=PIPELINE,
+            env=job['env'],
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        save(J, job)  # nothing runs: it waits again
+        raise
     job.update(status='running', started=now(), pid=p.pid, pgid=p.pid)
     save(J, job)
+
+
+@contextlib.contextmanager
+def _next_pass():
+    """A job file that can't be written (a full disk) ends this pass of the queue, and the next one tries again. A click whose job is saved by then
+    has done its part: its page must not say that it failed."""
+    try:
+        yield
+    except OSError as x:
+        plainerrors.note("the queue couldn't go on; it tries again", x)
 
 
 def tick(J, s):
     """One pass of the dispatcher: mark ended and interrupted jobs, queue each finished job's `then`, start queued jobs
     oldest first while max_jobs allows (one job at a time per run). Reads and writes only the job files."""
-    with locked(J):
+    with _next_pass(), locked(J):
         jobs = all_jobs(J)
         for j in jobs:
             if j['status'] == 'running' and not j.get('ended') and not group_alive(J, j):
