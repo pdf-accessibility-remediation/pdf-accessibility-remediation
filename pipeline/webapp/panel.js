@@ -1046,6 +1046,8 @@ function filterNotesBlock(e) {
 function pendingBlock(s) {
   const e = s.estimate;
   let h = s.test ? '<p class="pp-note">Test: saved replies, no AI request.</p>' : '';    // #203: no box inside the panel's box
+  if (s.phase === 'damaged') return h + failureCard(s.failure) +          // webapp/runmeta.py: nothing to start, whatever else the run holds
+    (s.batch ? '<div class="pp-row"><a class="pp-btn" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>' : '');
   if (s.phase === 'outside') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This run was started outside the app, so it can\'t be sent or started again from here. To send this book, start a new run of it from the home page.</p>';
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
@@ -1268,7 +1270,7 @@ function aiLangBlock(a) {
   }
   return h + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest language with AI</button></div>';
 }
-const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
+const PHASE = { damaged: 'This Run', language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
 // After a redraw: focus back on the element that had it (by id). When that element is gone (a finished job's card goes into
 // "Previous Jobs"), focus goes to the panel's heading rather than being lost; for the Spend's landing (03 §14) that is still

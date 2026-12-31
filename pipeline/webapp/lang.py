@@ -17,7 +17,7 @@ this question existed; any other answer sets OCR_LANG. The catalogue language (p
 
 import os, re, json, threading
 from lib import intakerows, reread
-from . import books as BK
+from . import books as BK, runmeta as RM
 
 _PREVIEW_LOCK = threading.Lock()  # pypdfium2 is not thread-safe across parallel preview requests
 
@@ -127,19 +127,21 @@ def asks(R, rd=None):
     (stopped_to_ask): the home page checks that against the jobs, question() too, so a later failure is never hidden.
     rd: the row's JSON reader (home.py reader)."""
     rd = rd or _load
-    ij = rd(os.path.join(R, '_intake', 'intake.json'))
+    if RM.damaged(R, rd):
+        return None
+    ij = RM.intake(R, rd)
     if ij:
         return (
             'cjk'
             if ij.get('status') == 'stopped'
-            and any(f.get('what') == 'OCR language needed' for f in ij.get('flags') or [])
+            and any(f.get('what') == 'OCR language needed' for f in ij.get('flags') or [] if isinstance(f, dict))
             else 'reocr'
             if reocr_stopped(R, ij) or reocr_pending(R, ij)
             else None
         )
     if os.path.isfile(os.path.join(R, 'record.json')):
         return None
-    lj = rd(os.path.join(R, '_intake', 'languages.json')) or {}
+    lj = RM.record(os.path.join(R, '_intake', 'languages.json'), rd)
     return 'first' if lj.get('needs_ocr') and lj.get('ask', True) else None  # ask: the language matters (intake.py)
 
 
@@ -158,7 +160,9 @@ def question(s, R, js=None, nm=None):
 
         Ra = os.path.abspath(R)
         js = [j for j in jobs.all_jobs(s['jobs']) if j.get('dir') == Ra]
-    ij = _load(os.path.join(R, '_intake', 'intake.json'))
+    if RM.damaged(R):
+        return None  # nothing can be answered for it: its page says why
+    ij = RM.intake(R)
     if ij:
         if reocr_stopped(R, ij):  # review 04 H2: CJK under an OCR layer that lacks it stops the run
             choices = choices_()
@@ -187,7 +191,9 @@ def question(s, R, js=None, nm=None):
             if prev:
                 q['preview'] = prev
             return q
-        f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
+        f = next(
+            (f for f in ij.get('flags') or [] if isinstance(f, dict) and f.get('what') == 'OCR language needed'), None
+        )
         if ij.get('status') != 'stopped' or not f:
             if not reocr_pending(R, ij):
                 return None
@@ -351,7 +357,7 @@ def _first_han(lj):
 
 def reread_note(R, ij=None):
     """After pages were read again, before anything is spent: what on them speaks against the language chosen, in one paragraph, or None."""
-    ij = ij or _load(os.path.join(R, '_intake', 'intake.json'))
+    ij = ij or RM.intake(R)
     fit = intakerows.language(ij) if isinstance(ij, dict) and ij.get('status') == 'done' else {}
     again = intakerows._again(ij) if fit else {}
     none = [p for p, w in again.items() if w == intakerows.NO_FIT]
@@ -414,7 +420,7 @@ def reread_offer(ij):
     in all, 'kept', 'lines': why each page is on the list, 'note', 'last': the PDF's last page}. None when the record doesn't say which pages are scans. An older record (stopped before #227) has no `reread`: it is worked out here by the same rule."""
     tp = (ij.get('triage') or {}).get('pages') or {}
     layer = _ints(tp.get('ocr-layer'))
-    last = (ij.get('original') or {}).get('pages')
+    last = RM.pages(RM.part(ij, 'original').get('pages'))
     if not layer or not last:
         return None
     rr = ij.get('reread') or {}
@@ -464,7 +470,8 @@ def answer(s, R, q, lang, name, body=None, by='', env_set=None):
     """A person's answer at intake's CJK stop (q['stopped']), on a run's page or a batch PDF's row: {'env': the settings of the next estimate, 'words': what it does}.
     Choices made at an earlier stop of the run stay: from the stop's record; env_set (the last estimate's settings) only for a record without them. Writes the answer beside intake's record. ValueError, in plain
     words, for an answer that can't be followed: nothing is written then. The whole PDF is read again only when the request says so (scope 'book')."""
-    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    RM.refuse(R)
+    ij = RM.intake(R)
     body = body or {}
     st = ij.get('settings') or {}
     o = q.get('reread')
@@ -680,7 +687,7 @@ def record_stop_answer(R, lang, name, by='', scope=None, pages=None, kept=None):
     a scope is refused here too, whatever calls this: the whole PDF is never read again by silence."""
     import datetime
 
-    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    ij = RM.intake(R)
     if scope is None and reread_offer(ij):
         raise ValueError(NO_SCOPE)
     by = ' '.join(str(by or '').split())[:80]
@@ -692,7 +699,7 @@ def record_stop_answer(R, lang, name, by='', scope=None, pages=None, kept=None):
             'name': name,
             'stop_pages': [f['page'] for f in cjk_found(R, ij)],
             'by': by,
-            'sha256': (ij.get('original') or {}).get('sha256'),
+            'sha256': RM.original(R)['sha256'],
             **({'scope': scope} if scope else {}),
             **({'pages': pages} if pages else {}),
             **({'kept': kept} if kept else {}),
@@ -893,7 +900,7 @@ def allowed_preview_pages(s, R, js=None):
     from lib import ocrlang
 
     allowed = set()
-    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    ij = RM.intake(R)
     for p in ((ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') or []:
         if isinstance(p, int):
             allowed.add(p)
@@ -932,7 +939,7 @@ def keep_cjk(R, by='', pages=None):
     KEEP_CJK_PAGES naming them, so the CJK check skips those pages. pages (#227): only these of the stopped pages, when others are read again. Returns the pages."""
     import datetime
 
-    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    ij = RM.intake(R)
     by = ' '.join(str(by or '').split())[:80]
     old = _load(os.path.join(R, '_intake', CJK_KEEP_FILE)) or {}
     pages = sorted(set(kept_before(ij)) | (set(pages) if pages is not None else {f['page'] for f in cjk_found(R, ij)}))
@@ -1045,9 +1052,7 @@ def source(s, R, js=None):
         js = [j for j in jobs.all_jobs(s['jobs']) if j.get('dir') == Ra]
     ej = [j for j in js if j.get('kind') == 'estimate']
     src = ej[-1]['argv'][2] if ej and len(ej[-1].get('argv') or []) > 2 else None
-    sha = ((_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256') or (
-        ej[-1].get('book_sha') if ej else None
-    )
+    sha = RM.original(R)['sha256'] or (ej[-1].get('book_sha') if ej else None)
     return src, sha
 
 
@@ -1099,7 +1104,7 @@ def ai_view(s, R, q, js=None):
     if got:
         drop()
         pw = _pages_words(got.get('pages'))
-        ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+        ij = RM.intake(R)
         labs = _page_labels(ij, src, got.get('pages'))
         prev = preview_entries(s, R, q['kind'], ij=ij, found=q.get('found'), js=js, pages_override=got.get('pages'))
         if prev:

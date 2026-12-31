@@ -188,7 +188,7 @@ class Snapshot:
     def cache(self):
         """books-cache.json ({sha256: {title, pages, …}}), read once."""
         if self._cache is None:
-            self._cache = BK._load(_p(self.s, 'books-cache.json')) or {}
+            self._cache = _load(_p(self.s, 'books-cache.json'))
         return self._cache
 
     def put(self, sha, m):
@@ -217,7 +217,8 @@ class Snapshot:
             if isinstance(e, dict) and e.get('name'):
                 return e['name']
             if title is None:
-                title = (self.cache().get(sha) or {}).get('title')
+                m = self.cache().get(sha)
+                title = m.get('title') if isinstance(m, dict) else None
         return auto_name(title, file)
 
     def run_name(self, run):

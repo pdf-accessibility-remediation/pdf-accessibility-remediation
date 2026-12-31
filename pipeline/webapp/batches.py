@@ -22,7 +22,7 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 
 import os, re, json, hashlib, datetime, urllib.parse
 from lib import costs, verarules
-from . import config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG
+from . import config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
 
 
 def _load(p):
@@ -61,10 +61,8 @@ def books_of(s, label, rd=None, nm=None):
         R = os.path.join(B, n)
         if not HM.is_run(R):
             continue
-        rec = rd(os.path.join(R, 'record.json')) or {}
-        o = (rd(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-        f = (rec.get('document') or {}).get('file') or o.get('file') or ''
-        sha = (rec.get('document') or {}).get('sha256') or o.get('sha256')
+        doc, o = RM.document(rd(os.path.join(R, 'record.json'))), RM.known(R, rd)
+        f, sha = doc['file'] or o['file'] or '', doc['sha256'] or o['sha256']
         out.append(
             {
                 'name': n,
@@ -399,12 +397,13 @@ def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
     elif not row['finished'] and LG.question(s, R, mine, nm):  # D4: its language is asked on its row
         row['status'] = row['words'] = 'Waiting for a Language'
     elif (
-        mine
+        row['status'] != RM.UNAVAILABLE
+        and mine
         and mine[-1]['status'] in ('failed', 'interrupted')
         and not row['finished']
         and mine[-1]['kind'] not in ('ai-retry', 'ai-retry-estimate')
     ):  # #151: the held card says why
-        it = (rd(os.path.join(R, '_intake', 'intake.json')) or {}).get('status')
+        it = RM.intake(R, rd).get('status')
         row['words'] = 'Stopped: Needs a Person' if it == 'stopped' else 'Failed'
     return row
 
@@ -448,10 +447,10 @@ def dashboard(s, label, out, al):
                         'new': len(vg.get('newly_failing') or []),
                         'skipped': len(verarules.not_run((rec.get('verapdf') or {}).get('after'))),
                         'cost': b.get('cost') or 0,
-                        'pages': (rec.get('document') or {}).get('pages'),
+                        'pages': RM.document(rec)['pages'],
                         'reviewed': bool(g['ship'][0]['ok']),
                     }
-                except (OSError, ValueError, KeyError, TypeError, IndexError):
+                except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
                     r = None
                 _DASH[k] = r
         he = None
@@ -525,6 +524,7 @@ def state(s, label, nm=None, with_dashboard=True):
         [],
         [],
     )
+    damaged = []  # the PDFs whose own details can't be used (webapp/runmeta.py): never sent, whatever else their folders say
     # what the lines about one PDF call it: its name on the page, never its folder's
     titles = {
         os.path.join(B, b['name']): nm.book_name(b.get('key'), b.get('file') or '')
@@ -535,12 +535,15 @@ def state(s, label, nm=None, with_dashboard=True):
     for b in bs:
         R = os.path.join(B, b['name'])
         row = _book_status(s, label, b, R, jl, batch_job, rd, nm)
-        stopped = (rd(os.path.join(R, '_intake', 'intake.json')) or {}).get('status') == 'stopped'
+        stopped = RM.intake(R, rd).get('status') == 'stopped'
         mine = [j for j in jl if j['run'] == f'batches/{label}/{b["name"]}']
         if mine and mine[-1]['status'] in jobs.ACTIVE and mine[-1]['kind'] == 'batch-estimate':
             est_active = True
         q = None if row['finished'] or (mine and mine[-1]['status'] in jobs.ACTIVE) else LG.question(s, R, mine, nm)
-        if os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not row['finished']:
+        if RM.damaged(R, rd):
+            damaged.append(titles[R])
+            flagged.append(b['name'])
+        elif os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not row['finished']:
             reviewing.append(b['name'])  # D2a: never sent again
             if not os.path.isfile(os.path.join(R, 'review.json')):  # its review isn't finished: a person's turn
                 to_review.append(b['name'])
@@ -559,7 +562,7 @@ def state(s, label, nm=None, with_dashboard=True):
                 held_back.append(
                     {'name': titles[R], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']}
                 )  # review 31 L4: why
-            fit_ = LG.reread_note(R, rd(os.path.join(R, '_intake', 'intake.json')))
+            fit_ = LG.reread_note(R, RM.intake(R, rd))
             if fit_:
                 fits.append({'name': titles[R], 'words': fit_})  # #227
             if not costs.estimate(R) and not (
@@ -637,8 +640,8 @@ def state(s, label, nm=None, with_dashboard=True):
     test = bool(s.get('test_batch_from'))
     spend = None
     if phase == 'ready':
-        why = code = None
-        if not test:
+        why, code = RM.batch_refusal(damaged), 'damaged' if damaged else None
+        if not test and not why:
             if total['blocked']:
                 why, code = total['blocked'][0][1]['words'], total['blocked'][0][1]['code']
             elif not total['fits']['batch']:
@@ -663,6 +666,7 @@ def state(s, label, nm=None, with_dashboard=True):
         'phase': phase,
         'books': out,
         'flagged': flagged,
+        'damaged': damaged,
         'missing': missing,
         'test': test,
         'reviewing': reviewing,
@@ -702,7 +706,9 @@ def state(s, label, nm=None, with_dashboard=True):
         'vera_note': verarules.batch_note(
             (r['result'] or {}).get('skipped') for r in dash or []
         ),  # #227: the rules veraPDF could not run
-        'again': bool(meta) and phase in ('stopped', 'finished') and finished + len(reviewing) < len(out),
+        'again': bool(meta)
+        and phase in ('stopped', 'finished')
+        and finished + len(reviewing) + len(damaged) < len(out),
         'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None),
     }
 
@@ -719,6 +725,8 @@ def _spend(s, label, body):
     st = state(s, label)
     if st['phase'] != 'ready':
         raise ValueError("This batch isn't ready to send: reload the page.")
+    if st['damaged']:
+        raise ValueError(RM.batch_refusal(st['damaged']))
     if str(body.get('fingerprint') or '') != st['fingerprint']:
         raise ValueError(SP.CHANGED)
     Rs = [
@@ -762,6 +770,9 @@ def again(s, label):
     todo = [b for b in meta['books'] if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))]
     if not todo:
         raise ValueError('Every book in this batch has finished.')
+    todo = [b for b in todo if not RM.damaged(os.path.join(folder(s, label), b['name']))]
+    if not todo:
+        raise ValueError(RM.REFUSED)
     return [estimate_job(s, label, b) for b in todo]
 
 
@@ -1029,6 +1040,7 @@ def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
             raise ValueError('There is no such PDF in this batch.')
         name = b['name']  # the record's own name, never the request's text (CodeQL py/path-injection)
         R = os.path.join(folder(s, label), name)
+        RM.refuse(R)
         q = LG.question(s, R) or {}
         lname = LG.check(s, R, lang)
         if lang == LG.KEEP and not q.get('stopped'):
@@ -1170,7 +1182,7 @@ def tone(row, R, rd=None):
         return 'failed'
     if st in ('Ready', 'Shipped', 'Cleared'):
         return 'done'
-    if w.startswith('Stopped') or w.startswith('Waiting for a Language') or w == HM.HELD_WORDS:
+    if w.startswith('Stopped') or w.startswith('Waiting for a Language') or w in (HM.HELD_WORDS, RM.UNAVAILABLE):
         return 'person'  # #151: held for a person's choice
     opened = any(
         os.path.exists(os.path.join(R, *x))
@@ -1183,9 +1195,10 @@ def tone(row, R, rd=None):
         )
     )
     if os.path.exists(os.path.join(R, 'record.json')):
-        rec = (rd or _load)(os.path.join(R, 'record.json')) or {}
-        ship = (rec.get('glance') or {}).get('ship') or []
-        opened = bool(ship and ship[0].get('ok')) or os.path.isdir(os.path.join(R, 'reviews', 'sessions'))
+        ship = RM.part((rd or _load)(os.path.join(R, 'record.json')), 'glance').get('ship')
+        opened = bool(
+            isinstance(ship, list) and ship and isinstance(ship[0], dict) and ship[0].get('ok')
+        ) or os.path.isdir(os.path.join(R, 'reviews', 'sessions'))
     return 'review' if opened else 'new'
 
 

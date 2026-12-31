@@ -14,7 +14,7 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
 from lib import applysource, dates as D, release as REL, costs
-from . import config, failures, jobs, logs, books as BK
+from . import config, failures, jobs, logs, books as BK, runmeta as RM
 
 
 def load(p):
@@ -466,11 +466,7 @@ def shown(t):
 
 def ocr_recorded(R, since=''):
     """The OCR verdict recorded since a time (a job's start), for its outcome line: "approved (Kim, 19:30)"; None."""
-    v = (
-        (((load(os.path.join(R, '_intake', 'intake.json')) or {}).get('review') or {}).get('ocr_text_approved'))
-        if R
-        else None
-    )
+    v = RM.part(RM.intake(R), 'review').get('ocr_text_approved') if R else None
     if not isinstance(v, dict) or (v.get('recorded') or '') < (since or ''):
         return None
     from lib import ocrpages
@@ -1277,7 +1273,10 @@ PENDING_MARKS = (
 def pending(s, R, nm=None):
     """A run folder with no result yet and not stopped for its review: estimating, estimate ready, running, stopped or
     failed. It holds one of run_api.sh's own files, or an app job names it (a run queued a moment ago is an empty folder).
-    nm: the request's names snapshot (its job list: the page's path checks each parent folder, #93)."""
+    nm: the request's names snapshot (its job list: the page's path checks each parent folder, #93). A run whose details can't
+    be used is one too, whatever else it holds: its page then offers nothing (runmeta.state)."""
+    if RM.damaged(R):
+        return True
     if os.path.isfile(os.path.join(R, 'record.json')) or waiting(R):
         return False
     if any(os.path.exists(os.path.join(R, m)) for m in PENDING_MARKS):
@@ -1301,16 +1300,9 @@ def book_of(s, run, R, js=None, nm=None):
             return (
                 BK.name_of_sha(s, j.get('book_sha'), j.get('book_file'), nm) if j.get('book_sha') else j['book_name']
             ), BK.shown_file(j.get('book_file') or '')
-    o = (
-        (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original')
-        or (load(os.path.join(R, 'record.json')) or {}).get('document')
-        or (load(os.path.join(R, 'run.json')) or {}).get('source')
-        or {}
-    )
-    f = BK.shown_file(o.get('file') or '')
-    return (BK.name_of_sha(s, o.get('sha256'), f, nm) if o.get('sha256') else None) or BK.stem_name(
-        f or run.split('/')[-1]
-    ), f
+    o = RM.known(R)
+    f = o['file'] or ''
+    return (BK.name_of_sha(s, o['sha256'], f, nm) if o['sha256'] else None) or BK.stem_name(f or RM.folder_name(run)), f
 
 
 MODEL_NAMES = {
@@ -1346,15 +1338,15 @@ def long_book(s, run, R, js=None, nm=None):
     processing can take over an hour), else None: intake's count, else the count read at upload (the books cache)."""
     if os.path.isfile(os.path.join(R, 'record.json')):
         return None
-    n = ((load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}).get('pages')
+    n = RM.original(R)['pages']
     if not n:
         from . import books as BK
 
         if js is None:
             js = [j for j in (nm.jobs() if nm else jobs.all_jobs(s['jobs'])) if j['run'] == run]
         sha = next((j.get('book_sha') for j in reversed(js) if j.get('book_sha')), None)
-        n = BK.cached_pages(s, sha, nm)
-    return n if isinstance(n, int) and n > LONG_BOOK else None
+        n = RM.pages(BK.cached_pages(s, sha, nm))
+    return n if n and n > LONG_BOOK else None
 
 
 def long_words(n):
@@ -1369,17 +1361,12 @@ def details(s, run, R, pages=None, nm=None):
     from lib import dates as D, costs, origin
     from . import names as NM
 
+    if RM.damaged(R):  # its name alone: nothing else is known
+        return [(nm or NM.snapshot(s)).shown_run(run)]
     rec = load(os.path.join(R, 'record.json'))
-    runj = load(os.path.join(R, 'run.json')) or {}
-    if not pages:
-        pages = ((rec or {}).get('document') or {}).get('pages') or (
-            (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-        ).get('pages')
-    try:
-        pages = int(str(pages).replace(',', '')) if pages else None
-    except ValueError:
-        pages = None
-    when = ((rec or {}).get('run') or {}).get('started') or runj.get('started')
+    runj = RM.record(os.path.join(R, 'run.json'))
+    pages = RM.pages(pages) or RM.document(rec)['pages'] or RM.original(R)['pages']
+    when = RM.text(RM.part(rec, 'run').get('started')) or RM.text(runj.get('started'))
     out = (
         [(nm or NM.snapshot(s)).shown_run(run)]
         + ([f'{pages:,} page{"" if pages == 1 else "s"}'] if pages else [])
@@ -1487,14 +1474,29 @@ def pending_state(s, run, R, nm=None):
         est = None
     test = bool(s.get('test_reply_dir'))
     active = [j for j in js if j['status'] in jobs.ACTIVE]
+    batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
+    base = {
+        'run': run,
+        'mode': 'pending',
+        'title': name,
+        'file': file,
+        'run_name': snap.shown_run(run),
+        'test': test,
+        'facts': header_facts(s, run, R, nm=snap, file=file or ''),
+        'from_app': any(j['kind'] == 'estimate' for j in js),
+        'batch': batch,
+        'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
+        'jobs': [job_view(s, j, ctx=ctx) for j in js],
+    }
+    if not active and RM.damaged(R):
+        return RM.state(base, batch)
     needs = [j for j in js if j['status'] == 'needs-spend']
     retry = newrun.retry_kind(R)
     fail = None if active else failures.explain(s, R, js[-1] if js else None)
     from . import lang as LG
 
     lq = None if active else LG.question(s, R, js)  # D4: "Language of the Scanned Pages"
-    batch_ = run.startswith('batches/') and len(run.split('/')) == 3
-    if lq and not batch_:
+    if lq and not batch:
         lq = LG.ai_view(s, R, lq, js)  # #211: "Suggest language with AI", a single run's page only
     phase = (
         'active'
@@ -1511,11 +1513,9 @@ def pending_state(s, run, R, nm=None):
         if est
         else 'new'
     )
-    from_app = any(j['kind'] == 'estimate' for j in js)
-    batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
     if phase != 'active' and batch:
         phase = 'batch'  # a batch's book: its Spend is the batch's, on the batch page
-    elif phase != 'active' and not from_app:
+    elif phase != 'active' and not base['from_app']:
         phase = 'outside'  # made from the terminal: its settings aren't known here
     spend = None
     if phase == 'estimate' and est:
@@ -1556,11 +1556,7 @@ def pending_state(s, run, R, nm=None):
                 extra_c[c] = langtag.name(c) or c
         dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {
-        'run': run,
-        'mode': 'pending',
-        'title': name,
-        'file': file,
-        'run_name': snap.shown_run(run),
+        **base,
         'phase': phase,
         'language': lq,
         'estimate': est,
@@ -1568,33 +1564,28 @@ def pending_state(s, run, R, nm=None):
         'spend': spend,
         'retry': retry,
         'failure': fail,
-        'test': test,
         **({'dict_languages': dict_langs} if dict_langs else {}),
-        'facts': header_facts(s, run, R, nm=snap, file=file or ''),
-        'from_app': from_app,
-        'batch': batch,
-        'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
-        'jobs': [job_view(s, j, ctx=ctx) for j in js],
     }
 
 
 # ------------------------------------------------------------------ a run stopped for its first review (REVIEW=1)
 def waiting(R):
-    """A run run_api.sh stopped for its first review (REVIEW=1): the AI's decisions kept, nothing applied, no record yet."""
+    """A run run_api.sh stopped for its first review (REVIEW=1): the AI's decisions kept, nothing applied, no record yet. Never one whose
+    details can't be used: it can't be reviewed or applied (pending() has it)."""
     from lib import editlinks as EL
 
-    return EL.waiting(R)
+    return EL.waiting(R) and not RM.damaged(R)
 
 
 def first_original(s, R):
     """(the original PDF, None) for a waiting run's first apply, or (None, refusal). The path run_api.sh kept at the stop
-    (review_stop.json) when it still holds the same file; else the file with the same sha256 in samples/ or uploads/."""
-    intake = load(os.path.join(R, '_intake', 'intake.json')) or {}
-    o = intake.get('original') or {}
-    sha, name = o.get('sha256'), o.get('file')
-    if not sha:  # intake off: the audit was made from the original itself
-        src = (load(os.path.join(R, '_audit', 'digest.json')) or {}).get('source') or {}
-        sha, name = src.get('sha256'), src.get('file')
+    (review_stop.json) when it still holds the same file; else the file with the same sha256 in samples/ or uploads/. The audit
+    names it only for a run without intake.json (INTAKE=off: the audit was made from the original itself)."""
+    ij = os.path.join(R, RM.INTAKE)
+    if RM.damaged(R) or os.path.lexists(ij) and not RM.original(R)['sha256']:
+        return None, RM.REFUSED
+    o = RM.original(R) if os.path.lexists(ij) else RM.source(load(os.path.join(R, '_audit', 'digest.json')))
+    sha, name = o['sha256'], o['file']
     if not sha:
         return None, "This run doesn't say which PDF it was made from, so its original PDF can't be found."
     p = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
@@ -1612,12 +1603,8 @@ def first_original(s, R):
 
 def waiting_title(run, R):
     """A waiting run's heading: the original's file name (intake's record, else the path kept at the stop), else the run."""
-    o = (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-    from . import books as BK
-
-    return BK.shown_file(
-        o.get('file') or os.path.basename(applysource.source_of(load(os.path.join(R, 'review_stop.json')))) or run
-    )
+    stop = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
+    return BK.shown_file(RM.original(R)['file'] or os.path.basename(stop) or run)
 
 
 def waiting_state(s, run, R, nm=None):
@@ -1628,7 +1615,7 @@ def waiting_state(s, run, R, nm=None):
     snap = nm or NMS.snapshot(s)
     ctx = view_context(s, snap)
     al = snap.jobs()  # in the order they were made (job ids are timestamps)
-    rv = load(os.path.join(R, 'review.json')) or {}
+    rv = RM.record(os.path.join(R, 'review.json'))
     live = live_review(s, run, al)
     name, file = book_of(s, run, R, nm=snap)
     rj = [j for j in al if j['run'] == run and j['kind'] == 'review' and j.get('first')]
@@ -2382,7 +2369,9 @@ def ocr_state(R, rec=None):
     from lib import glance, ocrpages as OP
     from review import editedocr, ocr as O, ocrcover
 
-    intake = editedocr.intake_of(R, rec)
+    intake = (
+        editedocr.intake_of(R, rec) if RM.whole_intake(R) else (rec or {}).get('intake')
+    )  # a damaged one: the record's own copy
     if not intake:
         return None
     v = (intake.get('review') or {}).get('ocr_text_approved')

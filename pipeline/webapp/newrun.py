@@ -16,7 +16,7 @@ of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folde
 
 import os, re, sys, json
 from lib import costs
-from . import config, jobs, books as BK, spend as SP
+from . import config, jobs, books as BK, spend as SP, runmeta as RM
 
 RUN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
 E = None
@@ -42,11 +42,10 @@ def folder_shas(d, s=None):
     except OSError:
         return out, True
     for L in labels:
-        stop = _load(os.path.join(L, 'review_stop.json'))
         sha = (
-            ((_load(os.path.join(L, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256')
-            or ((_load(os.path.join(L, 'record.json')) or {}).get('document') or {}).get('sha256')
-            or (stop.get('sha256') if isinstance(stop, dict) else None)
+            RM.original(L)['sha256']
+            or RM.document(_load(os.path.join(L, 'record.json')))['sha256']
+            or RM.sha(RM.record(os.path.join(L, 'review_stop.json')).get('sha256'))
         )
         if not sha and s is not None:
             from . import runs as RN
@@ -107,10 +106,8 @@ def book_of_run(s, run):
     if p:
         sha, file = RN.own_sha(s, R), os.path.basename(p)
     else:
-        rec = _load(os.path.join(R, 'record.json')) or {}
-        o = (_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-        sha = (rec.get('document') or {}).get('sha256') or o.get('sha256')
-        file = (rec.get('document') or {}).get('file') or o.get('file')
+        doc, o = RM.document(_load(os.path.join(R, 'record.json'))), RM.original(R)
+        sha, file = doc['sha256'] or o['sha256'], doc['file'] or o['file']
         p = RN.find_original(s, sha, file) if sha else None
         if not p:
             return None
@@ -236,6 +233,7 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
     confirmed in the dialog, required at intake's CJK stop (review 10 F6); body: the request, with the pages to read again there (#227)."""
     from . import lang as LG
 
+    RM.refuse(R)
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
     LG.check_stop(q, lang, confirmed)
@@ -361,6 +359,7 @@ def dict_estimate(s, run, R, body):
 
     if os.path.isfile(os.path.join(R, 'record.json')) or os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         raise ValueError('This run has moved past the estimate step.')
+    RM.refuse(R)
     if any(j['run'] == run and j['status'] in jobs.ACTIVE for j in jobs.all_jobs(s['jobs'])):
         raise ValueError('A job is already running for this PDF. Wait for it to finish first.')
     scope_raw = str((body or {}).get('scope') or 'entries').strip().lower()
@@ -435,18 +434,18 @@ def retry_kind(R):
         return None
     if os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         return 'apply'
-    run = _load(os.path.join(R, 'run.json')) or {}
-    if (run.get('figure_passes') or {}).get('state') == 'calling':
+    run = RM.record(os.path.join(R, 'run.json'))
+    if RM.part(run, 'figure_passes').get('state') == 'calling':
         return 'estimate'  # stopped during its figure requests (#63): run_api.sh logs them, and the estimate covers the missing ones
     if os.path.isfile(os.path.join(R, 'workorder.json')) and os.path.isfile(os.path.join(R, 'response.json')):
         return 'rerun'
     if (
         os.path.isfile(os.path.join(R, 'response.json'))
-        and (run.get('usage') or {}).get('cost_usd')
+        and RM.part(run, 'usage').get('cost_usd')
         and run.get('finish_reason') not in (None, 'length')
         and not run.get('error')
         and not run.get('response_from')
-        and not (run.get('estimate') or {}).get('passes')
+        and not RM.part(run, 'estimate').get('passes')
     ):
         return 'rerun'  # a planned book's figure requests would need new calls
     return 'estimate'

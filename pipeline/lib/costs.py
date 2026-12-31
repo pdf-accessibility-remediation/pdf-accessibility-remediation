@@ -1169,8 +1169,10 @@ def actual(R, rec=_READ, rd=None, call=True):
     rd = rd or _load
     if rec is _READ:
         rec = rd(os.path.join(R, 'record.json'))
-    if rec:
-        run = rec.get('run') or {}
+    if rec and isinstance(
+        rec, dict
+    ):  # a record that is something else tells no cost: what the run's own files say counts
+        run = rec['run'] if isinstance(rec.get('run'), dict) else {}
         nm = run.get('no_model') or None
         own = bool(run.get('own_reply'))
         saved = bool(run.get('response_from')) and not own
@@ -1195,7 +1197,11 @@ def actual(R, rec=_READ, rd=None, call=True):
             ai = origin.summary(rec) if call else {}
         except Exception:
             ai = {}
-        doc_pages = (rec.get('document') or {}).get('pages')
+        doc = rec.get('document')
+        doc_pages = doc.get('pages') if isinstance(doc, dict) else None
+        doc_pages = (
+            doc_pages if isinstance(doc_pages, int) else None
+        )  # a count that isn't a number gives no cost per page
         return {
             'usd': _rounded_up(this + earlier),
             'exact_usd': this + earlier,
@@ -1214,8 +1220,8 @@ def actual(R, rec=_READ, rd=None, call=True):
             'check_usd': _rounded_up(chk),
             'ocr_lang_usd': _rounded_up(ol),
         }
-    run = rd(os.path.join(R, 'run.json')) or {}
-    att = rd(os.path.join(R, 'attempts.json')) or []
+    run, att = rd(os.path.join(R, 'run.json')), rd(os.path.join(R, 'attempts.json'))
+    run, att = run if isinstance(run, dict) else {}, att if isinstance(att, list) else []
     saved = bool(run.get('response_from')) and not run.get('own_reply')
     pages, page_calls, pr = _page_money(rd(os.path.join(R, 'page_reads_run.json')))
     lr = rd(os.path.join(R, 'language_run.json'))

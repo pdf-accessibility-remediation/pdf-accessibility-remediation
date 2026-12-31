@@ -24,7 +24,7 @@ allowed, a missing saved reply is refused, never sent instead.
 
 import os, re, sys, json, time, datetime
 from lib import applysource, costs, requestbudget
-from . import config, jobs, books as BK
+from . import config, jobs, books as BK, runmeta as RM
 
 
 class Refused(Exception):
@@ -431,6 +431,8 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
     """A single run's Spend (kind 'workorder'), "Ask the AI again" for a run held at its review stop (kind 'retry', #151), or
     the AI's check of a hand edit (kind 'handedit_check', #100). Returns {argv, env_set, extra} for jobs.create(kind='spend' or
     'ai-retry', paid=True)."""
+    if RM.refusal(R, 'spend'):
+        raise Refused(RM.REFUSED)  # before any estimate is read
     if kind == 'retry':
         return authorize_retry(s, run, R, fingerprint)
     if kind == 'handedit_check':

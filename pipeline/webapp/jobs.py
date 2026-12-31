@@ -28,7 +28,7 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 """
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
-from . import logs, config
+from . import logs, config, runmeta as RM
 from lib import dates as D
 
 ACTIVE = ('queued', 'running')
@@ -406,6 +406,7 @@ def create(
             why = busy(J, run, R, kind)
             if why:
                 raise ValueError(why)
+            RM.refuse(R)  # no job of any kind on a run whose own details can't be used, whatever asked for it
         job = {
             'id': jid,
             'kind': kind,
@@ -461,8 +462,8 @@ def _pdf_pages(f):
 def _run_pages(R):
     """The run folder's own page count: its record, its intake, its digest's page map, or its intake PDF; None when none says."""
     for f, get in (
-        ('record.json', lambda d: (d.get('document') or {}).get('pages')),
-        (os.path.join('_intake', 'intake.json'), lambda d: (d.get('original') or {}).get('pages')),
+        ('record.json', lambda d: RM.document(d)['pages']),
+        (RM.INTAKE, lambda d: RM.pages(RM.part(d, 'original').get('pages'))),
         (os.path.join('_audit', 'digest.json'), lambda d: len(d.get('page_map') or []) or None),
     ):
         try:
