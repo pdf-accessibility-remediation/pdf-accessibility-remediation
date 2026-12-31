@@ -14,7 +14,7 @@ The short name (runs/<name>/) comes from the book's file name and is unique per 
 of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folder or job that already names it is refused.
 """
 
-import os, re, sys, json
+import os, re, sys
 from lib import costs
 from . import config, jobs, books as BK, spend as SP, runmeta as RM
 
@@ -23,10 +23,8 @@ E = None
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The file's object; {} for anything else."""
+    return RM.record(p)
 
 
 def clean_stem(file):
@@ -248,6 +246,10 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
             "This run wasn't started from the home page, so its settings aren't known here. Start a new run from the home page."
         )
     e = ej[-1]
+    if not e['argv']:
+        raise ValueError(
+            RM.REFUSED
+        )  # its command can't be read: refused before the answer is written into the run's folder
     if q.get('stopped'):  # intake's CJK stop: some pages read again, the whole PDF, or the text kept (lang.py answer)
         a = LG.answer(s, R, q, lang, name, body, by, e.get('env_set') or {})
         env = {'ESTIMATE': '1', **a['env']}

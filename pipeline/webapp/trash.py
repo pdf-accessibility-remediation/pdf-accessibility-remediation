@@ -43,7 +43,7 @@ first in the order); then the names lock, the uploads lock, a batch record's loc
 
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
 from lib import runlock, costs, requestbudget, release as REL
-from . import config, jobs, books as BK, names as NM, home as HM, runmeta as RM
+from . import config, jobs, books as BK, names as NM, home as HM, runmeta as RM, savedfiles as SF
 
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
 
@@ -175,10 +175,7 @@ def new_id():
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    return RM.load(p)
 
 
 _held = threading.local()
@@ -210,11 +207,19 @@ def _log_lock(s):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def _log(s):
+    """The log as it is, an entry of another kind included: an older entry's id is its place in the list (_with_ids). [] for anything but a list."""
+    return RM.whole_list(_load(_log_path(s)))
+
+
 def log(s, *entries):
-    """These entries into the log in one write: all of them, or (an error) none."""
+    """These entries into the log in one write: all of them, or (an error) none. A log that can't be read is kept beside the new one, never lost: it
+    says where the items in the Trash came from."""
     with _log_lock(s):
-        d = _load(_log_path(s)) or []
-        d += [{**e, 'at': now()} for e in entries]
+        p = _log_path(s)
+        if os.path.lexists(p) and not isinstance(_load(p), list):
+            os.replace(p, f'{p}.unreadable-{new_id()}')
+        d = [*_log(s), *({**e, 'at': now()} for e in entries)]
         tmp = _log_path(s) + f'.{os.getpid()}.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(d, f, indent=1, ensure_ascii=False)  # closed first: a full disk can show only then
@@ -230,7 +235,7 @@ def _ino(p):
 
 def moved_pdf(s, sha):
     """The log's entry for this original PDF while it is in the Trash: the last move of it, unless it was put back."""
-    log_ = _load(_log_path(s)) or []
+    log_ = _log(s)
     back = _put_back_ids(log_)
     return next(
         (
@@ -250,16 +255,16 @@ VIEW_KINDS = {'runs': ('run', 'pdf'), 'batches': ('batch', 'batch-pdfs')}
 def count(s, view='runs'):
     """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: the moves that
     listing() has, without its per-item checks."""
-    groups, back = _groups(_load(_log_path(s)) or [])
+    groups, back = _groups(_log(s))
     return sum(1 for _ in _listed(groups, back, view))
 
 
 def pdfs_in_trash(s):
     """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New run of this PDF"), from one
     read of the log."""
-    log_ = _load(_log_path(s)) or []
+    log_ = _log(s)
     back = _put_back_ids(log_)
-    return {e.get('sha256') for i, e in _with_ids(log_) if e.get('what') == 'pdf' and e.get('sha256') and i not in back}
+    return {e['sha256'] for i, e in _with_ids(log_) if e['what'] == 'pdf' and RM.sha(e.get('sha256')) and i not in back}
 
 
 def _rename(s, src, base):
@@ -297,10 +302,11 @@ def _drop_name(s, kind, key):
     """A run's or batch's plain name out of run-names.json; returned for the log."""
     with NM.locked(s):
         d = NM._load(NM._p(s, 'run-names.json'))
-        e = (d.get(kind) or {}).pop(key, None)
+        names = NM.table(d, kind)
+        e = names.pop(key, None)
         if e is not None:
-            NM._save(NM._p(s, 'run-names.json'), d)
-    return (e or {}).get('name')
+            NM._save(NM._p(s, 'run-names.json'), {**d, kind: names})
+    return NM.name_in(e)
 
 
 # ------------------------------------------------------------------ what blocks a move
@@ -382,11 +388,7 @@ def _linked(R):
     folders are there. Read before the move: afterwards R's files are in the Trash."""
     from lib import editlinks as EL
 
-    try:
-        rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
-    except (OSError, ValueError):
-        rec = None
-    par = EL.parent(R, rec if isinstance(rec, dict) else None)
+    par = EL.parent(R, RM.record(os.path.join(R, 'record.json')) or None)
     return [x for x in ([par['run']] if par else []) + [c['run'] for c in EL.copies(R) if c['state'] != 'removed'] if x]
 
 
@@ -1113,9 +1115,11 @@ def _why(s, what, es, k, later, al, nm, groups):
         if why_busy(s, '/'.join(parts), None, al):
             return BUSY_NAME
         if what == 'batch' and e.get('saved'):
+            if SF.batch_damaged(BT.meta_path(s, parts[1])):
+                return "The batch's saved details can't be read, so it can't be recovered. Its PDFs are in the upload list."
             listed = {b['key'] for b in BK.listing(s, nm)}
-            for b in (_load(BT.meta_path(s, parts[1])) or {}).get('books') or []:
-                if isinstance(b, dict) and b.get('key') not in listed:
+            for b in SF.batch(BT.meta_path(s, parts[1])).get('books') or []:
+                if b.get('key') not in listed:
                     return (
                         f'Its PDF "{b.get("book") or b.get("name")}" is no longer in the upload list, so the batch can\'t be recovered. '
                         'Recover that PDF, or upload it again with "Choose PDFs", then try again.'
@@ -1126,7 +1130,7 @@ def _why(s, what, es, k, later, al, nm, groups):
         if not label or label.startswith('.') or '/' in label:
             return ELSEWHERE
         B = os.path.join(runs, 'batches', label)
-        if any('books' not in x for x in es):
+        if any(not isinstance(x.get('books'), dict) for x in es):
             return OLD_LOG
         if not os.path.isdir(B):
             return "Its batch isn't in My Workspace now (it may be in the Trash): recover the batch first."
@@ -1182,7 +1186,7 @@ def listing(s, nm=None, q='', view=None):
     view: 'runs' or 'batches', only that view's kinds (VIEW_KINDS). A move whose item was emptied from the Trash stays
     listed, saying so."""
     nm = nm or NM.snapshot(s)
-    groups, back = _groups(_load(_log_path(s)) or [])
+    groups, back = _groups(_log(s))
     later, al, out = _later(groups), nm.jobs(), []
     for k, mid, what, es in _listed(groups, back, view):
         try:
@@ -1211,7 +1215,7 @@ def can_undo(s, mid):
     """The message after a move offers "Undo" (#96) while that move is in the log and not put back."""
     if not isinstance(mid, str) or not ID.fullmatch(mid):
         return False
-    groups, back = _groups(_load(_log_path(s)) or [])
+    groups, back = _groups(_log(s))
     return mid in groups and mid not in back
 
 
@@ -1234,9 +1238,10 @@ def _restore_name(s, kind, key, name):
         return
     with NM.locked(s):
         d = NM._load(NM._p(s, 'run-names.json'))
-        if key not in (d.get(kind) or {}):
-            d.setdefault(kind, {})[key] = {'name': name, 'at': NM.now()}
-            NM._save(NM._p(s, 'run-names.json'), d)
+        names = NM.table(d, kind)
+        if not NM.name_in(names.get(key)):
+            names[key] = {'name': name, 'at': NM.now()}
+            NM._save(NM._p(s, 'run-names.json'), {**d, kind: names})
 
 
 def _back_run(s, es, refresh):
@@ -1266,7 +1271,7 @@ def _back_batch(s, es, refresh):
     taken = []
     try:
         if e.get('saved'):
-            for b in (_load(BT.meta_path(s, label)) or {}).get('books') or []:
+            for b in SF.batch(BT.meta_path(s, label)).get('books') or []:
                 book = BK.by_key(s, b.get('key'))
                 if not book:
                     raise Refused(
@@ -1368,7 +1373,7 @@ def _back_pdf(s, es, refresh):
                 nt
                 and os.path.isfile(nt)
                 and not os.path.lexists(note)
-                and (_load(nt) or {}).get('sha256') in (None, e.get('sha256'))
+                and RM.record(nt).get('sha256') in (None, e.get('sha256'))
             ):
                 try:
                     os.rename(nt, note)
@@ -1386,12 +1391,12 @@ def put_back(s, mid):
     refresh = []
     try:
         with _log_lock(s):
-            groups, back = _groups(_load(_log_path(s)) or [])
+            groups, back = _groups(_log(s))
             if mid in back:
                 raise Refused(DONE)
             es = groups.get(mid)
             what = KIND.get(es[0].get('what')) if es else None
-            if not what:
+            if not what or not all(_readable(e) for e in es):
                 raise Refused(NO_SUCH)
             nm = NM.snapshot(s)
             k = list(groups).index(mid)

@@ -14,14 +14,13 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
 from lib import applysource, dates as D, release as REL, costs
-from . import config, failures, jobs, logs, books as BK, runmeta as RM
+from . import config, failures, jobs, logs, books as BK, runmeta as RM, savedfiles as SF
 
 
 def load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The file's object; None for anything else."""
+    data = RM.load(p)
+    return data if isinstance(data, dict) else None
 
 
 # ------------------------------------------------------------------ ready to ship, never None or "unknown"
@@ -2009,11 +2008,8 @@ def held_back_view(R, name='language_estimate.json'):
     estimate, or the retry's (language_retry_estimate.json, review 31 M3)."""
     from lib import aistatus as AS
 
-    try:
-        e = json.load(open(os.path.join(R, name), encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    w = AS.held_back_words(e) if isinstance(e, dict) and not e.get('refused') else None
+    e = SF.estimate(load(os.path.join(R, name)))
+    w = AS.held_back_words(e) if not e.get('refused') else None
     if not w:
         return {}
     raise_ = (
@@ -2042,11 +2038,11 @@ def all_again(R, part, est):
     """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests: the card says every request is
     sent again, and what changed since the run (237c F1): the instructions, or else the words asked about (another model sends nothing again,
     #227)."""
-    if part != 'language' or int(est.get('reused') or 0) or not int(est.get('to_send') or 0):
+    est = SF.estimate(est)
+    if part != 'language' or est.get('reused') or not est.get('to_send'):
         return None
-    try:
-        run_ = json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8'))
-    except (OSError, ValueError):
+    run_ = load(os.path.join(R, 'language_run.json')) or {}
+    if not isinstance(run_.get('requests'), list):
         return None
     from lib import aistatus as AS
 

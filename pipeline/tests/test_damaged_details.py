@@ -24,11 +24,15 @@ from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
 from webapp import home as HM  # noqa: E402
 from webapp import jobs  # noqa: E402
+from webapp import lang as LG  # noqa: E402
+from webapp import names as NM  # noqa: E402
 from webapp import newrun as NR  # noqa: E402
 from webapp import runmeta as RM  # noqa: E402
 from webapp import runs as RN  # noqa: E402
+from webapp import savedfiles as SF  # noqa: E402
 from webapp import server as W  # noqa: E402
 from webapp import spend as SP  # noqa: E402
+from webapp import trash as TR  # noqa: E402
 
 SHA = 'a' * 64
 GOOD = {'status': 'done', 'original': {'file': 'The Atlas.pdf', 'sha256': SHA, 'pages': 12}}
@@ -497,6 +501,431 @@ def test_an_interrupted_batch_has_no_blank_exit_code(tmp_path, code):
     assert re.findall('<li>(.*?)</li>', h) == ([] if code is None else [f'Exit code: {code}']) + [
         'Full log: runs/.app/jobs/j1.log'
     ]
+
+
+# ------------------------------------------------------------------ the app's own job files
+ODD = [None, 3, -5, True, '1,234', 'x', '', [1], {}, {'n': 3}]
+
+
+def queue(s, monkeypatch):
+    """The names of the runs whose jobs tick() starts from now on. Nothing runs."""
+    started = []
+
+    def start(J, job):
+        job.update(status='running', started=jobs.now(), pid=4321, pgid=4321)
+        jobs.save(J, job)
+        started.append(job['run'])
+
+    monkeypatch.setattr(jobs, '_start', start)
+    monkeypatch.setattr(jobs, 'group_alive', lambda J, j: True)
+    return started
+
+
+def kept_job(s, n, own_run, **changed):
+    """A whole job file but for what is changed, as the app would have written it."""
+    jid = f'20261230-10000{n}-000000-estimate'
+    data = {
+        'id': jid,
+        'kind': 'estimate',
+        'run': own_run,
+        'argv': ['true'],
+        'env': {},
+        'env_set': {},
+        'counted': True,
+        'then': None,
+        'paid': False,
+        'status': 'queued',
+        'created': '2026-12-30T10:00:00',
+        **changed,
+    }
+    put(s['jobs'], os.path.join('jobs', f'{jid}.json'), json.dumps(data))
+    return jid
+
+
+def all_pages(s, run):
+    """What reads the job files for a page, a check or an action."""
+    HM.page(s)
+    for j in jobs.all_jobs(s['jobs']):
+        RN.job_view(s, j)
+    jobs.busy(s['jobs'], run, os.path.join(s['runs'], *run.split('/')))
+    jobs.position(s['jobs'], 'none')
+    RN.auto_apply(s)
+    jobs.recover(s['jobs'])
+
+
+@pytest.mark.parametrize('text', TOPS + ['{}', '{"id": 3}'], ids=lambda t: t[:12])
+def test_a_job_file_of_another_kind_never_stops_the_queue(setup, monkeypatch, text):
+    s = settings(setup)
+    started = queue(s, monkeypatch)
+    put(s['jobs'], os.path.join('jobs', '20261230-090000-000000-estimate.json'), text)
+    kept_job(s, 1, 'whole/t1')
+    all_pages(s, 'whole/t1')
+    jobs.tick(s['jobs'], s)
+    assert started == ['whole/t1'] and [j['run'] for j in jobs.all_jobs(s['jobs'])] == ['whole/t1']
+
+
+FIELDS = (
+    'pages started ended created exit url note what child then then_job then_why fingerprint shown book_sha book_file book_name run_name '
+    'ocr_name auto_apply first check ask counted slots dir pgid pid child_pid argv env env_set paid log after'
+).split()
+
+
+@pytest.mark.parametrize('field', FIELDS)
+@pytest.mark.parametrize('status', ['queued', 'running', 'done', 'failed', 'interrupted', 'needs-spend'])
+def test_no_value_of_a_job_stops_the_pages_or_the_queue(setup, monkeypatch, field, status):
+    s = settings(setup)
+    for kind in ('estimate', 'review', 'batch', 'apply'):
+        for value in ODD:
+            started = queue(s, monkeypatch)
+            run = 'batches/b1' if kind == 'batch' else 'odd/t1'
+            jid = kept_job(s, 1, run, **{'kind': kind, 'status': status, field: value})
+            kept_job(s, 2, 'whole/t1')
+            all_pages(s, run)
+            assert jobs.load(s['jobs'], jid)['run'] == run  # never dropped: its run stays its run
+            jobs.tick(s['jobs'], s)
+            all_pages(s, run)
+            job = jobs.load(s['jobs'], jid)
+            alone = job['status'] == 'running' and (kind == 'batch' or job.get('pages') == 1234)
+            assert ('whole/t1' in started) != alone, (kind, value)
+
+
+@pytest.mark.parametrize('pages', ODD + [[2000], '2000 pages', 10**30, 2.5], ids=repr)
+def test_a_jobs_page_count_is_a_number_or_none(setup, monkeypatch, pages):
+    """A count that can't be read says nothing: the run is still busy, and one written "1,234" still runs alone."""
+    s = settings(setup)
+    started = queue(s, monkeypatch)
+    kept_job(s, 1, 'odd/t1', pages=pages)
+    kept_job(s, 2, 'whole/t1')
+    long = pages in ('1,234', 10**30)
+    assert jobs.long_book({'kind': 'run', 'pages': pages}) is long
+    jobs.tick(s['jobs'], s)
+    assert started == (['odd/t1'] if long else ['odd/t1', 'whole/t1'])
+    assert 'already running' in jobs.busy(s['jobs'], 'odd/t1', str(setup / 'runs' / 'odd' / 't1'))
+
+
+@pytest.mark.parametrize(
+    'changed',
+    [{'argv': x} for x in (None, 'true', [], ['bash', 3], {}, 3)]
+    + [{'env': x} for x in (None, 'x', ['AUTO'], {'A': 1}, 3)]
+    + [{'env_set': x} for x in ('x', ['AUTO'], {'OCR_LANG': ['eng']}, 3)]
+    + [{'paid': x} for x in ('no', 0, 1, [])]
+    + [{'kind': 'spend', 'env': {'AUTO': '1'}, 'paid': x} for x in (None, False)]
+    + [{'kind': 'spend', 'env': {'AUTO': '1'}, 'paid': True, 'fingerprint': x} for x in (None, '', ['f'], True)],
+    ids=repr,
+)
+def test_a_job_whose_command_cannot_be_read_never_starts(setup, monkeypatch, changed):
+    s = settings(setup)
+    started = queue(s, monkeypatch)
+    jid = kept_job(s, 1, 'odd/t1', **changed)
+    kept_job(s, 2, 'whole/t1')
+    R = str(setup / 'runs' / 'odd' / 't1')
+    assert jobs.busy(s['jobs'], 'odd/t1', R)
+    jobs.tick(s['jobs'], s)
+    job = jobs.load(s['jobs'], jid)
+    assert started == ['whole/t1'] and (job['status'], job['exit']) == ('failed', 127)
+    assert "can't be read" in jobs.read_log(s['jobs'], jid)[0]
+    assert jobs.busy(s['jobs'], 'odd/t1', R) is None  # it can be started again
+
+
+@pytest.mark.parametrize(
+    'changed', [{'argv': 'true'}, {'env_set': 'x'}, {'env_set': {'OCR_LANG': 3}}, {'env': [1]}], ids=repr
+)
+def test_nothing_is_made_from_an_earlier_job_that_cannot_be_read(setup, changed):
+    """Its language and its choices would be lost without a word, so nothing is copied from it."""
+    s = settings(setup)
+    R = folder(setup, RM.INTAKE, json.dumps(GOOD))
+    kept_job(s, 1, 'The_Atlas/t1', status='done', exit=0, **changed)
+    before = jobs.all_jobs(s['jobs'])
+    with pytest.raises(ValueError, match="details can't be read"):
+        NR.again_estimate(s, 'The_Atlas/t1', R)
+    monkey = pytest.MonkeyPatch()
+    try:
+        monkey.setattr(SP, 'check_estimate', lambda *a: {'bounds': {}, 'model': 'x'})
+        with pytest.raises(SP.Refused):
+            SP.authorize(s, 'workorder', 'The_Atlas/t1', R, 'x')
+    finally:
+        monkey.undo()
+    assert jobs.all_jobs(s['jobs']) == before
+
+
+@pytest.mark.parametrize(
+    'changed,held',
+    [({'kind': 3}, True), ({'status': ['running']}, True), ({'status': None}, True), ({'id': 'other'}, True)]
+    + [({'kind': 3, 'status': x}, False) for x in SF.ENDED]
+    + [({'run': x}, False) for x in (None, 3, [], '')],
+    ids=repr,
+)
+def test_a_job_that_cannot_be_told_apart_keeps_its_run_from_starting(setup, changed, held):
+    s = settings(setup)
+    R = folder(setup, RM.INTAKE, json.dumps(GOOD))
+    kept_job(s, 1, 'The_Atlas/t1', **{'status': 'running', **changed})
+    assert jobs.all_jobs(s['jobs']) == []
+    assert jobs.busy(s['jobs'], 'The_Atlas/t1', R) == (RM.REFUSED if held else None)
+    assert jobs.busy(s['jobs'], 'Other/t1', R) is None
+    HM.page(s)
+    if held:
+        with pytest.raises(ValueError, match="details can't be read"):
+            jobs.create(s['jobs'], 'estimate', 'The_Atlas/t1', ['true'], {}, R=R)
+
+
+FOLLOW = {'kind': 'summary', 'argv': ['true'], 'env': {}}
+
+
+@pytest.mark.parametrize(
+    'then',
+    ['x', 3, [], [FOLLOW], {}, {'kind': 'summary'}, {**FOLLOW, 'argv': 'true'}, {**FOLLOW, 'env': None}]
+    + [{**FOLLOW, 'env_set': 'AUTO'}, {**FOLLOW, 'extra': [1]}, {**FOLLOW, 'then': 'x'}, {**FOLLOW, 'paid': 'x'}]
+    + [{**FOLLOW, 'then': {**FOLLOW, 'env': 3}}],
+    ids=repr,
+)
+def test_what_follows_a_job_starts_only_when_it_is_whole(setup, monkeypatch, then):
+    s = settings(setup)
+    started = queue(s, monkeypatch)
+    jid = kept_job(s, 1, 'odd/t1', status='done', exit=0, then=then)
+    jobs.tick(s['jobs'], s)
+    assert jobs.load(s['jobs'], jid)['then_job'] == 'refused' and started == []
+    kept_job(s, 2, 'odd/t2', status='done', exit=0, then=FOLLOW, then_job=['x'])  # dealt with once already
+    kept_job(s, 3, 'odd/t3', status='done', exit=0, then=FOLLOW)
+    jobs.tick(s['jobs'], s)
+    assert started == ['odd/t3']
+
+
+@pytest.mark.parametrize('pgid', ['4321', [4321], True, -1, 1, 2.5, 10**30, {}], ids=repr)
+def test_a_process_number_that_cannot_be_read_is_never_signalled(setup, monkeypatch, pgid):
+    s = settings(setup)
+    sent = []
+    monkeypatch.setattr(os, 'killpg', lambda *a: sent.append(a))
+    jid = kept_job(s, 1, 'odd/t1', status='running', pgid=pgid, child_pid=pgid)
+    assert jobs.interrupt(s['jobs'], jid, s['runs'])[0] is False and sent == []
+
+
+def test_a_job_with_a_damaged_process_number_is_looked_for_by_its_command(setup):
+    """Still running: it keeps its run. Not running: it ends, and doesn't hold the queue for good."""
+    import subprocess
+
+    s = settings(setup)
+    J = s['jobs']
+    jid = kept_job(s, 1, 'odd/t1', status='running', pgid='4321')
+    wrapper = [sys.executable, '-c', 'import time; time.sleep(60)', 'webapp/jobrun.py', J, jid]
+    p = subprocess.Popen(wrapper)
+    try:
+        jobs.tick(J, s)
+        assert jobs.load(J, jid)['status'] == 'running'
+    finally:
+        p.kill()
+        p.wait()
+    jobs.tick(J, s)
+    assert jobs.load(J, jid)['status'] == 'interrupted'
+
+
+@pytest.mark.parametrize('text', TOPS + ['{"status": "applied", "finished": [1]}'], ids=lambda t: t[:22])
+def test_a_damaged_session_never_stops_the_check_of_a_review(setup, text):
+    R = folder(setup, RM.INTAKE, json.dumps(GOOD))
+    put(R, os.path.join('reviews', 'sessions', '001.json'), text)
+    past = jobs.review_past_finish(R, '2026-12-30T10:00:00')
+    assert past is ('applied' in text)  # finished at a time that can't be read: never signalled
+    assert jobs.review_past_finish(R, ['x']) in (True, False)
+
+
+@pytest.mark.parametrize('pages', ODD, ids=repr)
+def test_a_run_folders_page_count_is_a_number_or_none(setup, pages):
+    R = folder(setup, RM.INTAKE, json.dumps({**GOOD, 'original': {**GOOD['original'], 'pages': pages}}))
+    want = {'3': 3, "'1,234'": 1234}.get(repr(pages))
+    assert jobs._run_pages(R) == want
+    put(R, os.path.join('_audit', 'digest.json'), json.dumps({'page_map': pages}))
+    assert jobs._run_pages(R) == (want or (1 if pages == [1] else None))
+
+
+# ------------------------------------------------------------------ the names people gave (book-names.json, run-names.json)
+NAMES = [None, 3, True, 'x', [], [1], {}, {'name': None}, {'name': 3}, {'name': ['x']}, {'name': {}}, {'name': ''}]
+
+
+@pytest.mark.parametrize('text', TOPS, ids=lambda t: t[:12])
+def test_a_names_file_of_another_kind_leaves_the_automatic_names(setup, text):
+    s = settings(setup)
+    folder(setup, RM.INTAKE, json.dumps(GOOD))
+    for file in ('book-names.json', 'run-names.json', 'books-cache.json'):
+        put(s['jobs'], file, text)
+    nm = NM.snapshot(s)
+    assert nm.book_name(SHA, 'The Atlas.pdf') == 'The Atlas' and nm.shown_run('The_Atlas/t1') == 't1'
+    assert nm.run_name('The_Atlas/t1') is None and nm.batch_name('b1') is None and 'The Atlas' in HM.page(s)
+    assert NM.set_book_name(s, SHA, 'Mine') == NM.book_name(s, SHA, 'x.pdf') == 'Mine'
+    assert NM.set_run_name(s, 'The_Atlas/t1', 'My Run') == NM.run_name(s, 'The_Atlas/t1') == 'My Run'
+
+
+@pytest.mark.parametrize('entry', NAMES, ids=repr)
+def test_a_damaged_name_is_left_out_and_can_be_given_again(setup, entry):
+    s = settings(setup)
+    folder(setup, RM.INTAKE, json.dumps(GOOD))
+    good = {'name': 'Kept', 'at': 'x'}
+    put(s['jobs'], 'book-names.json', json.dumps({SHA: entry, 'b' * 64: good}))
+    put(s['jobs'], 'books-cache.json', json.dumps({SHA: {'title': entry}}))
+    runs = {'The_Atlas/t1': entry, 'x/y': good}
+    put(s['jobs'], 'run-names.json', json.dumps({'runs': runs, 'batches': {'b1': entry, 'b2': good}}))
+    nm = NM.snapshot(s)
+    assert nm.book_name(SHA, 'The Atlas.pdf') == 'The Atlas' and nm.book_name('b' * 64, 'x.pdf') == 'Kept'
+    assert nm.shown_run('The_Atlas/t1') == 't1' and nm.shown_run('batches/b1') == 'b1' and nm.batch_name('b2') == 'Kept'
+    assert 'The Atlas' in HM.page(s)
+    assert TR._drop_name(s, 'runs', 'The_Atlas/t1') is None
+    TR._restore_name(s, 'runs', 'The_Atlas/t1', 'Back')
+    assert NM.run_name(s, 'The_Atlas/t1') == 'Back' and NM.run_name(s, 'x/y') == 'Kept'
+    NM.set_book_name(s, SHA, 'Mine')
+    assert NM.book_name(s, SHA, '') == 'Mine' and NM.book_name(s, 'b' * 64, '') == 'Kept'
+
+
+@pytest.mark.parametrize('table', [None, 3, True, 'x', [], [1]], ids=repr)
+def test_a_damaged_table_of_names_is_made_again(setup, table):
+    s = settings(setup)
+    for kind, read in (('runs', NM.run_name), ('batches', NM.batch_name)):
+        put(s['jobs'], 'run-names.json', json.dumps({kind: table}))
+        assert read(s, 'a') is None and TR._drop_name(s, kind, 'a') is None
+        TR._restore_name(s, kind, 'a', 'Back')
+        assert read(s, 'a') == 'Back'
+        put(s['jobs'], 'run-names.json', json.dumps({kind: table}))
+        NM.set_run_name(s, 'a', 'Mine', kind=kind)
+        assert read(s, 'a') == 'Mine'
+
+
+@pytest.mark.parametrize('history', [None, 3, True, 'x', {}, [3]], ids=repr)
+def test_a_damaged_history_of_names_takes_a_new_name(setup, history):
+    s = settings(setup)
+    put(s['jobs'], 'book-names.json', json.dumps({SHA: {'name': 'Old', 'at': 'x', 'history': history}}))
+    NM.set_book_name(s, SHA, 'New')
+    entry = json.load(open(os.path.join(s['jobs'], 'book-names.json'), encoding='utf-8'))[SHA]
+    assert entry['name'] == 'New' and entry['history'][-1] == {'name': 'Old', 'at': 'x'}
+
+
+@pytest.mark.parametrize('sha', [None, 3, [], {}, ''], ids=repr)
+def test_a_fingerprint_that_is_not_text_has_no_name(setup, sha):
+    assert NM.snapshot(settings(setup)).book_name(sha, 'The Atlas.pdf') == 'The Atlas'
+
+
+# ------------------------------------------------------------------ a batch's own record, the log of the Trash, the credit, the first look
+RECORDS = TOPS + [
+    json.dumps({'label': 'bb', 'books': x}) for x in ('x', 3, [3], [{}], [{'name': 3}], [{'name': '../x'}])
+]
+RECORDS += [json.dumps({'books': [], k: x}) for k in ('langs', 'reocr', 'keep', 'reocr_pages') for x in ('x', [1])]
+RECORDS += [json.dumps({'books': [], 'langs': {'a': 3}}), json.dumps({'books': [], 'keep': {'a': 'x'}})]
+RECORDS += [json.dumps({'books': [], k: 3}) for k in ('ocr_lang', 'ocr_name', 'saved', 'created')]
+
+
+def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypatch):
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    refill(setup)
+    s = settings(setup, test_batch_from='v8-p7a')
+    ready_batch(setup, s)
+    before = BT.state(s, 'bb')
+    assert before['spend']['ok']
+    path, name, made = BT.meta_path(s, 'bb'), before['books'][0]['name'], len(jobs.all_jobs(s['jobs']))
+    for text in RECORDS:
+        put(s['jobs'], os.path.join('batches', 'bb.json'), text)
+        st = BT.state(s, 'bb')
+        assert {b['name'] for b in st['books']} == {b['name'] for b in before['books']}, text
+        assert st['spend'] is None or st['spend']['ok'] is False and "can't be read" in st['spend']['why'], text
+        assert BT.page(s, 'bb') and any(b['label'] == 'bb' for b in HM.batches(s, HM.index(s)['runs']))
+        assert BT.saved(s, 'bb') is False and BT.form_part(s, [], saved='bb')
+        for act in (
+            lambda st=st: BT.spend(s, 'bb', {'fingerprint': st['fingerprint']}),
+            lambda: BT.again(s, 'bb'),
+            lambda: BT.start_saved(s, {}, 'bb', 'B'),
+            lambda: BT.save_name(s, 'bb', 'B'),
+            lambda: BT.remove_saved(s, 'bb', name),
+            lambda: BT.answer_language(s, 'bb', name, 'eng'),
+            lambda: BT.estimate_job(s, 'bb', {'name': name, 'key': None, 'file': 'x.pdf'}),
+        ):
+            with pytest.raises(ValueError, match="batch's saved details can't be read"):
+                act()
+        lines = BT.book_lines(s, 'bb', [name])
+        BT.forget_books(s, 'bb', [name], [])
+        BT.restore_books(s, 'bb', lines)
+        assert open(path, encoding='utf-8').read() == text  # never written over
+    assert len(jobs.all_jobs(s['jobs'])) == made
+
+
+@pytest.mark.parametrize('text', TOPS, ids=lambda t: t[:12])
+def test_a_damaged_log_of_the_trash_is_kept_beside_the_new_one(setup, text):
+    s = settings(setup, trash_dir=str(setup / 'Trash'))
+    put(s['jobs'], 'trash-log.json', text)
+    assert TR.count(s) == 0 and TR.listing(s) == [] and TR.pdfs_in_trash(s) == set() and TR.moved_pdf(s, SHA) is None
+    assert HM.page(s) and TR.can_undo(s, 'log-0') is False
+    TR.log(s, {'what': 'run', 'run': 'a/b', 'move': 'm-1'})
+    kept = [n for n in os.listdir(s['jobs']) if n.startswith('trash-log.json.unreadable-')]
+    whole = text.startswith('[') and len(text) < 100
+    assert len(kept) == (not whole) and TR.can_undo(s, 'm-1')
+    assert whole or open(os.path.join(s['jobs'], kept[0]), encoding='utf-8').read() == text
+
+
+def test_a_damaged_entry_of_the_trash_keeps_its_place(setup):
+    """An older entry's id is its place in the log: one left out would make Recover bring back another item."""
+    s = settings(setup, trash_dir=str(setup / 'Trash'))
+    odd = [3, None, 'x', [], {'what': ['run']}, {'what': 'pdf', 'sha256': [1]}]
+    put(s['jobs'], 'trash-log.json', json.dumps([*odd, {'what': 'pdf', 'sha256': SHA, 'file': 'x.pdf'}]))
+    assert TR.pdfs_in_trash(s) == {SHA} and [x['id'] for x in TR.listing(s)] == ['log-6'] and HM.page(s)
+    TR.log(s, {'what': 'put-back', 'move': 'log-6'})
+    assert TR.pdfs_in_trash(s) == set() and TR.can_undo(s, 'log-6') is False
+    with pytest.raises(TR.Refused):
+        TR.put_back(s, 'log-5')
+
+
+@pytest.mark.parametrize(
+    'usd', [True, '5', [5], {}, float('inf'), float('-inf'), float('nan'), 10**400], ids=lambda x: str(x)[:9]
+)
+def test_a_damaged_credit_never_counts_as_credit(setup, usd):
+    import time
+
+    s = settings(setup)
+    put(s['jobs'], 'credit.json', json.dumps({'usd': usd, 't': time.time()}))
+    assert SP.credit_now(s) == {} and SP.credit_read(s) is None and SP.credit_words(s) == SP.CREDIT_WHY[None]
+    put(s['jobs'], 'credit.json', json.dumps({'usd': 5, 'why': None, 'at': 'x', 't': time.time()}))
+    assert SP.credit_read(s) == 5.0
+
+
+@pytest.mark.parametrize(
+    'text', TOPS + ['{"usd": 5, "t": "x"}', '{"usd": 5, "t": [1]}', '{"usd": 5}'], ids=lambda t: t[:20]
+)
+def test_a_damaged_credit_file_reads_as_none(setup, text):
+    s = settings(setup)
+    put(s['jobs'], 'credit.json', text)
+    assert SP.credit_now(s) == {} and SP.credit_read(s) is None
+
+
+LOOK = {'needs_ocr': True, 'pages_to_ocr': 3, 'ask': True}
+
+
+@pytest.mark.parametrize(
+    'text',
+    TOPS
+    + [json.dumps({**LOOK, 'evidence': x}) for x in ('x', [1], {'text_layer': 'x'}, {'text_layer': {'kana': 'x'}})]
+    + [
+        json.dumps({**LOOK, 'evidence': {k: x}})
+        for k in ('scan_pages', 'stray_readings')
+        for x in ('x', [3], [{'page': 'x'}])
+    ]
+    + [json.dumps({**LOOK, 'evidence': {'vietnamese_letters': 'x'}}), json.dumps({**LOOK, 'suggestion': ['x']})],
+    ids=lambda t: t[-40:],
+)
+def test_a_damaged_first_look_asks_nothing(setup, monkeypatch, text):
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    s = settings(setup)
+    R = folder(setup, RM.RUN, '{}')
+    os.remove(os.path.join(R, RM.INTAKE))
+    asked = [{'kind': 'estimate', 'status': 'failed', 'exit': 4, 'argv': []}]
+    put(R, os.path.join('_intake', 'languages.json'), json.dumps(LOOK))
+    assert LG.asks(R) == 'first' and LG.question(s, R, asked)['kind'] == 'first'
+    put(R, os.path.join('_intake', 'languages.json'), text)
+    assert LG.asks(R) is None and LG.question(s, R, asked) is None and LG._pick_preview_nums(R, 'first') == []
+    assert HM.row_of(s, 'The_Atlas/t1', R)
+
+
+@pytest.mark.parametrize(
+    'text', TOPS + ['{"held_back": "x"}', '{"held_back": 2, "held_back_limit": "x"}'], ids=lambda t: t[:20]
+)
+def test_a_damaged_estimate_says_nothing_about_the_words_held_back(setup, text):
+    R = folder(setup, RM.INTAKE, json.dumps(GOOD))
+    put(R, 'language_estimate.json', text)
+    put(R, 'language_run.json', text)
+    assert RN.held_back_view(R) == {} and RN.all_again(R, 'language', {'to_send': 3}) is None
+    assert RN.all_again(R, 'language', {'to_send': 'x'}) is None
 
 
 # ------------------------------------------------------------------ the app itself

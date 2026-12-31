@@ -28,7 +28,7 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 """
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
-from . import logs, config, runmeta as RM
+from . import logs, config, runmeta as RM, savedfiles as SF
 from lib import dates as D
 
 ACTIVE = ('queued', 'running')
@@ -107,10 +107,8 @@ def locked(J):
 
 
 def _read(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The job in this file (savedfiles.job), or None."""
+    return SF.job(RM.load(p), os.path.splitext(os.path.basename(p))[0])
 
 
 def load(J, jid):
@@ -132,6 +130,13 @@ def all_jobs(J):
     if not os.path.isdir(F):
         return []
     return [j for j in (_read(os.path.join(F, n)) for n in sorted(os.listdir(F)) if n.endswith('.json')) if j]
+
+
+def held_by_damaged(J, run):
+    """Whether a job file that can't be used names this run and doesn't say that its job has ended."""
+    F = folder(J)
+    names = [n[: -len('.json')] for n in os.listdir(F) if n.endswith('.json')] if os.path.isdir(F) else []
+    return any(SF.holds(RM.load(path(J, n)), n, run, related) for n in names)
 
 
 def update(J, jid, **kw):
@@ -192,19 +197,20 @@ def group_alive(J, job):
     """Is any process of this job still running? Never calls a live job ended: the job's own command (its child pid,
     recorded by the wrapper) or any process of its group whose command line is this job's; and when ps shows no process
     of a group the system says exists, it cannot tell, so alive. A group whose processes are all something else (a
-    reused process-group id) is not this job."""
+    reused process-group id) is not this job. A group number that can't be read is looked for by the command lines alone."""
     from review import sessions as S
 
-    pg = job.get('pgid')
-    if not pg:
+    if not job.get('pgid'):
         return False
-    cp = job.get('child_pid')
+    pg = SF.process(job['pgid'])
+    cp = SF.process(job.get('child_pid'))
     if cp:  # the command itself, by its own pid
         cmd = S.command_of(cp)
         if cmd is None or (cmd and any(_matches(cmd, m) for m in _marks(job)[1:])):
             return True
     try:
-        os.killpg(pg, 0)
+        if pg:
+            os.killpg(pg, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
@@ -218,11 +224,11 @@ def group_alive(J, job):
     marks, seen = _marks(job), False
     for line in out.splitlines():
         g, _, cmd = line.strip().partition(' ')
-        if g != str(pg):
+        if pg and g != str(pg):
             continue
         seen = True
-        if any(_matches(cmd, m) for m in marks):
-            return True
+        if any(_matches(cmd, m) for m in marks) or (pg and not job['argv']):
+            return True  # without its command, any process of the group may be its own
     return not seen  # the group exists but ps shows none of it: cannot tell, so alive
 
 
@@ -230,7 +236,7 @@ def group_alive(J, job):
 def _at(since):
     try:
         return datetime.datetime.fromisoformat(since).timestamp() if since else None
-    except ValueError:
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -260,11 +266,11 @@ def review_past_finish(R, since=None):
             n for n in os.listdir(sd) if n[:3].isdigit() and n.endswith('.json') and not n.endswith('.workorder.json')
         )
         if ns:
-            try:
-                s = json.load(open(os.path.join(sd, ns[-1]), encoding='utf-8'))
-            except (OSError, ValueError):
-                s = {}
-            if s.get('status') in ('finished', 'applied') and (since is None or (s.get('finished') or '') >= since):
+            s = RM.record(os.path.join(sd, ns[-1]))
+            at = s.get('finished') or ''
+            if s.get('status') in ('finished', 'applied') and (
+                since is None or not isinstance(at, str) or at >= since
+            ):  # finished at a time that can't be read: never signalled
                 return True
     return False
 
@@ -326,6 +332,8 @@ def busy(J, run, R, kind=None, al=None):
     h = lock_holder(R)
     if h:
         return lock_words(h[1], h[2])
+    if al is None and held_by_damaged(J, run):
+        return RM.REFUSED
     for j in al if al is not None else all_jobs(J):
         if j['kind'] == 'batch' and stopped_in_batch(run, R, j['run'], kind):
             continue
@@ -383,6 +391,8 @@ def create(
     estimate (or Dismiss) ends the run's needs-spend jobs first, under the same lock (03 §1). reuse_same: when an active
     job of the same run, kind, argv and then-argv already exists (and is not a review past Finish), return it instead of
     refusing (checked before busy() so an active review server holding reviews/.lock is reused cleanly; review 02 L1)."""
+    if not argv:
+        raise ValueError(RM.REFUSED)  # made from an earlier job whose command can't be read
     paid_rule(kind, paid, env, env_set, then, extra)
     argv_ = list(argv)
     then_argv = (then or {}).get('argv') if isinstance(then, dict) else None
@@ -464,11 +474,11 @@ def _run_pages(R):
     for f, get in (
         ('record.json', lambda d: RM.document(d)['pages']),
         (RM.INTAKE, lambda d: RM.pages(RM.part(d, 'original').get('pages'))),
-        (os.path.join('_audit', 'digest.json'), lambda d: len(d.get('page_map') or []) or None),
+        (os.path.join('_audit', 'digest.json'), lambda d: len(RM.whole_list(d.get('page_map'))) or None),
     ):
         try:
-            n = get(json.load(open(os.path.join(R, f), encoding='utf-8')))
-            if isinstance(n, int) and n > 0:
+            n = RM.pages(get(json.load(open(os.path.join(R, f), encoding='utf-8'))))
+            if n:
                 return n
         except Exception:
             pass
@@ -498,7 +508,7 @@ def book_pages(argv, R=None, roots=()):
 
 
 def long_book(j):
-    return j['kind'] != 'batch' and (j.get('pages') or 0) > LONG_PAGES
+    return j['kind'] != 'batch' and (RM.pages(j.get('pages')) or 0) > LONG_PAGES
 
 
 PERSON = ('review', 'ocr')  # jobs that open a page and wait on a person (the work-order review, the OCR-only page)
@@ -522,6 +532,26 @@ def start_env(env, s):
     only within 96 across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS).
     How many pages Tesseract reads at once is no setting of a job: the runs share the Mac's places (#227, lib/places.py)."""
     return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))))
+
+
+def _unreadable(job):
+    """Whether a queued job's command or settings can't be read, or would send without its own Spend: tick() never starts it. What follows it is
+    looked at when it is done."""
+    if not job['argv'] or not isinstance(job.get('env'), dict):
+        return True
+    try:
+        paid_rule(job['kind'], job.get('paid'), job['env'], job.get('env_set'), None, job)
+    except ValueError:
+        return True
+    return False
+
+
+def _end_unreadable(J, job):
+    """Such a job ends as one whose command could not start (jobrun.py), so its run can be started again and the queue goes on."""
+    with open(log_path(J, job['id']), 'ab') as log:
+        log.write(b"could not start: this job's saved details can't be read\n")
+    job.update(status='failed', exit=127, ended=now())
+    save(J, job)
 
 
 def _start(J, job):
@@ -616,6 +646,9 @@ def tick(J, s):
         busy_runs = [j['run'] for j in running]
         held = held_est = False  # once a counted job waits for a place, newer ones of its pool wait behind it
         for j in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['id']):
+            if _unreadable(j):
+                _end_unreadable(J, j)
+                continue
             if any(
                 related(j['run'], r)
                 and not (j['kind'] in PERSON and stopped_in_batch(j['run'], run_dir(j, s['runs']), r, j['kind']))
@@ -731,7 +764,10 @@ def interrupt(J, jid, runs=None):
     if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')):
         return False, 'this review is past Finish and is being applied: it cannot be stopped now'
     try:
-        os.killpg(job['pgid'], signal.SIGINT)
+        pg = SF.process(job['pgid'])
+        if not pg:
+            return False, "the job could not be reached (its process number can't be read)"
+        os.killpg(pg, signal.SIGINT)
         return True, None
     except OSError as e:
         return False, f'the job could not be reached ({e})'

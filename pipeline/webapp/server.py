@@ -181,7 +181,7 @@ def served(d, runs):
     if rec.startswith(base + os.sep):
         try:
             pdf = RM.part(json.load(open(rec, encoding='utf-8')), 'document').get('output')
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             pdf = None
     names = list(FILES)
     if (
@@ -1294,10 +1294,7 @@ def make(s, setup, code=None):
 
                         allowed = set()
                         for fn in (ocrlang.ESTIMATE, ocrlang.SAVED):
-                            d = LG._load(os.path.join(R, '_intake', fn)) or {}
-                            for x in d.get('pages') or []:
-                                if isinstance(x, int):
-                                    allowed.add(x)
+                            allowed.update(LG.pages_in(R, fn))
                         if pg in allowed and os.path.isfile(LG.ai_page_image(R, pg)):
                             return self.file(LG.ai_page_image(R, pg))
                         return self.send(404, {'error': 'not found'})

@@ -24,7 +24,7 @@ allowed, a missing saved reply is refused, never sent instead.
 
 import os, re, sys, json, time, datetime
 from lib import applysource, costs, requestbudget
-from . import config, jobs, books as BK, runmeta as RM
+from . import config, jobs, books as BK, runmeta as RM, savedfiles as SF
 
 
 class Refused(Exception):
@@ -197,15 +197,8 @@ def _credit_p(s):
 
 def credit_now(s):
     """The last credit read by "Check credit again": {usd, why, at}, or {} (none, or older than CREDIT_FRESH)."""
-    try:
-        d = json.load(open(_credit_p(s), encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    try:
-        age = time.time() - float(d.get('t') or 0)
-    except (TypeError, ValueError):
-        return {}
-    return d if 0 <= age <= CREDIT_FRESH else {}
+    d = SF.credit(RM.load(_credit_p(s)))
+    return d if d and 0 <= time.time() - d['t'] <= CREDIT_FRESH else {}
 
 
 def credit_read(s):
@@ -527,10 +520,7 @@ NOTHING_TO_RETRY = 'Nothing that the AI can be asked again is missing in this ru
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    return RM.load(p)
 
 
 def retry_fingerprint(R, part):

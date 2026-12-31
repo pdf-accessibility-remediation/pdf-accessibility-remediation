@@ -152,7 +152,7 @@ def log_path(s):
 def read_log(s):
     try:
         d = json.load(open(log_path(s), encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
     return [e for e in d if isinstance(e, dict)] if isinstance(d, list) else []
 

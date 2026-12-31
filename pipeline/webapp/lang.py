@@ -17,7 +17,7 @@ this question existed; any other answer sets OCR_LANG. The catalogue language (p
 
 import os, re, json, threading
 from lib import intakerows, reread
-from . import books as BK, runmeta as RM
+from . import books as BK, runmeta as RM, savedfiles as SF
 
 _PREVIEW_LOCK = threading.Lock()  # pypdfium2 is not thread-safe across parallel preview requests
 
@@ -51,10 +51,18 @@ HAN_SAYS = ' (used in Chinese, and as kanji in Japanese and hanja in Korean)'
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The file's object; {} for anything else."""
+    return RM.record(p)
+
+
+def first_look(R, rd=None):
+    """languages.json, the first look at the PDF's language; {} when it is missing or can't be used."""
+    return SF.first_look((rd or RM.load)(os.path.join(R, '_intake', 'languages.json')))
+
+
+def pages_in(R, file):
+    """The pages one of the AI language check's files in _intake/ names."""
+    return SF.page_numbers(_load(os.path.join(R, '_intake', file)).get('pages'))
 
 
 def _n(k, one, many=None):
@@ -141,7 +149,7 @@ def asks(R, rd=None):
         )
     if os.path.isfile(os.path.join(R, 'record.json')):
         return None
-    lj = RM.record(os.path.join(R, '_intake', 'languages.json'), rd)
+    lj = first_look(R, rd)
     return 'first' if lj.get('needs_ocr') and lj.get('ask', True) else None  # ask: the language matters (intake.py)
 
 
@@ -236,7 +244,7 @@ def question(s, R, js=None, nm=None):
         if prev:
             q['preview'] = prev
         return q
-    lj = _load(os.path.join(R, '_intake', 'languages.json'))
+    lj = first_look(R)
     if not lj or not lj.get('needs_ocr') or not lj.get('ask', True):
         return None
     est = [j for j in js if j.get('kind') in ('estimate', 'batch-estimate')]
@@ -831,12 +839,11 @@ def _pick_preview_nums(R, kind, ij=None, found=None):
     from lib import ocrlang
 
     for fn in (ocrlang.SAVED, ocrlang.ESTIMATE):
-        d = _load(os.path.join(R, '_intake', fn)) or {}
-        ps = [p for p in (d.get('pages') or []) if isinstance(p, int) and p > 0]
+        ps = pages_in(R, fn)
         if ps:
             return ps[:4]
-    cs = _load(os.path.join(R, '_intake', ocrlang.SEARCH)) or {}
-    cs_found = [p for p in (cs.get('found') or []) if isinstance(p, int) and p > 0] if cs.get('kind') == kind else []
+    cs = _load(os.path.join(R, '_intake', ocrlang.SEARCH))
+    cs_found = SF.page_numbers(cs.get('found')) if cs.get('kind') == kind else []
     if kind == 'reocr':
         fl = [f['page'] for f in (found or []) if isinstance(f.get('page'), int)] + cs_found
         sc = ((ij or {}).get('triage') or {}).get('pages', {}).get('ocr-layer') or []
@@ -847,7 +854,7 @@ def _pick_preview_nums(R, kind, ij=None, found=None):
         sc = ((ij or {}).get('plan') or {}).get('ocr_pages') or []
         return _pick_neighbor_pages(fl, sc, n=4) if (fl or sc) else []
     if kind == 'first':
-        lj = _load(os.path.join(R, '_intake', 'languages.json')) or {}
+        lj = first_look(R)
         sp = [
             d
             for d in (lj.get('evidence') or {}).get('scan_pages') or []
@@ -905,10 +912,7 @@ def allowed_preview_pages(s, R, js=None):
         if isinstance(p, int):
             allowed.add(p)
     for fn in (ocrlang.ESTIMATE, ocrlang.SAVED):
-        d = _load(os.path.join(R, '_intake', fn)) or {}
-        for p in d.get('pages') or []:
-            if isinstance(p, int):
-                allowed.add(p)
+        allowed.update(pages_in(R, fn))
     fd = cjk_found(R, ij) if ij else []
     for k in ('reocr', 'cjk', 'first'):
         for p in _pick_preview_nums(R, k, ij=ij, found=fd):
@@ -941,10 +945,10 @@ def keep_cjk(R, by='', pages=None):
 
     ij = RM.intake(R)
     by = ' '.join(str(by or '').split())[:80]
-    old = _load(os.path.join(R, '_intake', CJK_KEEP_FILE)) or {}
+    old = _load(os.path.join(R, '_intake', CJK_KEEP_FILE))
     pages = sorted(set(kept_before(ij)) | (set(pages) if pages is not None else {f['page'] for f in cjk_found(R, ij)}))
     counts = {
-        **(old.get('counts') or {}),
+        **RM.part(old, 'counts'),
         **{
             str(f['page']): {'cjk_characters': f['characters'], 'cjk_distinct': f['different']}
             for f in cjk_found(R, ij)

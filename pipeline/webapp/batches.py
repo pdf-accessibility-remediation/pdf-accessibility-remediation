@@ -22,18 +22,22 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 
 import os, re, json, hashlib, datetime, urllib.parse
 from lib import costs, verarules
-from . import config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
-
-
-def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+from . import config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM, savedfiles as SF
 
 
 def meta_path(s, label):
     return os.path.join(s['jobs'], 'batches', f'{label}.json')
+
+
+def record_of(s, label, rd=None):
+    """The batch's record, for showing the batch: {} when it is missing or can't be used."""
+    return SF.batch(meta_path(s, label), rd)
+
+
+def record_for_work(s, label):
+    """The same for whatever starts, sends or writes something of the batch: ValueError when there is one and it can't be used."""
+    SF.refuse_batch(meta_path(s, label))
+    return record_of(s, label)
 
 
 def list_path(s, label):
@@ -47,9 +51,9 @@ def folder(s, label):
 def books_of(s, label, rd=None, nm=None):
     """[{name, key, file, book}]: the app's record of the batch, else (a batch made from the terminal) its folders. rd, nm:
     the request's reader (home.reader) and names snapshot (#93)."""
-    rd = rd or _load
-    m = _load(meta_path(s, label))
-    if m and isinstance(m.get('books'), list):
+    rd = rd or RM.load
+    m = record_of(s, label)
+    if m.get('books') is not None:
         return m['books']
     B = folder(s, label)
     out = []
@@ -201,7 +205,7 @@ def start(s, setup, keys, plain, estimate=True):
 def saved(s, label, nm=None):
     """A batch saved with "Save batch for later" whose estimates haven't started: its page is the New Batch form again.
     nm: the request's names snapshot (its job list)."""
-    m = _load(meta_path(s, label)) or {}
+    m = record_of(s, label)
     return bool(m.get('saved')) and not any(
         j['run'].startswith(f'batches/{label}/') and j['kind'] == 'batch-estimate'
         for j in (nm.jobs() if nm else jobs.all_jobs(s['jobs']))
@@ -218,12 +222,12 @@ def start_saved(s, setup, label, plain):
     """ "Get the estimates" on a saved batch: its name (as the form has it now), then one estimate per PDF."""
     from . import names as NM
 
+    meta = record_for_work(s, label)
     if not saved(s, label):
         raise ValueError('This batch has started already: its page shows where it is.')
     plain = NM.clean_name(plain)
     if not plain:
         raise ValueError('Enter a name for the batch.')
-    meta = _load(meta_path(s, label)) or {}
     bs = meta.get('books') or []
     if len(bs) < 2:
         raise ValueError('A batch needs two or more PDFs. Add PDFs with a new batch, or start a new run for this one.')
@@ -241,6 +245,7 @@ def save_name(s, label, plain):
     """ "Save batch for later" on a saved batch: its name only."""
     from . import names as NM
 
+    record_for_work(s, label)
     if not saved(s, label):
         raise ValueError('This batch has started already: its page shows where it is.')
     if not NM.set_run_name(s, label, plain, kind='batches'):
@@ -266,9 +271,9 @@ def remove_saved(s, label, name):
     keep), out of the batch's record and book list, and its empty folder goes."""
     from . import runs as RN
 
+    meta = record_for_work(s, label)
     if not saved(s, label):
         raise ValueError("This batch has started: a PDF can't be taken out of it now.")
-    meta = _load(meta_path(s, label)) or {}
     b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
     if not b:
         raise ValueError('There is no such PDF in this batch.')
@@ -300,7 +305,7 @@ def give_back_all(s, label, base=None):
     from . import runs as RN
 
     out = []
-    for b in (_load(meta_path(s, label)) or {}).get('books') or []:
+    for b in record_of(s, label).get('books') or []:
         R = os.path.join(base or folder(s, label), b['name'])
         p = RN.own_pdf(R)
         if p:
@@ -318,7 +323,7 @@ def estimate_job(s, label, b):
     from . import lang as LG
 
     R = os.path.join(folder(s, label), b['name'])
-    meta = _load(meta_path(s, label)) or {}
+    meta = record_for_work(s, label)
     lang = (meta.get('langs') or {}).get(b['name'])
     keep = (meta.get('keep') or {}).get(b['name'])
     env = {
@@ -362,7 +367,7 @@ def estimate_job(s, label, b):
 # ------------------------------------------------------------------ the batch's state
 def _book_status(s, label, b, R, jl, batch_job, rd=None, nm=None):
     """A book's status in the home page's words, from disk and the jobs (jl: every job, as the request read them)."""
-    rd = rd or _load
+    rd = rd or RM.load
     if HM.is_run(R):
         row = HM.row_of(s, f'batches/{label}/{b["name"]}', R, rd, nm)
         HM.over(s, [row], nm)
@@ -640,7 +645,8 @@ def state(s, label, nm=None, with_dashboard=True):
     test = bool(s.get('test_batch_from'))
     spend = None
     if phase == 'ready':
-        why, code = RM.batch_refusal(damaged), 'damaged' if damaged else None
+        why = RM.BATCH_RECORD_REFUSED if SF.batch_damaged(meta_path(s, label)) else RM.batch_refusal(damaged)
+        code = 'damaged' if why else None
         if not test and not why:
             if total['blocked']:
                 why, code = total['blocked'][0][1]['words'], total['blocked'][0][1]['code']
@@ -659,7 +665,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'code': code,
             **({'advice': costs.batch_advice(total['fit_n'])} if code == 'limit' else {}),
         }
-    meta = _load(meta_path(s, label)) or {}
+    meta = record_of(s, label)
     dash = dashboard(s, label, out, al=jl) if with_dashboard else None
     return {
         'label': label,
@@ -722,6 +728,7 @@ def spend(s, label, body):
 def _spend(s, label, body):
     from . import spend as SP
 
+    meta = record_for_work(s, label)
     st = state(s, label)
     if st['phase'] != 'ready':
         raise ValueError("This batch isn't ready to send: reload the page.")
@@ -742,7 +749,6 @@ def _spend(s, label, body):
     except SP.Refused as e:
         raise ValueError(str(e))
     env = dict(a['env_set'])
-    meta = _load(meta_path(s, label)) or {}
     if meta.get('ocr_lang'):
         env['OCR_LANG'] = meta['ocr_lang']  # a batch made before D4: one language for every PDF
     if any(b['finished'] for b in st['books']) or os.path.isfile(os.path.join(folder(s, label), 'summary.md')):
@@ -764,10 +770,14 @@ def _spend(s, label, body):
 
 def again(s, label):
     """ "Get new estimates for the unfinished PDFs": a new free estimate for every book without a result."""
-    meta = _load(meta_path(s, label))
+    meta = record_for_work(s, label)
     if not meta:
         raise ValueError("This batch wasn't made from the home page, so its settings aren't known here.")
-    todo = [b for b in meta['books'] if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))]
+    todo = [
+        b
+        for b in meta.get('books') or []
+        if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))
+    ]
     if not todo:
         raise ValueError('Every book in this batch has finished.')
     todo = [b for b in todo if not RM.damaged(os.path.join(folder(s, label), b['name']))]
@@ -792,10 +802,10 @@ def forget_books(s, label, names, moved):
         open(tmp, 'w', encoding='utf-8').writelines(keep)
         os.replace(tmp, lp)
     mp = meta_path(s, label)
-    if os.path.isfile(mp):
+    if os.path.isfile(mp) and not SF.batch_damaged(mp):  # one that can't be used stays as it is
         with open(mp + '.lock', 'a') as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
-            meta = _load(mp) or {}
+            meta = SF.batch(mp)
             meta['books'] = [b for b in meta.get('books') or [] if b.get('name') not in gone]
             meta['langs'] = {k: v for k, v in (meta.get('langs') or {}).items() if k not in gone}
             for f_ in STOP_ANSWERS:
@@ -815,7 +825,7 @@ def forget_books(s, label, names, moved):
     again = {
         m['name'] for m in moved
     }  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
-    d = [x for x in _load(tp) or [] if not (isinstance(x, dict) and x.get('name') in again)] + [
+    d = [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and x.get('name') in again)] + [
         {
             'name': m['name'],
             'cost_usd': m['cost_usd'],
@@ -886,7 +896,7 @@ def book_lines(s, label, names):
             n = l.split(' ', 1)[0]
             if not l.startswith('#') and n in out and out[n]['list'] is None:
                 out[n].update(list=l.rstrip('\n') + '\n', list_at=i)
-    meta = _load(meta_path(s, label)) or {}
+    meta = record_of(s, label)
     for i, b in enumerate(meta.get('books') or []):
         if isinstance(b, dict) and b.get('name') in out and out[b['name']]['meta'] is None:
             out[b['name']].update(meta=b, index=i)
@@ -933,10 +943,10 @@ def restore_books(s, label, saved):
     if rows:
         _put_lines(list_path(s, label), rows, ' ')
     mp = meta_path(s, label)
-    if os.path.isfile(mp):
+    if os.path.isfile(mp) and not SF.batch_damaged(mp):
         with open(mp + '.lock', 'a') as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
-            meta = _load(mp) or {}
+            meta = SF.batch(mp)
             books = [b for b in meta.get('books') or []]
             have = {b.get('name') for b in books if isinstance(b, dict)}
             for n in sorted(
@@ -964,8 +974,9 @@ def restore_books(s, label, saved):
             ol, rows, '\t', head='# <short name> <TAB> <OCR_LANG>: written by the app (Language of the Scanned Pages)\n'
         )
     tp = os.path.join(B, 'trashed.json')
-    if os.path.isfile(tp):
-        d = [x for x in _load(tp) or [] if not (isinstance(x, dict) and x.get('name') in names)]
+    d = RM.load(tp)
+    if isinstance(d, list):  # one that can't be read stays as it is
+        d = [x for x in d if not (isinstance(x, dict) and x.get('name') in names)]
         if d:
             tmp = tp + '.tmp'
             json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1)
@@ -1032,7 +1043,7 @@ def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
     from . import lang as LG
 
     with meta_lock(s, label):  # review 10 F8: the whole answer under the batch's lock
-        meta = _load(meta_path(s, label))
+        meta = record_for_work(s, label)
         if not meta:
             raise ValueError("This batch wasn't made from the home page, so its settings aren't known here.")
         b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
@@ -1129,7 +1140,7 @@ def form_part(s, keys, saved=None):
     E = html.escape
     head = '<h2 id="dlg-h">New Batch</h2>'
     if saved:
-        bs = (_load(meta_path(s, saved)) or {}).get('books') or []
+        bs = record_of(s, saved).get('books') or []
         name = NM.batch_name(s, saved) or saved
         items = ''.join(
             f'<li class="nb-item"><span class="nb-pdf">{HM.book_cell(NM.book_name(s, b.get("key"), b.get("file") or "") if b.get("key") else b.get("book"), BK.shown_file(b.get("file") or ""))}</span>'
@@ -1195,7 +1206,7 @@ def tone(row, R, rd=None):
         )
     )
     if os.path.exists(os.path.join(R, 'record.json')):
-        ship = RM.part((rd or _load)(os.path.join(R, 'record.json')), 'glance').get('ship')
+        ship = RM.part((rd or RM.load)(os.path.join(R, 'record.json')), 'glance').get('ship')
         opened = bool(
             isinstance(ship, list) and ship and isinstance(ship[0], dict) and ship[0].get('ok')
         ) or os.path.isdir(os.path.join(R, 'reviews', 'sessions'))

@@ -19,7 +19,7 @@ Names are resolved when a page is drawn, so a rename shows everywhere at once; a
 """
 
 import os, re, json, fcntl, datetime, unicodedata, contextlib
-from . import books as BK
+from . import books as BK, runmeta as RM
 
 LABEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
 NAME_MAX = 120
@@ -35,6 +35,16 @@ def _load(p):
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError, RecursionError):
         return {}
+
+
+def table(d, kind):
+    """run-names.json's names of one kind ('runs' or 'batches'), as a table of its own."""
+    return dict(RM.part(d, kind))
+
+
+def name_in(entry):
+    """The name an entry of either file holds, or None."""
+    return RM.text(entry.get('name')) or None if isinstance(entry, dict) else None
 
 
 def _save(p, d):
@@ -96,8 +106,8 @@ def set_book_name(s, sha, raw):
         raise ValueError('There is no such PDF.')
     with locked(s):
         d = _load(_p(s, 'book-names.json'))
-        e = d.get(sha) if isinstance(d.get(sha), dict) else {}
-        hist = (e.get('history') or []) + ([{'name': e['name'], 'at': e.get('at')}] if e.get('name') else [])
+        e = RM.part(d, sha)
+        hist = RM.whole_list(e.get('history')) + ([{'name': name_in(e), 'at': e.get('at')}] if name_in(e) else [])
         d[sha] = {'name': name, 'at': now(), 'history': hist}
         _save(_p(s, 'book-names.json'), d)
     # the home page's cache stays (U3): names are applied when the list is read, so a rename never rebuilds it
@@ -132,7 +142,7 @@ def set_run_name(s, run, raw, kind='runs'):
         return None
     with locked(s):
         d = _load(_p(s, 'run-names.json'))
-        d.setdefault(kind, {})[run] = {'name': name, 'at': now()}
+        d[kind] = {**table(d, kind), run: {'name': name, 'at': now()}}
         _save(_p(s, 'run-names.json'), d)
     # the home page's cache stays (U3): names are applied when the list is read
     return name
@@ -212,22 +222,19 @@ class Snapshot:
         return self._langs
 
     def book_name(self, sha, file, title=None):
-        if sha:
-            e = self.books().get(sha)
-            if isinstance(e, dict) and e.get('name'):
-                return e['name']
+        if RM.sha(sha):
+            name = name_in(self.books().get(sha))
+            if name:
+                return name
             if title is None:
-                m = self.cache().get(sha)
-                title = m.get('title') if isinstance(m, dict) else None
+                title = RM.text(RM.part(self.cache(), sha).get('title'))
         return auto_name(title, file)
 
     def run_name(self, run):
-        e = (self.runs_().get('runs') or {}).get(run)
-        return e.get('name') if isinstance(e, dict) else None
+        return name_in(table(self.runs_(), 'runs').get(run))
 
     def batch_name(self, label):
-        e = (self.runs_().get('batches') or {}).get(label)
-        return e.get('name') if isinstance(e, dict) else None
+        return name_in(table(self.runs_(), 'batches').get(label))
 
     def shown_run(self, run):
         p = run.split('/')

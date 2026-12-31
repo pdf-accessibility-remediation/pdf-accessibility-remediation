@@ -34,6 +34,10 @@ REFUSED = (
     'the app to check it.'
 )
 BATCH_REFUSED = "The run details of {} can't be read, so this batch can't be sent. Move {} to the Trash, then start the batch again."
+BATCH_RECORD_REFUSED = (
+    "This batch's saved details can't be read, so nothing was started or changed. Start a new batch from the home page, or ask whoever looks after "
+    'the app to check it.'
+)
 FREE = (
     'stop',
     'stop-other',
@@ -161,6 +165,10 @@ def batch_refusal(names: list[str]) -> str | None:
 def part(data: Any, key: str) -> dict[str, Any]:
     value = data.get(key) if isinstance(data, dict) else None
     return value if isinstance(value, dict) else {}
+
+
+def whole_list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
 
 
 def text(value: Any) -> str:

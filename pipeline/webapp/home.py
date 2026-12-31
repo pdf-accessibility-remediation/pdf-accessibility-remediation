@@ -18,7 +18,7 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 import os, json, html, hashlib, threading, datetime, urllib.parse
 from typing import Any
 from lib import applysource, dates as D, costs, release as REL
-from . import books as BK, jobs, lang as LG, runmeta as RM
+from . import books as BK, jobs, lang as LG, runmeta as RM, savedfiles as SF
 
 E = html.escape
 MARKS = (
@@ -675,8 +675,9 @@ def batches(s, rows, nm=None):
     out = []
     for lb in labels:
         bs = by.get(lb, [])
-        meta = _load(os.path.join(s['jobs'], 'batches', f'{lb}.json')) or {}
-        if not bs and not meta:
+        kept = os.path.join(s['jobs'], 'batches', f'{lb}.json')
+        meta = SF.batch(kept)
+        if not bs and not meta and not SF.batch_damaged(kept):
             continue
         done = sum(1 for r in bs if r['finished'])
         lj = last.get(f'batches/{lb}')
