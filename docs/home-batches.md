@@ -22,7 +22,7 @@ A batch runs several PDFs together, with one estimate and one "Start remediation
    - A PDF waiting for review is never sent again.
 7. **Get new estimates for the unfinished PDFs** appears when a batch stopped before every PDF was finished, or was refused at its start. It gets new estimates, free, for the PDFs without a result (not those waiting for review). Once each of them has one, the batch is "Ready to Start" again.
    - The page shows the costs of those PDFs only, beside **Already Spent in This Batch** and any **Charges Not Known**, and the next "Start remediation" sends only those. Finished PDFs, and those waiting for review, are never sent or charged again.
-   - A PDF that was stopped after its main AI reply was saved goes on from that reply, free. The page says so, and when that is so for every PDF left, nothing is sent and no credit is needed. A PDF that was stopped earlier is sent again, and what its earlier requests cost still counts toward the batch limit.
+   - A PDF that was stopped after its main AI reply was saved goes on from that reply, free. Its language suggestions and page readings that were not made yet are not sent then: its review shows "Ask the AI again" with their cost. The page says so, and when that is so for every PDF left, nothing is sent and no credit is needed. A PDF that was stopped earlier is sent again, and what its earlier requests cost still counts toward the batch limit.
    - When an estimate fails, the page names the PDF. **Get new estimates** tries again. If it fails again, take the PDF out of the batch with **Move selected to Trash**, and the remaining PDFs can be started.
 
 ### Saving a batch for later

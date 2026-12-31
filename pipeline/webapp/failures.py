@@ -89,7 +89,8 @@ def stop_reason(text, kind=None):
         code, said, steps = refused[0], refused[5], refused[6]
         return (
             f'{said} {steps}'
-            if code in ('P7', 'P8', 'P10', 'P11') or (kind == 'ocr-lang' and code in ('P1', 'P6'))
+            if code in ('P7', 'P8', 'P10', 'P11', 'P13e', 'P13q', 'P14')
+            or (kind == 'ocr-lang' and code in ('P1', 'P6', 'P13'))
             else said
         )
     at = STOPPED_AT.get(stop_step(text))
@@ -208,12 +209,79 @@ NOT_ENOUGH = 'The credit left is no longer enough for this step together with th
 NO_AMOUNT = "The approved amount of an AI request couldn't be read, so the app couldn't check the limits. Nothing was sent to the AI service."
 
 
+# a file that changed between two requests of a step (lib/sendcheck.py Gate): what was sent before it stays
+NO_MORE = r'no more AI requests are sent'
+NO_MORE_LINE = ('lib/sendcheck.py', 'stopped: no more AI requests are sent.')
+KEPT = 'The AI requests sent before that are kept with their cost, and no more were sent.'
+# lib/booklist.py usable(). The app removes these characters from an uploaded file's name (webapp/books.py clean_upload_name)
+UNUSABLE_NAME = r"a batch can't use a file name, folder name or short name with"
+A_NAME = damage.Message(
+    "A PDF has a name that a batch can't use.",
+    f'The name of a PDF in this batch, or of its folder, has a tab, a line break or another invisible character. {damage.NOTHING}',
+    f"To continue, upload the batch's PDFs again and start a new batch. {damage.CHARGED_AGAIN} {PERSISTS}",
+)
+
+
 def _retry_job(pat):
     return lambda c: c['job'].get('kind') == 'ai-retry' and refused_with(pat)(c)
 
 
 ROWS = [
+    # --- a check that ended the run between two AI requests. Before the checks below, whose words the same line holds
+    (
+        'P13e',
+        'start',
+        refused_with(NO_MORE + r'.*the edited PDF (?:changed after|is no longer in its place)'),
+        NO_MORE_LINE,
+        'The edited PDF changed during this step.',
+        f'The edited PDF of this run was changed or moved while the AI was being asked. {KEPT}',
+        EDITED_PDF.steps,
+        [],
+        None,
+    ),
+    (
+        'P13q',
+        'start',
+        refused_with(NO_MORE + r'.*changed after the cost was approved'),
+        NO_MORE_LINE,
+        'The request changed during this step.',
+        f'What would be sent to the AI service changed while the AI was being asked. {KEPT}',
+        OTHER_REQUEST.steps,
+        [],
+        None,
+    ),
+    (
+        'P13c',
+        'start',
+        refused_with(NO_MORE + '.*' + COSTS_DAMAGED),
+        NO_MORE_LINE,
+        "The saved costs couldn't be read.",
+        f"A saved cost record was damaged while the AI was being asked, so the cost limits couldn't be checked. {KEPT}",
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
+        None,
+    ),
+    (
+        'P13',
+        'start',
+        refused_with(NO_MORE),
+        NO_MORE_LINE,
+        'The PDF changed during this step.',
+        f'The file of this PDF was replaced or moved while the AI was being asked. {KEPT}',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
     # --- a check that ended the run before anything was sent (run_api.sh, batch_api.sh, lib/sendcheck.py, and the app's own right before the start)
+    (
+        'P14',
+        'start',
+        refused_with(UNUSABLE_NAME),
+        ('lib/booklist.py', "a batch can't use a file name, folder name or short name with"),
+        *A_NAME,
+        [],
+        None,
+    ),
     (
         'P1',
         'start',
@@ -459,7 +527,9 @@ ROWS = [
     (
         'B1',
         'start',
-        has('no such PDF: '),
+        lambda c: re.search(
+            r'^(?!stopped: ).*no such PDF: ', c['text'], re.M
+        ),  # not NO_MORE's line, after which a run can go on
         ('run_api.sh', 'no such PDF: '),
         "The book's file couldn't be found.",
         'The PDF this run was started from is no longer where it was. Nothing was sent.',
@@ -1030,11 +1100,11 @@ ROWS = [
 ]
 
 
-CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11')
+CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11', 'P13e', 'P13q', 'P13c', 'P13', 'P14')
 
 
 def refusal(text):
-    """The row of the check that ended a failed job before anything was sent, from its log alone; None when none did. The scripts' own words name
+    """The row of the check that ended a failed job before an AI request was sent, from its log alone; None when none did. The scripts' own words name
     folders and settings, which stay in the log and under "Details"."""
     c = {'text': text, 'status': 'failed', 'job': {}}
     return next((row for row in ROWS if row[0] in CHECKED and row[2](c)), None)
@@ -1094,6 +1164,8 @@ def of_batch_job(s, job, replaced):
         other = replaced()
         said = 'A PDF of this batch, or its list of PDFs, was changed after the start was approved.'
         return (other or damage.Message(NOT_STARTED, f'{said} {damage.NOTHING}', START_AGAIN)).card()
+    if ended_with(text, UNUSABLE_NAME):
+        return damage.Message(NOT_STARTED, A_NAME.meaning, A_NAME.steps).card()
     if ended_with(text, COSTS_DAMAGED):
         said = (
             "A saved cost record was damaged when the batch was about to start, so the batch limit couldn't be checked."

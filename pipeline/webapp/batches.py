@@ -21,7 +21,7 @@ path holding "#" or "|" (the book list's comment and result marks) is refused. B
 """
 
 import contextlib, datetime, fcntl, hashlib, json, os, re, threading, urllib.parse
-from lib import booklist, costs, damage, plainerrors, staffwords, verarules
+from lib import costs, damage, plainerrors, staffwords, verarules
 from . import allornone as AON
 from . import batchlist as BL, config, jobs, books as BK, newrun as NR, home as HM, logs, lang as LG, runmeta as RM
 from . import failures, savedfiles as SF, savedrun as SV
@@ -100,6 +100,8 @@ def start(s, setup, keys, plain, estimate=True):
     cap = int(s.get('max_books_per_batch') or 50)
     if len(keys) > cap:
         raise ValueError(f'A batch can hold up to {cap} PDFs. Split them into two batches.')
+    if not BL.fits(os.path.abspath(s['runs'])):  # each PDF moves into it
+        raise ValueError(BL.FOLDER)
     bs, taken = [], set()
     for k in keys:
         b = BK.by_key(s, k)
@@ -109,7 +111,7 @@ def start(s, setup, keys, plain, estimate=True):
             )
         if BK.cant_start(b):
             raise ValueError(f'"{b["name"]}" {BK.cant_start(b)[2]}')
-        if re.search(r'[#|]', b['path']) or booklist.invisible(b['path']) or b['path'] != b['path'].strip():
+        if not BL.fits(os.path.basename(b['path'])):
             raise ValueError(f'"{b["name"]}" has a file name a batch can\'t use: add it again from the home page.')
         b['tagged'] = BK.read_meta(b['path']).get('tagged')
         if estimate:

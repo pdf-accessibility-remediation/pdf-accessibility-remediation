@@ -175,7 +175,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 
 ### Try again, Get a new estimate, Continue
 
-- **Try again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Otherwise the app gets a new estimate first, and a new request needs **Start remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
+- **Try again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Language suggestions and page readings that didn't finish are not sent then: the review page's card shows **Ask the AI again** with their cost. Otherwise the app gets a new estimate first, and a new request needs **Start remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
 - **When a run stopped during its figure requests,** "Try again" asks for a new estimate first: what it spent is logged and counted toward the PDF's limit.
 - **Continue** appears when the estimate found a saved reply: "No AI request is needed".
 - **Finish from the saved reply** appears when a cost record of the PDF or its batch is damaged and the AI's reply is saved. It is free and sends nothing. The heading then says "Not Ready to Start", because nothing else can be started from that run (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)).

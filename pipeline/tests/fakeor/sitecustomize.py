@@ -1,6 +1,6 @@
 """A fake OpenRouter for run_api.sh's subprocesses (#151 tests): on PYTHONPATH with FAKE_OR=<config.json>, every Python
 process replaces urllib.request.urlopen (and time.sleep). Config: {"log": path (one line per chat call), "fail_language":
-[1, 2] and "fail_page": [1] (which calls answer HTTP 500, or "fail_code", counted by kind across processes),"refuse_language", "cut_language",
+[1, 2], "fail_page": [1] and "fail_workorder": [1] (which calls answer HTTP 500, or "fail_code", counted by kind across processes),"refuse_language", "cut_language",
 "stop_language", "break_language" and "kill_language": [1] (which language calls answer with a tag that isn't one, are cut off after half their
 word forms or "cut_after" of them, are interrupted as by Ctrl-C, get an answer that breaks off, or end the process at once), "language": "ja-Latn",
 "page_text": a page reading, "doc_lang": the work order's document language (default en), "more_models": [ids listed
@@ -91,9 +91,7 @@ if os.environ.get('FAKE_OR'):
         if meanwhile.get('kind') == kind and meanwhile['n'] == n:
             with open(meanwhile['write'], 'w', encoding='utf-8') as f:
                 f.write(meanwhile['text'])
-        if (kind == 'language' and n in (_cfg.get('fail_language') or [])) or (
-            kind == 'page' and n in (_cfg.get('fail_page') or [])
-        ):
+        if n in (_cfg.get(f'fail_{kind}') or []):
             code = _cfg.get('fail_code') or 500
             raise urllib.error.HTTPError(
                 url, code, 'server error', {}, io.BytesIO(json.dumps({'error': {'message': f'fake {code}'}}).encode())

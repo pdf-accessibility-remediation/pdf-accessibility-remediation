@@ -503,7 +503,7 @@ fi
 # (DECIDE=none: a PDF edited by hand). A retry on this folder's own reply (a later step failed: the same command again,
 # or the app's "Try again", #95) gets the pages already read back from page_reads_run.json (decide.py, no cost, no
 # network); pages the interrupted step never read are read now, under the step's own estimate, limit and credit, as on a
-# first run (the app's "Try again" runs with PAGE_READS=off: they are listed for a person). A refusal (over the limit,
+# first run (the app's "Try again" runs with PAGE_READS=off: the review holds, and "Ask the AI again" offers them). A refusal (over the limit,
 # the credit, OpenRouter unreachable) or a "no" skips the step: the PDF goes on without readings and the report lists the
 # pages for a person.
 # The steps below count what this folder has spent, but not the work order's requests whose charge is not known: those come off their limit
@@ -513,6 +513,10 @@ if [[ -z $REVIEWED && -z $SAVED_ONLY ]]; then
     export APP_BOOK_MAX_USD=${APP_BOOK_MAX_USD:-${BOOK_MAX_USD:-$(python3 -m lib.requestbudget default)}} BOOK_MAX_USD=$later
   fi
 fi
+not_asked() {                   # not_asked <step>: it sends nothing now. In a retry on this folder's own reply it was only interrupted: no outcome is
+  # recorded, so the review holds when an estimate showed the step, and the AI can be asked again (lib/aistatus.py status()). Else it isn't meant to run
+  [[ -z $SAVED_ONLY && ${DECIDE:-} != none && ( -n $OWN_REPLY || -n $MERGED ) ]] || outcome "$1" not_run
+}
 page_reads_step() {             # each of its failures is reported and skipped, never the end of the run
   python3 read_pages.py "$A" "$R" "$@" ${MODEL:+--model "$MODEL"} ${BOOK_MAX_USD:+--book-max-usd "$BOOK_MAX_USD"} || { echo "page readings not done (above): the PDF goes on without them"; return 0; }
 }
@@ -584,7 +588,7 @@ elif [[ ${PAGE_READS} != off && ( -z ${REPLY:-} || -n $OWN_REPLY ) && -z $REVIEW
   elif [[ ${pr_ok:-n} == [yY]* ]]; then stage "3b/5 page readings via OpenRouter" page_reads_step --outcome
   elif [[ -z ${AUTO:-} ]]; then echo "page readings skipped: the report lists the pages for a person"; outcome pages declined; fi
 elif [[ -z $REVIEWED ]] && pages_listed; then
-  outcome pages not_run                          # #151: a saved reply from elsewhere, DECIDE=none or PAGE_READS=off (a refusal stays)
+  not_asked pages                                # #151: a saved reply from elsewhere, DECIDE=none or PAGE_READS=off (a refusal stays)
 fi
 # Language tags (#118; on unless LANG_TAGS=off): name_languages.py names the language of the candidate words and
 # passages the audit found, and writes language_parts into the work order. Its own paid step, with its own model
@@ -605,7 +609,7 @@ elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:
     echo "missing saved language file: $LANG_REPLY"; exit 1
   elif [[ -n ${REPLY:-} || -n $MERGED ]]; then
     if [[ -f $R/language_run.json && ( ${REPLY:-} == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
-    else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; outcome language not_run; fi
+    else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; not_asked language; fi
   else
     lt_ok=n; local_only=
     # review 33 F1: the estimate made before the work order is the one shown (the run page and the batch line pass its count
@@ -632,7 +636,7 @@ elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:
     elif [[ -z ${AUTO:-} ]]; then echo "language tags skipped: the PDF goes on without them"; outcome language declined; fi
   fi
 elif [[ -z $REVIEWED ]]; then
-  outcome language not_run                       # #151: the step off, DECIDE=none, or no work order (a refusal recorded at 248 stays)
+  not_asked language                             # #151: the step off (as in the app's "Try again"), DECIDE=none, or no work order (a refusal recorded at 248 stays)
 fi
 if [[ -n ${REPLY:-} && -z $OWN_REPLY && -z $REVIEWED ]]; then
   python3 -m lib.replay outcomes "$REPLY" "$R"

@@ -52,7 +52,17 @@ while it holds that one, and no PDF is read or copied under it: the whole queue 
 
 import os, re, errno, fcntl, glob, secrets, datetime, threading, contextlib
 from lib import runlock, costs, damage, plainerrors, requestbudget, release as REL, staffwords
-from . import allornone as AON, config, jobs, books as BK, names as NM, home as HM, runmeta as RM, savedfiles as SF
+from . import (
+    allornone as AON,
+    batchlist as BL,
+    config,
+    jobs,
+    books as BK,
+    names as NM,
+    home as HM,
+    runmeta as RM,
+    savedfiles as SF,
+)
 
 SIDE = '_batch-files'  # in a PDF's folder in the Trash: its files that were beside it in the batch's folder
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
@@ -839,14 +849,7 @@ def upload_still_needed(s, path, sha):
         lists = []
     for f in lists:
         label = f[: -len('.books.txt')]
-        try:
-            lines = open(os.path.join(BD, f), encoding='utf-8', errors='surrogateescape').read().splitlines()
-        except OSError:
-            continue
-        for line in lines:
-            if line.startswith('#') or ' ' not in line:
-                continue
-            name, p = line.split(' ', 1)
+        for name, p in BL.places(os.path.join(BD, f)):
             bd = os.path.join(
                 BT.folder(s, label), name
             )  # a batch moved to the Trash leaves its book list: its folder is gone
@@ -1408,17 +1411,21 @@ def _back_run(s, es, refresh, record):
     refresh.extend(_linked(dest))
 
 
+def _usable(check, *given):
+    """check(*given), a check of webapp/batchlist.py. It is asked before anything is moved."""
+    try:
+        check(*given)
+    except ValueError as x:
+        raise Refused(str(x)) from None
+
+
 def _take_saved(s, label, folder, dest, taken):
     """A saved batch's PDFs from the upload list into its folder, which is still in the Trash: this can read or copy large PDFs, and nothing uses the
     folder there. dest: the batch's own place. taken gets (its path now, 'moved' | 'copied', where it was listed) for each."""
     from . import batches as BT, newrun as NR
 
-    listed = {}  # the book list names each PDF's own path: <batch>/<name>/source/<file>
-    if os.path.isfile(BT.list_path(s, label)):
-        with open(BT.list_path(s, label), encoding='utf-8', errors='surrogateescape') as lines:
-            for line in lines:
-                if not line.startswith('#') and ' ' in line:
-                    listed[line.split(' ', 1)[0]] = line.rstrip('\n').split(' ', 1)[1]
+    _usable(BL.refuse_names, s, label)
+    listed = dict(BL.places(BT.list_path(s, label)))  # each PDF's own path: <batch>/<name>/source/<file>
     for b in SF.batch(BT.meta_path(s, label)).get('books') or []:
         book = BK.by_key(s, b.get('key'))
         if not book:
@@ -1496,6 +1503,7 @@ def _back_pdfs(s, es, refresh, record):
     places = [(x['to'], _norm(x['from'])) for x in es if x.get('to')]
     pairs = []
     with _name_free(s, f'batches/{label}', summary_ok=True):
+        _usable(BL.refuse_lines, s, label, {x['pdf']: x['books'] for x in es})
         try:
             for src, dst in places:
                 _rename_back(src, dst)

@@ -458,10 +458,10 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/langrecord.py` | What the review page and the report read of the language step's own record (`language_run.json`), and whether a part of it is lost (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
 | `lib/savedreply.py` | Whether a PDF can be finished from the AI's reply saved in its run folder, with no request. It also checks which PDF the answers are for, and keeps the recorded charge (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
 | `lib/damage.py` | What a person reads about a damaged file, on every page and in the terminal: which file, what is wrong with it, the money, and a next step that works |
-| `lib/sendcheck.py` | Checks right before a paid step that the PDF is the approved one (for the check of a hand edit, the edited copy and the requests) and that the costs of the PDF's whole batch can be read |
+| `lib/sendcheck.py` | Checks before a paid step, and again right before every AI request, that the PDF is the approved one (for the check of a hand edit, the edited copy and the requests) and that the costs of the PDF and of its whole batch can be read. `lib/aisend.py` sends no request that didn't pass it |
 | `lib/staffwords.py` | The sentences many of the app's messages end with, such as where to report a problem |
 | `lib/plainerrors.py` | The plain words for a file that couldn't be read, written or moved: the reason when it is known (the disk is full, no permission, a file in use or missing), and what to do. The technical text goes to the log |
-| `lib/booklist.py` | A batch's list of PDFs, read the same way by `batch_api.sh` and by the app, with its fingerprint and the fingerprint of the PDFs |
+| `lib/booklist.py` | A batch's list of PDFs, read the same way by `batch_api.sh` and by the app, with its fingerprint and the fingerprint of the PDFs. It refuses a name that a list can't hold (see [Batch runs](batch-runs.md#names-a-batch-cant-use)) |
 | `lib/costhistory.py` | The Expected Cost, learned from past AI requests (see [lib/costhistory.py](#libcosthistorypy)) |
 | `lib/cost_seed.json` | The Expected Cost's committed starting history, numbers only. Built by `tools/cost_seed.py`; `tools/cost_backtest.py` tests the method on it |
 | `lib/dates.py` | Dates and times as a person reads them ("October 31, 2026", "4:32 PM"), wherever the app, the dashboards and review.md show one. The same rule is in `webapp/panel.js` and `review/page.html` |

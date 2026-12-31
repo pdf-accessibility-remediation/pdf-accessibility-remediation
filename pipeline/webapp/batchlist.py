@@ -8,16 +8,21 @@ checked() first, under the batch's lock (batches.meta_lock), and goes by what it
                               don't name the same PDFs. send: the short names of the PDFs that are estimated or sent, whose files must still be
                               the ones in the record
     refuse_lines(s, label, saved)      damage.Refused when a line kept for a PDF in the Trash can't go back into the list
+    refuse_names(s, label)    damage.Refused when a batch saved for later has a name that no batch can use
+    fits(text)                whether a file's name or a folder's path can stand in a list
+    places(list_path)         each PDF's short name and path in a list, also in a damaged one
     refusal(s, label)         why the page can't offer "Start remediation" (a damage.Message, or words), or None. It reads no PDF
     fingerprint(s, label)     the list's fingerprint, '' without one: part of what a person approves
     approved_contents(s, label, found, send)    the fingerprint of the PDFs themselves, which the approval covers too
 """
 
 import os
+import re
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from lib import booklist, damage
+from lib.staffwords import PERSISTS
 
 from . import books as BK
 from . import runmeta as RM
@@ -25,6 +30,15 @@ from . import savedfiles as SF
 
 
 INVISIBLE = "it holds a file name with a tab, a line break or another invisible character, which a batch can't use"
+FOLDER = (
+    'The app is in a folder whose name has "#", "|" or an invisible character, which a batch can\'t use. '
+    f'Nothing was started. To continue, start a run for each PDF instead. {PERSISTS}'
+)
+
+
+def fits(text: str) -> bool:
+    """Whether a file's name, or a folder's path, can stand in a batch's list, where "#" starts a comment and "|" a result name."""
+    return not re.search(r'[#|]', text) and not booklist.invisible(text) and text == text.strip()
 
 
 class Checked(NamedTuple):
@@ -95,6 +109,30 @@ def refuse_lines(s: dict[str, Any], label: str, saved: dict[str, dict[str, Any]]
             )
             if not fits or booklist.invisible(name):
                 raise damage.Refused(damage.batch_list(INVISIBLE if booklist.invisible(text) else damage.INVALID))
+
+
+def refuse_names(s: dict[str, Any], label: str) -> None:
+    """Before a batch that was saved for later comes back from the Trash with its PDFs: damage.Refused when its list or its record holds a name that a
+    batch can't use. Other damage doesn't keep it in the Trash, because the batch's own page says what to do about it."""
+    record_path, list_path = _paths(s, label)
+    shown = SF.batch(record_path).get('books') or []
+    try:
+        booklist.usable([(str(book.get('name') or ''), '', '') for book in shown])
+        booklist.parse(_bytes(list_path) or b'', list_path)
+    except booklist.Unusable:
+        raise damage.Refused(damage.batch_list(INVISIBLE)) from None
+    except ValueError:
+        pass
+
+
+def places(list_path: str) -> list[tuple[str, str]]:
+    """[(short name, the PDF's path)] of a batch's list. One that can't be used is still read line by line, so that no PDF it names is taken away."""
+    data = _bytes(list_path) or b''
+    try:
+        return [(name, path) for name, path, _ in booklist.parse(data, list_path)]
+    except ValueError:
+        rows = (line.partition(' ') for line in data.decode('utf-8', errors='surrogateescape').split('\n'))
+        return [(name, path) for name, _, path in rows if path and not name.startswith('#')]
 
 
 def refusal(s: dict[str, Any], label: str) -> damage.Message | str | None:

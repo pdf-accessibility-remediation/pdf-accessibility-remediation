@@ -361,6 +361,8 @@ each() {   # each <step: estimate|run>
           || { echo "not started: its part of the batch limit could not be read ($B/.limits.json)" > "$log"; echo "  ✗ $name: FAILED (see $name.log)"; exit 0; }
         export APP_BOOK_MAX_USD=${APP_BOOK_MAX_USD:-${BOOK_MAX_USD:-$(python3 -m lib.requestbudget default)}}     # for the estimates of a review stop
         export BOOK_MAX_USD=$most FIGURE_RETRY_BOOK_MAX_USD=$again
+        # shown as $0.00 in step 1, because it goes on from its own reply: its unread pages are not read now. The review offers them
+        [[ -f $B/$name/workorder.json && -f $B/$name/response.json ]] && export PAGE_READS=off
       fi
       # review 31 L4: each PDF language step bound to its own estimate shown, never the largest PDF cap: a PDF the room in
       # its own limit held back at the estimate sends no more than the estimate showed

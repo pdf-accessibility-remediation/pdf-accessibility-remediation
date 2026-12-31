@@ -179,8 +179,8 @@ cost, with no AI request and no network. When every page was read, the step says
 
 Pages an
 interruption left unread are read then, under the step's own estimate, limit and credit, as on a first run. The app's
-"Try again" runs with `PAGE_READS=off` (it shows no new estimate), so there they are not read: review.md lists them for a
-reviewer. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
+"Try again" runs with `PAGE_READS=off` (it shows no new estimate), and so does a PDF of a batch that goes on from its own reply.
+There they are not read. The review then holds, and "Ask the AI again" shows what reading them could cost. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
 
 `PAGE_READS=all` is for an English PDF with Hawaiian words on most pages. The audit lists the pages to read, so a run already audited without it needs a fresh audit. See [OCR words](ocr-words.md#pages-read-whole).
 
@@ -201,7 +201,9 @@ No request is made:
   'Language Tags: Not Done' and can't be Ready. Add LANG_TAGS=on to include them." (An `AUTO=1` batch spends without asking, so the step stays off unless
   you turn it on.)
 
-A retry that reuses the run's own reply keeps the tags already paid for.
+A retry that reuses the run's own reply keeps the tags already paid for. When the step never ran, because the run stopped
+before it, the retry sends nothing either. When the run had an estimate, as every run in the app has, its review then holds, and the AI can be
+asked for the tags with "Ask the AI again" (`AI_RETRY=1`).
 
 Words in Han characters alone with a reading printed beside every place (kana or a Hepburn word, pinyin, hangul or
 a Korean romanization), all naming one language, are decided locally and
@@ -275,6 +277,8 @@ A run label that already holds a finished run is refused, so earlier results are
 **In a batch, a run is also refused while the costs of another PDF of that batch can't be read,** because the batch limit can't be checked then. An estimate and a finish from a saved reply still work, because they send nothing.
 
 **Both are checked again right before every AI request:** that the PDF is still the same file, and that these costs can be read. That includes a request sent again, an additional one, and the steps started by themselves (`decide.py`, `read_pages.py`, `name_languages.py`). When one of them changes while a run is sending, no more requests go out: the terminal says `stopped: no more AI requests are sent.` with the reason, what was paid stays on record, and the answers that arrived are used.
+
+`decide.py` and `read_pages.py` aren't given the PDF when they are started by themselves, and the audit records only its name, so they can't compare it. They send only what the audit in the run folder holds.
 
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.
 
