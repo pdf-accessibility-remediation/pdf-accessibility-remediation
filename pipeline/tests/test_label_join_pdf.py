@@ -97,7 +97,8 @@ def test_a_label_becomes_the_start_of_its_title(tmp_path, monkeypatch):
     with pikepdf.open(out) as pdf:
         heading = pdf.Root.StructTreeRoot.K[0].K[4]
         row = pdf.Root.StructTreeRoot.ParentTree.Nums[3]
-        assert [row[0].objgen, row[1].objgen] == [heading.objgen] * 2
+        # the label's own Span carries the space between the two (lib/apply_joinspace.py)
+        assert [row[0].P.objgen, row[1].objgen] == [heading.objgen] * 2 and str(row[0].ActualText) == f'{LABEL} '
     # the bookmark has the label too, and leads to it
     assert titles(out)[1][0] == WHOLE and titles(out)[1][1] > 700
 

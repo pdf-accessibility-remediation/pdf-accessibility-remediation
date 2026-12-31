@@ -24,7 +24,11 @@ from lib.apply_spoken import (
     ENTRY_MOVED,
     IN_A_LINK,
     PHR,
+    SOURCE,
+    SPACE_LINE,
+    WORDS_LINE,
     _on,
+    forget_plan,
     gid_order,
     hy_off,
     hy_on,
@@ -292,16 +296,23 @@ class _Pass:
     hy_fail: set[int]
 
 
-def _gather_jobs(run: ApplyRun, work: _Pass):
-    """What there is to do on each page: marks to drop, runs to split, and phrases grouped with those that share a run with them."""
-    work.jobs = collections.defaultdict(lambda: {'drop': set(), 'split': {}, 'groups': {}, 'of': {}})
+def _gather_jobs(run: ApplyRun, work: _Pass, only: int | None = None):
+    """What there is to do on each page: marks to drop, runs to split, and phrases grouped with those that share a run with them. only: the one page to
+    gather again."""
+    if only is None:
+        work.jobs = collections.defaultdict(lambda: {'drop': set(), 'split': {}, 'groups': {}, 'of': {}})
+    else:
+        work.jobs.pop(only, None)
     for pno, m in run._LANG_WHOLE + run._LANG_DROP:
-        work.jobs[pno]['drop'].add(m)
+        if only in (None, pno):
+            work.jobs[pno]['drop'].add(m)
     for (pno, m), parts in run._LANG_SPLITS.items():
-        work.jobs[pno]['split'][m] = sorted(parts, key=lambda p: p['first'])
+        if only in (None, pno):
+            work.jobs[pno]['split'][m] = sorted(parts, key=lambda p: p['first'])
     by_page = collections.defaultdict(list)
     for ph in run._LANG_PHRASES + run._HY_PHRASES:
-        by_page[ph['page']].append(ph)
+        if only in (None, ph['page']):
+            by_page[ph['page']].append(ph)
     for pno, phs in by_page.items():  # phrase groups: union of phrases that share a run
         job, root = work.jobs[pno], {}
         runs_of = {ph['gid']: {m for m, _, _, _ in ph['segs']} | set(ph['blank']) for ph in phs}
@@ -1140,6 +1151,51 @@ def _drawn_again(run: ApplyRun, work: _Pass, pno, act, old):
     return new2, plans2, dropped2, act2, skipped2
 
 
+def _join_spaces_on(run: ApplyRun, pno: int) -> list[int]:
+    """The planned Spans of a page that only add a missing space to a joined heading (lib/apply_joinspace.py)."""
+    return [
+        ph['hyphen']
+        for ph in run._HY_PHRASES
+        if ph['page'] == pno and ph.get('join_space') and run.HY_ON.get(ph['hyphen'])
+    ]
+
+
+def _try_join_spaces(run: ApplyRun, work: _Pass) -> None:
+    """The pages with such Spans, edited and drawn once before anything counts. Where one of them can't be cut, or the page doesn't come out the same, they
+    are taken out and the page is gathered again, so that its languages and joined words are worked out as if no space had been planned: none of them
+    gives way to a space, at any check below."""
+    pages = [pno for pno in sorted({ph['page'] for ph in run._HY_PHRASES}) if _join_spaces_on(run, pno)]
+    if not pages:
+        return
+    unknown = run.LANG.get('marks_stream_unknown')
+    edits = {pno: _edit(run, work, pno) for pno in pages}
+    work.blame.clear()
+    if unknown is not None:
+        run.LANG['marks_stream_unknown'] = unknown
+    else:
+        run.LANG.pop('marks_stream_unknown', None)
+    drawn = [pno for pno in pages if edits[pno][0] is not None]
+    old = {pno: run.pages[pno - 1].obj.get('/Contents') for pno in drawn}
+    texts: list[str] = []
+    items = [(run.pages[pno - 1], old[pno]) for pno in drawn] + [
+        _item(run, pno, edits[pno][0], old[pno]) for pno in drawn
+    ]
+    images = _render_pages(run, items, texts=texts)
+    for n, pno in enumerate(drawn):
+        work.before[pno], work.before_text[pno] = images[n], texts[n]
+    for pno in pages:
+        new, plans, _dropped, refused, skipped = edits[pno]
+        why = next((w for u, w in refused.items() if u[0] == 'g'), None)
+        if why is None and any(u[0] == 'g' for u in skipped):
+            why = work.WHY['look']
+        if why is None and new is not None:
+            n = len(drawn) + drawn.index(pno)
+            why = work.WHY.get(_check(run, work, pno, images[n], plans, texts[n], _formed(new)))
+        if why is not None:
+            forget_plan(run, _join_spaces_on(run, pno), why)
+            _gather_jobs(run, work, pno)
+
+
 def _page_has_pairs(run: ApplyRun, work: _Pass, pno, act):
     return any(_on_pairs(run, work, pno, u) for u in act)
 
@@ -1184,6 +1240,13 @@ def _finish_page(run: ApplyRun, work: _Pass, pno):
         # one page's failure stays on that page (review 06, M6; review 09 §2): every split and phrase on it refused, and only its
         # marks edits written, as on the lost-entry path, so tag_run's and remove_existing's tags hold
         except Exception as e:
+            # the spaces of joined headings go before anything else, and the page is planned again with all the rest
+            if spaces := _join_spaces_on(run, pno):
+                for hid in spaces:
+                    hy_off(run, hid, 'the page could not be planned')
+                if (r_ := _drawn_again(run, work, pno, act, old)) is not None:
+                    work.edited[pno] = (old, *r_)
+                    return _finish_page(run, work, pno)
             # review 03 H1.1: first the page again with its pairs taken out
             if attempt == 0 and _page_has_pairs(run, work, pno, act):
                 r_ = _without_pairs(run, work, pno, act, old, 'the page could not be planned')
@@ -1346,10 +1409,12 @@ def _write_pair(run: ApplyRun, pno, kc, pair_span, pair_mcids, ph, inside):
         'case': ph.get('case'),
         **({'lang': ph['lang']} if ph.get('lang') else {}),
         **({'children': chil_rec} if chil_rec else {}),
+        **({'source': SOURCE} if ph.get('join_space') else {}),
     }
+    ph['span'] = sp.objgen
     if ph.get('kind') == 'heading':  # #180: a heading's corrected words, spoken text on them only
         run.SPOKEN['written'].append(rec)
-        ok(run, 'spoken text: placed on the corrected words')
+        ok(run, SPACE_LINE if ph.get('join_space') else WORDS_LINE)
     elif ph.get('kind') == 'split':  # #177: a word split by a marked space inside a line
         run.SPLITR['written'].append(rec)
         run.SPLITR['joined'] += 1
@@ -1358,7 +1423,7 @@ def _write_pair(run: ApplyRun, pno, kc, pair_span, pair_mcids, ph, inside):
         run.HYR['written'].append(rec)
         run.HYR['joined'] += 1
         ok(run, 'hyphens: word joined across a line end (spoken text)')
-    if run._SP_PENDING:
+    if run._SP_PENDING or ph.get('join_space'):
         run.WROTE[sp.objgen] = ('heading' if ph.get('kind') else 'pair', [rec], ph['fx'])
     # case A: the pair Span is the word's language tag (verify reads it as a phrase);
     if ph.get('lang') and not ph.get('wrapped'):
@@ -1429,6 +1494,8 @@ def _fix_language_pass(run: ApplyRun):
     _gather_jobs(run, work)
     if not work.jobs:
         return True
+    _read_test_hooks(work)
+    work.WHY = {'look': 'the page would look different', 'read': 'the page would read differently'}
     reindex(run)
     # page -> its MCIDs in the tag tree, once: owner changes only in the write loop below
     work.owned_on = collections.defaultdict(set)
@@ -1445,6 +1512,10 @@ def _fix_language_pass(run: ApplyRun):
 
     work.blame = {}  # unit -> the spoken phrase (hid) whose own cut split_run refused (review 04 M5)
     work.LINK_LOST = set()  # (page, group) refused at the last check for a Link above its pieces
+    work.before, work.before_text = {}, {}
+    _try_join_spaces(run, work)
+    if not work.jobs:
+        return True
 
     work.edited = {}
     for pno in sorted(work.jobs):
@@ -1475,8 +1546,6 @@ def _fix_language_pass(run: ApplyRun):
     work.before_text, work.after_text = dict(zip(changed, bt)), dict(zip(changed, at))
     # summed over #172's second, smaller pass
     run.LANG['pages_checked'] = run.LANG.get('pages_checked', 0) + len(changed)
-    _read_test_hooks(work)
-    work.WHY = {'look': 'the page would look different', 'read': 'the page would read differently'}
 
     # pages kept whose text differs only in whitespace (review 11 §2)
     work.spacing = run.LANG.setdefault('text_whitespace_only', [])

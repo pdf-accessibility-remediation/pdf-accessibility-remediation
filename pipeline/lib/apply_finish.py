@@ -705,6 +705,8 @@ def join_restored_labels(run: ApplyRun, lines: list[restoreline.Restored]) -> No
         joins = label_joins(run, reading, labeljoin.RESTORED, asked)
     try:
         for join, pair in joins:
+            label = run.pdf.get_object(pair.label.tag)
+            run.LATE_LABELS[join.into] = set(desc_runs(run, label, run.eff_pg.get(pair.label.tag)))
             fold_label(run, join, pair, labeljoin.RESTORED)
             row = asked[pair.label.tag].rows[0]
             row['heading_join'] = {

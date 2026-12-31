@@ -2034,6 +2034,7 @@ def _log_hidden_elements(run: ApplyRun, plan: _Plan) -> None:
         if name is None:
             continue
         hidden.add(name)
+        run.HIDDEN_RUNS.setdefault(tag.objgen, set()).add(key)  # lib/apply_captions.py: was all of it hidden?
         page = run.PL.pages[key[0] - 1]
         pictures += [
             {'obj': name, 'page': key[0], 'box': [round(float(i[side]), 2) for side in ('x0', 'top', 'x1', 'bottom')]}
