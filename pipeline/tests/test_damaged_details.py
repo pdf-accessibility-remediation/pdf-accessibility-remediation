@@ -718,6 +718,25 @@ def test_a_job_with_a_damaged_process_number_is_looked_for_by_its_command(setup)
     assert jobs.load(J, jid)['status'] == 'interrupted'
 
 
+def test_another_runs_command_never_brings_an_ended_job_back(setup):
+    """Every run is started by run_api.sh, so with a damaged process number only the job's own id tells its process from another's."""
+    import subprocess
+
+    s = settings(setup)
+    argv = ['bash', 'run_api.sh', '/x/a.pdf', 'odd', 't1']
+    ended = kept_job(s, 1, 'odd/t1', status='interrupted', pgid='4321', argv=argv, dir='/x/runs/odd/t1')
+    running = kept_job(s, 2, 'odd/t2', status='running', pgid=[4321], argv=argv, dir='/x/runs/odd/t2')
+    other = subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(60)', 'run_api.sh', '/x/b.pdf', 'other', 't1']
+    )
+    try:
+        jobs.tick(s['jobs'], s)
+    finally:
+        other.kill()
+        other.wait()
+    assert [jobs.load(s['jobs'], j)['status'] for j in (ended, running)] == ['interrupted', 'interrupted']
+
+
 @pytest.mark.parametrize('text', TOPS + ['{"status": "applied", "finished": [1]}'], ids=lambda t: t[:22])
 def test_a_damaged_session_never_stops_the_check_of_a_review(setup, text):
     R = folder(setup, RM.INTAKE, json.dumps(GOOD))
@@ -840,6 +859,37 @@ def test_a_batch_whose_record_is_damaged_is_shown_and_never_sent(setup, monkeypa
         BT.restore_books(s, 'bb', lines)
         assert open(path, encoding='utf-8').read() == text  # never written over
     assert len(jobs.all_jobs(s['jobs'])) == made
+
+
+def test_a_batch_whose_costs_in_the_trash_are_damaged_is_never_sent(setup, monkeypatch):
+    """They count toward the batch limit, so a list that reads as empty must not leave more room for it."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    refill(setup)
+    s = settings(setup, test_batch_from='v8-p7a')
+    ready_batch(setup, s)
+    before = BT.state(s, 'bb')
+    B, name = BT.folder(s, 'bb'), before['books'][0]['name']
+    rows = [{'name': 'x', 'cost_usd': x} for x in (None, True, '1', [1], -1, float('nan'), float('inf'))]
+    rows += [{'cost_usd': 1}, {'name': 3, 'cost_usd': 1}, {'name': 'x', 'cost_usd': 1, 'not_known_usd': 'x'}, 3]
+    for text in ['{', 'null', '{}', '3', '"x"', *(json.dumps([row]) for row in rows)]:
+        put(B, 'trashed.json', text)
+        assert SF.trash_costs_damaged(B), text
+        with pytest.raises(ValueError, match="batch limit can't be checked"):
+            BT.spend(s, 'bb', {'fingerprint': before['fingerprint']})
+        with pytest.raises(SP.Refused, match="batch limit can't be checked"):
+            SP.retry_check(s, f'batches/bb/{name}', os.path.join(B, name), 0.01, 0.01)
+    put(B, 'trashed.json', '{')
+    assert BT.state(s, 'bb')['spend']['ok'] is False and "batch limit can't be checked" in BT.page(s, 'bb')
+    BT.forget_books(
+        s, 'bb', [], [{'name': 'gone', 'cost_usd': 0.1}]
+    )  # the next move writes a whole list: still not sent
+    kept = [n for n in os.listdir(B) if n.startswith('trashed.json.unreadable-')]
+    assert [open(os.path.join(B, n), encoding='utf-8').read() for n in kept] == ['{']
+    assert [x['name'] for x in json.load(open(os.path.join(B, 'trashed.json'), encoding='utf-8'))] == ['gone']
+    assert BT.state(s, 'bb')['spend']['ok'] is False
+    os.remove(os.path.join(B, kept[0]))
+    assert BT.state(s, 'bb')['spend']['ok']
+    assert not [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'batch']
 
 
 @pytest.mark.parametrize('text', TOPS, ids=lambda t: t[:12])

@@ -38,6 +38,10 @@ BATCH_RECORD_REFUSED = (
     "This batch's saved details can't be read, so nothing was started or changed. Start a new batch from the home page, or ask whoever looks after "
     'the app to check it.'
 )
+BATCH_COSTS_REFUSED = (
+    "What this batch's PDFs in the Trash have cost can't be read, so the batch limit can't be checked and nothing was sent. Start a new batch from the "
+    'home page, or ask whoever looks after the app to check it.'
+)
 FREE = (
     'stop',
     'stop-other',

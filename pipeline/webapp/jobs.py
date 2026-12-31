@@ -197,7 +197,7 @@ def group_alive(J, job):
     """Is any process of this job still running? Never calls a live job ended: the job's own command (its child pid,
     recorded by the wrapper) or any process of its group whose command line is this job's; and when ps shows no process
     of a group the system says exists, it cannot tell, so alive. A group whose processes are all something else (a
-    reused process-group id) is not this job. A group number that can't be read is looked for by the command lines alone."""
+    reused process-group id) is not this job. When its number can't be read, the job's wrapper is looked for by the job's id."""
     from review import sessions as S
 
     if not job.get('pgid'):
@@ -221,7 +221,10 @@ def group_alive(J, job):
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return True  # cannot tell: never call a live job interrupted
-    marks, seen = _marks(job), False
+    marks, seen = (
+        _marks(job) if pg else _marks(job)[:1],
+        False,
+    )  # among every process, only the wrapper's id is this job's alone
     for line in out.splitlines():
         g, _, cmd = line.strip().partition(' ')
         if pg and g != str(pg):

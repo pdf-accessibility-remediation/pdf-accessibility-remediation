@@ -573,6 +573,8 @@ def retry_check(s, run, R, worst, per_call):
     p_ = run.split('/')
     if p_[0] == 'batches' and len(p_) == 3:  # a batch's PDF: what is left of the batch's limit
         B = os.path.dirname(R)
+        if SF.trash_costs_damaged(B):
+            raise Refused(RM.BATCH_COSTS_REFUSED)
         left = L['per_batch_usd'] - costs.batch_spent(B)['usd'] - requestbudget.batch_not_known(B)
         if worst > left:
             raise Refused(

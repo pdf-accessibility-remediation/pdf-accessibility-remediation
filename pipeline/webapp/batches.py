@@ -645,7 +645,13 @@ def state(s, label, nm=None, with_dashboard=True):
     test = bool(s.get('test_batch_from'))
     spend = None
     if phase == 'ready':
-        why = RM.BATCH_RECORD_REFUSED if SF.batch_damaged(meta_path(s, label)) else RM.batch_refusal(damaged)
+        why = (
+            RM.BATCH_RECORD_REFUSED
+            if SF.batch_damaged(meta_path(s, label))
+            else RM.BATCH_COSTS_REFUSED
+            if SF.trash_costs_damaged(B)
+            else RM.batch_refusal(damaged)
+        )
         code = 'damaged' if why else None
         if not test and not why:
             if total['blocked']:
@@ -729,6 +735,8 @@ def _spend(s, label, body):
     from . import spend as SP
 
     meta = record_for_work(s, label)
+    if SF.trash_costs_damaged(folder(s, label)):
+        raise ValueError(RM.BATCH_COSTS_REFUSED)
     st = state(s, label)
     if st['phase'] != 'ready':
         raise ValueError("This batch isn't ready to send: reload the page.")
@@ -825,6 +833,7 @@ def forget_books(s, label, names, moved):
     again = {
         m['name'] for m in moved
     }  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
+    SF.set_aside_trash_costs(B)
     d = [x for x in RM.whole_list(RM.load(tp)) if not (isinstance(x, dict) and x.get('name') in again)] + [
         {
             'name': m['name'],

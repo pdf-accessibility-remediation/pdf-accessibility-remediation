@@ -7,6 +7,7 @@
     batch(path)             a batch's record (batches/<label>.json), or {} when it is missing or can't be used
     batch_damaged(path)     whether there is one and it can't be used: nothing of the batch may then be sent or written
     refuse_batch(path)      ValueError for such a record
+    trash_costs_damaged(folder)     whether what its PDFs in the Trash have cost can't be read: the batch limit can't be checked then
 
     credit(data)            the last credit read, or {} when any of it can't be used
     estimate(data)          a language estimate, for what the pages say about it, or {}
@@ -17,12 +18,15 @@ A value that only describes something is left out when it is of another kind. A 
 a job whose command or settings can't be read keeps its place in the list, but has no command, so nothing can start it or copy it.
 """
 
+import datetime
 import math
 import os
 from typing import Any
 
 from . import runmeta as RM
 
+TRASH_COSTS = 'trashed.json'  # in the batch's folder: its PDFs in the Trash and what each has cost
+UNREADABLE = '.unreadable-'
 ENDED = ('done', 'failed', 'interrupted', 'superseded')
 TEXTS = (
     'started',
@@ -203,6 +207,33 @@ def batch_damaged(path: str) -> bool:
 def refuse_batch(path: str) -> None:
     if batch_damaged(path):
         raise ValueError(RM.BATCH_RECORD_REFUSED)
+
+
+def _trash_costs_whole(data: Any) -> bool:
+    return isinstance(data, list) and all(
+        isinstance(row, dict)
+        and isinstance(row.get('name'), str)
+        and amount(row.get('cost_usd')) is not None
+        and amount(row.get('not_known_usd') or 0) is not None
+        and row['cost_usd'] >= 0
+        and (row.get('not_known_usd') or 0) >= 0
+        for row in data
+    )
+
+
+def trash_costs_damaged(folder: str) -> bool:
+    """Whether what the batch's PDFs in the Trash have cost can't be read, now or before (set_aside_trash_costs): it counts toward the batch limit."""
+    path = os.path.join(folder, TRASH_COSTS)
+    if os.path.lexists(path) and not _trash_costs_whole(RM.load(path)):
+        return True
+    return os.path.isdir(folder) and any(name.startswith(TRASH_COSTS + UNREADABLE) for name in os.listdir(folder))
+
+
+def set_aside_trash_costs(folder: str) -> None:
+    """A damaged one is kept beside the one that is written next."""
+    path = os.path.join(folder, TRASH_COSTS)
+    if os.path.lexists(path) and not _trash_costs_whole(RM.load(path)):
+        os.replace(path, path + UNREADABLE + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
 
 
 # ------------------------------------------------------------------ amounts, languages and pages
