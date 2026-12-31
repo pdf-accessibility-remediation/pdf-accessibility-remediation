@@ -1535,26 +1535,8 @@ def make(s, setup, code=None):
                 return self.send(400, {'error': 'unknown section'})
             try:
                 if act == 'draft':
-                    at = M.save_draft(
-                        R,
-                        sec,
-                        body.get('data'),
-                        str(body.get('saved_at') or ''),
-                        body.get('for_sha256'),
-                        wait=runlock.REQUEST_WAIT,
-                    )
-                    return self.send(200, {'saved_at': at})
-                c = M.record(
-                    R,
-                    sec,
-                    MP.with_evidence(R, sec, body.get('data')),
-                    shown_sha=body.get('shown_sha256') or None,
-                    via='page',
-                    wait=runlock.REQUEST_WAIT,
-                    say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)),
-                    draft_saved_at=body.get('draft_saved_at'),
-                    batch=False,
-                )
+                    return self.send(200, M.page_draft(R, sec, body))
+                c = M.page_record(R, sec, body, say=lambda *a: applog(f'{run}: ' + ' '.join(str(x) for x in a)))
             except REL.Invalid as e:
                 return self.send(400, {'errors': [{'field': f, 'message': m} for f, m in e.errors]})
             except M.Stale as e:
