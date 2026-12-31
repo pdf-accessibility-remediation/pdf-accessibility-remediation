@@ -16,7 +16,8 @@ differ from the print in its spaces (sponsor rule 1).
   check can't disagree. A gap on one line is never such a place.
 - All of a heading's places or none: whatever speaks against one of them leaves the heading as it is, with the reason in log['join_spaces']['left'].
 - A heading may hold a link (its title leads back to the contents, say): the Span goes inside the Link or beside it, by the same rule as the work order's
-  spoken texts (lib/apply_speech.py spoken_link_whole). A publisher's line break, a Span said as white space, is no spoken text of its own.
+  spoken texts (lib/apply_speech.py spoken_link_whole). White space that a
+  publisher's Span or mark says over printed white space is no spoken text of its own; such marked content is left alone, too.
 - The heading's tag never gets a spoken text: that would hide the languages, links and joined words inside it. These plans are kept in run.JOIN_SPACES
   and not among the work order's spoken texts (run._SP_PENDING), so spoken_whole() can't reach them.
 - No language tag and no joined word (a line-end hyphen, a word split inside a line) gives way to a space: a word that one of them covers is not used,
@@ -32,6 +33,7 @@ import pikepdf
 
 from lib import (
     gaptext,
+    markspeech,
     pdfium_fix,  # noqa: F401  before pypdfium2 opens a file
     plumb_fix,  # noqa: F401  before pdfplumber opens a file
     spokenwords,
@@ -40,7 +42,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
 
-from lib.apply_forms import elem_of, index_set, kid_for, rewritten_pages, run_at, run_marks, stream_key
+from lib.apply_forms import elem_of, index_set, kid_for, rewritten_pages, run_at, stream_key
 from lib.apply_headings import (
     JOINED_HEADINGS,
     _FinishedWords,
@@ -97,6 +99,8 @@ ONE_LINE = 'the words that touch are printed on one line'
 UNCERTAIN = 'the signs where its lines meet do not show whether a space belongs there'
 IN_USE = 'the words beside the gap have a language tag or a spoken text of their own'
 CHANGED = 'a later step changed the heading'
+# verify.py looks for the heading by its forms' object numbers, which change when the file is saved: it could not prove the result
+IN_A_FORM = 'its text is drawn by a form inside the page'
 NO_CUT = 'the words beside the gap are only a part of their line, and its label came back too late to set them apart'
 # tags inside a heading whose words are not simply its own
 NOT_TEXT = {'Annot': 'link', 'Figure': 'picture', 'Formula': 'picture', 'Form': 'picture'}
@@ -122,6 +126,10 @@ class _Words:
     chars: list[dict[str, Any]]
     runs: list[tuple]  # (page, stream, MCID) of its marked content
     places: list[spokenwords.Touch]
+    finished: bool = (
+        False  # read from a saved copy, not from run.PL, which doesn't keep what a mark says (lib/plpages.py)
+    )
+    white: set[int] = field(default_factory=set)  # _white_marks(): these pieces of marked content never get a Span
 
 
 @dataclass
@@ -256,24 +264,22 @@ def _no_word_edge(char: str) -> bool:
     )
 
 
-def _why_left(run: ApplyRun, el: pikepdf.Dictionary, words: _Words, marked: bool) -> str | None:
-    """Why no space is written into this heading, or None. marked: a mark in the page's content gives some of its words a spoken text."""
+def _why_left(run: ApplyRun, el: pikepdf.Dictionary, words: _Words) -> str | None:
+    """Why no space is written into this heading, or None. Fills in words.white."""
     if _type_in_the_end(run, el, {}) not in HEADING_LEVEL:
         return NO_HEADING
     inside = list(_tags_inside(run, el))
     around = [el, *_tags_above(run, el), *inside]
     if (
-        marked
-        or _said_in_other_words(run, el)
+        _said_in_other_words(run, el)
         or _speaks(run, el)
         or any(tag.objgen in run._SP_PENDING or tag.objgen in run.SPOKEN_OF for tag in around)
     ):
         return OWN_WORDS
     if spoken_link_whole(run, el):
         return SP_WHY['link']
-    for tag in (
-        inside
-    ):  # a Link that holds words of the heading is fine: the Span goes inside it or beside it, never over its edge
+    # a Link that holds words of the heading is fine: the Span goes inside it or beside it, never over its edge
+    for tag in inside:
         kind = mapped(run, S(tag))
         if kind != 'Link' and any(is_objr(run, kid) for kid in kids(run, tag)):
             return SP_WHY['link']
@@ -282,9 +288,12 @@ def _why_left(run: ApplyRun, el: pikepdf.Dictionary, words: _Words, marked: bool
     pages = {page for page, _stream, _mcid in words.runs}
     if len(pages) != 1 or None in pages:
         return SP_WHY['pages']
-    if len({stream for _page, stream, _mcid in words.runs}) != 1:
-        return SP_WHY['separate']
+    if any(stream is not None for _page, stream, _mcid in words.runs):
+        return IN_A_FORM
     page = pages.pop()
+    if (white := _white_marks(run, words, page)) is None:
+        return OWN_WORDS
+    words.white = white
     if _read_anew(run, page):
         return SP_WHY['ocr']
     if run.PL.pages[page - 1].rotation or any(char.get('upright') is False for char in words.chars):
@@ -309,8 +318,33 @@ def _sayable(chars: Iterable[dict[str, Any]]) -> bool:
     )
 
 
-def _spoken_marks(run: ApplyRun, words: _Words) -> bool:
-    return any(page and run_marks(run, page, mcid, run_at(run, page, mcid)[1])[0] for page, _stream, mcid in words.runs)
+def _white_marks(run: ApplyRun, words: _Words, page: int) -> set[int] | None:
+    """The marked content of a heading in which a mark of the page says white space over printed white space (a publisher's tab), or None when a mark on,
+    around or inside the heading gives it any other words, has an /Alt or an /E, or can't be held against what it prints."""
+    asked = {(None, mcid) for _page, _stream, mcid in words.runs}
+    out, found = set(), 0
+    try:
+        marks = markspeech._marks(run.pages[page - 1])
+    except Exception:
+        return None
+    for mark in marks:
+        touched = asked.intersection([*mark.runs, *(one.run for one in mark.within)]) if mark.says else ()
+        if not touched:
+            continue
+        if set(mark.says) != {'/ActualText'} or not mark.says['/ActualText'].isspace():
+            return None
+        found += 1
+        out |= {mcid for _stream, mcid in touched}
+    if not found:
+        return out
+    chars = words.chars
+    if not words.finished:
+        with pdfplumber.open(run.READ, pages=[page]) as book:
+            chars = [char for char in book.pages[0].chars if (char.get('mcs'), char.get('mcid')) in asked]
+    said = [char for char in chars if char.get('spoken')]
+    if any(char['text'].strip() for char in said) or len({char['spoken'][0] for char in said}) != found:
+        return None
+    return out
 
 
 def _beside(place: spokenwords.Touch) -> tuple[tuple[int, int], tuple[int, int]]:
@@ -397,6 +431,7 @@ class _Heading:
         for _page, _stream, mcid in words.runs:
             for n, char in enumerate(run_chars(run, self.page, mcid)):
                 self.where[id(char)] = (mcid, n)
+        self.white = words.white
         self.owner = {mcid: elem_of(run, self.page, mcid) for _page, _stream, mcid in words.runs}
         self.taken = _taken_letters(run, self.page, {mcid for _page, _stream, mcid in words.runs})
 
@@ -424,8 +459,13 @@ class _Heading:
         ink = [char for char in chars if char['text'].strip()]
         if not all(gaptext._same_line(a, b) for a, b in zip(ink, ink[1:])):
             return False
-        owners = [self.owner[mcid] for mcid in {self.where[id(char)][0] for char in chars}]
-        if not _sayable(chars) or not all(owner is not None and same(owner, owners[0]) for owner in owners):
+        runs = {self.where[id(char)][0] for char in chars}
+        owners = [self.owner[mcid] for mcid in runs]
+        if (
+            runs & self.white
+            or not _sayable(chars)
+            or not all(owner is not None and same(owner, owners[0]) for owner in owners)
+        ):
             return False  # one Span has one tag above it: it can't reach over the edge of a link
         return self.taken.isdisjoint(self.where[id(char)] for char in ink)
 
@@ -553,7 +593,7 @@ def op_join_spaces(run: ApplyRun, _spec: Any) -> None:
                 if not words.places:
                     continue
                 page = next((at for at, _stream, _mcid in words.runs if at), page)
-                why = _why_left(run, el, words, _spoken_marks(run, words)) or _plan_heading(run, el, words)
+                why = _why_left(run, el, words) or _plan_heading(run, el, words)
             except Exception as e:
                 why = SP_WHY['other']
                 forget_plan(run, [hid for hid in run._HY_BY if hid >= planned], why)
@@ -671,7 +711,8 @@ class _LateHeading:
         self.run, self.el = run, el
         self.pieces, chars = finished._pieces(el)
         self.runs = desc_runs(run, el, run.eff_pg.get(el.objgen))
-        self.words = _Words(chars, self.runs, spokenwords.touching(self.pieces, chars, finished._chars))
+        places = spokenwords.touching(self.pieces, chars, finished._chars)
+        self.words = _Words(chars, self.runs, places, finished=True)
         self.breaks = gaptext.breaks(chars, finished._chars)[1]
         self.of: dict[int, int] = {}  # id of a character -> the place of its marked content in self.runs
         for n, (page, stream, mcid) in enumerate(self.runs):
@@ -688,7 +729,7 @@ class _LateHeading:
         """Whether a piece of marked content is not the label's, and has no language and no spoken text from a tag inside the heading."""
         page, _stream, mcid = self.runs[n]
         tag = run_at(self.run, page, mcid)[0]
-        if self.runs[n] in self.run.LATE_LABELS[self.el.objgen]:
+        if mcid in self.words.white or self.runs[n] in self.run.LATE_LABELS[self.el.objgen]:
             return False
         while tag is not None and tag.objgen != self.el.objgen:
             if any(key in tag for key in (*CT_SPOKEN, '/Lang')):
@@ -745,7 +786,7 @@ def _settle_late(run: ApplyRun, heading: _LateHeading) -> None:
     item = next((it for it in run.SPOKEN['items'] if it['obj'] == name), None)
     why, groups = None, []
     if words.places:
-        why = _why_left(run, el, words, any(char.get('spoken') for char in words.chars))
+        why = _why_left(run, el, words)
         carriers = None if why else heading.carriers()
         if carriers is None:
             why = why or NO_CUT

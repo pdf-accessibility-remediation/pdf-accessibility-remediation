@@ -436,6 +436,56 @@ def test_a_heading_whose_marks_in_the_page_have_a_spoken_text(tmp_path, monkeypa
     assert nothing_written(log, out) and left(log) == apply_joinspace.OWN_WORDS
 
 
+def marked(first, more=''):
+    """The two lines of an opening; `first` is the content of the first one, marks and all."""
+    lines = [(0, f'{first}{more}', 72, 700, None), (1, 'A Documentary Biography', 72, 670, BIG)]
+    return dict(lines=lines, tags=[('H2', 2, [0]), ('H2', 2, [1])])
+
+
+def inner(props, printed):
+    """The rest of a line: a mark with these entries around `printed`, and a word after it."""
+    return f') Tj /Span <<{props}>> BDC ({printed}) Tj EMC (One'
+
+
+@pytest.mark.parametrize(
+    'said', ['(\\t)', '( )', '<FEFF00A0>', '(\\r\\n)'], ids=['tab', 'space', 'no-break space', 'line break']
+)
+def test_white_space_that_a_mark_says_over_white_space(tmp_path, monkeypatch, said):
+    """teika PDF 101, moralfoods PDF 60: a mark in the page says a tab as a tab. That piece of marked content is left alone, the other line has the space."""
+    log, out, path = opened(tmp_path, monkeypatch, **marked('Chapter', inner(f'/ActualText {said}', ' ')))
+    assert reads(log)[1] == [] and log['join_spaces'] == {'written': 1, 'left': []}
+    assert heading(out) == (None, [0, ('Span', ' A Documentary Biography', None, [1])])
+    verified(path, out)
+
+
+@pytest.mark.parametrize(
+    'props, printed',
+    [
+        ('/ActualText (\\255)', ' '),
+        ('/ActualText (\\t\\007)', ' '),
+        ('/ActualText ()', ' '),
+        ('/ActualText (Part)', ' '),
+        ('/ActualText ( )', 'x'),
+        ('/ActualText ( )', ''),
+        ('/Alt ( )', ' '),
+        ('/E ( )', ' '),
+        ('/ActualText ( ) /E ( )', ' '),
+    ],
+    ids=['soft hyphen', 'tab and bell', 'nothing', 'a word', 'over a letter', 'over nothing', 'Alt', 'E', 'and an E'],
+)
+def test_any_other_text_of_a_mark_leaves_the_heading(tmp_path, monkeypatch, props, printed):
+    log, out, _path = opened(tmp_path, monkeypatch, **marked('Chapter ', inner(props, printed)))
+    assert nothing_written(log, out) and left(log) == apply_joinspace.OWN_WORDS
+
+
+def test_marked_content_with_such_a_mark_on_both_sides(tmp_path, monkeypatch):
+    """Neither line may carry the space."""
+    tab = ') Tj /Span <</ActualText (\\t)>> BDC ( ) Tj EMC ('
+    lines = [(0, f'Chapter{tab}One', 72, 700, None), (1, f'A{tab}Documentary', 72, 670, BIG)]
+    log, out, _path = opened(tmp_path, monkeypatch, lines=lines, tags=[('H2', 2, [0]), ('H2', 2, [1])])
+    assert nothing_written(log, out) and left(log) == apply_joinspace.IN_USE
+
+
 def test_a_rotated_heading(tmp_path, monkeypatch):
     def turned(pdf):
         pdf.pages[1].obj.Rotate = 90
@@ -651,9 +701,10 @@ def test_a_label_given_back_in_a_book_with_few_spaces(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ the text layer of a scan
-def test_a_heading_that_a_form_draws(tmp_path, monkeypatch):
+def test_a_heading_that_a_form_draws_is_left(tmp_path, monkeypatch):
+    """The form gets another object number when the file is saved, and verify.py looks for the heading by the old one: nothing is written unproved."""
     path = chapter(tmp_path, change=into_a_form)
     label, title = tag_names(path, 4, 5)
     log, out = result(tmp_path, monkeypatch, path, join=[{'obj': label, 'into': title}])
-    assert reads(log) == (f'{LABEL} {TITLE}', []) and log['join_spaces']['written'] == 1
-    assert spoken_in(heading(out)[1]) == [f'{LABEL} ']
+    assert nothing_written(log, out) and left(log) == apply_joinspace.IN_A_FORM
+    assert reads(log)[1] == [['3', 'The']] and 'spoken_text' not in log
