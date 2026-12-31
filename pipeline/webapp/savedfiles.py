@@ -124,10 +124,10 @@ def _runs(data: dict[str, Any]) -> bool:
 
 
 def _shown(value: Any) -> dict[str, Any] | None:
-    """The amounts agreed to at the click, without any that isn't an amount."""
+    """The amounts agreed to at the click. One that isn't an amount is None, so that no other is taken for it."""
     if not isinstance(value, dict):
         return None
-    return {k: v for k, v in value.items() if not k.endswith('_usd') or v is None or amount(v) is not None}
+    return {k: None if k.endswith('_usd') and amount(v) is None else v for k, v in value.items()}
 
 
 def job(data: Any, jid: str) -> dict[str, Any] | None:
@@ -155,7 +155,7 @@ def job(data: Any, jid: str) -> dict[str, Any] | None:
     if 'shown' in out:
         out['shown'] = _shown(out['shown'])
     if not _runs(data):
-        out.update(argv=[], env=None, env_set={}, paid=data.get('paid') not in (None, False))
+        out.update(argv=[], env=None, env_set={}, paid=data.get('paid') is not False)
     out['argv'] = out.get('argv') or []
     if out.get('then_job') is not None and not isinstance(out['then_job'], str):
         out['then_job'] = 'refused'  # what follows it was dealt with once: never started a second time

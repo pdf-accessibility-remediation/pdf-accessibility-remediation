@@ -17,7 +17,8 @@ run_api.sh asks before it writes anything, however it was started, and again onc
     other_input(R, pdf, reply)   the same for the file the steps work on (the copy that intake prepared, when there is one)
     finish_other(R, src, given)  the same for finishing the PDF from its saved reply (1)
     original_of(R)               the SHA-256 of the original PDF that the run was started with, or None
-    audited(R, sha)              whether the run's audit is of this original, or of the copy that intake or an edit made of it
+    audited(R, sha, A)           whether the run's audit is of this original, or of the copy that intake or an edit made of it. A: the audit's folder,
+                                 when it isn't the run's own
 
 3. A run's own reply costs what the run was charged for it. The reply names that amount too, and reading it again never takes the place of the one on
 record. When the two differ, nothing says which is right: both files are kept under another name, which makes the cost one that can't be read, so
@@ -228,9 +229,9 @@ def original_of(R: str) -> str | None:
     return original or _hash(R, 'run.json') or _hash(R, DIGEST)
 
 
-def audited(R: str, sha: str) -> bool:
+def audited(R: str, sha: str, A: str | None = None) -> bool:
     copies = {_hash(R, name, made) for name, first, made in COPIES if _hash(R, name, first) == sha}
-    return _hash(R, DIGEST) in {sha, *copies} - {None}
+    return (_hash(A, 'digest.json') if A else _hash(R, DIGEST)) in {sha, *copies} - {None}
 
 
 # ------------------------------------------------------------------ what the reply cost

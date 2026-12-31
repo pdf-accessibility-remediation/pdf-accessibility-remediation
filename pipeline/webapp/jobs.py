@@ -697,8 +697,9 @@ def _costs_lost(job, runs):
 
 def beside_others(J, job, al, limits, credit, when='asked'):
     """Why this paid job doesn't fit its batch's limit or the credit together with the other waiting and running ones (sharedmoney.why_not), or
-    None. Inside locked(J) for whoever acts on it. Nothing new counts while a job of the batch that can't be read may be sending."""
-    if SM.draws(job) and RM.in_batch(job['run']) and JH.Held(folder(J)).sending(job['run'].rsplit('/', 1)[0]):
+    None. Inside locked(J) for whoever acts on it. Nothing new counts while a job of the batch, or of one that can't be told, may be sending and
+    can't be read."""
+    if SM.can_send(job) and JH.Held(folder(J)).sending(SM.batch_of(job['run'])):
         return SM.Refusal(SM.UNREAD, "the approved amount of another job of the batch can't be read")
     return SM.why_not(job, al, limits, credit, lambda j: group_alive(J, j), when)
 
@@ -847,7 +848,7 @@ def tick(J, s):
                     batch_on = batch_on or alone
                     long_on = long_on or lone
             lost = _costs_lost(j, s['runs']) or stillapproved.changed(J, j)
-            if not lost and SM.draws(j):  # the limits as they are now, and what the others have spent meanwhile
+            if not lost and SM.can_send(j):  # the limits as they are now, and what the others have spent meanwhile
                 over = beside_others(J, j, jobs, costs.limits_of(s), SM.last_credit(J), 'turn')
                 lost = over.log if over else None
             if lost:  # the place it had is free again at the next pass

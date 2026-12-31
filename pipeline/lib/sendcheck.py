@@ -6,8 +6,9 @@ sets up a gate, and no request goes out that didn't pass it (lib/aisend.py post)
     step(R, A, pdf)               the gate of decide.py, read_pages.py and name_languages.py
     Gate(R, changed, files)       any other: changed() is one of the functions below, files are those it reads
 
-    other_pdf(src, approved, R)   why the PDF isn't the one that was approved, in words for a person, or None. R: the run folder once its audit is
-                                  there, so that the request, which is made from the audit, is about the approved bytes too
+    other_pdf(src, approved, R, A)   why the PDF isn't the one that was approved, in words for a person, or None. R: the run folder once its audit is
+                                  there, so that the request, which is made from the audit, is about the approved bytes too. A: the audit's folder,
+                                  when a step was given one
     approved_pdfs(books, approved, B)   the same for all the PDFs of a batch, before batch_api.sh starts any
     hand_edit(R, approved, asks)  the same for the AI's check of a hand edit: its edited copy, and the reviewer's requests when it has any
     batch_costs(R)                why nothing may be sent for this PDF while a part of what its batch has cost can't be read, or None. None too
@@ -37,14 +38,14 @@ NOTHING_SENT = re.compile(r'Nothing was sent(?: for it)?\.')
 OTHER_REQUEST = f'changed after the cost was approved. Nothing was sent. To continue, get a new estimate and start again. {PERSISTS}'
 
 
-def other_pdf(src: str, approved: str, R: str | None = None) -> str | None:
+def other_pdf(src: str, approved: str, R: str | None = None, A: str | None = None) -> str | None:
     why = f'{os.path.basename(src)} changed after it was approved'
     steps = f'To continue, put the approved file back and start again, or start a new run of this PDF. {PERSISTS}'
     if not os.path.isfile(src):
         return f'no such PDF: {src}. Nothing was sent for it. {steps}'
     if booklist.content(src) != approved:
         return f'{why}. Nothing was sent for it. {steps}'
-    if R and not savedreply.audited(R, approved):
+    if R and not savedreply.audited(R, approved, A):
         return f'{why}: another file was in its place when it was checked. Nothing was sent for it. {steps}'
     return None
 
@@ -157,16 +158,16 @@ def arm(gate: Gate, now: bool = True) -> None:
     aisend.arm(gate)
 
 
-def step(R: str, A: str | None = None, pdf: str | None = None) -> Gate:
+def step(R: str, A: str, pdf: str | None = None) -> Gate:
     """The gate of a step of run_api.sh, which names the PDF that was approved in APPROVED_PDF and APPROVED_PDF_SHA256. Started by itself, a step
     that is given the PDF compares it with its audit (A); the others send only what the audit holds."""
     src, approved = os.environ.get('APPROVED_PDF', ''), os.environ.get('APPROVED_PDF_SHA256', '')
-    if not (src and approved) and A and pdf:
+    if not (src and approved) and pdf:
         source = (costread.load(os.path.join(A, 'digest.json')) or {}).get('source') or {}
         src, approved = pdf, source.get('sha256') or ''
     if not (src and approved):
         return Gate(R)
-    return Gate(R, lambda: other_pdf(src, approved, R), (src,))
+    return Gate(R, lambda: other_pdf(src, approved, R, A), (src,))
 
 
 def _batch(R: str) -> str | None:

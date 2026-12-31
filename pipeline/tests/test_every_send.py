@@ -95,9 +95,15 @@ class Batch:
         return out
 
     def approved(self, audit):
-        """What run_api.sh gives a step: the PDF and its SHA-256, which the audit in the run folder names too."""
+        """What run_api.sh gives a step: the PDF and its SHA-256, which its audit names too."""
         self.pdf.write_bytes(b'%PDF-1.7 the approved one')
-        put(str(self.R / '_audit'), 'digest.json', json.dumps({'source': {'sha256': sha(self.pdf)}}))
+        digest = os.path.join(str(audit), 'digest.json')
+        kept = json.load(open(digest, encoding='utf-8')) if os.path.exists(digest) else {}
+        put(
+            str(audit),
+            'digest.json',
+            json.dumps(kept | {'source': {**kept.get('source', {}), 'sha256': sha(self.pdf)}}),
+        )
         self.patch.setenv('APPROVED_PDF', str(self.pdf))
         self.patch.setenv('APPROVED_PDF_SHA256', sha(self.pdf))
 
@@ -685,12 +691,12 @@ def estimated(tmp_path):
     return src, R, {**SCRIPT.fake_env(tmp_path), 'AUTO': '1'}
 
 
-def by_hand(estimated, script, *more):
+def by_hand(estimated, script, *more, audit=None):
     src, R, env = estimated
     args = [
         sys.executable,
         script,
-        str(R / '_audit'),
+        str(audit or R / '_audit'),
         str(R),
         *(['--pdf', src] if script == 'name_languages.py' else []),
     ]
@@ -720,6 +726,29 @@ def test_the_language_step_started_by_hand_compares_the_pdf_it_is_given(estimate
     with open(src, 'ab') as file:
         file.write(b'\n% another')
     code, said = by_hand(estimated, 'name_languages.py')
+    assert code != 0 and calls_of(tmp_path) == [] and 'book.pdf changed after it was approved' in said, said
+
+
+@pytest.mark.parametrize('own', [None, 'another'], ids=['none in the run folder', 'an older one in the run folder'])
+def test_a_step_started_by_hand_goes_by_the_audit_it_is_given(estimated, tmp_path, own):
+    src, R, _ = estimated
+    audit = (R / '_audit').rename(tmp_path / 'audit')
+    if own:
+        put(str(R / '_audit'), 'digest.json', json.dumps({'source': {'sha256': '0' * 64}}))
+    sent = []
+    for script, kind in STEPS.items():
+        code, said = by_hand(estimated, script, audit=audit)
+        sent.append(kind)
+        assert code == 0 and calls_of(tmp_path) == sent, said
+
+
+def test_a_step_with_an_audit_of_another_pdf_sends_nothing(estimated, tmp_path):
+    src, R, _ = estimated
+    audit = tmp_path / 'audit'
+    shutil.copytree(R / '_audit', audit)
+    digest = json.loads((audit / 'digest.json').read_text())
+    (audit / 'digest.json').write_text(json.dumps(digest | {'source': {**digest['source'], 'sha256': '0' * 64}}))
+    code, said = by_hand(estimated, 'name_languages.py', audit=audit)
     assert code != 0 and calls_of(tmp_path) == [] and 'book.pdf changed after it was approved' in said, said
 
 

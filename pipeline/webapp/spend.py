@@ -208,10 +208,14 @@ def credit_read(s):
 
 def check_credit(s):
     """ "Check credit again": read the credit now (no book content is sent, nothing is paid), keep it for CREDIT_FRESH, with what the running jobs
-    had been charged by then (sent), so that no charge counts twice or not at all."""
+    had been charged by then (sent) and which had just ended (over), so that no charge counts twice or not at all."""
     from . import credit as CR
 
-    sent, t = SM.sent_so_far(jobs.all_jobs(s['jobs'])), time.time()
+    J = s['jobs']
+    with jobs.locked(J):
+        al, t = jobs.all_jobs(J), time.time()
+        over = SM.just_over(al, t, lambda j: jobs.group_alive(J, j))
+    sent = SM.sent_so_far(al)
     usd, why = CR.check()  # stored as it is, test mode too (21-L1): a failed read is no
     #   credit (test mode lets that through), never $0.00
     d = {
@@ -221,6 +225,7 @@ def check_credit(s):
         't': t,
         **({'key_limit': True} if isinstance(usd, costs.KeyLimit) else {}),
         **({'sent': sent} if sent else {}),
+        **({'over': over} if over else {}),
     }
     with contextlib.suppress(OSError):  # a full disk: the figure of the last time stays, whole
         os.makedirs(s['jobs'], exist_ok=True)
@@ -246,7 +251,7 @@ def _read_at(*paths):
 def _credit_figure(s, usd=None, t=0.0):
     """The credit to compare with: a fresh "Check credit again", else the estimate's own (usd, read at t)."""
     d, fresh = credit_saved(s), credit_read(s)
-    return SM.figure(fresh, d.get('t'), d.get('sent')) if fresh is not None else SM.figure(usd, t)
+    return SM.read_figure({**d, 'usd': fresh}) if fresh is not None else SM.figure(usd, t)
 
 
 def beside_others(s, job, a, usd=None, t=0.0):
@@ -261,7 +266,7 @@ def beside_others(s, job, a, usd=None, t=0.0):
     old = credit and SM.stale(al, credit)
     if old or (over and over.credit):
         d = check_credit(s)
-        again = SM.figure(d.get('usd'), d.get('t'), d.get('sent'))
+        again = SM.read_figure(d)
         # when it can't be read, the older figure counts for the jobs that still wait or run; the step reads the credit itself before it sends
         if again or old:
             credit, when = again or credit, 'asked' if again else 'page'

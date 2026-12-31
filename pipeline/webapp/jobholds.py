@@ -4,11 +4,14 @@ batch the run is in, are neither moved, restored, started nor sent until the fil
     Held(folder)              those files, read once: for one page, one action or one pass of the queue
       .blocks(run)            whether one of them may be a job of this run, or of one related to it
       .message(run, acted)    the words for it, or None
-      .sending(batch)         whether one of them may be sending for a PDF of this batch now, by an amount that can't be read
+      .sending(batch)         whether one of them may be sending for a PDF of this batch now, or of one that can't be told, by an amount that can't
+                              be read
       .names(run)             whether one of them says that it is: for choosing a label that no job has
       .mentions(test)         whether one of them has a text for which test(text) is true (an uploaded PDF's path, or its fingerprint)
       .about(test, acted)     the words for that one, or None
     related(a, b)             the same run, or one inside the other
+    batch_known(job)          whether a job's file says which batch it draws on, if any
+    may_send(id, job)         whether the job can send AI requests, or that isn't known
     commands()                every process's (group, command line), or None when they can't be listed
     remember(path)            a job file as it was read, for the next Held
 
@@ -119,6 +122,35 @@ def _names(data: Any, run: str) -> bool | None:
     return f'/{run}/' in at or any(at.endswith(f'/{name}/') for name in outer)
 
 
+def _place(job: dict[str, Any]) -> list[str]:
+    where = job.get('dir')
+    return where.rstrip('/').split('/') if isinstance(where, str) else []
+
+
+def batch_known(job: dict[str, Any]) -> bool:
+    """Whether the job's `run` says which batch it draws on, if any: the job's folder ends with it. Without a folder, it looks as such a run does."""
+    run, place = job.get('run'), _place(job)
+    if not isinstance(run, str):
+        return False
+    parts = run.split('/')
+    if any(place):
+        return place[-len(parts) :] == parts
+    return all(parts) and len(parts) == (3 if parts[0] == 'batches' and job.get('kind') != 'batch' else 2)
+
+
+def _draws_on(data: Any, batch: str | None) -> bool | None:
+    """Whether a file that can't be used is for a job that draws on this batch. None when it doesn't say, or says two things."""
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get('run'), str) and data['run']:
+        return bool(batch) and related(data['run'], batch) if batch_known(data) else None
+    place = _place(data)
+    for own in (place[-3:-1], place[-2:]):  # a PDF's folder, and the batch's own
+        if len(own) == 2 and own[0] == 'batches':
+            return '/'.join(own) == batch
+    return None
+
+
 def _reason(path: str) -> str:
     """What is wrong with a file that can't be used (damage.file_reason), looked for once for each version of the file."""
     state = _state(path)
@@ -128,7 +160,7 @@ def _reason(path: str) -> str:
     return kept[1]
 
 
-def _may_send(jid: str, data: Any) -> bool:
+def may_send(jid: str, data: Any) -> bool:
     """Whether the job can send AI requests, or that isn't known: its kind is in the file and in the file's name, and both have to say the same."""
     kind = data.get('kind') if isinstance(data, dict) else None
     return kind in PAID_KINDS or not isinstance(kind, str) or jid.split('-', 3)[-1] != kind
@@ -165,12 +197,19 @@ class Held:
     def blocks(self, run: str) -> bool:
         return self._first(run) is not None
 
-    def sending(self, batch: str) -> bool:
-        """Whether one of them may be sending AI requests for a PDF of this batch now: what it may still spend can't be read either."""
-        return any(_may_send(jid, data) and _names(data, batch) and self._runs(jid) for jid, data in self.rows)
+    def sending(self, batch: str | None) -> bool:
+        """Whether one of them may be sending AI requests now for a PDF of this batch, or of one that can't be told: what it may still spend can't be read
+        either. batch: None for a run that is in none. A job of the test mode sends nothing."""
+        return any(
+            may_send(jid, data)
+            and not (isinstance(data, dict) and data.get('test') is True)
+            and _draws_on(data, batch) is not False
+            and self._runs(jid)
+            for jid, data in self.rows
+        )
 
     def _say(self, jid: str, data: Any, whose: str, acted: str) -> damage.Message:
-        return damage.job(_reason(os.path.join(self.folder, f'{jid}.json')), whose, _may_send(jid, data), acted)
+        return damage.job(_reason(os.path.join(self.folder, f'{jid}.json')), whose, may_send(jid, data), acted)
 
     def message(self, run: str, acted: str = '') -> damage.Message | None:
         """What a person reads while one of them holds this run (damage.job, for `acted` too), or None."""

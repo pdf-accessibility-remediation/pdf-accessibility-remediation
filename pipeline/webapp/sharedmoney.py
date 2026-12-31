@@ -26,6 +26,7 @@ from typing import Any
 
 from lib import costs, requestbudget
 
+from . import jobholds as JH
 from . import runmeta as RM
 from . import savedfiles as SF
 
@@ -81,24 +82,34 @@ def asked(kind: str, run: str, R: str, most: float | None, check: bool = False) 
 
 
 def draws(job: Job) -> bool:
-    """Whether the job may be charged: not one of the test mode, whose replies are saved ones."""
-    return bool(job.get('paid')) and not job.get('test') and _sends(job)
+    """Whether the job may be charged. One that runs may go on however damaged its file is, so it counts unless the file says that it is free: a job
+    of the test mode, whose replies are saved ones, of a kind that never sends, or not a paid one, with settings that send nothing."""
+    if job.get('test') is True or not JH.may_send(job['id'], job):
+        return False
+    return job.get('paid') is not False or _sends(job) or not isinstance(job.get('env'), dict)
+
+
+def can_send(job: Job) -> bool:
+    """Whether the job sends AI requests when it is started. Settings that can be read and lack AUTO send nothing: each script asks a person first."""
+    return draws(job) and (_sends(job) or not isinstance(job.get('env'), dict))
 
 
 def approved(job: Job) -> float | None:
-    """The most that the job may spend, as it was approved. None when that can't be read."""
+    """The most that the job may spend, as it was approved. None when that can't be read: a batch or a retry may spend more than its estimate says
+    (ceiling_usd), so the estimate never stands in for their own maximum."""
     shown = job.get('shown') or {}
-    amount = costs.amount(shown.get('max_usd', shown.get('ceiling_usd')))
+    own = 'max_usd' in shown or job['kind'] in ('batch', 'ai-retry')
+    amount = costs.amount(shown.get('max_usd' if own else 'ceiling_usd'))
     return None if amount is None or amount < 0 else float(amount)
 
 
-def _batch(run: str) -> str | None:
+def batch_of(run: str) -> str | None:
     parts = run.split('/')
     return '/'.join(parts[:2]) if parts[0] == 'batches' and len(parts) in (2, 3) else None
 
 
 def _whole(job: Job) -> bool:
-    return job['run'] == _batch(job['run'])
+    return job['run'] == batch_of(job['run'])
 
 
 def unfinished(al: Iterable[Job], alive: Callable[[Job], bool]) -> list[Job]:
@@ -161,11 +172,12 @@ def sent_so_far(al: Iterable[Job]) -> dict[str, float]:
 # ------------------------------------------------------------------ a batch's limit
 def batch_room(job: Job, others: list[Job], limit: float) -> Room | None:
     """What the batch that `job` belongs to has left. None when another job's amount can't be read. `others` may name jobs of other runs."""
-    batch = _batch(job['run'])
-    mine = [j for j in others if _batch(j['run']) == batch and j.get('dir')]
+    batch = batch_of(job['run'])
+    folder = job['dir'] if _whole(job) else os.path.dirname(job['dir'])
+    mine = [j for j in others if batch_of(j['run']) == batch]
     if any(approved(j) is None for j in mine):
         return None
-    folder = job['dir'] if _whole(job) else os.path.dirname(job['dir'])
+    mine = [{**j, 'dir': folder if _whole(j) else os.path.join(folder, os.path.basename(j['run']))} for j in mine]
     running = [j for j in mine if j['status'] != 'queued']
     alone = [os.path.basename(j['dir']) for j in running if not _whole(j)]
     used = _folder({'run': batch, 'dir': folder}, alone)[1]
@@ -194,22 +206,27 @@ CREDIT_FRESH = 600  # a credit read counts for 10 minutes
 
 
 def saved_credit(J: str) -> dict[str, Any]:
-    """The last credit read, as it was saved: {usd, why, at, t, sent}; or {} (none, or older than CREDIT_FRESH)."""
+    """The last credit read, as it was saved: {usd, why, at, t, sent, over}; or {} (none, or older than CREDIT_FRESH)."""
     d = SF.credit(RM.load(os.path.join(J, CREDIT_FILE)))
     return d if d and 0 <= time.time() - d['t'] <= CREDIT_FRESH else {}
 
 
-def figure(usd: Any, t: float | None = None, sent: Any = None) -> dict[str, Any] | None:
-    """A credit figure as why_not() takes it: when it was read (t None: now), and sent_so_far() of that moment."""
+def figure(usd: Any, t: float | None = None, sent: Any = None, over: Any = None) -> dict[str, Any] | None:
+    """A credit figure as why_not() takes it: when it was read (t None: now), and sent_so_far() and just_over() of that moment."""
     if costs.amount(usd) is None:
         return None
     known = {k: v for k, v in sent.items() if costs.amount(v) is not None} if isinstance(sent, dict) else {}
-    return {'usd': float(usd), 't': time.time() if t is None else t, 'sent': known}
+    ended = [jid for jid in over if isinstance(jid, str)] if isinstance(over, list) else []
+    return {'usd': float(usd), 't': time.time() if t is None else t, 'sent': known, 'over': ended}
+
+
+def read_figure(d: dict[str, Any]) -> dict[str, Any] | None:
+    """The figure of a credit read as it is saved (webapp/spend.py check_credit)."""
+    return figure(d.get('usd'), d.get('t'), d.get('sent'), d.get('over'))
 
 
 def last_credit(J: str) -> dict[str, Any] | None:
-    d = saved_credit(J)
-    return figure(d.get('usd'), d.get('t'), d.get('sent'))
+    return read_figure(saved_credit(J))
 
 
 def _since(job: Job, credit: dict[str, Any]) -> bool:
@@ -221,7 +238,16 @@ def _since(job: Job, credit: dict[str, Any]) -> bool:
         and bool(job.get('started'))
         and ended is not None
         and ended >= int(credit['t'])
+        and job['id'] not in (credit.get('over') or [])
     )
+
+
+def just_over(al: Iterable[Job], t: float, alive: Callable[[Job], bool]) -> list[str]:
+    """The jobs that had ended by t, although their files, which know only whole seconds, don't tell: a credit read that begins now has their charges.
+    Asked under the jobs' lock, which every job takes to say that it has ended."""
+    ended = [j for j in al if _since(j, {'t': t})]
+    going = [j['id'] for j in unfinished(ended, alive)]
+    return [j['id'] for j in ended if j['id'] not in going]
 
 
 def stale(al: Iterable[Job], credit: dict[str, Any]) -> bool:
@@ -305,7 +331,7 @@ def why_not(
     """Why `job` may not be queued, or started, beside the other paid jobs of `al`; or None. credit None: the figure isn't checked here (each step
     reads the credit itself before it sends). when: 'asked' at the click; 'turn' when its turn has come: only the running jobs and those that were
     asked for earlier count, so the oldest goes first; 'page' for what a page says before the click."""
-    if not draws(job) or not job.get('dir'):
+    if not can_send(job):
         return None
     al = list(al)
     most = approved(job)
@@ -313,10 +339,14 @@ def why_not(
         return Refusal(UNREAD, "this step's approved amount can't be read")
     if not most:
         return None  # it goes on from saved replies: nothing is sent
+    if not job.get('dir') or (when == 'turn' and not JH.batch_known(job)):  # at the click, the app itself names both
+        return Refusal(UNREAD, "this step's approved amount can't be read for its batch")
     others = [j for j in unfinished(al, alive) if j['id'] != job['id']]
     if when == 'turn':
         others = [j for j in others if j['status'] != 'queued' or j['id'] < job['id']]
-    if _batch(job['run']):
+    if not all(map(JH.batch_known, others)):
+        return Refusal(UNREAD, "the approved amount of another job can't be read for its batch")
+    if batch_of(job['run']):
         room = batch_room(job, others, limits['per_batch_usd'])
         if room is None:
             return Refusal(UNREAD, "the approved amount of another job of the batch can't be read")

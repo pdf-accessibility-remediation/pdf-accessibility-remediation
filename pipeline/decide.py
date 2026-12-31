@@ -1631,7 +1631,7 @@ else:
     ):  # it would pay again for what no estimate has shown
         save('run.json', run)
         sys.exit(resumepass.stop_words(n_send, total, True))
-    sendcheck.arm(sendcheck.step(args.run_dir), now=bool(n_send))  # every request below asks it first
+    sendcheck.arm(sendcheck.step(args.run_dir, args.audit_dir), now=bool(n_send))  # every request below asks it first
     body = first_body
     req = aisend.chat_request(key, body)
 

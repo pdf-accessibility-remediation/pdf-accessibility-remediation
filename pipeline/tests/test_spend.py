@@ -337,7 +337,9 @@ def test_auto_only_in_a_paid_spend_or_batch(setup):
         jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, fingerprint='f')
     with pytest.raises(ValueError):
         jobs.create(J, 'apply', 'a/r', ['true'], config.child_env(s), paid=True)
-    j = jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')
+    os.makedirs(setup / 'runs' / 'a' / 'r')
+    agreed = {'fingerprint': 'f', 'shown': {'ceiling_usd': 0.1}, 'R': str(setup / 'runs' / 'a' / 'r')}
+    j = jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, **agreed)
     assert j['paid'] and j['env_set'] == {'AUTO': '1'}
 
 
@@ -972,7 +974,9 @@ def test_auto_without_a_fingerprint_is_still_refused(setup):
         jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='')
     with pytest.raises(ValueError):
         jobs.create(J, 'batch', 'b/r', ['true'], env, env_set={'AUTO': '1'}, paid=True)
-    assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')['paid']
+    os.makedirs(setup / 'runs' / 'a' / 'r')
+    agreed = {'fingerprint': 'f', 'shown': {'ceiling_usd': 0.1}, 'R': str(setup / 'runs' / 'a' / 'r')}
+    assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, **agreed)['paid']
 
 
 def python_strings(source):

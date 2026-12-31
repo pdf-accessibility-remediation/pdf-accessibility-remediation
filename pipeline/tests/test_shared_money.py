@@ -5,6 +5,7 @@
 """
 
 import ast
+import itertools
 import json
 import math
 import os
@@ -32,6 +33,7 @@ from webapp import batches as BT  # noqa: E402
 from webapp import books as BK  # noqa: E402
 from webapp import credit as CR  # noqa: E402
 from webapp import failures as F  # noqa: E402
+from webapp import jobholds as JH  # noqa: E402
 from webapp import jobs  # noqa: E402
 from webapp import lang as LG  # noqa: E402
 from webapp import newrun as NR  # noqa: E402
@@ -352,6 +354,143 @@ def test_a_damaged_job_file_of_another_pdf_holds_the_batch_while_it_runs(setup):
     ask()
 
 
+# ------------------------------------------------------------------ a running job whose own details were damaged
+MISSING = object()
+DAMAGE = {
+    'env': [[], 5, {'AUTO': 1}, {}, None, MISSING],
+    'env_set': [[], 5, {'AUTO': 1}, {}, None, MISSING],
+    'argv': [42, [], [1], None, MISSING],
+    'dir': [None, 5, '', '/elsewhere', MISSING],
+    'test': ['0', 1, [], None, MISSING],
+    'paid': [None, 0, 1, 'yes', MISSING],
+    'shown': [[], {}, {'max_usd': '?'}, {'max_usd': '?', 'ceiling_usd': 0.01}, {'ceiling_usd': 0.01}, None, MISSING],
+    'run': [None, 5, '', 'zzz', 'batches/cc/a', 'batches/bb', MISSING],
+    'kind': [None, 5, 'review', MISSING],
+    'fingerprint': [None, 5, MISSING],
+}
+
+
+@pytest.fixture
+def damaged(setup, monkeypatch):  # noqa: F811
+    """(the batch, spoil({field: value}): its running job of $0.60 gets these values, and is given back with its ending)."""
+    batch = Batch(setup, monkeypatch, ('a', 'b'), 1.0)
+    monkeypatch.setattr(JH, 'commands', lambda: [('99', f'python webapp/jobrun.py jobs {jid}') for jid in batch.live])
+
+    def spoil(values, **more):
+        job = batch.ask('a', 0.6, **more)
+        batch.tick()
+        assert batch.live == {job['id']}
+        path = jobs.path(batch.J, job['id'])
+        data = json.loads(open(path).read())
+        for field, value in values.items():
+            data.pop(field, None)
+            if value is not MISSING:
+                data[field] = value
+        open(path, 'w').write(json.dumps(data))
+
+        def end():
+            batch.live.clear()
+            open(path, 'w').write(json.dumps(data | {'status': 'failed', 'exit': 1, 'ended': '2026-01-01T00:00:00'}))
+
+        return end
+
+    return batch, spoil
+
+
+def refused(call):
+    try:
+        call()
+    except ValueError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize('field', DAMAGE)
+def test_a_running_job_counts_whatever_is_damaged(damaged, field):
+    batch, spoil = damaged
+    for value in DAMAGE[field]:
+        end = spoil({field: value})
+        assert refused(lambda: batch.ask('b', 0.6)), (field, value)
+        batch.tick()
+        assert len(batch.live) == 1, (field, value)
+        end()
+        done = batch.ask('b', 0.6)  # it has ended, so it holds nothing
+        os.remove(jobs.path(batch.J, done['id']))
+
+
+def test_two_damaged_details_never_let_a_job_out(damaged):
+    batch, spoil = damaged
+    for one, two in itertools.combinations(DAMAGE, 2):
+        for values in ((0, 0), (-1, -1), (1, 2)):
+            bad = {one: DAMAGE[one][values[0]], two: DAMAGE[two][values[1]]}
+            end = spoil(bad)
+            assert refused(lambda: batch.ask('b', 0.6)), bad
+            end()
+    end = spoil({field: values[0] for field, values in DAMAGE.items()})
+    assert refused(lambda: batch.ask('b', 0.6))
+    end()
+    batch.ask('b', 0.6)
+
+
+@pytest.mark.parametrize('field', ['env', 'argv', 'dir', 'paid', 'shown', 'run', 'kind'])
+def test_a_free_job_that_says_so_holds_nothing_when_damaged(damaged, field):
+    batch, spoil = damaged
+    asked = SM.asked('ai-retry', 'batches/bb/b', str(batch.B / 'b'), 0.6)
+    for value in DAMAGE[field]:
+        end = spoil({field: value}, test=True)
+        limits = costs.limits_of(batch.s)
+        assert jobs.beside_others(batch.J, asked, jobs.all_jobs(batch.J), limits, SM.figure(0.6)) is None, value
+        end()
+
+
+@pytest.mark.parametrize(
+    'values, known',
+    [
+        ({'env': []}, True),
+        ({'argv': 42, 'paid': None}, True),
+        ({'dir': None}, True),
+        ({'run': None}, True),  # its folder says it
+        ({'run': 'batches/cc/a'}, False),  # its folder says another one
+        ({'dir': '/elsewhere'}, False),
+        ({'run': 'zzz', 'dir': None}, False),
+        ({'run': None, 'dir': None}, False),
+        ({'run': 'batches/bb', 'dir': None}, False),  # only the batch's own job has such a run
+    ],
+    ids=str,
+)
+def test_only_a_job_whose_batch_is_not_known_holds_every_paid_start(damaged, setup, values, known):  # noqa: F811
+    batch, spoil = damaged
+    end = spoil(values)
+    assert refused(lambda: batch.ask('b', 0.6))
+    assert refused(lambda: single(batch.s, setup, 'x/r', 0.1, None)) is not known
+    end()
+    single(batch.s, setup, 'y/r', 0.1, None)
+
+
+@pytest.mark.parametrize('field', ['env', 'argv', 'dir', 'test', 'paid'])
+def test_a_damaged_job_counts_for_the_credit_too(damaged, setup, field):  # noqa: F811
+    batch, spoil = damaged
+    for value in DAMAGE[field]:
+        end = spoil({field: value})
+        assert refused(lambda: single(batch.s, setup, 'x/r', 0.5, SM.figure(1.0))), value
+        end()
+
+
+UNSURE = [{'dir': None}, {'dir': '/elsewhere'}, {'shown': {'max_usd': '?'}}, {'paid': None, 'shown': None}]
+
+
+@pytest.mark.parametrize('values', UNSURE, ids=str)
+def test_a_waiting_job_that_cannot_be_checked_is_never_started(damaged, values):
+    batch, _ = damaged
+    job = batch.ask('a', 0.6)
+    jobs.update(batch.J, job['id'], **values)
+    batch.tick()
+    job = jobs.load(batch.J, job['id'])
+    assert batch.live == set() and job['status'] == 'failed'
+    if 'paid' not in values:  # the card gives this reason only for a job whose file says that it is paid
+        assert F.explain(batch.s, str(batch.B / 'a'), job)['code'] == 'P11r'
+
+
 # ------------------------------------------------------------------ the credit, which every run shares
 def single(s, t, run, most, credit, **more):
     R = t / 'runs' / run
@@ -410,6 +549,51 @@ def test_a_figure_from_before_another_runs_charges_is_read_again(setup, monkeypa
         start(0.1)
     assert asked == [1]
     assert start(20.0)['kind'] == 'spend'
+
+
+@pytest.mark.parametrize('ends', ['before the read', 'during the read', 'after the read'])
+def test_a_job_that_ends_in_the_second_of_the_credit_read(setup, monkeypatch, ends):  # noqa: F811
+    """The clock of the job files knows only whole seconds."""
+    s = settings(setup)
+    first = single(s, setup, 'a/r', 3.0, None)
+    started(s, first, '2026-01-01T00:00:00')
+    now = '2026-06-01T12:00:00'
+    monkeypatch.setattr(SP.time, 'time', lambda: jobs.datetime.datetime.fromisoformat(now).timestamp() + 0.4)
+
+    def end():
+        jobs.update(s['jobs'], first['id'], status='failed', exit=1, ended=now)
+
+    def check(timeout=30):
+        if ends == 'during the read':
+            end()
+        return 1.0, None
+
+    monkeypatch.setattr(CR, 'check', check)
+    if ends == 'before the read':
+        end()
+    SP.check_credit(s)
+    if ends == 'after the read':
+        end()
+    credit, al = SM.last_credit(s['jobs']), jobs.all_jobs(s['jobs'])
+    assert SM.stale(al, credit) is (ends != 'before the read')
+    if ends == 'before the read':
+        single(s, setup, 'b/r', 0.62, credit)
+    else:  # it may have been charged since
+        with pytest.raises(ValueError, match=r'Another \$3.00 is held'):
+            single(s, setup, 'b/r', 0.62, credit)
+
+
+def test_a_job_marked_as_interrupted_while_it_runs_counts_after_the_read(setup, monkeypatch):  # noqa: F811
+    s, now = settings(setup), '2026-06-01T12:00:00'
+    first = single(s, setup, 'a/r', 3.0, None)
+    monkeypatch.setattr(SP.time, 'time', lambda: jobs.datetime.datetime.fromisoformat(now).timestamp())
+    monkeypatch.setattr(jobs, 'group_alive', lambda J, j: True)
+    monkeypatch.setattr(CR, 'check', lambda timeout=30: (1.0, None))
+    jobs.update(s['jobs'], first['id'], status='interrupted', started=now, ended=now, pgid=99)
+    SP.check_credit(s)
+    jobs.update(s['jobs'], first['id'], status='failed', exit=1, ended=now)
+    with pytest.raises(ValueError, match=r'Another \$3.00 is held'):
+        single(s, setup, 'b/r', 0.62, SM.last_credit(s['jobs']))
 
 
 def test_a_credit_that_cannot_be_read_again_never_stops_a_click(setup, monkeypatch):  # noqa: F811

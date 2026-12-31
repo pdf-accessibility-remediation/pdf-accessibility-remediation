@@ -482,7 +482,7 @@ else:
             'credit',
             f'refusing: the page readings could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
         )
-    sendcheck.arm(sendcheck.step(args.run_dir))  # every request below asks it first
+    sendcheck.arm(sendcheck.step(args.run_dir, args.audit_dir))  # every request below asks it first
     started = time.strftime('%Y-%m-%dT%H:%M:%S')
     try:
         digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
