@@ -14,7 +14,7 @@ import pytest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
 from lib import costs  # noqa: E402
-from test_batches import ready_batch, refill  # noqa: E402
+from test_batches import body as card, ready_batch, refill  # noqa: E402
 from test_spend import run_folder  # noqa: E402
 from test_webapp import app, free_port, get, settings, setup, unver, wait  # noqa: E402,F401  (fixtures)
 from test_webapp_checks import js  # noqa: E402
@@ -245,6 +245,88 @@ def test_a_batch_with_such_a_pdf_is_never_sent(setup, monkeypatch, file, text):
     assert name not in with_new and len(with_new) == 1
 
 
+STOPPED = json.dumps({**GOOD, 'status': 'stopped', 'flags': []})
+
+
+def three(setup, monkeypatch, first, second=None):
+    """The state and "This Batch" card of a batch of three PDFs, the first (and the second) with this intake.json."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng'])
+    refill(setup)
+    s = settings(setup, test_batch_from='v8-p7a')
+    names = []
+    for j in BT.start(s, [], [b['key'] for b in BK.listing(s)][:3], 'bb'):
+        jobs.update(s['jobs'], j['id'], status='done', exit=0)
+        names.append(j['run'].split('/')[-1])
+        run_folder(setup, name='batches', label=f'bb/{names[-1]}', worst=0.6)
+    for name, text in zip(names, (first, second), strict=False):
+        if text:
+            put(setup / 'runs' / 'batches' / 'bb' / name, RM.INTAKE, text)
+    st = BT.state(s, 'bb')
+    return st, card(setup, st)
+
+
+@pytest.mark.parametrize(
+    'first,second,said',
+    [
+        (STOPPED, None, '1 PDF stopped and needs a person: it is not sent. Its page says why.'),
+        (STOPPED, STOPPED, "2 PDFs stopped and need a person: they are not sent. Each PDF's page says why."),
+    ],
+)
+def test_a_stopped_pdf_is_not_sent_with_the_others(setup, monkeypatch, first, second, said):
+    st, h = three(setup, monkeypatch, first, second)
+    assert st['phase'] == 'ready' and st['spend']['ok'] and st['damaged'] == []
+    assert f'<p>{said}</p>' in h and 'id="bt-spend"' in h
+
+
+@pytest.mark.parametrize(
+    'first,second,said',
+    [
+        ('"x"', None, '1 PDF stopped and needs a person. Its page says why.'),
+        ('"x"', STOPPED, "2 PDFs stopped and need a person. Each PDF's page says why."),
+        ('"x"', '[]', "2 PDFs stopped and need a person. Each PDF's page says why."),
+    ],
+)
+def test_a_batch_that_cannot_be_sent_never_implies_that_the_rest_is(setup, monkeypatch, first, second, said):
+    st, h = three(setup, monkeypatch, first, second)
+    assert st['phase'] == 'ready' and st['spend']['ok'] is False and st['totals']['books_to_send'] >= 1
+    assert f'<p>{said}</p>' in h and 'not sent' not in h and 'bt-spend' not in h
+    assert "so this batch can't be sent" in re.search(r'id="bt-why">(.*?)</p>', h).group(1)
+
+
+@pytest.mark.parametrize('damaged', [[], ['A']])
+@pytest.mark.parametrize(
+    'phase,spend,others',
+    [
+        ('ready', {'ok': True}, True),
+        ('ready', {'ok': False, 'code': 'limit', 'why': 'w', 'advice': 'a'}, False),
+        ('ready', {'ok': False, 'code': 'credit', 'why': 'w'}, False),
+        ('ready', {'ok': False, 'code': 'no_credit', 'why': 'w'}, False),
+        ('ready', None, False),
+        ('missing', None, False),
+        ('needs-spend', None, False),
+        ('stopped', None, False),
+        ('language', None, False),
+        ('estimating', None, False),
+        ('running', None, True),
+        ('review', None, True),
+    ],
+)
+def test_not_sent_is_said_only_beside_pdfs_that_are(tmp_path, phase, spend, others, damaged):
+    st = {'phase': phase, 'books': [], 'flagged': ['a'], 'damaged': damaged, 'to_review': [], 'totals': {}}
+    h = card(tmp_path, {**st, 'spend': spend})
+    assert ('needs a person: it is not sent. Its page says why.' in h) == (others and not damaged)
+    assert ('needs a person. Its page says why.' in h) == (not others or bool(damaged))
+
+
+@pytest.mark.parametrize('code', [None, 0, 3])
+def test_an_interrupted_batch_has_no_blank_exit_code(tmp_path, code):
+    job = {'id': 'j1', 'status': 'interrupted', 'exit': code}
+    h = card(tmp_path, {'phase': 'stopped', 'books': [], 'flagged': [], 'to_review': [], 'totals': {}, 'job': job})
+    assert re.findall('<li>(.*?)</li>', h) == ([] if code is None else [f'Exit code: {code}']) + [
+        'Full log: runs/.app/jobs/j1.log'
+    ]
+
+
 # ------------------------------------------------------------------ the app itself
 def test_the_page_opens_and_every_request_is_refused(app, setup):
     port = app['port'] if isinstance(app, dict) else app
@@ -300,3 +382,37 @@ def test_the_panel_offers_nothing(tmp_path):
     )
     out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, check=True).stdout
     assert out.count(RM.UNAVAILABLE) == 2 and '<button' not in out and out.count('/batch/b%201/') == 1
+    assert '<details' not in out and 'Details</summary>' not in out  # it holds no detail, so there is no fold to open
+
+
+@pytest.mark.parametrize(
+    'details,items',
+    [
+        (None, []),
+        ({}, []),
+        ({'step': '', 'exit': None, 'line': '', 'record': None, 'command': '', 'note': '', 'log': ''}, []),
+        ({'exit': 0}, ['Exit code: 0']),
+        ({'step': 'apply'}, ['Step: apply']),
+        ({'line': 'x < y'}, ['Message: <code>x < y</code>']),
+        ({'record': 'run.json'}, ['Recorded in: run.json']),
+        ({'command': 'python3 app.py'}, ['From the terminal: <code>python3 app.py</code>']),
+        ({'note': 'A note.'}, ['A note.']),
+        ({'step': 'apply', 'exit': 3, 'log': 'j1.log'}, ['Step: apply', 'Exit code: 3', 'Full log: j1.log']),
+    ],
+)
+def test_a_failure_has_a_fold_only_for_details_it_holds(tmp_path, details, items):
+    import subprocess
+
+    from test_dates import js_file_cmd
+
+    src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    start = src.index('function failureCard(f)')
+    code = (
+        'const NEXT = {}, esc = x => String(x);\n'
+        + src[start : src.index('function dictEstimateBlock', start)]
+        + f'console.log(failureCard({json.dumps({"headline": "It stopped", "todo": "Try again.", "details": details})}));'
+    )
+    out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, check=True).stdout
+    assert '<h4>What You Can Do</h4><p>Try again.</p>' in out and out.count('<div') == out.count('</div>') == 1
+    assert out.count('<details id="pp-fail-d"><summary>Details</summary>') == out.count('</details>') == bool(items)
+    assert re.findall('<li>(.*?)</li>', out) == items

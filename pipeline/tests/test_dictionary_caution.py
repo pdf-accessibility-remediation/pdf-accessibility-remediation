@@ -42,10 +42,103 @@ def test_only_what_the_free_step_found_counts(hint, excluded):
     assert C.caution_of(hint, excluded) == want
 
 
+def signed(**signals):
+    """A hint as detect_dictionary writes it, whose signals are those of ordinary prose with a dictionary's layout but for `signals`."""
+    layout_alone = {'title': False, 'pos_pages_pct': 1.4, 'verb_pages_pct': 0.0, 'layout': True}
+    return {'detected': True, 'kind': 'dictionary', 'forms': 3000, 'signals': {**layout_alone, **signals}}
+
+
+LAYOUT_ALONE = signed()
+
+
+@pytest.mark.parametrize(
+    'signals',
+    [
+        {},
+        {'pos_pages_pct': 0.0},
+        {'pos_pages_pct': 0},
+        {'pos_pages_pct': 14.9, 'verb_pages_pct': 14.9},  # each under the detector's own 15%
+    ],
+)
+def test_a_layout_like_a_dictionarys_is_not_enough(signals):
+    assert C.caution_of(signed(**signals), None) is None
+    assert C.caution_of(signed(**signals), {**CATALOG, 'catalog_mode': False}) is None
+    assert C.caution_of(signed(**signals), CATALOG) == 'catalog'  # the other kind is still looked for
+
+
+@pytest.mark.parametrize(
+    'signals',
+    [
+        {'title': True},
+        {'title': True, 'layout': False, 'pos_pages_pct': 0.0},  # the title alone
+        {'pos_pages_pct': 15.0},
+        {'pos_pages_pct': 89.7},
+        {'verb_pages_pct': 15},
+        {'verb_pages_pct': 40.0, 'layout': False},
+    ],
+)
+def test_a_title_or_word_sign_warns(signals):
+    assert C.caution_of(signed(**signals), None) == 'dictionary'
+    assert C.caution_of(signed(**signals), CATALOG) == 'dictionary'
+
+
+@pytest.mark.parametrize('signals', [None, [], 'layout', True, {}, {'layout': True}, {'title': False, 'layout': True}])
+def test_a_hint_without_readable_signals_still_warns(signals):
+    """An older estimate, or a damaged one: why it was hinted isn't known. The warning blocks nothing, so it stays."""
+    assert C.caution_of({'detected': True, 'signals': signals}, None) == 'dictionary'
+    assert C.caution_of({'detected': True}, None) == 'dictionary'
+
+
+@pytest.mark.parametrize('name', ['title', 'layout', 'pos_pages_pct', 'verb_pages_pct'])
+@pytest.mark.parametrize('value', [None, '1.4', '', True, [], {}, float('nan')])
+def test_one_unreadable_signal_still_warns(name, value):
+    if (name, value) == ('layout', True):
+        value = 1  # True is what a layout says
+    assert C.caution_of(signed(**{name: value}), None) == 'dictionary'
+
+
+def detected(tmp_path, monkeypatch, *, layout=False, title='A Book', marked=0, mark='n.'):
+    """The hint the real detector gives a book of 100 pages and 3,000 word forms, `marked` pages of which hold the word `mark`."""
+    from lib import dictlayout
+
+    pdf = tmp_path / 'b.pdf'
+    pdf.write_bytes(b'%PDF-1.7')
+    found = {'sampled': 16, 'two_col': 0, 'entry_lines': 0, 'hanging': 16 if layout else 0}
+    monkeypatch.setattr(dictlayout, 'sample_layout', lambda path, n: found)
+    forms = [{'id': i, 'form': f'w{i}', 'group': 'hawaiian', 'class': [], 'places': [{'page': 1}]} for i in range(3000)]
+    words = {str(p): ['word'] * 20 + ([mark] * 4 if p <= marked else []) for p in range(1, 101)}
+    return langfilter.detect_dictionary(forms, words, digest={'document': {'title': title}}, pdf_path=str(pdf))
+
+
+@pytest.mark.parametrize(
+    'book,want',
+    [
+        ({'layout': True}, None),
+        ({'layout': True, 'marked': 14}, None),
+        ({'layout': True, 'marked': 15}, 'dictionary'),
+        ({'layout': True, 'marked': 15, 'mark': 'Indicative'}, 'dictionary'),
+        ({'layout': True, 'title': 'A Pocket Dictionary'}, 'dictionary'),
+        ({'title': 'A Pocket Dictionary'}, 'dictionary'),
+        ({'marked': 15}, 'dictionary'),
+    ],
+)
+def test_the_detectors_own_hint_is_read(tmp_path, monkeypatch, book, want):
+    """Its real keys and its real limits: a renamed signal or a moved limit fails here, never on a book. It still gives every hint."""
+    hint = detected(tmp_path, monkeypatch, **book)
+    assert hint and hint['detected'] and C.caution_of(hint, None) == want
+
+
+def test_the_detector_gives_an_ordinary_book_no_hint(tmp_path, monkeypatch):
+    assert detected(tmp_path, monkeypatch) is None and detected(tmp_path, monkeypatch, marked=14) is None
+
+
 @pytest.mark.parametrize(
     'more,want',
     [
         ({}, None),
+        ({'dictionary_hint': LAYOUT_ALONE}, None),
+        ({'dictionary_hint': LAYOUT_ALONE, 'excluded': CATALOG}, 'catalog'),
+        ({'dictionary_hint': signed(title=True)}, 'dictionary'),
         ({'dictionary_hint': HINT}, 'dictionary'),
         ({'excluded': CATALOG}, 'catalog'),  # nothing excluded: the mode was lost before
         ({'excluded': {**CATALOG, 'total': 30}}, 'catalog'),
@@ -170,6 +263,13 @@ def test_a_pdf_that_is_not_sent_neither_warns_nor_shifts_the_names(two, files, w
         p.unlink(missing_ok=True) if data is None else p.write_text(json.dumps(data))
     st = BT.state(s, 'bb')
     assert st['totals']['caution'] == [{'name': titles(st)[other.name], 'kind': 'dictionary'}], why
+
+
+def test_a_layout_alone_names_no_pdf_on_the_batch_page_and_keeps_its_settings(two):
+    s, Rs = batch_with(two, {0: {'dictionary_hint': LAYOUT_ALONE}, 1: {'dictionary_hint': signed(title=True)}})
+    st = BT.state(s, 'bb')
+    assert st['totals']['caution'] == [{'name': titles(st)[Rs[1].name], 'kind': 'dictionary'}]
+    assert est(Rs[0])['dictionary_hint'] == LAYOUT_ALONE  # the run page still offers the dictionary settings
 
 
 def test_a_new_estimate_takes_the_warning_away(two):
