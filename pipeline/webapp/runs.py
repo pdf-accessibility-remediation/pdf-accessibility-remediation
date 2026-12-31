@@ -1380,15 +1380,15 @@ def details(s, run, R, pages=None, nm=None):
         if model_words(model):
             out.append(f'AI Model: {model_words(model)}')
         c = costs.actual(R)
-        r_ = (rec or {}).get('run') or runj
-        if c['reused']:
+        lost = c.get('unreadable')  # a part that can't be read: cost_words() says so
+        if c['reused'] and not lost:
             out.append('AI Cost: none (a saved reply was used)')  # L1 (review 15): labels in Title Case
-        elif c.get('no_model') and not c['usd']:
+        elif c.get('no_model') and not (lost or c['usd']):
             out.append('AI Cost: ' + costs.NO_MODEL_WORDS)  # a PDF edited by hand: never "$0.00"
         elif (
-            (rec or {}).get('cost_total_usd') is None
-            and (r_.get('usage') or {}).get('cost_usd') is None
-            and not c['usd']
+            not (lost or c['usd'])
+            and (rec or {}).get('cost_total_usd') is None
+            and (((rec or {}).get('run') or runj).get('usage') or {}).get('cost_usd') is None
         ):
             out.append('AI Cost: not recorded')  # never a "$0.00" that was not measured
         else:
@@ -1530,9 +1530,8 @@ def pending_state(s, run, R, nm=None):
         fail = None
     if est:
         est = {**est, **held_back_view(R)}  # #159: word forms the limits hold back, said beside the cost
-    note = (
-        LG.reread_note(R) if phase == 'estimate' and est else None
-    )  # #227: before anything is spent on text read in the wrong language
+    # #227: before text in the wrong language is paid for
+    note = LG.reread_note(R) if phase == 'estimate' and est else None
     if note:
         est['reread_note'] = note
     dict_langs = None
@@ -1556,6 +1555,7 @@ def pending_state(s, run, R, nm=None):
         'estimate': est,
         'sent': sent_words(est) if est else None,
         'spend': spend,
+        'costs_refused': None if RM.reviewed(R) else RM.costs_refusal(run, R),
         'retry': retry,
         'failure': fail,
         **({'dict_languages': dict_langs} if dict_langs else {}),
@@ -2095,8 +2095,8 @@ def held_view(s, run, R, js=None):
     part = AS.retry_parts(st)
     test = bool(s.get('test_reply_dir') or s.get('test_batch_from'))
     restarted = any(j['kind'] == 'ai-retry' and j['status'] == 'needs-spend' for j in js)
-    retry, why = None, None
-    if part and not test and not restarted:
+    retry, why = None, RM.costs_refusal(run, R) if part else None
+    if part and not why and not test and not restarted:
         est = SP.retry_estimate(R, part)
         n = int((est or {}).get('to_read' if part == 'pages' else 'to_send') or 0)
         if est and isinstance(est.get('refused'), dict):

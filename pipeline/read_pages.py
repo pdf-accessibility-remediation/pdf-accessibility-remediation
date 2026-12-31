@@ -85,7 +85,9 @@ ap.add_argument(
 )
 args = ap.parse_args()
 
-from lib import aistatus
+from lib import aistatus, costread
+
+costread.for_step(args.run_dir)
 
 STATE = {'started': False, 'exc': None}
 

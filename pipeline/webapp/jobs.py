@@ -30,7 +30,7 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
 from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF
 from .jobholds import related
-from lib import dates as D
+from lib import costs, dates as D
 
 ACTIVE = ('queued', 'running')
 
@@ -51,6 +51,19 @@ PAID_KINDS = (
     'ai-retry',
     'ocr-lang',
 )  # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
+# the jobs of one PDF that send, or write a new estimate over its files: never while a part of what it has cost can't be read (run_api.sh and the
+# steps refuse the same)
+COSTS_FIRST = (
+    'spend',
+    'ai-retry',
+    'ocr-lang',
+    'rerun',
+    'estimate',
+    'batch-estimate',
+    'ai-estimate',
+    'ai-retry-estimate',
+    'ocr-lang-estimate',
+)
 
 
 def _sends(x):
@@ -443,6 +456,13 @@ def refuse_busy(J, run, R, kind, supersede_waiting=False, al=None):
     if why:
         raise ValueError(why)
     RM.refuse(R)  # no job of any kind on a run whose own details can't be used, whatever asked for it
+    if kind == 'batch' and costs.batch_unreadable(R):
+        raise ValueError(RM.BATCH_COSTS_REFUSED)
+    if kind in COSTS_FIRST and not RM.reviewed(R):
+        # a batch's estimates come one for each PDF, after batches.estimate_jobs() has looked at the whole batch once
+        lost = RM.costs_refusal('' if kind == 'batch-estimate' else run, R)
+        if lost:
+            raise ValueError(lost)
 
 
 def _new(J, kind, run, argv, env, env_set, counted, then, paid, R, slots, extra):

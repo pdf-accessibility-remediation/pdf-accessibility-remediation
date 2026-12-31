@@ -31,7 +31,7 @@ import sys, os, json, argparse, datetime, base64, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import ocrlang as OL, costs, aisend, requestbudget, settings
+from lib import ocrlang as OL, costread, costs, aisend, requestbudget, settings
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 
@@ -274,7 +274,7 @@ def main(argv=None):
     ap.add_argument('--max-usd', type=float, default=None)
     ap.add_argument('--book-max-usd', type=float, default=None)
     args = ap.parse_args(argv)
-    R, pdf = os.path.abspath(args.run_dir), os.path.abspath(args.pdf)
+    R, pdf = costread.for_step(os.path.abspath(args.run_dir)), os.path.abspath(args.pdf)
     dry = args.dry_run or bool(settings.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('OCR_LANG_MAX_USD', OL.DEFAULT_MAX_USD)
     book_max = (

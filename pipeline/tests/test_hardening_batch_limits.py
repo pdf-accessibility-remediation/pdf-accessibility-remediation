@@ -130,7 +130,7 @@ def test_nothing_is_sent_when_the_costs_in_the_trash_cannot_be_read(batch, text)
     trashed = b.folder / 'trashed.json'
     trashed.write_text(text)
     said, sent = b.start(200)
-    assert sent == 0 and f'stopped: {costs.TRASH_REFUSED}' in said and 'Traceback' not in said, said
+    assert sent == 0 and f'stopped: {costs.BATCH_REFUSED}' in said and 'Traceback' not in said, said
     trashed.write_text('[{"name": "gone", "cost_usd": 0.1}]')
     said, sent = b.start(200, RETRY=1)
     assert sent == 2 and 'Already Spent in This Batch: $0.10' in said, said  # the request and its second try

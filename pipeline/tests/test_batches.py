@@ -918,7 +918,7 @@ def test_the_trash_line_counts_only_the_pdfs_still_there(two, tmp_path):
     (B / 'trashed.json').write_text(json.dumps([{'name': names[0], 'cost_usd': 0.2}]))
     assert BT.state(s, 'bb')['trashed'] == {'n': 0, 'cost_usd': 0}
     sh = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read()
-    assert 'tr = costs.still_trashed(B)' in sh
+    assert 'tr := costs.trash_line(B, bool(shown))' in sh and costs.trash_line(str(B), True) == ''
 
 
 def test_the_credit_line_names_the_app_administrator():
@@ -926,9 +926,13 @@ def test_the_credit_line_names_the_app_administrator():
     assert "'The app administrator can add credit.'" in js and "'Whoever looks after the app can add credit.'" not in js
 
 
-def test_the_trash_line_has_no_clause_with_nothing_above_it():
-    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "(T.spent_usd ? ', counted in the cost above' : '')" in js
+def test_the_trash_line_has_no_clause_with_nothing_above_it(two, tmp_path):
+    s = settings(two)
+    ready_batch(two, s)
+    st = {**BT.state(s, 'bb'), 'trashed': {'n': 1, 'cost_usd': 0}}
+    assert '1 PDF moved to the Trash (AI cost $0.00)<' in body(tmp_path, st)
+    st['totals']['spent_usd'] = 0.5
+    assert '1 PDF moved to the Trash (AI cost $0.00, counted in the cost above)<' in body(tmp_path, st)
 
 
 def test_the_terminals_batch_lines_have_the_decided_names():

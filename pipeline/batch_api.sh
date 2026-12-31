@@ -114,7 +114,7 @@ write_summary() {
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
 python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
-from lib import origin, costs, verarules                 # the AI call's real cost per page, also for a reused reply (11.5)
+from lib import origin, costread, costs, verarules       # the AI call's real cost per page, also for a reused reply (11.5)
 books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
 rate_limited = False
 def fmt(s): return f'{s:.0f}s' if s < 60 else f'{int(s // 60)}m {s % 60:02.0f}s'
@@ -125,15 +125,15 @@ done_pages = 0
 def intake_of(R):
     j = load(os.path.join(R, '_intake', 'intake.json')) or {}
     return j, (j.get('summary') or ('not run' if not j else j.get('status') or 'not recorded')).replace('|', '/')
-total = wasted = 0.0; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
+total = wasted = 0.0; lost = False; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
 call_cost = 0.0; call_pages = 0                       # the AI calls' own cost (the original call's for a reused reply)
 models, prompts, runs_at, skipped = collections.Counter(), collections.Counter(), [], {}      # skipped: rules veraPDF could not run, by the book's row
 for line in open(books):
     name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
-    rec = load(os.path.join(R, 'record.json'))
-    run = rec['run'] if rec else load(os.path.join(R, 'run.json')) or {}      # not finished: a paid call may still have happened
-    paid = costs.actual(R, rec)                           # every AI step's money (lib/costs.py, as the app and the limit count it), cut-off attempts once
-    spent = paid['usd']; wasted += paid['earlier_usd']; total += spent
+    found = costread.read(R); rec = found.record          # without what can't be read of its costs
+    run = rec['run'] if rec else found.parts['run'] or {}      # not finished: a paid call may still have happened
+    paid = costs.actual(R)                                # every AI step's money (lib/costs.py, as the app and the limit count it), cut-off attempts once
+    lost = lost or not found.whole; spent = paid['usd']; wasted += paid['earlier_usd']; total += spent
     if not rec and run.get('finish_reason') == 'length' and not (run.get('response_from') and not run.get('own_reply')):
         wasted += (run.get('usage') or {}).get('cost_usd') or 0
     if run.get('model'): models[run['model']] += 1
@@ -142,14 +142,14 @@ for line in open(books):
     if name in ran:                                       # the credit seen before its calls, for the credit line
         c0 = (run.get('estimate') or {}).get('credit_available_usd')
         if c0 is not None: starts.append(c0)
-    cost = f'${spent:.3f}'
+    cost = f'${spent:.3f}' if found.whole else f'at least ${spent:.3f}' if spent else "can't be read"
     ij, intake = intake_of(R)
     if not rec:
         if ij.get('status') == 'stopped':                 # flagged at intake: not sent to the model, nothing spent
             flagged.append(name); L.append(f'| {name} | **flagged at intake**: {ij.get("summary", "").replace("|", "/")} | stopped | | | | | | |'); continue
         if os.path.exists(os.path.join(R, 'workorder.ai.json')):   # REVIEW=1: stopped for a person's review, never a failure
             waiting.append(name)
-            L.append(f'| {name} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if spent else ""} | | | | | |'); continue
+            L.append(f'| {name} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
         if (lambda d: d.get('needs_ocr') and d.get('ask', True))(load(os.path.join(R, '_intake', 'languages.json')) or {}) and not ij:   # ASK_LANG=1: stopped before intake
             needs_lang.append(name); L.append(f'| {name} | **needs a language**: pages to OCR, no OCR language given | | | | | | | | |'); continue
         failed.append(name)
@@ -163,7 +163,7 @@ for line in open(books):
             else: why = f'**failed**: OpenRouter {code}: {(er.get("message") or "")[:70].replace("|", "/")} (see `{name}.log`)'
         elif not run and not os.path.exists(os.path.join(B, f'{name}.log')): why = '**not finished**: the batch stopped before this book ran'
         else: why = f'**failed**: see `{name}.log`'
-        L.append(f'| {name} | {why} | {intake if ij else ""} | | {cost if spent else ""} | | | | | |'); continue
+        L.append(f'| {name} | {why} | {intake if ij else ""} | | {cost if spent or not found.whole else ""} | | | | | |'); continue
     done += 1
     t = sum((rec.get('timing_seconds') or {}).values())
     rv = open(os.path.join(R, 'review.md'), encoding='utf-8').read()
@@ -191,7 +191,7 @@ L[1:1] = ['', f'Batch started {started}' + (f' (books run from {span[0]} to {spa
           + f' · prompt {each_(prompts)}', '', '[Open the batch dashboard](summary.html): ready to ship, needs a person and veraPDF per book, sortable']
 L += ['', f'{done} of {n} books done' + (f' · {len(flagged)} flagged at intake (not sent)' if flagged else '')
       + (f' · {len(waiting)} waiting for review' if waiting else '') + (f' · {len(needs_lang)} needing a language' if needs_lang else '')
-      + (f' · Total Cost: {costs.shown_words(B, shown)}' if shown else f' · AI cost ${total:.3f}' + (f' (includes ${wasted:.3f} for replies that were cut off)' if wasted else ''))
+      + (f' · Total Cost: {costs.shown_words(B, shown)}' if shown else f' · AI cost ${total:.3f}' + (f', {costs.NOT_ALL_READ}' if lost else '') + (f' (includes ${wasted:.3f} for replies that were cut off)' if wasted else ''))
       + (f' · AI requests {origin.money(call_cost / call_pages)} per page over {call_pages:,} pages (the original request\'s cost for a reused reply)' if call_pages else '')
       + f' · wall time {fmt(wall)}', '']
 # OpenRouter's balance can lag behind new calls, so also work it out: credit seen before the calls minus what they cost
@@ -204,9 +204,7 @@ if worked is not None and (live is None or worked < live - 0.005):
 elif live is not None: L.append(f'Credit left: {up_to}${live:.2f}{note}')
 elif only: L.append('Credit left: not checked (the summary was written again without a run)')
 else: L.append('Credit left: could not check (no key, OpenRouter unreachable, or no limit on a key billed to a provider account)')
-tr = costs.still_trashed(B)                               # PDFs a person moved to the Trash from the app (#45 D8): their spend stays shown
-if tr: L.append(f'{len(tr)} PDF{"" if len(tr) == 1 else "s"} moved to the Trash (AI cost ${sum(x.get("cost_usd") or 0 for x in tr):.3f}), {"counted" if shown else "not counted"} above')
-if costs.trash_costs_damaged(B): L.append("The cost of some PDFs in the Trash can't be read, so it is not counted above")
+if (tr := costs.trash_line(B, bool(shown))): L.append(tr)      # PDFs a person moved to the Trash from the app (#45 D8): their spend stays shown
 L.append('')
 if failed:
     jobs = 'JOBS=1 ' if rate_limited else ''
@@ -398,6 +396,13 @@ if bad: sys.exit(f'stopped: no saved reply under {src} for {", ".join(bad)}')
 print('  saved replies found for every book')
 PY
 else
+# before any PDF's files are written: what this batch has cost must be known (lib/costread.py). A FROM= rerun sends nothing
+python3 - "$B" <<'PY' || exit 1
+import sys
+from lib import costs
+B = sys.argv[1]
+if costs.batch_unreadable(B): sys.exit(f'stopped: {costs.BATCH_REFUSED} {costs.batch_unread_help(B)}')
+PY
 echo; echo "1/3 audit + cost estimate for every book (no model)"
 STEP=estimate each
 python3 - "$B/todo.tsv" "$RUNS_DIR" "$LABEL" "$MAX" <<'PY' || exit 1
@@ -470,7 +475,7 @@ if flagged:                                      # not run: drop them from the t
     keep = [l for l in open(books) if l.split('\t')[0] not in flagged]
     open(books, 'w').writelines(keep)
     if not keep: sys.exit(f'stopped: every book was flagged at intake or needs a language ({", ".join(flagged)})')
-if total and sp.get('trash_damaged'): sys.exit(f'stopped: {costs.TRASH_REFUSED} Start a new batch, or check trashed.json in {B}')
+if total and sp.get('unreadable'): sys.exit(f'stopped: {costs.BATCH_REFUSED} {costs.batch_unread_help(B)}')
 if total and could > cap: sys.exit(f'stopped: this batch could cost up to ${costs.up(could):.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
                                    + (f', including up to ${costs.up(unknown):.2f} for earlier AI requests whose charge is not known' if unknown else '')
                                    + f', more than the limit of ${cap:.2f} per batch. Raise it (BATCH_MAX_USD={math.ceil(could)}) or run fewer PDFs; the audits are kept and will be reused')

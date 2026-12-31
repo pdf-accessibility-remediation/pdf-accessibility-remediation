@@ -31,7 +31,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from lib import aisend, costs
+from lib import aisend, costread, costs
 
 # Over 232 Sonnet calls (to 2026-11-02) the billed input ran from 14% under the estimate to 14.4% over it, and every call was billed exactly at the
 # listed prices (no cache or other items). The output can't pass max_tokens (reasoning included), so a call costs more than its worst case only if
@@ -226,16 +226,11 @@ def _run_not_known(run: dict[str, Any]) -> float:
 
 def not_known(folder: str) -> float:
     """Every charge of a run folder that is not known, at its worst case: what costs.actual() leaves out. What an unfinished request of the
-    page readings or the language step had paid (paid_usd) is known, so costs.actual() has it, and it isn't counted here."""
-    record = _json(folder, 'record.json')
-    if isinstance(record, dict):
-        run, earlier = record.get('run'), record.get('earlier_attempts')
-        pages, language = record.get('page_reads'), record.get('language_run')
-    else:
-        run, earlier = _json(folder, 'run.json'), _json(folder, 'attempts.json')
-        pages, language = _json(folder, 'page_reads_run.json'), _json(folder, 'language_run.json')
-    steps = costs.not_known(pages, 'pages') + costs.not_known(language)
-    return rounded_up(_worst_of(_rows(earlier)) + _run_not_known(_dict(run)) + steps)
+    page readings or the language step had paid (paid_usd) is known, so costs.actual() has it, and it isn't counted here. One that can't be read isn't
+    either: whoever checks a limit also asks costs.unreadable()."""
+    parts = costread.read(folder).parts
+    steps = costs.not_known(parts['page_reads'], 'pages') + costs.not_known(parts['language_run'])
+    return rounded_up(_worst_of(_rows(parts['earlier_attempts'])) + _run_not_known(_dict(parts['run'])) + steps)
 
 
 def batch_not_known(folder: str) -> float:
@@ -251,7 +246,7 @@ def batch_not_known(folder: str) -> float:
 
 def run_not_known(folder: str) -> float:
     """The part of not_known() that costs.book_spent() leaves out: that of the work order's requests in run.json."""
-    return rounded_up(_run_not_known(_dict(_json(folder, 'run.json'))))
+    return rounded_up(_run_not_known(_dict(costread.working(folder)['run'])))
 
 
 def after_work_order(folder: str, limit: float) -> float:
@@ -288,8 +283,8 @@ def _known(folder: str) -> float:
 def _counted(folder: str) -> float:
     """The same as decide.py counts it (its estimate has it), which can be some millionths more: it adds up what each step has spent, each
     rounded up. With the lower amount, a part that is exactly what the PDF needs would be too small for it."""
-    estimate = _dict(_dict(_json(folder, 'run.json')).get('estimate'))
-    return max(_known(folder), estimate.get('spent_before_usd') or 0)
+    before = _dict(_dict(_json(folder, 'run.json')).get('estimate')).get('spent_before_usd')
+    return max(_known(folder), before if costread.is_cost(before) else 0)
 
 
 def rounding(folder: str, names: Iterable[str]) -> float:

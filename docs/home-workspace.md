@@ -124,7 +124,7 @@ After **Move selected to Trash** moves only some of a batch's PDFs, the batch pa
 **A batch, or PDFs in it:** each PDF is named. After a partial move:
 - The PDFs are out of the batch's list of PDFs, its record and its OCR languages, so nothing sends them again.
 - summary.md, summary.html and the page's dashboard are drawn from the PDFs left.
-- **Total Cost:** counts those, and a line follows: "1 PDF moved to the Trash (AI cost $0.45)", so the spend is never hidden. summary.md has the same line.
+- **Total Cost:** counts those, and a line follows: "1 PDF moved to the Trash (AI cost $0.45)", so the spend is never hidden. summary.md has the same line. When a PDF's cost can't be read, the line says for how many, and nothing more of the batch is sent.
 - Moving every PDF moves the batch.
 
 **An added PDF:** when runs were made from it (by sha256), each is listed under "These runs were made from:" with its date and status, then "These runs keep their remediated PDF, report and downloads." Each run gets a line on what the move changes for it:

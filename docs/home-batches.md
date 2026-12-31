@@ -39,6 +39,9 @@ The batch's progress and costs are under its name, each with a small label, as a
 - before the batch is sent: **Expected Cost** ("$4.10 for 14 PDFs"), **Max Estimated Cost** ("$8.80 for 14 PDFs (18 AI requests)"), **Batch Limit**, **Already Spent in This Batch** (when something has been spent), **Charges Not Known** ("Up to $0.45", for earlier AI requests that may have been charged; it counts toward the batch limit, but not as money spent) and **Credit**
 - while the estimates come in: **Max Estimated Cost So Far** ("$0.42 for 1 of 4 PDFs") and **Batch Limit**. No cost is shown before the first estimate: never "$0.00".
 - once it is sent: **Total Cost**, "$1.20 so far (expected $4.10, max estimated $8.80)". Every PDF's cost counts, also while it waits for review, and so do PDFs moved to the Trash.
+- when some of the cost can't be read: the part that can, then "not including some charges that can't be read"
+
+**When some of the cost can't be read,** the batch can't be started, estimated again or retried, because its limit can't be checked. Moving the PDF to the Trash doesn't change that, because its cost still counts. The page says what to do: select **New run of this PDF** in the "⋯" menu of each PDF that is left, or upload the PDFs again and start a new batch. Finished PDFs and reviews are not affected (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)).
 
 Before the batch is sent, orange lines name each PDF with an optional AI step left out for its cost, word forms held back, or a note about its language. A screen reader reads them with "Start remediation". When a step is left out for its own limit, **Get new estimates** stands beside that button: raise the limit the line names on the Settings page, then select it. It is free, and works out every unfinished PDF again (see [When an optional AI step is left out](home-runs.md#when-an-optional-ai-step-is-left-out)).
 

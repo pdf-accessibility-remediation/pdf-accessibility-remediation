@@ -52,6 +52,7 @@ from lib import (
     langreq,
     langtag,
     costhistory,
+    costread,
     costs,
     workorder_check,
     hanreading,
@@ -862,7 +863,7 @@ def main():
         help="a dry run's estimate written here instead of language_estimate.json (#151: the retry's estimate)",
     )
     args = ap.parse_args()
-    R = args.run_dir
+    R = costread.for_step(args.run_dir)
     STATE.update(R=R, outcome=args.outcome)
 
     def refuse(why, msg, words=''):  # #151: a refusal recorded (with --outcome), then the step stops

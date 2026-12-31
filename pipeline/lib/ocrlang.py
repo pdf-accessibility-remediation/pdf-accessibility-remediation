@@ -481,12 +481,18 @@ def no_answer(d):
 def saved(R):
     """The saved suggestion, or None. Its cost_usd is in six places, but `calls` has each charge as OpenRouter gave it: the cost is taken
     from there and rounded up, so that no limit counts less than was paid."""
-    d = _load(os.path.join(intake_dir(R), SAVED))
+    from lib import costread
+
+    return exact(costread.SUGGESTION(_load(os.path.join(intake_dir(R), SAVED)))[0])
+
+
+def exact(d):
+    """A saved suggestion with its cost as its calls have it, or None. Its amounts are read already (lib/costread.py)."""
     if not isinstance(d, dict):
         return None
-    paid_ = sum(float(c.get('cost') or 0) for c in d.get('calls') or [] if isinstance(c, dict))
-    if paid_ and abs(paid_ - float(d.get('cost_usd') or 0)) <= 1e-6:
-        d['cost_usd'] = _rounded_up(paid_)
+    paid_ = sum(c.get('cost') or 0 for c in d.get('calls') or [])
+    if paid_ and abs(paid_ - (d.get('cost_usd') or 0)) <= 1e-6:
+        return {**d, 'cost_usd': _rounded_up(paid_)}
     return d
 
 
@@ -512,8 +518,9 @@ def paid(R):
 def total(d):
     """A saved suggestion's money: this check's cost, any charge not known at its worst case, and earlier checks' (a check
     asked again replaces the answer, never the money). Rounded up, as the limits count it."""
-    if not isinstance(d, dict):
-        return 0.0
+    from lib import costread
+
+    d = costread.SUGGESTION(d)[0] or {}
     return _rounded_up(sum(float(d.get(k) or 0) for k in ('cost_usd', 'worst_usd', 'earlier_cost_usd')))
 
 

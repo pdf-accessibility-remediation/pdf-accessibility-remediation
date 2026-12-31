@@ -22,7 +22,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from lib.costs import TRASH_REFUSED
+from lib import costs
 from lib.titles import title_case
 from . import books as BK
 
@@ -46,7 +46,8 @@ BATCH_PDF_REFUSED = (
 )
 BATCH_NOT_FROM_APP = "This batch wasn't made from the home page, so its settings aren't known here."
 BATCH_COSTS_REFUSED = (
-    TRASH_REFUSED + ' Start a new batch from the home page, or ask whoever looks after the app to check it.'
+    f'{costs.BATCH_REFUSED} To go on with the PDFs that are left, select "New run of this PDF" in the "⋯" menu of each one, or upload them again and start a '
+    'new batch.'
 )
 FREE = (
     'stop',
@@ -141,6 +142,23 @@ def damaged(R: str, rd: Reader | None = None) -> str | None:
 def whole_intake(R: str) -> bool:
     """Whether intake.json can be used, or was never there. For a finished run, whose record says nothing about it."""
     return not _bad(R, (INTAKE,), None)
+
+
+def reviewed(R: str) -> bool:
+    """Whether a person finished the run's review: applying it sends nothing, so it needs no costs (run_api.sh has the same rule)."""
+    return all(os.path.isfile(os.path.join(R, name)) for name in ('workorder.ai.json', 'review.json'))
+
+
+def in_batch(run: str) -> bool:
+    """Whether the run is a PDF of a batch: batches/<label>/<short name>."""
+    return run.startswith('batches/') and len(run.split('/')) == 3
+
+
+def costs_refusal(run: str, R: str) -> str | None:
+    """Why nothing more may be sent for this run while a part of what it, or its batch, has cost can't be read; or None."""
+    if in_batch(run) and costs.batch_unreadable(os.path.dirname(R)):
+        return BATCH_COSTS_REFUSED
+    return costs.PDF_REFUSED if costs.unreadable(R) else None
 
 
 def refuse(R: str) -> None:

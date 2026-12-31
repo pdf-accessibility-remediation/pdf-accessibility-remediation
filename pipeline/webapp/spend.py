@@ -567,14 +567,14 @@ def retry_check(s, run, R, worst, per_call):
     L = costs.limits_of(s)
     if per_call > L['per_call_usd']:
         raise Refused(costs.over_limit_words('per_call', per_call, L['per_call_usd']))
+    lost = RM.costs_refusal(run, R)
+    if lost:
+        raise Refused(lost)
     spent, unknown = costs.book_spent(R), requestbudget.run_not_known(R)
     if spent + unknown + worst > L['per_book_usd']:
         raise Refused(costs.over_limit_words('per_book', worst, L['per_book_usd'], spent, unknown))
-    p_ = run.split('/')
-    if p_[0] == 'batches' and len(p_) == 3:  # a batch's PDF: what is left of the batch's limit
+    if RM.in_batch(run):  # a batch's PDF: what is left of the batch's limit
         B = os.path.dirname(R)
-        if costs.trash_costs_damaged(B):
-            raise Refused(RM.BATCH_COSTS_REFUSED)
         left = L['per_batch_usd'] - costs.batch_spent(B)['usd'] - requestbudget.batch_not_known(B)
         if worst > left:
             raise Refused(

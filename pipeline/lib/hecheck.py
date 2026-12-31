@@ -28,7 +28,7 @@ or is cut off leaves the earlier answers as they were.
 """
 
 import os, io, re, json, time, base64, hashlib, datetime
-from lib import figpasses, aisend, requestbudget
+from lib import figpasses, aisend, costread, requestbudget
 
 FORMAT = 'handedit-check/1'
 SAVED = os.path.join('_handedit', 'ai_check.json')
@@ -826,7 +826,7 @@ def total(s):
     """What a saved check has cost, in dollars: this request's known charge, a charge not known at its worst case (a request that
     timed out, or a reply with no cost in it), and what earlier checks in the same folder paid before this one replaced them.
     s: _handedit/ai_check.json, or record.json's hand_edit.ai_check (the same fields)."""
-    s = s or {}
+    s = costread.CHECK(s)[0] or {}  # an amount that can't be read is left out: costs.unreadable() says so
     return requestbudget.rounded_up(sum(s.get(name) or 0 for name in ('cost_usd', 'worst_usd', 'earlier_cost_usd')))
 
 

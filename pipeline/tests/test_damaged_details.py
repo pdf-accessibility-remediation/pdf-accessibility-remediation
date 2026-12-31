@@ -383,15 +383,23 @@ def test_a_batch_with_such_a_pdf_is_never_sent(setup, monkeypatch, file, text):
     assert (
         st['damaged'] == [before['books'][0]['book']] and st['flagged'] == [name] and st['totals']['books_to_send'] == 1
     )
-    assert st['spend']['ok'] is False and before['books'][0]['book'] in st['spend']['why']
+    lost = (
+        file == RM.RUN
+    )  # what the PDF has cost can't be read either: moving it wouldn't help, so the page says something else
+    why = RM.BATCH_COSTS_REFUSED if lost else before['books'][0]['book']
+    assert st['spend']['ok'] is False and why in st['spend']['why']
     assert st['books'][0]['status'] == RM.UNAVAILABLE and st['books'][0]['tone'] == 'person'
     assert RM.UNAVAILABLE in BT.page(s, 'bb') and NR.folder_shas(str(setup / 'runs' / 'batches' / 'bb'))[0] is not None
     for fingerprint in (before['fingerprint'], st['fingerprint']):
-        with pytest.raises(ValueError, match="can't be read, so this batch can't be sent"):
+        with pytest.raises(ValueError, match="can't be read, so th(is|e) batch (limit )?can't be"):
             BT.spend(s, 'bb', {'fingerprint': fingerprint})
-    with pytest.raises(ValueError, match="details can't be read"):
+    with pytest.raises(ValueError, match="can't be read"):
         BT.answer_language(s, 'bb', name, 'eng')
     assert not [j for j in jobs.all_jobs(s['jobs']) if j['kind'] == 'batch']
+    if lost:
+        with pytest.raises(ValueError, match="batch limit can't be checked"):
+            BT.again(s, 'bb')
+        return
     with_new = {j['run'].split('/')[-1] for j in BT.again(s, 'bb')}
     assert name not in with_new and len(with_new) == 1
 
@@ -880,7 +888,7 @@ def test_damaged_costs_in_the_trash_are_never_counted_as_nothing(tmp_path):
     good = {'name': 'gone', 'cost_usd': 0.25, 'not_known_usd': 0.5}
     put(B, 'trashed.json', json.dumps([good]))
     whole, total = costs.batch_spent(B), costs.batch([], limit=1000, folder=B)
-    assert not costs.trash_costs_damaged(B) and 'trash_damaged' not in {**whole, **total} and total['fits']['batch']
+    assert not costs.trash_costs_damaged(B) and 'unreadable' not in {**whole, **total} and total['fits']['batch']
     assert costs.shown_words(B, {}) == '$0.25'
     mixed = [json.dumps([good, row]) for row in TRASH_ROWS]
     for text in TRASH_DAMAGE + mixed:
@@ -888,11 +896,11 @@ def test_damaged_costs_in_the_trash_are_never_counted_as_nothing(tmp_path):
         known = [good] if text in mixed else []
         assert costs.still_trashed(B) == known, text[:80]
         spent, total = costs.batch_spent(B), costs.batch([], limit=1000, folder=B)
-        assert spent['trash_damaged'] is True and spent['usd'] == (0.25 if known else 0), text[:80]
+        assert spent['unreadable'] is True and spent['usd'] == (0.25 if known else 0), text[:80]
         assert requestbudget.batch_not_known(B) == (0.5 if known else 0), text[:80]
-        assert total['fits']['batch'] is False and total['fit_n'] == 0 and total['trash_damaged'] is True, text[:80]
-        assert costs.batch_over_words(total) == costs.TRASH_REFUSED
-        assert costs.shown_words(B, {}).endswith(costs.TRASH_NOT_COUNTED)
+        assert total['fits']['batch'] is False and total['fit_n'] == 0 and total['unreadable'] is True, text[:80]
+        assert costs.batch_over_words(total) == costs.BATCH_REFUSED
+        assert costs.shown_words(B, {}).endswith(costs.NOT_ALL_READ)
     os.remove(os.path.join(B, 'trashed.json'))
     assert not costs.trash_costs_damaged(B) and not costs.trash_costs_damaged(B + '-none')
     os.makedirs(os.path.join(B, 'trashed.json'))  # not a file at all
@@ -941,7 +949,7 @@ def test_a_batch_whose_costs_in_the_trash_are_damaged_is_never_sent(setup, monke
         assert costs.trash_costs_damaged(B), text
         shown = BT.state(s, 'bb')
         assert shown['spend']['ok'] is False and shown['spend']['why'] == RM.BATCH_COSTS_REFUSED, text
-        assert shown['totals']['cost_words'].endswith(costs.TRASH_NOT_COUNTED), text
+        assert shown['totals']['cost_words'].endswith(costs.NOT_ALL_READ), text
         assert "batch limit can't be checked" in BT.page(s, 'bb'), text
         with pytest.raises(ValueError, match="batch limit can't be checked"):
             BT.spend(s, 'bb', {'fingerprint': before['fingerprint']})

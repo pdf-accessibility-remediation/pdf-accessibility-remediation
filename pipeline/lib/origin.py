@@ -21,6 +21,7 @@ and the first request's note (figure_calls), so a replay of a replay still names
 """
 
 import os, json, glob
+from lib import costread
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/: response_from is written relative to it
 
@@ -38,10 +39,9 @@ def _real(rec):
     run = rec.get('run') or {}
     if run.get('response_from'):
         return None
-    cost = (
-        rec.get('cost_total_usd') if rec.get('cost_total_usd') is not None else (run.get('usage') or {}).get('cost_usd')
-    )
-    if cost is None:
+    total = rec.get('cost_total_usd')
+    cost = total if total is not None else ((costread.RUN(run)[0] or {}).get('usage') or {}).get('cost_usd')
+    if not costread.is_cost(cost):  # none, or one that can't be read
         return None
     return {
         'cost_usd': cost,

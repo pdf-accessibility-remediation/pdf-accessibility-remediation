@@ -585,6 +585,7 @@ def _move_batch(s, label, names, mid, refresh):
             if why:
                 raise Refused(why)
             cost = sum(costs.actual(os.path.join(B, n))['usd'] or 0 for n in picked)
+            unread = any(costs.unreadable(os.path.join(B, n)) for n in picked)
             name = _rename(s, B, f'batch - {label}')
             if pl.get('saved'):
                 back = BT.give_back_all(s, label, os.path.join(trash_dir(s), name))  # S7, 18-L1: back to the upload
@@ -606,6 +607,7 @@ def _move_batch(s, label, names, mid, refresh):
                 'saved': bool(pl.get('saved')),
                 'given_back': back,
                 'cost_usd': round(cost, 6),
+                **({'cost_unreadable': True} if unread else {}),
             },
         )
         _drop_home_cache(s)
@@ -630,10 +632,18 @@ def _move_batch(s, label, names, mid, refresh):
             for n in have:
                 R = os.path.join(B, n)
                 cost, unknown = costs.actual(R)['usd'] or 0, requestbudget.not_known(R)
+                unread = {'cost_unreadable': True} if costs.unreadable(R) else {}  # read before it moves
                 name = _rename(s, R, f'batch - {label} - {n}')
                 dst = os.path.join(trash_dir(s), name)
                 moved.append(
-                    {'name': n, 'to': dst, 'cost_usd': round(cost, 6), 'not_known_usd': unknown, 'ino': _ino(dst)}
+                    {
+                        'name': n,
+                        'to': dst,
+                        'cost_usd': round(cost, 6),
+                        'not_known_usd': unknown,
+                        'ino': _ino(dst),
+                        **unread,
+                    }
                 )
                 side = os.path.join(dst, '_batch-files')
                 os.makedirs(side, exist_ok=True)
@@ -664,6 +674,7 @@ def _move_batch(s, label, names, mid, refresh):
                         'to': m['to'],
                         'ino': m['ino'],
                         'cost_usd': m['cost_usd'],
+                        **({'cost_unreadable': True} if m.get('cost_unreadable') else {}),
                         **book(m['name']),
                     },
                 )

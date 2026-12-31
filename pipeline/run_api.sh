@@ -130,7 +130,9 @@ if [[ -n ${REPLY:-} && ! $REPLY -ef $R/response.json && ! -f $R/workorder.ai.jso
   done <<< "$replay_settings"
 fi
 
-# a previous attempt in this folder that did not finish
+# a previous attempt in this folder that did not finish. What it has cost must be readable before anything of it is written over, an estimate
+# or a saved reply included. Applying a review sends nothing and goes on
+if [[ -n ${AI_RETRY:-} || ! -f $R/workorder.ai.json || ! -f $R/review.json ]]; then python3 -m lib.costread check "$R" || exit 1; fi
 log_attempt() {                # a paid call whose reply could not be used: keep its cost on record, then a new call is made
   python3 - "$R" <<'PY2'
 import sys, os, json, datetime
@@ -622,6 +624,7 @@ free_run() {                                    # the file goes only when no ste
 }
 hold_run
 if [[ -f $R/record.json ]]; then echo "$R already holds a finished run: it was applied while this start was getting ready"; exit 1; fi
+python3 -m lib.costread keep "$R"               # a step's costs that can't be read: the record would say nothing about them
 rm -f "$A/dryrun.key.json"                      # #93: the key of the order applied, for report.py to keep this apply's moves for
 if [[ -z $REVIEWED ]]; then                     # the first "Review again" (review/core.py keep_trial); not a stage: no timing entry
   python3 -c 'import sys

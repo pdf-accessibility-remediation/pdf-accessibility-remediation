@@ -13,6 +13,7 @@ _intake/intake.json (status and summary); the AI call's from run.json (error, fi
 
 import os, re, json
 from . import jobs, runmeta as RM
+from lib import costread
 
 
 def _load(p):
@@ -834,8 +835,9 @@ def _details(s, c, row):
     elif c['run'].get('error'):
         er = c['run']['error']
         line = f'OpenRouter error {er.get("code")}: {er.get("message")}'
-        cost = (c['run'].get('usage') or {}).get('cost_usd')
-        line += f' (cost reported: ${cost:.4f})' if cost else ' (no cost reported)'
+        run, whole = costread.RUN(c['run'])
+        cost = (run.get('usage') or {}).get('cost_usd')
+        line += f' (cost reported: ${cost:.4f})' if cost else ' (no cost reported)' if whole else ''
         d['record'] = os.path.join(os.path.basename(c['R']), 'run.json')
     if not line and row and row[3]:
         line = _line(c, row[3][1].split('{')[0].strip()[:40])

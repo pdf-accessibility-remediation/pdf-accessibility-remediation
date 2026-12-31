@@ -1055,6 +1055,9 @@ function pendingBlock(s) {
     '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '".' + (s.failure ? '' : ' Its estimate, "Start remediation" and what to do next are on the batch page.') + '</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>';
   if (s.phase === 'active') return h + '<p>You can leave this page while processing continues in the background.</p>';
+  // a part of what the PDF has cost can't be read: every step below would be refused, so none is offered
+  if (s.costs_refused) return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') + '<p class="pp-warn-t">' + esc(s.costs_refused) + '</p>' +
+    (s.phase === 'needs-spend' ? '<div class="pp-row"><button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>' : '');
   if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start remediation" again.</p>' +   // #203: the job card says the app restarted
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a new estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';

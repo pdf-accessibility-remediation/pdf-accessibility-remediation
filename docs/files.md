@@ -98,6 +98,8 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/savedfiles.py` | The same for the files the app keeps itself (jobs, batches, the last credit read) and for the first look at a PDF's language. A value that only describes something is left out when it can't be read. A job whose command or settings can't be read never starts, and a batch whose record can't be read is shown but never sent or written over |
 | `webapp/pages.py` | A run's report page as the app shows it, built from that run's own `record.json` and `review.md` with the current code and kept in `runs/.app/pages/`, so an old run gets the new page too |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
+| `webapp/batchlist.py` | Whether the PDFs a batch's page shows are the ones `batch_api.sh` would be given: the batch's record and its list must name the same PDFs, each with the content it had when it was added. Everything that starts, sends or writes something of a batch asks it first |
+| `webapp/jobholds.py` | The job files that can't be read. Such a job may still be running, so its run, and the batch it is in, are neither moved, restored, started nor sent until the file is put right |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |
 | `webapp/failures.py` | Why a run stopped, in plain words, as a table by step, with the tool's own words only under "Details" |
 
@@ -448,6 +450,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |
 | `lib/costs.py` | The money rules in one place (see [lib/costs.py](#libcostspy)) |
+| `lib/costread.py` | What a run's files say that its AI requests cost, and whether all of it can be read (see [When a cost can't be read](#when-a-cost-cant-be-read)) |
+| `lib/booklist.py` | A batch's list of PDFs, read the same way by `batch_api.sh` and by the app, and its fingerprint |
 | `lib/costhistory.py` | The Expected Cost, learned from past AI requests (see [lib/costhistory.py](#libcosthistorypy)) |
 | `lib/cost_seed.json` | The Expected Cost's committed starting history, numbers only. Built by `tools/cost_seed.py`; `tools/cost_backtest.py` tests the method on it |
 | `lib/dates.py` | Dates and times as a person reads them ("October 31, 2026", "4:32 PM"), wherever the app, the dashboards and review.md show one. The same rule is in `webapp/panel.js` and `review/page.html` |
@@ -600,9 +604,20 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 
 ### lib/costs.py
 
-The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent. When the cost of a batch's PDFs in the Trash can't be read, the page and the summary say so, and nothing more of that batch is sent. `reply_cost` reads what one AI request cost from OpenRouter's reply, for every step: with a key that bills an AI provider's own account (BYOK), OpenRouter's fee and the provider's charge together.
+The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent. `reply_cost` reads what one AI request cost from OpenRouter's reply, for every step: with a key that bills an AI provider's own account (BYOK), OpenRouter's fee and the provider's charge together.
 
 The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every other PDF. `caution_of` sets it from what the free language step wrote (`dictionary_hint`, and `catalog_mode` in the count of word forms not sent). A hint whose only sign is the page layout gives no caution, because ordinary prose can have such a layout. The dictionary settings are still offered then, and say that some pages are laid out like a dictionary. The run page and the batch page show it before the AI is paid; no cost, limit or fingerprint reads it.
+
+### When a cost can't be read
+
+A cost that can't be read is never taken for $0 (`lib/costread.py`). It can't be read when its file is there but isn't the JSON it should be, when a value in it is of another kind, or when an amount is not a sum of money (a text, `true`, less than 0). A file that was never there, a run with no request yet and a reused reply are no damage. The files are `run.json`, `attempts.json`, `page_reads_run.json`, `language_run.json`, `_handedit/ai_check.json` and `_intake/ai_lang_suggestion.json`. A finished PDF's `record.json` has the same costs, so it stands for a damaged working file.
+
+- **What is shown:** the part that can be read, then "not including some charges that can't be read", on the run page, the batch page, in the terminal and in summary.md.
+- **What stops:** every new estimate and AI request for that PDF, and for the whole batch it is in, because the limits can't be checked. Reviews go on, because they send nothing.
+- **Moving the PDF to the Trash is allowed, but doesn't free the batch.** Its entry in the batch folder's `trashed.json` gets `cost_unreadable: true`, and its `cost_usd` is then only the part that could be read. The rest of the batch stays stopped, also after the PDF is recovered.
+- **What to do:** select **New run of this PDF** for each PDF that is left, or upload the PDFs again and start a new batch. No file has to be changed for this.
+
+**Damaged files are kept, never written over.** When `trashed.json` can't be read and another PDF is moved, the damaged one is kept beside the new one as `trashed.json.unreadable-<date and time>`. While that file is in the batch folder, the batch stays stopped, even when the new `trashed.json` is whole. Only a person can end that, by working out what the PDFs in the damaged file have cost, adding their entries to `trashed.json`, and then removing the kept file. In the same way, a review that is applied keeps a step's damaged file in the run folder as `<file name>.unreadable-<date and time>`, and the run's cost goes on saying that a part is missing.
 
 ### lib/costhistory.py
 
@@ -749,4 +764,4 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear this PDF's files".
 
-A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name, the date, the pages chosen and the PDF's sha256) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language and the pages to read again or keep) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).
+A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name, the date, the pages chosen and the PDF's sha256) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language and the pages to read again or keep) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96). A `trashed.json.unreadable-…` beside it stops the batch (see [When a cost can't be read](#when-a-cost-cant-be-read)).

@@ -160,7 +160,7 @@ if sys.argv[1:] == ['--check-key']:
             sys.exit(f'could not reach OpenRouter: {e}')
     sys.exit('could not check the key')
 sys.path.insert(0, HERE)
-from lib import costs, costhistory  # the dollar limits, each kind's max tokens, the expected cost (#65)
+from lib import costs, costhistory, costread  # the dollar limits, each kind's max tokens, the expected cost (#65)
 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir')
@@ -680,19 +680,15 @@ def note_places() -> None:
 
 note_words()
 # What previous attempts in this folder spent, and whether one was cut off (attempts.json, logged by run_api.sh before this runs).
-# A saved reply makes no call, so none of this applies to it and its record stays as it was.
+# A saved reply makes no call, so none of this applies to it and its record stays as it was. Costs that can't be read end it here, before run.json
+# is written over.
 spent_before, prior_cut, cuts, cut_off_here = 0, None, 0, False
+costread.for_step(args.run_dir)
 if not args.response_file:
-    _att = os.path.join(args.run_dir, 'attempts.json')
-    _attempts = json.load(open(_att, encoding='utf-8')) if os.path.exists(_att) else []
+    _attempts = costread.working(args.run_dir)['earlier_attempts'] or []
     # a request whose charge is not known (in flight when the run stopped, or timed out) counts at its worst case;
-    # page readings already paid for in this folder (#49) count too
-    spent_before = requestbudget.rounded_up(
-        sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in _attempts)
-        + costs.pages_paid(args.run_dir)
-        + costs.language_paid(args.run_dir)
-        + costs.ocr_lang_paid(args.run_dir)
-    )  # #211: the AI's language check
+    # page readings already paid for in this folder (#49) and the AI's language check (#211) count too
+    spent_before = costs.before_work_order(args.run_dir)
     cut_off_here = any(a.get('finish_reason') == 'length' for a in _attempts)
     _cuts = [
         a['max_tokens']

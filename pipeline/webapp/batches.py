@@ -355,6 +355,7 @@ def estimate_jobs(s, label, names):
     language (English: unset, intake's default), kept in the batch's record (langs) and, for batch_api.sh, in ocr_langs.tsv."""
     with meta_lock(s, label):
         found = BL.checked(s, label, names)
+        refuse_costs(s, label)
         books = [b for b in found.record['books'] if b['name'] in names]
         return jobs.create_estimates(s['jobs'], [_estimate(s, label, b, found) for b in books])
 
@@ -498,6 +499,7 @@ def dashboard(s, label, out, al):
                 'pill': b.get('pill'),
                 'href': b['href'],
                 'result': r,
+                'cost_unread': bool(b.get('cost_unread')),
                 'long': b.get('long'),
                 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
                 'edited': [
@@ -614,6 +616,7 @@ def state(s, label, nm=None, with_dashboard=True):
                 and (BK.cached_pages(s, b.get('key'), nm) or 0) > RN.LONG_BOOK,  # M6 (review 04)
                 'href': HM.run_href(f'batches/{label}/{b["name"]}'),
                 'cost': row.get('cost') or 0,
+                'cost_unread': costs.unreadable(R, rd),  # cost is then only the part that could be read
                 'key': b.get('key'),
             }
         )
@@ -638,6 +641,7 @@ def state(s, label, nm=None, with_dashboard=True):
         for x in total['books']
         if (x['estimate'] or {}).get('caution')
     ]
+    lost = bool(total.get('unreadable'))  # a part of the batch's costs can't be read: nothing more is sent for it
     active = batch_job and batch_job['status'] in jobs.ACTIVE
     shown = (batch_job or {}).get(
         'shown'
@@ -670,11 +674,7 @@ def state(s, label, nm=None, with_dashboard=True):
     test = bool(s.get('test_batch_from'))
     spend = None
     if phase == 'ready':
-        why = (
-            BL.refusal(s, label)
-            or (RM.BATCH_COSTS_REFUSED if costs.trash_costs_damaged(B) else None)
-            or RM.batch_refusal(damaged)
-        )
+        why = BL.refusal(s, label) or (RM.BATCH_COSTS_REFUSED if lost else None) or RM.batch_refusal(damaged)
         code = 'damaged' if why else None
         if not test and not why:
             if total['blocked']:
@@ -710,16 +710,15 @@ def state(s, label, nm=None, with_dashboard=True):
         'asking': asking,
         'from_app': bool(meta),
         'ocr_name': meta.get('ocr_name'),  # a batch made before D4: its one OCR language
-        'trashed': {
-            'n': len(trashed(s, label)),
-            'cost_usd': round(sum(x.get('cost_usd') or 0 for x in trashed(s, label)), 6),
-        },
+        'trashed': costs.trash_shown(B),
+        'costs_refused': RM.BATCH_COSTS_REFUSED if lost else None,
         'totals': {
             'ceiling_usd': total['ceiling_usd'],
             'limit_usd': total['limit_usd'],
             'credit_usd': total['credit_usd'],
             **costs.credit_note(total['credit_usd']),
             'spent_usd': spent,
+            'cost_note': costs.NOT_ALL_READ if lost else None,  # said beside spent_usd, which is then only a part
             'not_known_usd': costs.up(total['not_known_usd']),
             'cost_words': cost_words,
             'books_to_send': len(Rs),
@@ -742,6 +741,7 @@ def state(s, label, nm=None, with_dashboard=True):
             (r['result'] or {}).get('skipped') for r in dash or []
         ),  # #227: the rules veraPDF could not run
         'again': bool(meta)
+        and not lost
         and phase in ('stopped', 'finished')
         and finished + len(reviewing) + len(damaged) < len(out),
         'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None),
@@ -749,6 +749,12 @@ def state(s, label, nm=None, with_dashboard=True):
 
 
 # ------------------------------------------------------------------ Spend, and again
+def refuse_costs(s, label):
+    """ValueError when a part of what the batch has cost can't be read: for whatever leads to sending any of its PDFs, before anything is written."""
+    if costs.batch_unreadable(folder(s, label)):
+        raise ValueError(RM.BATCH_COSTS_REFUSED)
+
+
 def spend(s, label, body):
     with meta_lock(s, label):  # review 10 F8: never between a PDF's answer and its record
         return _spend(s, label, body)
@@ -758,8 +764,7 @@ def _spend(s, label, body):
     from . import spend as SP
 
     BL.checked(s, label)
-    if costs.trash_costs_damaged(folder(s, label)):
-        raise ValueError(RM.BATCH_COSTS_REFUSED)
+    refuse_costs(s, label)
     st = state(s, label)
     if st['phase'] != 'ready':
         raise ValueError("This batch isn't ready to send: reload the page.")
@@ -811,6 +816,7 @@ def again(s, label):
     review is never sent again (run_api.sh refuses it), so it gets none."""
     with meta_lock(s, label):
         meta, B = BL.checked(s, label).record, folder(s, label)
+        refuse_costs(s, label)
         todo = [b['name'] for b in meta['books'] if not os.path.isfile(os.path.join(B, b['name'], 'record.json'))]
         if not todo:
             raise ValueError('Every book in this batch has finished.')
@@ -861,6 +867,9 @@ def _forget_books(s, label, gone, moved):
             **(
                 {'not_known_usd': m['not_known_usd']} if m.get('not_known_usd') else {}
             ),  # still counts toward the batch limit
+            **(
+                {'cost_unreadable': True} if m.get('cost_unreadable') else {}
+            ),  # cost_usd is then only the part that could be read
             'moved': datetime.datetime.now().isoformat(timespec='seconds'),
         }
         for m in moved
@@ -1077,6 +1086,7 @@ def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
 
     with meta_lock(s, label):  # review 10 F8: the whole answer under the batch's lock
         meta = BL.checked(s, label, [name]).record
+        refuse_costs(s, label)  # before the answer is written: no estimate could follow it
         b = next((x for x in meta['books'] if x['name'] == name), None)
         if not b:
             raise ValueError('There is no such PDF in this batch.')
@@ -1134,6 +1144,7 @@ def answer_all(s, label, lang):
     {'jobs': [...], 'left': [book names]}; raises ValueError when no PDF is waiting."""
     with meta_lock(s, label):
         BL.checked(s, label)  # before any PDF's answer is written
+        refuse_costs(s, label)
         return _answer_all(s, label, lang)
 
 

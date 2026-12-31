@@ -35,7 +35,7 @@ import sys, os, re, json, argparse, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import hecheck, costs, aisend
+from lib import hecheck, costread, costs, aisend
 
 
 def load_env():
@@ -133,7 +133,9 @@ def main(argv=None):
     ap.add_argument('--asks', default=None, metavar='FILE')
     ap.set_defaults(ask_list=[])
     args = ap.parse_args(argv)
-    R = os.path.abspath(args.run_dir)  # from the folder the command runs in, as run_api.sh's paths are (#144)
+    R = costread.for_step(
+        os.path.abspath(args.run_dir)
+    )  # from the folder the command runs in, as run_api.sh's paths are (#144)
     reply_file = os.path.abspath(args.reply) if args.reply else None
     dry = args.dry_run or bool(os.environ.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('MAX_USD', costs.DEFAULT_LIMITS['per_call_usd'])

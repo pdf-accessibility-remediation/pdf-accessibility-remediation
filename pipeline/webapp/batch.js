@@ -104,19 +104,30 @@ function facts(s) {
     if (x) F.push(['Expected Cost', x.usd == null ? 'Not Available Yet' + (NONE_WHY[x.none] ? ' (' + NONE_WHY[x.none] + ')' : '') :
       usd(x.usd) + ' for ' + (x.books === x.of ? '' : x.books + ' of ') + x.of + ' PDF' + plural(x.of) + (x.books === x.of ? '' : ' (Not Available Yet for ' + (x.of - x.books) + ' PDF' + plural(x.of - x.books) + ')') + (x.earlier_model ? '. ' + EARLIER_NOTE : '')]);
     F.push(['Max Estimated Cost', usd(T.ceiling_usd) + ' for ' + T.books_to_send + ' PDF' + plural(T.books_to_send) + (T.requests > T.books_to_send ? ' (' + T.requests + ' AI requests)' : '')], limit);
-    if (T.spent_usd) F.push(['Already Spent in This Batch', usd(T.spent_usd)]);
+    if (T.spent_usd || T.cost_note) F.push(['Already Spent in This Batch', usd(T.spent_usd) + (T.cost_note ? ', ' + T.cost_note : '')]);
     if (T.not_known_usd) F.push(['Charges Not Known', 'Up to ' + usd(T.not_known_usd)]);   // earlier AI requests that may have been charged; as batch_api.sh
     F.push(['Credit', T.credit_usd != null ? credit(T.credit_usd, T) : 'Not Checked']);
-  } else if (T.spent_usd || s.phase === 'running' || s.phase === 'finished' || (s.trashed && s.trashed.n))
+  } else if (T.spent_usd || T.cost_note || s.phase === 'running' || s.phase === 'finished' || (s.trashed && s.trashed.n))
     F.push(['Total Cost', T.cost_words]);                        // one wording with the run page and the terminal (lib/costs.py)
   return F.map(f => '<div class="hd-f"><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('');
 }
+// the batch's PDFs in the Trash and what they have cost: their spend stays shown (D8). unread: for how many it can't be read (null: that isn't known)
+function trashLine(t, counted) {
+  if (!t || !t.n) return t && t.unread === null ? '<p>The AI cost of this batch\'s PDFs in the Trash can\'t be read.</p>' : '';
+  const none = t.unread === t.n && !t.cost_usd;
+  const lost = t.unread === null ? '; some of their cost can\'t be read' : t.unread ? '; the cost of ' + esc(t.unread) + ' can\'t be read' : '';
+  return '<p>' + esc(t.n) + ' PDF' + plural(t.n) + ' moved to the Trash (' + (none ? 'AI cost can\'t be read' :
+    'AI cost ' + usd(t.cost_usd) + (counted ? ', counted in the cost above' : '') + lost) + ')</p>';
+}
 function body(s) {
   const T = s.totals;
+  // a part of the batch's costs can't be read: nothing more of it can be sent, so no phase offers a step that would be refused
+  const lost = s.phase === 'running' || s.phase === 'finished' ? '' : s.costs_refused || '';
   // every review is finished: nothing is left to review while the decisions are applied, or when applying them failed
   const reviewed = s.phase === 'review' && !s.to_review.length, applying = reviewed && s.books.some(b => b.tone === 'queued' || b.tone === 'processing');
   let h = '<h3 id="bt-phase" tabindex="-1">' + esc(applying ? 'Applying the Reviewed Decisions' : reviewed ? PHASE.stopped : PHASE[s.phase] || s.phase) + '</h3>';
   if (s.test) h += '<p class="pp pp-bar">Test: saved replies, no AI request.</p>';
+  if (lost) h += '<p class="pp-warn-t" id="bt-costs-lost">' + esc(lost) + '</p>';
   // #159 (Patrick's decision: a warning before money is spent, never a refusal): PDFs whose estimate holds word forms back
   function heldBackLine(hb) {
     if (!hb || !hb.length) return '';
@@ -147,34 +158,37 @@ function body(s) {
   // what "Start remediation" is described by: the cost and every warning above (240r point 1)
   const costIds = ['bt-cost', (T.left_out || []).length && 'bt-left-out', (T.held_back || []).length && 'bt-held-back', (T.reread_notes || []).length && 'bt-reread-notes', (T.caution || []).length && 'bt-caution'].filter(Boolean).join(' ');
   // 240: a step over its own limit comes back only with a new estimate
-  const reest = s.from_app && (T.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="bt-again" data-act="again">Get new estimates</button>' : '';
-  if (s.trashed && s.trashed.n) h += '<p>' + esc(s.trashed.n) + ' PDF' + plural(s.trashed.n) + ' moved to the Trash (AI cost ' + usd(s.trashed.cost_usd) + (T.spent_usd ? ', counted in the cost above' : '') + ')</p>';   // D8: the spend stays shown
+  const reest = s.from_app && !lost && (T.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="bt-again" data-act="again">Get new estimates</button>' : '';
+  h += trashLine(s.trashed, T.spent_usd);
   // "not sent" is said of these PDFs only while the others can be sent or were: beside a batch that can't be sent, it would say that the rest is
   const othersSent = !(s.damaged || []).length && (s.phase === 'ready' ? !!(s.spend && s.spend.ok) : s.phase === 'running' || s.phase === 'review');
   if (s.flagged.length) h += '<p>' + s.flagged.length + ' PDF' + (s.flagged.length === 1 ? '' : 's') + ' stopped and need' + (s.flagged.length === 1 ? 's' : '') +
     ' a person' + (othersSent ? ': ' + (s.flagged.length === 1 ? 'it is' : 'they are') + ' not sent' : '') + '. ' + (s.flagged.length === 1 ? 'Its' : 'Each PDF\'s') + ' page says why.</p>';
   if (s.phase === 'estimating') h += '<p>Each PDF is being prepared and estimated (free). This page follows them; you can leave it and come back from the home page.</p>';
-  if (s.phase === 'missing') h += '<p class="pp-warn-t">A PDF\'s estimate is missing, so the batch can\'t be sent.</p><p>Each PDF\'s page says what happened. ' +
-    '"Get new estimates" tries again for the PDFs without a result.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button></div>';
-  if (s.phase === 'needs-spend') h += '<p>The app restarted before the batch started, so nothing was sent.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button>' +
-    '<button type="button" id="bt-dismiss" data-act="dismiss">Dismiss</button></div>';
+  if (s.phase === 'missing') h += '<p class="pp-warn-t">A PDF\'s estimate is missing, so the batch can\'t be sent.</p><p>Each PDF\'s page says what happened.' +
+    (lost ? '</p>' : ' "Get new estimates" tries again for the PDFs without a result.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button></div>');
+  if (s.phase === 'needs-spend') h += '<p>The app restarted before the batch started, so nothing was sent.</p><div class="pp-row">' +
+    (lost ? '' : '<button type="button" id="bt-again" data-act="again">Get new estimates</button>') + '<button type="button" id="bt-dismiss" data-act="dismiss">Dismiss</button></div>';
   if (s.phase === 'ready') {
     if (s.spend && s.spend.ok) h +=
       '<div class="pp-row"><button type="button" class="pp-primary" id="bt-spend" data-act="spend" aria-describedby="' + costIds + '">Start remediation</button>' + reest + '</div>' +
       '<p class="pp-note">' + (s.test ? 'Test: "Start remediation" uses saved replies; nothing is sent to the AI service.' : '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.') + '</p>';
     else if (s.spend && s.spend.code === 'no_credit') h += '<p class="pp-warn-t" id="bt-why">' + esc(s.spend.why) + '</p>' +   // U8: stays while it is the reason
       '<div class="pp-row"><button type="button" class="pp-primary" id="bt-credit" data-act="credit">Check credit again</button>' + reest + '</div>';
-    else h += '<p class="pp-warn-t" id="bt-why">' + esc((s.spend && s.spend.why) || 'This batch can\'t be sent yet.') + '</p><p>' +
-      (s.spend && s.spend.code === 'credit' ? 'The app administrator can add credit.' :
-       s.spend && s.spend.code === 'limit' ? esc(s.spend.advice) :
-       'Each PDF\'s page says more.') + '</p>' + (reest ? '<div class="pp-row">' + reest + '</div>' : '');
+    else {
+      const why = (s.spend && s.spend.why) || 'This batch can\'t be sent yet.', code = s.spend && s.spend.code;
+      const more = code === 'credit' ? 'The app administrator can add credit.' : code === 'limit' ? esc(s.spend.advice) :
+        code === 'damaged' && !(s.damaged || []).length ? '' : 'Each PDF\'s page says more.';      // damaged, but no PDF is: the reason is the batch's own
+      h += (why === lost ? '' : '<p class="pp-warn-t" id="bt-why">' + esc(why) + '</p>') + (more ? '<p>' + more + '</p>' : '') +
+        (reest ? '<div class="pp-row">' + reest + '</div>' : '');
+    }
   }
   if (reviewed) h += applying ? '<p>You can leave this page while processing continues in the background.</p>' : '<p>Each PDF\'s page says what happened.</p>';
   if (s.to_review.length && s.phase !== 'running') h += '<p>' + s.to_review.length + ' PDF' + (s.to_review.length === 1 ? ' is' : 's are') +
     ' ready to review. Open each one from the list; its "Finish review" applies it, and this page and the dashboard follow.' +
     (s.held ? ' ' + s.held + ' of them ' + (s.held === 1 ? 'has' : 'have') + ' missing AI suggestions: open ' + (s.held === 1 ? 'it' : 'each') +
      ' to ask the AI again or to review without them.' : '') + '</p>';      // #151 (review 29 M3)
-  const asking = s.books.filter(b => b.language);                // D4: each PDF that waits for its language, on its own row
+  const asking = lost ? [] : s.books.filter(b => b.language);    // D4: each PDF that waits for its language, on its own row
   if (asking.length) {
     h += '<h3 id="bt-lang-h">Language of the Scanned Pages</h3><p>' + asking.length + ' PDF' + (asking.length === 1 ? ' has' : 's have') +
       ' scanned pages read by OCR. Choose each one\'s language; its estimate follows. The batch can start once every one is answered.</p>';
@@ -319,7 +333,7 @@ function dash(s) {                                               // the batch da
     if (!x) { h += '<td></td><td></td><td></td><td></td><td></td><td></td></tr>'; return; }
     h += '<td>' + esc(x.needs) + '</td><td>' + esc(x.ai) + '</td><td>' + esc(SAFE[x.safety] || x.safety) + '</td>' +
       '<td>' + (x.va == null ? 'not run' : (x.vb == null ? '–' : esc(x.vb)) + ' → ' + esc(x.va) + (x.new ? ' <b>(' + esc(x.new) + ' new)</b>' : '') + (x.left ? '<br><small>' + esc(x.left) + '</small>' : '')) + '</td>' +
-      '<td>' + esc(money(x.cost)) + '</td><td>' + esc(x.pages || 'not counted') + '</td></tr>';   // every value escaped (CodeQL js/xss-through-dom, #93)
+      '<td>' + esc(r.cost_unread ? (x.cost ? 'at least ' + money(x.cost) : 'can\'t be read') : money(x.cost)) + '</td><td>' + esc(x.pages || 'not counted') + '</td></tr>';   // every value escaped (CodeQL js/xss-through-dom, #93)
   });
   return h + '</tbody></table></div><p class="pp-note">Sorted by "Needs a Person", most work first. Automated checks are evidence, not sign-off.' + (s.vera_note ? ' veraPDF: ' + esc(s.vera_note) : '') + '</p>' +
     (BUSY.has(s.phase) ? '<p class="pp-note" id="bt-trash-wait">"Move to Trash" comes back when the batch stops.</p>' :   // #203: the server refuses a move while it runs (trash.why_busy)
