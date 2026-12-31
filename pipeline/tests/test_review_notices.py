@@ -5,13 +5,21 @@ import copy
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import urllib.request
 
 import pagerun
 import pytest
+from lxml import html as lxml_html
 from ports import serving
 from review import core, notices, server
 from review import sessions as S
+from test_band_whole_lines import report
+from test_decorative_captions import GROUP, Book, done, hide
+from test_final_heading_report import opening
+from test_hyphens import run
 from test_review_sessions import run_folder, up
 
 TOUCH = [['One', 'Two']]
@@ -254,6 +262,52 @@ def test_the_open_page_asks_again_at_each_load_and_the_choices_never_hold_a_noti
         with open(os.path.join(p['dir'], name), encoding='utf-8') as f:
             text = f.read()
         assert not [n for n in told if n in text], name
+
+
+# ------------------------------------------------------------------ from the PDF to the notice, with nothing written by hand in between
+def a_joined_heading(tmp_path, monkeypatch):
+    """A heading of one word on each line: no space stands anywhere in it, so none is added and a person listens to it."""
+    log, out = opening(tmp_path, monkeypatch, ['Preface', 'Boats'])
+    return tmp_path / 'book.pdf', log, out
+
+
+def captions_of_hidden_icons(tmp_path, monkeypatch):
+    book = Book(tmp_path / 'book.pdf', [GROUP], [GROUP])
+    return book.path, *done(tmp_path, monkeypatch, book, hide(*book.of('Figure')))
+
+
+@pytest.mark.parametrize(
+    'make, key, count, pages, link',
+    [
+        (a_joined_heading, notices.JOINED, 1, [2], 'Listen to 1 joined heading'),
+        (captions_of_hidden_icons, notices.CAPTIONS, 2, [1, 2], 'See the captions'),
+    ],
+)
+def test_the_notice_of_a_real_result_leads_to_its_section(tmp_path, monkeypatch, make, key, count, pages, link):
+    """apply.py, verify.py and report.py make the result; the notice reads its record, and its link has a place in that very report."""
+    path, log, out = make(tmp_path, monkeypatch)
+    run('verify.py', path, out)
+    with open(f'{out}.verify.json', encoding='utf-8') as f:
+        checks = json.load(f)
+    (tmp_path / 'r').mkdir()
+    report(tmp_path / 'r', [], log, checks=checks)
+    R = tmp_path / 'r' / 'run'
+    shutil.copyfile(out, R / 'b.pdf')
+    script = os.path.join(os.path.dirname(core.__file__), os.pardir, 'report.py')
+    again = [sys.executable, script, str(R), str(tmp_path / 'r' / 'audit'), '--keep']
+    subprocess.run(again, check=True, capture_output=True)
+
+    found = dict(zip((notices.JOINED, notices.CAPTIONS), said(str(R)), strict=True))
+    note = found.pop(key)
+    assert list(found.values()) == [None]
+    assert (note['count'], note['pages'], note['sha256']) == (count, pages, S.sha_file(out))
+    page = lxml_html.fromstring((R / 'review.html').read_text(encoding='utf-8'))
+    (section,) = page.xpath('//*[@id=$id]', id=note['anchor'])
+    text = section.text_content()
+    assert ('PrefaceBoats' if key == notices.JOINED else GROUP[1][1][1]) in text
+    assert [a.get('href') for a in page.xpath('//p[@class="linked"]/a') if a.text_content() == link] == [
+        f'#{note["anchor"]}'
+    ]
 
 
 # ------------------------------------------------------------------ the page

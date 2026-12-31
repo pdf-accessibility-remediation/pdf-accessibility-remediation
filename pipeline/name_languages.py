@@ -1072,7 +1072,7 @@ def main():
         'local': len(local) + len(dict_fs),
         'local_reading': len(local),
         'local_dictionary': len(dict_fs),
-        **({'excluded': excl} if excl.get('total') else {}),
+        **({'excluded': excl} if excl.get('total') or excl.get('catalog_mode') else {}),
         **({'ocr_misreads': {'count': misreads['count']}} if misreads.get('count') else {}),
         **({'dictionary_hint': dict_hint} if dict_hint else {}),
         **({'dictionary_settings': dict_settings} if dict_settings else {}),

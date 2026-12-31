@@ -15,10 +15,11 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import costs as C  # noqa: E402
+from lib import costs as C, langfilter  # noqa: E402
 from webapp import batches as BT  # noqa: E402
 from test_batches import body, ready_batch, two  # noqa: E402,F401
 from test_left_out import described, est, folder, run_page  # noqa: E402
+from test_name_languages import folders, load, run  # noqa: E402
 from test_spend import language_estimate, settings  # noqa: E402
 from test_webapp import setup  # noqa: E402,F401
 
@@ -61,6 +62,32 @@ def test_the_estimate_says_it_and_nothing_else_moves(setup, monkeypatch, more, w
     assert e.get('caution') == want and ('caution' in e) == bool(want)
     monkeypatch.setattr(C, 'caution_of', lambda *a: None)
     assert est(R) == {k: v for k, v in e.items() if k != 'caution'}
+
+
+@pytest.mark.parametrize('sent', [True, False], ids=['some sent', 'nothing to send'])
+@pytest.mark.parametrize('catalog', [True, False])
+def test_the_free_step_writes_that_it_found_a_catalog(tmp_path, monkeypatch, catalog, sent):
+    """name_languages.py's own estimate says it also when no word form was left out of the request, with the same amounts."""
+    real = langfilter.filter_forms
+
+    def filtered(*args, **options):
+        found = real(*args, **options)
+        assert found['excluded']['total'] == 0
+        found['excluded'] = {**found['excluded'], 'catalog_mode': catalog}
+        if not sent:
+            found['kept'] = []
+        return found
+
+    src, A, R = folders(tmp_path)
+    assert run(src, A, R, monkeypatch, '--dry-run') == []
+    plain = load(R / 'language_estimate.json')
+    monkeypatch.setattr(langfilter, 'filter_forms', filtered)
+    assert run(src, A, R, monkeypatch, '--dry-run') == []
+    written = load(R / 'language_estimate.json')
+    assert 'excluded' not in plain and ('excluded' in written) == catalog
+    assert C.caution_of(written.get('dictionary_hint'), written.get('excluded')) == ('catalog' if catalog else None)
+    if sent:
+        assert {k: v for k, v in written.items() if k != 'excluded'} == plain
 
 
 # ------------------------------------------------------------------ the run page
