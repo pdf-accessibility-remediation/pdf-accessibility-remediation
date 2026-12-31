@@ -1276,8 +1276,7 @@ def _serve(
                         **core.language_summary(data['items'], core.language_older(run_dir)),
                         'added_untag': untag.get('added') or {},  # review 25 C9
                         'added_more': added_more,  # review 29 N1; UI Fix 3
-                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
-                        'no_reading': None if ocr_only else core.no_reading_info(R, run_dir),  # #227
+                        **({} if ocr_only else core.record_info(R, run_dir)),  # #159, #227
                         'dictionary_rule': None
                         if ocr_only
                         else core.dictionary_rule_info(ai, R, run_dir, saved=saved),  # #162

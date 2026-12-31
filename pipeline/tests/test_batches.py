@@ -547,14 +547,17 @@ def test_a_reviewed_pdf_is_not_counted_as_ready_to_review(two, tmp_path):
     )
 
 
-def test_the_batch_pages_cost_wording():
-    """The wording Patrick decided, in batch.js's source: the note under the button."""
+def test_the_batch_pages_cost_wording(two, tmp_path):
+    """The wording Patrick decided: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    for w in (
-        'esc(s.spend.advice)',
-        '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.',
-    ):
-        assert w in js, w
+    assert 'esc(s.spend.advice)' in js
+    s = settings(two)
+    ready_batch(two, s)
+    said = (
+        '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is '
+        'the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'
+    )
+    assert f'<p class="pp-note">{said}</p>' in body(tmp_path, BT.state(s, 'bb'))
     assert 'usually $' not in js and '(usually' not in js  # no batch range on a page
 
 

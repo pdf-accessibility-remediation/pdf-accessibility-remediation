@@ -194,7 +194,7 @@ The card says "Stopped:" with the reason in plain words, or the step and the rea
 
 - **Get the estimate:** `ESTIMATE=1 ASK_LANG=1 bash run_api.sh <book> <name> <run name>`: intake, the audit and `decide.py --dry-run`.
 - **A batch's estimates:** one per PDF, `ESTIMATE=1 ASK_LANG=1 RUN_DIR=runs/batches/<label>/<name> bash run_api.sh …`, exactly batch_api.sh's own estimate step. Before them, the app writes the list of PDFs `runs/.app/batches/<label>.books.txt` (one `<short name> <absolute path>` per line, the path its own copy; names unique in the batch; a path with "#" or "|" is refused) and the batch's record `runs/.app/batches/<label>.json`.
-- **A batch's Start remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. Get new estimates for the Unfinished PDFs adds `RETRY=1`.
+- **A batch's Start remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. When the batch has run before, the start adds `RETRY=1`, so only the unfinished PDFs are sent.
 - **After a batch PDF's apply:** `SUMMARY_ONLY=1 bash batch_api.sh <label>` writes the summary again.
 - **Try again with a saved reply:** no `AUTO`, with `REVIEW=1`.
 

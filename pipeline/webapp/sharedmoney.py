@@ -311,6 +311,8 @@ def why_not(
     most = approved(job)
     if most is None:
         return Refusal(UNREAD, "this step's approved amount can't be read")
+    if not most:
+        return None  # it goes on from saved replies: nothing is sent
     others = [j for j in unfinished(al, alive) if j['id'] != job['id']]
     if when == 'turn':
         others = [j for j in others if j['status'] != 'queued' or j['id'] < job['id']]

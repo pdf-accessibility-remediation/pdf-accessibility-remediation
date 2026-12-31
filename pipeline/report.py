@@ -43,6 +43,7 @@ from lib import (
 )  # #227 (wave C2): what was applied automatically, and what was approved in a group
 from lib import dates as DT
 from lib import cjkocr  # #227: the numbers said about OCR lines that run across columns
+from lib import langrecord
 from lib import readorder
 from lib import colorder
 from lib import pagemap
@@ -248,7 +249,7 @@ pr_run = load('page_reads_run.json') or ((prev or {}).get('page_reads') if prev 
 cost_pages = costs._page_money(pr_run)[0]
 pr_listed = (load('page_reads.json', base=A) or {}).get('pages') or []
 # the language step (name_languages.py, #118): its own paid step; a saved reply from elsewhere costs nothing here
-lr_run = load('language_run.json') or ((prev or {}).get('language_run') if prev is not None else None)
+lr_run = langrecord.record(R) or ((prev or {}).get('language_run') if prev is not None else None)
 cost_lang = costs._language_money(lr_run)[0]  # with what an earlier attempt here paid (#135)
 # both with what a request that never finished had paid when its second try went out, as every limit counts it (lib/costs.py)
 # charges not known (#135 (parallel requests)): requests in flight when a step was interrupted, or with no reply in time;
@@ -279,7 +280,7 @@ def language_status():
         prev is not None
         and (prev or {}).get('language_status')
         and not os.path.exists(os.path.join(R, 'language_estimate.json'))
-        and not load('language_run.json')
+        and not langrecord.record(R)
     ):
         return prev['language_status']
     lc = load('lang_candidates.json', base=A)
@@ -323,7 +324,7 @@ def language_status():
         state = 'left_out_book'
     elif ref == 'cap':
         state = 'left_out_cap'
-    elif lr_run and lr_run.get('held_back_count') and not lr_run.get('requests'):
+    elif lr_run and lr_run.get('held_back_count') and not (lr_run.get('requests') or lr_run.get('to_send')):
         state = 'held_back'  # #159: every form held back, none sent
     elif (ai_out.get('language') or {}).get('why') in G0.LANG_HELD:
         state = ai_out['language']['why']  # held for a new estimate, or its estimate not accepted
@@ -340,9 +341,11 @@ def language_status():
     else:
         state = 'not_run'
     out = {'candidates': n, 'state': state}
-    hb = held_back_of(lr_run)
+    hb = langrecord.held_back(lr_run)  # a re-report keeps the earlier record's language_status
     if hb:
         out['held_back'] = hb  # #159: only when forms were held back (records below the limit stay as they were)
+    if langrecord.lost(R):
+        out['record_lost'] = True
     up = unplaced_of(lc)
     if up:
         out['unplaced'] = up  # #161 addition 3: words the finder could not place (none: no key, as before)
@@ -383,21 +386,6 @@ def unplaced_of(lc):
         'forms': [
             {'form': f, 'pages': sorted(p for p in ps if isinstance(p, int))} for f, ps in list(by_form.items())[:200]
         ],
-    }
-
-
-def held_back_of(lr):
-    """#159: what the language step held back, from its record (the first report; a re-report keeps the earlier record's
-    language_status): {count, by_kind, forms (the first 200), sha, why, limit}, or None."""
-    if not isinstance(lr, dict) or not lr.get('held_back_count'):
-        return None
-    return {
-        'count': lr['held_back_count'],
-        'by_kind': lr.get('held_back_by_kind') or {},
-        'forms': list(lr.get('held_back') or [])[:200],
-        'sha': lr.get('held_back_sha'),
-        'why': lr.get('held_back_why') or 'forms',
-        **({'limit': lr['held_back_limit']} if lr.get('held_back_limit') else {}),
     }
 
 
@@ -6681,6 +6669,8 @@ if (
                 )
             ]
         L.append('')
+    if (record.get('language_status') or {}).get('record_lost'):
+        L += [line(langrecord.LOST, entry=False), '']
     if _unp:  # #161 addition 3 (review 02 M9, review 04 L2): never sent, never tagged
         L += [
             line(

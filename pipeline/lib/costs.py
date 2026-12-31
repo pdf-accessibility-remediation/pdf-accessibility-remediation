@@ -1650,7 +1650,13 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         **credit_note(credit),
         'limit_usd': lim,
         'language_local': local,
-        'fits': {'batch': could <= lim and not costs_lost, 'credit': None if credit is None else ceiling <= credit},
+        'sends': bool(
+            adds
+        ),  # False: every PDF left goes on from its complete saved reply, free, so no limit or credit is in its way
+        'fits': {
+            'batch': (could <= lim or not adds) and not costs_lost,
+            'credit': None if credit is None else ceiling <= credit,
+        },
         'blocked': blocked,
         'bounds': {
             'MAX_USD': bound(per_call, L['per_call_usd']) if per_call else None,

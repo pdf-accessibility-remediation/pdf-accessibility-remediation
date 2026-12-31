@@ -540,6 +540,14 @@ def _new(J, kind, run, argv, env, env_set, counted, then, paid, R, slots, extra)
     return job
 
 
+def new_estimates(al: list[dict], label: str, names: list[str], batch_job: dict | None) -> dict[str, dict]:
+    """The newest free estimate job of each of these PDFs of a batch, {name: job}, without those made before batch_job, the batch's last start. No
+    estimate is made while that job waits or runs, so one with a later id was made after it had ended."""
+    of = {f'batches/{label}/{name}': name for name in names}
+    after = batch_job['id'] if batch_job else ''
+    return {of[j['run']]: j for j in al if j['kind'] == 'batch-estimate' and j['run'] in of and j['id'] > after}
+
+
 def create_estimates(J, wanted):
     """The free estimates of several PDFs of a batch, all or none. wanted: [{kind, run, argv, env, env_set, R, extra}]. Each ends the jobs of its
     run that wait for a new estimate, as create() does with supersede_waiting."""

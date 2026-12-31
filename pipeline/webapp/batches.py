@@ -712,6 +712,15 @@ def state(s, label, nm=None, with_dashboard=True):
     ) or {}  # what the click agreed to, frozen: finished books drop out of a live sum
     cost_words = costs.shown_words(B, shown, so_far=bool(active), rd=rd)
     needs = batch_job and batch_job['status'] == 'needs-spend'
+    # estimates made since the last start, for every PDF it left unfinished: the batch can be approved again. The last one of a PDF may have failed
+    sends = [os.path.basename(R) for R in Rs]
+    newer = jobs.new_estimates(jl, label, sends, batch_job)
+    ended = (
+        batch_job
+        and batch_job['status'] in ('failed', 'interrupted', 'done')
+        and not (sends and len(newer) == len(sends))
+    )
+    missing += [n for n, j in newer.items() if j['status'] in ('failed', 'interrupted') and n not in missing]
     finished = sum(1 for x in out if x['finished'])
     summary = os.path.isfile(os.path.join(B, 'summary.html'))
     phase = (
@@ -728,7 +737,7 @@ def state(s, label, nm=None, with_dashboard=True):
         else 'review'
         if reviewing and finished + len(reviewing) + len(flagged) == len(out)
         else 'stopped'
-        if batch_job and batch_job['status'] in ('failed', 'interrupted', 'done')
+        if ended
         else 'missing'
         if missing
         else 'ready'
@@ -751,7 +760,7 @@ def state(s, label, nm=None, with_dashboard=True):
                     f'This batch could cost up to ${costs.up(total["ceiling_usd"]):.2f}, more than the ${total["credit_usd"]:.2f} of credit left.',
                     'credit',
                 )
-            elif total['credit_usd'] is None:
+            elif total['credit_usd'] is None and total['sends']:
                 why, code = SP_.credit_words(s), 'no_credit'  # U8: why, and "Check credit again"
             elif beside := SP_.batch_held(s, label, B, total):  # a part of the credit is held for other runs
                 why, code = beside['words'], beside['code']
@@ -771,7 +780,7 @@ def state(s, label, nm=None, with_dashboard=True):
         'books': out,
         'flagged': flagged,
         'damaged': [title for title, _ in damaged],
-        'missing': missing,
+        'missing': [titles[os.path.join(B, n)] for n in missing],
         'test': test,
         'reviewing': reviewing,
         'to_review': to_review,
@@ -793,6 +802,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'not_known_usd': costs.up(total['not_known_usd']),
             'cost_words': cost_words,
             'books_to_send': len(Rs),
+            'books_saved': sum(1 for x in total['books'] if x['estimate'] is None and x['adds_usd'] is not None),
             'finished': finished,
             'expected': expected,
             'requests': total['requests'],

@@ -127,6 +127,13 @@ function refusalCard(c) {
     '<h4>Next Steps</h4><p>' + esc(c.todo) + '</p>' +
     (c.finish ? '<div class="pp-row"><button type="button" class="pp-primary" id="bt-finish-saved" data-act="finish-saved">Finish from the saved reply</button></div>' : '') + '</div>';
 }
+// which PDFs "Start remediation" sends: after a start that ended, only those left, and none whose reply of the AI was saved whole before that
+function whatIsSent(T, all) {
+  const free = T.books_saved || 0, n = T.books_to_send - free, pdfs = k => k === 1 ? 'PDF' : k + ' PDFs';
+  const saved = free === 1 ? '1 PDF continues from its saved AI reply, free.' : free + ' PDFs continue from their saved AI replies, free.';
+  if (!n) return saved + ' "Start remediation" sends nothing to the AI service.';
+  return '"Start remediation" sends ' + (n === all ? 'every PDF' : 'only the ' + pdfs(n) + ' still to be processed') + ' to the AI service.' + (free ? ' ' + saved : '');
+}
 function body(s) {
   const T = s.totals;
   // a job of the batch may still be running, or a part of its costs can't be read: nothing of it can be sent, so no phase offers a step that would be refused
@@ -151,13 +158,13 @@ function body(s) {
       '. Those word forms will not be sent to the AI or tagged, and ' + (hb.length === 1 ? 'that PDF' : 'those PDFs') +
       ' can\'t be Ready until someone accepts that.</p>';
   }
+  const MOST = 8, some = names => names.slice(0, MOST).join(', ') + (names.length > MOST ? ', and ' + (names.length - MOST) + ' more' : '');
   // PDFs that look like a dictionary or a catalog (batches.py totals.caution): a warning before money is spent, never a refusal. Up to
   // eight are named in the sentence; when there are more, the list under it names every one
   function cautionLine(xs) {
     if (!xs || !xs.length) return '';
-    const MOST = 8, one = xs.length === 1, names = xs.map(x => '<bdi>' + esc(x.name) + '</bdi>');
-    return '<p class="pp-warn-t" id="bt-caution">Caution: ' + (one ? '1 PDF' : xs.length + ' PDFs') + ' (' + names.slice(0, MOST).join(', ') +
-      (xs.length > MOST ? ', and ' + (xs.length - MOST) + ' more' : '') + ') ' +
+    const one = xs.length === 1, names = xs.map(x => '<bdi>' + esc(x.name) + '</bdi>');
+    return '<p class="pp-warn-t" id="bt-caution">Caution: ' + (one ? '1 PDF' : xs.length + ' PDFs') + ' (' + some(names) + ') ' +
       (one ? 'looks like a reference book, such as a dictionary or catalog' : 'look like reference books, such as dictionaries or catalogs') +
       '. These are not supported at the moment, so expect a lot of manual review. Consider using "Move selected to Trash" to take ' +
       (one ? 'it' : 'them') + ' out of this batch, then try ' + (one ? 'it' : 'one') + ' on its own first.</p>' +
@@ -178,14 +185,17 @@ function body(s) {
   if (s.flagged.length) h += '<p>' + s.flagged.length + ' PDF' + (s.flagged.length === 1 ? '' : 's') + ' stopped and need' + (s.flagged.length === 1 ? 's' : '') +
     ' a person' + (othersSent ? ': ' + (s.flagged.length === 1 ? 'it is' : 'they are') + ' not sent' : '') + '. ' + (s.flagged.length === 1 ? 'Its' : 'Each PDF\'s') + ' page says why.</p>';
   if (s.phase === 'estimating') h += '<p>Each PDF is being prepared and estimated (free). This page follows them; you can leave it and come back from the home page.</p>';
-  if (s.phase === 'missing') h += '<p class="pp-warn-t">A PDF\'s estimate is missing, so the batch can\'t be sent.</p><p>Each PDF\'s page says what happened.' +
-    (lost ? '</p>' : ' "Get new estimates" tries again for the PDFs without a result.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button></div>');
+  const gone = s.missing || [], it = gone.length === 1 ? 'that PDF' : 'those PDFs';
+  if (s.phase === 'missing') h += '<p class="pp-warn-t" id="bt-missing">The batch can\'t be sent, because ' + (gone.length === 1 ? '1 PDF has' : gone.length + ' PDFs have') + ' no usable estimate: ' +
+    some(gone.map(n => '<bdi>' + esc(n) + '</bdi>')) + '.</p><p>' + (gone.length === 1 ? 'The page of that PDF' : 'Each PDF\'s page') + ' says what happened.' +
+    (lost ? '</p>' : ' "Get new estimates" tries again for the unfinished PDFs, free. If the estimate fails again, use "Move selected to Trash" to take ' + it +
+      ' out of this batch, and the remaining PDFs can be started.</p><div class="pp-row"><button type="button" id="bt-again" data-act="again">Get new estimates</button></div>');
   if (s.phase === 'needs-spend') h += '<p>The app restarted before the batch started, so nothing was sent.</p><div class="pp-row">' +
     (lost ? '' : '<button type="button" id="bt-again" data-act="again">Get new estimates</button>') + '<button type="button" id="bt-dismiss" data-act="dismiss">Dismiss</button></div>';
   if (s.phase === 'ready') {
     if (s.spend && s.spend.ok) h +=
       '<div class="pp-row"><button type="button" class="pp-primary" id="bt-spend" data-act="spend" aria-describedby="' + costIds + '">Start remediation</button>' + reest + '</div>' +
-      '<p class="pp-note">' + (s.test ? 'Test: "Start remediation" uses saved replies; nothing is sent to the AI service.' : '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.') + '</p>';
+      '<p class="pp-note">' + (s.test ? 'Test: "Start remediation" uses saved replies; nothing is sent to the AI service.' : whatIsSent(T, s.books.length) + (T.books_to_send === T.books_saved ? '' : ' "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.')) + '</p>';
     else if (s.spend && s.spend.code === 'no_credit') h += '<p class="pp-warn-t" id="bt-why">' + esc(s.spend.why) + '</p>' +   // U8: stays while it is the reason
       '<div class="pp-row"><button type="button" class="pp-primary" id="bt-credit" data-act="credit">Check credit again</button>' + reest + '</div>';
     else if (!top) {

@@ -288,6 +288,17 @@ ROWS = [
         None,
     ),
     (
+        'P12',
+        'review',
+        refused_with(r'the record of the language suggestions is damaged'),
+        ('lib/langrecord.py', 'the record of the language suggestions is damaged'),
+        "The review page can't be opened.",
+        "Both saved records of this PDF's language step are damaged, so the app can't tell whether any word forms were left out. Nothing was changed.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
         'P9',
         'retry',
         refused_with(OVER_BATCH),

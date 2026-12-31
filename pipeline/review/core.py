@@ -230,6 +230,7 @@ from review.langrows import (  # noqa: E402, F401
     language_summary,
     no_reading_info,
     pidgin_contexts,
+    record_info,
 )
 from review.order import (  # noqa: E402, F401
     LATE_LISTED,

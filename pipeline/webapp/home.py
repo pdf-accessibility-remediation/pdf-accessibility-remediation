@@ -681,17 +681,21 @@ def batches(s, rows, nm=None):
         done = sum(1 for r in bs if r['finished'])
         lj = last.get(f'batches/{lb}')
         gs = [group_of(r) for r in bs]
+        sends = [r['run'].split('/')[-1] for r in bs if r['status'] == 'Estimate Ready']
+        renewed = bool(lj and sends) and len(jobs.new_estimates(js, lb, sends, lj)) == len(
+            sends
+        )  # since that start: it can be approved again
         g = (
             'processing'
             if (lj and lj['status'] in jobs.ACTIVE) or 'processing' in gs
             else 'failed'
-            if lj and lj['status'] == 'failed'
+            if lj and lj['status'] == 'failed' and not renewed
             else 'waiting-review'
             if 'waiting-review' in gs
             else 'done'
             if gs and all(x == 'done' for x in gs)
             else 'not-started'
-            if not lj and all(x == 'not-started' for x in gs)
+            if (not lj or renewed) and all(x == 'not-started' for x in gs)
             else 'in-progress'
         )
         n_done = sum(1 for x in gs if x == 'done')

@@ -805,7 +805,7 @@ def authorize_batch(s, label, books_list, total, fingerprint, list_sha256, pdfs_
             raise Refused(
                 f'This batch could cost up to ${costs.up(total["ceiling_usd"]):.2f}, more than the ${total["credit_usd"]:.2f} of credit left.'
             )
-        if total['credit_usd'] is None:
+        if total['credit_usd'] is None and total['sends']:
             raise Refused("The credit couldn't be checked, so the cost can't be compared with it.")
         env = {'AUTO': '1', 'JOBS': jobs_n, 'BATCH_MAX_USD': f'{total["bounds"]["BATCH_MAX_USD"]:.2f}', 'MODEL': model}
         if total['bounds'].get('MAX_USD'):
@@ -842,7 +842,9 @@ def authorize_batch(s, label, books_list, total, fingerprint, list_sha256, pdfs_
     argv = ['bash', 'batch_api.sh', label, f'--list-sha256={list_sha256}', f'--pdfs-sha256={pdfs_sha256}', books_list]
     if not test_from:  # what it may spend now: its limit without what the batch had cost before
         most = total['bounds']['BATCH_MAX_USD'] - total['spent_usd'] - total['not_known_usd']
-        extra['shown']['max_usd'] = max(total['ceiling_usd'], requestbudget.rounded_down(most))
+        extra['shown']['max_usd'] = (
+            max(total['ceiling_usd'], requestbudget.rounded_down(most)) if total['sends'] else 0.0
+        )
     R = os.path.join(s['runs'], 'batches', label)
     at = _read_at(*(os.path.join(b['R'], 'run.json') for b in total['books'] if b.get('estimate')))
     job = SM.asked('batch', f'batches/{label}', R, extra['shown'].get('max_usd'))

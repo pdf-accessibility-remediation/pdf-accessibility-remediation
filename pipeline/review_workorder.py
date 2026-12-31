@@ -35,6 +35,7 @@ import sys, os, json, argparse, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
+from lib import langrecord
 from review import core, sessions, server  # noqa: E402
 
 RECORD_UNREADABLE = (
@@ -415,6 +416,7 @@ def main():
     if a.serve:
         if not os.path.exists(os.path.join(R, 'review_items.json')):
             sys.exit('no review_items.json: run with --prepare --pdf <file.pdf> first')
+        langrecord.refuse(R)
         d = core.load(os.path.join(R, 'review_items.json'))
         if not (d.get('session') or {}).get('key') and os.path.isfile(
             d.get('pdf') or ''
