@@ -49,6 +49,7 @@ def signed(**signals):
 
 
 LAYOUT_ALONE = signed()
+LAID_OUT, DICTIONARY = 'Some pages are laid out like a dictionary.', 'This PDF looks like a dictionary or wordbook.'
 
 
 @pytest.mark.parametrize(
@@ -207,10 +208,28 @@ def test_the_run_page_names_no_line_that_is_not_there(setup, tmp_path, caution):
     assert 'pp-caution' not in h and 'aria-describedby="pp-cost">Start remediation</button>' in h
 
 
+@pytest.mark.parametrize(
+    'hint, excluded, says, warns',
+    [
+        (LAYOUT_ALONE, None, LAID_OUT, False),
+        (LAYOUT_ALONE, CATALOG, LAID_OUT, True),  # the warning is about a catalog
+        (HINT, None, DICTIONARY, True),
+        (HINT, CATALOG, DICTIONARY, True),
+    ],
+)
+def test_the_settings_call_it_a_dictionary_only_where_the_warning_does(setup, tmp_path, hint, excluded, says, warns):
+    R = folder(setup)
+    language_estimate(R, 0.4, dictionary_hint=hint, **({'excluded': excluded} if excluded else {}))
+    h = run_page(est(R), tmp_path, settings_box=True)
+    assert f'<p class="pp-note">{says} Applying one target language to its entries avoids' in h
+    assert [text in h for text in (LAID_OUT, DICTIONARY)] == [says == LAID_OUT, says == DICTIONARY]
+    assert ('id="pp-caution"' in h) == warns
+
+
 def test_the_warning_is_outside_the_dictionary_settings():
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     block = js[js.index('function dictEstimateBlock(s)') : js.index('function filterNotesBlock(e)')]
-    assert 'caution' not in block.lower()
+    assert 'cautionLine' not in block and 'Caution' not in block and 'pp-warn' not in block
     assert js.count('return h + cautionLine(e) +\n    \'<div class="pp-row"><button') == 1
 
 

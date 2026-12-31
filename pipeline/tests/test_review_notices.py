@@ -13,6 +13,7 @@ import urllib.request
 import pagerun
 import pytest
 from lxml import html as lxml_html
+from lib import reportlocal
 from ports import serving
 from review import core, notices, server
 from review import sessions as S
@@ -393,7 +394,7 @@ def test_captions_of_hidden_pictures_are_only_told(book, tmp_path, count, words)
     joined, captions, links, state, progress = look(
         book, tmp_path, decorative_caption_note={'count': count, 'anchor': 'decorative-captions'}
     )
-    assert joined is None and links == ['Captions of Hidden Pictures']
+    assert joined is None and links == ['Captions of Hidden Pictures'] and words == reportlocal.made_ordinary(count)
     assert (
         f'In the finished PDF for session 1, {words} Changes in this review are not in that PDF.On PDF 4.'
         in captions[0]

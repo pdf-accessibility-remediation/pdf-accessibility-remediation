@@ -46,7 +46,7 @@ text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py re
 
 import re, collections
 from typing import Any
-from lib import gaptext, bands, labeljoin, notapplied
+from lib import gaptext, bands, labeljoin, notapplied, topics
 from lib.workorder_check import pages_named
 
 REPEAT = 4
@@ -1422,7 +1422,7 @@ def rows(
         )
     for n, Ls in sorted(by_any.items()):  # 140r L1: counted once, in words true for the case
         ps = sorted({L['page'] for L in Ls})
-        lbl = rules[n - 1].get('label') or 'text rule'
+        lbl = topics.staff_label(rules[n - 1].get('label')) or 'text rule'
         out.append(
             {
                 'what': PREFIXES[3] + f'rule {n} ("{lbl}") on {first_pages(ps, cite)}',

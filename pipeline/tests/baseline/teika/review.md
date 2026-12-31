@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 30, 2026, at 4:00 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.241 ($0.0009 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 30, 2026, at 6:00 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.241 ($0.0009 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.5s · audit 53.8s · reuse saved reply 2.0s · apply 101.8s · verify 24.6s · total 183.7s
+Time: intake 1.6s · audit 59.7s · reuse saved reply 1.8s · apply 112.0s · verify 25.0s · total 200.1s
 
 ## Overview
 
@@ -35,7 +35,7 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§19](#19-deferred-by-the-pipeline) |
-| 2 decisions by the AI were not used: "title page ornament"; "title page ornament" | PDF 4 (printed iii) | [Automated Checks](#automated-checks) |
+| 2 decisions by the AI were not used: "title page ornament" | PDF 4 (printed iii) | [Automated Checks](#automated-checks) |
 | Printed text on the copyright page and on three text pages is not tagged, so a screen reader skips it. It ne… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§18](#18-deferred-by-the-ai) |
 | Check where Tables 1, 2 and 3 are read. They are to be moved together to just before the text of PDF 97 (pri… | PDF 94–97 (printed 81–84) | [§18](#18-deferred-by-the-ai) |
 | … and 1 more | | §18 |
@@ -397,8 +397,7 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **Item to hide as decoration: "title page ornament"** on PDF 4 (printed iii): Only a figure drawn as one image can be hidden as decoration.
-- **Item to hide as decoration: "title page ornament"** on PDF 4 (printed iii): Only a figure drawn as one image can be hidden as decoration.
+- **Item to hide as decoration: "title page ornament"** on PDF 4 (printed iii), the text "P" (2 places): only a figure drawn as one image can be hidden as decoration.
 
 ## What Was Changed
 

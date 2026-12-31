@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 30, 2026, at 5:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 87.4s · reuse saved reply 2.1s · apply 136.9s · verify 55.2s · total 282.6s
+Time: intake 1.3s · audit 95.9s · reuse saved reply 1.8s · apply 152.3s · verify 66.2s · total 317.5s
 
 ## Overview
 
@@ -73,7 +73,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 7 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 12 tags checked · 0 not matching their words or language · 32 of the PDF's own tags say another language in their text |
-| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 1 deferred, and 1 for PDF/UA only (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |

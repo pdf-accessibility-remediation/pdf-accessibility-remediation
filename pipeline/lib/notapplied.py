@@ -134,7 +134,7 @@ def _wrote(where: str, item: Any, row: dict[str, Any]) -> str:
         return f'{was}"{_short(item["reads"])}"'
     for key in ('label', 'title', 'alt', 'text', 'what', 'form'):
         if isinstance(item.get(key), str) and item[key].strip():
-            return f'"{_short(item[key])}"'
+            return f'"{_short((topics.staff_label(item[key]) if key == "label" else "") or item[key])}"'
     styles = item.get('entry_styles')
     if isinstance(styles, list) and styles:
         return ', '.join(f'"{_short(style)}"' for style in styles)
@@ -147,6 +147,8 @@ def _kind(row: dict[str, Any]) -> tuple[str, str]:
     if op:
         kind = next((one for pattern, (one, _several) in plainwhy.KINDS if pattern.match(op)), OTHER)
         wrote = next((m[1] for pattern in NAMED if (m := pattern.match(op))), '')
+        if op.startswith('artifact '):
+            wrote = topics.staff_label(wrote) or wrote
         return kind, f'"{_short(wrote)}"' if wrote else ''
     where = str(row.get('where') or '')
     kind = next((kind for start, kind in DROPPED if where.startswith(start)), OTHER)

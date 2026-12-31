@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 5:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 72.7s · reuse saved reply 1.7s · apply 75.2s · verify 38.4s · total 188.7s
+Time: intake 0.8s · audit 87.2s · reuse saved reply 2.1s · apply 80.4s · verify 41.6s · total 212.1s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.7s · audit 72.7s · reuse saved reply 1.7s · apply 75.2s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (6 deferred by the AI · 3 deferred by the pipeline · 10 CHECK rows)  
+**Needs a person:** 18 (6 deferred by the AI · 3 deferred by the pipeline · 9 CHECK rows)  
 **AI decisions:** 131 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 57 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 167 · tag-tree index entries 57 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 2 after (2 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
 | Marked text not reachable from the tag tree: 1 orphan run (PDF 8 (printed vii)) | PDF 8 (printed vii) | [Automated Checks](#automated-checks) |
-| Links missing text or description: 1 unresolved (PDF 21 (printed xx)) | PDF 21 (printed xx) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
 | Nested links (a link inside another link): 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) | PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
 | Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 1 line to join to a heading (the two do not stand in the same part of the tag tree) | 6 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-6) |
-| … and 14 more | | §8, §15, §16, §18, §19 |
+| Fonts not embedded or missing character maps: 1 not embedded | PDF 4 (printed iii), PDF 126 (printed 101), PDF 213 (printed 188), PDF 244 (printed 219) | [§8](#8-fonts) |
+| … and 13 more | | §8, §15, §16, §18, §19 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -52,7 +52,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
-| Empty tags removed when proven empty | OK | 166 removed |
+| Empty tags removed when proven empty | OK | 167 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
 | No empty tags | OK | 0 empty tags |
@@ -62,7 +62,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | **CHECK** | 1 orphan run (PDF 8 (printed vii)) |
 | One Document root | OK | Document 1 |
-| Every link tied to its text and described | **CHECK** | 1 unresolved (PDF 21 (printed xx)) · 0 without description · 0 pointing to no annotation |
+| Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | **CHECK** | 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) |
 | Headings: no skipped levels | OK | H1 1 · H2 16 · H3 49 · H4 5 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
@@ -343,11 +343,11 @@ Link addresses that look broken (listed, not changed):
 - PDF 214 (printed 189): `http:Trˆˆi).13`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 - PDF 244 (printed 219): `http:Vietnam].Hà`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 12. Empty Tags (166 removed, 0 kept)
+### 12. Empty Tags (167 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
-- Removed: 62 Link, 54 TOCI, 19 P, 18 TOCI_Page, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
+- Removed: 62 Link, 54 TOCI, 20 P, 18 TOCI_Page, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
 - 3 unused index entries that named removed tags were cleared (page: not on this tag)
 - Empty Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag) removed (no content under them)
 
@@ -479,7 +479,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: URL-only description replaced by the sentence around it | 11 |
 | links: the same description for the rest of an address on another line | 11 |
 | notes: unique /ID added | 60 |
-| structure: empty tag removed (proven empty) | 166 |
+| structure: empty tag removed (proven empty) | 167 |
 | structure: unused index entries of removed empty tags cleared | 3 |
 | hyphens: word joined across a line end (spoken text) | 700 |
 | heading: missing space added where two of its lines meet (spoken text) | 9 |

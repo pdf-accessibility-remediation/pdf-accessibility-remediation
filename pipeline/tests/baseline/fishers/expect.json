@@ -40,7 +40,7 @@
    "retype → P": 1,
    "retype → Span": 12,
    "role map: style with no mapping mapped": 1,
-   "structure: empty tag removed (proven empty)": 166,
+   "structure: empty tag removed (proven empty)": 167,
    "structure: unused index entries of removed empty tags cleared": 3,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 8,
    "tag tree index: entries repaired": 49
@@ -129,7 +129,7 @@
    "Lbl": 21,
    "Link": 2693,
    "Note": 60,
-   "P": 1903,
+   "P": 1902,
    "Part": 1,
    "Reference": 40,
    "Sect": 2,

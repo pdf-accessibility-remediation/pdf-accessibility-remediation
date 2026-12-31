@@ -456,7 +456,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/glance.py` | The "Overview" numbers for a finished run, from `record.json` and `review.md`; shared by `report.py`, `report_html.py` and `review_ocr.py` (see [lib/glance.py](#libglancepy)) |
 | `lib/plainwhy.py` | The plain sentences of the "Deferred" list: what each row says is wrong and what to do, worked out from the record. Also which rows an approval of the OCR text, or the check of the Hawaiian pages, closes (#227) |
 | `lib/notapplied.py` | "Decisions Not Applied" in plain words: the kind of each decision, what the AI wrote for it, its page and the reason |
-| `lib/reportlocal.py` | `review.md`'s lines about what the pipeline did by its own rules: spaces added to joined headings, and captions of hidden pictures made ordinary text |
+| `lib/reportlocal.py` | `review.md`'s lines about what the pipeline did by its own rules: spaces added to joined headings, captions of hidden pictures made ordinary text, and how many places the pipeline deferred |
 | `lib/report_helpers.py` | Small wordings that the report's tables share: a whole text in one cell, marks for control characters, a count that was not made |
 | `lib/report_html_helpers.py` | Small parts of `review.html`: the notices under "Ready to Ship?", the count of language tags not placed, and the script that empties a section's search before a link leads into it |
 | `lib/samerows.py` | The pairs of findings that say the same about the same pages, and are one row on the "Deferred" list with both sources (#227) |
@@ -599,7 +599,7 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 
 The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent. `reply_cost` reads what one AI request cost from OpenRouter's reply, for every step: with a key that bills an AI provider's own account (BYOK), OpenRouter's fee and the provider's charge together.
 
-The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every other PDF. `caution_of` sets it from what the free language step wrote (`dictionary_hint`, and `catalog_mode` in the count of word forms not sent), never from a title or a file name. The run page and the batch page show it before the AI is paid; no cost, limit or fingerprint reads it.
+The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every other PDF. `caution_of` sets it from what the free language step wrote (`dictionary_hint`, and `catalog_mode` in the count of word forms not sent). A hint whose only sign is the page layout gives no caution, because ordinary prose can have such a layout. The dictionary settings are still offered then, and say that some pages are laid out like a dictionary. The run page and the batch page show it before the AI is paid; no cost, limit or fingerprint reads it.
 
 ### lib/costhistory.py
 

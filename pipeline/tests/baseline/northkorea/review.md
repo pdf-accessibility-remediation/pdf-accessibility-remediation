@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 30, 2026, at 5:59 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 29.9s · reuse saved reply 1.6s · apply 33.4s · verify 43.5s · total 109.2s
+Time: intake 0.7s · audit 34.4s · reuse saved reply 1.7s · apply 30.7s · verify 46.2s · total 113.7s
 
 ## Overview
 
@@ -258,7 +258,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Each item is something to look at, not a proven failure.
 
-- 1.3.2 1 section read away from its printed place, as in the original (this run did not move it). Listen through each where it is read, or move it with move_section:
+- 1.3.2 1 section read away from its printed place, as in the original (this run did not move it). Listen through each where it is read, or move it to its printed place in "Review again" or in the PDF's tags:
   - PDF 5 (printed iv): Article "© 2021 University of Hawai‘i Press Library of Congress Control Number: 202094698", read after PDF 236 (printed 223)
 
 ### 12. Deferred by the AI

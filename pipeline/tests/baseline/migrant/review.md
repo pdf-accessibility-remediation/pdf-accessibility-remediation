@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 30, 2026, at 5:59 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.2s · audit 97.6s · reuse saved reply 1.7s · apply 176.4s · verify 40.6s · total 317.5s
+Time: intake 1.2s · audit 109.3s · reuse saved reply 1.8s · apply 187.0s · verify 43.2s · total 342.5s
 
 ## Overview
 
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 1 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the pipeline | **CHECK** | 3 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 2 deferred, and 1 for PDF/UA only (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -408,7 +408,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 211 (printed 194) (2 jumps)
-- 1.3.2 2 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
+- 1.3.2 2 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it to its printed place in "Review again" or in the PDF's tags:
   - PDF 210–211 (printed 193–194): Story "(Continued)", read after PDF 317 (printed 300)
   - PDF 211 (printed 194): Story "Current Use", read after PDF 317 (printed 300)
 - 2.4.6 PDF 26 (printed 9): the heading "NOTES" twice in a row

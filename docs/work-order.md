@@ -1374,6 +1374,7 @@ The printed lines of a joined heading often have no space character between them
 - **Only where two printed lines meet.** Words that touch on one line are left for a person.
 - **All places of a heading or none.** When something speaks against one place, the whole heading stays as it is.
 - **Never on the whole heading:** that would hide the languages, links and joined words inside it. A word with a language tag or a spoken text of its own isn't used, and no line-end hyphen gives way to a space.
+- **A publisher's own mark on the printed spaces is no obstacle** when its spoken text is only white space or control characters, such as a tab and U+0007. The mark stays as it is. A mark with any other sign, also an invisible one such as a soft hyphen, leaves the heading for a person.
 - **Only in a PDF whose text layer marks its word breaks with spaces.** When fewer than one in ten has one, or that can't be counted, a single added space wouldn't be enough. A heading with no space in it at all is left for the same reason.
 - **Left as it is, too:** a heading on more than one page, one whose text is drawn by a form inside the page, one that already has a spoken text or a description, one with a picture or an empty link inside, rotated text, and a gap whose signs don't show whether a space belongs there.
 
@@ -1437,7 +1438,7 @@ This happens only when all of this holds:
 - No decision names the caption, and it isn't numbered ("Figure 3").
 - In the finished PDF, the caption still stands alone in its group.
 
-`review.md` lists these captions in their own section, "Caption text beside hidden decorative pictures", and a line under "Ready to Ship?" in `review.html` gives their number and pages. When one of them starts a section, a person gives it the appropriate heading level.
+`review.md` lists these captions in their own section, "Caption text beside hidden decorative pictures", and a line under "Ready to Ship?" in `review.html` gives their number and pages. Nobody has to act on them unless one starts a section. A person then sets its heading level in the PDF's tags.
 
 ### Contents entries that stand in a list
 

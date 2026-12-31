@@ -14,7 +14,7 @@ import pytest
 from test_band_whole_lines import report
 
 import report_html
-from lib import glance, notapplied, pagenums, plainwhy, report_html_helpers, reportlocal, structrows, topics
+from lib import glance, notapplied, pagenums, plainwhy, report_html_helpers, reportlocal, rulemisses, structrows, topics
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTE = 'The rule for PDF 2 hides only the repeated printing.'
@@ -192,9 +192,17 @@ def test_a_note_for_a_person_says_it_too():
         (LEFT, '"repeated table header" (rule 1) left visible on PDF 2'),
         (
             'running head "hidden filler text (untagged-owner)" was not hidden on PDF 3',
-            '"hidden filler text" was not hidden on PDF 3',
+            '"hidden filler text (where it has no tag)" was not hidden on PDF 3',
         ),
-        ('running foot "folio (tagged)" left visible on PDF 3', 'running foot "folio" left visible on PDF 3'),
+        (
+            'running foot "folio (tagged)" left visible on PDF 3',
+            'running foot "folio (where it has a tag)" left visible on PDF 3',
+        ),
+        (
+            '2 orphan runs in the top band were not matched by rule "folio (untagged)"',
+            '2 orphan runs in the top band were not matched by rule "folio (where it has no tag)"',
+        ),
+        ('Odd tag "a (tagged)" on PDF 3', 'Odd tag "a (tagged)" on PDF 3'),  # no rule: the words are the book's
         ('running head "The Table" left visible on PDF 3', 'running head "The Table" left visible on PDF 3'),
         ('CJK mixed with Latin in one run', 'CJK mixed with Latin in one run'),
         (None, ''),
@@ -204,10 +212,64 @@ def test_a_rule_is_called_what_it_hides(what, shown):
     assert topics.rule_row(what) == shown
 
 
-def test_the_ais_remark_on_tags_is_not_shown(tmp_path):
-    rule = {'label': 'hidden filler text (untagged-owner)', 'pages': [1, 2], 'regex': 'x', 'band': 'any'}
-    md, _record = report(tmp_path, [rule], {})
-    assert 'Rule 1, "hidden filler text": ' in md and 'untagged-owner' not in md
+TWO_RULES = [
+    {'label': 'hidden filler text (tagged)', 'pages': [1, 2], 'regex': 'x', 'band': 'any'},
+    {'label': 'hidden filler text (untagged-owner)', 'pages': [1, 2], 'regex': 'x', 'band': 'any', 'orphans': True},
+]
+
+
+@pytest.mark.parametrize('failed, tag', [(1, 'a'), (2, 'no')])
+@pytest.mark.parametrize('old', [False, True], ids=['new log', 'older log'])
+def test_two_rules_for_one_text_are_told_apart(tmp_path, failed, tag, old):
+    """The AI's marks are not shown, and every place that names the rule which hid nothing names that one: they differ in nothing but the tag."""
+    raw = TWO_RULES[failed - 1]['label']
+    what = f'running head "{raw}" was not hidden on ' if old else topics.rh_deferred_what(raw, 'was not hidden', '')
+    log = {
+        'deferred': [{'what': f'{what}PDF 1–2', 'why': rulemisses.ONE, 'pages': [1, 2], 'rule': failed}],
+        'applied': {f'artifact: "{TWO_RULES[2 - failed]["label"]}" (inside a form)': 5},
+    }
+    md, record = report(tmp_path, TWO_RULES, log)
+    label, other = (f'"hidden filler text (where it has {one} tag)"' for one in (tag, 'no' if tag == 'a' else 'a'))
+    assert 'Rule 1, "hidden filler text (where it has a tag)": ' in md
+    assert 'Rule 2, "hidden filler text (where it has no tag)": ' in md
+    assert f'- {label} was not hidden on PDF 1–2: ' in md and f'| artifact: {other} (inside a form) | 5 |' in md
+    (row,) = [x for x in record['glance']['issues'] if 'filler' in x['text']]
+    assert row['text'] == f'{label} not found on PDF 1–2'
+    page = (tmp_path / 'run' / 'review.html').read_text(encoding='utf-8')
+    assert not [text for text in (md, page) if '(tagged)' in text or 'untagged-owner' in text]
+
+
+def test_a_refusal_is_said_of_its_own_rule_only():
+    """Two rules for one text: the pages of one never stand for the other's."""
+    log = {'rejected': [refusal(7, TWO_RULES[0]['label'], 1)]}
+    log['deferred'] = [{'what': topics.rh_deferred_what(TWO_RULES[1]['label'], 'left visible', 'PDF 2'), 'pages': [2]}]
+    assert notapplied.hiding_refused(log) == {
+        'hidden filler text (where it has a tag)': {1},
+        'hidden filler text (where it has no tag)': {2},
+    }
+
+
+@pytest.mark.parametrize(
+    'label, shown',
+    [
+        ('folio (Tagged owner)', 'folio (where it has a tag)'),
+        ('folio (untagged) at the foot', 'folio (where it has no tag) at the foot'),
+        ('(untagged-owner)', ''),
+        ('folio (tagged by hand)', 'folio (tagged by hand)'),
+        ('folio', 'folio'),
+        (None, ''),
+    ],
+)
+def test_the_ais_mark_on_tags_in_plain_words(label, shown):
+    assert topics.staff_label(label) == shown == topics.staff_label(topics.staff_label(label))
+
+
+def test_a_dropped_or_refused_decision_has_the_plain_label_too():
+    dropped = {'where': 'artifacts.text_rules[1]', 'item': TWO_RULES[1], 'why': 'x'}
+    refused = {'op': 'artifact hidden filler text (untagged-owner) (7, 0)', 'page': 1, 'why': 'x'}
+    for row in (dropped, refused):
+        (said,) = notapplied.lines([row], cite, 9, lambda _row: '')
+        assert ': "hidden filler text (where it has no tag)"' in said and 'untagged' not in said
 
 
 # ------------------------------------------------------------------ counts

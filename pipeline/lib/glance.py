@@ -3120,7 +3120,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             continue
         one, many, act = plainwhy.dropped(w_)
         names_ = [
-            str((d.get('item') or {}).get('label'))
+            topics.staff_label(d['item']['label']) or str(d['item']['label'])
             for d in ds
             if isinstance(d.get('item'), dict) and d['item'].get('label')
         ]

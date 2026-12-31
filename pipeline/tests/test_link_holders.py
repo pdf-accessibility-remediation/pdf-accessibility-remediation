@@ -351,3 +351,16 @@ def test_areas_of_no_page_leave_the_root_of_the_tree(tmp_path):
 
     got, log, _ver, _out = tied(tmp_path, change)
     assert got == WRAPPED and log['applied']['links: references to off-page annotations removed'] == 1
+
+
+@pytest.mark.parametrize('listed', [True, False])
+def test_the_roots_only_child_is_written_as_a_list(tmp_path, listed):
+    """A new Link writes the root's children as a list, as every result had them: a PDF whose links need nothing else stays the same file."""
+
+    def change(tree):
+        tree.root.K = pikepdf.Array([tree.doc]) if listed else tree.doc
+        tree.area(0)
+
+    path = tied(tmp_path, change)[-1]
+    with pikepdf.open(path) as pdf:
+        assert isinstance(pdf.Root.StructTreeRoot.K, pikepdf.Array) and len(pdf.Root.StructTreeRoot.K) == 1

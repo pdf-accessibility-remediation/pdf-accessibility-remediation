@@ -1021,7 +1021,8 @@ function dictEstimateBlock(s) {
     '<p class="pp-note">' + smp.map(x => esc(typeof x === 'string' ? x : x.form)).join(' · ') + '</p></details>' : '';
   return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
     '<legend>Dictionary Language Rule</legend>' +
-    '<p class="pp-note">This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
+    '<p class="pp-note">' + (e.caution === 'dictionary' ? 'This PDF looks like a dictionary or wordbook.' : 'Some pages are laid out like a dictionary.') +   // the second: the layout is its only sign
+    ' Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use dictionary rule for entries and examples</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use dictionary rule for headwords only</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send all word forms to the AI</label></div>' +

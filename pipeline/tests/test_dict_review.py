@@ -653,7 +653,11 @@ def test_ui_wording_h4_and_l1():
     assert 'Preview Sample (' in panel
     assert 'e.language_misreads.count' in panel
     assert (
-        'This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.'
+        'This PDF looks like a dictionary or wordbook.' in panel
+        and 'Some pages are laid out like a dictionary.' in panel
+    )
+    assert (
+        ' Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.'
         in panel
     )
     assert (

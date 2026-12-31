@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 30, 2026, at 3:57 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 5:57 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.4s · audit 28.2s · reuse saved reply 1.8s · apply 15.3s · verify 8.2s · total 53.9s
+Time: intake 0.5s · audit 33.2s · reuse saved reply 2.1s · apply 18.1s · verify 8.8s · total 62.7s
 
 ## Overview
 
@@ -339,7 +339,7 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 ### 12. One-item Lists Turned Into Paragraphs by Rule (41)
 
-A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
+A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few. If one is a real list, tag it as a list again in the PDF's tags.
 
 In 3 of them, the item also held tags of its own, such as a list of chapters. The label and the text before those tags became a paragraph; the tags follow it, in the same order and unchanged.
 

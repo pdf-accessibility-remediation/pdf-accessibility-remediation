@@ -1056,6 +1056,8 @@ def _tie(
         return next((h for h in links if desc_runs(run, h, run.eff_pg.get(h.objgen))), links[-1])
     if W is None:
         W = new_elem(run, 'Link', run.st, [])
+        # the root's children as a list, also a single one: a PDF without a doubly held link stays the same file
+        set_kids(run, run.st, kids(run, run.st))
         ok(run, 'links: new Link element created')
     W.S = pikepdf.Name('/Link')
     tree_set(run, W, '/Pg', run.pages[pno - 1].obj)

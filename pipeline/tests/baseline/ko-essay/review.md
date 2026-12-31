@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 30, 2026, at 4:41 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 6:01 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 1.7s · reuse saved reply 1.7s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.1s · total 5.4s
+Time: intake 0.6s · audit 2.7s · reuse saved reply 1.6s · language tags: saved decisions 0.5s · apply 0.8s · verify 3.2s · total 9.4s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.3s · audit 1.7s · reuse saved reply 1.7s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 3 (0 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row)  
+**Needs a person:** 2 (0 deferred by the AI · 2 deferred by the pipeline · 1 CHECK row) · 1 finding has more than one source and is counted under each · 1 more says the same as one counted here  
 **AI decisions:** 9 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 places) → 0 after (0 places) · 0 newly failing · 11 rules not checked
@@ -34,7 +34,6 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Work-order decisions not applied: 3 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) | PDF 2 | [§6](#6-decisions-not-applied-3) |
-| Running head "repeated table header" left visible on PDF 2 | PDF 2 | [§5](#5-deferred-by-the-pipeline) |
 | Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§5](#5-deferred-by-the-pipeline) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -119,20 +118,22 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Reviewer note from the AI: The table runs from PDF 1 onto PDF 2, and its column-name row is printed again at the top of PDF 2. The header cells hold both printings, so each column name would be read twice. The rule for PDF 2 hides only the repeated printing. Please check that each column name is now read once. The existing heading levels, list and table caption are correct and were kept.
 
+The pipeline could not apply this rule on PDF 2, so the text may still be read twice.
+
 The AI wrote this note before its decisions were checked and carried out, so it may describe a change that was not made. What was not done is listed under "Deferred by the Pipeline" and "Decisions Not Applied".
 
 ### 5. Deferred by the Pipeline
 
-- running head "repeated table header" (rule 1) left visible on PDF 2: the line is split across tags (the element that holds the line also holds text off the line; the line does not stand apart from the text) (1 line)
+- "repeated table header" (rule 1) left visible on PDF 2: the line is split across tags (the element that holds the line also holds text off the line; the line does not stand apart from the text) (1 line)
 - CJK mixed with Latin in one run (PDF 1)
 
 ### 6. Decisions Not Applied (3)
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2: the tag holds more than that one piece of text.
-- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2: the tag holds more than that one piece of text.
-- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2: the tag holds more than that one piece of text.
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2, the text "나라 나라": the tag holds more than that one piece of text.
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2, the text "이름 이름": the tag holds more than that one piece of text.
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 2, the text "주원료 주원료": the tag holds more than that one piece of text.
 
 ### 7. Language Tags
 

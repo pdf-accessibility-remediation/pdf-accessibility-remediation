@@ -495,19 +495,24 @@ def _strip_outer_parens(s):
     return s
 
 
-# what the AI adds to a label for itself, not for a reader: "hidden filler text (untagged-owner)"
-_OWNER = re.compile(r'\s*\((?:un)?tagged(?:[-_ ]owner)?\)', re.IGNORECASE)
+# the AI's own mark in a label: "hidden filler text (untagged-owner)", beside a rule "hidden filler text (tagged)" for the same text
+_OWNER = re.compile(r'\s*\((un)?tagged(?:[-_ ]owner)?\)', re.IGNORECASE)
 # labels of a hiding rule for something else than running heads, running feet and page numbers
 _OTHER_TEXT = re.compile(
     r'\b(?:table|column)[- ](?:header|heading|name|title)s?\b|\bheader rows?\b|\b(?:filler|hidden) text\b|\bwatermarks?\b',
     re.IGNORECASE,
 )
 _RULE_ROW = re.compile(r'^running (?:head|foot) "(.+?)"(?= )', re.IGNORECASE | re.DOTALL)
+_HIDDEN_ROW = re.compile(r'^artifact: "(.+)"(?: \([^()"]*\))?$', re.DOTALL)
 
 
 def staff_label(label: object) -> str:
-    """The AI's label of a rule as staff read it: without the AI's own remark on which tags the rule is for."""
-    return _OWNER.sub('', str(label or '')).strip()
+    """The AI's label of a rule as staff read it: its mark for text with or without a tag in plain words, which tell apart two rules for the same text.
+    '' for a label that is such a mark alone."""
+    text = str(label or '')
+    if not _OWNER.sub('', text).strip():
+        return ''
+    return _OWNER.sub(lambda mark: f' (where it has {"no" if mark[1] else "a"} tag)', text).strip()
 
 
 def names_other_text(label: object) -> bool:
@@ -519,12 +524,21 @@ def rule_row(what: object) -> str:
     """What apply.py's log says of a hiding rule, as staff read it: `running head "repeated table header" left visible on PDF 2` names a running
     head that is none. Any other text stays as it is."""
     text = str(what or '')
+    if missed := _ORPHAN_UNMATCHED.match(text):
+        return f'{text[: missed.start(3)]}{staff_label(missed[3])}{text[missed.end(3) :]}'
     named = _RULE_ROW.match(text)
     if not named:
         return text
     label = staff_label(named[1])
     kind = '' if names_other_text(label) else text[: named.start(1) - 1]
     return f'{kind}"{label}"{text[named.end() :]}'
+
+
+def changed_row(step: object) -> str:
+    """One kind of change in apply.py's log, as staff read it: the label of a hiding rule in `artifact: "…"` as staff_label() has it."""
+    text = str(step or '')
+    named = _HIDDEN_ROW.match(text)
+    return f'{text[: named.start(1)]}{staff_label(named[1]) or named[1]}{text[named.end(1) :]}' if named else text
 
 
 def clean_rh_label(label):
@@ -636,7 +650,7 @@ def short_item(tid, text):
     elif tid == 'orphan_unmatched':
         m = _ORPHAN_UNMATCHED.match(s)
         if m:
-            return f'"{m.group(3)}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
+            return f'"{staff_label(m.group(3))}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
     elif tid in ('lang_misfit', 'lang_bad'):
         s = re.sub(r'^/Lang ("[^"]*") on \S+ on ', r'Language tag \1 on ', s)
         s = re.sub(r'^/Lang ("[^"]*") on ', r'Language tag \1 on ', s)

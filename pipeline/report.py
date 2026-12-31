@@ -7177,7 +7177,7 @@ if n == 0:
     L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [
-    f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()
+    f'| {topics.changed_row(k)} | {v} |' for k, v in (log.get('applied') or {}).items()
 ]
 # #176 (line-end hyphens, checklist 3.3), those marked on scanned pages, and #177 (words split inside a line)
 L += hyphenlines.hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {}, ver.get('scan_hyphens') or {})

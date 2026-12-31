@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 30, 2026, at 8:48 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.119 ($0.0024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 6:00 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.119 ($0.0024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 8.4s · reuse saved reply 1.5s · apply 14.8s · verify 7.1s · total 32.3s
+Time: intake 0.6s · audit 6.0s · reuse saved reply 2.0s · apply 16.2s · verify 6.9s · total 31.7s
 
 ## Overview
 
@@ -216,7 +216,7 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 ### 9. One-item Lists Turned Into Paragraphs by Rule (15)
 
-A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
+A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few. If one is a real list, tag it as a list again in the PDF's tags.
 
 - PDF 11: label "2.3.": "2.3. Long consonants. Each of the consonants, except h and"
 - PDF 12: label "2.4.": "2.4. Consonant clusters. In Ilokano, two consonants may"

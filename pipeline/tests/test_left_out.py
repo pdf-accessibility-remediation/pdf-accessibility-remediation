@@ -278,15 +278,17 @@ def js(code, tmp_path):
     return r.stdout
 
 
-def run_page(e, tmp_path, spend={'ok': True}):
-    """panel.js's own functions on one estimate: the "Start remediation" part of the run page."""
+def run_page(e, tmp_path, spend={'ok': True}, settings_box=False):
+    """panel.js's own functions on one estimate: the "Start remediation" part of the run page. settings_box: with the dictionary settings."""
     src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     cost = src[src.index('const NONE_WHY') : src.index('const NEXT = ')]
     a = src.index('  h += \'<p id="pp-cost">\'')
     tail = src[a : src.index('\n}\n', a)]
+    block = src[src.index('function dictEstimateBlock(s)') : src.index('function filterNotesBlock(e)')]
     return js(
         "const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), usd = v => '$' + Number(v).toFixed(2);\n"
-        "const filterNotesBlock = () => '', dictEstimateBlock = () => '';\n"
+        + "const filterNotesBlock = () => '';\n"
+        + (block if settings_box else "const dictEstimateBlock = () => '';\n")
         + cost
         + f'\nfunction part(s) {{ const e = s.estimate; let h = "";\n{tail}\n}}\n(typeof print === "function" ? print : console.log)(part({json.dumps({"estimate": e, "spend": spend})}));',
         tmp_path,
