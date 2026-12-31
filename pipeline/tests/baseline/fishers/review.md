@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 75.5s · reuse saved reply 1.7s · apply 78.0s · verify 36.6s · total 193.2s
+Time: intake 0.7s · audit 72.7s · reuse saved reply 1.7s · apply 75.2s · verify 38.4s · total 188.7s
 
 ## Overview
 
@@ -34,10 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Marked text not reachable from the tag tree: 1 orphan run | see Automated Checks | [Automated Checks](#automated-checks) |
-| Links missing text or description: 1 unresolved | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Nested links (a link inside another link): 11 | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 1 other decision (the two do not stand in the same part of the tag tree) | 6 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-6) |
+| Marked text not reachable from the tag tree: 1 orphan run (PDF 8 (printed vii)) | PDF 8 (printed vii) | [Automated Checks](#automated-checks) |
+| Links missing text or description: 1 unresolved (PDF 21 (printed xx)) | PDF 21 (printed xx) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Nested links (a link inside another link): 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) | PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 1 line to join to a heading (the two do not stand in the same part of the tag tree) | 6 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-6) |
 | … and 14 more | | §8, §15, §16, §18, §19 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -60,10 +60,10 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every caption grouped with its figure | OK | all grouped |
 | No link whose only text is a URL | **CHECK** | 2: PDF 5 (printed iv), PDF 158 (printed 133) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
-| All marked text reachable from the tag tree | **CHECK** | 1 orphan run |
+| All marked text reachable from the tag tree | **CHECK** | 1 orphan run (PDF 8 (printed vii)) |
 | One Document root | OK | Document 1 |
-| Every link tied to its text and described | **CHECK** | 1 unresolved · 0 without description · 0 pointing to no annotation |
-| No link nested inside another | **CHECK** | 11 |
+| Every link tied to its text and described | **CHECK** | 1 unresolved (PDF 21 (printed xx)) · 0 without description · 0 pointing to no annotation |
+| No link nested inside another | **CHECK** | 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) |
 | Headings: no skipped levels | OK | H1 1 · H2 16 · H3 49 · H4 5 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 25 figures, 0 placeholder |
@@ -140,18 +140,18 @@ Heading levels by style (as applied):
 |---|---|---|---:|
 | Artifact | Div | RoleMap (added: the style had no mapping) | 1 |
 
-**Check the spaces in 5 joined headings.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
-
 Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
 
 | Page | Lines joined | Heading in the PDF | Spaces between words |
 |---|---|---|---|
-| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society:Historical and Vernacular Geographies | **CHECK**: no space between "Society:" and "Historical" |
-| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religionin Vietnam | **CHECK**: no space between "Religion" and "in" |
-| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and SocialBoundaries among Fishersand Farmers | **CHECK**: no space between "Social" and "Boundaries", "Fishers" and "and" |
-| PDF 132 (printed 107) | and Indiscipline among · State Agents, Religious · Modernizers, and Fishers | Discipline, Purification,and Indiscipline amongState Agents, ReligiousModernizers, and Fishers | **CHECK**: no space between "Purification," and "and", "among" and "State", "Religious" and "Modernizers," |
-| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels andSpratlys Vietnamese throughCommemoration | **CHECK**: no space between "and" and "Spratlys", "through" and "Commemoration" |
+| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society: Historical and Vernacular Geographies | OK |
+| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religion in Vietnam | OK |
+| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and Social Boundaries among Fishers and Farmers | OK |
+| PDF 132 (printed 107) | and Indiscipline among · State Agents, Religious · Modernizers, and Fishers | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers | OK |
+| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels and Spratlys Vietnamese through Commemoration | OK |
 | PDF 186 (printed 161) | CHAPTER 6 | CHAPTER 6 Women and New Gendered Ritual Divisions | OK |
+
+The pipeline added the missing spaces to 5 joined headings for screen readers. The printed text of those headings did not change.
 
 Headings the pipeline made ordinary text. Check that none of them is a heading:
 
@@ -428,12 +428,12 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **join 9979 0 into 9977 0**: the two do not stand in the same part of the tag tree
-- **actual_text 11514 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies"
-- **actual_text 11712 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’"
-- **actual_text 11748 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn"
-- **actual_text 11880 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn"
-- **actual_text 11896 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor"
+- **Line to join to a heading** on PDF 4 (printed iii): the two do not stand in the same part of the tag tree.
+- **Spoken text** on PDF 56 (printed 31): it adds or changes words or punctuation: the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies".
+- **Spoken text** on PDF 116 (printed 91): it adds or changes words or punctuation: the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’".
+- **Spoken text** on PDF 126 (printed 101): it adds or changes words or punctuation: the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn".
+- **Spoken text** on PDF 170 (printed 145): it adds or changes words or punctuation: the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn".
+- **Spoken text** on PDF 175 (printed 150): it adds or changes words or punctuation: the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor".
 
 ### 21. Language Tags
 
@@ -482,6 +482,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | structure: empty tag removed (proven empty) | 166 |
 | structure: unused index entries of removed empty tags cleared | 3 |
 | hyphens: word joined across a line end (spoken text) | 700 |
+| heading: missing space added where two of its lines meet (spoken text) | 9 |
 | back matter: bibliography entry tagged BibEntry | 304 |
 | back matter: index wrapped in Index | 1 |
 | list: tag that stood directly in it given a list item | 14 |

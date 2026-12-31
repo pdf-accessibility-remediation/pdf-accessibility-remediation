@@ -94,6 +94,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `webapp/lang.py` | "Language of the Scanned Pages" (#45): the question from `_intake/languages.json` (or intake's CJK stop), its evidence in plain words, and the answer's environment |
 | `webapp/trash.py`, `webapp/trash.js` | "Move to Trash" (#45): a run, a batch whole or in part, an added PDF or several; the plans the confirmations show, the refusals, the moves, `runs/.app/trash-log.json`. "Recover" (#96): the home page's Trash view, its reasons, and recovering a move, all or nothing ([The app](app-setup.md#move-to-trash)) |
 | `webapp/manualpage.py`, `webapp/manual.js`, `webapp/evaluation.css` | The app's Accessibility Evaluation page (see [webapp/manualpage.py](#webappmanualpagepy)) |
+| `webapp/runmeta.py` | A run's own details (`record.json`, `run.json`, `_intake/intake.json`) as the app may use them, whatever the files hold: values for showing a run, and one check that every action goes through first, so nothing starts from a file that can't be read |
 | `webapp/pages.py` | A run's report page as the app shows it, built from that run's own `record.json` and `review.md` with the current code and kept in `runs/.app/pages/`, so an old run gets the new page too |
 | `webapp/downloads.py` | A run's versions and their downloads (see [webapp/downloads.py](#webappdownloadspy)) |
 | `webapp/credit.py` | The credit the app shows: read as `decide.py` reads it, or why it can't be read |
@@ -384,6 +385,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/captionplaces.py` | The page, words and style of a table's or list's caption, for its card and for `review.md` (#227). The digest gives only the first page of a list |
 | `lib/joinheads.py` | Which chapter labels and subtitles can be read as part of their chapter's title, and why another can't (#227). It only plans: `apply.py` moves the text. See [Labels and subtitles read with their title](work-order.md#labels-and-subtitles-read-with-their-title) |
 | `lib/labeljoin.py` | Chapter labels that are joined to the title below them without a decision: which wording counts as a label, what speaks against a pair, the choice `keep_apart` in the work order, and its rows on the review page. See [Chapter labels joined automatically](work-order.md#chapter-labels-joined-automatically) |
+| `lib/joinedheads.py` | The headings that a label or a subtitle was joined to: the report's lines about them, which ones a person should listen to, where their section begins, and whether the text layer marks few of its word breaks with a space |
 | `lib/labelplaces.py` | The chapter labels of a PDF and the words directly below each, so that a choice to keep a pair separate goes with an edited PDF only while that pair stands in it |
 | `lib/markspeech.py` | Which words a screen reader is given instead of the printed ones by the marks in a page's content (`/ActualText`, `/Alt`, `/E`). Asked of a chapter label before it is joined, and of a restored line by `verify.py` |
 | `lib/rulemisses.py` | The hiding rules that hid nothing: one entry for a person for all rules with one label, with their pages and numbers (#227). A rule whose lines were hidden in the PDF already gets no entry: record.json's `apply.rules_already_hidden` names it. `look_first()` puts the pages first where the finished PDF still has a line that the rule names (`likely_read`) |
@@ -438,6 +440,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `review/workers.py` | The server's threads and processes that work in the background (#227). Once the server closes, none starts any more, and those under way are ended and waited for before their files are removed |
 | `review/altapplied.py` | For an edit by hand that changed alt texts only: do the pipeline's own steps change more? (#227, see [Editing the PDF by hand](hand-edits.md)) |
 | `review/restorelines.py` | "Hidden Lines to Check" on the review page (#227): which lines are offered, and the check of each choice against the run's own record. The line's id, the reasons and the choices come from `lib/restoreline.py` |
+| `review/notices.py` | What a reopened review says about the finished PDF: the joined headings to listen to, and the captions of hidden pictures. Read from the record, only while the PDF on disk is the one it describes. Never a choice and never counted |
 | `review/addform.py` | "Add a word form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
@@ -452,6 +455,10 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/verarules.py` | Which rules of the pinned veraPDF profile really ran, and when two results can be compared (#227) |
 | `lib/glance.py` | The "Overview" numbers for a finished run, from `record.json` and `review.md`; shared by `report.py`, `report_html.py` and `review_ocr.py` (see [lib/glance.py](#libglancepy)) |
 | `lib/plainwhy.py` | The plain sentences of the "Deferred" list: what each row says is wrong and what to do, worked out from the record. Also which rows an approval of the OCR text, or the check of the Hawaiian pages, closes (#227) |
+| `lib/notapplied.py` | "Decisions Not Applied" in plain words: the kind of each decision, what the AI wrote for it, its page and the reason |
+| `lib/reportlocal.py` | `review.md`'s lines about what the pipeline did by its own rules: spaces added to joined headings, and captions of hidden pictures made ordinary text |
+| `lib/report_helpers.py` | Small wordings that the report's tables share: a whole text in one cell, marks for control characters, a count that was not made |
+| `lib/report_html_helpers.py` | Small parts of `review.html`: the notices under "Ready to Ship?", the count of language tags not placed, and the script that empties a section's search before a link leads into it |
 | `lib/samerows.py` | The pairs of findings that say the same about the same pages, and are one row on the "Deferred" list with both sources (#227) |
 | `review/hawaiian.py` | "Pages in Hawaiian" on the review page: the pages, their finished text, and the record of the check (see [Pages in Hawaiian](review-ocr.md#pages-in-hawaiian)) |
 | `lib/plpages.py` | Reads each page once with pdfplumber, and keeps only what `audit.py` and `apply.py` use: characters (with `unread` on a space that the publisher marked as one that isn't read), image boxes, size and the visible area (CropBox). `visible()` works that area out for every step that needs it, `verify.py` included, also on a page cut more on one side than on the other or turned (`/Rotate`). `in_pdf()` and `as_seen()` turn a place on the page as a person sees it into the PDF's own coordinates and back: a Figure's box, a bookmark, and the text boxes intake leaves out when it measures a page's ink |
@@ -476,7 +483,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/pdfium_fix.py` | Closes PDFium's pages and documents as soon as nothing uses them, in the thread that used them (#227). pypdfium2 leaves them to Python's clean-up, which could close one while another thread draws a page, and the program could crash. Imported wherever pypdfium2 is; changes no result. Written for pypdfium2 5.7.1: with another version, `tests/test_pdfium_fix.py` fails until that version has been looked at |
 | `lib/places.py` | The computer's places for page work (#227): up to six, shared by all PDFs that are processed at the same time. Each page that Tesseract reads for `intake.py`, `apply.py` or `suggest_ocr_lang.py` takes one, in turn, and a program that ends gives its places back by itself. The helpers of `lib/pagework.py` take the same places. See [Intake](intake.md) |
 | `lib/pagework.py` | Works on a long PDF's pages in several processes and hands the results back in page order (#227), for `intake.py`, `audit.py`, `apply.py` and `verify.py`. A helper process runs only while it holds one of the places of `lib/places.py`. When one fails, its pages are worked on again by the step itself and the log says so. See [Page work in several processes](intake.md#page-work-in-several-processes) |
-| `lib/verifypages.py` | What `verify.py` reads on every page of the original and the result: whether it looks the same, its text, spoken text and what is hidden. One page at a time, so that `lib/pagework.py` can spread the pages. Changes nothing |
+| `lib/verifypages.py` | What `verify.py` reads on every page of the original and the result: whether it looks the same, its text, spoken text and what is hidden. One page at a time, so that `lib/pagework.py` can spread the pages. Also the pages that the findings about the tag tree are on. Changes nothing |
 | `lib/verifier.py` | For `verify_model.py`: picks the decisions, writes the questions without the first answer, judges the replies and scores them |
 | `lib/firstrequest.py` | Sends the work-order request, once more when the first try brought nothing usable, counts each charge once, and reads the answer (#227). See [When the first request fails](options.md#when-the-first-request-fails) |
 | `lib/requestbudget.py` | What a work-order request can cost at most with any model, from OpenRouter's prices, and whether the dollar limits have room for it (#227). See [Costs with other models](models.md#costs-with-other-models) |
@@ -538,10 +545,12 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/apply_scantables.py` | Tables of scanned pages that a person approved beside the page, on one page or over several |
 | `lib/apply_tables.py` | Tables: a table's own children, header cells and their direction, and whether an approval still holds |
 | `lib/apply_figures.py` | Alt text and captions, and untagged pages that hold a drawing |
+| `lib/apply_captions.py` | The caption of a small picture that was hidden as decoration becomes a paragraph (see [Captions of hidden decorative pictures](work-order.md#captions-of-hidden-decorative-pictures)) |
 | `lib/apply_links.py` | Links: their tags, their alt text, and the words that say where they go. `links_by_heading` in the log lists the links that took the spaces of their heading's spoken text. `settle_line_ends()` makes the words whole that a line end cuts in a link's sentence, once the hyphen step has joined them |
 | `lib/apply_language.py` | Language tags: which runs get which language, and which places are refused, with the reason |
 | `lib/apply_langpass.py`, `lib/apply_langsplit.py` | The late work of the language step: runs that hold a language place or a spoken text are split, each page is drawn again and compared, and only what passed is written |
 | `lib/apply_speech.py`, `lib/apply_spoken.py` | The work order's spoken text, narrowed to the words that differ from the print (#180), and words read as one although they are printed in pieces (#176, #177) |
+| `lib/apply_joinspace.py` | The missing space where two printed lines of a joined heading meet, as a spoken text on the word beside it (see [Spaces in joined headings](work-order.md#spaces-in-joined-headings)) |
 | `lib/apply_ocr.py` | Hidden text of scanned pages: page readings and a person's corrections |
 | `lib/apply_ocrwords.py` | Each misread word form that the work order names, given its printed spelling wherever it stands. `no_mark` in the log counts the places where the printed ʻokina was not added, and `okina_left_out` says why and what became of each |
 | `lib/apply_ocrlayer.py` | An OCR layer as it stands: its fonts' codes, its words, and the operators that draw each word |
@@ -589,6 +598,8 @@ A reused reply (FROM=, REPLY=, a review's re-apply) carries the original call's 
 ### lib/costs.py
 
 The default dollar limits, each kind's output room, a step's Max Estimated Cost, limits and credit, the fingerprint, and the bounds a "Start remediation" passes on (MAX_USD, BOOK_MAX_USD, BATCH_MAX_USD). Also the actual cost after a run and its one wording, and a batch's totals and what it has spent. `reply_cost` reads what one AI request cost from OpenRouter's reply, for every step: with a key that bills an AI provider's own account (BYOK), OpenRouter's fee and the provider's charge together.
+
+The estimate's `caution` is `"dictionary"` or `"catalog"`, and absent for every other PDF. `caution_of` sets it from what the free language step wrote (`dictionary_hint`, and `catalog_mode` in the count of word forms not sent), never from a title or a file name. The run page and the batch page show it before the AI is paid; no cost, limit or fingerprint reads it.
 
 ### lib/costhistory.py
 

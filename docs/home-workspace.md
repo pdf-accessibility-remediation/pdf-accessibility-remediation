@@ -62,6 +62,7 @@ A batch is Queued while it waits to start, Processing while it runs, Failed when
 - Ready to Review, Waiting for a Language
 - Estimating, Estimate Ready, Running, Queued (with its place in line, "Queued (#2)", when it has one)
 - Stopped: Needs a Person, Failed, Cleared
+- Run Details Unavailable: a file of the run (`record.json`, `run.json` or `_intake/intake.json`) is damaged. The row has the folder's name and no cost, and nothing can be started, approved or shipped from that run. Its page says why. Start a new run of the PDF, or ask whoever looks after the app. A batch that holds such a PDF can't be sent until the PDF is moved to the Trash
 
 ### PDF names
 

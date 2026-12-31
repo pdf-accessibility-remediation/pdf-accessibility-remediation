@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 4:00 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.024 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 1.8s · reuse saved reply 1.6s · language tags: saved decisions 0.4s · apply 0.5s · verify 1.9s · total 6.9s
+Time: intake 0.5s · audit 2.5s · reuse saved reply 1.6s · language tags: saved decisions 0.4s · apply 0.6s · verify 2.5s · total 8.1s
 
 ## Overview
 
@@ -130,9 +130,9 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **artifact repeated table header (42, 0)**: element is not a single marked-content run
-- **artifact repeated table header (44, 0)**: element is not a single marked-content run
-- **artifact repeated table header (46, 0)**: element is not a single marked-content run
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 1: the tag holds more than that one piece of text.
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 1: the tag holds more than that one piece of text.
+- **Text to hide as a running head, page number or other decoration: "repeated table header"** on PDF 1: the tag holds more than that one piece of text.
 
 ### 7. Language Tags
 

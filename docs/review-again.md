@@ -45,6 +45,12 @@ Headings that a rule of the pipeline added or changed after the AI's decisions a
 
 Lines that a hiding rule hides and that may be part of the text are shown under ["Hidden Lines to Check"](review-page.md#hidden-lines-to-check), when the last result named any.
 
+Two notices tell what the finished PDF of the last result holds (`review/notices.py`). They are no choices, and "Finish review" doesn't ask about them:
+- **"Listen to 3 joined headings"** stands with the chapter labels when words still touch in joined headings of that PDF. It gives the pages and opens the list in the report.
+- **"Captions of Hidden Pictures"** names the captions that became ordinary paragraphs because their pictures were hidden as decoration.
+
+Both are about that PDF only. Changes made in the open review are not in it yet, and a notice is left out when the PDF on disk is not the one the record describes.
+
 A choice under ["Lines That Look Like Headings"](review-page.md#lines-that-look-like-headings) opens as it was left. The page says that it comes from a previous session, and the record keeps the names of those who made it. One line or the whole group can be taken back.
 
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.

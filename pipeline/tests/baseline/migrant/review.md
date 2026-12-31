@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.1s · audit 103.9s · reuse saved reply 2.1s · apply 164.1s · verify 36.8s · total 309.0s
+Time: intake 1.2s · audit 97.6s · reuse saved reply 1.7s · apply 176.4s · verify 40.6s · total 317.5s
 
 ## Overview
 
@@ -35,7 +35,7 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | 30 figures below 150 pixels per inch (ppi), likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 30 pages, PDF 11 (printed x) to PDF 248 (printed 231) | [Automated Checks](#automated-checks) |
 | 4 links whose only text is a web address (PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227)) | PDF 149 (printed 132), PDF 197 (printed 180), PDF 200 (printed 183), PDF 244 (printed 227) | [§10](#10-links-whose-description-was-only-a-url-68) |
-| Work-order decisions not applied: 1 section move (the place to move this section to was not found) | see §19 | [§19](#19-decisions-not-applied-1) |
+| Work-order decisions not applied: 1 section move (the place to move this section to was not found) | PDF 1 (printed Cover) | [§19](#19-decisions-not-applied-1) |
 | Reading order jumps back up a column (2 jumps) | PDF 211 (printed 194) | [§15](#15-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§15](#15-wcag-checks-verapdf-does-not-make) |
 | … and 10 more | | §15, §16, §17, §18 |
@@ -453,7 +453,7 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **move_section**: the place to move this section to was not found
+- **Section move** on PDF 1 (printed Cover): the place to move this section to was not found.
 
 ### 20. Language Tags
 

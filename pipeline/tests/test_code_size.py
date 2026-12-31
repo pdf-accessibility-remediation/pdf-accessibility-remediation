@@ -33,13 +33,13 @@ FILE_LINES, FUNCTION_LINES, FUNCTION_STATEMENTS = 2500, 300, 150
 
 # file: the most lines it may have
 LONG_FILES = {
-    'decide.py': 2781,
-    'intake.py': 4706,
+    'decide.py': 2714,
+    'intake.py': 4699,
     'lib/glance.py': 3478,
-    'report.py': 7495,
-    'report_html.py': 2803,
-    'verify.py': 2949,
-    'webapp/runs.py': 2545,
+    'report.py': 7354,
+    'report_html.py': 2800,
+    'verify.py': 2875,
+    'webapp/runs.py': 2528,
 }
 
 # file: the functions in it, a function inside another one as outer.inner, each with the most (lines, statements) it may have

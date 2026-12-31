@@ -10,6 +10,7 @@
    "figure: alt text": 21,
    "heading: ActualText": 7,
    "heading: a label or subtitle joined to its title": 1,
+   "heading: missing space added where two of its lines meet (spoken text)": 1,
    "hyphens: word joined across a line end (spoken text)": 1793,
    "language: /Lang spelling tidied": 32,
    "language: ja on existing Span": 10,
@@ -115,7 +116,7 @@
    "Link": 4019,
    "Note": 57,
    "P": 2288,
-   "Span": 6252,
+   "Span": 6253,
    "TOC": 10,
    "TOCI": 78
   },

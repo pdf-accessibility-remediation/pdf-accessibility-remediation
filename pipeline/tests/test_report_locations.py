@@ -200,24 +200,7 @@ def test_every_row_of_the_page_says_where(tmp_path):
     assert not re.search(r'\b\d+ 0\b|\bobj\b', texts)
 
 
-# The saved reports are from before these rows had pages. Each mark goes when that book's report is saved again: it fails then (strict).
-SAVED_BEFORE = {
-    'fishers': 'nested links, an unresolved link and an orphan run without their pages',
-    'migrant': 'a section move without its page',
-    'northkorea': 'a section move without its page',
-    'teika': 'two decisions that were not used, without their page',
-}
-
-
-@pytest.mark.parametrize(
-    'name',
-    [
-        pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=SAVED_BEFORE[name]))
-        if name in SAVED_BEFORE
-        else name
-        for name in baselines()
-    ],
-)
+@pytest.mark.parametrize('name', baselines())
 def test_every_row_of_a_saved_overview_says_where(name):
     rows, count = baseline(name)
     assert [row.text for row in rows if place(row, count) is None] == []

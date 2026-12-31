@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.0s · audit 92.5s · reuse saved reply 1.8s · apply 128.6s · verify 46.2s · total 271.1s
+Time: intake 1.0s · audit 87.4s · reuse saved reply 2.1s · apply 136.9s · verify 55.2s · total 282.6s
 
 ## Overview
 
@@ -131,13 +131,13 @@ Not changed by the AI. Check they are adequate.
 
 ### 3. Headings
 
-**Check the spaces in 1 joined heading.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
-
 Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
 
 | Page | Lines joined | Heading in the PDF | Spaces between words |
 |---|---|---|---|
-| PDF 4 (printed iii) | Tactics & Theories | Global AsiasTactics & Theories | **CHECK**: no space between "Asias" and "Tactics" |
+| PDF 4 (printed iii) | Tactics & Theories | Global Asias Tactics & Theories | OK |
+
+The pipeline added the missing spaces to 1 joined heading for screen readers. The printed text of that heading did not change.
 
 Spoken text set by the AI (should match what is printed):
 
@@ -554,13 +554,13 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **actual_text 16328 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin", the spoken text "Interleaf—Vortex: Global Asias, Where to Begin"
-- **actual_text 18548 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension"
-- **actual_text 16322 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—O­ceanic­Transits", the spoken text "Interleaf—Oceanic Transits"
-- **actual_text 18516 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf–­“Naturales­tagalos”", the spoken text "Interleaf–“Naturales tagalos”"
-- **actual_text 17685 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­Reorientations", the spoken text "Interleaf—Reorientations"
-- **actual_text 16459 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­“Beyond­­English”", the spoken text "Interleaf—“Beyond English”"
-- **actual_text 14996 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes", the spoken text "Interleaf—New Roots/New Routes"
+- **Spoken text** on PDF 27 (printed 12): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin", the spoken text "Interleaf—Vortex: Global Asias, Where to Begin".
+- **Spoken text** on PDF 28 (printed 13): it adds or changes words or punctuation: the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension".
+- **Spoken text** on PDF 67 (printed 52): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—O­ceanic­Transits", the spoken text "Interleaf—Oceanic Transits".
+- **Spoken text** on PDF 119 (printed 104): it adds or changes words or punctuation: the text in the PDF reads "Interleaf–­“Naturales­tagalos”", the spoken text "Interleaf–“Naturales tagalos”".
+- **Spoken text** on PDF 177 (printed 162): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­Reorientations", the spoken text "Interleaf—Reorientations".
+- **Spoken text** on PDF 241 (printed 226): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­“Beyond­­English”", the spoken text "Interleaf—“Beyond English”".
+- **Spoken text** on PDF 297 (printed 282): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes", the spoken text "Interleaf—New Roots/New Routes".
 
 ### 17. Language Tags
 
@@ -596,6 +596,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: the same description for the rest of an address on another line | 116 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
+| heading: missing space added where two of its lines meet (spoken text) | 1 |
 | split words: word joined inside a line (spoken text) | 2492 |
 | hyphens: word joined across a line end (spoken text) | 1793 |
 | spoken text: placed on the corrected words | 2 |

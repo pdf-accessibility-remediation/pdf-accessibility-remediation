@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 30, 2026, at 3:58 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.124 ($0.0005 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 23.0s · reuse saved reply 1.6s · apply 20.9s · verify 36.2s · total 82.2s
+Time: intake 0.8s · audit 29.9s · reuse saved reply 1.6s · apply 33.4s · verify 43.5s · total 109.2s
 
 ## Overview
 
@@ -37,7 +37,7 @@ Automated checks are evidence, not sign-off.
 | Captions not grouped with their figure: PDF 75 (printed 62): 2 captions | PDF 75 (printed 62) | [§9](#9-structure-left-for-a-person) |
 | 2 links whose only text is a web address (PDF 213 (printed 200)) | PDF 213 (printed 200) | [§6](#6-links-whose-description-was-only-a-url-28) |
 | Elements outside the document's main container: 773 elements sitting at the top level | see Automated Checks | [Automated Checks](#automated-checks) |
-| Work-order decisions not applied: 1 section move (2 sections were found on the pages the move names, so the right one is not certain) | see §14 | [§14](#14-decisions-not-applied-1) |
+| Work-order decisions not applied: 1 section move (2 sections were found on the pages the move names, so the right one is not certain) | PDF 5 (printed iv) | [§14](#14-decisions-not-applied-1) |
 | … and 5 more | | §4, §11, §12, §13 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -279,7 +279,7 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **move_section**: 2 sections were found on the pages the move names, so the right one is not certain
+- **Section move** on PDF 5 (printed iv): 2 sections were found on the pages the move names, so the right one is not certain.
 
 ## What Was Changed
 

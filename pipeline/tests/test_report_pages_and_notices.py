@@ -1,7 +1,7 @@
 """Where the report says that a fault of the tag tree is (lib/verifypages.py), what it says of a decision that was not used (lib/notapplied.py,
 lib/plainwhy.py), and the notices of review.html that count nowhere (lib/report_html_helpers.py, lib/reportlocal.py). Made-up books only.
 
-    python -m pytest tests/test_report_b1_b4.py -q
+    python -m pytest tests/test_report_pages_and_notices.py -q
 """
 
 import copy
