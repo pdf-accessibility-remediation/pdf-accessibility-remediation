@@ -225,3 +225,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-30 · moralfoods, ilokano · Python 3.13 · workorder_v21.md: Escape control characters and clarify spacing notice in joined-heading reports (review.md only: the same saved answers, no new request, no record field changed)
 
 - 2026-12-30 · fishers, teika, moralfoods, globalasias, northkorea, migrant, ko-essay, romanization-ocr · Python 3.13 · workorder_v21.md: joined headings get the missing space where two of their printed lines meet (fishers, teika, moralfoods, globalasias), findings about the tag tree name their pages (fishers), and decisions that were not used are named in plain words with their page (all but moralfoods); saved replies unchanged
+
+- 2026-12-30 · ko-essay · Python 3.13 · workorder_v21.md: a text that was not hidden names the page it is on, not the page its tag starts on

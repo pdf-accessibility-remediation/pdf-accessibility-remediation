@@ -14,8 +14,10 @@ import sys
 import pikepdf
 import pytest
 from pikepdf import Array, Dictionary, Name
+from test_band_rules import apply
 from test_band_whole_lines import report
 from test_dates import js_file_cmd, js_runner
+from test_decorative_captions import Book
 
 import report_html
 from lib import notapplied, plainwhy, report_html_helpers, reportlocal, verifypages
@@ -448,6 +450,29 @@ def test_a_refused_change_has_the_page_of_its_tag(tmp_path):
     }
     _md, record = report(tmp_path, [], log, digest=LISTS)
     assert [row.get('page') for row in record['apply']['rejected']] == [1, 2, 2]
+
+
+@pytest.mark.parametrize('by_rule', [False, True])
+def test_a_text_that_is_not_hidden_is_on_its_own_page(tmp_path, monkeypatch, by_rule):
+    """A table's header cell that goes on to the next page. by_rule: a rule for page 2 names its text there, and the cell has text of its own on
+    both pages. Else the cell is named itself, and its text on page 1 is in a tag inside it."""
+    start = 'Rooms' if by_rule else [('P', 'Rooms')]
+    book = Book(tmp_path / 'b.pdf', [('Div', start)], [('P', 'Rooms again')])
+    with pikepdf.open(book.path, allow_overwriting_input=True) as pdf:
+        cell, again = (pdf.get_object(int(name.split()[0]), 0) for name in (book.of('Div')[0], book.of('P')[-2]))
+        mcid = int(again.K[0])
+        cell.K.append(Dictionary(Type=Name.MCR, Pg=pdf.pages[1].obj, MCID=mcid))
+        pdf.Root.StructTreeRoot.ParentTree.Nums[3][mcid] = cell
+        kids = pdf.Root.StructTreeRoot.K[0].K
+        del kids[[kid.objgen for kid in kids].index(again.objgen)]
+        pdf.save(book.path)
+    with pikepdf.open(book.path) as pdf:
+        (name,) = (f'{el.objgen[0]} {el.objgen[1]}' for el in pdf.Root.StructTreeRoot.K[0].K if el.S == Name.Div)
+    what = {'label': 'repeated table header', 'type': 'Pagination'}
+    rules = [{**what, 'subtype': 'Header', 'pages': [2, 2], 'regex': 'Rooms again', 'band': 'any'}] if by_rule else []
+    log, _out = apply(tmp_path, book.path, rules, monkeypatch, elements=[] if by_rule else [{**what, 'obj': name}])
+    (row,) = [row for row in log['rejected'] if row['op'].startswith('artifact repeated table header')]
+    assert (row['why'], row['page']) == ('element is not a single marked-content run', 2)
 
 
 @pytest.mark.parametrize(
