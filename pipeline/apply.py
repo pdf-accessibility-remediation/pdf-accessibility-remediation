@@ -35,6 +35,7 @@ from lib import (
     apply_artifacts,
     apply_back,
     apply_backmatter,
+    apply_captions,
     apply_contents,
     apply_figures,
     apply_finish,
@@ -43,6 +44,7 @@ from lib import (
     apply_headings,
     apply_hiding,
     apply_index,
+    apply_joinspace,
     apply_langpass,
     apply_language,
     apply_links,
@@ -100,6 +102,8 @@ for module in (
     apply_spoken,
     apply_back,
     apply_notes,
+    apply_joinspace,
+    apply_captions,
 ):
     module.setup(run)
 
@@ -203,6 +207,7 @@ STEPS = [
     ('split_words', apply_spoken.op_split_words),
     ('links', apply_links.op_links),
     ('spoken_words', apply_spoken.op_spoken_words),
+    ('join_spaces', apply_joinspace.op_join_spaces),
     ('move_section', apply_moves.op_move_section),
     ('move_text', apply_moves.op_move_text),
     ('fix_figure_order', apply_moves.op_fix_figure_order),
@@ -221,6 +226,7 @@ ALWAYS = {
     'language',
     'hyphens',
     'spoken_words',
+    'join_spaces',
     'split_words',
     'ocr_corrections',
     'move_text',
@@ -248,6 +254,7 @@ run.PICTURE_PAGES = {run.eff_pg.get(el.objgen) for el, _ in all_elems(run) if ma
 # before any step changes a type (settle_tables, drop_figure_speech)
 apply_tables.tables_as_they_were(run)
 apply_figures.figures_as_they_were(run)
+attempt('captions_as_they_were', apply_captions.captions_as_they_were)
 if not attempt('links_as_they_were', apply_links.links_as_they_were):
     run.ALT_GOES.clear()
 attempt('fix_root', apply_finish.fix_root)
@@ -286,6 +293,8 @@ attempt('drop_late_figure_speech', apply_figures.drop_late_figure_speech)
 attempt('settle_link_alts', apply_links.settle_link_alts)
 # after every step that reads text by MCID from PL (the source): review 02, Notes
 attempt('fix_language_parts', apply_langpass.fix_language_parts)
+# the missing spaces of joined headings: before spoken_finish, which says where each heading's words are now
+attempt('join_spaces', apply_joinspace.settle_join_spaces)
 # #180: narrowed items whose groups were not all written keep their whole spoken text
 attempt('spoken_finish', apply_spoken.spoken_finish)
 # veraPDF rules the executor fixes by itself
@@ -314,6 +323,10 @@ except hiddenlines.HalfWritten as e:
     sys.exit(f'apply.py stopped, and no PDF was written: {e}')
 except Exception as e:
     failed('restore_hidden_lines', e)
+# before the bookmarks and the index: a Span more in the tag tree
+attempt('join_spaces', apply_joinspace.spaces_of_late_labels)
+# after the last step that moves or retypes a tag, and before the captions' levels and the index are settled
+attempt('decorative_captions', apply_captions.demote_captions)
 attempt('settle_caption_levels', apply_headings.settle_caption_levels)
 attempt('finish_outline', apply_outline.finish_outline)
 attempt('drop_link_alts', apply_links.drop_link_alts)
@@ -347,6 +360,7 @@ if run.TRIAL:  # check mode only (production stopped at trial_stop): the save ru
         flush=True,
     )
     sys.exit(0)
+attempt('decorative_captions', apply_captions.settle_captions)
 try:
     log[headlist.KEY] = apply_back.heading_list(run)
 except Exception as e:
@@ -356,6 +370,7 @@ try:
         log[captionlevels.OTHER_TYPES] = changed_later
 except Exception as e:
     failed('other_types', e)
+attempt('join_spaces', apply_joinspace.drop_handled)
 # #220: /ID's second part from the file's content, not the clock: the same input gives the same bytes
 run.pdf.save(run.OUT, deterministic_id=True)
 log['applied'] = dict(log['applied'])

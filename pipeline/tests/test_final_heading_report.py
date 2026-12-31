@@ -17,10 +17,16 @@ from test_band_whole_lines import report
 from test_hiddenlines import heard
 from test_label_join_pdf import HEAD, LABEL, TITLE, chapter, result, tag_names
 
-from lib import apply_headings, glance
+from lib import apply_headings, apply_joinspace, glance
 
 BIG = {'_size': 20}
 CHECK = '**CHECK**: no space between '
+
+
+@pytest.fixture
+def left(monkeypatch):
+    """No space is written into a joined heading (lib/apply_joinspace.py), as in a book that marks few of its word breaks with a space."""
+    monkeypatch.setattr(apply_joinspace, 'few_spaces_in_book', lambda _run: True)
 
 
 def headings(log):
@@ -39,7 +45,7 @@ def opening(tmp_path, monkeypatch, lines, into=0, name='out', kinds=None, **orde
 
 
 # ------------------------------------------------------------------ the text, as the finished PDF has it
-def test_a_label_and_its_title_are_shown_as_they_touch(tmp_path, monkeypatch):
+def test_a_label_and_its_title_are_shown_as_they_touch(tmp_path, monkeypatch, left):
     log, out = opening(tmp_path, monkeypatch, ['Chapter One', 'A Documentary Biography'], into=1, kinds={0: 'P'})
     exact = 'Chapter OneA Documentary Biography'
     assert headings(log) == [(['Chapter One'], exact, [['One', 'A']])] and heard(out)[4] == ('H2', exact)
@@ -62,7 +68,7 @@ def test_a_space_of_the_pdf_is_enough(tmp_path, monkeypatch):
     assert '| Chapter One A Documentary Biography | OK |' in md and 'Check the spaces' not in md
 
 
-def test_several_lines_make_one_row(tmp_path, monkeypatch):
+def test_several_lines_make_one_row(tmp_path, monkeypatch, left):
     """fishers PDF 132: each line that was folded in had a row of its own, with a longer title every time."""
     lines = ['Discipline, Purification,', 'and Indiscipline among', 'State Agents ', 'and Fishers']
     log, out = opening(tmp_path, monkeypatch, lines)
@@ -77,20 +83,20 @@ def test_several_lines_make_one_row(tmp_path, monkeypatch):
     assert f'{CHECK}"Purification," and "and", "among" and "State" |' in md
 
 
-def test_a_label_and_a_subtitle_stand_in_the_order_they_are_read(tmp_path, monkeypatch):
+def test_a_label_and_a_subtitle_stand_in_the_order_they_are_read(tmp_path, monkeypatch, left):
     log, _out = opening(tmp_path, monkeypatch, [LABEL, TITLE, 'A Short History'], into=1, kinds={0: 'P', 2: 'P'})
     assert headings(log) == [
         ([LABEL, 'A Short History'], f'{LABEL}{TITLE}A Short History', [['3', 'The'], ['Harbor', 'A']])
     ]
 
 
-def test_a_title_printed_on_two_lines_is_flagged_inside_too(tmp_path, monkeypatch):
+def test_a_title_printed_on_two_lines_is_flagged_inside_too(tmp_path, monkeypatch, left):
     lines = [(0, LABEL, 72, 700, None), (1, 'The Old', 72, 670, BIG), (2, 'Harbor', 72, 646, BIG)]
     log, _out = result(tmp_path, monkeypatch, chapter(tmp_path, lines=lines, tags=[('P', 2, [0]), ('H2', 2, [1, 2])]))
     assert headings(log) == [([LABEL], f'{LABEL}The OldHarbor', [['3', 'The'], ['Old', 'Harbor']])]
 
 
-def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch):
+def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch, left):
     """ilokano: a book without space characters. Only the place where the two lines were joined is named."""
     lines = [(0, 'CHAPTER', 72, 700, None), (2, '3', 130, 700, None), (1, TITLE, 72, 670, BIG)]
     path = chapter(tmp_path, lines=lines, tags=[('P', 2, [0, 2]), ('H2', 2, [1])])
@@ -98,24 +104,25 @@ def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch):
     assert headings(log) == [([LABEL], f'CHAPTER3{TITLE}', [['CHAPTER3', 'The']])]
 
 
-def test_a_heading_that_a_form_draws_is_read(tmp_path, monkeypatch):
+def into_a_form(pdf):
+    """The chapter's page drawn by a form with marked content of its own."""
+    page = pdf.pages[1]
+    form = pdf.make_stream(page.Contents.read_bytes())
+    form.Type, form.Subtype, form.StructParents = pikepdf.Name.XObject, pikepdf.Name.Form, 9
+    form.BBox, form.Resources = pikepdf.Array([0, 0, 612, 792]), page.obj.Resources
+    page.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=form))
+    page.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q')
+    nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+    nums.extend([9, nums[3]])
+    nums[3] = pikepdf.Array([])
+    for tag in pdf.Root.StructTreeRoot.K[0].K:
+        if tag.Pg.objgen == page.obj.objgen:
+            marked = [pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page.obj, Stm=form, MCID=int(n)) for n in tag.K]
+            tag.K = pikepdf.Array(marked)
+
+
+def test_a_heading_that_a_form_draws_is_read(tmp_path, monkeypatch, left):
     """The text layer of a scan is a form with marked content of its own. Its object number changes when the PDF is saved."""
-
-    def into_a_form(pdf):
-        page = pdf.pages[1]
-        form = pdf.make_stream(page.Contents.read_bytes())
-        form.Type, form.Subtype, form.StructParents = pikepdf.Name.XObject, pikepdf.Name.Form, 9
-        form.BBox, form.Resources = pikepdf.Array([0, 0, 612, 792]), page.obj.Resources
-        page.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=form))
-        page.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q')
-        nums = pdf.Root.StructTreeRoot.ParentTree.Nums
-        nums.extend([9, nums[3]])
-        nums[3] = pikepdf.Array([])
-        for tag in pdf.Root.StructTreeRoot.K[0].K:
-            if tag.Pg.objgen == page.obj.objgen:
-                marked = [pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page.obj, Stm=form, MCID=int(n)) for n in tag.K]
-                tag.K = pikepdf.Array(marked)
-
     lines = [(0, LABEL, 72, 700, None), (1, 'The Old', 72, 670, BIG), (2, 'Harbor', 72, 646, BIG)]
     path = chapter(tmp_path, lines=lines, tags=[('P', 2, [0]), ('H2', 2, [1, 2])], change=into_a_form)
     label, title = tag_names(path, 4, 5)

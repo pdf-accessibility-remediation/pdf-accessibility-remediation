@@ -4,6 +4,7 @@
     fix_language_parts(run)
 """
 
+from lib.apply_joinspace import drop_moved
 from lib.apply_language import lang_refuse, queue_fallback, run_fallbacks
 from lib.apply_langsplit import _fix_language_pass
 from lib.apply_run import ApplyRun
@@ -36,6 +37,7 @@ def fix_language_parts(run: ApplyRun):
             why = spoken_owner_moved(run, P)
             if why:
                 spoken_whole(run, og, why)
+        drop_moved(run)  # the spaces of joined headings: a heading that changed since is left as it is printed
         _fix_language_parts(run)
 
 

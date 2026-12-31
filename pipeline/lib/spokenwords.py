@@ -16,13 +16,73 @@ keeps every such space, so apply.py carries it in the spoken text of a Span besi
 no space character at all (an OCR layer like sojourners') is read from its gaps everywhere, so there a gap counts as a
 space and no space is missing.
 
+    touching(pieces, printed, page_chars) -> [Touch]: where two printed lines of a heading, or two lines that were joined, meet without a space
+
+lib/apply_joinspace.py writes the missing space at those places, and lib/apply_headings.py log_joined_headings() lists the ones left in the finished PDF:
+both ask this one function.
+
 Sponsor rule 1 still decides what may be spoken (lib/hyphens.spoken_matches_print); this module only finds where the
 spoken text differs, so the Span covers the fewest words."""
 
+import re
 import unicodedata
-from lib import gaptext
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from lib import gaptext, scripts
 
 HY = '-‐‑­'
+NO_SPACE_AFTER = re.compile(r'[-\u00ad\u2010-\u2015/(\[{\u201c\u2018\u00ab\u2039]$')
+NO_SPACE_BEFORE = re.compile(r'[-\u2010-\u2015/,.;:!?)\]}\u2026]')
+CJK_MARKS = re.compile(r'[\u3000-\u303f\uff00-\uffef]')
+
+
+@dataclass
+class Said:
+    """A piece of a heading's text: one printed character, or a spoken text that is read in place of some."""
+
+    text: str
+    line_starts: bool  # a line that was joined to the heading begins here
+    char: int | None = None  # the place of its first printed character among all those of the heading
+
+
+@dataclass(frozen=True)
+class Touch:
+    """A place where two words touch: between the piece before and this one."""
+
+    at: int  # where the second word begins in the heading's text
+    char: int | None  # Said.char of the piece that begins it
+    other_line: bool  # the two are printed on two lines (always so, unless a joined line begins here)
+
+
+def needs_space(before: str, after: str) -> bool:
+    """Whether two characters, the end of one word and the start of the next, touch where a space belongs. Chinese and Japanese are written without."""
+    return not (
+        before.isspace()
+        or after.isspace()
+        or NO_SPACE_AFTER.match(before)
+        or NO_SPACE_BEFORE.match(after)
+        or any(rx.match(c) for rx in (scripts.HAN, scripts.KANA, CJK_MARKS) for c in (before, after))
+    )
+
+
+def touching(
+    pieces: list[Said], printed: list[dict[str, Any]], page_chars: Callable[[int], list[dict[str, Any]]] | None
+) -> list[Touch]:
+    """The places where a piece begins a new word without a space before it and is printed on another line than the character before, or begins a line that
+    was joined. A gap on one line is no such place: some books have no space characters at all, and every word of theirs is apart so. printed: the
+    characters that the pieces' `char` counts."""
+    _printed, breaks = gaptext.breaks(printed, page_chars)
+    apart = [new and not gaptext._same_line(printed[i - 1], printed[i]) for i, new in enumerate(breaks)]
+    out, end, last = [], 0, ''
+    for piece in pieces:
+        other_line = piece.char is not None and apart[piece.char]
+        if last and (piece.line_starts or other_line) and needs_space(last, piece.text[0]):
+            out.append(Touch(end, piece.char, other_line))
+        end += len(piece.text)
+        last = piece.text[-1]
+    return out
 
 
 def nf(t):
