@@ -349,11 +349,23 @@ def test_no_span_reaches_over_the_edge_of_a_link(tmp_path, monkeypatch):
 def test_an_empty_link_in_the_heading(tmp_path, monkeypatch):
     """teika PDF 56: the Link holds its annotation and no words."""
     log, out, _path = opened(tmp_path, monkeypatch, linked('title', words=False))
-    assert nothing_written(log, out) and left(log) == SP_WHY['link'] and reads(log)[1] == [['One', 'A']]
+    assert left(log) == 'the heading also holds a link with no words of its own'
+    assert nothing_written(log, out) and reads(log)[1] == [['One', 'A']]
 
 
-@pytest.mark.parametrize('shape', ['under a link', 'an annotation of its own'])
-def test_other_links_of_a_heading(tmp_path, monkeypatch, shape):
+@pytest.mark.parametrize(
+    'shape, why',
+    [
+        ('under a link', 'the heading sits inside a link'),
+        ('under a link, with an empty one inside', 'the heading sits inside a link'),
+        ('an annotation of its own', 'the heading holds a link annotation directly'),
+        ('an annotation of its own, and an empty link', 'the heading holds a link annotation directly'),
+        ('an annotation in a Span', 'the heading holds a link annotation directly'),
+        ('an empty link', 'the heading also holds a link with no words of its own'),
+        ('an empty link in a Span', 'the heading also holds a link with no words of its own'),
+    ],
+)
+def test_other_links_of_a_heading(tmp_path, monkeypatch, shape, why):
     """The lines of such a heading aren't joined. Should a step give a joined heading this shape, no space is written there."""
     real, asked = apply_joinspace.op_join_spaces, []
 
@@ -364,19 +376,60 @@ def test_other_links_of_a_heading(tmp_path, monkeypatch, shape):
             Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=pikepdf.Array([70, 665, 400, 690])
         )
         objr = pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=run_.pdf.make_indirect(note), Pg=run_.pages[1].obj)
-        if shape == 'under a link':
+        inside = []
+        if 'empty' in shape:
+            inside = [apply_tree.new_elem(run_, 'Link', tag, [objr], pg=2)]
+        if 'annotation of its own' in shape:
+            inside.append(objr)
+        if 'in a Span' in shape:
+            inside = [apply_tree.new_elem(run_, 'Span', tag, inside or [objr], pg=2)]
+            for kid in apply_tree.kids(run_, inside[0]):
+                if apply_tree.is_elem(run_, kid):
+                    apply_tree.tree_set(run_, kid, '/P', inside[0])
+        apply_tree.set_kids(run_, tag, [*apply_tree.kids(run_, tag), *inside])
+        if 'under a link' in shape:
             link = apply_tree.new_elem(run_, 'Link', tag.P, [tag, objr], pg=2)
             beside = [link if kid.objgen == og else kid for kid in apply_tree.kids(run_, tag.P)]
             apply_tree.set_kids(run_, tag.P, beside)
             apply_tree.tree_set(run_, tag, '/P', link)
-        else:
-            apply_tree.set_kids(run_, tag, [*apply_tree.kids(run_, tag), objr])
         real(run_, spec)
         asked.append(([row['why'] for row in run_.JOIN_SPACES_LEFT], dict(run_.JOIN_SPACES)))
 
     monkeypatch.setattr(apply_joinspace, 'op_join_spaces', step)
     opening(tmp_path, monkeypatch, TWO, into=1, kinds={0: 'P'})
-    assert asked == [([SP_WHY['link']], {})]
+    assert asked == [([why], {})]
+
+
+@pytest.mark.parametrize('shape', ['under a link', 'an annotation of its own', 'an empty link'])
+def test_a_link_that_a_later_step_gives_a_heading_is_named(tmp_path, monkeypatch, shape):
+    """The same reasons right before the late pass, for a heading whose space was planned."""
+    real, asked = apply_joinspace._changed, []
+
+    def step(run_, plan):
+        tag = plan.el
+        assert real(run_, plan) is None
+        note = run_.pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link))
+        objr = pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=note)
+        was, above = apply_tree.kids(run_, tag), run_.parent_of[tag.objgen]
+        if shape == 'under a link':
+            run_.parent_of[tag.objgen] = link = apply_tree.new_elem(run_, 'Link', above, [tag], pg=2)
+            run_.parent_of[link.objgen] = above
+        else:
+            more = objr if shape == 'an annotation of its own' else apply_tree.new_elem(run_, 'Link', tag, [objr], pg=2)
+            apply_tree.set_kids(run_, tag, [*was, more])
+        asked.append(real(run_, plan))
+        run_.parent_of[tag.objgen] = above
+        apply_tree.set_kids(run_, tag, was)
+        return None
+
+    monkeypatch.setattr(apply_joinspace, '_changed', step)
+    log, _out = opening(tmp_path, monkeypatch, TWO, into=1, kinds={0: 'P'})
+    whys = {
+        'under a link': apply_joinspace.UNDER_LINK,
+        'an annotation of its own': apply_joinspace.HOLDS_AREA,
+        'an empty link': apply_joinspace.EMPTY_LINK,
+    }
+    assert asked == [whys[shape]] and log['join_spaces'] == {'written': 1, 'left': []}
 
 
 # ------------------------------------------------------------------ spoken texts inside the heading
@@ -448,10 +501,12 @@ def inner(props, printed):
 
 
 @pytest.mark.parametrize(
-    'said', ['(\\t)', '( )', '<FEFF00A0>', '(\\r\\n)'], ids=['tab', 'space', 'no-break space', 'line break']
+    'said',
+    ['(\\t)', '( )', '<FEFF00A0>', '(\\r\\n)', '(\\t\\007)', '(\\007)', '<FEFF0009000700200085>'],
+    ids=['tab', 'space', 'no-break space', 'line break', 'tab and bell', 'bell', 'several control characters'],
 )
 def test_white_space_that_a_mark_says_over_white_space(tmp_path, monkeypatch, said):
-    """teika PDF 101, moralfoods PDF 60: a mark in the page says a tab as a tab. That piece of marked content is left alone, the other line has the space."""
+    """teika PDF 101, moralfoods PDF 60: a mark in the page says a tab as a tab, moralfoods PDF 36 as a tab and U+0007. That piece of marked content is left alone, the other line has the space."""
     log, out, path = opened(tmp_path, monkeypatch, **marked('Chapter', inner(f'/ActualText {said}', ' ')))
     assert reads(log)[1] == [] and log['join_spaces'] == {'written': 1, 'left': []}
     assert heading(out) == (None, [0, ('Span', ' A Documentary Biography', None, [1])])
@@ -462,8 +517,18 @@ def test_white_space_that_a_mark_says_over_white_space(tmp_path, monkeypatch, sa
     'props, printed',
     [
         ('/ActualText (\\255)', ' '),
-        ('/ActualText (\\t\\007)', ' '),
+        ('/ActualText <FEFF0009000700AD>', ' '),
+        ('/ActualText <FEFF0009200D>', ' '),
+        ('/ActualText <FEFF0007FEFF>', ' '),
         ('/ActualText ()', ' '),
+        ('/ActualText <FEFF>', ' '),
+        ('/ActualText (\\t\\007a)', ' '),
+        ('/ActualText (\\t\\007.)', ' '),
+        ('/ActualText (\\t\\0071)', ' '),
+        ('/ActualText (\\t\\007)', 'A'),
+        ('/ActualText (\\007)', ' A '),
+        ('/ActualText (\\t\\007)', ''),
+        ('/ActualText (\\t\\007) /Alt ( )', ' '),
         ('/ActualText (Part)', ' '),
         ('/ActualText ( )', 'x'),
         ('/ActualText ( )', ''),
@@ -471,16 +536,37 @@ def test_white_space_that_a_mark_says_over_white_space(tmp_path, monkeypatch, sa
         ('/E ( )', ' '),
         ('/ActualText ( ) /E ( )', ' '),
     ],
-    ids=['soft hyphen', 'tab and bell', 'nothing', 'a word', 'over a letter', 'over nothing', 'Alt', 'E', 'and an E'],
+    ids=[
+        'soft hyphen',
+        'tab, bell and soft hyphen',
+        'tab and joiner',
+        'bell and byte order mark',
+        'nothing',
+        'nothing in UTF-16',
+        'tab, bell and a letter',
+        'tab, bell and a full stop',
+        'tab, bell and a digit',
+        'tab and bell over a letter',
+        'bell over a letter between spaces',
+        'tab and bell over nothing',
+        'tab, bell and an Alt',
+        'a word',
+        'over a letter',
+        'over nothing',
+        'Alt',
+        'E',
+        'and an E',
+    ],
 )
 def test_any_other_text_of_a_mark_leaves_the_heading(tmp_path, monkeypatch, props, printed):
     log, out, _path = opened(tmp_path, monkeypatch, **marked('Chapter ', inner(props, printed)))
     assert nothing_written(log, out) and left(log) == apply_joinspace.OWN_WORDS
 
 
-def test_marked_content_with_such_a_mark_on_both_sides(tmp_path, monkeypatch):
+@pytest.mark.parametrize('said', ['\\t', '\\t\\007'], ids=['tab', 'tab and bell'])
+def test_marked_content_with_such_a_mark_on_both_sides(tmp_path, monkeypatch, said):
     """Neither line may carry the space."""
-    tab = ') Tj /Span <</ActualText (\\t)>> BDC ( ) Tj EMC ('
+    tab = f') Tj /Span <</ActualText ({said})>> BDC ( ) Tj EMC ('
     lines = [(0, f'Chapter{tab}One', 72, 700, None), (1, f'A{tab}Documentary', 72, 670, BIG)]
     log, out, _path = opened(tmp_path, monkeypatch, lines=lines, tags=[('H2', 2, [0]), ('H2', 2, [1])])
     assert nothing_written(log, out) and left(log) == apply_joinspace.IN_USE
