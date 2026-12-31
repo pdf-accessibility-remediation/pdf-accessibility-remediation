@@ -284,10 +284,12 @@ def test_the_check_and_the_overview_agree(tmp_path):
     rows = [{'what': 'Odd tag', 'why': 'x', 'pages': [page]} for page in (1, 2)] + [{'what': 'Other', 'why': 'y'}]
     pdfua = {'what': 'Claim', 'why': 'z', 'scope': 'pdfua'}
     md, record = report(tmp_path, [], {'deferred': [*rows, pdfua]})
-    assert '| 4 places deferred in 3 findings (listed under' in md
+    assert '| 3 places deferred in 2 findings, and 1 for PDF/UA only (listed under' in md
     assert record['glance']['needs_person']['executor_deferrals'] == 2
     page = (tmp_path / 'run' / 'review.html').read_text(encoding='utf-8')
-    assert '3 places deferred in 2 findings' in page and '4 places' not in page
+    assert '3 places deferred in 2 findings (listed under' in page
+    assert reportlocal.deferred_count([pdfua]) == '1 deferred for PDF/UA only'
+    assert reportlocal.deferred_count([rows[2], pdfua]) == '1 deferred, and 1 for PDF/UA only'
 
 
 @pytest.mark.parametrize('added, shown', [(0, 12), (3, 9)])

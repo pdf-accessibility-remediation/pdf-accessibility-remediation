@@ -68,12 +68,17 @@ def joined_spaces(log: dict[str, Any], checks: dict[str, Any], told: bool = Fals
 
 
 def deferred_count(rows: Iterable[dict[str, Any]] | None) -> str:
-    """How many places the pipeline deferred, and in how many findings where several places are one: review.html counts the findings."""
-    whats = [row.get('what') for row in rows or []]
-    places, findings = len(whats), len(set(whats))
-    if places == findings:
-        return f'{places:,} deferred'
-    return f'{places:,} places deferred in {findings:,} finding{"" if findings == 1 else "s"}'
+    """How many places the pipeline deferred, and in how many findings where several places are one: the Overview counts the findings. It leaves out
+    those for PDF/UA only, so they are named apart."""
+    rows = list(rows or [])
+    whats = [row.get('what') for row in rows if row.get('scope') != 'pdfua']
+    places, findings, other = len(whats), len(set(whats)), len(rows) - len(whats)
+    if other and not places:
+        return f'{other:,} deferred for PDF/UA only'
+    said = f'{places:,} deferred'
+    if places != findings:
+        said = f'{places:,} places deferred in {findings:,} finding{"" if findings == 1 else "s"}'
+    return said + (f', and {other:,} for PDF/UA only' if other else '')
 
 
 def made_ordinary(count: int) -> str:

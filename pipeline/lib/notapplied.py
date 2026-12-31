@@ -99,8 +99,8 @@ def located(
 def with_text(
     decisions: list[Any], elements: dict[str, dict[str, Any]], fulltext: dict[str, Any] | None = None
 ) -> list[Any]:
-    """The decisions, with the text of its tag (`tag_text`) for each that was to hide a tag: a copy, kept in the record, since nothing can tell it
-    once the audit's files are gone. elements: the audit's tags by number; fulltext: its fulltext.json, the texts that the digest shortens."""
+    """The decisions, with the text of its tag (`tag_text`) for each that was to hide a tag: a copy, for the record. A report made again without the
+    audit's files has it for the dropped decisions, read from the record, and not for the refused ones, read from apply.py's log. elements: the audit's tags by number; fulltext: its fulltext.json, the texts that the digest shortens."""
     whole = (fulltext or {}).get('elements') or {}
     out = []
     for row in decisions:
