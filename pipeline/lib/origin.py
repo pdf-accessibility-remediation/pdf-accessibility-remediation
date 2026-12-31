@@ -21,7 +21,7 @@ A run that made figure requests (issue #63) counts them all in its cost, and add
 and the first request's note (figure_calls), so a replay of a replay still names both prompts.
 """
 
-import os, json, glob
+import glob, html, json, os
 from typing import Any
 from lib import costread
 
@@ -179,7 +179,9 @@ def cost_cell(cost: float | None, pages: int | None, unread: bool) -> str:
     from lib import costs
 
     if unread:  # what a page costs isn't known then
-        return "can't be read" if cost is None else f'{money(cost)}<br><span class="note">{costs.NOT_ALL_READ}</span>'
+        return (
+            costs.COST_NOT_KNOWN if cost is None else f'{money(cost)}<br><span class="note">{costs.NOT_ALL_READ}</span>'
+        )
     if cost is None:
         return 'not recorded'
     return money(cost) + (f'<br><span class="note">{money(cost / pages)} per page</span>' if pages else '')
@@ -191,13 +193,23 @@ def part_words(ai: dict[str, Any], cost: str) -> str:
         return cost
     from lib import costs
 
-    return f'{cost}, {costs.NOT_ALL_READ}' if ai.get('cost_usd') else "can't be read"
+    return f'{cost}, {costs.NOT_ALL_READ}' if ai.get('cost_usd') else costs.COST_NOT_KNOWN
+
+
+def batch_note(B: str) -> str:
+    """summary.html's paragraph about the damaged cost records of a batch, as HTML; '' without any."""
+    from lib import costs, damage
+
+    if not costs.batch_unreadable(B):
+        return ''
+    said = damage.batch_costs(B)
+    return f'<p><strong>{html.escape(said.heading)}:</strong> {html.escape(said.meaning)}</p>'
 
 
 def words(ai):
     """(cost words, model words) for a person. Cost: "$0.256 ($0.0006 per page)", with "from the original call on October 26,
-    2026" when this run reused the reply; "not recorded" when no original cost is known; "can't be read", or an amount "not including some
-    charges that can't be read", when a file of costs is damaged."""
+    2026" when this run reused the reply; "not recorded" when no original cost is known; "not known (damaged record)", or an amount "not
+    including some charges in a damaged record", when a file of costs is damaged."""
     cost, model = _words(ai)
     return part_words(ai, cost), model
 

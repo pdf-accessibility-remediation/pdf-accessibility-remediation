@@ -921,9 +921,12 @@ def test_the_trash_line_counts_only_the_pdfs_still_there(two, tmp_path):
     assert 'tr := costs.trash_line(B, bool(shown))' in sh and costs.trash_line(str(B), True) == ''
 
 
-def test_the_credit_line_names_the_app_administrator():
-    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "'The app administrator can add credit.'" in js and "'Whoever looks after the app can add credit.'" not in js
+def test_the_credit_line_says_what_to_do_and_names_no_person():
+    from lib.staffwords import ADD_CREDIT
+
+    for name in ('batch.js', 'panel.js'):
+        js = open(os.path.join(HERE, 'webapp', name), encoding='utf-8').read()
+        assert ADD_CREDIT in js and 'administrator' not in js and 'looks after' not in js, name
 
 
 def test_the_trash_line_has_no_clause_with_nothing_above_it(two, tmp_path):

@@ -2854,7 +2854,7 @@ function findingRows(it, row) {                        // a reading-order findin
     const tid = 'add:move_section:' + a.entry, added = state.additions.some(x => aid(x) === tid);
     const by = moveItems.find(m => (state.decisions[m.id] || {}).status !== 'rejected' && m.ai && m.ai.pages && m.ai.pages[0] <= a.pages[0] && a.pages[0] <= m.ai.pages[1]);
     const n = moveItems.filter(m => (state.decisions[m.id] || {}).status !== 'rejected').length + state.additions.filter(x => x.kind === 'move_section').length;
-    row('What you can do', (by ? 'The AI moves this section: ' + moveSays(by) + ' Its present choice: ' + stateNow(by.id) + '. If that is the wrong place, change the pages on the card “' + esc(cardName(by.id)) + '”, or say in a note what should happen.'
+    row('Next steps',(by ? 'The AI moves this section: ' + moveSays(by) + ' Its present choice: ' + stateNow(by.id) + '. If that is the wrong place, change the pages on the card “' + esc(cardName(by.id)) + '”, or say in a note what should happen.'
       : added ? 'You added a section move for it. Its card stands under Added by You and shows where the section lands.'
       : n >= MAX_MOVES && addById[tid] ? 'A work order holds at most ' + MAX_MOVES + ' section moves, and this one has ' + n + ': reject or change one of them to move this section instead, or say in a note what should happen.'
       : addById[tid] ? '<button type="button" data-addmove="' + esc(a.entry) + '">Add a section move</button> puts it back in its printed place, with a preview of where it lands; or say in a note what should happen.'
@@ -2862,11 +2862,11 @@ function findingRows(it, row) {                        // a reading-order findin
       ' Mark this seen; your note is recorded in the report. ' + HANDFIX);
   } else if (a.finding === 'jump') {
     row('What was found', 'In reading order, the text on this page jumps back up the same column ' + esc(plural(a.jumps_up, 'time', 'times')) + '. A screen reader may read lines or entries on this page out of order.');
-    row('What you can do', 'The pipeline cannot change the order of text within a page. Look at the page, then mark this seen and say in a note what should happen, for example “fix the order of the contents entries in Acrobat.” The report checks this page again after the changes. ' + HANDFIX);
+    row('Next steps','The pipeline cannot change the order of text within a page. Look at the page, then mark this seen and say in a note what should happen, for example “fix the order of the contents entries in Acrobat.” The report checks this page again after the changes. ' + HANDFIX);
   } else if (a.finding === 'across') {
     row('What was found', 'On ' + esc(plural(a.count, 'page', 'pages')) + ' set in columns, the text is read across the columns: text of one column comes after text of the column to its right. A screen reader may mix the columns.');
     row('Pages', 'PDF ' + a.pages.map(esc).join(', '));
-    row('What you can do', 'Changes made here cannot reorder the text within a page. Look at the pages, then mark this seen and say in a note what should happen, for example “put the columns in order in Acrobat.” The report checks these pages again after the changes. ' + HANDFIX);
+    row('Next steps','Changes made here cannot reorder the text within a page. Look at the pages, then mark this seen and say in a note what should happen, for example “put the columns in order in Acrobat.” The report checks these pages again after the changes. ' + HANDFIX);
   } else if (a.finding === 'figures') {
     if (c.count_moves == null) {
       row('What was found', 'The figure moves were not worked out for this run (' + esc(c.not_worked_out || 'no trial run') + '). The report lists the figures the pipeline moves.');
@@ -2875,7 +2875,7 @@ function findingRows(it, row) {                        // a reading-order findin
       row('What was found', esc(figKinds(c.moves)) + (one ? ' is' : ' are') + ' read far from the page ' + (one ? 'it is' : 'they are') + ' printed on. ' +
         (one ? 'When selected, it moves back next to its text.' : 'Each selected one moves back next to its text.'));
       row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). Only the moves listed here are made. When a change you make on this page, for example rejecting the AI\'s move of a section, leaves another figure far from its page, that figure stays where it is and the report names it.');
-      row('What you can do', 'Look at ' + (one ? 'the row' : 'each row') + ' below: the new place should be between two whole paragraphs, not between two halves of one. ' +
+      row('Next steps','Look at ' + (one ? 'the row' : 'each row') + ' below: the new place should be between two whole paragraphs, not between two halves of one. ' +
         (c.ai_off ? 'The AI turned this step off for this book, so nothing moves until you select it (the AI\'s reason is in its note to the reviewer, if it gave one). '
           : 'Deselect ' + (one ? 'it if it' : 'any that') + ' belongs where it is read now, for example in a plates section the text refers to by number. ') +
         '"Approve" moves ' + (one ? 'it when it is selected' : 'the selected ones') + '. "Reject" leaves ' + (one ? 'it' : 'all of them') + ' where ' + (one ? 'it is' : 'they are') + ' read now.');
@@ -2887,7 +2887,7 @@ function findingRows(it, row) {                        // a reading-order findin
         (c.count_moves > (c.moves || []).length ? '<br>and ' + (c.count_moves - c.moves.length) + ' more.' : ''));
       row('Worked out', 'With the AI\'s decisions as written, in a trial run of the pipeline on a copy (no model). A change you make here, for example rejecting the captions decision, can change them; the report lists the moves the pipeline actually makes.');
     }
-    row('What you can do', c.ai_off
+    row('Next steps',c.ai_off
       ? 'The AI turned this step off for this book, so these figures stay where they are read now (its reason is in its note to the reviewer, if it gave one). Approve to keep it off; Reject to have the pipeline move them back after all.'
       : 'The pipeline does this unless it is turned off for the book. Look at a few of the pages: Approve to have them moved back; Reject to leave every figure where it is read now, for example in a plates section the text refers to by number.');
   } else if (a.finding === 'late') {
@@ -2900,7 +2900,7 @@ function findingRows(it, row) {                        // a reading-order findin
     if (done.length) row('Not listed', esc(plural(c.removed + c.tied, 'more small section', 'more small sections')) + ' read late ' + (c.removed + c.tied === 1 ? 'is' : 'are') +
       ' not listed, because the AI\'s decisions take care of them: ' + done.join(', and ') + '. After the changes they are no longer read late. ' +
       'If you reject one of those decisions, the Reading Order panel lists its sections again.');
-    row('What you can do', 'Nothing is required. Mark this seen, and add a note if any of them should be moved by hand.');
+    row('Next steps','Nothing is required. Mark this seen, and add a note if any of them should be moved by hand.');
   }
 }
 function settlesWords(hs, tie) {                       // a text rule's card, or the captions decision's: the reading-order findings it takes care of

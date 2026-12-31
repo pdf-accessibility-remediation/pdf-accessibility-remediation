@@ -181,12 +181,12 @@ def check_estimate(s, R, fingerprint, test, limits):
 CREDIT_FRESH = 600  # a credit read counts for 10 minutes
 CREDIT_WHY = {
     None: 'The credit couldn\'t be checked when the estimate was made. Select "Check credit again".',
-    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. Whoever looks after the app can add it, then select "Check credit again".',
+    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. A key must be added outside the app. Then select "Check credit again".',
     'refused': "OpenRouter refused the app's key, so the credit can't be checked (the key may have been revoked or replaced). "
-    'Whoever looks after the app can check the key, then select "Check credit again".',
+    'The key must be checked at OpenRouter. Then select "Check credit again".',
     'unreachable': 'OpenRouter couldn\'t be reached. Check this computer\'s connection, then select "Check credit again".',
     'no_limit': "The app's key is billed to an AI provider's own account and has no spending limit, so OpenRouter can't say how much is left. "
-    'Whoever looks after the app can set a limit for the key at OpenRouter, then select "Check credit again".',
+    'A limit must be set for the key at OpenRouter. Then select "Check credit again".',
     'error': 'OpenRouter didn\'t give the credit. Select "Check credit again" in a moment.',
 }
 
@@ -425,7 +425,7 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
     the AI's check of a hand edit (kind 'handedit_check', #100). Returns {argv, env_set, extra} for jobs.create(kind='spend' or
     'ai-retry', paid=True)."""
     if RM.refusal(R, 'spend'):
-        raise Refused(RM.REFUSED)  # before any estimate is read
+        raise Refused(RM.message(R).text)  # before any estimate is read
     if kind == 'retry':
         return authorize_retry(s, run, R, fingerprint)
     if kind == 'handedit_check':
@@ -567,9 +567,9 @@ def retry_check(s, run, R, worst, per_call):
     L = costs.limits_of(s)
     if per_call > L['per_call_usd']:
         raise Refused(costs.over_limit_words('per_call', per_call, L['per_call_usd']))
-    lost = RM.costs_refusal(run, R)
+    lost = RM.costs_message(run, R)
     if lost:
-        raise Refused(lost)
+        raise Refused(lost.text)
     spent, unknown = costs.book_spent(R), requestbudget.run_not_known(R)
     if spent + unknown + worst > L['per_book_usd']:
         raise Refused(costs.over_limit_words('per_book', worst, L['per_book_usd'], spent, unknown))

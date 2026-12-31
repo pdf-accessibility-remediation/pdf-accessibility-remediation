@@ -13,8 +13,8 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
-from lib import applysource, dates as D, release as REL, costs
-from . import config, failures, jobs, logs, books as BK, runmeta as RM, savedfiles as SF
+from lib import applysource, dates as D, release as REL, costs, staffwords as SW
+from . import config, failures, jobs, logs, books as BK, runmeta as RM, savedfiles as SF, savedrun as SV
 
 
 def load(p):
@@ -1124,9 +1124,7 @@ def damaged_words(ids):
         'list of sessions below. Until '
         + ('it is' if one else 'they are')
         + ' restored, "Continue review", "Review again", "Discard" and "Apply" aren\'t '
-        'offered, and a shipment that depends on '
-        + ('it' if one else 'them')
-        + ' is refused. Whoever looks after the app can check it.'
+        'offered, and a shipment that depends on ' + f'{"it" if one else "them"} is refused. {SW.REPORT}'
     )
 
 
@@ -1252,7 +1250,7 @@ def state(s, run, R, nm=None):
     if out['batch']:
         out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')  # 07 L4
     out['facts'] = header_facts(s, run, R, nm=snap)
-    return out
+    return {**out, 'job_held': SV.held_card(s, run)}
 
 
 # ------------------------------------------------------------------ a run started from the home page, before any result (#45)
@@ -1483,7 +1481,7 @@ def pending_state(s, run, R, nm=None):
         'jobs': [job_view(s, j, ctx=ctx) for j in js],
     }
     if not active and RM.damaged(R):
-        return RM.state(base, batch)
+        return RM.state(base, R)
     needs = [j for j in js if j['status'] == 'needs-spend']
     retry = newrun.retry_kind(R)
     fail = None if active else failures.explain(s, R, js[-1] if js else None)
@@ -1555,7 +1553,7 @@ def pending_state(s, run, R, nm=None):
         'estimate': est,
         'sent': sent_words(est) if est else None,
         'spend': spend,
-        'costs_refused': None if RM.reviewed(R) else RM.costs_refusal(run, R),
+        **SV.refused(s, run, R),
         'retry': retry,
         'failure': fail,
         **({'dict_languages': dict_langs} if dict_langs else {}),
@@ -1577,7 +1575,7 @@ def first_original(s, R):
     names it only for a run without intake.json (INTAKE=off: the audit was made from the original itself)."""
     ij = os.path.join(R, RM.INTAKE)
     if RM.damaged(R) or os.path.lexists(ij) and not RM.original(R)['sha256']:
-        return None, RM.REFUSED
+        return None, RM.message(R).text
     o = RM.original(R) if os.path.lexists(ij) else RM.source(load(os.path.join(R, '_audit', 'digest.json')))
     sha, name = o['sha256'], o['file']
     if not sha:
@@ -1656,6 +1654,7 @@ def waiting_state(s, run, R, nm=None):
         'ai_check': ai_check_view(s, R),
         'no_model': S.no_model(R),  # #203: a PDF edited by hand: "the edited PDF", never "the AI's decisions"
         'held': None if rv else held_view(s, run, R, [j for j in al if j['run'] == run]),  # #151
+        'job_held': SV.held_card(s, run),
         'live_review': job_view(s, live, ctx=ctx) if live else None,
         'jobs': [job_view(s, j, ctx=ctx) for j in al if j['run'] == run],
     }
@@ -2095,7 +2094,7 @@ def held_view(s, run, R, js=None):
     part = AS.retry_parts(st)
     test = bool(s.get('test_reply_dir') or s.get('test_batch_from'))
     restarted = any(j['kind'] == 'ai-retry' and j['status'] == 'needs-spend' for j in js)
-    retry, why = None, (lost := RM.costs_refusal(run, R) if part else None)
+    retry, why = None, (lost := SV.costs_words(run, R) if part else None)
     if part and not why and not test and not restarted:
         est = SP.retry_estimate(R, part)
         n = int((est or {}).get('to_read' if part == 'pages' else 'to_send') or 0)
@@ -2267,7 +2266,7 @@ def review_without(s, run, R, by):
 # ------------------------------------------------------------------ starting jobs
 LOST_PAGE = (
     'The records of this book\'s earlier review sessions are missing, so "Review again" can\'t start a review: it would have no history to '
-    'rest on. Whoever looks after the app can restore them from a backup.'
+    f'rest on. They can only be restored from a backup, outside the app. {SW.REPORT}'
 )  # the run page's line; the refusal itself is sessions.LOST
 
 

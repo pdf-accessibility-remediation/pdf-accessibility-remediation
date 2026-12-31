@@ -3,8 +3,10 @@ batch the run is in, are neither moved, restored, started nor sent until the fil
 
     Held(folder)              those files, read once: for one page, one action or one pass of the queue
       .blocks(run)            whether one of them may be a job of this run, or of one related to it
+      .message(run, acted)    the words for it, or None
       .names(run)             whether one of them says that it is: for choosing a label that no job has
       .mentions(test)         whether one of them has a text for which test(text) is true (an uploaded PDF's path, or its fingerprint)
+      .about(test, acted)     the words for that one, or None
     related(a, b)             the same run, or one inside the other
     commands()                every process's (group, command line), or None when they can't be listed
     remember(path)            a job file as it was read, for the next Held
@@ -19,14 +21,23 @@ import subprocess
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from lib import damage
+
 from . import runmeta as RM
 from . import savedfiles as SF
 
 WRAPPER_NAME = 'webapp/jobrun.py'
+PAID_KINDS = (
+    'spend',
+    'batch',
+    'ai-retry',
+    'ocr-lang',
+)  # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
 _WHOLE = object()  # a file that holds nothing
 _SEEN: dict[
     str, tuple[tuple[int, int, int], Any]
 ] = {}  # path: (the file as it was, what it held), so an unchanged file is read once
+_REASONS: dict[str, tuple[tuple[int, int, int] | None, str]] = {}  # the same, for what is wrong with it
 
 
 def related(a: str, b: str) -> bool:
@@ -107,8 +118,24 @@ def _names(data: Any, run: str) -> bool | None:
     return f'/{run}/' in at or any(at.endswith(f'/{name}/') for name in outer)
 
 
+def _reason(path: str) -> str:
+    """What is wrong with a file that can't be used (damage.file_reason), looked for once for each version of the file."""
+    state = _state(path)
+    kept = _REASONS.get(path)
+    if kept is None or kept[0] != state or state in (None, (0, 0, 0)):
+        kept = _REASONS[path] = (state, damage.file_reason(path) or damage.NOT_WHOLE)
+    return kept[1]
+
+
+def _may_send(jid: str, data: Any) -> bool:
+    """Whether the job can send AI requests, or that isn't known: its kind is in the file and in the file's name, and both have to say the same."""
+    kind = data.get('kind') if isinstance(data, dict) else None
+    return kind in PAID_KINDS or not isinstance(kind, str) or jid.split('-', 3)[-1] != kind
+
+
 class Held:
     def __init__(self, folder: str) -> None:
+        self.folder = folder
         names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         paths = [os.path.join(folder, name) for name in names if name.endswith('.json')]
         self.rows = [(_id(path), data) for path in paths for data in [_held_data(path)] if data is not _WHOLE]
@@ -126,15 +153,45 @@ class Held:
         """blocks(), for choosing a free label: a file that says no run would make every label a taken one."""
         return any(_names(data, run) for _, data in self.rows)
 
-    def blocks(self, run: str) -> bool:
+    def _first(self, run: str) -> tuple[str, Any, bool] | None:
+        """The first of them that may be a job of this run: (its id, what its file holds, whether it says so)."""
         for jid, data in self.rows:
             named = _names(data, run)
             if named or (named is None and self._runs(jid)):
-                return True
-        return False
+                return jid, data, bool(named)
+        return None
+
+    def blocks(self, run: str) -> bool:
+        return self._first(run) is not None
+
+    def _say(self, jid: str, data: Any, whose: str, acted: str) -> damage.Message:
+        return damage.job(_reason(os.path.join(self.folder, f'{jid}.json')), whose, _may_send(jid, data), acted)
+
+    def message(self, run: str, acted: str = '') -> damage.Message | None:
+        """What a person reads while one of them holds this run (damage.job, for `acted` too), or None."""
+        found = self._first(run)
+        if not found:
+            return None
+        jid, data, named = found
+        if not named:
+            whose = ''
+        elif run.startswith('batches/') and run.count('/') == 1:
+            whose = 'batch'
+        else:
+            whose = 'its batch' if run.startswith(f'{data.get("run")}/') else 'pdf'
+        return self._say(jid, data, whose, acted)
+
+    def _mention(self, test: Callable[[str], bool]) -> tuple[str, Any, bool] | None:
+        for jid, data in self.rows:
+            named = any(test(text) for text in _texts(data))
+            if named or (not isinstance(data, dict) and self._runs(jid)):
+                return jid, data, named
+        return None
 
     def mentions(self, test: Callable[[str], bool]) -> bool:
-        for jid, data in self.rows:
-            if any(test(text) for text in _texts(data)) or (not isinstance(data, dict) and self._runs(jid)):
-                return True
-        return False
+        return self._mention(test) is not None
+
+    def about(self, test: Callable[[str], bool], acted: str) -> damage.Message | None:
+        """message(), for an uploaded PDF: the job of the first file with such a text."""
+        found = self._mention(test)
+        return self._say(found[0], found[1], 'pdf' if found[2] else '', acted) if found else None

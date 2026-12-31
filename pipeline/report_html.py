@@ -2655,7 +2655,7 @@ def _summary_html(Bdir):
         + '</p>',
         '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.'
         + (f' veraPDF: {E(vn_)}' if (vn_ := verarules.batch_note(skipped)) else '')
-        + '</p>',
+        + f'</p>{origin.batch_note(Bdir)}',
         '<div class="tw"><table id="books"><thead><tr>'
         + ''.join(
             f'<th scope="col"{' class="num"' if n else ""} data-k="{k}"{' aria-sort="descending"' if k == "needs" else ""}>{E(t)}</th>'

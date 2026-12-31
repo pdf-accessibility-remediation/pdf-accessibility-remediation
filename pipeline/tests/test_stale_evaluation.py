@@ -6,7 +6,7 @@ nothing entered is lost without a word. The rules on a synthetic run; the page i
     python -m pytest tests/test_stale_evaluation.py -q
 """
 
-import itertools, json, os, subprocess, sys, threading
+import html, itertools, json, os, subprocess, sys, threading
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -329,7 +329,8 @@ def test_damaged_details_open_the_page_and_record_nothing(mapp):
     status, body, _ = req(port, 'GET', f'/run/{RUN}/checks')
     text = body.decode('utf-8')
     assert status == 200 and text.count('disabled aria-describedby="mc-refusal"') == 2
-    assert post('record', sent) == (409, {'error': RM.REFUSED})
+    assert post('record', sent) == (409, {'error': RM.message(R).text})
+    assert RM.message(R, acted=False).text in html.unescape(text)
     status, reply = post('draft', sent)  # the page says that answers are still saved
     assert status == 200
     with open(os.path.join(R, 'record.json'), 'w', encoding='utf-8') as f:
@@ -339,7 +340,7 @@ def test_damaged_details_open_the_page_and_record_nothing(mapp):
     was = files(R)
     for act in ('draft', 'record'):
         d = {**sent, 'base_revision': reply['base_revision'], 'saved_at': T(2)}
-        assert post(act, d) == (409, {'error': RM.REFUSED})
+        assert post(act, d) == (409, {'error': RM.message(R).text})
     assert files(R) == was and was[0] is None
 
 

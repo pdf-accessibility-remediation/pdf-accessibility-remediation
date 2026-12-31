@@ -18,7 +18,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costread, costs, origin, savedreply  # noqa: E402
+from lib import costread, costs, damage, origin, savedreply  # noqa: E402
 from test_ai_retry import book, fake_env, run  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
 from test_unreadable_costs import AMOUNTS, all_of, never_nothing, script  # noqa: E402
@@ -105,7 +105,8 @@ def still_refused(tmp_path, src, R):
     books = tmp_path / 'books.txt'
     books.write_text(f'one {src}\nnew {src}\n')  # the second PDF has nothing yet, so the batch would send it
     batch = script('batch_api.sh', 'bx', str(books), RUNS_DIR=str(tmp_path))
-    assert batch.returncode != 0 and costs.BATCH_REFUSED in batch.stdout + batch.stderr
+    why = damage.batch_costs(str(R.parent), terminal=True).text
+    assert batch.returncode != 0 and why in batch.stdout + batch.stderr
     assert all_of(R) == before and not (R.parent / 'new').exists()
 
 
@@ -214,6 +215,19 @@ def test_a_reply_that_is_not_enough_sends_nothing_and_changes_nothing(stopped, t
     said = done.stdout + done.stderr
     assert done.returncode != 0 and calls == gets == '' and all_of(R) == before, said
     assert 'Traceback' not in said, said
+
+
+def test_the_same_folder_sends_a_request_without_the_setting(stopped, tmp_path):
+    """The control for the tests above: with half a reply and whole costs, an ordinary rerun does send."""
+    src, R = stopped
+    reply(R, '{"document": {"lang": ', finish='length')
+    changed(R, 'run.json', finish_reason='length')
+    (R / 'workorder.json').unlink()
+    before = all_of(R)
+    done, calls, _ = free(tmp_path, src, R)
+    assert done.returncode != 0 and calls == '' and all_of(R) == before
+    done, calls, _ = go(tmp_path, src, R)
+    assert '"workorder"' in calls, done.stdout + done.stderr
 
 
 @pytest.mark.parametrize('text', ['{"error": "I could not do it"}', '{"document": 3}'])
@@ -333,10 +347,10 @@ def test_a_file_is_kept_once_however_often_it_is_tried(tmp_path):
     os.remove(os.path.join(R, 'run.json'))
     never_nothing(R, 'only the kept files are left')
     costread.for_step(R, saved=True)
-    with pytest.raises(SystemExit, match="can't be read"):
+    with pytest.raises(SystemExit, match='The saved cost record of this PDF is damaged: '):
         costread.for_step(R)
     damaged(tmp_path / 'one', 'attempts.json', '{')  # damaged since, and not kept
-    with pytest.raises(SystemExit, match="can't be read"):
+    with pytest.raises(SystemExit, match='The saved cost record of this PDF is damaged: '):
         costread.for_step(R, saved=True)
 
 
@@ -394,9 +408,9 @@ def test_the_finished_pdf_never_says_that_it_cost_nothing(stopped, tmp_path, nam
     )
     for said in (page_md, page_html.replace('&#x27;', "'").replace('&#39;', "'"), '\n'.join(about)):
         line = next(x for x in said.splitlines() if 'AI cost' in x)
-        assert "can't be read" in line and not re.search(r'AI cost:? \$0(\.0+)?(?![\d.])', line), line
+        assert 'damaged record' in line and not re.search(r'AI cost:? \$0(\.0+)?(?![\d.])', line), line
         assert 'total $' not in line, line
-    assert "Cost per page: can't be read" in '\n'.join(about)
+    assert any(x.endswith('Cost per page: not known') for x in about)  # the reason stands beside the cost already
     for copy in copies(R, name):
         copy.unlink()
     never_nothing(str(R), 'its record alone')
@@ -423,12 +437,12 @@ def test_a_run_whose_answers_were_all_merged_is_reported_with_its_wrong_amount(t
         assert done.returncode == 0, done.stderr
     md, rec = (R / 'review.md').read_text(), json.loads((R / 'record.json').read_text())
     assert rec['ai_call']['cost_not_all_read'] is True
-    assert "AI cost can't be read" in md and 'AI request did not finish' not in md
+    assert f'AI cost {costs.COST_NOT_KNOWN}' in md and 'AI request did not finish' not in md
 
 
 def test_the_words_for_a_cost_that_is_only_a_part():
     part = {'cost_usd': 0.5, 'cost_per_page_usd': None, 'model': 'x', 'cost_not_all_read': True}
     assert origin.words(part)[0] == f'$0.500, {costs.NOT_ALL_READ}'
     for none in (None, 0):
-        assert origin.words({**part, 'cost_usd': none})[0] == "can't be read"
+        assert origin.words({**part, 'cost_usd': none})[0] == costs.COST_NOT_KNOWN
     assert origin.words({**part, 'cost_not_all_read': False})[0] == '$0.500'

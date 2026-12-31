@@ -6,7 +6,7 @@ do, and the buttons. A new paid step adds rows, not branches.
     explain(s, R, job) → {code, step, headline, heading (as the card shows it), meaning, todo, next: [estimate | retry | dismiss], details} or None
 
 The headline, meaning and todo never quote a tool's words (03 §9): those, and any command, are only in "Details", for
-whoever looks after the app, with the step, the exit code, the tool's own error line, the record that holds it, and where
+the app's developers, with the step, the exit code, the tool's own error line, the record that holds it, and where
 the full log is. No other log lines. Steps come from run_api.sh's own "▶ N/5 …" lines; intake's stops from
 _intake/intake.json (status and summary); the AI call's from run.json (error, finish_reason) and its log line.
 """
@@ -14,6 +14,7 @@ _intake/intake.json (status and summary); the AI call's from run.json (error, fi
 import os, re, json
 from . import jobs, runmeta as RM
 from lib import costread
+from lib.staffwords import ADD_CREDIT, CHARGES, PERSISTS, REPORT
 
 
 def _load(p):
@@ -159,7 +160,7 @@ def at(step, pred):
     return lambda c: c['step'] == step and pred(c)
 
 
-WHOEVER = 'Whoever looks after the app can check it: "Details" says what happened.'
+REPORT_IT = f'{REPORT} "Details" says what happened.'
 
 # ------------------------------------------------------------------ the table, in the order rows are tried (first match wins)
 # (code, step, matcher, (source file, pinned text) or None, headline, meaning, todo, next buttons, details' command or None)
@@ -196,7 +197,7 @@ ROWS = [
         None,
         "The new estimate couldn't be made.",
         'Nothing was sent to the AI service.',
-        'Select "Get a new estimate" to try again. If it stops again, whoever looks after the app can check it.',
+        f'Select "Get a new estimate" to try again. {PERSISTS}',
         [],
         None,
     ),
@@ -207,7 +208,7 @@ ROWS = [
         lambda c: c['status'] == 'interrupted' and _rerun(c['R']),
         None,  # one source for "costs nothing" (05 M3)
         'The run stopped before it finished.',
-        "The computer restarted or the run was stopped. The AI's reply is saved, so going on costs nothing.",
+        "The computer restarted or the run was stopped. The AI's reply is saved, so continuing costs nothing.",
         'Select "Try again": the saved reply is used again.',
         ['retry'],
         None,
@@ -219,7 +220,7 @@ ROWS = [
         None,
         'The run stopped during the AI request.',
         "The computer restarted or the run was stopped while the AI request was being made. It isn't known whether the request was charged.",
-        'Whoever looks after the app can check the AI service\'s activity page. To go on, get a new estimate, then select "Start remediation" again.',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation" again.',
         ['estimate'],
         None,
     ),
@@ -242,7 +243,7 @@ ROWS = [
         ('run_api.sh', '$v must be a number of dollars'),
         "The app sent a cost limit the run couldn't read.",
         'Nothing was sent to the AI service.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -264,7 +265,7 @@ ROWS = [
         ('run_api.sh', 'veraPDF is needed for the WCAG checks'),
         "The app's tools are not set up.",
         'A tool every run needs is missing. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -389,7 +390,7 @@ ROWS = [
         ('intake.py', 'text layer unusable'),
         "The PDF's text doesn't match what's printed on its pages.",
         'Its hidden text layer is too far from the printed words to use. Nothing was sent to the AI service.',
-        'A person compares a few pages with the original and decides. Whoever looks after the app can also run the book with every page recognized again (the command is in "Details").',
+        'A person compares a few pages with the original and decides. The PDF can also be run outside the app with every page recognized again (the command is in "Details").',
         [],
         'FORCE_OCR=1 OCR_LANG=<language> bash run_api.sh <the book> <name> <run name>',
     ),
@@ -444,7 +445,7 @@ ROWS = [
         ('intake.py', 'OCRmyPDF 17 or later is needed'),
         'A tool the app needs for OCR is missing.',
         "Text recognition or tagging can't run on this computer. Nothing was sent.",
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -455,7 +456,7 @@ ROWS = [
         ('intake.py', 'changed pages it should not have'),
         'A safety check stopped the run.',
         'A step would have changed how the pages look or read, so nothing was kept and nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -466,7 +467,8 @@ ROWS = [
         ('intake.py', 'the auto-tagger ran out of memory'),  # #129
         "This book is too long for the tagging tool's memory.",
         'Tagging stopped because the tool ran out of memory on this book. Nothing was sent to the AI service.',
-        'Select "Try again" when no other long book is being processed. If it stops again, whoever looks after the app can give the tagging tool more memory (the setting is in "Details").',
+        'Select "Try again" when no other long book is being processed. The tagging tool can also be given more memory outside the app (the setting is in "Details"). '
+        + PERSISTS,
         ['retry'],
         'JAVA_TOOL_OPTIONS=-Xmx10g bash run_api.sh <the book> <name> <run name>',
     ),
@@ -477,7 +479,7 @@ ROWS = [
         ('intake.py', 'auto-tagging failed: '),
         'Text recognition or tagging failed.',
         'A tool stopped while reading or tagging the PDF. Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -488,7 +490,7 @@ ROWS = [
         None,
         'The run stopped with an error while reading the PDF.',
         'Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -500,7 +502,7 @@ ROWS = [
         ('audit.py', 'untagged PDF: this pipeline repairs an existing tag tree'),
         'This PDF has no tags to repair.',
         'The run was made without its intake step. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -511,7 +513,7 @@ ROWS = [
         None,
         'The run stopped with an error while checking the PDF.',
         'Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -523,7 +525,7 @@ ROWS = [
         ('decide.py', 'even when reduced'),
         "The request to the AI couldn't be built.",
         'Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -534,7 +536,7 @@ ROWS = [
         ('decide.py', 'the previous attempt was already cut off at that length'),
         "The AI's answer was cut off at the longest length this AI model can write.",
         'Another attempt would be cut off too. Its cost is kept on record.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -548,7 +550,7 @@ ROWS = [
         ('decide.py', 'refusing: the request needs about'),
         "The AI model can't take this PDF.",
         'The PDF is too large for the model, or the model is not available. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -573,7 +575,7 @@ ROWS = [
         None,
         'The cost estimate stopped with an error.',
         'Nothing was sent to the AI service.',
-        'Select "Get a new estimate". If it stops again, whoever looks after the app can check it.',
+        f'Select "Get a new estimate" to try again. {PERSISTS}',
         ['estimate'],
         None,
     ),
@@ -624,7 +626,7 @@ ROWS = [
         ('decide.py', 'credit available, this run could cost up to'),
         "There isn't enough credit, so nothing was sent.",
         "The AI service's credit is lower than the most this run could cost.",
-        'Whoever looks after the app adds credit; then select "Get a new estimate".',
+        f'{ADD_CREDIT} Then select "Get a new estimate".',
         ['estimate'],
         None,
     ),
@@ -635,7 +637,7 @@ ROWS = [
         ('decide.py', 'no OPENROUTER_API_KEY: put it in'),
         'The app has no key for the AI service.',
         'Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -647,7 +649,7 @@ ROWS = [
         ('decide.py', 'accepts our "don\'t keep or train on the data" setting'),
         'The AI service refused the request.',
         'Nothing was charged.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -670,7 +672,7 @@ ROWS = [
         ('decide.py', "run['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known'}"),
         'The connection to the AI service was lost during the request.',
         "It isn't known whether the request was charged. The most it could cost counts toward this PDF's limit.",
-        'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation".',
         ['estimate'],
         None,
     ),
@@ -703,7 +705,7 @@ ROWS = [
         ('decide.py', "run['error'] = {'code': code, 'message': (message or '')[:500]}"),
         'The AI service refused or failed the request.',
         'Whether anything was charged is in "Details".',
-        'Whoever looks after the app can check it ("Details"); then select "Get a new estimate".',
+        f'"Details" says what happened. Select "Get a new estimate" to try again. {PERSISTS}',
         ['estimate'],
         None,
     ),
@@ -717,7 +719,7 @@ ROWS = [
         None,  # a later request, or a log from before F7c
         'The connection to the AI service was lost during the request.',
         "It isn't known whether the request was charged.",
-        'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation".',
         ['estimate'],
         None,
     ),
@@ -731,7 +733,7 @@ ROWS = [
         ('decide.py', 'Another attempt would be cut off too'),
         "The AI's answer was cut off at the longest length this AI model can write.",
         'Another attempt would be cut off too. Its cost is kept on record.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -765,7 +767,7 @@ ROWS = [
         None,
         'The AI request stopped with an error.',
         'Whether anything was charged is in "Details" if the service reported it.',
-        WHOEVER + ' Then select "Try again".',
+        f'"Details" says what happened. Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -776,7 +778,7 @@ ROWS = [
         lambda c: c['step'] == 'review',
         None,
         "The review page couldn't be prepared.",
-        "The AI's reply is saved, so going on costs nothing.",
+        "The AI's reply is saved, so continuing costs nothing.",
         'Select "Try again".',
         ['retry'],
         None,
@@ -799,8 +801,8 @@ ROWS = [
         lambda c: c['step'] == 'apply',
         None,
         'The run stopped while applying the decisions, checking the result or writing the report.',
-        "The AI's reply is saved, so going on costs nothing.",
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        "The AI's reply is saved, so continuing costs nothing.",
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -812,7 +814,7 @@ ROWS = [
         ('webapp/jobrun.py', "log.write(f'could not start: {e}\\n'.encode())"),
         "The app couldn't start this step.",
         'Nothing was sent.',
-        'Select "Try again". If it happens again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -858,9 +860,7 @@ def _details(s, c, row):
     return d
 
 
-BATCH_TODO = (
-    'Start a new run of this PDF from the home page. If it stops again, whoever looks after the app can check it.'
-)
+BATCH_TODO = f'Start a new run of this PDF from the home page. {PERSISTS}'
 
 
 def of_batch(s, R, batch_job=None):
@@ -915,7 +915,7 @@ def explain(s, R, job, log=None):
         'headline': 'The run stopped with an error',
         'heading': f'Stopped {at}' if at else 'Stopped: The run stopped with an error before its first step',
         'meaning': None,
-        'todo': 'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        'todo': f'Select "Try again". {PERSISTS}',
         'next': ['retry'],
         'details': _details(s, c, None),
     }

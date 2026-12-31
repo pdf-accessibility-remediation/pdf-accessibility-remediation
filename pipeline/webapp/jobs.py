@@ -29,8 +29,8 @@ wrapper or the job's own script (a reused process-group id is not mistaken for t
 
 import os, sys, json, fcntl, signal, datetime, subprocess, contextlib
 from . import logs, config, jobholds as JH, runmeta as RM, savedfiles as SF
-from .jobholds import related
-from lib import costs, dates as D
+from .jobholds import PAID_KINDS, related
+from lib import costs, damage, dates as D, savedreply
 
 ACTIVE = ('queued', 'running')
 
@@ -45,12 +45,6 @@ def can_change(j):
     )
 
 
-PAID_KINDS = (
-    'spend',
-    'batch',
-    'ai-retry',
-    'ocr-lang',
-)  # the only jobs that may send to the AI service (03 §2; #151: "Ask the AI again"; #211: "Suggest language with AI")
 # the jobs of one PDF that send, or write a new estimate over its files: never while a part of what it has cost can't be read (run_api.sh and the
 # steps refuse the same)
 COSTS_FIRST = (
@@ -70,11 +64,18 @@ def _sends(x):
     return 'AUTO' in (x.get('env_set') or {}) or 'AUTO' in (x.get('env') or {})
 
 
+def from_saved(env):
+    """Whether this child may only finish from the AI's saved reply: run_api.sh then sends nothing, whatever the folder holds (lib/savedreply.py)."""
+    return (env or {}).get(savedreply.NAME) == '1'
+
+
 def paid_rule(kind, paid, env, env_set, then, extra):
     """Refuses (ValueError) a job that could reach a paid call without its own Spend."""
     x = {'env': env, 'env_set': env_set}
     if paid and kind not in PAID_KINDS:
         raise ValueError(f'a {kind} job cannot be paid: only "Start remediation" makes a paid job')
+    if from_saved(env) and (kind != 'rerun' or paid or then or _sends(x)):
+        raise ValueError('a job that finishes a PDF from its saved reply is a free one of its own')
     if _sends(x) and not (kind in PAID_KINDS and paid and extra.get('fingerprint')):
         raise ValueError('a job that sends to the AI service needs its own start, with the estimate it was shown')
     t = then
@@ -147,10 +148,16 @@ def held(J, run):
     return JH.Held(folder(J)).blocks(run)
 
 
+def held_message(J, run, acted=''):
+    """The words for such a run (jobholds.Held.message), or None. It reads no job file that hasn't changed since it was last read."""
+    return JH.Held(folder(J)).message(run, acted)
+
+
 def refuse_held(J, run):
     """ValueError for such a run, before anything of it is written."""
-    if held(J, run):
-        raise ValueError(RM.REFUSED)
+    why = held_message(J, run, 'started')
+    if why:
+        raise damage.Refused(why)
 
 
 def names_run(J, run):
@@ -359,8 +366,9 @@ def busy(J, run, R, kind=None, al=None):
     h = lock_holder(R)
     if h:
         return lock_words(h[1], h[2])
-    if held(J, run):
-        return RM.REFUSED
+    why = held_message(J, run, 'started')
+    if why:
+        return why.text
     for j in al if al is not None else all_jobs(J):
         if j['kind'] == 'batch' and stopped_in_batch(run, R, j['run'], kind):
             continue
@@ -419,7 +427,7 @@ def create(
     job of the same run, kind, argv and then-argv already exists (and is not a review past Finish), return it instead of
     refusing (checked before busy() so an active review server holding reviews/.lock is reused cleanly; review 02 L1)."""
     if not argv:
-        raise ValueError(RM.REFUSED)  # made from an earlier job whose command can't be read
+        raise damage.Refused(damage.earlier_job())  # made from an earlier job whose command can't be read
     paid_rule(kind, paid, env, env_set, then, extra)
     argv_ = list(argv)
     then_argv = (then or {}).get('argv') if isinstance(then, dict) else None
@@ -437,7 +445,7 @@ def create(
                         continue
                     return j
         if R is not None:
-            refuse_busy(J, run, R, kind, supersede_waiting)
+            refuse_busy(J, run, R, kind, supersede_waiting, free=from_saved(env))
         else:
             refuse_held(J, run)
         job = _new(J, kind, run, argv_, env, env_set, counted, then, paid, R, slots, extra)
@@ -447,22 +455,35 @@ def create(
         return job
 
 
-def refuse_busy(J, run, R, kind, supersede_waiting=False, al=None):
+def refuse_busy(J, run, R, kind, supersede_waiting=False, al=None, free=False):
     """ValueError with the reason when no job of this kind may be queued for the run now. Inside locked(J); it writes nothing.
-    supersede_waiting: a job that waits for a new estimate doesn't count: this one is that estimate."""
+    supersede_waiting: a job that waits for a new estimate doesn't count: this one is that estimate. free: the job finishes the PDF from the AI's
+    saved reply and sends nothing (from_saved()), so it needs that reply and not the costs."""
     refuse_held(J, run)
     al = all_jobs(J) if al is None else al
     why = busy(J, run, R, kind, al=[j for j in al if not (supersede_waiting and j['status'] == 'needs-spend')])
     if why:
         raise ValueError(why)
     RM.refuse(R)  # no job of any kind on a run whose own details can't be used, whatever asked for it
-    if kind == 'batch' and costs.batch_unreadable(R):
-        raise ValueError(RM.BATCH_COSTS_REFUSED)
-    if kind in COSTS_FIRST and not RM.reviewed(R):
-        # a batch's estimates come one for each PDF, after batches.estimate_jobs() has looked at the whole batch once
-        lost = RM.costs_refusal('' if kind == 'batch-estimate' else run, R)
-        if lost:
-            raise ValueError(lost)
+    if free:
+        no_reply = savedreply.why_not(R)
+        if no_reply:
+            raise ValueError(f"This PDF can't be finished from a saved reply: {no_reply}. {damage.NOTHING}")
+        return
+    lost = _costs_refuse(run, R, kind)
+    if lost:
+        raise damage.Refused(lost)
+
+
+def _costs_refuse(run, R, kind):
+    """The words that refuse a job of this kind while a part of what was spent can't be read, or None."""
+    if kind == 'batch':
+        return damage.batch_costs(R) if costs.batch_unreadable(R) else None
+    if kind not in COSTS_FIRST or RM.reviewed(R):
+        return None
+    if kind == 'batch-estimate':  # one for each PDF, after batches.estimate_jobs() has looked at the whole batch once
+        return damage.pdf_costs(R) if costs.unreadable(R) else None
+    return RM.costs_message(run, R)
 
 
 def _new(J, kind, run, argv, env, env_set, counted, then, paid, R, slots, extra):
@@ -505,9 +526,9 @@ def create_estimates(J, wanted):
         al, made, saved = all_jobs(J), [], []
         for x in wanted:
             if not x['argv'] or not all(isinstance(a, str) for a in x['argv']):
-                raise ValueError(RM.REFUSED)
+                raise damage.Refused(damage.earlier_job())
             paid_rule(x['kind'], False, x['env'], x['env_set'], None, x['extra'])
-            refuse_busy(J, x['run'], x['R'], x['kind'], True, al)
+            refuse_busy(J, x['run'], x['R'], x['kind'], True, al, from_saved(x['env']))
         for x in wanted:
             job = _new(
                 J, x['kind'], x['run'], x['argv'], x['env'], x['env_set'], True, None, False, x['R'], 1, x['extra']

@@ -6,7 +6,8 @@ saved reply". Every command is run_api.sh's own; nothing here sends to the AI se
                  need OCR it stops first for "Language of the Scanned Pages" (D4), then ESTIMATE=1 [OCR_LANG=…] again
     spend        AUTO=1 MAX_USD=… MODEL=… REVIEW=1 [OCR_LANG] bash run_api.sh …           paid (spend.authorize)
     rerun        REVIEW=1 [OCR_LANG] bash run_api.sh …   free: only when a complete reply is saved (03 §2); a rerun that would
-                 reach a new call stops at run_api.sh's y/N question (stdin is empty) and the page says to get a new estimate
+                 reach a new call stops at run_api.sh's y/N question (stdin is empty) and the page says to get a new estimate.
+                 With SAVED_REPLY_ONLY=1, "Finish from the saved reply" (webapp/savedrun.py), it can't reach one
     replay       python3 review_workorder.py <run> --replay-to <new folder>, then INTAKE_REUSE=1 REPLY=… REVIEW=1 RUN_DIR=…
                  bash run_api.sh … (free; for a run that can no longer be reviewed)
 
@@ -15,7 +16,8 @@ of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folde
 """
 
 import os, re, sys
-from lib import costs
+from lib import costs, damage, savedreply
+from lib.staffwords import REPORT
 from . import config, jobs, books as BK, spend as SP, runmeta as RM
 
 RUN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
@@ -92,7 +94,8 @@ def check_untagged(s, setup, book):
 
     if book.get('tagged') is False and not checks.untagged_ready(setup or []):
         raise ValueError(
-            "Text recognition (OCR) isn't set up on this computer, and this book needs it. Whoever looks after the app can install it."
+            "Text recognition (OCR) isn't set up on this computer, and this PDF requires it. It must be installed before the PDF can be processed. "
+            + REPORT
         )
 
 
@@ -253,9 +256,7 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
         )
     e = ej[-1]
     if not e['argv']:
-        raise ValueError(
-            RM.REFUSED
-        )  # its command can't be read: refused before the answer is written into the run's folder
+        raise damage.Refused(damage.earlier_job())  # refused before the answer is written into the run's folder
     if q.get('stopped'):  # intake's CJK stop: some pages read again, the whole PDF, or the text kept (lang.py answer)
         a = LG.answer(s, R, q, lang, name, body, by, e.get('env_set') or {})
         env = {'ESTIMATE': '1', **a['env']}
@@ -460,9 +461,10 @@ def retry_kind(R):
     return 'estimate'
 
 
-def start_rerun(s, run, R):
-    """ "Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE)."""
-    if retry_kind(R) != 'rerun':
+def start_rerun(s, run, R, saved_only=False):
+    """ "Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE). saved_only: a part of what the PDF has cost can't be
+    read, so run_api.sh may send nothing at all (webapp/savedrun.py; jobs.refuse_busy asks lib/savedreply.py whether the reply is enough)."""
+    if not saved_only and retry_kind(R) != 'rerun':
         raise ValueError('A new AI request is needed. Get a new estimate first.')
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
     if not ej:
@@ -472,6 +474,8 @@ def start_rerun(s, run, R):
         k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES')
     }  # #121, review 06: the intake it was estimated on
     env['REVIEW'] = '1'  # every app run stops for review (D2), whatever an older job file says
+    if saved_only:
+        env[savedreply.NAME] = '1'
     keep = {k: e.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name', 'ocr_name')}
     return jobs.create(
         s['jobs'],
@@ -481,7 +485,8 @@ def start_rerun(s, run, R):
         config.child_env(s, env),
         env_set=env,
         R=R,
-        what='Try again (the saved reply is reused)',
+        supersede_waiting=saved_only,  # a start left waiting by a restart: it can't be sent any more
+        what=damage.FINISH if saved_only else 'Try again (the saved reply is reused)',
         **keep,
     )
 

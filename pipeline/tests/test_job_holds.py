@@ -110,12 +110,14 @@ def test_a_job_whose_state_cannot_be_told_holds_its_run(setup, monkeypatch, chan
     kept_job(s, 3, 'Other/t1')
     whole = jobs.all_jobs(s['jobs'])
     assert [j['run'] for j in whole] == ['The_Atlas/t1', 'Other/t1']
+    start, move = (jobs.held_message(s['jobs'], 'The_Atlas/t1', acted).text for acted in ('started', 'moved'))
+    assert "one of this PDF's jobs are damaged" in start and 'Nothing was started' in start and 'moved' in move
     for al in (None, whole, []):  # a caller's own list never has it
-        assert jobs.busy(s['jobs'], 'The_Atlas/t1', R, al=al) == RM.REFUSED
-        assert TR.why_busy(s, 'The_Atlas/t1', R, al) == TR.HELD
+        assert jobs.busy(s['jobs'], 'The_Atlas/t1', R, al=al) == start
+        assert TR.why_busy(s, 'The_Atlas/t1', R, al) == move
     assert jobs.busy(s['jobs'], 'Other/t1', R + '-none') is not None  # its own job
-    assert "can't be read" in words_of(lambda: TR.move_run(s, 'The_Atlas/t1')) and os.path.isdir(R)
-    assert words_of(lambda: jobs.create(s['jobs'], 'estimate', 'The_Atlas/t1', ['true'], {}, R=R)) == RM.REFUSED
+    assert move in words_of(lambda: TR.move_run(s, 'The_Atlas/t1')) and os.path.isdir(R)
+    assert words_of(lambda: jobs.create(s['jobs'], 'estimate', 'The_Atlas/t1', ['true'], {}, R=R)) == start
     jobs.tick(s['jobs'], s)
     assert started == ['Other/t1']  # the waiting job of the same run stays where it is, and the queue goes on
     assert HM.page(s)
@@ -142,8 +144,9 @@ def test_a_job_that_names_no_run_holds_while_its_process_lives(setup):
         assert jobs.busy(s['jobs'], 'The_Atlas/t1', R) is None and TR.why_busy(s, 'The_Atlas/t1', R) is None, text
         process = alive(s, jid)
         try:
-            assert jobs.busy(s['jobs'], 'The_Atlas/t1', R) == RM.REFUSED, text
-            assert TR.why_busy(s, 'The_Atlas/t1', R, []) == TR.HELD, text
+            start = jobs.busy(s['jobs'], 'The_Atlas/t1', R)
+            assert 'The saved details of a job are damaged' in start and 'which PDF the job is for' in start, text
+            assert 'Nothing was moved.' in TR.why_busy(s, 'The_Atlas/t1', R, []), text
         finally:
             ended(process)
 
@@ -162,11 +165,13 @@ def test_a_pdf_of_a_batch_holds_the_batch(setup, monkeypatch, changed):
     for run in (f'batches/bb/{first}', 'batches/bb'):
         kept_job(s, 1, run, **changed)
         for names in ([first], None):
-            assert "can't be read" in words_of(lambda names=names: TR.move_batch(s, 'bb', names))
-        assert words_of(lambda: BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})) == RM.REFUSED
-        assert words_of(lambda: BT.again(s, 'bb'))
+            assert 'Nothing was moved.' in words_of(lambda names=names: TR.move_batch(s, 'bb', names))
+        start = jobs.held_message(s['jobs'], 'batches/bb', 'started').text
+        assert "one of this batch's jobs are damaged" in start
+        assert words_of(lambda: BT.spend(s, 'bb', {'fingerprint': BT.state(s, 'bb')['fingerprint']})) == start
+        assert words_of(lambda: BT.again(s, 'bb')) == start
         if run == 'batches/bb':
-            assert TR.why_busy(s, f'batches/bb/{first}', None, []) == TR.HELD
+            assert "a job of this PDF's batch are damaged" in TR.why_busy(s, f'batches/bb/{first}', None, [])
         assert words_of(lambda: TR.put_back(s, mid))
         assert [x['why'] for x in TR.listing(s) if x['id'] == mid] != [None]
     assert len(jobs.all_jobs(s['jobs'])) == before

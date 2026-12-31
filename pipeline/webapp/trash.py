@@ -43,7 +43,7 @@ names lock, the uploads lock and the jobs' lock; and last the record locks.
 """
 
 import os, re, json, errno, fcntl, secrets, datetime, threading, contextlib
-from lib import runlock, costs, requestbudget, release as REL
+from lib import runlock, costs, damage, requestbudget, release as REL
 from . import config, jobs, books as BK, names as NM, home as HM, runmeta as RM, savedfiles as SF
 
 CONFIRM_NONE = 'It has no remediated PDF, report or review yet.'
@@ -129,7 +129,7 @@ NEEDS_BACK = (
 )
 APPLY_NEEDS = 'Applying its reviewed decisions will require this PDF: it can be recovered from Trash in My Workspace on the home page.'
 GO_ON_NEEDS = None  # R7: a run before its result gets no line (removed by Patrick, 2026-11-07)
-OTHER_DISK = "The Trash is on another disk than the app's folders, so this can't be moved there. Whoever looks after the app can move it by hand."
+OTHER_DISK = "The Trash is on another disk than the app's folders, so this can't be moved there from the app. It can only be moved by hand, outside the app."
 
 # Why an item can't be recovered (#96), in plain words; the view shows them in place of "Recover"
 EMPTIED = "Emptied from the Trash, or taken out of it: it can't be recovered."
@@ -138,7 +138,7 @@ CHANGED = "The file in the Trash has changed since it was moved, so it can't be 
 ELSEWHERE = "It came from a folder the app no longer uses, so it can't be recovered from here."
 OLD_LOG = (
     "It was moved before the app could recover PDFs into a batch, so it can't be recovered from here. "
-    'Whoever looks after the app can put it back by hand.'
+    'It can only be put back by hand, outside the app.'
 )
 TAKEN_RUN = "A run with its old name is in its place now, so it can't be recovered."
 TAKEN_BATCH = "A batch with its old name is in its place now, so it can't be recovered."
@@ -312,10 +312,6 @@ def _drop_name(s, kind, key):
 
 # ------------------------------------------------------------------ what blocks a move
 BEING_PROCESSED = 'It is being processed right now. Try again when it stops.'
-HELD = (
-    "The saved details of one of its jobs can't be read, so the app can't tell whether it is still being worked on, and nothing was moved. "
-    'Ask whoever looks after the app to check it.'
-)
 
 
 def _held(s):
@@ -334,8 +330,9 @@ def why_busy(s, run, R, al=None, summary_ok=False, held=None):
             if h[1] in ('reopen', 'ocr review')
             else BEING_PROCESSED
         )
-    if (held or _held(s)).blocks(run):
-        return HELD
+    may_run = (held or _held(s)).message(run, 'moved')
+    if may_run:
+        return may_run.text
     for j in al if al is not None else jobs.all_jobs(s['jobs']):
         if not jobs.related(j['run'], run):
             continue
@@ -632,7 +629,12 @@ def _move_batch(s, label, names, mid, refresh):
             for n in have:
                 R = os.path.join(B, n)
                 cost, unknown = costs.actual(R)['usd'] or 0, requestbudget.not_known(R)
-                unread = {'cost_unreadable': True} if costs.unreadable(R) else {}  # read before it moves
+                damaged_costs = damage.costs_reason(R)  # read before it moves
+                unread = (
+                    {'cost_unreadable': True, 'cost_damage': damaged_costs, 'pdf': shown[n]['pdf']}
+                    if damaged_costs
+                    else {}
+                )
                 name = _rename(s, R, f'batch - {label} - {n}')
                 dst = os.path.join(trash_dir(s), name)
                 moved.append(
@@ -846,6 +848,7 @@ def plan_pdf(s, key):
         u for u in runs_using(s, key) if not RN.own_pdf(u['R'])
     ]  # R17: a run with its own PDF isn't touched by this move
     held = _held(s)
+    about = held.about(lambda text: text == key or jobs.path_in(text, b['path']), 'moved')
     why = (
         next(
             (
@@ -861,7 +864,7 @@ def plan_pdf(s, key):
             if jobs_reading(s, b['path'])
             else None
         )
-        or (HELD if held.mentions(lambda text: text == key or jobs.path_in(text, b['path'])) else None)
+        or (about.text if about else None)
     )
     from lib import dates as D
 
@@ -1155,12 +1158,19 @@ def _why(s, what, es, k, later, al, nm, groups, held):
             return why
         if os.path.lexists(dest):
             return TAKEN_RUN if what == 'run' else TAKEN_BATCH
-        why = why_busy(s, '/'.join(parts), None, al, held=held)
-        if why:
-            return why if why == HELD else BUSY_NAME
+        may_run = held.message('/'.join(parts), 'recovered')
+        if may_run:
+            return may_run.text
+        if why_busy(s, '/'.join(parts), None, al, held=held):
+            return BUSY_NAME
         if what == 'batch' and e.get('saved'):
-            if SF.batch_damaged(BT.meta_path(s, parts[1])):
-                return "The batch's saved details can't be read, so it can't be recovered. Its PDFs are in the upload list."
+            kept = BT.meta_path(s, parts[1])
+            if SF.batch_damaged(kept):
+                why = damage.the_file(damage.file_reason(kept) or damage.INVALID)
+                return (
+                    f"The saved details of this batch are damaged: {why}. {damage.CAUSE} It can't be recovered. "
+                    'Its PDFs are in the upload list: to continue, start a new batch with them.'
+                )
             listed = {b['key'] for b in BK.listing(s, nm)}
             for b in SF.batch(BT.meta_path(s, parts[1])).get('books') or []:
                 if b.get('key') not in listed:

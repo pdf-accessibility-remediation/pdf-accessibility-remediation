@@ -17,6 +17,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `REPLY=path/to/reply.txt` | Reuses a saved AI reply instead of making an AI request (no cost). The file holds the AI's text, the API's response, or a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)). A relative path is taken from the folder you run the command in |
 | `REPLAY_MODE=compare` | With `REPLY=` or `FROM=`: applies saved AI answers to a PDF whose audit has changed, using only the answers that still fit, and lists the rest. The default, `exact`, stops at any change (see [Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)) |
 | `REVIEW=1` | Stops after the AI's decisions so a reviewer can approve, change or reject each one before anything is applied. One PDF at a time, not in batches (see [Reviewing the work order](review-step.md)) |
+| `SAVED_REPLY_ONLY=1` | Finishes a PDF from its saved AI reply when a cost record is damaged. Nothing is sent (see [Finishing from a saved reply](#finishing-from-a-saved-reply)) |
 | `AI_RETRY=1` | A run held at its review stop because AI requests did not finish: asks the AI again for what is missing, then stops for review again (no new work order). The unfinished page readings go first; the language suggestions are estimated again afterward and sent by the next `AI_RETRY=1`. Use the same command as the run, without `REVIEW=1` (see [Missing AI suggestions](review-step.md#missing-ai-suggestions)) |
 | `REVIEW_DRYRUN=off` | With `REVIEW=1`: skips the trial run of the apply step at the review stop (see [The trial run at the review stop](#the-trial-run-at-the-review-stop)) |
 | `DECIDE=none` | No AI request at all: the work order starts empty and a reviewer fills it in, $0 (see [No AI request](#no-ai-request)) |
@@ -270,6 +271,15 @@ A run label that already holds a finished run is refused, so earlier results are
 - **A complete reply that couldn't be read as a work order** is read again first, with no new charge (useful after a pipeline fix). Only if it still can't be read is its cost logged and a new request made.
 
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.
+
+### Finishing from a saved reply
+
+When a file with the costs of earlier AI requests is damaged, the same command is refused, because the limits can't be checked (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)). A PDF whose AI reply is saved and whole can still be finished, at no cost: put `SAVED_REPLY_ONLY=1` before the same command.
+
+- **No request is sent, whatever the folder holds.** Page readings and language suggestions that were never answered are left for a reviewer.
+- **It is checked first.** When the reply is missing, empty or cut off, or some of the PDF's requests were never answered, the command stops and changes nothing. It also stops for a finished run, and with `REPLY`, `ESTIMATE`, `AI_RETRY` or `DECIDE`.
+- **The damaged files are kept** under another name before anything is written. If they can't be kept, nothing changes.
+- **One PDF at a time,** not in batches.
 
 ## What a run may cost
 

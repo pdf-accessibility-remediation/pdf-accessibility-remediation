@@ -19,21 +19,22 @@ writing a check fails, the check is taken back (release/checks.json as it was) a
 import os, re, json, hashlib, datetime, subprocess
 from lib import ocrpages as OP, release as REL, runlock
 from lib.glance import ASKS
+from lib.staffwords import REPORT
 from . import sessions as S
 from .ocr import put_json, put_text
 
 HERE = S.HERE
-PROMOTING = 'A new version was being put in place and did not finish. Whoever looks after the app can finish it.'
+PROMOTING = f'A new version was being put in place and did not finish. {REPORT}'
 MAKING = 'A new version of this book is being made. Check it once it is done.'
 CHANGED = 'The PDF changed since this page was opened. Reload the page, check the new version, then record again.'
 NOT_DESCRIBED = (
     "The remediated PDF on disk is not the one this book's report describes, so nothing can be recorded for it."
 )
-OUT_OF_STEP = "This book's record is out of step with its review sessions, so nothing can be recorded for it. Whoever looks after the app can check it."
+OUT_OF_STEP = f"This book's record is out of step with its review sessions, so nothing can be recorded for it. {REPORT}"
 NOT_LAST_REVIEW = "The PDF on disk is not the one this book's last review produced, so nothing can be recorded for it."
 DAMAGED = (
     "The record of Session {n} of this book can't be read, so it isn't known whether a newer version is waiting, and nothing can be recorded "
-    'for this one. Whoever looks after the app can check it.'
+    'for this one. ' + REPORT
 )  # sessions.Damaged: a session newer than the current result
 
 
@@ -71,12 +72,14 @@ def ship_words(why):
     if m:
         return (
             f"The record of Session {int(m.group(1))} of this book can't be read, so it isn't known whether a newer version is waiting, and this "
-            "version can't be marked as shipped. Whoever looks after the app can check it."
+            f"version can't be marked as shipped. {REPORT}"
         )
     return {
-        PROMOTING: "A new version was being put in place and did not finish, so this version can't be marked as shipped now. Whoever looks after the app can finish it.",
+        PROMOTING: "A new version was being put in place and did not finish, so this version can't be marked as shipped now. "
+        + REPORT,
         MAKING: "A new version of this book is being made, so this version can't be marked as shipped now.",
-        OUT_OF_STEP: "This book's record is out of step with its review sessions, so it can't be marked as shipped. Whoever looks after the app can check it.",
+        OUT_OF_STEP: "This book's record is out of step with its review sessions, so it can't be marked as shipped. "
+        + REPORT,
         NOT_LAST_REVIEW: "The PDF on disk is not the one this book's last review produced, so it can't be marked as shipped.",
         NOT_DESCRIBED: "The remediated PDF on disk is not the one this book's report describes, so it can't be marked as shipped.",
         CHANGED: 'The PDF changed since this page was opened. Look at the new version, then mark it as shipped.',
@@ -434,7 +437,7 @@ def page_draft(R, section, body):
 
     at = _page_time(body.get('saved_at'))
     if RM.damaged(R):
-        raise S.Refused(RM.REFUSED)
+        raise S.Refused(RM.message(R).text)
     return _write_draft(
         R, section, body.get('data'), at, body.get('for_sha256'), runlock.REQUEST_WAIT, body.get('base_revision')
     )
@@ -447,7 +450,7 @@ def page_record(R, section, body, say):
     at = body.get('draft_saved_at')
     at = None if at is None else _page_time(at)
     if RM.refusal(R, 'record'):  # also for an intake.json that can't be read: the page says so, and keeps drafts
-        raise S.Refused(RM.REFUSED)
+        raise S.Refused(RM.message(R).text)
     return record(
         R,
         section,
@@ -620,7 +623,7 @@ def ship(R, by, note=None, shown_sha=None, via='manual_checks.py', wait=runlock.
             n = _next_number(sd, rel['shipped'])
             final, T = os.path.join(sd, f'{n:03d}'), os.path.join(sd, f'{n:03d}.tmp')
             if os.path.exists(final):
-                raise S.Refused(f'Shipment {n} already has a folder. Whoever looks after the app can check it.')
+                raise S.Refused(f'Shipment {n} already has a folder. {REPORT}')
             os.makedirs(T)
             sp = REL.paths(R)['shipped']
             was = open(sp, encoding='utf-8').read() if os.path.exists(sp) else None

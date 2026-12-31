@@ -22,6 +22,7 @@ PDF"; a version is named by its session; a language is named, never shown as its
 
 import os, json, html, threading, urllib.parse
 from lib import release as REL, glance as G, contrast, evidence as V, langtag, dates as D, editlinks
+from lib.staffwords import REPORT
 from lib.titles import title_case as TC
 from review import sessions as S, manual as M  # imported at the app's start: manual.CODE is the running code's
 from . import home as HM, runmeta as RM
@@ -145,11 +146,8 @@ def ship_gate(R, rec, g=None, rel=None):
     return {'ok': True, 'shipped': None, 'why': None}
 
 
-CHANGED_BY_HAND = (
-    "The book's PDF has changed since this report was made, so no check can be recorded for it. "
-    'Whoever looks after the app can check it.'
-)
-MISSING = "The book's remediated PDF is missing, so no check can be recorded for it. Whoever looks after the app can check it."
+CHANGED_BY_HAND = f"The book's PDF has changed since this report was made, so no check can be recorded for it. {REPORT}"
+MISSING = f"The book's remediated PDF is missing, so no check can be recorded for it. {REPORT}"
 
 
 def refusal(R, rec, disk):
@@ -161,7 +159,7 @@ def refusal(R, rec, disk):
     if disk['same'] is False:
         return CHANGED_BY_HAND
     if not RM.whole_intake(R):
-        return RM.REFUSED
+        return RM.message(R, acted=False).text
     if disk['same'] is None and not why:  # no recorded hash yet: the first Record's adopt_hash check, shown now (G6)
         sid = (rec.get('review') or {}).get('session')
         try:
@@ -190,18 +188,18 @@ def strip_words(why):
     if m:
         return (
             f"The record of Session {int(m.group(1))} of this book can't be read, so it isn't known whether a newer version is waiting: nothing "
-            'can be recorded or marked as shipped. Whoever looks after the app can check it.'
+            f'can be recorded or marked as shipped. {REPORT}'
         )
     return {
         CHANGED_BY_HAND: "The book's PDF has changed since this report was made, so no results can be recorded for it and it can't be "
-        'marked as shipped. Whoever looks after the app can check it.',
+        f'marked as shipped. {REPORT}',
         MISSING: "The book's remediated PDF is missing, so no results can be recorded for it and it can't be marked as shipped. "
-        'Whoever looks after the app can check it.',
+        + REPORT,
         M.PROMOTING: 'A new version was being put in place and did not finish, so nothing can be recorded or marked as shipped now. '
-        'Whoever looks after the app can finish it.',
+        + REPORT,
         M.MAKING: 'A new version of this book is being made, so nothing can be recorded or marked as shipped now. Check it once it is done.',
         M.OUT_OF_STEP: "This book's record is out of step with its review sessions, so nothing can be recorded or marked as shipped. "
-        'Whoever looks after the app can check it.',
+        + REPORT,
         M.NOT_LAST_REVIEW: "The PDF on disk is not the one this book's last review produced, so nothing can be recorded or marked as shipped.",
     }.get(why, why)
 

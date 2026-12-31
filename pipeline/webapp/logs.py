@@ -56,6 +56,7 @@ PLAIN = {
     'audit': 'auditing the PDF',
     'cost estimate': 'estimating the cost',
     'reuse saved reply': 'reading the saved reply',
+    'finishing from the saved reply': 'reading the saved reply',  # SAVED_REPLY_ONLY=1
     # every other stage label run_api.sh and review/sessions.py write (Patrick's dakine test, 2026-11-14)
     'OCR language check': 'checking the OCR language',
     'cjk page search': 'looking for pages with Chinese, Japanese or Korean text',  # #211 (review 06 M3): suggest_ocr_lang.py

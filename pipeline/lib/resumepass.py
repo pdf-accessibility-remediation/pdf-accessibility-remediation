@@ -600,5 +600,5 @@ def stop_words(sent: int, worst_usd: float, claude: bool) -> str:
     most = f'up to ${worst_usd:.2f}' if claude else f'about ${worst_usd:.2f}'
     return (
         f"nothing was sent: answers kept from the stopped run can't be used again (see above), so this start would send {sent} "
-        f'request{_plural(sent, "", "s")}, which could cost {most}. This is the new estimate. To go on with it, run the same command again'
+        f'request{_plural(sent, "", "s")}, which could cost {most}. This is the new estimate. To continue with it, run the same command again'
     )

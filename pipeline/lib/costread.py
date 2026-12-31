@@ -8,7 +8,8 @@ a saved reply from elsewhere are no damage.
     read(R)               Read: each source without what can't be read, and whether they are whole. A finished PDF's record comes first; a working file
                           counts beside it only when the record says nothing about its source
     unreadable(R)         whether a part of what this folder has cost can't be read
-    refuse(R)             Unreadable (a ValueError) for such a folder, in words for a person
+    faults(R)             which files make it so, for the words a person reads (lib/damage.py)
+    refuse(R)             Unreadable (a ValueError) for such a folder, in those words
     working(R)            the same as read() for the working files, as the paid steps count them (costs.book_spent). The record stands in for one that
                           can't be read
     keep_all(R)           before damaged files are written over or removed (a PDF finished from its saved reply, a record written): each is kept under
@@ -32,10 +33,6 @@ from typing import Any, NamedTuple
 
 MOST_COST = 1e9  # no PDF has cost this much, so an amount past it is damage (and adding up such amounts could overflow)
 UNREADABLE = '.unreadable-'  # after its name: a damaged file that was kept when a new one was written
-REFUSED = (
-    "Some of what this PDF has already cost can't be read, so its cost limit can't be checked and nothing was sent. Start a new run of this PDF from the "
-    'home page, or ask whoever looks after the app to check it.'
-)
 RECORD = 'record.json'
 NOT_ALL = 'cost_not_all_read'  # in a record's ai_call
 
@@ -298,16 +295,45 @@ def unreadable(R: str, rd: Reader | None = None) -> bool:
     return not read(R, rd=rd).whole
 
 
+class Fault(NamedTuple):
+    path: str
+    held: Any  # what the file holds; None when it isn't JSON at all
+    good: Any  # what of it can be read
+
+
+def faults(R: str) -> list[Fault]:
+    """The files that make a folder's costs unreadable, those that were kept under another name included. None are named when only the record's own
+    ai_call says so."""
+    record, whole = _record(R, _NOT_READ, load)
+    path = os.path.join(R, RECORD)
+    out = [] if whole else [Fault(path, load(path), record)]
+    for source in SOURCES:
+        if not isinstance(record, dict) or _from_record(record, source.key) is None:
+            good, whole = _file(R, source, load)
+            if not whole:
+                path = os.path.join(R, source.file)
+                out.append(Fault(path, load(path), good))
+    for name in _kept(R):
+        source = next(x for x in SOURCES if os.path.basename(x.file) == name.split(UNREADABLE)[0].split(os.sep)[-1])
+        path = os.path.join(R, name)
+        out.append(Fault(path, load(path), source.clean(load(path))[0]))
+    return out
+
+
 def refuse(R: str) -> None:
     if unreadable(R):
-        raise Unreadable(REFUSED)
+        from lib import damage
+
+        raise Unreadable(damage.pdf_costs(R).text)
 
 
 def for_step(R: str, saved: bool = False) -> str:
     """The run folder of a step's script, before it reads or writes anything in it. Costs that can't be read end the script with the reason.
     saved: the step only uses a saved answer. It may go on once every damaged file was kept (keep_all), because it sends nothing."""
     if unreadable(R) and not (saved and not _not_kept(R)):
-        sys.exit(f'refused before any AI request: {REFUSED}')
+        from lib import damage
+
+        sys.exit(f'refused before any AI request: {damage.pdf_costs(R, terminal=True).text}')
     return R
 
 
@@ -378,7 +404,7 @@ def keep_or_stop(R: str, run_too: bool = False) -> None:
             f"refused: a damaged file of costs can't be kept under another name ({e.strerror}). Nothing was changed."
         )
     for name in kept:
-        print(f"note: a part of what this PDF has cost can't be read; the damaged file is kept as {name}")
+        print(f"note: this PDF's saved cost record is damaged; the damaged file is kept as {name}")
 
 
 def main(args: list[str]) -> None:
@@ -387,13 +413,9 @@ def main(args: list[str]) -> None:
     if args[0] == 'keep':
         keep_or_stop(args[1], run_too=True)
     elif unreadable(args[1]):
-        from lib import savedreply
+        from lib import damage
 
-        free = f'; or finish it from its saved reply, at no cost: {savedreply.NAME}=1 before the same command'
-        sys.exit(
-            f'refused: {REFUSED} (terminal: give it another run name; what is in {args[1]} stays as it is'
-            f'{free if savedreply.ready(args[1]) else ""})'
-        )
+        sys.exit(f'refused: {damage.pdf_costs(args[1], terminal=True).text}')
 
 
 if __name__ == '__main__':
