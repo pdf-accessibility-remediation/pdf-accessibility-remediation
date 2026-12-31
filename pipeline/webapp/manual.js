@@ -33,7 +33,9 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'nul
                 all(p) { try { return Object.keys(localStorage).filter(k => k === p || k.startsWith(p + ':')).map(k => [k, store.get(k)]); } catch (e) { return []; } } };
 // each opening of the page keeps its own copy, so two tabs never write over each other's
 const OPENED = Date.now().toString(36) + Math.random().toString(36).slice(2);
-const flat = d => JSON.stringify(d).replace(/\\[nrt]|\s/g, '');  // the same answers, whatever the spaces the server trims
+// the answers alone, to compare: in one order (manualpage.py answers()), the empty ones left out, whatever the spaces the server trims
+const flat = x => JSON.stringify(x).replace(/\\[nrt]|\s/g, '');
+const answers = d => flat([Object.entries(d.fields || {}).filter(([, v]) => v).sort(), Object.entries(d.items || {}).map(([k, i]) => [k, i.result || '', i.note || '']).filter(([, r, n]) => r || n).sort(), d.notes || '']);
 const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
 let D = null, API = null, leaving = false, once = false;
 document.documentElement.classList.add('js');                   // evaluation.css: one part at a time and the progress bar, only with the script
@@ -76,7 +78,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   form.dataset.mcOn = '1';                                      // set up once, at the first call after it
   const sec = { key, cfg, form, p: cfg.p, ls: 'checks:' + D.run + ':' + key + ':' + OPENED, saved_at: cfg.draft_saved_at || null,
                 base: cfg.base_revision, stale: null,            // the mark of what this page shows; stale: why nothing more can be saved from it
-                pend: null, copy: null, from: [],                // the save not answered yet; the browser's copy of what is not saved; the copies it came from
+                pend: null, doubt: false, copy: null, from: [],  // the save not answered yet, and whether it may be stored all the same; the browser's copy of what is not saved; the copies it came from
                 dirty: false, inflight: false, again: false, timer: null, unsaved: false, recording: false };   // unsaved: the last save failed
   secs.push(sec);
   const rows = [...form.querySelectorAll('tr[data-item]')], label = {};
@@ -222,10 +224,12 @@ for (const [key, cfg] of Object.entries(D.sections)) {
       ok = c === 200; retry = c !== 400 && !b.stale;             // 400: an answer to change (a text too long), which the change itself saves;
                                                                  // stale: another tab saved newer answers, so the same try can't work
       if (ok) { sec.base = b.base_revision; sec.stale = null; }
-      if (c < 500) sec.pend = null;
+      if (c >= 500) sec.doubt = true;
+      else if (c !== 409 || b.stale || !sec.doubt) { sec.pend = null; sec.doubt = false; }   // a busy run says nothing about an earlier try whose answer was lost
+      sec.refused = ok ? null : b.error;
       if (b.stale) { sec.stale = b.error; if (sec.hold) sec.hold(); }
       if (!ok) notSaved(b.error ? b.error : (b.errors || []).map(x => x.message).join(' ') || 'the app refused your answers.', b.stale && sec.how);
-    } catch (e) { notSaved('the app is not running. Your answers are saved once it runs again.', START); }
+    } catch (e) { sec.doubt = true; sec.refused = null; notSaved('the app is not running. Your answers are saved once it runs again.', START); }
     sec.inflight = false; end();
     if (ok) { if (sec.told) live('Your answers are saved again.'); sec.unsaved = false; sec.told = null; if (sec.copy) sec.saved(body.saved_at); }
     const more = sec.again || sec.dirty; sec.again = false;
@@ -281,11 +285,14 @@ for (const [key, cfg] of Object.entries(D.sections)) {
   const copies = store.all(old).filter(([k, c]) => c && c.data && typeof c.data === 'object' && typeof c.saved_at === 'string' &&
     (k === old && !c.run ? c.for === D.sha && c.saved_at > (cfg.stored_at || '') : c.run === D.run && c.section === key)).filter(([k, c]) => {
     const now = sec.collect(); delete now.by;
-    const there = c.for === D.sha && (c.saved_at === cfg.tombstone || (c.saved_at === cfg.draft_saved_at && flat(now) === flat(c.data)));
+    const there = c.for === D.sha && ((c.saved_at === cfg.tombstone && !!cfg.recorded && flat(cfg.recorded) === answers(c.data)) ||
+      (c.saved_at === cfg.draft_saved_at && answers(now) === answers(c.data)));
     if (there) store.drop(k, c);                                 // it was saved or recorded, and only the answer was lost
     return !there;
   }).sort((a, b) => a[1].saved_at < b[1].saved_at ? 1 : -1);
-  const fits = c => c.for === D.sha && (c.run ? c.base === cfg.base_revision || (!!c.sent && c.sent === cfg.draft_saved_at && c.saved_at > c.sent) : !cfg.stored_at);
+  const checks = b => String(b).split('.')[0];                   // the mark's half for the recorded checks and the PDF
+  const fits = c => c.for === D.sha && (!c.run ? !cfg.stored_at : c.base === cfg.base_revision ||
+    (!!c.sent && c.sent === cfg.draft_saved_at && c.saved_at > c.sent && checks(c.base) === checks(cfg.base_revision)));
   const own = copies.find(([, c]) => fits(c));
   if (own) {
     const mine = JSON.parse(JSON.stringify(own[1])); delete mine.data.by;   // an old copy's name is dropped
@@ -372,7 +379,7 @@ for (const [key, cfg] of Object.entries(D.sections)) {
     let errors = null, why = '', done = false;
     const down = 'The app is not running. ' + START + ' Your answers are kept in this browser.';
     try {
-      if (!await sec.quiet()) why = down;                        // a save on its way first: Record goes from the mark it comes back with
+      if (!await sec.quiet()) why = sec.refused || down;                        // a save on its way first: Record goes from the mark it comes back with
       else if (!sec.stale) {
         const [c, r] = await post(API + '/checks/record', { section: key, data, shown_sha256: D.sha, draft_saved_at: at, base_revision: sec.base });
         done = c === 200;

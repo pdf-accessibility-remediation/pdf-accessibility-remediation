@@ -442,6 +442,20 @@ def with_evidence(R, sec, data):
     return dict(data, items=out)
 
 
+def answers(sec, check):
+    """The newest recorded check's answers as manual.js answers() lists its own: only to tell whether what this browser kept
+    is what was recorded, never put in the form. None when they can't be read."""
+    try:
+        d = REL.clean_draft(sec, check)
+    except REL.Invalid:
+        return None
+    return [
+        sorted([k, v] for k, v in d['fields'].items() if v),
+        sorted([k, i['result'], i['note']] for k, i in d['items'].items() if i['result'] or i['note']),
+        d['notes'],
+    ]
+
+
 def state(R, run):
     return _state(R, run)[0]
 
@@ -510,6 +524,7 @@ def _state(R, run):
             'tombstone': d.get('cleared'),
             'stored_at': M.saved_time(d) or None,
             'base_revision': M.revision(sec, rel, d, disk['sha']),
+            'recorded': answers(sec, xs[-1]) if xs and 'cleared' in d else None,
             'failed_last': REL.issues(current, sec) if current else [],
             'parent': parent,
         }
@@ -1076,6 +1091,7 @@ def page(R, run, recorded=None):
             'tombstone': v['tombstone'],
             'stored_at': v['stored_at'],
             'base_revision': v['base_revision'],
+            'recorded': v['recorded'],
             'items': [
                 {'key': i['key'], 'label': i['label'], 'bulk': _bulk(i, set(v['failed_last']))} for i in v['items']
             ],

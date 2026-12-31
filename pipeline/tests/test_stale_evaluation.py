@@ -420,7 +420,10 @@ const c = await Tab.open(); eq([c.offer('pac').length, c.says('pac')], [0, ''], 
 c.net = async (p, x, send) => { const r = await send(); if (p === 'record') throw new Error('lost'); return r; };
 c.fill('pac'); c.record('pac'); await c.idle(); ok(c.box('pac').includes('The app is not running'), c.box('pac'));
 c.net = (p, x, send) => send(); c.record('pac'); await c.idle(); ok(c.box('pac').includes(STALE), 'not twice');
-eq((await checks()).sections.pac.current.id, 2, 'recorded once'); const d = await Tab.open(); eq(d.offer('pac').length, 0, 'nothing left to offer');""",
+eq((await checks()).sections.pac.current.id, 2, 'recorded once'); const d = await Tab.open(); eq(d.offer('pac').length, 0, 'nothing left to offer');
+d.fill('sr'); d.type(d.$('sr-notes'), '  two\\n lines '); d.note('sr', 'languages', ' a  note '); d.net = async (p, x, send) => { await send(); throw new Error('lost'); }; d.record('sr'); await d.idle();
+eq([copies('screen_reader').length, (await checks()).sections.screen_reader.current.id], [1, 1], 'recorded, not known here');
+const e = await Tab.open(); eq([e.offer('sr').length, copies('screen_reader').length], [0, 0], 'nor in the other part');""",
     )
 
 
@@ -481,6 +484,58 @@ b.fill('pac'); const off = b.row('pac', 'contrast').querySelector('.mc-nt'); off
 eq([off.disabled, b.form('pac').querySelector('button[type=submit]').disabled, b.document.activeElement.id], [true, false, 'pac-errs'], 'as before');
 ok(b.box('pac').includes('Busy.'), b.box('pac')); eq(b.says('pac'), 'All changes saved', 'the cancelled save went on'); busy = false; off.disabled = false;
 b.record('pac'); await b.idle(); eq((await checks()).sections.pac.current.id, 2, 'then recorded');""",
+    )
+
+
+def test_a_busy_run_leaves_a_save_in_doubt(mapp, tmp_path):
+    """Stored, its answer lost, then refused because the run is busy: that says nothing about the first time."""
+    tabs(
+        mapp,
+        tmp_path,
+        """
+const notes = t => t.posts('draft').map(x => x.data.items.contrast.note);
+const plan = (t, steps) => { t.net = async (p, b, send) => { const s = p === 'draft' && steps.shift(); if (s === 'busy') return answer(409, { error: 'Busy.' }); const r = await send(); if (s === 'lost') throw new Error('lost'); return r; }; };
+const a = await Tab.open(); plan(a, ['lost', 'busy']); a.note('pac', 'contrast', 'one'); await a.tick(); a.note('pac', 'contrast', 'two'); await a.tick();
+eq([notes(a), a.says('pac'), a.waiting()], [['one', 'one'], 'Not saved: Busy.', 1], 'still in doubt');
+await a.tick(); eq([notes(a), a.says('pac')], [['one', 'one', 'one', 'two'], 'All changes saved'], 'no conflict with itself');
+plan(a, ['lost', 'busy']); a.note('pac', 'contrast', 'three'); await a.tick(); a.fill('pac'); a.record('pac'); await a.idle();
+eq([a.posts('record').length, a.went], [0, null], 'Record waits for it'); ok(a.box('pac').includes('Busy.') && !a.box('pac').includes('not running'), a.box('pac'));
+eq(a.says('pac'), 'All changes saved', 'the auto-save went on'); a.record('pac'); await a.idle(); eq([a.last, a.went], [200, 'checks?recorded=pac#mc-msg'], 'then recorded');
+const b = await Tab.open(); plan(b, ['busy']); b.note('pac', 'contrast', 'four'); await b.tick(); b.note('pac', 'contrast', 'five'); await b.tick();
+eq(notes(b), ['four', 'five'], 'no doubt: the newest answers go');""",
+    )
+
+
+def test_a_copy_goes_only_when_its_own_answers_are_stored(mapp, tmp_path):
+    """Two tabs whose clock runs behind give their edits the same times: the time alone never says whose answers were recorded."""
+    M.save_draft(mapp['R'], 'pac', {}, '2099-01-01T10:00:00.000Z', MP.state(mapp['R'], 'r')['sha'], wait=1)
+    tabs(
+        mapp,
+        tmp_path,
+        """
+const a = await Tab.open(), b = await Tab.open(); a.fill('pac'); b.fill('pac'); a.note('pac', 'contrast', 'from a'); b.note('pac', 'contrast', 'from b');
+eq(copies('pac').map(x => x.saved_at), ['2099-01-01T10:00:00.010Z', '2099-01-01T10:00:00.010Z'], 'the same time');
+b.record('pac'); await b.idle(); eq(b.last, 200, 'recorded');
+const c = await Tab.open(); eq([c.offer('pac').length, copies('pac').length], [2, 1], 'the other answers are offered');
+c.click(c.offer('pac')[0]); eq(c.read('pac', 'contrast'), ['pass', 'from a'], 'and come back');""",
+    )
+
+
+def test_a_check_recorded_elsewhere_is_never_passed_over(mapp, tmp_path):
+    """The answer to a save is lost, more is typed, and a check is recorded from the command line, which leaves the draft."""
+    code = (
+        'import sys; sys.path[:0] = [".", "tests"]\n'
+        'from review import manual as M; from test_webapp_checks import PAC\n'
+        f'M.record({mapp["R"]!r}, "pac", PAC, say=lambda *a: None, batch=False)'
+    )
+    tabs(
+        mapp,
+        tmp_path,
+        f"""
+const a = await Tab.open(); a.net = async (p, b, send) => {{ await send(); throw new Error('lost'); }};
+a.note('pac', 'contrast', 'one'); await a.tick(); a.note('pac', 'contrast', 'one and two');
+require('child_process').execFileSync({json.dumps(sys.executable)}, ['-c', {json.dumps(code)}], {{ cwd: {json.dumps(HERE)} }});
+const b = await Tab.open(); eq([b.read('pac', 'contrast')[1], b.offer('pac').length], ['one', 2], 'offered, not put back unasked');""",
     )
 
 
