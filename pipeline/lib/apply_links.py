@@ -924,7 +924,7 @@ def _link_around(run: ApplyRun, el):
     for _ in range(5):
         if el is None or same(el, run.st) or is_container(run, el) or S(el) in ('Document', 'Div'):
             return None
-        if mapped(run, S(el)) == 'Link' and not same(run.parent_of.get(el.objgen), run.st):
+        if mapped(run, S(el)) == 'Link':
             return el
         el = run.parent_of.get(el.objgen)
 
@@ -973,6 +973,151 @@ def _nearest_tagged(run: ApplyRun, pno: int, a) -> tuple[dict, int]:
     return near, npg
 
 
+def _holds_area(run: ApplyRun, kid: Any, area: pikepdf.Dictionary) -> bool:
+    return area.is_indirect and is_objr(run, kid) and same(kid.get('/Obj'), area)
+
+
+def _area_holders(run: ApplyRun) -> dict[tuple[int, int], list[pikepdf.Dictionary]]:
+    """{an annotation: every tag that holds it, of whatever type and wherever it stands, the root of the tag tree included}, in tree order."""
+    out: dict[tuple[int, int], list[pikepdf.Dictionary]] = {}
+    for tag in [run.st, *(el for el, _parent in all_elems(run))]:
+        for kid in kids(run, tag):
+            area = kid.get('/Obj') if is_objr(run, kid) else None
+            if not isinstance(area, pikepdf.Object) or not area.is_indirect:
+                continue
+            holders = out.setdefault(area.objgen, [])
+            if not any(same(tag, one) for one in holders):
+                holders.append(tag)
+    return out
+
+
+def _let_go(run: ApplyRun, tag: pikepdf.Dictionary, area: pikepdf.Dictionary) -> None:
+    """Takes the area out of a tag; whatever else the tag holds stays. A tag with nothing left is for fix_empty_tags(), which knows what keeps one."""
+    inside = kids(run, tag)
+    rest = [kid for kid in inside if not _holds_area(run, kid, area)]
+    if len(rest) != len(inside):
+        set_kids(run, tag, rest)
+
+
+def _only_holder(
+    run: ApplyRun, area: pikepdf.Dictionary, link: pikepdf.Dictionary, holders: list[pikepdf.Dictionary]
+) -> None:
+    """The area is held by this Link alone, and once, and the index of the tags names it. Called when the Link has it: an area is never without a tag."""
+    for tag in holders:
+        if not same(tag, link):
+            _let_go(run, tag, area)
+    inside = kids(run, link)
+    again = [n for n, kid in enumerate(inside) if _holds_area(run, kid, area)][1:]
+    if again:
+        set_kids(run, link, [kid for n, kid in enumerate(inside) if n not in again])
+    pt_set_key(run, int(area.StructParent), link)
+
+
+def _bare_wrapper(run: ApplyRun, tag: pikepdf.Dictionary, area: pikepdf.Dictionary, live: set[tuple[int, int]]) -> bool:
+    """Whether a tag beside the Document is only there for this area, so that it can move to the area's words as its Link."""
+    return (
+        same(run.parent_of.get(tag.objgen), run.st)
+        and (mapped(run, S(tag)) == 'Link' or S(tag) == 'Index')
+        and all(
+            _holds_area(run, kid, area) or (is_objr(run, kid) and kid.Obj.objgen not in live) for kid in kids(run, tag)
+        )
+    )
+
+
+def _tie(
+    run: ApplyRun,
+    pno: int,
+    a: pikepdf.Dictionary,
+    words: tuple[str, list[tuple], bool],
+    holders: list[pikepdf.Dictionary],
+    W: pikepdf.Dictionary | None,
+    live_ids: set[tuple[int, int]],
+) -> pikepdf.Dictionary:
+    """Puts the area into a Link at its words and gives that Link. words: the text under the area, its runs, and whether those are under it as a whole.
+    holders: the tags that hold the area now; W: the one among them that _bare_wrapper() found."""
+    text, under, whole = words
+    home = next((h for h in (_link_around(run, run_owner(run, pno, r)) for r in under) if h is not None), None)
+    if home is not None:
+        ks = [k for k in kids(run, home) if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
+        if not any(is_objr(run, k) and k.Obj.objgen == a.objgen for k in ks):
+            ks.append(pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=run.pages[pno - 1].obj))
+        set_kids(run, home, ks)
+        ok(run, 'links: joined existing Link')
+        return home
+    # a Link beside the Document that holds several areas and no words: each area gets a Link of its own, at its own words
+    links = [
+        h
+        for h in holders
+        if mapped(run, S(h)) == 'Link'
+        and (not same(run.parent_of.get(h.objgen), run.st) or not all(is_objr(run, k) for k in kids(run, h)))
+    ]
+    if links:
+        ok(run, 'links: already tied to a Link inside the document')
+        return next((h for h in links if desc_runs(run, h, run.eff_pg.get(h.objgen))), links[-1])
+    if W is None:
+        W = new_elem(run, 'Link', run.st, [])
+        ok(run, 'links: new Link element created')
+    W.S = pikepdf.Name('/Link')
+    tree_set(run, W, '/Pg', run.pages[pno - 1].obj)
+    objr = pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=run.pages[pno - 1].obj)
+    # the link's text is not in the tag tree
+    if under and not all(run_owner(run, pno, r) is not None for r in under):
+        run.log['deferred'].append(
+            {
+                'page': pno,
+                'what': 'link on text that is missing from the tag tree',
+                'why': f'tied to the nearest tagged text instead: "{excerpt(text)}"',
+            }
+        )
+        under = []
+    if under:
+        o = run_owner(run, pno, under[-1])
+        if o is None:
+            raise ValueError('no owner for MCID under link')
+        same_owner = all(same(run_owner(run, pno, r), o) for r in under)
+        _let_go(run, o, a)  # between two pieces of its words it would keep them out of the Link
+        fm, idxs, together = side_by_side(run, o, pno, under)
+        if whole and same_owner and together:
+            ks = kids(run, o)
+            lo, hi = min(idxs), max(idxs)
+            tree_set(run, W, '/K', pikepdf.Array(runs_into(run, W, o, pno, under, fm, idxs) + [objr]))
+            dp = dest_page(run, a)
+            if dp in run.NOTES and pno not in run.NOTES and S(o) != 'Reference':
+                R = new_elem(run, 'Reference', o, [W], pg=pno)
+                tree_set(run, W, '/P', R)
+                ks[lo : hi + 1] = [R]
+                ok(run, 'links: note reference wrapped')
+            else:
+                tree_set(run, W, '/P', o)
+                ks[lo : hi + 1] = [W]
+                ok(run, 'links: wraps its text')
+            set_kids(run, o, ks)
+            run.parent_of[W.objgen] = o
+            run.eff_pg[W.objgen] = pno
+            return W
+        i = max(x for x in idxs if x is not None) if any(x is not None for x in idxs) else len(kids(run, o)) - 1
+        tree_set(run, W, '/K', pikepdf.Array([objr]))
+        tree_set(run, W, '/P', o)
+        ks = kids(run, o)
+        ks.insert(i + 1, W)
+        set_kids(run, o, ks)
+        run.parent_of[W.objgen] = o
+        ok(run, 'links: placed after shared text')
+        return W
+    near, npg = _nearest_tagged(run, pno, a)
+    o = run_owner(run, npg, _run_at(near))
+    nf = form_of(run, npg, near.get('mcs')) if near.get('mcs') is not None else None
+    i = mc_entry_index(run, o, npg, near['mcid'], nf.objgen if nf is not None else None)
+    tree_set(run, W, '/K', pikepdf.Array([objr]))
+    tree_set(run, W, '/P', o)
+    ks = kids(run, o)
+    ks.insert((i if i is not None else len(ks) - 1) + 1, W)
+    set_kids(run, o, ks)
+    run.parent_of[W.objgen] = o
+    ok(run, 'links: placed beside nearest text')
+    return W
+
+
 def op_links(run: ApplyRun, spec):
     reindex(run)
     fix = [(f, r) for f, r in spec.get('toc_text_fixes', [])]
@@ -985,19 +1130,7 @@ def op_links(run: ApplyRun, spec):
     live_ids = {a.objgen for _, a in live}
     # an edited result: its links have the earlier run's names, or a person's
     own_names = run.ROLE == 'handedit' and inputrole.edited_result(run.SRC)
-    wrapper = {}
-    for k in kids(run, run.st):
-        if is_elem(run, k) and S(k) in ('Link', 'Index'):
-            for g in kids(run, k):
-                if is_objr(run, g):
-                    wrapper[g.Obj.objgen] = k
-    objr_home = {}  # annotation -> element inside the Document that already holds it
-    for el, par in all_elems(run):
-        if same(par, run.st):
-            continue
-        for g in kids(run, el):
-            if is_objr(run, g):
-                objr_home[g.Obj.objgen] = el
+    held = _area_holders(run)
 
     @guarded(run, 'link')
     def place(pno, a):
@@ -1030,97 +1163,21 @@ def op_links(run: ApplyRun, spec):
             ok(run, 'links: /Contents set')
             run.LINK_SAID.append((pno, a, text, fix))
             run.LINK_PLACES[a.objgen] = dest_place(run, a)
-        W = wrapper.get(a.objgen)
-        if '/StructParent' not in a:
+        if '/StructParent' not in a or nt_find(run, run.st.ParentTree, int(a.StructParent)) is None:
             _add_struct_parent(run, a)
-        home = next((h for h in (_link_around(run, run_owner(run, pno, r)) for r in under) if h is not None), None)
-        if home is not None:
-            ks = [k for k in kids(run, home) if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
-            if not any(is_objr(run, k) and k.Obj.objgen == a.objgen for k in ks):
-                ks.append(pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=run.pages[pno - 1].obj))
-            set_kids(run, home, ks)
-            pt_set_key(run, int(a.StructParent), home)
-            if W is not None:
-                set_kids(run, run.st, without(kids(run, run.st), W))
-            prev = objr_home.get(a.objgen)  # another element inside the document held it too
-            if prev is not None and not same(prev, home):
-                set_kids(run, prev, [k for k in kids(run, prev) if not (is_objr(run, k) and k.Obj.objgen == a.objgen)])
-            objr_home[a.objgen] = home
-            ok(run, 'links: joined existing Link')
-            return
-        if W is None:
-            h = objr_home.get(a.objgen)
-            if h is not None and mapped(run, S(h)) == 'Link':
-                pt_set_key(run, int(a.StructParent), h)
-                ok(run, 'links: already tied to a Link inside the document')
-                return
-            W = new_elem(run, 'Link', run.st, [])
-            pt_set_key(run, int(a.StructParent), W)
-            ok(run, 'links: new Link element created')
-        W.S = pikepdf.Name('/Link')
-        tree_set(run, W, '/Pg', run.pages[pno - 1].obj)
-        objr = pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=run.pages[pno - 1].obj)
-        set_kids(run, run.st, without(kids(run, run.st), W))
-        # the link's text is not in the tag tree
-        if under and not all(run_owner(run, pno, r) is not None for r in under):
-            run.log['deferred'].append(
-                {
-                    'page': pno,
-                    'what': 'link on text that is missing from the tag tree',
-                    'why': f'tied to the nearest tagged text instead: "{excerpt(text)}"',
-                }
-            )
-            under = []
-        whole = bool(under) and all(whole_run(r) for r in under)
-        if under:
-            o = run_owner(run, pno, under[-1])
-            if o is None:
-                raise ValueError('no owner for MCID under link')
-            same_owner = all(same(run_owner(run, pno, r), o) for r in under)
-            fm, idxs, together = side_by_side(run, o, pno, under)
-            if whole and same_owner and together:
-                ks = kids(run, o)
-                lo, hi = min(idxs), max(idxs)
-                tree_set(run, W, '/K', pikepdf.Array(runs_into(run, W, o, pno, under, fm, idxs) + [objr]))
-                dp = dest_page(run, a)
-                if dp in run.NOTES and pno not in run.NOTES and S(o) != 'Reference':
-                    R = new_elem(run, 'Reference', o, [W], pg=pno)
-                    tree_set(run, W, '/P', R)
-                    ks[lo : hi + 1] = [R]
-                    ok(run, 'links: note reference wrapped')
-                else:
-                    tree_set(run, W, '/P', o)
-                    ks[lo : hi + 1] = [W]
-                    ok(run, 'links: wraps its text')
-                set_kids(run, o, ks)
-                run.parent_of[W.objgen] = o
-                run.eff_pg[W.objgen] = pno
-                return
-            i = max(x for x in idxs if x is not None) if any(x is not None for x in idxs) else len(kids(run, o)) - 1
-            tree_set(run, W, '/K', pikepdf.Array([objr]))
-            tree_set(run, W, '/P', o)
-            ks = kids(run, o)
-            ks.insert(i + 1, W)
-            set_kids(run, o, ks)
-            run.parent_of[W.objgen] = o
-            ok(run, 'links: placed after shared text')
-            return
-        near, npg = _nearest_tagged(run, pno, a)
-        o = run_owner(run, npg, _run_at(near))
-        nf = form_of(run, npg, near.get('mcs')) if near.get('mcs') is not None else None
-        i = mc_entry_index(run, o, npg, near['mcid'], nf.objgen if nf is not None else None)
-        tree_set(run, W, '/K', pikepdf.Array([objr]))
-        tree_set(run, W, '/P', o)
-        ks = kids(run, o)
-        ks.insert((i if i is not None else len(ks) - 1) + 1, W)
-        set_kids(run, o, ks)
-        run.parent_of[W.objgen] = o
-        ok(run, 'links: placed beside nearest text')
+        holders = held.get(a.objgen, [])
+        W = next((h for h in holders if _bare_wrapper(run, h, a, live_ids)), None)
+        link = _tie(run, pno, a, (text, under, bool(wholly)), holders, W, live_ids)
+        _only_holder(run, a, link, holders)
+        if W is not None:  # it moved, or it is empty now
+            set_kids(run, run.st, without(kids(run, run.st), W))
+        if a.is_indirect:
+            held[a.objgen] = [link]
 
     for pno, a in live:
         place(pno, a)
     stale = 0  # references to annotations that sit on no page: nothing to read
-    for el, _ in all_elems(run):
+    for el in [run.st, *(el for el, _ in all_elems(run))]:
         ks = kids(run, el)
         keep = [k for k in ks if not (is_objr(run, k) and k.Obj.objgen not in live_ids)]
         if len(keep) != len(ks):

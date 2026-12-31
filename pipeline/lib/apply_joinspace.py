@@ -17,7 +17,8 @@ differ from the print in its spaces (sponsor rule 1).
 - All of a heading's places or none: whatever speaks against one of them leaves the heading as it is, with the reason in log['join_spaces']['left'].
 - A heading may hold a link (its title leads back to the contents, say): the Span goes inside the Link or beside it, by the same rule as the work order's
   spoken texts (lib/apply_speech.py spoken_link_whole). White space that a
-  publisher's Span or mark says over printed white space is no spoken text of its own; such marked content is left alone, too.
+  publisher's Span or mark says over printed white space is no spoken text of its own, and neither are the control characters that such a mark says
+  there; such marked content is left alone, too.
 - The heading's tag never gets a spoken text: that would hide the languages, links and joined words inside it. These plans are kept in run.JOIN_SPACES
   and not among the work order's spoken texts (run._SP_PENDING), so spoken_whole() can't reach them.
 - No language tag and no joined word (a line-end hyphen, a word split inside a line) gives way to a space: a word that one of them covers is not used,
@@ -101,6 +102,9 @@ IN_USE = 'the words beside the gap have a language tag or a spoken text of their
 CHANGED = 'a later step changed the heading'
 # verify.py looks for the heading by its forms' object numbers, which change when the file is saved: it could not prove the result
 IN_A_FORM = 'its text is drawn by a form inside the page'
+UNDER_LINK = 'the heading sits inside a link'
+HOLDS_AREA = 'the heading holds a link annotation directly'
+EMPTY_LINK = 'the heading also holds a link with no words of its own'
 NO_CUT = 'the words beside the gap are only a part of their line, and its label came back too late to set them apart'
 # tags inside a heading whose words are not simply its own
 NOT_TEXT = {'Annot': 'link', 'Figure': 'picture', 'Formula': 'picture', 'Form': 'picture'}
@@ -264,6 +268,15 @@ def _no_word_edge(char: str) -> bool:
     )
 
 
+def _why_link(run: ApplyRun, el: pikepdf.Dictionary) -> str | None:
+    """Which link leaves a heading as it is, or None: spoken_link_whole() decides it, and this says what it found, in the same order."""
+    if not spoken_link_whole(run, el):
+        return None
+    if any(mapped(run, S(tag)) == 'Link' for tag in _tags_above(run, el)):
+        return UNDER_LINK
+    return HOLDS_AREA if any(is_objr(run, kid) for kid in kids(run, el)) else EMPTY_LINK
+
+
 def _why_left(run: ApplyRun, el: pikepdf.Dictionary, words: _Words) -> str | None:
     """Why no space is written into this heading, or None. Fills in words.white."""
     if _type_in_the_end(run, el, {}) not in HEADING_LEVEL:
@@ -276,13 +289,13 @@ def _why_left(run: ApplyRun, el: pikepdf.Dictionary, words: _Words) -> str | Non
         or any(tag.objgen in run._SP_PENDING or tag.objgen in run.SPOKEN_OF for tag in around)
     ):
         return OWN_WORDS
-    if spoken_link_whole(run, el):
-        return SP_WHY['link']
+    if why := _why_link(run, el):
+        return why
     # a Link that holds words of the heading is fine: the Span goes inside it or beside it, never over its edge
     for tag in inside:
         kind = mapped(run, S(tag))
         if kind != 'Link' and any(is_objr(run, kid) for kid in kids(run, tag)):
-            return SP_WHY['link']
+            return HOLDS_AREA
         if kind in NOT_TEXT:
             return SP_WHY[NOT_TEXT[kind]]
     pages = {page for page, _stream, _mcid in words.runs}
@@ -318,9 +331,16 @@ def _sayable(chars: Iterable[dict[str, Any]]) -> bool:
     )
 
 
+def _says_blank(said: str) -> bool:
+    """Whether a mark's text is white space or control characters alone (a publisher's tab and U+0007). An empty text and an invisible sign with a meaning
+    (a soft hyphen, a joiner: Cf) are not."""
+    return bool(said) and all(sign.isspace() or unicodedata.category(sign) == 'Cc' for sign in said)
+
+
 def _white_marks(run: ApplyRun, words: _Words, page: int) -> set[int] | None:
-    """The marked content of a heading in which a mark of the page says white space over printed white space (a publisher's tab), or None when a mark on,
-    around or inside the heading gives it any other words, has an /Alt or an /E, or can't be held against what it prints."""
+    """The marked content of a heading in which a mark of the page says white space or control characters over printed white space (a
+    publisher's tab), or None when a mark on, around or inside the heading gives it any other words, has an /Alt or an /E, or can't be held against
+    what it prints."""
     asked = {(None, mcid) for _page, _stream, mcid in words.runs}
     out, found = set(), 0
     try:
@@ -331,7 +351,7 @@ def _white_marks(run: ApplyRun, words: _Words, page: int) -> set[int] | None:
         touched = asked.intersection([*mark.runs, *(one.run for one in mark.within)]) if mark.says else ()
         if not touched:
             continue
-        if set(mark.says) != {'/ActualText'} or not mark.says['/ActualText'].isspace():
+        if set(mark.says) != {'/ActualText'} or not _says_blank(mark.says['/ActualText']):
             return None
         found += 1
         out |= {mcid for _stream, mcid in touched}
@@ -622,8 +642,8 @@ def _changed(run: ApplyRun, plan: _Plan) -> str | None:
         return CHANGED
     if _speaks(run, el):
         return OWN_WORDS
-    if spoken_link_whole(run, el):
-        return SP_WHY['link']
+    if why := _why_link(run, el):
+        return why
     if desc_runs(run, el, run.eff_pg.get(el.objgen)) != plan.words.runs:
         return CHANGED
     for hid in plan.hids:
