@@ -22,7 +22,7 @@ from test_ai_retry import book, fake_env  # noqa: E402
 from test_damaged_details import put  # noqa: E402
 from test_refused_starts import AGREED, LISTS, batch, start, total  # noqa: E402,F401  (batch: a fixture)
 from test_saved_reply_only import go  # noqa: E402
-from test_saved_reply_pdf import after_a_failed_step, held_run  # noqa: E402,F401  (held_run: a fixture)
+from test_saved_reply_pdf import NEEDS_JAVA, after_a_failed_step, held_run, untagged  # noqa: E402,F401  (held_run: a fixture)
 from test_unreadable_costs import all_of  # noqa: E402
 
 DEVELOPERS = "If the problem persists, report the issue to the app's developers."
@@ -164,6 +164,23 @@ def test_the_bytes_that_were_approved_are_the_ones_that_are_sent(tmp_path, damag
     args = ['run_api.sh', f'--pdf-sha256={sha(src)}', src, 'book', 'r1']
     code, said = when(args, fake_env(tmp_path, log=str(tmp_path / 'calls.jsonl')), '✓ 2/5 cost estimate', act, 'y\n')
     assert code != 0 and calls_of(tmp_path) == [] and 'changed after it was approved' in said, said[-3000:]
+
+
+@NEEDS_JAVA
+def test_an_approved_pdf_without_tags_is_sent(tmp_path):
+    """Its request is made from the copy that intake prepared, which is another file than the approved one."""
+    src = untagged(tmp_path)
+    R = tmp_path / 'run'
+    env = {key: value for key, value in fake_env(tmp_path).items() if key != 'INTAKE'}
+    done = subprocess.run(
+        ['bash', 'run_api.sh', src, 'book', 'r1', f'--pdf-sha256={sha(src)}'],
+        cwd=HERE,
+        env={**env, 'AUTO': '1', 'REVIEW': '1', 'LANG_TAGS': 'off'},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0 and calls_of(tmp_path) == ['workorder'], (done.stdout + done.stderr)[-3000:]
+    assert json.loads((R / 'run.json').read_text())['source']['sha256'] == sha(R / '_intake' / 'intake.pdf') != sha(src)
 
 
 def test_another_pdf_than_the_approved_one_writes_nothing(tmp_path):

@@ -140,6 +140,22 @@ def test_which_amounts_differ():
     assert not differs({'cost_usd': 0.4}, {'cost': 1}, **again)  # paid by the run that stopped, which has it on record
 
 
+def test_the_reply_of_an_earlier_try_is_not_compared(stopped, tmp_path):  # noqa: F811
+    """The first try was cut off and logged, and the second one ended in an error that was charged: response.json is still the first one's."""
+    src, R = stopped
+    paid(R, usd=0.5)
+    (R / 'workorder.json').unlink()
+    (R / 'language_run.json').unlink()
+    changed = {'error': {'code': 502, 'message': 'x'}, 'usage': {'cost_usd': 0.3}, 'finish_reason': None}
+    run = json.loads((R / 'run.json').read_text())
+    (R / 'run.json').write_text(json.dumps({**run, **changed}))
+    damaged(R, 'attempts.json', json.dumps([{'cost_usd': 0.5, 'finish_reason': 'length'}]))
+    done, calls, _ = go(tmp_path, src, R, REVIEW='1')
+    assert done.returncode == 0 and '"workorder"' in calls, (done.stdout + done.stderr)[-3000:]
+    assert not costs.unreadable(str(R)) and not copies(R, 'run.json') and not copies(R, 'response.json')
+    assert costs.actual(str(R))['usd'] == pytest.approx(0.8 + 2 * LANGUAGE)
+
+
 # ------------------------------------------------------------------ a reply that is whole
 @pytest.mark.parametrize('reason', ['content_filter', 'error', 'tool_calls', 'length', None, 'x', 5])
 def test_only_an_answer_that_ended_by_itself_is_finished_free(stopped, tmp_path, reason):  # noqa: F811

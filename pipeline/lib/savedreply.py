@@ -256,6 +256,10 @@ def usage_of(own_run: dict[str, Any] | None, usage: Any) -> dict[str, Any]:
 
 def _differs(R: str) -> bool:
     run, reply = (costread.load(os.path.join(R, name)) for name in ('run.json', 'response.json'))
+    if isinstance(run, dict) and run.get(
+        'error'
+    ):  # it brought no reply: response.json can be an earlier try's, which attempts.json has on record
+        return False
     return _own(run) and isinstance(reply, dict) and charge(run, reply.get('usage'))[1]
 
 
